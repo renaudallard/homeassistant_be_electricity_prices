@@ -216,6 +216,15 @@ def offers_direct_debit(supplier_id: str | None, contract_id: str | None) -> boo
     return contract is not None and contract.direct_debit_discount
 
 
+def offers_green_option(supplier_id: str | None, contract_id: str | None) -> bool:
+    """True when this product's card prices an optional green supplement.
+
+    Read from the registry for the reason :func:`offers_direct_debit` is.
+    """
+    contract = _contract(supplier_id, contract_id)
+    return contract is not None and contract.green_option
+
+
 def effective_kind(
     supplier_id: str | None, contract_id: str | None, *, quarter_hourly: bool = False
 ) -> str:
@@ -301,6 +310,7 @@ __all__ = [
     "effective_kind",
     "get",
     "offers_direct_debit",
+    "offers_green_option",
     "offers_quarter_hourly",
     "settlement_answer",
     "takes_signing_rate",

@@ -99,6 +99,7 @@ from .const import (
     CONF_DIRECT_DEBIT,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
+    CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
     CONF_KEYLESS_SPOTS,
     CONF_MANUAL_ENERGY_BASE,
@@ -118,6 +119,7 @@ from .const import (
     DEFAULT_ANNUAL_CONSUMPTION_KWH,
     DEFAULT_CONNECTION_KVA_TIER,
     DEFAULT_DIRECT_DEBIT,
+    DEFAULT_GREEN_OPTION,
     DEFAULT_INCLUDE_VAT,
     DSO_MODE_BI_HORAIRE,
     DSO_MODE_IMPACT,
@@ -530,6 +532,19 @@ def _direct_debit_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_DIRECT_DEBIT,
                 default=bool(defaults.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)),
+            ): BooleanSelector()
+        }
+    )
+
+
+def _green_option_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """The one box of the green option step, its own step for the reason the
+    direct-debit box has one."""
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_GREEN_OPTION,
+                default=bool(defaults.get(CONF_GREEN_OPTION, DEFAULT_GREEN_OPTION)),
             ): BooleanSelector()
         }
     )

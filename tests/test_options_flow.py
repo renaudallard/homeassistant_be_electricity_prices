@@ -635,6 +635,11 @@ async def test_options_flow_invalid_api_key_keeps_user_on_form(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"meter": "dynamic"}
     )
+    # Engie Dynamic prices a green option, asked right after the meter.
+    assert result["step_id"] == "green_option"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"green_option": False}
+    )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"dso_tariff_mode": "bi_horaire"}
     )
@@ -667,6 +672,11 @@ async def test_options_flow_dynamic_branch_asks_api_key(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"meter": "dynamic"}
     )
+    # Engie Dynamic prices a green option, asked right after the meter.
+    assert result["step_id"] == "green_option"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"green_option": True}
+    )
     # Wallonia: DSO tariff mode question first.
     assert result["step_id"] == "dso_tariff_mode"
     result = await hass.config_entries.options.async_configure(
@@ -689,6 +699,7 @@ async def test_options_flow_dynamic_branch_asks_api_key(
     # The Wallonia DSO tariff mode chosen mid-flow is persisted on the
     # entry, ready for the coordinator to pass into compute_breakdown.
     assert entry.data["dso_tariff_mode"] == "impact"
+    assert entry.data["green_option"] is True
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -724,6 +735,11 @@ async def test_options_flow_keeps_an_unchanged_required_key_unasked(
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"meter": "dynamic"}
+    )
+    # Engie Dynamic prices a green option, asked right after the meter.
+    assert result["step_id"] == "green_option"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"green_option": False}
     )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"dso_tariff_mode": "bi_horaire"}

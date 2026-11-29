@@ -90,6 +90,16 @@
           "direct_debit": "Wordt enkel getoond wanneer de tariefkaart een verschil vermeldt, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: vier kennen ze alleen aan een domiciliëringsbetaler toe, de rest legt er een supplement bovenop. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
         }
       },
+      "green_option": {
+        "title": "Optie groene stroom",
+        "description": "Sommige dynamische tariefkaarten rekenen een optie voor groene stroom per kWh aan, bovenop de energieprijs.",
+        "data": {
+          "green_option": "Ik koos de optie groene stroom"
+        },
+        "data_description": {
+          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Distributietarief (Wallonie)",
         "description": "Hoe je netbeheerder het netgebruik factureert. 'Simple' / 'Bi-horaire' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
@@ -478,6 +488,16 @@
         },
         "data_description": {
           "direct_debit": "Wordt enkel getoond wanneer de tariefkaart een verschil vermeldt, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: vier kennen ze alleen aan een domiciliëringsbetaler toe, de rest legt er een supplement bovenop. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
+        }
+      },
+      "green_option": {
+        "title": "Optie groene stroom",
+        "description": "Sommige dynamische tariefkaarten rekenen een optie voor groene stroom per kWh aan, bovenop de energieprijs.",
+        "data": {
+          "green_option": "Ik koos de optie groene stroom"
+        },
+        "data_description": {
+          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
         }
       },
       "dso_tariff_mode": {

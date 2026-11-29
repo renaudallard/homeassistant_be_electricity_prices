@@ -78,6 +78,7 @@ from ._engie_overlays import (
     _extract_energy_fund,
     _extract_federal_excise,
     _extract_flanders_dsos,
+    _extract_green_option,
     _extract_wallonia_dsos,
 )
 from ._parse import (
@@ -676,6 +677,11 @@ def parse_snapshot(
             publication_label=publication_label,
             valid_until=parse_valid_until(any_text),
             injection=injection,
+            # Printed beside the formula on the Dynamic cards alone, on the
+            # card's own basis like every figure here.
+            green_option_eur_per_kwh=(
+                _extract_green_option(any_text) if contract.kind == "dynamic" else None
+            ),
         ),
         None if professional else printed_vat_rate(any_text, _VAT_RE),
         professional=professional,
@@ -776,6 +782,7 @@ EXTRACTOR = SupplierExtractor(
             # one set drives both flags.
             spot_indexed_injection=c.contract_id in _EPEXDAM_INJECTION_CONTRACTS,
             month_indexed_energy=c.contract_id in _EPEXDAM_ENERGY_CONTRACTS,
+            green_option=c.kind == "dynamic",
         )
         for c in _CONTRACTS
     ),

@@ -155,6 +155,13 @@ class Contract:
     # only where the card states the reduction, never to offer a box a
     # supplier's own invoice would not honour.
     direct_debit_discount: bool = False
+    # True when this product's card prices an optional green electricity
+    # supplement per kWh, so the config flow asks whether the household took
+    # it: Engie Dynamic's "Option énergie verte" and Dots' "Optie Dynamic
+    # Green". The figure is read off each card and added by
+    # ``resolve_green_option``; the live check holds the two to each other,
+    # since a flag with no figure asks a question nothing prices.
+    green_option: bool = False
     # Set when the supplier has stopped selling this product: the first day
     # it was no longer offered. The contract-level twin of a supplier's
     # ``deprecated_until``, though not with its effects: the setup and edit
@@ -404,6 +411,10 @@ class DynamicRates:
     base: float
     yearly_fixed_fee: float = 0.0
     quarter_hourly: bool = False
+    # The household's green option inside ``base``, set by
+    # ``resolve_green_option`` on a resolved leg and never on a card as
+    # parsed, so a signing base typed over the card's keeps the option.
+    green_option_base: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

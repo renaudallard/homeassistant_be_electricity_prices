@@ -38,14 +38,20 @@ from .const import (
     CONF_CUSTOM_PROFESSIONAL,
     CONF_CUSTOM_VAT_RATE,
     CONF_DIRECT_DEBIT,
+    CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
     CONF_QUARTER_HOURLY,
     CONF_SUPPLIER,
     DEFAULT_DIRECT_DEBIT,
+    DEFAULT_GREEN_OPTION,
     DEFAULT_INCLUDE_VAT,
     SUPPLIER_CUSTOM,
 )
-from .providers import offers_direct_debit, offers_quarter_hourly
+from .providers import (
+    offers_direct_debit,
+    offers_green_option,
+    offers_quarter_hourly,
+)
 from .providers.base import SupplierSnapshot
 
 
@@ -104,6 +110,19 @@ def _direct_debit(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
     if not bool(entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)):
         return False
     return offers_direct_debit(snap.supplier, snap.contract)
+
+
+def _green_option(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
+    """Whether this entry takes the card's green electricity option.
+
+    Both halves, the card in hand asked, for the reason :func:`_direct_debit`
+    gives: wanting green electricity is the household's choice, so on the
+    comparison page it follows the household onto a target whose card prices
+    the option, and nowhere else.
+    """
+    if not bool(entry.data.get(CONF_GREEN_OPTION, DEFAULT_GREEN_OPTION)):
+        return False
+    return offers_green_option(snap.supplier, snap.contract)
 
 
 def _custom_professional(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:

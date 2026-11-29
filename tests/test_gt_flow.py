@@ -87,6 +87,10 @@ async def test_where_the_flow_lands(
         # shape as the professional hop above.
         assert contract.direct_debit_discount, (sid, contract.id)
         result = await cfg(flow, {const.CONF_DIRECT_DEBIT: True})
+    if result.get("step_id") == "green_option":
+        # Offered only where the card prices a green option, likewise.
+        assert contract.green_option, (sid, contract.id)
+        result = await cfg(flow, {const.CONF_GREEN_OPTION: True})
     if result.get("step_id") == "dso_tariff_mode":
         result = await cfg(flow, {const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_SIMPLE})
     landed = result.get("step_id")

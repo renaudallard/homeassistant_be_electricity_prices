@@ -79,6 +79,30 @@ def _extract_consumption_renewables(text: str) -> float:
     return to_float(nums[-1]) / 100.0
 
 
+# The head of the Dynamic cards' green option column, its footnote's number
+# after it: "Option énergie verte(4)", the line broken inside it on the cards
+# up to 2025, and read "énergieverte" by pypdf 6.20, which joins the words as
+# it joins "Typed'usage".
+_GREEN_OPTION_HEAD_RE = re.compile(r"Option\s*[ée]nergie\s*verte\(\d+\)")
+
+
+def _extract_green_option(text: str) -> float | None:
+    """The green option a Dynamic card prices per kWh, or None on a card
+    without the column.
+
+    The Consommation row then carries three numbers: the estimated price, the
+    option and the regional renewable surcharge. Any other count is a layout
+    drift and raises, rather than pricing the option off another column.
+    """
+    if _GREEN_OPTION_HEAD_RE.search(text) is None:
+        return None
+    row = re.search(r"Consommation\(2\)([^\n]+)", text)
+    nums = re.findall(r"[\d,.]+", row.group(1)) if row else []
+    if len(nums) != 3:
+        raise ExtractorError("Engie: green option column without its three figures")
+    return to_float(nums[1]) / 100.0
+
+
 def _extract_federal_excise(
     text: str, *, professional: bool = False
 ) -> tuple[float, tuple[tuple[float, float], ...] | None]:

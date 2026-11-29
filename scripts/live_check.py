@@ -5561,6 +5561,7 @@ def _validate_snapshot(
     )
     _expect_welcome_credit(prefix, contract_id, snap)
     _expect_direct_debit_registry(prefix, contract_id, snap)
+    _expect_green_option_registry(prefix, contract_id, snap)
     _expect_month_indexed_registry(
         prefix, contract_id, getattr(snap, "energy", None), snap
     )
@@ -5785,6 +5786,27 @@ def _expect_direct_debit_registry(prefix: str, contract_id: str, snap: object) -
             f"registry's direct_debit_discount is {offered}, so the flow never "
             "asks and the answer can only be no"
         ),
+    )
+
+
+def _expect_green_option_registry(prefix: str, contract_id: str, snap: object) -> None:
+    """A card printing a green option and the registry's ``green_option`` say
+    the same thing, both ways round.
+
+    Unflagged with a figure, the flow never asks and a household that took the
+    option is billed without it. Flagged with none, the flow asks a question
+    nothing prices: the card dropped the option or its column moved, and
+    either way the household's yes is billed as a no.
+    """
+    contract = _CONTRACTS_BY_ID.get(contract_id)
+    if contract is None or snap is None:
+        return
+    figure = getattr(snap, "green_option_eur_per_kwh", None)
+    offered = bool(getattr(contract, "green_option", False))
+    _expect(
+        f"{prefix}: the green option and the registry agree",
+        offered == (figure is not None),
+        detail=f"card prices it at {figure}, registry green_option is {offered}",
     )
 
 

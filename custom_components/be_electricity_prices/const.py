@@ -276,6 +276,14 @@ CONF_QUARTER_HOURLY: Final = "quarter_hourly"
 CONF_DIRECT_DEBIT: Final = "direct_debit"
 DEFAULT_DIRECT_DEBIT: Final = False
 
+# Whether this household took the green electricity option its card prices
+# per kWh on top of the energy price, where the card prints one
+# (``Contract.green_option``). Every other card has nothing to add and the
+# setting cannot change it. Defaults to False: the card's price as printed,
+# without the option.
+CONF_GREEN_OPTION: Final = "green_option"
+DEFAULT_GREEN_OPTION: Final = False
+
 CONF_API_KEY: Final = "api_key"
 # Price off the keyless day-ahead sources (energy-charts, then SMARD) without
 # an ENTSO-E key. Opt-in: an entry that skipped the key and never ticked this

@@ -393,6 +393,14 @@ naming no month, a missing sentence counts as another unit.
   green, Wallonia green contribution, or Brussels green levy). Mandatory in every
   region (source comment `~1.5-3 c€/kWh`); raises on miss so a levy is never
   silently dropped.
+- `_extract_green_option` (`_engie_overlays.py`): on the Dynamic cards, the middle
+  of the Consommation row's three numbers under the `Option énergie verte(4)` head
+  (its line broken inside the head up to 2025, its words joined by pypdf 6.20),
+  the optional 100% Belgian green electricity priced per kWh: 1,060 c€/kWh with VAT since January 2024, 0,530 in
+  December 2023, and 1,000 / 0,500 without VAT on the pro card. None on a card
+  without the head; raises when the row then holds another count. The household
+  answers whether it took it (`CONF_GREEN_OPTION`) and `resolve_green_option` adds
+  it to the base (see `docs/pricing-model.md`).
 
 ## Energy formula by TariffKind
 

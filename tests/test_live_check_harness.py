@@ -5563,6 +5563,30 @@ def test_a_card_pricing_direct_debit_must_be_offered_the_question() -> None:
     assert lc.CHECKS == []
 
 
+def test_a_green_option_and_the_registry_agree_both_ways() -> None:
+    """Unflagged with a figure, a household that took the option is never
+    asked and billed without it; flagged with none, its yes prices nothing."""
+
+    def verdict(*, figure: float | None, offered: bool) -> bool:
+        lc.CHECKS.clear()
+        lc._CONTRACTS_BY_ID["x_dyn"] = SimpleNamespace(green_option=offered)
+        snap = SimpleNamespace(green_option_eur_per_kwh=figure)
+        lc._expect_green_option_registry("x/dyn", "x_dyn", snap)
+        return all(c.ok for c in lc.CHECKS)
+
+    assert verdict(figure=0.0106, offered=True)
+    assert verdict(figure=None, offered=False)
+    assert not verdict(figure=0.0106, offered=False)
+    assert not verdict(figure=None, offered=True)
+
+    lc.CHECKS.clear()
+    lc._CONTRACTS_BY_ID.pop("x_dyn", None)
+    lc._expect_green_option_registry(
+        "x/dyn", "x_dyn", SimpleNamespace(green_option_eur_per_kwh=0.0106)
+    )
+    assert lc.CHECKS == []
+
+
 def test_the_regional_levies_are_gated() -> None:
     """Nothing read the Flemish energy fund (10,07 EUR a month, 120,84 EUR a
     year on 25 September cards), the Walloon connection fee, the flag a
@@ -5817,6 +5841,7 @@ def test_every_snapshot_gate_is_called_by_the_validator() -> None:
         "_expect_regional_levies",
         "_expect_welcome_credit",
         "_expect_direct_debit_registry",
+        "_expect_green_option_registry",
         "_expect_month_indexed_registry",
         "_expect_quarter_hourly_registry",
         "_expect_feed_in_fixed_for_term",

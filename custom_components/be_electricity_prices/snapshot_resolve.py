@@ -83,6 +83,7 @@ from .cwape import ensure_network as ensure_cwape_network
 from .entry_answers import (
     _custom_professional,
     _direct_debit,
+    _green_option,
     _include_vat,
     _quarter_hourly,
 )
@@ -106,6 +107,7 @@ from .providers import (
     prints_earlier_network,
     withdrawn_on,
 )
+from .providers._green_option import resolve_green_option
 from .providers._rates import last_card_month
 from .providers._resolve import (
     apply_vat,
@@ -793,9 +795,12 @@ def _resolve_snapshot(
     """
     month = delivery_month or dt_util.now().date()
     professional = is_professional(snap.supplier, snap.contract)
-    # First: every figure below is put onto the card's VAT basis, which is
-    # the month's rate where the card's own was an assumption.
-    resolved = resolve_vat_rate(snap, month, professional=professional)
+    # First the green option, which the card prints on its own basis beside
+    # the formula it is added to, so every VAT step below moves the two alike.
+    resolved = resolve_green_option(snap, green=_green_option(entry, snap))
+    # Then every figure below is put onto the card's VAT basis, which is the
+    # month's rate where the card's own was an assumption.
+    resolved = resolve_vat_rate(resolved, month, professional=professional)
     # A custom entry's network off its region's sheet of the delivery year,
     # where it asks for it: before Brugel's power term, which a Brussels sheet
     # already carries, and the ceiling and the analog surcharge laid on after.

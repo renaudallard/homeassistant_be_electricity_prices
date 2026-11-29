@@ -42,6 +42,8 @@ where they apply:
   [professional]     -> VAT treatment and yearly volume, professional cards
   [direct_debit]     -> whether the household pays by direct debit, where
                         the card prices it
+  [green_option]     -> whether the household took the card's green
+                        electricity option, where the card prices one
   [dso_tariff_mode]  -> Walloon DSO billing mode
   [api_key]          -> ENTSO-E key (when the contract is priced off the
                         day-ahead market: dynamic per slot, spot-monthly on

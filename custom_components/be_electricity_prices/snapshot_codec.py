@@ -517,7 +517,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # the injection column, where a v91 row carried the consumption estimate.
 # v93: Engie's January 2024 cards spell the index "EPEX DAM", so their
 # formulas and month index read, where a v92 row kept the printed figures.
-_SNAPSHOT_SCHEMA_VERSION = 93
+# v94: Engie's dynamic cards carry the green option they price per kWh
+# (``green_option_eur_per_kwh``), which a v93 row did not read.
+_SNAPSHOT_SCHEMA_VERSION = 94
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
@@ -608,6 +610,8 @@ _ENERGY_OPTIONAL_KEYS = (
     # Set by resolve_volume_tier on a resolved leg, never on a card as parsed.
     "tier_formula_share",
     "tier_base",
+    # And by resolve_green_option, on the same terms.
+    "green_option_base",
     # Engie's Easy Variable, indexed on a forward price its card names.
     "forward_indexed",
 )
@@ -718,6 +722,7 @@ def _snapshot_to_dict(
         "supplier_prosumer_eur_per_kva_year": snap.supplier_prosumer_eur_per_kva_year,
         "welcome_credit_eur": snap.welcome_credit_eur,
         "direct_debit_discount_eur": snap.direct_debit_discount_eur,
+        "green_option_eur_per_kwh": snap.green_option_eur_per_kwh,
         "welcome_credit_eur_per_kwh": snap.welcome_credit_eur_per_kwh,
         "welcome_credit_injection_eur_per_kwh": (
             snap.welcome_credit_injection_eur_per_kwh
@@ -819,6 +824,7 @@ def _snapshot_from_dict(
         ),
         welcome_credit_eur=data.get("welcome_credit_eur"),
         direct_debit_discount_eur=data.get("direct_debit_discount_eur"),
+        green_option_eur_per_kwh=data.get("green_option_eur_per_kwh"),
         welcome_credit_eur_per_kwh=data.get("welcome_credit_eur_per_kwh"),
         welcome_credit_injection_eur_per_kwh=data.get(
             "welcome_credit_injection_eur_per_kwh"

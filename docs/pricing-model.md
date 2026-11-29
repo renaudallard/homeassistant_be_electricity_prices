@@ -691,6 +691,25 @@ reduction larger than the charge it comes off would pay the household to be supp
 the card in hand, so on the comparison page the household's payment method reaches a target
 whose card prices it and nowhere else.
 
+### The green electricity option
+
+Engie's Dynamic cards, residential and pro, print an optional supply of 100% Belgian green
+electricity per kWh beside the consumption formula ("Option énergie verte": 0,530 c€/kWh with
+VAT in December 2023, 1,060 since January 2024, 1,000 without VAT on the pro card). The
+reader keeps it as `SupplierSnapshot.green_option_eur_per_kwh`, the config flow asks the
+household whether it took it (`CONF_GREEN_OPTION`, unticked by default), and
+`resolve_green_option` (`providers/_green_option.py`) adds it to the dynamic leg's base,
+clearing the field either way. It runs first in `_resolve_snapshot`, on the card's own
+basis, so every VAT step after it moves the option with the base it joined, and the engine
+grosses a pro card's two alike. Only consumption takes it; the feed-in is untouched.
+
+The leg records the amount (`DynamicRates.green_option_base`), as `resolve_volume_tier`
+records the tranche, because a signing base typed on the signed-rate step replaces the
+formula's base: `_manual_energy_leg` lays the typed base under the option rather than
+dropping it. `_green_option` (`entry_answers.py`) gates on the card in hand like
+`_direct_debit`, so the comparison page carries the household's choice onto a target that
+prices the option and nowhere else.
+
 ### Volume-tiered energy
 
 EnergyVision's tiered range prices a first tranche of the YEAR's volume at a

@@ -72,6 +72,7 @@ the "Shown when" column gives the gate.
 | `analog_replaced` | `async_step_analog_replaced` (`flow_wizard.py`) | The day Fluvius put a digital meter in place of the analog one, an optional `DateSelector` suggesting the day held and nothing else, since a suggested day is billed when accepted | `CONF_ANALOG_REPLACED` | Right after `meter`, on a Flemish entry the box leaves digital: unticked, or not offered on the smart meter or a contract only a digital meter carries. Once where the entry holds no answer (`CONF_ANALOG_REPLACED` absent): at setup, and on the first edit of an entry stored before it was asked, which 0.42.1 and earlier stored with no analog answer at all and 0.43.0 to 0.44.2 with the box alone. In Edit settings when the analog box goes from ticked (as stored, `analog_meter(_stored_data())`) to unticked, or to not offered: the smart meter, or a contract only a digital meter carries, which a switch to a dynamic contract picks. Also on every edit of a Flemish entry holding a day with the box unticked, while that day falls in this year or the last (`_day_still_billed`), the years whose days the year-to-date walks and a backfill still price, so a wrong day can be changed; an older day stays stored for a backfill. Left blank, no day is analog, the way a box ticked by mistake bills, and the key is stored as `None`, the answer that keeps the step from coming back on every edit. A day is stored with `CONF_ANALOG_METER` unticked, also where the box was not offered: a social entry holding no answer would take the kept contract's (`analog_answer`) and ignore the day. A day in the future is refused with `analog_replaced_in_future`; an earlier one is kept whatever the year, since a backfill can reach back into it. Every day before it bills as analog (`analog_meter` with a day, `snapshot_resolve.py`), whatever meter the entry has since; dropped when the box is ticked again or the entry moves out of Flanders, another connection. A contract kept at a switch recorded while the box was still ticked, or before it was asked, takes the day too, being the same meter (`replaced_meter_facts`, `snapshot_resolve.py`, through `_unasked_facts`); one that answered digital keeps its answer. Removing the switch keeps the entry's day, or its blank, where the copy holds none and the contract put back is not analog, one that answered digital included (`_remove_last_switch`, `flow_switch.py`) |
 | `professional` | `async_step_professional` (`flow_wizard.py`) | Whether prices include VAT, and the estimated yearly consumption | `CONF_INCLUDE_VAT`, `CONF_ANNUAL_CONSUMPTION_KWH` | Only on a professional contract (`Contract.professional`, through `_contract_is_professional`); runs after `meter`. Not asked means both keys are DROPPED (`_ask_professional`) |
 | `direct_debit` | `async_step_direct_debit` (`flow_card_answers.py`) | Whether this household pays by direct debit | `CONF_DIRECT_DEBIT` | Only on a contract whose card prices a direct-debit payer (`Contract.direct_debit_discount`); runs after `meter` and after the professional step, where nothing downstream reads it. Not asked means the stored key is DROPPED (`_ask_direct_debit`), so an answer given on one contract cannot come back into force on another the day the user switches to a card that does grant a reduction |
+| `green_option` | `async_step_green_option` (`flow_card_answers.py`) | Whether this household took the card's green electricity option | `CONF_GREEN_OPTION` | Only on a contract whose card prices one (`Contract.green_option`); runs right after `direct_debit`'s place in the chain |
 | `dso_tariff_mode` | `async_step_dso_tariff_mode` (`flow_wizard.py`) | DSO billing mode (simple/bi/impact) | `CONF_DSO_TARIFF_MODE` | Region == Wallonia AND the contract is not `tou_impact` (`flow_wizard.py`) |
 | `api_key` | `async_step_api_key` (`flow_wizard.py`) | ENTSO-E token, or the keyless box (one of the two required) | `CONF_API_KEY`, `CONF_KEYLESS_SPOTS` | Contract kind == `dynamic` or `spot_monthly` (both are spot-indexed) |
 | `custom_energy` | `async_step_custom_energy` | Commodity formula (mode-dependent fields) | `CONF_CUSTOM_ENERGY_*`, `CONF_CUSTOM_YEARLY_FIXED_FEE` | Custom supplier only, after the energy/api-key step. The peak / off-peak energy boxes carry **no default** (`_add_custom_num(..., fallback=True)`): the pricing engine falls back to the single rate when they are absent, and a `vol.Optional` default is submitted verbatim when the user leaves the box alone, which wrote 0,00 into the entry and billed zero. They are shown for **both** `bi` and `dynamic` meters, matching `bi_capable` in `pricing.py`; gating on `bi` alone billed a fixed contract on a smart meter at the single rate for all 24 hours. A blanked box is popped (`_drop_blanked`), and each of the two steps pops only its own keys (`_CUSTOM_ENERGY_FALLBACK_KEYS` here, `_CUSTOM_DSO_FALLBACK_KEYS` on `custom_dso`), shown or not: popping every absent key from both made `custom_dso` throw away the energy split this step had just stored, so a bi-hourly card billed its single rate every hour. The monthly-average mode adds a factor and base per meter (`CONF_CUSTOM_ENERGY_FACTOR_PEAK`, `CONF_CUSTOM_ENERGY_BASE_PEAK` and their off-peak and exclusive-night twins) under the same meter rule and the same no-default rule, a blank box taking the energy factor or base, and the **Belpex RLP** box (`CONF_CUSTOM_ENERGY_RLP_WEIGHTED`) |
@@ -114,6 +115,10 @@ the "Shown when" column gives the gate.
                                           │
           offers_direct_debit? ───────────┼── yes → async_step_direct_debit
                                           │              │
+                          _ask_green_option  ◄──────────┘
+                                          │
+          offers_green_option? ───────────┼── yes → async_step_green_option
+                                          │              │
                           _after_meter  ◄───────────────┘
                                           │  install adds unique-id reject
                                           │
@@ -147,7 +152,7 @@ the "Shown when" column gives the gate.
 
 The branch helpers that join the conditional steps back into the main line are all
 in the mixin: `_after_contract`, `_after_settlement`, `_ask_professional`,
-`_ask_direct_debit` (`flow_card_answers.py`), `_after_meter` (`flow_wizard.py`), `_after_dso_tariff_mode`
+`_ask_direct_debit`, `_ask_green_option` (`flow_card_answers.py`), `_after_meter` (`flow_wizard.py`), `_after_dso_tariff_mode`
 (`flow_wizard.py`), `_after_api_key` (`flow_wizard.py`), `_before_solar`
 (`flow_wizard.py`), and `_after_solar` (`flow_wizard.py`).
 
@@ -302,6 +307,25 @@ quoted.
 Not asked means un-answered: `_ask_direct_debit` pops `CONF_DIRECT_DEBIT` on a contract that
 grants no reduction, the way `_after_contract` pops the settlement answer and
 `_ask_professional` the VAT treatment.
+
+### `green_option`: the green electricity option, where the card prices one
+
+Schema `_green_option_schema` (`flow_schemas.py`), one box, gated on `offers_green_option`
+(`providers/__init__.py`) reading `Contract.green_option`, set on Engie's two Dynamic
+contracts. Their cards print the option per kWh beside the consumption formula, "Option
+énergie verte", which the reader takes into `SupplierSnapshot.green_option_eur_per_kwh` on
+the card's own basis. Its own step, after `direct_debit`, for the same reasons.
+
+`resolve_green_option` (`providers/_green_option.py`) adds the figure to the dynamic leg's
+base when the household took it and clears the field either way. It runs first in
+`_resolve_snapshot`, before the VAT steps, so they move it with the base it joins, and it
+records the amount on the leg (`DynamicRates.green_option_base`) so a signing base typed over
+the card's (`_manual_energy_leg`) keeps the option on top. `_green_option`
+(`entry_answers.py`) requires both halves, the answer following the household onto a
+comparison target whose card prices the option and nowhere else, and `_ask_green_option`
+pops the answer on a contract that prices none. Unticked, the default, bills the card's
+price without the option. The live check holds the flag and the parsed figure to each
+other both ways (`_expect_green_option_registry`).
 
 ### `meter`: type, narrowed by contract kind
 

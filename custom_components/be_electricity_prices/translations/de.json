@@ -90,6 +90,16 @@
           "direct_debit": "Wird nur angezeigt, wenn die Tarifkarte einen Unterschied nennt, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: vier gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
         }
       },
+      "green_option": {
+        "title": "Ökostrom-Option",
+        "description": "Manche dynamischen Tarifkarten berechnen eine Ökostrom-Option pro kWh, zusätzlich zum Energiepreis.",
+        "data": {
+          "green_option": "Ich habe die Ökostrom-Option gewählt"
+        },
+        "data_description": {
+          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Verteilungstarif (Wallonien)",
         "description": "Wie Ihr Netzbetreiber Ihnen die Netznutzung abrechnet. 'Simple' / 'Bi-horaire' folgen der bestehenden Zählerkonvention. 'Tarif Impact' verwendet die 3 CWaPE-Tarifbänder nach Tageszeit (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) und erfordert einen intelligenten Zähler.",
@@ -478,6 +488,16 @@
         },
         "data_description": {
           "direct_debit": "Wird nur angezeigt, wenn die Tarifkarte einen Unterschied nennt, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: vier gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
+        }
+      },
+      "green_option": {
+        "title": "Ökostrom-Option",
+        "description": "Manche dynamischen Tarifkarten berechnen eine Ökostrom-Option pro kWh, zusätzlich zum Energiepreis.",
+        "data": {
+          "green_option": "Ich habe die Ökostrom-Option gewählt"
+        },
+        "data_description": {
+          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
         }
       },
       "dso_tariff_mode": {

@@ -113,7 +113,7 @@ Each of these has a section of its own further down; this is the scan.
 | **energie.be** | Dynamisch *(quarter-hourly EPEX)* · Variabel *(monthly Belpex_RLP)* · Vast | Flanders only · [`energiebe.py`](./custom_components/be_electricity_prices/providers/energiebe.py) · [notes](./docs/providers/energiebe.md)
 | **Energy Knights** | Agilior Online *(quarter-hourly Belpex_15)* · Agilis Online *(hourly Belpex_h)* · Essentia Online *(monthly Belpex_RLP)* · all three as **Green** · *withdrawn on 2026-10-01, marked † in the picker for households still on them:* Optima Online and Optima Online Green *(quarter-hourly Belpex_15, for an EMS trading on the imbalance market; what the trading earns is not modelled)* | Flanders only · [`energyknights.py`](./custom_components/be_electricity_prices/providers/energyknights.py) · [notes](./docs/providers/energyknights.md)
 | **EnergyVision** | Dynamisch *(quarter-hourly Belpex)* · 3 jaar vast *(Flanders and Wallonia)* · 5 jaar vast *(Flanders and Wallonia)* · 1.800 kWh vast *(all three regions)* · vaste injectieprijs 3 jaar · Laadpunt · Groene stroom *(Brussels, monthly Belpex-RLP-M)* · *withdrawn on 2026-11-01, marked † in the picker for households still on it:* 1 an fixe *(Wallonia)* · *withdrawn on 2025-10-01, marked †:* Goedkope stroom *(the first 1.000 kWh a year at a fixed rate and the rest on the month's Belpex-RLP-M, priced off its last card of September 2025 with each month's own index, levies and network; the 1 c€/kWh feed-in floor only from a June 2025 signing on, or with no contract start date or tariff card month set, so a household supplied from June 2025 on a card signed before it sets the tariff card month; no welcome credit)* | Flanders unless marked. The 1.800 kWh card is sold in all three regions and prices the same energy leg in each, but the Walloon card prints its own standing charge, which has moved between none and 70 EUR/yr in 2026 where the other two charge 50 EUR/yr. In Brussels EnergyVision trades as **Brusol** and publishes on its own site, and there the card is sold only to households with EnergyVision/Brusol panels on the roof; Groene stroom is Brusol's own product, any Brussels household can take it, and its cards up to September 2026 charged 250 EUR/yr, 230 on domiciliëring, which the setup flow asks about because those months still bill on it; the October 2026 card no longer prints the reduction · [`energyvision.py`](./custom_components/be_electricity_prices/providers/energyvision.py) · [notes](./docs/providers/energyvision.md)
-| **Engie** | Easy Fixed · Easy Variable · Direct Online · Basic Online · Dynamic · Empower Fixed · Empower Variable · Empower Flextime *(TOU)* · Flow · Empty House · the same eight as **pro** contracts, minus Direct Online and Basic Online | All three regions, Basic Online is Flanders + Wallonia only · [`engie.py`](./custom_components/be_electricity_prices/providers/engie.py) · [notes](./docs/providers/engie.md)
+| **Engie** | Easy Fixed · Easy Variable · Direct Online · Basic Online · Dynamic *(with its green electricity option, see setup step 7)* · Empower Fixed · Empower Variable · Empower Flextime *(TOU)* · Flow · Empty House · the same eight as **pro** contracts, minus Direct Online and Basic Online | All three regions, Basic Online is Flanders + Wallonia only · [`engie.py`](./custom_components/be_electricity_prices/providers/engie.py) · [notes](./docs/providers/engie.md)
 | **Frank Energie** | Dynamisch · Dynamisch HV · Dynamisch JN *(its November 2026 card waives the subscription for a contract's first year: billed at the October card's 27,96 EUR a year and credited back over that year to a contract signed on it)* · Dynamisch Slim · Dynamisch Plus *(since October 2026)* · each settled per hour, or per quarter-hour when switched to it in Frank's app · Variabel · Variabel HV · Variabel JN *(its November 2026 card waives the subscription the same way, on its own October card's)* · Variabel Slim · Variabel Plus · the five priced on the month's Belpex RLP_BE and crediting the feed-in on the month's M BELPEX SPP_BE · *withdrawn on 2026-11-01, marked † in the picker for households still on it:* Dynamisch VT *(titled Korting until September 2026)* · Variabel VT | Flanders only · [`frank.py`](./custom_components/be_electricity_prices/providers/frank.py) · [notes](./docs/providers/frank.md)
 | **Luminus** | Comfy · Comfy+ · ComfyFlex · ComfyFlex+ *(indexed on the delivery quarter's Belpex, re-priced on the quarter with an ENTSO-E key, and a closed quarter's months, key or not, settle on the index the next quarter's card names)* · MaxxFix · MaxxFlex · BasicFix · BasicFlex · SmartFlex *(TOU, with a Happy Sunday band on summer Sundays from October 2026)* · Dynamic · most months run a new-customer campaign tied to the month you sign, either a share of the energy cost (33% on the September 2026 Comfy card) or a volume of free energy (750 kWh as a cashback after 12 months, valued at the mono-hourly rate the card's terms name: its printed rate, or from October 2026 on MaxxFlex and ComfyFlex+ the card's own annual estimate), and it is billed from the card of your contract start month and to no contract signed in another, which the archive can only supply from September 2026 on: Luminus's own tariff archive serves a past month without its campaign, so a contract signed before then is priced with no campaign at all · the cards reissued on 29 October 2026 print no green energy and cogeneration cost and fold it into the energy price in a footnote, over unchanged figures, while Luminus's own page still bills it on top: October still bills it, read from the archive's card of the same quarter that prints it, and from November 2026, whose cards raised every formula base by about that cost, it is billed inside the energy price and no longer on top | Flanders + Wallonia only · [`luminus.py`](./custom_components/be_electricity_prices/providers/luminus.py) · [notes](./docs/providers/luminus.md)
 | **Mega** | Smart Fixed/Flex · Zen Fixed · Online Fixed/Flex · Cosy Fixed/Flex · Off-peak Impact *(Wallonia, CWaPE 3-band)* · Dynamic · *withdrawn on 2026-10-30, marked † in the picker for households still on them:* Off-peak Fixed · Off-peak Flex · the Flex and Impact cards index monthly on the RLP-weighted Belpex, the SME cards on the plain mean; most of the range grants a first-year ristourne, credited at the twelve-month anniversary (fourteen on Zen Fixed and its pro twin, and on Smart Flex and its pro twin in the months their card says so), or by the day from the first invoice on the residential cards since October 2026, its per-kWh half priced on what your first twelve months drew once they are over and your meter recorded them, and nineteen cards price it on whether the household pays by direct debit; every card that grants the ristourne adds a first-year bonus on the export, credited with the ristourne to a household on the injection regime once a year of its feed-in is measured · **pro**: SME Fixed/Flex · Smart Fixed/Flex · Online Fixed · Cosy Fixed/Flex · Dynamic · Zen Fixed · *withdrawn on 2026-11-01, marked †:* Off-peak Fixed | All three regions · [`mega.py`](./custom_components/be_electricity_prices/providers/mega.py) · [notes](./docs/providers/mega.md)
@@ -683,7 +683,17 @@ dropped rather than billed on the new card.
    every contract whose card grants none, and an answer given on one
    contract is dropped when you switch to a contract that does not ask for
    it, so it cannot come back into force later.
-7. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
+7. **Green electricity option** *(only where the card prices it)* — whether
+   you took the 100% Belgian green electricity option Engie Dynamic sells, on
+   its residential and pro cards alike. The card prints its price per kWh
+   beside the formula (1,060 c€/kWh with VAT, 1,000 without on the pro card,
+   since January 2024), and the integration reads it off each month's card
+   and adds it to the energy price of every kWh you take from the grid; the
+   feed-in price does not change. Unticked, the card's price without the
+   option is billed, as before the question existed. Like the direct debit
+   answer, it is hidden on every other contract and dropped when you switch
+   to one.
+8. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too
    (Bolt's variable cards, OCTA+ Boost Flex, Eco Boost Flex and Basic Online
@@ -695,7 +705,7 @@ dropped rather than billed on the new card.
    that day/night rule, so there it holds whatever meter you picked, a
    single-rate one included. TotalEnergies' Walloon cards say their day/night
    split does not apply under Impact and bill the single rate in every band.
-8. **ENTSO-E API key or keyless day-ahead prices** *(dynamic and monthly-indexed contracts, both of
+9. **ENTSO-E API key or keyless day-ahead prices** *(dynamic and monthly-indexed contracts, both of
    which price the commodity off spot; also offered, skippable, right after
    the Solar panels step, to every
    contract whose energy is indexed on the delivery month's mean and whose
@@ -738,7 +748,7 @@ dropped rather than billed on the new card.
    Ecofix's, and on Bolt and ComfyFlex the previous quarter's), until a later card
    settles the closed month or quarter where the supplier prints the index
    it closed at.
-9. **Capacity tariff peak source** *(Flanders only, not asked on an
+10. **Capacity tariff peak source** *(Flanders only, not asked on an
    exclusive-night circuit, whose peak is billed on the main entry: see
    [Exclusive-night meter circuit](#exclusive-night-meter-circuit), nor on an
    analog meter, billed on 2,5 kW)* — a sensor, or a fixed
@@ -766,13 +776,13 @@ dropped rather than billed on the new card.
    twice; the auto-pick refuses non-power sources. It runs at install, or
    when an edit moves the entry into Flanders; a later edit leaves a field
    you cleared empty.
-10. **Connection power** *(Brussels only)* — the contractual connection power
+11. **Connection power** *(Brussels only)* — the contractual connection power
    tier (≤ 1.44 / 1.44-6 / 6-9.6 / 9.6-13 / 13-18 / 18-36 / 36-56 / > 56 kVA).
    Brussels bills a Brugel OSP (Obligations de Service Public) annual fee
    scaled by this tier, and a connection above 13 kVA is billed Sibelga's
    own higher power term in place of the data-management charge; existing
    entries default to the 1.44-6 kVA tier.
-11. **Solar panels** — inverter capacity in kVA + the regime that applies:
+12. **Solar panels** — inverter capacity in kVA + the regime that applies:
    - **No solar panels** *(default)* — no extra sensors.
    - **Compensation regime** — Wallonia only, installations **certified before
      2024-01-01**, valid until 2030-12-31. Needs the inverter capacity, which
@@ -795,7 +805,7 @@ dropped rather than billed on the new card.
      meters and Brussels. Creates `injection_price`, ready for HA Energy,
      `projected_year_injection` and `rolling_year_injection`, plus the day and night
      injection price sensors on a bi-hourly or dynamic meter.
-12. **Energy meters** *(optional, all four / two fields are skippable)* —
+13. **Energy meters** *(optional, all four / two fields are skippable)* —
    feeds the `current_year_cost` sensor. Whichever way you wire it, every
    field wants a **cumulative** kWh reading, one that only ever climbs.
    A sensor that resets, such as a "this year" or "this month" total,

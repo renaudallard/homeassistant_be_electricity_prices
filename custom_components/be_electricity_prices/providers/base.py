@@ -383,6 +383,13 @@ class SupplierSnapshot:
     # applies it, clearing this field as it goes so no later reader can apply
     # it twice.
     direct_debit_discount_eur: float | None = None
+    # The green electricity option the card prices per kWh on top of the
+    # energy price, in EUR/kWh on the card's own basis, or None where it
+    # offers none: Engie Dynamic's "Option énergie verte" and Dots' "Optie
+    # Dynamic Green". Whether this household took it is a per-entry answer
+    # (``CONF_GREEN_OPTION``); ``resolve_green_option`` adds it where it did
+    # and clears this field either way.
+    green_option_eur_per_kwh: float | None = None
     # A welcome credit that is a reduction on the ENERGY PRICE rather than a
     # lump: Mega's ristourne is "une reduction de 4.929 c EUR/kWh (TVA de 6%
     # incluse) sur le prix de l'energie ... pour votre premiere annee de
