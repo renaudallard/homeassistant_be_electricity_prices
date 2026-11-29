@@ -97,7 +97,7 @@
           "green_option": "Ik koos de optie groene stroom"
         },
         "data_description": {
-          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
+          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic en \"Optie Dynamic Green\" bij Dots Dynamic en Dynamic Insights. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
         }
       },
       "dso_tariff_mode": {
@@ -497,7 +497,7 @@
           "green_option": "Ik koos de optie groene stroom"
         },
         "data_description": {
-          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
+          "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic en \"Optie Dynamic Green\" bij Dots Dynamic en Dynamic Insights. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
         }
       },
       "dso_tariff_mode": {

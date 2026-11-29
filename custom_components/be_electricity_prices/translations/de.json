@@ -97,7 +97,7 @@
           "green_option": "Ich habe die Ökostrom-Option gewählt"
         },
         "data_description": {
-          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
+          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic und „Optie Dynamic Green“ bei Dots Dynamic und Dynamic Insights. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
         }
       },
       "dso_tariff_mode": {
@@ -497,7 +497,7 @@
           "green_option": "Ich habe die Ökostrom-Option gewählt"
         },
         "data_description": {
-          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
+          "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic und „Optie Dynamic Green“ bei Dots Dynamic und Dynamic Insights. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
         }
       },
       "dso_tariff_mode": {

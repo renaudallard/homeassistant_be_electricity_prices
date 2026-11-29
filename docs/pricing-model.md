@@ -702,6 +702,8 @@ household whether it took it (`CONF_GREEN_OPTION`, unticked by default), and
 clearing the field either way. It runs first in `_resolve_snapshot`, on the card's own
 basis, so every VAT step after it moves the option with the base it joined, and the engine
 grosses a pro card's two alike. Only consumption takes it; the feed-in is untouched.
+Dots' Dynamic and Dynamic Insights cards price their Dynamic Green option the same way
+(0,419 c€/kWh with VAT on the November 2026 cards), read off the footnote both print.
 
 The leg records the amount (`DynamicRates.green_option_base`), as `resolve_volume_tier`
 records the tranche, because a signing base typed on the signed-rate step replaces the

@@ -162,12 +162,21 @@ The plain pypdf reading of the second page detaches figures from their rows
 so the card is read word-aligned (`fetch_pdf_text_aligned` with OCTA+'s word
 joining), which keeps every row whole. The plain reading is refused: its price row is split over lines.
 
+## The Dynamic Green option
+
+Both cards price guarantees of origin on top of the energy price for a
+household that opts in, c€0,419/kWh on the November 2026 cards. The figure is
+read off the footnote both print in the same words (`_GREEN_RE`, "Indien de
+klant kiest voor Dynamic Green is er een meerkost van c€0,419/kWh"), as
+printed with the 6% VAT the card's header states for every figure it does not
+mark otherwise, into `green_option_eur_per_kwh`. Both contracts carry
+`green_option` in the registry, so the setup asks the household whether it
+took the option, and `resolve_green_option` adds it to the base of every kWh
+drawn from the grid (see `docs/pricing-model.md`). A card without the
+footnote reads None, which the live check reports against the flag.
+
 ## Not modelled
 
-- The Dynamic Green option, c€0,419/kWh on top of the energy price for the
-  guarantees of origin. It is an extra a household opts into, and the
-  integration has no setting for one; an entry on it is billed that much
-  short.
 - Insights' P1 dongle, €49,99 once including 21% VAT.
 - Energiedelen, 12,1 € a month, billed only to a household sharing energy.
 - The Connecting the Dots referral credit, €1,50 a month per contract a

@@ -517,8 +517,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # the injection column, where a v91 row carried the consumption estimate.
 # v93: Engie's January 2024 cards spell the index "EPEX DAM", so their
 # formulas and month index read, where a v92 row kept the printed figures.
-# v94: Engie's dynamic cards carry the green option they price per kWh
-# (``green_option_eur_per_kwh``), which a v93 row did not read.
+# v94: Engie's and Dots' dynamic cards carry the green option they price per
+# kWh (``green_option_eur_per_kwh``), which a v93 row did not read.
 _SNAPSHOT_SCHEMA_VERSION = 94
 
 # The oldest stored schema a rejected blob may still be replayed from when no

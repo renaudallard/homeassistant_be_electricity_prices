@@ -312,9 +312,9 @@ grants no reduction, the way `_after_contract` pops the settlement answer and
 
 Schema `_green_option_schema` (`flow_schemas.py`), one box, gated on `offers_green_option`
 (`providers/__init__.py`) reading `Contract.green_option`, set on Engie's two Dynamic
-contracts. Their cards print the option per kWh beside the consumption formula, "Option
-énergie verte", which the reader takes into `SupplierSnapshot.green_option_eur_per_kwh` on
-the card's own basis. Its own step, after `direct_debit`, for the same reasons.
+contracts and on Dots' two. Engie's cards print the option per kWh beside the consumption
+formula, "Option énergie verte", and Dots' in a footnote, "Optie Dynamic Green"; each reader
+takes it into `SupplierSnapshot.green_option_eur_per_kwh` on the card's own basis. Its own step, after `direct_debit`, for the same reasons.
 
 `resolve_green_option` (`providers/_green_option.py`) adds the figure to the dynamic leg's
 base when the household took it and clears the field either way. It runs first in

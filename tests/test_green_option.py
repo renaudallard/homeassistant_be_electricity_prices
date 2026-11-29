@@ -48,6 +48,7 @@ from custom_components.be_electricity_prices.flow_card_answers import (
 )
 from custom_components.be_electricity_prices.providers import (
     EXTRACTORS,
+    dots,
     offers_green_option,
 )
 from custom_components.be_electricity_prices.providers._green_option import (
@@ -76,7 +77,12 @@ _CARDS = [
     ("engie_dynamic", "engie_dynamic_v_2025-09.pdf", REGION_FLANDERS, 0.0106),
     ("engie_pro_dynamic", "engie_pro_dynamic_v.pdf", REGION_FLANDERS, 0.01),
 ]
-_OFFERED = {("engie", "engie_dynamic"), ("engie", "engie_pro_dynamic")}
+_OFFERED = {
+    ("engie", "engie_dynamic"),
+    ("engie", "engie_pro_dynamic"),
+    ("dots", "dots_dynamic"),
+    ("dots", "dots_dynamic_insights"),
+}
 
 
 def _engie_dynamic() -> SupplierSnapshot:
@@ -119,6 +125,27 @@ def test_a_dynamic_card_reads_its_green_option(
 def test_a_card_without_the_column_reads_none(contract: str, fixture: str) -> None:
     snap = parse_snapshot(contract, {REGION_FLANDERS: fixture_text(fixture)})
     assert snap.green_option_eur_per_kwh is None
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture"),
+    [
+        ("dots_dynamic", "dots_dynamic_2026-11.pdf"),
+        ("dots_dynamic_insights", "dots_dynamic_insights_2026-11.pdf"),
+    ],
+)
+def test_a_dots_card_reads_its_dynamic_green_option(
+    contract: str, fixture: str
+) -> None:
+    """Read off the footnote both cards print, as printed with the VAT the
+    card states for every figure it does not mark otherwise."""
+    text = fixture_text(fixture, aligned=True)
+    snap = dots.parse_snapshot(contract, text, "t://")
+    assert snap.green_option_eur_per_kwh == pytest.approx(0.00419)
+    footnote = "kiest voor Dynamic Green is er een meerkost van c€0,419/kWh"
+    assert text.count(footnote) == 1
+    plain = dots.parse_snapshot(contract, text.replace(footnote, ""), "t://")
+    assert plain.green_option_eur_per_kwh is None
 
 
 def test_a_green_option_column_short_of_its_figures_is_refused() -> None:
