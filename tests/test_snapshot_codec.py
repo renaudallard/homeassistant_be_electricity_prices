@@ -30,11 +30,13 @@ from custom_components.be_electricity_prices.providers.base import (
     TaxOverlay,
 )
 from custom_components.be_electricity_prices.snapshot_codec import (
+    _snapshot_from_dict,
+    _snapshot_to_dict,
+)
+from custom_components.be_electricity_prices.snapshot_figures import (
     _MAX_PER_KWH,
     _figure_bound,
     _figure_fields,
-    _snapshot_from_dict,
-    _snapshot_to_dict,
 )
 from custom_components.be_electricity_prices.snapshot_months import (
     ArchivedCard,
