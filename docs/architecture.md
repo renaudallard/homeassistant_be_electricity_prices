@@ -120,6 +120,7 @@ relative to that package directory.
 | `day_night.py` | The classic two-register (day / night) schedule: `is_offpeak` per region, the household's Flemish day hours (`day_start_for`, `CONF_DAY_HOURS`) and the federal holidays (`is_belgian_holiday`) it and `tou_slot` read. Pure functions, split out of `pricing.py`. |
 | `config_flow.py` | The config flow and the options flow: where each starts, the options menu, and how the result is saved. |
 | `flow_wizard.py` | The step handlers both flows share (supplier and region, contract, DSO sub-area, meter, DSO billing mode, ENTSO-E key, capacity, connection power, solar, energy meters). |
+| `flow_card_answers.py` | `_CardAnswersMixin`: the steps of that chain asked only where the card picked prices the answer (direct debit), each forgetting a stored answer where it does not. |
 | `flow_schemas.py` | The voluptuous schema builders and validators each step calls, including the ENTSO-E key check against the live endpoint. |
 | `flow_contracts.py` | Which supplier and contract a household can pick, and what each one is: sold in this region, professional, spot-settled, index-tracking. Read-only over the registry. |
 | `flow_schemas_custom.py` | The four forms behind the custom supplier, where a household types its own card in leg by leg. |

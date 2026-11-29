@@ -53,7 +53,6 @@ from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
     CONF_DAY_HOURS,
-    CONF_DIRECT_DEBIT,
     CONF_DSO_TARIFF_MODE,
     CONF_ENECO_BILL,
     CONF_INCLUDE_VAT,
@@ -75,6 +74,7 @@ from .const import (
     SUPPLIER_ENECO,
 )
 from .fees import bills_capacity, compensation_lacks_kva
+from .flow_card_answers import _CardAnswersMixin
 from .flow_contracts import (
     _contract_has_spot_injection,
     _contract_is_month_indexed,
@@ -95,7 +95,6 @@ from .flow_schemas import (
     _api_key_schema,
     _connection_power_schema,
     _contract_schema,
-    _direct_debit_schema,
     _drop_blanked,
     _dso_schema,
     _dso_tariff_mode_schema,
@@ -131,7 +130,6 @@ from .flow_switch import (
     _validate_contract_dates,
 )
 from .providers import (
-    offers_direct_debit,
     offers_quarter_hourly,
     settlement_answer,
     takes_signing_rate,
@@ -148,7 +146,7 @@ def _day_still_billed(data: Mapping[str, Any]) -> bool:
     return held is not None and held.year >= dt_util.now().year - 1
 
 
-class _WizardStepsMixin:
+class _WizardStepsMixin(_CardAnswersMixin):
     """Wizard steps shared by ``BePricesConfigFlow`` and ``BePricesOptionsFlow``.
 
     Both flows walk supplier -> contract -> dso -> meter -> ... -> meters; only
@@ -527,33 +525,6 @@ class _WizardStepsMixin:
             return await self._ask_direct_debit()
         return self.async_show_form(
             step_id="professional", data_schema=_professional_schema(self._data)
-        )
-
-    async def _ask_direct_debit(self) -> ConfigFlowResult:
-        """Only a card that prices a direct-debit payer differently.
-
-        Every other card charges the same standing charge however the invoice
-        is settled, so asking would be a box whose answer changes nothing.
-        """
-        if not offers_direct_debit(
-            self._data.get(CONF_SUPPLIER), self._data.get(CONF_CONTRACT)
-        ):
-            # The box was not asked, so an answer stored against a previous
-            # contract has to go: on a card that grants no reduction it is
-            # inert, and it would come back into force the day the user
-            # switched to one that does.
-            self._data.pop(CONF_DIRECT_DEBIT, None)
-            return await self._after_meter()
-        return await self.async_step_direct_debit()
-
-    async def async_step_direct_debit(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            self._data.update(user_input)
-            return await self._after_meter()
-        return self.async_show_form(
-            step_id="direct_debit", data_schema=_direct_debit_schema(self._data)
         )
 
     async def _offer_unverified_key(self, key: str, came_from: str) -> ConfigFlowResult:
