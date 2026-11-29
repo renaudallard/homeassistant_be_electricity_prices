@@ -49,6 +49,7 @@ from .const import (
     CONF_MANUAL_ENERGY_SINGLE,
     CONF_MANUAL_YEARLY_FEE,
 )
+from .entry_answers import _include_vat
 from .injection import _register_coefficients, _slot_coefficients
 from .providers._rates import (
     DynamicRates,
@@ -62,7 +63,6 @@ from .providers._rates import (
 )
 from .providers._settle import _register_indices, settled_registers
 from .providers.base import SupplierSnapshot
-from .snapshot_resolve import _include_vat
 from .spot_stats import spots_available
 
 

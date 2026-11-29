@@ -687,7 +687,7 @@ can turn a spot-monthly leg into a fixed one: the fee travels across that conver
 reduction still waiting to be applied would not. The result floors at zero, since a
 reduction larger than the charge it comes off would pay the household to be supplied.
 
-`_direct_debit` (`snapshot_resolve.py`) requires the stored answer AND the registry flag of
+`_direct_debit` (`entry_answers.py`) requires the stored answer AND the registry flag of
 the card in hand, so on the comparison page the household's payment method reaches a target
 whose card prices it and nowhere else.
 

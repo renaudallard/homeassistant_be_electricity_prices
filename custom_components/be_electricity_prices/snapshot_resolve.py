@@ -59,21 +59,14 @@ from .const import (
     CONF_CUSTOM_DSO_FROM_BRUGEL,
     CONF_CUSTOM_DSO_FROM_CWAPE,
     CONF_CUSTOM_DSO_FROM_FLUVIUS,
-    CONF_CUSTOM_PROFESSIONAL,
-    CONF_CUSTOM_VAT_RATE,
-    CONF_DIRECT_DEBIT,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
-    CONF_INCLUDE_VAT,
     CONF_METER,
     CONF_PREVIOUS_CONTRACTS,
-    CONF_QUARTER_HOURLY,
     CONF_REGION,
     CONF_SOLAR_REGIME,
     CONF_SUPPLIER,
     DEFAULT_ANNUAL_CONSUMPTION_KWH,
-    DEFAULT_DIRECT_DEBIT,
-    DEFAULT_INCLUDE_VAT,
     DSO_MODE_IMPACT,
     METER_BI,
     METER_EXCLUSIVE_NIGHT,
@@ -87,6 +80,12 @@ from .const import (
 )
 from .cwape import cached_network as cached_cwape_network
 from .cwape import ensure_network as ensure_cwape_network
+from .entry_answers import (
+    _custom_professional,
+    _direct_debit,
+    _include_vat,
+    _quarter_hourly,
+)
 from .excise_law import household_schedule
 from .fluvius import (
     cached_analog_surcharge,
@@ -104,8 +103,6 @@ from .network_year import (
 )
 from .providers import (
     is_professional,
-    offers_direct_debit,
-    offers_quarter_hourly,
     prints_earlier_network,
     withdrawn_on,
 )
@@ -132,80 +129,6 @@ from .signing_month import resolve_signed_feed_in_floor
 # household's measured yearly export. The proxy carries no coordinator, and no
 # key the user can type holds the figure, so it gets one of its own.
 QUOTED_ANNUAL_INJECTION_KWH = "quoted_annual_injection_kwh"
-
-
-def _include_vat(entry: ConfigEntry) -> bool:
-    """Whether this entry wants its prices VAT-inclusive.
-
-    Inert on a residential card, which prints VAT-inclusive already; it
-    only bites on a card published excluding VAT.
-
-    The expert custom supplier never asks: the VAT rate typed on its tax step
-    answers instead, 0 for a business that deducts it. Its own card bills the
-    same either way, since apply_vat leaves a 0 rate alone and grosses a
-    positive one as the default did, but a professional card quoted for it on
-    the compare page is put onto the basis the entry bills on.
-    """
-    data = entry.data
-    if CONF_INCLUDE_VAT not in data and data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
-        # Unset, the rate is the month's residential one, never zero.
-        rate = data.get(CONF_CUSTOM_VAT_RATE)
-        return rate is None or float(rate) > 0.0
-    return bool(data.get(CONF_INCLUDE_VAT, DEFAULT_INCLUDE_VAT))
-
-
-def _quarter_hourly(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
-    """Whether this snapshot should settle per quarter-hour for this entry.
-
-    Both halves have to agree, exactly as the injection and month-index
-    registry flags do. The stored answer alone would keep billing per quarter
-    after a supplier withdrew the option; the registry flag alone knows the
-    product offers a choice but not which side this household took.
-
-    The registry half is asked about the CARD in hand, not about the entry's
-    own contract, because the compare page resolves an alternative supplier's
-    snapshot through a proxy that carries the user's ``supplier`` /
-    ``contract``. Reading those would take a Frank customer's answer and
-    settle a Mega card per quarter-hour, which Mega does not sell. Asking the
-    snapshot keeps the entry's own card on exactly the same path (the two
-    contracts are the same one there) and carries the preference across only
-    where the target really offers the choice.
-    """
-    if not bool(entry.data.get(CONF_QUARTER_HOURLY, False)):
-        return False
-    return offers_quarter_hourly(snap.supplier, snap.contract)
-
-
-def _direct_debit(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
-    """Whether this entry's standing charge takes the card's direct-debit cut.
-
-    Both halves have to agree, for the reason :func:`_quarter_hourly` gives,
-    and the registry half is asked about the CARD in hand for the same one:
-    the compare page resolves an alternative supplier's snapshot through a
-    proxy carrying the user's own supplier and contract, and how a household
-    pays is a fact about the household, so it should follow it onto a target
-    whose card prices it, and nowhere else.
-    """
-    if not bool(entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)):
-        return False
-    return offers_direct_debit(snap.supplier, snap.contract)
-
-
-def _custom_professional(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
-    """Whether a custom formula entry is a business keeping its typed levies.
-
-    The registry says which supplier cards are professional, and the expert
-    custom supplier has no card for it to describe: the household says so on
-    the tax step instead. A business there owes the professional excise and
-    energy contribution it typed, which the residential corrections below
-    would otherwise replace. Asked about the CARD in hand for the reason
-    :func:`_quarter_hourly` gives: the compare page resolves another
-    supplier's card through a proxy carrying this entry's data, and the
-    answer describes the levies typed here, not that card's.
-    """
-    if snap.supplier != SUPPLIER_CUSTOM:
-        return False
-    return bool(entry.data.get(CONF_CUSTOM_PROFESSIONAL, False))
 
 
 def offers_analog_meter(data: Mapping[str, Any]) -> bool:
