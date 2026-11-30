@@ -44,6 +44,12 @@ integration tracks these:
   fixed for the term instead of indexed.
 - **GSLP** ("Goedkope stroom + Laadpunt", Flanders) - the 1.000 kWh tranche again, with the
   charging point's much larger 410 €/yr standing charge.
+- **GGS** ("Goedkope groene stroom", Flanders) - the 1.000 kWh tranche, counted during the
+  solar hours and settled by Voordeelzekerheid, on GS1800V's `1,12 x Belpex-RLP-M + 20
+  EUR/MWh` and 50 €/yr. Cards from October 2026, supplied to existing customers and absent
+  from the listing's script; the card is found by its name like the rest. November's
+  first upload printed 9,54 c€/kWh for the tranche, its reissue (`_0`) 11,66, which the
+  newest-upload walk reads; October's card prints 9,54.
 - **GS** ("Goedkope stroom", Flanders) - the original tiered product, withdrawn from
   October 2025 and read off its last card alone: see
   [The withdrawn Goedkope stroom (GS)](#the-withdrawn-goedkope-stroom-gs) below.
@@ -116,6 +122,7 @@ token, which site and which archive layout that region's publication uses:
 | `energyvision_tiered_1800` | EnergyVision 1.800 kWh vast | spot_monthly | GS1800V | flanders → `nl`, wallonia → `WAL-fr`, brussels → `BXL-nl` | n/a |
 | `energyvision_fixed_injection_3y` | EnergyVision vaste injectieprijs 3 jaar | spot_monthly | GSVI3 | flanders → `nl` | n/a |
 | `energyvision_laadpunt` | EnergyVision Laadpunt | spot_monthly | GSLP | flanders → `nl` | n/a |
+| `energyvision_goedkope_groene_stroom` | EnergyVision Goedkope groene stroom | spot_monthly | GGS | flanders → `nl` | n/a |
 | `energyvision_groene_stroom` | EnergyVision Groene stroom | spot_monthly | GRS | brussels → `BXL-nl` | n/a |
 | `energyvision_goedkope_stroom` | EnergyVision Goedkope stroom (withdrawn 2025-10-01) | spot_monthly | GS | flanders, not in the file name | n/a |
 
@@ -442,9 +449,9 @@ card says "is geldig voor het product ... van juli 2026", so the month name sits
 "geldig" validity-keyword window and resolves to the last day of the month
 (`date(2026, 7, 31)`, `test_publication_label_and_valid_until`).
 
-## The monthly cards (GS1800V / GSVI3 / GSLP / GRS)
+## The monthly cards (GS1800V / GSVI3 / GSLP / GGS / GRS)
 
-Three of the four print the tranche and its remainder as two rows on page 1:
+Four of the five print the tranche and its remainder as two rows on page 1:
 
 ```
 Groene stroom (<1.800 kWh - vast tarief)     10,60 €cent/kWh
@@ -627,7 +634,7 @@ GSLP. Two things in footnote a differ from GS1800V's, and the fold is inexact on
   registers pay the one formula, so a day/night meter is billed exactly while the kWh the
   tranche counts reach 1.000 a year; under that, the tranche is credited to the other kWh
   too, (1.000 - those kWh) x (formula - 9,54) a year too little.
-- **There is no Voordeelzekerheid.** GS1800V, GSVI3 and GSLP settle the year so the whole
+- **There is no Voordeelzekerheid.** GS1800V, GSVI3, GSLP and GGS settle the year so the whole
   tranche lands at the fixed rate whenever the volume allowed it; this card does not, and
   spreads the 1.000 kWh pro rata per day (1124, 1224 and 0125) or over the months on the
   solar profile (0325, 0625 and 0925). A month that uses less than its share loses the rest, which the
@@ -649,10 +656,10 @@ Goedkope stroom is the exception: its last card prints "Eenmalige welkomstkortin
 printed its own, so with only the last read no credit is granted (`welcome_credit_eur`
 `None`) rather than one off a card the household did not sign.
 
-Four of the six cards print an `Eenmalige welkomstkorting` above the standing charge:
+Four of the seven cards print an `Eenmalige welkomstkorting` above the standing charge:
 180 EUR on GSDYN, 240 on GS3JV, 200 on GS1800V, 50 on GSVI3. `_welcome_credit` reads it
 into `SupplierSnapshot.welcome_credit_eur`, and unlike the standing charge a missing row
-is not an error: GSLP prints none, and the Walloon card carries footnote e describing the
+is not an error: GSLP prints none, GGS's footnote f describes one with no amount, and the Walloon card carries footnote e describing the
 credit while printing no amount for it, so there is nothing to grant.
 
 Footnote e (d on the dynamic card and Brusol's Groene stroom) is the whole rule, and it changed in July
@@ -881,6 +888,7 @@ The fixtures live under `tests/fixtures/`:
 | `energyvision_groene_stroom_bxl_jan.pdf` | the same card for January 2026, the archive's copy: the degressive excise table on a Brussels card |
 | `energyvision_tiered_1800_wal_sep.pdf` | the GS1800V card for Wallonia, same month: the French publication of the tiered shape |
 | `energyvision_laadpunt_nov.pdf` | the GSLP card for November 2026: the levy row spelled "GSC en WKK" |
+| `energyvision_goedkope_groene_stroom_nov.pdf` | the GGS card for November 2026 as reissued (`_0`): 11,66 c EUR/kWh for the first 1.000 kWh |
 | `energyvision_tiered_1800_wal_nov.pdf` | the Walloon GS1800V card for November 2026: the tranche bound grouped with a space, "<1 800 kWh" |
 | `energyvision_tiered_1800_nov.pdf` | the Flemish GS1800V card for November 2026 as corrected on 2 November, filed in `2026-11` only: 12,72 c EUR/kWh for the first 1.800 kWh, a 35 EUR welcome credit |
 | `energyvision_goedkope_stroom_sep2025.pdf` | the GS "Goedkope stroom" card for September 2025, its last issue, electricity and gas: 9,54 c EUR/kWh for the first 1.000 kWh and the 2025 network table |

@@ -7803,7 +7803,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # with it. Dots Energy adds its two dynamic cards, which read in
         # about 1,5 s each, and Belvus Dynamisch one more at about 0,5 s.
         # Wase Wind adds Vol dynamisch and Vast-dynamisch at about 0,7 s.
-        ("flanders", "spot", False): 47,
+        # EnergyVision's Goedkope groene stroom adds one more tiered card,
+        # inside the supplier's 9,1 s reservation.
+        ("flanders", "spot", False): 48,
         ("flanders", "spot", True): 6,
         ("flanders", "slot", False): 2,
         ("flanders", "slot", True): 1,

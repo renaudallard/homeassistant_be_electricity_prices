@@ -127,6 +127,7 @@ def _wal_aug() -> SupplierSnapshot:
 _TIERED_1800 = "energyvision_tiered_1800"
 _TIERED_VI3 = "energyvision_fixed_injection_3y"
 _TIERED_LP = "energyvision_laadpunt"
+_TIERED_GGS = "energyvision_goedkope_groene_stroom"
 
 
 def _tiered(
@@ -529,6 +530,7 @@ def test_energyvision_is_registered() -> None:
         _TIERED_1800,
         _TIERED_VI3,
         _TIERED_LP,
+        _TIERED_GGS,
         "energyvision_groene_stroom",
         "energyvision_goedkope_stroom",
     }
@@ -545,7 +547,7 @@ def test_each_contract_is_offered_exactly_where_a_card_exists() -> None:
     assert regions[_FIXED_5Y] == frozenset({"flanders", "wallonia"})
     assert regions[_FIXED_WAL] == frozenset({"wallonia"})
     assert regions[_TIERED_1800] == frozenset({"flanders", "wallonia", "brussels"})
-    for tiered in (_TIERED_VI3, _TIERED_LP):
+    for tiered in (_TIERED_VI3, _TIERED_LP, _TIERED_GGS):
         assert regions[tiered] == frozenset({"flanders"})
 
 
@@ -557,7 +559,7 @@ def test_contract_kinds() -> None:
     assert kinds[_FIXED_WAL] == "fixed"
     # The tiered range settles on a monthly index once the tranche is spent,
     # so the flow collects the ENTSO-E key the way it does for a dynamic card.
-    for tiered in (_TIERED_1800, _TIERED_VI3, _TIERED_LP):
+    for tiered in (_TIERED_1800, _TIERED_VI3, _TIERED_LP, _TIERED_GGS):
         assert kinds[tiered] == "spot_monthly"
 
 
@@ -894,6 +896,38 @@ def test_the_laadpunt_card_reads_its_own_gsc_wording() -> None:
     assert energy.tier_rate == pytest.approx(0.0954)
     # The charging-point product carries a much larger standing charge.
     assert energy.yearly_fixed_fee == pytest.approx(410.0)
+
+
+def test_the_goedkope_groene_stroom_card() -> None:
+    """GGS, November 2026 as reissued (_0): the year's first 1.000 kWh at
+    11,66 c/kWh, the rest on "1,12 x Belpex-RLP-M + 20 EUR/MWh", the feed-in
+    on "0,6 x Belpex-SPP-M - 15 EUR/MWh" with its 1 c/kWh minimum. Footnote f
+    describes a welcome credit and prints no amount, so none is granted."""
+    snap = _tiered(_TIERED_GGS, "energyvision_goedkope_groene_stroom_nov.pdf")
+    assert snap.publication_label == "november 2026"
+    energy = snap.energy
+    assert isinstance(energy, SpotMonthlyRates)
+    assert energy.tier_kwh == pytest.approx(1000.0)
+    assert energy.tier_rate == pytest.approx(0.1166)
+    assert energy.factor == pytest.approx(1.12 * 1.06)
+    assert energy.base == pytest.approx(0.020 * 1.06)
+    assert energy.yearly_fixed_fee == pytest.approx(50.0)
+    assert energy.rlp_indexed is True
+    assert energy.rlp_blend == "flanders"
+    # The printed 23,49 and 4,13 are worked out at the VNR's November 2026
+    # year prices, 18,003 and 9,377 c/kWh.
+    assert energy.factor * 0.18003 + energy.base == pytest.approx(0.2349, abs=5e-5)
+    inj = snap.injection
+    assert inj is not None
+    assert inj.factor is not None and inj.base is not None
+    assert inj.factor == pytest.approx(0.6)
+    assert inj.base == pytest.approx(-0.015)
+    assert inj.factor * 0.09377 + inj.base == pytest.approx(0.0413, abs=5e-5)
+    assert inj.spp_indexed is True
+    assert inj.minimum == pytest.approx(0.01)
+    assert snap.welcome_credit_eur is None
+    assert len(snap.dsos) == 8
+    assert snap.taxes.flanders_renewables == pytest.approx(0.01554)
 
 
 def test_the_laadpunt_card_reads_the_levy_spelled_wkk() -> None:

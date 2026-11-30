@@ -1610,6 +1610,10 @@ def test_every_month_indexed_card_can_collect_a_key() -> None:
     [
         ("energyvision_tiered_1800", "energyvision_tiered_1800_sep.pdf"),
         ("energyvision_laadpunt", "energyvision_laadpunt_sep.pdf"),
+        (
+            "energyvision_goedkope_groene_stroom",
+            "energyvision_goedkope_groene_stroom_nov.pdf",
+        ),
         ("energyvision_goedkope_stroom", "energyvision_goedkope_stroom_sep2025.pdf"),
     ],
 )

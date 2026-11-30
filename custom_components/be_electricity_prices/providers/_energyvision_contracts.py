@@ -219,6 +219,19 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "GSLP",
         {REGION_FLANDERS: _FLANDERS_CARD},
     ),
+    # Goedkope groene stroom, cards from October 2026, supplied to existing
+    # customers and absent from the listing's script. The tiered shape: the
+    # year's first 1.000 kWh during the solar hours at a fixed rate for 10
+    # years, settled by Voordeelzekerheid, the rest on 1,12 x Belpex-RLP-M +
+    # 20 EUR/MWh. November's first upload printed 9,54 c/kWh for the tranche,
+    # its reissue (_0) 11,66.
+    _ContractDef(
+        "energyvision_goedkope_groene_stroom",
+        "EnergyVision Goedkope groene stroom",
+        "spot_monthly",
+        "GGS",
+        {REGION_FLANDERS: _FLANDERS_CARD},
+    ),
     # The original Goedkope stroom, sold in Flanders until September 2025 on a
     # card that also prices gas, of which only the electricity is read. Its
     # issues are EV-GS-<MMYY>-01: November and December 2024, January, March,

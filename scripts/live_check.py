@@ -5174,6 +5174,7 @@ _INJECTION_SHAPE: dict[str, str] = {
     # is spot_monthly, which the default reads as presence-only.
     "energyvision_tiered_1800": "spp",
     "energyvision_laadpunt": "spp",
+    "energyvision_goedkope_groene_stroom": "spp",
     # The withdrawn Goedkope stroom, on its last card, prints the same pair.
     "energyvision_goedkope_stroom": "spp",
     # GSVI3 fixes its feed-in price for the term instead of indexing it, so
