@@ -115,6 +115,32 @@ def test_the_insights_card_bills_the_balancing_contribution_at_its_bound() -> No
     assert injection.formula == "0,995 x BELPEX - 1,5 c€/kWh"
 
 
+def test_the_december_insights_card_reads_the_formula_above_its_label() -> None:
+    """December 2026 prints each balancing formula on the line above its
+    label; the same 0,005 * BELPEX + 0 is folded in as in November."""
+    text = fixture_text("dots_dynamic_insights_2026-12.pdf", aligned=True)
+    assert "(4) 0,005 * BELPEX + 0\nEvenwichtsbijdrage afname\n" in text
+    snap = dots.parse_snapshot(_INSIGHTS, text, "t://")
+    energy = snap.energy
+    assert isinstance(energy, DynamicRates)
+    assert energy.factor == pytest.approx(1.005 * 1.06)
+    assert energy.base == pytest.approx(0.015 * 1.06)
+    assert energy.yearly_fixed_fee == pytest.approx(7.95 * 12)
+    injection = snap.injection
+    assert injection is not None
+    assert injection.factor == pytest.approx(0.995)
+    assert injection.base == pytest.approx(-0.015)
+    assert snap.publication_label == "december 2026"
+    # A label left without its formula is still refused.
+    broken = text.replace(
+        "(4) 0,005 * BELPEX + 0\nEvenwichtsbijdrage injectie",
+        "(4) 0,005 * EPEX + 0\nEvenwichtsbijdrage injectie",
+    )
+    assert broken != text
+    with pytest.raises(ExtractorError, match="balancing contribution formula"):
+        dots.parse_snapshot(_INSIGHTS, broken, "t://")
+
+
 @pytest.mark.parametrize(
     ("contract", "offtake", "feed_in"),
     [(_DYNAMIC, 19.253, 8.127), (_INSIGHTS, 19.503, 7.877)],
@@ -388,6 +414,14 @@ async def test_discover_surfaces_a_new_card_and_ignores_one_off_the_site() -> No
         pytest.param(
             lambda: dots._BALANCING_EX_VAT_RE.search("evenwichtsbijdrage " * 30_000),
             id="balancing sentence",
+        ),
+        pytest.param(
+            lambda: dots._BALANCING_ABOVE_RE.search("\n(4) 1" + " " * 200_000),
+            id="balancing above blanks",
+        ),
+        pytest.param(
+            lambda: dots._BALANCING_ABOVE_RE.search("\n1 * BELPEX + 1" * 20_000),
+            id="balancing above rows",
         ),
         pytest.param(
             lambda: dots._EXCISE_RE.search(

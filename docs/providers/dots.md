@@ -99,6 +99,10 @@ Evenwichtsbijdrage afname (4) 0,005 * BELPEX + 0
 Evenwichtsbijdrage injectie (4) 0,005 * BELPEX + 0
 ```
 
+The December 2026 card reads each formula on the line above its label
+(`(4) 0,005 * BELPEX + 0`, then `Evenwichtsbijdrage afname`); both orders
+are read.
+
 Its footnote says the formula is the upper bound of what is billed
 ("de bovengrens van de te factureren bijdrage"), that a lower real cost comes
 back as a discount, and that it is printed before VAT. It is billed at that
@@ -187,7 +191,9 @@ footnote reads None, which the live check reports against the flag.
 
 `tests/test_dots.py` reads the November 2026 cards
 (`tests/fixtures/dots_dynamic_2026-11.pdf`,
-`tests/fixtures/dots_dynamic_insights_2026-11.pdf`) and holds both formulas
+`tests/fixtures/dots_dynamic_insights_2026-11.pdf`), plus December's Insights
+card (`tests/fixtures/dots_dynamic_insights_2026-12.pdf`, formula above its
+label), and holds both formulas
 to the prices they print, the balancing contribution's fold and sign, the
 network table and levies, the refusals (another product's card, another
 unit or basis, a price check that does not hold, a contribution with no

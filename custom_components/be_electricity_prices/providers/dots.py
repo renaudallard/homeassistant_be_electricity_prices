@@ -163,6 +163,13 @@ _BALANCING_LABEL_RE = re.compile(r"Evenwichtsbijdrage[ \t]+(afname|injectie)\b")
 _BALANCING_RE = re.compile(
     rf"Evenwichtsbijdrage[ \t]+(afname|injectie)[ \t]+(?:\(\d\)[ \t]+)?{_FORMULA}"
 )
+# The December 2026 card reads the formula on the line above its label:
+# "(4) 0,005 * BELPEX + 0" then "Evenwichtsbijdrage afname".
+_BALANCING_ABOVE_RE = re.compile(
+    rf"^(?:\(\d\)[ \t]+)?{_FORMULA}[ \t]*\n"
+    r"Evenwichtsbijdrage[ \t]+(afname|injectie)[ \t]*$",
+    re.MULTILINE,
+)
 _BALANCING_EX_VAT_RE = re.compile(
     r"evenwichtsbijdrage\s+wordt\s+weergegeven\s+exclusief\s+BTW", re.IGNORECASE
 )
@@ -365,6 +372,7 @@ def _balancing(text: str) -> dict[str, tuple[float, float]]:
     if not named:
         return {}
     read = {m[0]: _pair(*m[1:]) for m in _BALANCING_RE.findall(text)}
+    read.update({m[3]: _pair(*m[:3]) for m in _BALANCING_ABOVE_RE.findall(text)})
     if named - set(read):
         raise ExtractorError(f"{_LABEL}: balancing contribution formula not found")
     if _BALANCING_EX_VAT_RE.search(text) is None:
