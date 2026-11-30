@@ -358,7 +358,7 @@ renames `Fluvius` to `XXX`, and `test_a_live_card_with_one_area_unread_is_refuse
 | --- | --- | --- | --- |
 | `federal_excise` | Bijzondere accijns, the row from 0 kWh (0 - 3.000 until October 2026, 0 - 20.000 from November) | `_FEDERAL_EXCISE_RE` | yes |
 | `federal_excise_bands` | the "Bijzondere accijns verbruik tussen" rows (four until October 2026, three from November), in euro and excluding VAT like the excise | `excise_tier_bands` (`_parse.py`) | no |
-| `energy_contribution` | Bijdrage op de energie | `_ENERGY_CONTRIB_RE` | yes |
+| `energy_contribution` | Bijdrage op de energie (0,00 from August 2026, gone from the November 2026 gbs card) | `_ENERGY_CONTRIB_RE` | optional (0 if absent) |
 | `flanders_renewables` | Kost GSC + Kost WKK | `_GSC_RE` + `_WKK_RE` | yes (both) |
 | `energy_fund_eur_per_month` | Bijdrage Energiefonds euro/maand | `_FUND_RE` | optional (0 if absent) |
 | `vat_rate` | Particuliere klanten betalen N% btw | `_VAT_RE` | yes in practice; if absent, `VAT_RATE_REDUCED` and `assumed_vat_rate` records it |
@@ -575,6 +575,7 @@ Fixtures under `tests/fixtures/` exercised by `tests/test_ecopower.py`:
 | `ecopower_burgerstroom_jun_split.pdf` | June 2026 gbs, split layout + `100% vast` note | split-layout energy/injection, fixed-note precedence, stale-note handling (relabelled to July in one test) |
 | `ecopower_burgerstroom_jul.pdf` | July 2026 gbs, `VAST` / `VARIABEL` layout, injection gone 50% variable | VARIABEL-layout energy + injection, and the WKK-capture regression guard (`test_ecopower.py`) |
 | `ecopower_burgerstroom_feb.pdf` | Feb 2026 gbs | `fetch_for_month` happy path |
+| `ecopower_burgerstroom_nov.pdf` | Nov 2026 gbs, no Bijdrage op de energie row, flattened excise | absent contribution read as 0 (`test_ecopower.py`) |
 | `ecopower_dynamische_burgerstroom_jan.pdf` | Jan 2026 dbs, dynamic + wrapped Midden-Vlaanderen label | dynamic formula, subscription fee, dynamic injection, wrapped-label stitch, dbs taxes, dbs `fetch_for_month` |
 
 `fetch_for_month` tests also use inline HTML listings `_LISTING_HTML` (`test_ecopower.py`)

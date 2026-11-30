@@ -204,6 +204,8 @@ _FEDERAL_EXCISE_RE = re.compile(
     r"tussen 0\s+en\s+[\d.]+\s*kWh"
     r"(?:(?!tussen 0\s+en\s+[\d.]+\s*kWh)[^\n])*?(?<![\d,])([\d,]+)\s*euro/kWh"
 )
+# Printed at 0,00 from August 2026, when the levy was folded into the excise,
+# and left off the card from November 2026: an absent row reads as nothing.
 _ENERGY_CONTRIB_RE = re.compile(r"Bijdrage op de energie\s+([\d,]+)\s*euro/kWh")
 _GSC_RE = re.compile(r"Kost GSC\s+([\d,]+)\s*euro/kWh")
 _WKK_RE = re.compile(r"Kost WKK\s+([\d,]+)\s*euro/kWh")
@@ -248,7 +250,7 @@ def _extract_taxes(text: str) -> TaxOverlay:
     gsc_match = _GSC_RE.search(text)
     wkk_match = _WKK_RE.search(text)
     fund_match = _FUND_RE.search(text)
-    if not federal_match or not contrib_match:
+    if not federal_match:
         raise ExtractorError("could not parse Ecopower federal tax block")
     # GSC and WKK are the Flanders renewable surcharge and are printed on
     # every card, so a miss is a label drift, not an optional row. Treating
@@ -268,7 +270,9 @@ def _extract_taxes(text: str) -> TaxOverlay:
             within=federal_match.end(),
             per_euro=1.0,
         ),
-        energy_contribution=to_float(contrib_match.group(1)),
+        energy_contribution=(
+            to_float(contrib_match.group(1)) if contrib_match else 0.0
+        ),
         flanders_renewables=(
             to_float(gsc_match.group(1)) + to_float(wkk_match.group(1))
         ),

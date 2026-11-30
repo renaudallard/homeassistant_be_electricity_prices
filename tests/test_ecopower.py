@@ -621,6 +621,32 @@ def test_the_november_2026_dbs_card_reads_the_flattened_excise() -> None:
     assert set(snap.dsos) == set(FLUVIUS_KEYS)
 
 
+def test_the_november_2026_card_without_the_energy_contribution_row() -> None:
+    """The November 2026 gbs card no longer prints "Bijdrage op de energie",
+    folded into the excise since August 2026. Requiring the row refused the
+    card ("could not parse Ecopower federal tax block")."""
+    text = _text("ecopower_burgerstroom_nov.pdf")
+    assert "Bijdrage op de energie" not in text
+    snap = parse_snapshot(text, "test://ecopower-nov", "2026-11")
+    t = snap.taxes
+    assert t.energy_contribution == 0.0
+    assert t.federal_excise == pytest.approx(0.0422)
+    assert t.federal_excise_bands is None
+    assert t.flanders_renewables == pytest.approx(0.01492)
+    assert t.vat_rate == 0.06
+    assert isinstance(snap.energy, VariableRates)
+    # 0,5 x 0,23779468 [EPEX RLP] + 0,5 x 0,17 = 0,2039, as printed.
+    assert snap.energy.current == pytest.approx(0.2039)
+    assert snap.energy.formula_factor == pytest.approx(0.5)
+    assert snap.energy.formula_base == pytest.approx(0.085)
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+    # The excise row is still required.
+    with pytest.raises(ExtractorError, match="federal tax block"):
+        parse_snapshot(
+            text.replace("Bijzondere accijns", "XXX"), "test://ecopower-nov", "2026-11"
+        )
+
+
 def test_dbs_card_supplier_and_contract_metadata() -> None:
     snap = _dbs_snap()
     assert snap.supplier == "ecopower"
