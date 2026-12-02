@@ -5262,6 +5262,8 @@ def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
         lc.Check("cociter/freshness: x", True, "page unreadable", unjudged=True),
         # Never filed, so never waited for.
         lc.Check("ecofix/motion/flanders: fetch", False, "x", expected=True),
+        # Every Mega card goes unread with it.
+        lc.Check("mega: listing fetch", False, "TimeoutError"),
     ]
     assert lc._unevaluated_scopes(checks) == [
         "bolt/var/flanders",
@@ -5269,6 +5271,7 @@ def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
         "ebem",
         "eneco/power_fix",
         "luminus",
+        "mega",
         "spot/fallback",
     ]
     crashed = lc._unevaluated_scopes([lc.Check("_freshness: probe crashed", False)])

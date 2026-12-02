@@ -7025,9 +7025,10 @@ def _unevaluated_scopes(checks: Iterable[Check]) -> list[str]:
 
     A label is in a scope when it is the scope followed by ``:`` or ``/``. A
     card that did not fetch never reaches its assertions, a supplier that hit
-    its hard timeout or an unexpected error none of its own, a freshness
-    phase that crashed no freshness row, and a row whose page did not read
-    (_record_unjudged) judged nothing under its own scope. The loop keeps a
+    its hard timeout or an unexpected error none of its own, Mega none when
+    its listing did not fetch, a freshness phase that crashed no freshness
+    row, and a row whose page did not read (_record_unjudged) judged nothing
+    under its own scope. The loop keeps a
     failure it already holds when its scope is listed here, rather than
     reading the missing label or the pass as a fix: otherwise one fetch
     timeout on a card in one of up to seven attempts dropped a real parse
@@ -7044,7 +7045,7 @@ def _unevaluated_scopes(checks: Iterable[Check]) -> list[str]:
             continue
         if check.ok or check.expected:
             continue
-        if what in ("fetch", "hard timeout", "unexpected error"):
+        if what in ("fetch", "listing fetch", "hard timeout", "unexpected error"):
             scopes.add(scope)
         elif check.label == "_freshness: probe crashed":
             scopes.update(f"{supplier}/freshness" for supplier in _SUPPLIERS)

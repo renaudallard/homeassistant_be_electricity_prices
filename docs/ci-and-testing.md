@@ -1720,7 +1720,7 @@ its own, so a plain intersection read the missing label as a pass: one fetch tim
 the seven attempts dropped a real parse regression on that card and ended the run green.
 `_unevaluated_scopes` writes what the attempt could not judge to `unevaluated.txt`, as scopes (a
 `<prefix>: fetch` covers that prefix, a `<supplier>: hard timeout` or `unexpected error` the
-supplier, a crashed freshness phase every `<supplier>/freshness`, and a row whose page did not read
+supplier, as `mega: listing fetch` covers Mega, a crashed freshness phase every `<supplier>/freshness`, and a row whose page did not read
 the part of its label before `: `), and the loop keeps a label it
 holds when the attempt failed it again or left its scope unjudged
 (`test_the_retry_loop_keeps_a_failure_an_attempt_could_not_judge`). An expected failure names no
