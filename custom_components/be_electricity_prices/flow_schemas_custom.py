@@ -27,8 +27,12 @@
 
 The escape hatch for a contract this integration has no extractor for: the
 household types the card in itself, leg by leg, and these are the four forms
-it does that through. Every field is optional and blank means "not on my
-card", so the schemas carry the defaults rather than the steps.
+it does that through. Every field is optional, and the schemas carry the
+defaults rather than the steps. At setup a blank box means "not on my
+card". On an edit only a fallback box left blank is dropped (the steps'
+``_drop_blanked``); any other comes back with its stored value, its
+default, so a charge the household does not pay is typed as 0, as the
+network step says.
 """
 
 from __future__ import annotations

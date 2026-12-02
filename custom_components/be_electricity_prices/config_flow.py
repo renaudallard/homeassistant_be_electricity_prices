@@ -39,6 +39,8 @@ where they apply:
   dso                -> DSO (filtered by region)
   meter              -> mono / bi / exclusive night / dynamic, and the day
                         hours on a Flemish entry
+  [analog_replaced]  -> the day Fluvius replaced an analog meter, on a
+                        Flemish entry not ticked analog
   [professional]     -> VAT treatment and yearly volume, professional cards
   [direct_debit]     -> whether the household pays by direct debit, where
                         the card prices it
@@ -54,18 +56,20 @@ where they apply:
                         circuit (its peak is billed on the main entry)
   [connection_power] -> Brussels connection power
   solar              -> solar regime and inverter power
+  [custom_injection] -> the custom supplier's feed-in
   [injection_api_key] -> optional ENTSO-E key for an index-linked leg the
                         contract kind does not collect one for
-  [custom_injection] / [custom_dso] / [custom_tax]
-                     -> the custom supplier's feed-in, network and tax
+  [custom_dso] / [custom_tax]
+                     -> the custom supplier's network and tax
   meters             -> kWh sensors
 
 OptionsFlow opens on a menu: ``edit`` re-runs the chain, ``switch`` records
 a change of supplier and then re-runs it, ``remove_switch`` undoes the last
 one recorded this year, ``compare`` / ``compare_all`` quote other
 contracts without saving anything (``compare_flow.py``,
-``compare_sweep_flow.py``), and ``reset_monthly_peak`` clears the Flemish
-capacity peaks banked so far.
+``compare_sweep_flow.py``), ``reset_monthly_peak`` clears the Flemish
+capacity peaks banked so far, and ``bill`` picks the Eneco bill an Eneco
+entry is checked against.
 
 OptionsFlow pre-fills every field with the current value, so the user can
 change anything (including supplier/contract/region) post-install. On
