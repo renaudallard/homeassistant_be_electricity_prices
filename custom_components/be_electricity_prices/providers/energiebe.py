@@ -274,6 +274,16 @@ _INDEX_UNIT_RE = re.compile(
     r"methodologie\)?\s*:\s*(?>\d+(?:[.,]\d+)?)\s*+"
     r"([^\s\d/]++(?:\s++[^\s\d/]++)?\s*+/\s*+[kM]Wh)"
 )
+# That index value itself, which an indexed card of the November 2026
+# template prints its price at: "(1,02 x Belpex + 0,34) c€/kWh. Weergegeven
+# prijs gebaseerd op de VNR methodologie: 16,86 c€/kWh." over 18,59 in the
+# price row of the December 2026 dynamic card, (1,02 x 16,86 + 0,34) x 1,06.
+# The index and the price are each rounded to the cent, so the November and
+# December dynamic and variable cards print it 0,001 to 0,008 c€/kWh off,
+# within _PRICE_TOLERANCE.
+_INDEX_VALUE_RE = re.compile(r"methodologie\)?\s*:\s*(\d+(?:[.,]\d+)?)")
+_INDEX_REACH = 200
+_PRICE_TOLERANCE = 0.02
 # The fixed card prints a rate where the other two print a formula. The column
 # label is identical on all three, so the rate alone cannot say which card this
 # is; _extract_fixed_energy pairs it with the wording below and with the
@@ -573,10 +583,14 @@ def parse_snapshot(
         energy: EnergyRates = _extract_fixed_energy(formulas, row)
     else:
         fee = _yearly_fee(section) if row is None else row.fee
+        indexed: DynamicRates | SpotMonthlyRates
         if variable:
-            energy = _extract_variable_energy(formulas, fee)
+            indexed = _extract_variable_energy(formulas, fee)
         else:
-            energy = _extract_energy(formulas, fee)
+            indexed = _extract_energy(formulas, fee)
+        if row is not None:
+            _require_printed_price(formulas, indexed, row.energy)
+        energy = indexed
     if row is None:
         injection = (
             _extract_monthly_injection(section)
@@ -636,6 +650,30 @@ def _require_cents_per_kwh(text: str, formula: tuple[int, int], leg: str) -> Non
             raise ExtractorError(
                 f"energie.be: the {leg} formula's {what} is {unit!r}, expected 'c€/kWh'"
             )
+
+
+def _require_printed_price(
+    text: str, energy: DynamicRates | SpotMonthlyRates, printed: float
+) -> None:
+    """Refuse an indexed card whose price row is not its formula, as read,
+    at the index it names after the formula, in c€/kWh with VAT: a formula
+    or a row misread shows there."""
+    formula = _ENERGY_RE.search(text)
+    index = (
+        None
+        if formula is None
+        else _INDEX_VALUE_RE.search(text, formula.end(), formula.end() + _INDEX_REACH)
+    )
+    if index is None:
+        raise ExtractorError(
+            "energie.be: the index the energy price is shown at not found"
+        )
+    worked = energy.factor * to_float(index.group(1)) + energy.base * 100.0
+    if abs(worked - printed) > _PRICE_TOLERANCE:
+        raise ExtractorError(
+            f"energie.be: the printed energy price {printed} is not the formula's "
+            f"{worked:.2f} at the index it names"
+        )
 
 
 def _extract_energy(text: str, fee: float) -> DynamicRates:

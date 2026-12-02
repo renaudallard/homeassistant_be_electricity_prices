@@ -1846,6 +1846,36 @@ def test_an_absurd_green_levy_is_refused(card: str, levy: str, feed_in: str) -> 
         parse_snapshot(layout, "t://x", f"energiebe_{card}", plain=misread)
 
 
+@pytest.mark.parametrize(
+    ("card", "printed", "restated"),
+    [
+        ("dynamic", "18,59\nc€/kWh", "19,59\nc€/kWh"),
+        ("dynamic", "methodologie: 16,86", "methodologie: 15,86"),
+        ("variable", "20,87\nc€/kWh", "21,87\nc€/kWh"),
+        ("variable", "methodologie): 16,86", "methodologie): 17,86"),
+    ],
+    ids=["dynamic price", "dynamic index", "variable price", "variable index"],
+)
+def test_an_energy_price_that_is_not_the_formula_s_is_refused(
+    card: str, printed: str, restated: str
+) -> None:
+    """The indexed cards print their price at the index they name: 18,59
+    c€/kWh is (1,02 x 16,86 + 0,34) x 1,06 on the December 2026 dynamic card.
+    A price or an index that does not agree with the formula, to the cent the
+    two are rounded to, is a misread."""
+    name = f"energiebe_{card}_dec.pdf"
+    layout, plain = fixture_text(name, layout=True), fixture_text(name)
+    # The dynamic card's professional block, cut off, prints the same index.
+    assert _residential(plain).count(printed) == 1
+    with pytest.raises(ExtractorError, match="printed energy price"):
+        parse_snapshot(
+            layout,
+            "t://x",
+            f"energiebe_{card}",
+            plain=plain.replace(printed, restated, 1),
+        )
+
+
 def test_a_feed_in_formula_without_its_parenthesis_needs_its_unit() -> None:
     """The missing parenthesis is taken only where "c€/kWh" follows the
     base on the same line: with another unit there the feed-in formula is

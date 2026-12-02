@@ -275,6 +275,14 @@ sentence also drops its closing parenthesis, "(0,60 x Belpex_SPP – 0,80 c€/k
 kept it from being read at all: `_INJECTION_SENTENCE_RE` takes a formula without it only
 where the unit follows the base on the same line, and the formula is kept with the
 parenthesis put back.
+
+On that template the dynamic and variable cards also print, after the energy formula,
+the index their price row's energy price is worked out at: "Weergegeven prijs gebaseerd
+op de VNR methodologie: 16,86 c€/kWh" under "( 1,02 x Belpex + 0,34)", and 18,59 in the
+row, (1,02 x 16,86 + 0,34) x 1,06. The row's price must be the formula, as read, at that
+index within 0,02 c€/kWh (`_require_printed_price`), the index and the price each being
+rounded to the cent: the November and December cards agree to 0,001 to 0,008. A price or
+an index that does not is a misread of the row or of the formula, and refuses the card.
 - the month comes from the title (`_TITLE_RE`), and a DSO row whose label is printed under
   its figures, Fluvius (West), is joined to them (`_LABEL_BELOW_RE`).
 
