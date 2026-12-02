@@ -324,7 +324,7 @@ async def _network(
 async def _read(
     session: aiohttp.ClientSession, product: _Product, url: str, month: date
 ) -> tuple[SupplierSnapshot, str]:
-    """The card at ``url``, which the listing gives for ``month``."""
+    """The card at ``url``, read as ``month``'s."""
     text = await fetch_pdf_text_layout(session, url, min_text_chars=MIN_TEXT_CHARS)
     year = _card_year(text)
     network, network_year = await _network(session, year)
@@ -351,12 +351,17 @@ async def fetch(
     session: aiohttp.ClientSession, contract_id: str, region: str
 ) -> SupplierSnapshot:
     """The newest card of the running year up to the running month, or the
-    first card of a product not sold yet (``_fetched_month``)."""
+    first card of a product not sold yet (``_fetched_month``).
+
+    A fixed card names no month, only its year, and holds until a later one
+    is listed, so it is read as the running month's: Vast's one card of 2027
+    is not stale from February."""
     product = _product(contract_id, region)
     month = _fetched_month(product)
     cards = await _listed(session, product, month.year)
     listed = _running(cards, product, month)
-    snap, _text = await _read(session, product, cards[listed], listed)
+    read_as = month if product.kind == "fixed" else listed
+    snap, _text = await _read(session, product, cards[listed], read_as)
     return snap
 
 

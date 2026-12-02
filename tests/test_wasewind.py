@@ -524,6 +524,18 @@ async def test_vast_prices_on_its_first_card_before_its_year(freezer: Any) -> No
     assert listing.await_count == 2
 
 
+async def test_vast_reads_its_one_card_as_the_running_month(freezer: Any) -> None:
+    """Vast's card names no month, only its year. With the card published for
+    January the only one listed, February reads it as February's, so it is
+    not stale from the 8th."""
+    freezer.move_to("2027-02-15 12:00:00+01:00")
+    _hold_network(2026)
+    snap = await _fetch(_VAST, "2027-00", _listing(2027, "vast"))
+    assert snap is not None
+    assert snap.valid_until == date(2027, 2, 28)
+    assert snap.publication_label == "februari 2027"
+
+
 async def test_vast_fetch_for_month() -> None:
     _hold_network(2026)
     snap = await _fetch(

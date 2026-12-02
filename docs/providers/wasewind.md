@@ -98,7 +98,11 @@ feed-in "Alle meetmomenten 4,00" under "Injectievergoeding in c€/kWh". Each is
 read once, under that heading, and a formula on the card refuses it
 (`_fixed_prices`). It names no month, only the year it applies over ("PERIODE
 VAN 01/01/27 TOT 01/01/28"), so it prices the month the listing gives it,
-which has to fall in that year (`listed_month`).
+which has to fall in that year (`listed_month`). `fetch` reads the newest one
+as the running month's, since it holds until a later card is listed: with
+`2700` the only card of 2027, February reads it as February's and the entry is
+not stale from the 8th. `fetch_for_month` still gives a month only its own
+card.
 
 The month a card prices is the one its offtake estimate names ("in november
 2026", or "in november," with no year on Vast-variabel's), in the year of the
