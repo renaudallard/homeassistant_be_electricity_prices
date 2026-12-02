@@ -828,12 +828,17 @@ def _allowed(until: date, month: str) -> bool:
     return parsed is not None and date(parsed[0], parsed[1], 1) < until
 
 
+def _snap_label_month(snap: object) -> tuple[int, int] | None:
+    """The ``(year, month)`` a card's publication label names, or None."""
+    return label_month(str(getattr(snap, "publication_label", "") or ""))
+
+
 def _held_month(snap: object, today: date) -> str:
     """The month a live card is held to an allowance in: the one it is
     labelled for, but never one before the oldest a card may still be for
     on ``today`` (:func:`_expect_card_period`), so an old label does not keep
     an allowance alive. The run's month when the label does not read."""
-    parsed = label_month(str(getattr(snap, "publication_label", "") or ""))
+    parsed = _snap_label_month(snap)
     oldest = today.replace(day=1)
     if parsed is None:
         return f"{oldest:%Y-%m}"
@@ -2322,17 +2327,22 @@ def _expect_indicatives_at_the_range_index(cards: list[tuple[str, Any]]) -> None
     of the others, one vote per card. The cards are read as the parser left
     them, contribution and all, so a card whose formula leaves out the
     contribution its footnote names solves on the same footing as the rest.
+    Only cards titled for the same month vote: on 2 December 2026 myDrive
+    and Impact still served their November cards, printed at October's
+    index, beside a range already printed at November's. A card whose title
+    does not read votes with every card and is held to all of them.
     """
     solved = {
-        prefix: columns
+        prefix: (_snap_label_month(snap), columns)
         for prefix, snap in cards
         if (columns := _indicative_indices(getattr(snap, "energy", None)))
     }
-    for prefix, columns in solved.items():
+    for prefix, (month, columns) in solved.items():
         others = sorted(
             sorted(c[4] for c in other)[len(other) // 2]
-            for name, other in solved.items()
+            for name, (other_month, other) in solved.items()
             if name != prefix
+            and (month is None or other_month is None or other_month == month)
         )
         if len(others) < 3:
             continue

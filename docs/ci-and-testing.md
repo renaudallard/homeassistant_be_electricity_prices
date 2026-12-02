@@ -1765,11 +1765,14 @@ A TotalEnergies variable card's "A titre indicatif" block, which a keyless entry
 printed, is held to the card's own formula at the index it names, last month's BELPEX_M_RLP. That
 index is one number for the whole range, so each card's figures, solved through its own formula,
 must land within `_INDICATIVE_INDEX_SPREAD` (2,5 EUR/MWh) of the median of the other variable
-cards (`_expect_indicatives_at_the_range_index`). In October 2026 every card solved to within 1,7
-of the rest, except the Brussels Electricité Variable card of 1 October, which printed myComfort's
-block under its own bases and solved about 5 below, until TotalEnergies reprinted it. It is an
-extractor row with no allowance: such a card bills wrong until it is reprinted, so it files
-(`test_an_indicative_block_off_the_cards_own_formula_fails`).
+cards titled for the same month (`_expect_indicatives_at_the_range_index`). In October 2026 every
+card solved to within 1,7 of the rest, except the Brussels Electricité Variable card of 1 October,
+which printed myComfort's block under its own bases and solved about 5 below, until TotalEnergies
+reprinted it. It is an extractor row with no allowance: such a card bills wrong until it is
+reprinted, so it files (`test_an_indicative_block_off_the_cards_own_formula_fails`). A card still
+on last month's title is held only to the cards of that month: on 2 December 2026 myDrive and
+Impact still served November's cards, printed at October's index, beside a range printed at
+November's (`test_indicatives_are_held_to_cards_of_the_same_month`).
 
 TotalEnergies' cards are also read in Dutch and compared with the French edition
 (`_compare_totalenergies_editions`, `scripts/live_check.py`), into `edition_report.md` and its

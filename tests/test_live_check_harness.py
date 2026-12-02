@@ -4687,16 +4687,18 @@ def _editions(
     return [(c.label, c.ok, c.detail) for c in lc.CHECKS if c.kind == "edition"]
 
 
+_TE_FACTORS = (0.1098, 0.1223, 0.0989, 0.1034)
+
+
 def _te_variable(rates: list[float], bases: list[float]) -> Any:
     """A parsed TotalEnergies variable leg: printed c/kWh incl. VAT and the
     card's ``factor * BELPEXM_RLP + base`` pairs, HTVA, at 6 % VAT."""
-    factors = (0.1098, 0.1223, 0.0989, 0.1034)
     names = ("", "_peak", "_offpeak", "_exclusive_night")
     leg: dict[str, float] = {}
     for column, rate, factor, base, name in zip(
         ("current", "peak", "offpeak", "exclusive_night"),
         rates,
-        factors,
+        _TE_FACTORS,
         bases,
         names,
         strict=True,
@@ -4747,6 +4749,63 @@ def test_an_indicative_block_off_the_cards_own_formula_fails() -> None:
         row.ok for prefix, row in rows.items() if "electricite_variable" not in prefix
     )
     lc.CHECKS.clear()
+
+
+def test_indicatives_are_held_to_cards_of_the_same_month() -> None:
+    """On 2 December 2026 myDrive and Impact still served their November
+    cards, printed at October's index (182,7 EUR/MWh), beside a range already
+    printed at November's (237,8). A card is held to the cards of its own
+    month, and one whose title does not read to every card."""
+
+    def card(label: str, index: float, base: float) -> Any:
+        rates = [
+            (f * 10.0 * index / 1000.0 + base / 100.0) * 106.0 for f in _TE_FACTORS
+        ]
+        snap = _te_variable(rates, [base] * 4)
+        snap.publication_label = label
+        return snap
+
+    def run(cards: list[tuple[str, Any]]) -> dict[str, Any]:
+        lc.CHECKS.clear()
+        lc._expect_indicatives_at_the_range_index(cards)
+        rows = {c.label.split(":")[0]: c for c in lc.CHECKS}
+        lc.CHECKS.clear()
+        return rows
+
+    december = [
+        (
+            f"totalenergies/totalenergies_{name}/flanders",
+            card("décembre 2026", 237.8, b),
+        )
+        for name, b in (
+            ("mycomfort", 3.88),
+            ("myessential", 3.65),
+            ("electricite_variable", 4.2),
+            ("mydynamic", 3.5),
+        )
+    ]
+    november = [
+        (f"totalenergies/totalenergies_{name}", card("novembre 2026", 182.7, b))
+        for name, b in (
+            ("mydrive/flanders", 3.0),
+            ("mydrive/wallonia", 3.6),
+            ("mydrive/brussels", 3.4),
+            ("impact/wallonia", 3.8),
+        )
+    ]
+    rows = run([*december, *november])
+    assert set(rows) == {prefix for prefix, _ in [*december, *november]}
+    assert all(row.ok for row in rows.values())
+    # A November card off November's index still fails.
+    impact = "totalenergies/totalenergies_impact/wallonia"
+    rows = run([*december, *november[:3], (impact, card("novembre 2026", 175.0, 3.8))])
+    assert [prefix for prefix, row in rows.items() if not row.ok] == [impact]
+    assert "solves to 175.0" in rows[impact].detail
+    # A title that does not read is held to the whole range.
+    mydrive = "totalenergies/totalenergies_mydrive/flanders"
+    rows = run([*december, (mydrive, card("Q4 2026", 182.7, 3.0)), *november[1:]])
+    assert not rows[mydrive].ok
+    assert "solves to 182.7" in rows[mydrive].detail
 
 
 def test_a_cards_two_editions_are_compared_on_what_is_billed() -> None:
