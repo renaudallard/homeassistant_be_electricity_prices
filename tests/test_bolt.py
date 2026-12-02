@@ -1738,6 +1738,37 @@ def test_the_october_plenty_offer_is_a_cut_per_kwh_in_flanders_only() -> None:
         assert other.welcome_credit_injection_eur_per_kwh is None, region
 
 
+def test_an_offer_figure_split_at_its_comma_is_read_whole() -> None:
+    """The November 2026 Plenty Online card prints "reduction de 6 ,0 c€/
+    kWh". The "6" never reached its unit, so the "0" after the comma was read
+    alone and the offer came out as nothing. The paragraph is the card's own
+    layout text, the payment terms column running through it."""
+    from custom_components.be_electricity_prices.providers._bolt_cards import (
+        _extract_promotion,
+    )
+
+    text = (
+        "Si vous souscrivez à un nouveau contrat Plenty Variable Online au "
+        "cours\nLa signature de ce contrat ne peut se faire qu'en ligne. Le mode "
+        "de du mois de Novembre 2026, vous bénéficiez d’une "
+        "réduction de 6 ,0 c€/\npaiement (prélèvement "
+        "automatique ou virement bancaire) ainsi que le kWh (TVA comprise), "
+        "ainsi que d’une compensation d’injection\ncanal de "
+        "communication (courrier ou e-mail) est choisi par le client. En "
+        "supplémentaire de 1,0 c€/kWh (hors TVA) pendant toute la "
+        "durée du\n"
+    )
+    promotion = _extract_promotion(text, "flanders")
+    assert promotion is not None
+    assert promotion.month == date(2026, 11, 1)
+    assert promotion.per_kwh == pytest.approx(0.06)
+    assert promotion.injection_per_kwh == pytest.approx(0.01)
+    # The feed-in bonus is read the same way.
+    split = _extract_promotion(text.replace("de 1,0", "de 1 ,0"), "flanders")
+    assert split is not None
+    assert split.injection_per_kwh == pytest.approx(0.01)
+
+
 def test_the_september_plenty_offer_is_a_lump_and_a_feed_in_bonus() -> None:
     """The shape before October: "une reduction de €300 (TVA incluse), ainsi
     que d'une indemnite d'injection supplementaire de 1,0 c€/kWh (hors TVA),

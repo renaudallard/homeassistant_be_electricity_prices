@@ -845,15 +845,20 @@ _PROMO_MONTH_RE = re.compile(
 )
 _PROMO_FLANDERS_RE = re.compile(r"\ben\s+Flandre\b", re.IGNORECASE)
 _PROMO_UNIT = r"(?:\s*\n[^\n€]*){0,2}?\s*"
+# A figure from the start of its digits, its comma maybe one space off: the
+# November 2026 Plenty Online card prints "reduction de 6 ,0 c€/ kWh", where
+# the "6" could not reach its unit and the "0" after the comma was read alone.
+# to_float drops the space.
+_PROMO_FIGURE = r"(?<![\d,])\d+(?: ?,\d+)?"
 _PROMO_AMOUNT_RE = re.compile(
     r"r[ée]duction\s+de\b.{0,120}?"
-    r"(?:€\s*(?P<lead>\d+(?:,\d+)?)"
-    rf"|(?P<amount>\d+(?:,\d+)?){_PROMO_UNIT}(?P<cent>c?)€)",
+    rf"(?:€\s*(?P<lead>{_PROMO_FIGURE})"
+    rf"|(?P<amount>{_PROMO_FIGURE}){_PROMO_UNIT}(?P<cent>c?)€)",
     re.IGNORECASE | re.DOTALL,
 )
 _PROMO_INJECTION_RE = re.compile(
     r"injection\b.{0,80}?suppl[ée]mentaire\b.{0,120}?"
-    rf"(\d+(?:,\d+)?){_PROMO_UNIT}c€",
+    rf"({_PROMO_FIGURE}){_PROMO_UNIT}c€",
     re.IGNORECASE | re.DOTALL,
 )
 # The Dutch edition's sentence for the same offer: "geniet je van 10,0 c€/kWh
