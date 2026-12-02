@@ -41,8 +41,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiohttp
 from homeassistant.core import HomeAssistant
@@ -639,6 +640,57 @@ def _month_row_is_provisional(
         or snap.provisional
         or (year_month.year, year_month.month) >= (today.year, today.month)
     )
+
+
+def _asked_while_it_ran(
+    stamped: datetime | None, year_month: date, today: date
+) -> bool:
+    """Whether a cached row of a month that has since closed was asked for
+    while that month was still running.
+
+    A provisional row of that kind answers a question about the running
+    month, not the closed one: "no card can be addressed by date yet" (Bolt's
+    variable folder, TotalEnergies, Ecofix), or the estimate a month-indexed
+    card printed. Kept on its TTL it outlived the 1st by up to a day, and with
+    the live card moved on the closed month was billed on the new month's
+    card: 0,0487 EUR/kWh over on a Bolt Variable September for most of 1
+    October, and for good wherever a backfill ran meanwhile, while the
+    archive, which held the month, was never asked.
+    """
+    if stamped is None or (year_month.year, year_month.month) >= (
+        today.year,
+        today.month,
+    ):
+        return False
+    after = date(
+        year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
+    )
+    return dt_util.as_local(stamped).date() < after
+
+
+# Cards are Belgian, whatever zone Home Assistant keeps: a supplier can still
+# put up or correct a month's card until the month is over in Belgium.
+_BELGIUM = ZoneInfo("Europe/Brussels")
+
+
+def _belgian_close(stamped: datetime | None, year_month: date) -> datetime | None:
+    """When the month is over in Belgium, for a row asked once Home
+    Assistant's day said its month was over but before it was over in
+    Belgium, else None.
+
+    East of Belgium Home Assistant's month turns first: in Tokyo November is
+    over at 16:00 on the 30th in Belgium, and a row asked then was kept for
+    good, while EnergyVision can upload November's card again that evening.
+    Such a row is asked again as an open month until that moment, and once
+    more after it. Where both turn together, or Belgium's first, nothing
+    changes.
+    """
+    after = date(
+        year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
+    )
+    close = datetime.combine(after, time(), _BELGIUM)
+    local = datetime.combine(after, time(), dt_util.get_default_time_zone())
+    return close if stamped is not None and local <= stamped < close else None
 
 
 def next_card_not_out(
