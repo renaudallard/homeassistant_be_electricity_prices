@@ -78,6 +78,7 @@ from .const import (
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
     REGION_WALLONIA,
+    SUPPLIER_CUSTOM,
     SUPPLIER_ENECO,
 )
 from .contract_periods import current_period_start
@@ -422,6 +423,30 @@ async def check_lines(
     return results
 
 
+async def has_own_card(coordinator: BePricesCoordinator, month: date) -> bool:
+    """Whether ``month`` is billed on a card of its own rather than on the
+    current card standing in for it: the running month is the current
+    card's, a closed one needs ``month_card`` to find its card. A custom
+    entry's card is the one typed, whatever the month."""
+    supplier, contract, region = coordinator._supplier_tuple
+    if supplier == SUPPLIER_CUSTOM:
+        return True
+    running = dt_util.now().date().replace(day=1)
+    return month == running or (
+        month < running
+        and await month_card(
+            coordinator.hass,
+            coordinator._session,
+            get_extractor(supplier),
+            contract,
+            region,
+            month,
+            coordinator.entry,
+        )
+        is not None
+    )
+
+
 def _month_snapshots(coordinator: BePricesCoordinator) -> MonthSnapshot:
     """The snapshot each day of a bill is billed on, as the year-to-date walk
     has it, or None for a month no card of its own can be had for: the
@@ -432,24 +457,13 @@ def _month_snapshots(coordinator: BePricesCoordinator) -> MonthSnapshot:
     current = coordinator._snapshot
     raw = coordinator._snapshot_raw
     session = coordinator._session
-    running = dt_util.now().date().replace(day=1)
     cache: dict[date, SupplierSnapshot | None] = {}
 
     async def snapshot_for(day: date) -> SupplierSnapshot | None:
         if day in cache:
             return cache[day]
-        month = day.replace(day=1)
         snapshot = None
-        if current is not None and (
-            month == running
-            or (
-                month < running
-                and await month_card(
-                    hass, session, extractor, contract, region, month, entry
-                )
-                is not None
-            )
-        ):
+        if current is not None and await has_own_card(coordinator, day.replace(day=1)):
             snapshot = await _effective_snapshot_for_month(
                 hass,
                 session,

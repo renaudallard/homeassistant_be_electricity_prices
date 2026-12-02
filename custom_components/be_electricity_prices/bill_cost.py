@@ -28,7 +28,9 @@
 For the bill_cost action, which a supplier's bill is held against. The days
 are one window of the year-to-date bill (``_compute_current_year_cost``), so
 each month bills on its own card and a compensation net is settled over the
-whole window, as the meter readout that closes a bill settles it. A cut at
+whole window, as the meter readout that closes a bill settles it. A month no
+card of its own is found for bills on the current card, as the walk has it,
+and is named in the answer, which is then not covered. A cut at
 1 January, as the first contract year's walk makes, would net each side on
 its own.
 
@@ -54,6 +56,7 @@ from homeassistant.util.json import JsonValueType
 
 from .backfill import _ensure_dynamic_spots
 from .backfill_window import _BACKFILL_FIRST_MONTH, ensure_year_sheets
+from .bill_check import _months, has_own_card
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
 from .fees import bills_capacity
@@ -233,12 +236,21 @@ async def window_cost(
         )
     finally:
         coordinator._spot_prune_holds -= 1
+    # The months no card of their own was found for, which the walk billed
+    # on the current card: what they cost is not known, as the bill check
+    # holds it. Asked after the walk, which has filled the month cache.
+    stand_in: list[JsonValueType] = [
+        f"{month:%Y-%m}"
+        for month in _months(start, end)
+        if not await has_own_card(coordinator, month)
+    ]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "cost": None if cost is None else round(cost, 2),
-        "covered": _covered(breakdown),
+        "covered": _covered(breakdown) and not stand_in,
         "days": (end - start).days + 1,
+        "months_on_stand_in_card": stand_in,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
         "load_profile": rlp is not None,

@@ -28,9 +28,10 @@ year-to-date bill (``bill_cost.py``)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
@@ -42,6 +43,7 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
+    bill_check,
     bill_cost,
     cohort,
     energy_meters,
@@ -124,6 +126,7 @@ def _offline(
         patch.object(bill_cost, "get_extractor", return_value=make_stub_extractor()),
         patch.object(bill_cost, "_ensure_dynamic_spots", new=spots),
         patch.object(bill_cost, "ensure_year_sheets", new=sheets),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=SNAP)),
         patch.object(BePricesCoordinator, "_ensure_rlp_weights", AsyncMock()),
         patch.object(BePricesCoordinator, "rlp_weights_for_year", new=curve),
     ):
@@ -377,12 +380,14 @@ async def _priced(
     user: str,
     snapshot: SupplierSnapshot,
     *,
-    month_card: SupplierSnapshot | None = None,
+    march: SupplierSnapshot | None = None,
     spots: dict[datetime, float] | None = None,
+    own: Callable[[date], bool] = lambda _month: True,
     **extra: Any,
 ) -> dict[str, Any]:
-    """January to May 2026 on ``snapshot``, March on ``month_card`` when
-    given, with ``spots`` as the cached day-ahead."""
+    """January to May 2026 on ``snapshot``, March on ``march`` when given,
+    with ``spots`` as the cached day-ahead; ``own`` says which months the
+    archive holds a card of their own for."""
     from custom_components.be_electricity_prices import async_setup
 
     assert await async_setup(hass, {})
@@ -397,9 +402,12 @@ async def _priced(
 
     async def card(*args: Any, **_k: Any) -> SupplierSnapshot:
         month, current = args[5], args[6]
-        if month_card is not None and month == date(2026, 3, 1):
-            return month_card
+        if march is not None and month == date(2026, 3, 1):
+            return march
         return cast(SupplierSnapshot, current)
+
+    async def month_card(*args: Any, **_k: Any) -> SupplierSnapshot | None:
+        return snapshot if own(args[5]) else None
 
     async def held(*_a: Any) -> Any:
         return dict(spots or {}), {}
@@ -407,6 +415,7 @@ async def _priced(
     with (
         patch.object(energy_meters, "_read_deltas", new=_deltas),
         patch.object(cohort, "_snapshot_for_month", new=card),
+        patch.object(bill_check, "month_card", new=month_card),
         patch.object(bill_cost, "get_extractor", return_value=make_stub_extractor()),
         patch.object(bill_cost, "_ensure_dynamic_spots", new=held),
         patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
@@ -422,7 +431,7 @@ async def test_a_month_left_off_the_bill_is_not_covered(
     freezer.move_to("2026-06-15 12:00:00+02:00")
     snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
     no_row = make_snapshot(energy=FixedRates(single=0.30), dsos={"other": ORES})
-    got = await _priced(hass, hass_admin_user.id, snap, month_card=no_row)
+    got = await _priced(hass, hass_admin_user.id, snap, march=no_row)
     breakdown = got["breakdown"]
     assert breakdown["days_seen"] == breakdown["days_elapsed"] == 151
     assert breakdown["days_priced"] == 120
@@ -467,7 +476,7 @@ async def test_hours_billed_without_their_energy_are_not_covered(
             hass,
             hass_admin_user.id,
             snap,
-            month_card=no_row,
+            march=no_row,
             spots=spots,
             meter="dynamic",
         )
@@ -483,3 +492,34 @@ def test_an_uncredited_export_hour_is_not_covered() -> None:
     assert bill_cost._covered(full)
     assert not bill_cost._covered(full | {"injection_hours_uncredited": 1.0})
     assert not bill_cost._covered({})
+
+
+async def test_a_month_on_the_current_card_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any
+) -> None:
+    """No card of its own is held for March: the walk bills it on the
+    current card, as the year-to-date does, but the answer names it and
+    is not covered, as the bill check refuses such a month."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+    whole = await _priced(hass, hass_admin_user.id, snap)
+    got = await _priced(
+        hass, hass_admin_user.id, snap, own=lambda month: month != date(2026, 3, 1)
+    )
+    assert got["cost"] == whole["cost"]
+    assert got["breakdown"]["days_priced"] == 151
+    assert got["covered"] is False
+    assert whole["months_on_stand_in_card"] == []
+    assert got["months_on_stand_in_card"] == ["2026-03"]
+
+
+async def test_a_custom_entrys_card_is_its_own_every_month() -> None:
+    """The card typed in is the one every month bills on: no archive is
+    asked, and none would hold it."""
+    coordinator = cast(
+        BePricesCoordinator,
+        SimpleNamespace(_supplier_tuple=("custom", "custom", "wallonia")),
+    )
+    with patch.object(bill_check, "month_card", AsyncMock(return_value=None)) as card:
+        assert await bill_check.has_own_card(coordinator, date(2025, 7, 1))
+    card.assert_not_awaited()
