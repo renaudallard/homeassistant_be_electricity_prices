@@ -6390,6 +6390,7 @@ def _render_report(
     pass_count = sum(1 for c in checks if c.ok)
     regressions = [c for c in checks if not c.ok and not c.expected]
     expected = [c for c in checks if not c.ok and c.expected]
+    unjudged = [c for c in checks if c.unjudged]
     sections = [
         (phrase, heading, text, [c for c in expected if c.detail.startswith(marker)])
         for marker, phrase, heading, text in _EXPECTED_SECTIONS
@@ -6407,12 +6408,29 @@ def _render_report(
             headline += f", {len(of)} {phrase} (expected)"
     if withdrawn:
         headline += f", {len(withdrawn)} withdrawn (expected)"
+    if unjudged:
+        headline += f", {len(unjudged)} not judged"
     rows.append(headline)
     rows.append("")
     if regressions:
         rows.append("## Failures")
         rows.append("")
         rows += _check_table(regressions)
+        rows.append("")
+    # They pass, so "All checks" ticks them and says nothing more, yet they
+    # are why the attempt retried, and why a failure the last report shows
+    # passing can still be filed: the issue keeps this section.
+    if unjudged:
+        rows.append("## Not judged this attempt")
+        rows.append("")
+        rows.append(
+            "The page these rows read did not answer, so they pass without "
+            "judging anything. The retry loop keeps a failure it already holds "
+            "on them and tries again while they stay unjudged; a page that "
+            "never answers files nothing."
+        )
+        rows.append("")
+        rows += _check_table(unjudged)
         rows.append("")
     # One marker covers a supplier that left and a product its supplier
     # withdrew, but their entries raise different Repairs cards and only one

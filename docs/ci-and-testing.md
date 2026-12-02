@@ -779,7 +779,10 @@ page will not load or carries no card, so their own extractor row already report
 this gate records a pass rather than duplicating it. A page that did not load is a pass left
 **unjudged** (`_record_unjudged`), as are Ecopower's listing in `_expect_newest_listed_card`, a Mega
 professional card's HEAD and Frank's CMS: the retry loop then keeps a failure it holds on that
-row instead of reading the pass as the card fixed (below). A resolver that fell back to a constant or an
+row instead of reading the pass as the card fixed (below). The report counts them in its
+headline and lists them with their detail under "Not judged this attempt", which the issue
+keeps: in "All checks" alone they read as plain passes, and nothing said why an attempt retried
+or why a label filed shows passing in the last report. A resolver that fell back to a constant or an
 older card instead would leave every other check green, so for it an unreadable *or* reshaped
 listing would have to be a **failure**, the only signal that would report it; no resolver does
 today, so `_freshness_row` has no such mode.

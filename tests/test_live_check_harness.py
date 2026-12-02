@@ -2645,6 +2645,23 @@ def test_a_persistent_failure_keeps_its_row_whatever_its_label_holds(
     assert "transient failure(s)" not in body
 
 
+def test_a_row_left_unjudged_is_shown_with_its_detail(tmp_path: Path) -> None:
+    """A row left unjudged makes the attempt retry, and can keep a failure
+    the last report shows passing, but it was a plain tick in "All checks",
+    which the issue drops: nothing said why. It is counted and listed with
+    its detail above, and the issue keeps it."""
+    label = "bolt/freshness: serving the newest advertised variable card"
+    detail = "page unreadable: ExtractorError: TimeoutError"
+    report = lc._render_report(
+        [lc.Check(label, True, detail, unjudged=label), lc.Check("bolt/x: fetch", True)]
+    )
+    head = report.split("## All checks")[0]
+    assert head.splitlines()[0].endswith("2 pass, 0 fail, 1 not judged")
+    assert "## Not judged this attempt" in head
+    assert detail in head
+    assert detail in _extractor_issue_body(tmp_path, f"{label}\n", report)
+
+
 def test_a_persistent_failure_is_listed_as_one_code_span(tmp_path: Path) -> None:
     """The persistent failures are labels, and a label can carry what the
     card archive holds, which its walk writes: a backtick in one closed its
