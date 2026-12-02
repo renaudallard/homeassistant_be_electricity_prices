@@ -37,11 +37,11 @@ Related docs:
 | --- | --- | --- |
 | `_WizardStepsMixin` | - | The shared step chain (`async_step_contract` through `async_step_meters`) plus the branch helpers (`flow_wizard.py`) |
 | `BePricesConfigFlow` | `_WizardStepsMixin, ConfigFlow` | Install-time flow; entry step `async_step_user`, finalizes with `async_create_entry` (`config_flow.py`) |
-| `BePricesOptionsFlow` | `_WizardStepsMixin, _SweepStepsMixin, OptionsFlow` | Post-install; menu -> `edit` (re-runs the chain pre-filled), `switch` (records a supplier switch, then re-runs the chain), `remove_switch` (only while a switch from the running year is recorded), `compare` (throwaway quote), `compare_all` (ranking) or `reset_monthly_peak` (only where a Flemish capacity charge is billed) (`config_flow.py`). `_SweepStepsMixin` (`compare_sweep_flow.py`) extends `_CompareStepsMixin` |
+| `BePricesOptionsFlow` | `_WizardStepsMixin, _SweepStepsMixin, OptionsFlow` | Post-install; menu -> `edit` (re-runs the chain pre-filled), `switch` (records a supplier switch, then re-runs the chain), `remove_switch` (only while a switch from the running year is recorded), `compare` (throwaway quote), `compare_all` (ranking), `reset_monthly_peak` (only where a Flemish capacity charge is billed) or `bill` (only on an Eneco entry) (`config_flow.py`). `_SweepStepsMixin` (`compare_sweep_flow.py`) extends `_CompareStepsMixin` |
 
 Both flows walk the *same* chain: `supplier/region -> contract -> (settlement) ->
-(signed_rate) -> dso -> meter -> (professional) -> (direct_debit) ->
-(dso_tariff_mode) -> (api_key) -> (custom_energy) -> (capacity) ->
+(signed_rate) -> dso -> meter -> (analog_replaced) -> (professional) ->
+(direct_debit) -> (green_option) -> (dso_tariff_mode) -> (api_key) -> (custom_energy) -> (capacity) ->
 (connection_power) -> solar -> (custom_injection) -> (injection_api_key) ->
 (custom_dso) -> (custom_tax) -> meters`. The four `custom_*` steps run only for
 the expert custom supplier, which is asked `injection_api_key` after
@@ -768,8 +768,8 @@ stale stored value never renders as an invalid pre-selection:
 
 `BePricesOptionsFlow` (`config_flow.py`) opens on `async_step_init`
 (`config_flow.py`) with a menu (`async_show_menu`) of four items, one more while
-a switch is recorded in the running year and one more on an entry billed the
-Flemish capacity charge:
+a switch is recorded in the running year, one more on an entry billed the
+Flemish capacity charge and one more on an Eneco entry:
 
 | Menu option | Step | Effect |
 | --- | --- | --- |
@@ -779,6 +779,7 @@ Flemish capacity charge:
 | `compare` | `async_step_compare` (`compare_flow.py`) | One-off quote against another supplier; nothing saved |
 | `compare_all` | `async_step_compare_all` (`compare_sweep_flow.py`) | Rank every candidate card for the household; the ranking branch below |
 | `reset_monthly_peak` | `async_step_reset_monthly_peak` (`config_flow.py`) | Only offered where `bills_capacity` (`fees.py`) holds. Names how many monthly peaks are banked and, on submit, calls `reset_monthly_peak` (`coordinator_peak.py`) and aborts `monthly_peak_reset`; aborts `compare_all_entry_reloading` while the entry has no coordinator. It replaces the diagnostic button any user could press: the options flow is for administrators only |
+| `bill` | `async_step_bill` (`config_flow.py`) | Only offered on an Eneco entry. Picks the eneco_be integration's Last yearly bill sensor, `CONF_ENECO_BILL`, held to a last bill sensor of an electricity meter on submit (`_not_a_bill`, `flow_schemas_meters.py`), or clears it; saves straight back to `entry.data`. It creates the `bill_check` sensor (`bill_check.py`). The meters step drops it on an entry that leaves Eneco |
 
 Menu labels live in `options.step.init.menu_options` (`strings.json`).
 
@@ -978,11 +979,9 @@ current card, as they were before the archive existed. The last box,
 `CONF_EV_HOME_CHARGING_RATE` (default off), creates the
 `ev_home_charging_rate` sensor and is the only thing that lets the entry
 contact creg.be: the tick fetches the CREG's file only for an entry that
-ticked it (`creg_ev.py`). On an Eneco entry the step ends with
-`CONF_ENECO_BILL`, an entity picker limited to the eneco_be integration's
-sensors, held to a last bill sensor on submit (`_not_a_bill`,
-`flow_schemas_meters.py`) and dropped like a cleared meter picker; it creates
-the `bill_check` sensor (`bill_check.py`).
+ticked it (`creg_ev.py`). The Eneco bill is not asked here: it has its own
+options menu item, `bill`, and this step drops a stored one when the entry
+is no longer on Eneco.
  `async_run_daily_compare` (`compare_sweep_flow.py`) drives
 `run_full_sweep` (`compare_engine.py`) and parks the result on
 `coordinator.daily_compare`, which is all the delivery the sensor needs: it is
@@ -1105,7 +1104,12 @@ would mean a template per case.
 
 Every step id, field key, selector option, abort reason, and error code the flow
 emits has a matching entry under `config.step.*` / `config.abort.*` / `config.error.*`
-(install) and `options.step.*` (options) in `strings.json`. The correspondence:
+(install) and `options.step.*` / `options.abort.*` / `options.error.*` (options) in
+`strings.json`. The wizard steps run in both flows, so each error they raise is
+under both `config.error` and `options.error`; only the errors of options-only
+steps (the switch, the Eneco bill, the what-if volumes) and of an edit (a start
+before a recorded switch, a card month carried over from the contract left) are
+under `options.error` alone (`_OPTIONS_ONLY_ERRORS`, `tests/test_coordinator_helpers.py`). The correspondence:
 
 | Flow surface | strings.json path |
 | --- | --- |
@@ -1118,7 +1122,8 @@ emits has a matching entry under `config.step.*` / `config.abort.*` / `config.er
 | Options menu + every options step | `options.step.*` (`strings.json`) |
 
 The `translation_key` selectors (`region`, `capacity_mode`, `meter`,
-`dso_tariff_mode`, `connection_kva_tier`, `solar_regime`) resolve their option
+`day_hours`, `dso_tariff_mode`, `connection_kva_tier`, `solar_regime`,
+`custom_injection_mode`) resolve their option
 labels from `selector.<key>.options` (`strings.json`), not from the raw enum
 values; the compare step's supplier picker carries its labels on the options
 themselves. The options-flow steps reuse the

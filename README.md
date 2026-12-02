@@ -539,7 +539,7 @@ manifest.
 
 ## Configuration
 
-The UI walks **up to eleven steps**, twelve with the *Expert: custom formula*
+The UI walks **up to twelve steps**, thirteen with the *Expert: custom formula*
 supplier, depending on contract type and region. Apart from two paths no
 EUR values are asked, since energy, DSO and tax rates all come from the
 supplier's tariff card. The exceptions are the optional **signing-rate**
@@ -974,7 +974,8 @@ through while ENTSO-E is down or out of quota.
 
 **Settings → Devices & services → Belgian Electricity Prices → Configure**
 opens a menu of four options, one more once a supplier switch has been recorded
-this year and one more on a Flemish entry billed the capacity tariff:
+this year, one more on a Flemish entry billed the capacity tariff and one more
+on an Eneco entry:
 
 - **Edit settings** — walks the same chain of steps, pre-filled with the
   current values. Change supplier, contract, region, DSO, meter, DSO
@@ -1017,6 +1018,9 @@ this year and one more on a Flemish entry billed the capacity tariff:
   banked and, once you submit, clears them and this month's running peak, so
   the twelve-month mean behind `capacity_cost` starts over. Use it after a
   misconfigured sensor inflated the peak. The months cleared do not come back.
+- **Check an Eneco bill**: shown on an Eneco entry. Picks the eneco
+  integration's Last yearly bill sensor this entry's prices are held
+  against, or clears it; see [Checking an Eneco bill](#checking-an-eneco-bill).
 - **Compare another supplier (one-off quote)** — a price quote against any
   supplier and contract, your own included (unless it is the social tariff
   or the expert custom supplier, which are never offered), with your region / DSO / peak
