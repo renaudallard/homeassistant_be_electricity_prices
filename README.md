@@ -1042,7 +1042,11 @@ on an Eneco entry:
   per-kWh price now, a projected yearly bill computed from your
   **measured rolling-year kWh** (recorder data from the consumption
   sensor configured in the meters step, scaled up when the window is
-  short, or a fallback volume when there is too little history), and
+  short, or a fallback volume when there is too little history; under the
+  compensation regime with a feed-in meter holding less than a year of
+  readings, both legs stay on the window measured, unscaled, while the fees
+  are a full year's, since a partial window of feed-in cannot be netted
+  against a scaled year of consumption), and
   a **year-to-date what-if** that re-prices your actual YTD kWh month
   by month on each supplier's archived cards (today's rate for a
   supplier that keeps no archive, or a spot-priced side whose day-ahead
