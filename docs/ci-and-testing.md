@@ -1450,10 +1450,12 @@ with the transport grid, for last year and this one, read with the integration's
 (`read_area_terms`, `read_network_terms`, `read_listing`, `read_grids`, `read_transports`) and
 fetched the way a card is (`_fetch_card`). Per month up to the current one and per DSO key, it
 holds the overlay fields the integration bills (`overlay_fields`), excluding VAT, off the sheet
-of the month's own year, a CWaPE grid from 2026 only. A DSO's month read again is written again,
-one no longer read keeps what was written, and a month past the rows' retention goes with them;
-a sheet that failed costs the run nothing. `network_archive.py` reads it for the fields an
-installation's own reading leaves unset for a month.
+of the month's own year, a CWaPE grid from 2026 only. A Walloon DSO's month is written only
+when both its grid and the transport grid read, never half of it. A DSO's month read again is
+written again, one no longer read keeps what was written, and a month past the rows' retention
+goes with them; a sheet that failed costs the run nothing. `network_archive.py` reads it for the
+fields an installation's own reading of the month's year leaves unset, ahead of an earlier
+year's sheet standing in, and refuses an entry missing a field an overlay needs.
 `_write_listings` writes the sheets and the VAT table and removes the `pdfs.md` index earlier versions wrote, since the sheets link every file now.
 The workflow rewrites them once more after the uploads (`--index-only`, no fetch) so the
 day's new files are linked the day they are uploaded, writes the two READMEs itself (`Write the
