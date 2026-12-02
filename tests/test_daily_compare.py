@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -1908,3 +1909,93 @@ async def test_a_new_dialog_sweep_prices_the_cards_published_since_the_last_one(
         freezer.tick(timedelta(days=2))
         second = await _sweep()
     assert first != second
+
+
+async def test_the_page_and_the_ranking_resolve_a_target_on_its_own_dso_mode(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A Tarif Impact card is quoted on the Impact configuration whatever the
+    household is on. The one-off page priced it on that mode but resolved
+    the card, and credited its feed-in, on the household's own, so a feed-in
+    pair the card credits per band under Impact was credited on the meter's
+    registers there and per band on the ranking."""
+    from custom_components.be_electricity_prices import compare_household, ytd_cost
+    from custom_components.be_electricity_prices.compare_engine import (
+        _sweep_rows,
+        _SweepEngine,
+    )
+    from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
+    from custom_components.be_electricity_prices.providers._rates import (
+        ImpactRates,
+        InjectionRates,
+    )
+    from tests.test_options_flow import (
+        _compare_placeholders,
+        _real_coordinator,
+        _stub_snapshot,
+    )
+
+    freezer.move_to("2026-12-02 13:00:00+01:00")
+    card = replace(
+        _stub_snapshot("octaplus", "octaplus_boostfix_impact", 0.2),
+        energy=ImpactRates(pic=0.30, medium=0.20, eco=0.10),
+        injection=InjectionRates(
+            current=0.05,
+            peak=0.08,
+            offpeak=0.02,
+            bi_hourly=True,
+            day_night_under_impact=True,
+        ),
+    )
+    entry = make_entry(
+        solar_regime="injection",
+        solar_kva=5.0,
+        api_key="k",
+        consumption_kwh="sensor.c",
+        injection_kwh="sensor.i",
+    )
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = [now - timedelta(hours=h) for h in range(1, 370 * 24)]
+    # Export at 23:00 only, which the night register credits at the night
+    # figure and Impact's MEDIUM band at the day one.
+    export = {t: 1.0 if dt_util.as_local(t).hour == 23 else 0.0 for t in hours}
+
+    async def hourly(*_a: Any, side: str = "consumption", **_k: Any) -> Any:
+        return export if side == "injection" else None
+
+    async def total(*_a: Any, side: str = "consumption", **_k: Any) -> MeasuredKwh:
+        return MeasuredKwh(sum(export.values()) if side == "injection" else 3500.0, 365)
+
+    with (
+        patch.object(compare_household, "_measured_hourly", hourly),
+        patch.object(compare_household, "_measured_kwh", total),
+        patch.object(type(coord), "_ensure_historical_spots", AsyncMock()),
+        patch.object(
+            ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=100.0)
+        ),
+    ):
+        page = await _compare_placeholders(
+            hass,
+            entry,
+            supplier="octaplus",
+            contract="octaplus_boostfix_impact",
+            target_snapshot=card,
+            meter="mono",
+        )
+        engine = _SweepEngine(hass, entry, {})
+        household = await engine._resolve_household(
+            coord, candidates=[("octaplus", "octaplus_boostfix_impact", False)]
+        )
+        _sweep_rows(hass, entry.entry_id, "wallonia")[
+            ("wallonia", "octaplus", "octaplus_boostfix_impact")
+        ] = (card, False)
+        row = await engine._sweep_one(
+            {"region": "wallonia", "household": household, "listings": {}},
+            "octaplus",
+            "octaplus_boostfix_impact",
+        )
+    assert row.annual is not None
+    assert page["compare_annual"] == f"{row.annual:.2f}"

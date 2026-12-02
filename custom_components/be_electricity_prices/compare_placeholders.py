@@ -283,16 +283,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 other_read_by_ocr = False
                 fetched_snapshot = fetched.row.snapshot
             other_raw = fetched_snapshot
-            other_snap = _resolve_snapshot(
-                _quote_entry(
-                    self.config_entry,
-                    regime,
-                    quarter_hourly=settlement_answer(self._compare),
-                    meter=meter,
-                    direct_debit=self._compare.get(CONF_DIRECT_DEBIT),
-                ),
-                fetched_snapshot,
-            )
+            other_snap = _resolve_snapshot(target_entry, fetched_snapshot)
             other_card = other_snap
             if own_contract:
                 # The household's own contract on another meter or regime is
@@ -417,11 +408,11 @@ class _PlaceholdersMixin(OptionsFlow):
             if other_snap is not None:
                 compare_inj_price = _compare_injection_credit(
                     other_snap,
-                    quote_entry,
+                    target_entry,
                     spot_dict,
                     avg_spot,
                     await _credit_month_spot_for(
-                        other_snap, entry=quote_entry, own=False, raw=other_card
+                        other_snap, entry=target_entry, own=False, raw=other_card
                     ),
                     inj_hour_weights,
                     raw_snapshot=other_card,
