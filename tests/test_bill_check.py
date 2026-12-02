@@ -521,7 +521,7 @@ async def test_the_card_goes_with_the_bill_sensor(hass: HomeAssistant) -> None:
     ],
 )
 async def test_the_sensor_exists_only_with_a_bill_picked(
-    picked: dict[str, str], count: int
+    hass: HomeAssistant, picked: dict[str, str], count: int
 ) -> None:
     from custom_components.be_electricity_prices.coordinator_data import (
         CoordinatorData,
@@ -533,7 +533,7 @@ async def test_the_sensor_exists_only_with_a_bill_picked(
     )
     added: list[Any] = []
     await async_setup_entry(
-        None,  # type: ignore[arg-type]
+        hass,
         entry,
         lambda entities: added.extend(entities),  # type: ignore[arg-type]
     )
@@ -616,10 +616,8 @@ async def test_the_bill_item_takes_a_last_bill_sensor_only(
     assert "eneco_bill" not in entry.data
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
-async def test_the_bill_of_a_gas_meter_is_refused(hass: HomeAssistant) -> None:
-    """The Eneco meter behind the sensor says which energy it bills: a gas
-    meter's lines are refused, and an electricity meter's taken."""
+def _eneco_bills(hass: HomeAssistant) -> tuple[er.RegistryEntry, er.RegistryEntry]:
+    """The last bill sensors of an Eneco login's electricity and gas meters."""
     eneco = MockConfigEntry(
         domain="eneco_be",
         subentries_data=[
@@ -654,6 +652,14 @@ async def test_the_bill_of_a_gas_meter_is_refused(hass: HomeAssistant) -> None:
             ("541449000000000002", "gas"),
         )
     )
+    return power, gas
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_bill_of_a_gas_meter_is_refused(hass: HomeAssistant) -> None:
+    """The Eneco meter behind the sensor says which energy it bills: a gas
+    meter's lines are refused, and an electricity meter's taken."""
+    power, gas = _eneco_bills(hass)
     entry = make_entry(**_DATA)
     entry.add_to_hass(hass)
 
@@ -682,6 +688,49 @@ async def test_another_supplier_is_offered_no_bill_and_drops_one(
     # And its menu has no Eneco bill to pick.
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert "bill" not in result["menu_options"]
+
+
+async def test_a_gas_bill_linked_before_it_was_refused_is_not_checked(
+    hass: HomeAssistant,
+) -> None:
+    """A gas meter's bill picked before the picker refused one stays in the
+    entry's data: no sensor checks it, and its Repairs card goes."""
+    from custom_components.be_electricity_prices.coordinator_data import (
+        CoordinatorData,
+    )
+
+    power, gas = _eneco_bills(hass)
+    found = {}
+    for bill in (power, gas):
+        entry = make_entry(**(_DATA | {"eneco_bill": bill.entity_id}))
+        entry.add_to_hass(hass)
+        issue_id = f"bill_check_off_{entry.entry_id}"
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="bill_check_off",
+        )
+        bill_check.clear_unless_checked(hass, entry)
+        entry.runtime_data = SimpleNamespace(
+            data=CoordinatorData(), entry=entry, intended_unique_ids={}
+        )
+        added: list[Any] = []
+        await async_setup_entry(
+            hass,
+            entry,
+            added.extend,  # type: ignore[arg-type]
+        )
+        found[bill.entity_id] = (
+            [e for e in added if isinstance(e, BillCheckSensor)],
+            ir.async_get(hass).async_get_issue(DOMAIN, issue_id),
+        )
+    sensors, issue = found[power.entity_id]
+    assert len(sensors) == 1 and issue is not None
+    sensors, issue = found[gas.entity_id]
+    assert sensors == [] and issue is None
 
 
 def test_the_bill_sensor_stays_out_of_the_diagnostics() -> None:

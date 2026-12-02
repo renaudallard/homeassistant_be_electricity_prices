@@ -54,6 +54,7 @@ import aiohttp
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -84,6 +85,7 @@ from .const import (
 from .contract_periods import current_period_start
 from .coordinator import BePricesCoordinator, supplier_device_info
 from .fees import _walloon_fixed_term_applies
+from .flow_schemas_meters import _meter_energy
 from .markdown_text import escape_markdown
 from .pricing import (
     StaticBand,
@@ -161,11 +163,16 @@ _LONGEST_LINE: Final = timedelta(days=3 * 366)
 MonthSnapshot = Callable[[date], Awaitable[SupplierSnapshot | None]]
 
 
-def bill_checked(data: Mapping[str, Any]) -> str | None:
+def bill_checked(hass: HomeAssistant, data: Mapping[str, Any]) -> str | None:
     """The bill sensor an entry checks: the one picked, on an Eneco entry.
-    One picked before a switch to another supplier checks nothing."""
+    One picked before a switch to another supplier checks nothing, and
+    neither does a gas meter's, which the picker refuses but an entry may
+    have kept from a release before it did."""
     bill = data.get(CONF_ENECO_BILL)
     if data.get(CONF_SUPPLIER) != SUPPLIER_ENECO or not isinstance(bill, str):
+        return None
+    entity = er.async_get(hass).async_get(bill)
+    if entity is not None and _meter_energy(hass, entity) == "Gas":
         return None
     return bill or None
 
@@ -496,7 +503,7 @@ async def check_bill(
 @callback
 def clear_unless_checked(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Take the Repairs card down once no bill is compared any more."""
-    if bill_checked(entry.data) is None:
+    if bill_checked(hass, entry.data) is None:
         ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_KEY}_{entry.entry_id}")
 
 

@@ -1978,7 +1978,8 @@ before VAT.
 On an Eneco entry, *Configure* offers **Check an Eneco bill**, as the gas
 integration does: pick that sensor there and a `bill_check` sensor holds
 each line against what this entry bills for the same days. Another sensor
-of the eneco integration is refused, and so is a gas meter's bill; left
+of the eneco integration is refused, and so is a gas meter's bill (one
+picked before version 2026.11.22 refused it is not checked); left
 empty, nothing is checked, and a switch to another supplier drops it. Each month of a line is priced the way the year-to-date walk
 prices it: on the card or the cohort that applies to that month (the tariff
 card month you set, the card of the month for the network and the levies),

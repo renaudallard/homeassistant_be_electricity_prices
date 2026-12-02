@@ -475,7 +475,7 @@ async def async_setup_entry(
     ):
         entities.append(PotentialSavingSensor(coordinator))
     # Only once a bill sensor is picked: nothing is compared otherwise.
-    if bill := bill_checked(entry.data):
+    if bill := bill_checked(hass, entry.data):
         entities.append(BillCheckSensor(coordinator, bill))
     coordinator.intended_unique_ids["sensor"] = {
         e.unique_id for e in entities if e.unique_id
