@@ -279,8 +279,8 @@ class _PersistMixin:
             # the watt, and dropping one costs little: the gap counts as the
             # mean of the other months, as Fluvius estimates a month it could
             # not read, and it would age out within a year anyway. A fixed kW
-            # changed since leaves the older value behind, which the Reset
-            # monthly peak button clears.
+            # changed since leaves the older value behind, which the options
+            # flow's "Reset the monthly peak" step clears.
             fixed = self.entry.data.get(CONF_CAPACITY_FIXED_KW)
             if peak.get("measured_only") is not True and isinstance(
                 fixed, (int, float)
