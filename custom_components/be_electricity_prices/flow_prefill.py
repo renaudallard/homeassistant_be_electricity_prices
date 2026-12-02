@@ -95,10 +95,10 @@ def _utility_meter_day_night_children(
        These store ``source`` + ``tariffs`` in entry options and their
        per-tariff child sensors share the entry's config_entry_id.
 
-    2. Entity-registry entries with ``platform == "utility_meter"`` and
-       no config_entry_id (YAML-configured helpers; common in older
-       HA installs). The source + tariff name come from the live
-       state attributes set by the utility_meter component.
+    2. YAML-configured helpers, common in older HA installs. Their
+       children publish the tariff as a state attribute but not the
+       source, which only the meter's settings carry: utility_meter
+       keeps those in hass.data, each meter with the children it made.
 
     Bails on any ambiguity rather than guessing: a wrong day/night
     pick mis-bills the year cost.
@@ -144,29 +144,37 @@ def _utility_meter_day_night_children(
         if "day" in out and "night" in out and out["day"] != out["night"]:
             return out
 
-    # YAML-rooted helpers: walk the entity registry for utility_meter
-    # children whose runtime ``source`` attribute matches our grid
-    # sensor. The ``tariff`` attribute carries the configured tariff
-    # name, which we classify the same way as UI-configured tariffs.
-    ent_reg = er.async_get(hass)
+    # YAML-rooted helpers. The keys are utility_meter's own, imported so a
+    # release that renames them is followed (2026.8 renamed DATA_UTILITY).
+    # Only once utility_meter is set up: before that it holds no meter, and
+    # the import would load the whole package from disk on the event loop.
+    if "utility_meter" not in hass.config.components:
+        return {}
+    try:
+        from homeassistant.components.utility_meter.const import (
+            CONF_SOURCE_SENSOR,
+            DATA_TARIFF_SENSORS,
+            DATA_UTILITY,
+        )
+    except ImportError:
+        return {}
     yaml_slot_to_entity: dict[str, str] = {}
-    for re_entry in ent_reg.entities.values():
-        if re_entry.platform != "utility_meter":
-            continue
-        if re_entry.config_entry_id is not None:
+    for meter, conf in (hass.data.get(DATA_UTILITY) or {}).items():
+        if hass.config_entries.async_get_entry(meter) is not None:
             continue  # UI-configured, already handled above
-        state = hass.states.get(re_entry.entity_id)
-        if state is None:
+        if conf.get(CONF_SOURCE_SENSOR) != source_entity_id:
             continue
-        if state.attributes.get("source") != source_entity_id:
-            continue
-        tariff_name = str(state.attributes.get("tariff") or "")
-        slot = _classify_tariff(tariff_name)
-        if slot is None:
-            continue
-        if slot in yaml_slot_to_entity:
-            return {}  # ambiguous: two YAML children for the same slot
-        yaml_slot_to_entity[slot] = re_entry.entity_id
+        for child in conf.get(DATA_TARIFF_SENSORS) or []:
+            entity_id = getattr(child, "entity_id", None)
+            state = hass.states.get(entity_id) if entity_id else None
+            if state is None:
+                continue
+            slot = _classify_tariff(str(state.attributes.get("tariff") or ""))
+            if slot is None:
+                continue
+            if slot in yaml_slot_to_entity:
+                return {}  # ambiguous: two YAML children for the same slot
+            yaml_slot_to_entity[slot] = state.entity_id
     if "day" in yaml_slot_to_entity and "night" in yaml_slot_to_entity:
         return yaml_slot_to_entity
     return {}

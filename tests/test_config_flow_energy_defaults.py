@@ -39,6 +39,7 @@ from custom_components.be_electricity_prices.flow_prefill import (
     _apply_energy_manager_capacity_default,
     _apply_energy_manager_defaults,
     _classify_tariff,
+    _utility_meter_day_night_children,
 )
 from tests import make_entry
 from tests.harness import MockConfigEntry
@@ -337,55 +338,106 @@ async def test_underscored_off_peak_tariff_does_not_capture_the_day_register(
     assert defaults["night_consumption_kwh"] == "sensor.grid_off_peak"
 
 
-def _add_yaml_utility_meter(
-    hass: HomeAssistant,
-    *,
-    source: str,
-    children: dict[str, str],
+async def _setup_yaml_utility_meter(
+    hass: HomeAssistant, meters: dict[str, Any]
 ) -> None:
-    """Register fake YAML-rooted utility_meter children: entity-registry
-    entries with platform=utility_meter and no config_entry_id, plus
-    states carrying the runtime ``source`` and ``tariff`` attributes
-    the YAML platform sets."""
-    ent_reg = er.async_get(hass)
-    for tariff, entity_id in children.items():
-        ent_reg.async_get_or_create(
-            domain="sensor",
-            platform="utility_meter",
-            unique_id=f"yaml_{tariff}",
-            suggested_object_id=entity_id.removeprefix("sensor."),
-        )
-        hass.states.async_set(
-            entity_id,
-            "0",
-            {"source": source, "tariff": tariff},
-        )
+    """Set YAML utility_meter helpers up through Home Assistant itself, so
+    the children carry what the real platform publishes and nothing more:
+    a ``tariff`` attribute, but no ``source``."""
+    from homeassistant.setup import async_setup_component
+
+    hass.states.async_set(
+        "sensor.electricity_meter_total",
+        "100",
+        {"unit_of_measurement": "kWh", "device_class": "energy"},
+    )
+    assert await async_setup_component(hass, "utility_meter", {"utility_meter": meters})
+    await hass.async_block_till_done()
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("unique_id", [None, "grid_split_uid"])
 async def test_utility_meter_yaml_helper_fills_day_night_registers(
-    hass: HomeAssistant,
+    hass: HomeAssistant, unique_id: str | None
 ) -> None:
     """YAML-configured utility_meter helpers don't appear under
-    config_entries.async_entries('utility_meter') -- they live in the
-    entity registry with platform=utility_meter and a runtime
-    ``source`` attribute on each child sensor. Picker must walk both
-    paths so older YAML installs aren't second-class."""
-    _add_yaml_utility_meter(
-        hass,
-        source="sensor.electricity_meter_total",
-        children={
-            "peak": "sensor.yaml_consumption_peak",
-            "offpeak": "sensor.yaml_consumption_offpeak",
-        },
-    )
+    config_entries.async_entries('utility_meter'), and their children do not
+    publish the meter's source. utility_meter keeps each meter's settings in
+    hass.data, the source among them, with the children it created, so the
+    pre-fill reads them there, with or without a unique_id."""
+    meter: dict[str, Any] = {
+        "source": "sensor.electricity_meter_total",
+        "tariffs": ["peak", "offpeak"],
+    }
+    if unique_id is not None:
+        meter["unique_id"] = unique_id
+    await _setup_yaml_utility_meter(hass, {"grid_split": meter})
+    for entity_id in ("sensor.grid_split_peak", "sensor.grid_split_offpeak"):
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert "source" not in state.attributes
     defaults: dict[str, Any] = {}
     prefs = _grid_prefs(consumption="sensor.electricity_meter_total")
     with _patch_manager(prefs):
         await _apply_energy_manager_defaults(hass, defaults)
     assert defaults["consumption_kwh"] == "sensor.electricity_meter_total"
-    assert defaults["day_consumption_kwh"] == "sensor.yaml_consumption_peak"
-    assert defaults["night_consumption_kwh"] == "sensor.yaml_consumption_offpeak"
+    assert defaults["day_consumption_kwh"] == "sensor.grid_split_peak"
+    assert defaults["night_consumption_kwh"] == "sensor.grid_split_offpeak"
+
+
+async def test_yaml_meters_are_not_looked_for_before_utility_meter_is_set_up(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before utility_meter is set up it holds no meter, and importing its
+    keys loaded the whole package from disk inside the config flow, on the
+    event loop. Its keys are not even asked for, whatever hass.data holds."""
+    import sys
+    import types
+
+    asked: list[str] = []
+    keys = {
+        "CONF_SOURCE_SENSOR": "source",
+        "DATA_TARIFF_SENSORS": "tariff_sensors",
+        "DATA_UTILITY": "fake_utility",
+    }
+
+    def _key(name: str) -> str:
+        asked.append(name)
+        if name not in keys:
+            raise AttributeError(name)
+        return keys[name]
+
+    const_module = types.ModuleType("homeassistant.components.utility_meter.const")
+    # A module's own __getattr__ answers the names it lacks (PEP 562).
+    const_module.__dict__["__getattr__"] = _key
+    monkeypatch.setitem(sys.modules, const_module.__name__, const_module)
+    for tariff in ("peak", "offpeak"):
+        hass.states.async_set(f"sensor.split_{tariff}", "1", {"tariff": tariff})
+    children = [
+        types.SimpleNamespace(entity_id=f"sensor.split_{t}")
+        for t in ("peak", "offpeak")
+    ]
+    hass.data["fake_utility"] = {
+        "split": {"source": "sensor.grid", "tariff_sensors": children}
+    }
+    assert "utility_meter" not in hass.config.components
+    assert _utility_meter_day_night_children(hass, "sensor.grid") == {}
+    assert asked == []
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_two_yaml_meters_on_one_source_fill_nothing(
+    hass: HomeAssistant,
+) -> None:
+    """Two YAML helpers each splitting the same source into day and night
+    give two candidates per slot: guessing would bill the wrong register."""
+    meter = {"source": "sensor.electricity_meter_total", "tariffs": ["peak", "offpeak"]}
+    await _setup_yaml_utility_meter(hass, {"split_a": meter, "split_b": dict(meter)})
+    defaults: dict[str, Any] = {}
+    with _patch_manager(_grid_prefs(consumption="sensor.electricity_meter_total")):
+        await _apply_energy_manager_defaults(hass, defaults)
+    assert "day_consumption_kwh" not in defaults
+    assert "night_consumption_kwh" not in defaults
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

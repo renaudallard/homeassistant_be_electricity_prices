@@ -672,7 +672,11 @@ day/night registers from a `utility_meter` helper rooted at the same source. Tha
 helper:
 
 - checks UI-configured `utility_meter` config entries (source + tariffs in options),
-  and YAML-configured helpers (source/tariff from live state attributes),
+  and YAML-configured helpers, whose children publish their tariff but not the
+  source: that is read from the meter's settings, which `utility_meter` keeps in
+  `hass.data` with the children it made, under its own `DATA_UTILITY` key, read
+  only once `utility_meter` is set up: before that it holds no meter, and
+  importing its keys would load the whole package from disk on the event loop,
 - classifies each tariff name via `_classify_tariff` (`flow_prefill.py`), which
   tokenizes on `_-`/whitespace and matches English/French/Dutch day/night tokens
   (`peak/day/jour/dag/piek` vs `night/nuit/nacht/dal`, plus a contiguous `offpeak`
@@ -680,7 +684,7 @@ helper:
 - bails to `{}` on any ambiguity (a name carrying both a day and a night token, or
   two children mapping to the same slot), because a wrong day/night pick mis-bills
   the year cost (`flow_schemas.py` comment),
-- resolves each classified tariff to its child by matching the registry unique id
+- resolves each classified tariff of a UI helper to its child by matching the registry unique id
   **exactly** against `f"{entry_id}_{tariff}"`, the shape HA's `utility_meter`
   builds. It used to test `endswith(f"_{tariff}")`, which binds the wrong child
   whenever one tariff name ends with another across an underscore: with the common
