@@ -579,7 +579,7 @@ def parse_snapshot(
         supplier="eneco",
         contract=contract_id,
         energy=energy,
-        dsos=_extract_dsos(text),
+        dsos=_extract_dsos(text, quarter_hourly=isinstance(energy, DynamicRates)),
         taxes=replace(
             _extract_taxes(text, region),
             card_vat_rate=card_vat,

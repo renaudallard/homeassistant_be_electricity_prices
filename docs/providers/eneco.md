@@ -493,8 +493,10 @@ Key modelling decisions (`eneco.py`):
   Flemish digital meters bill at a single rate, so no day / night split.
 - `distribution_exclusive_night` is column 2 (Uitsl. nacht), the dedicated
   night-circuit rate, distinct from the single day rate.
-- `data_management_per_year` is the SMR3 column (the fourth),
-  `capacity_eur_per_kw_year` the fifth.
+- `data_management_per_year` is the SMR3 column (the fourth) on Power Dynamic,
+  which needs the quarter-hour reading, and the SMR1 column (the third, monthly
+  or yearly reading) on every other contract: 15,14 and 13,95 in 2024, one
+  figure from 2025. `capacity_eur_per_kw_year` is the fifth.
 - `prosumer_eur_per_kva_year` stays `None`: SMR3 connections do not sit under the
   compensation regime (`test_fix_fluvius_has_no_prosumer_rate`,
   `tests/test_eneco.py`).

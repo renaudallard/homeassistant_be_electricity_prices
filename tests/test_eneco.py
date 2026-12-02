@@ -53,7 +53,7 @@ from custom_components.be_electricity_prices.providers.eneco import (
     fetch_for_month,
     parse_snapshot,
 )
-from tests import fixture_text
+from tests import FIXTURES, fixture_text
 
 
 def test_every_contract_is_offered_in_both_regions() -> None:
@@ -69,6 +69,26 @@ def test_every_contract_is_offered_in_both_regions() -> None:
         "power_flex_one",
     ):
         assert regions[cid] == {"flanders", "wallonia"}, cid
+
+
+@pytest.mark.parametrize(
+    ("contract", "name", "data"),
+    [
+        ("power_fix", "eneco_fix_2024-06", 13.95),
+        ("power_dynamic", "eneco_dyn_2024-06", 15.14),
+    ],
+)
+def test_2024_flemish_data_fee_follows_the_meter_reading(
+    contract: str, name: str, data: float
+) -> None:
+    """The 2024 cards print the Fluvius data-management fee for SMR1 (monthly
+    or yearly reading, 13,95) and SMR3 (quarter-hour, 15,14). Only the
+    dynamic contract needs SMR3; the others bill SMR1."""
+    text = (FIXTURES / f"{name}.pypdf72.txt").read_text(encoding="utf-8")
+    snap = parse_snapshot(text, contract, "test://", REGION_FLANDERS)
+    assert snap.dsos["fluvius_antwerpen"].data_management_per_year == (
+        pytest.approx(data)
+    )
 
 
 def test_power_dynamic_parses_a_walloon_overlay() -> None:

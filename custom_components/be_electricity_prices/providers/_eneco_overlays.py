@@ -109,8 +109,12 @@ _WS = r"[\s\xa0]"
 _HWS = r"[ \t\xa0\u2009\u202f]"
 
 
-def _extract_dsos(text: str) -> dict[str, DsoOverlay]:
-    """Both regions' tables, which every card prints whichever it is read for."""
+def _extract_dsos(text: str, *, quarter_hourly: bool) -> dict[str, DsoOverlay]:
+    """Both regions' tables, which every card prints whichever it is read for.
+
+    ``quarter_hourly`` picks the Fluvius SMR3 data-management fee over the
+    SMR1 one: only the dynamic contract needs the quarter-hour reading.
+    """
     out: dict[str, DsoOverlay] = {}
     for pdf_label, key in _WALLONIA_LABELS.items():
         if key in out:
@@ -121,7 +125,7 @@ def _extract_dsos(text: str) -> dict[str, DsoOverlay]:
     if ores_sub_areas_split(text):
         out.pop(DSO_ORES, None)
     for pdf_label, key in _FLUVIUS_LABELS.items():
-        row = _find_fluvius_row(text, pdf_label)
+        row = _find_fluvius_row(text, pdf_label, quarter_hourly=quarter_hourly)
         if row is not None:
             out[key] = row
     return out
@@ -161,7 +165,9 @@ def _find_wallonia_row(text: str, label: str) -> DsoOverlay | None:
     )
 
 
-def _find_fluvius_row(text: str, label: str) -> DsoOverlay | None:
+def _find_fluvius_row(
+    text: str, label: str, *, quarter_hourly: bool
+) -> DsoOverlay | None:
     """Fluvius digital-meter rows: 5 numbers + 2 placeholder dashes.
 
     Layout: Normaal | Uitsl. nacht | SMR1 (€/jaar) | SMR3 (€/jaar) |
@@ -170,6 +176,9 @@ def _find_fluvius_row(text: str, label: str) -> DsoOverlay | None:
     The Flemish Afnametarief already bundles Elia transmission, so
     transport is 0 here - same convention as the Engie and Luminus
     Flanders rows. The Wallonia "Transport-kosten" column does not apply.
+
+    SMR1 is the monthly or yearly reading and SMR3 the quarter-hour one,
+    13,95 and 15,14 in 2024; from 2025 the two columns print one figure.
     """
     # Bound to the digital-meter section: the analoge meter table below
     # repeats every label and is the same five figures wide, so an unbounded
@@ -186,7 +195,7 @@ def _find_fluvius_row(text: str, label: str) -> DsoOverlay | None:
         distribution_offpeak=None,
         distribution_exclusive_night=to_float(row[1]) / 100.0,
         transport=0.0,
-        data_management_per_year=to_float(row[3]),
+        data_management_per_year=to_float(row[3] if quarter_hourly else row[2]),
         capacity_eur_per_kw_year=to_float(row[4]),
     )
 
