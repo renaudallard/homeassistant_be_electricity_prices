@@ -546,3 +546,67 @@ async def test_the_own_row_credits_none_of_an_earlier_contract_s_year(
     assert held_row is not None and never_row is not None
     assert held_row.annual is not None
     assert held_row.annual == pytest.approx(never_row.annual)
+
+
+async def test_a_feed_in_left_out_on_both_sides_is_said_once(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The own contract quoted against itself with no day-ahead year held
+    leaves the same per-slot feed-in out on both sides, and the solar note
+    said so twice in a row."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices import ytd_cost
+    from custom_components.be_electricity_prices.providers._rates import (
+        InjectionRates,
+    )
+
+    freezer.move_to("2026-12-02 13:00:00+01:00")
+    card = replace(
+        _stub_snapshot("bolt", "bolt_fix", 0.18),
+        injection=InjectionRates(
+            current=0.03, factor=1.0, base=-0.01, slot_indexed=True
+        ),
+    )
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = [now - timedelta(hours=h) for h in range(1, 370 * 24)]
+    export = {t: 1.0 if 11 <= dt_util.as_local(t).hour <= 15 else 0.0 for t in hours}
+
+    async def hourly(*_a: Any, side: str = "consumption", **_k: Any) -> Any:
+        return export if side == "injection" else None
+
+    async def total(*_a: Any, side: str = "consumption", **_k: Any) -> MeasuredKwh:
+        return MeasuredKwh(sum(export.values()) if side == "injection" else 3500.0, 365)
+
+    entry = make_entry(
+        supplier="bolt",
+        contract="bolt_fix",
+        solar_regime="injection",
+        solar_kva=5.0,
+        consumption_kwh="sensor.c",
+        injection_kwh="sensor.i",
+    )
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, card)
+    entry.runtime_data = coord
+    household = "custom_components.be_electricity_prices.compare_household."
+    with (
+        patch(household + "_measured_hourly", hourly),
+        patch(household + "_measured_kwh", total),
+        patch.object(type(coord), "_ensure_historical_spots", AsyncMock()),
+        patch.object(
+            ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=100.0)
+        ),
+    ):
+        p = await _compare_placeholders(
+            hass,
+            entry,
+            supplier="bolt",
+            contract="bolt_fix",
+            target_snapshot=card,
+            meter="mono",
+            api_key=" ",
+        )
+    assert p["solar_note"].count("nothing is credited there") == 1

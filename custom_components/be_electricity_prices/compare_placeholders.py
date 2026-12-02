@@ -529,8 +529,10 @@ class _PlaceholdersMixin(OptionsFlow):
                     day_start=day_start,
                 ),
             )
+        # Once each, as the caveats below: two sides on one supplier give the
+        # same clause.
         placeholders["solar_note"] = _whatif_note(
-            _solar_note(regime, rolling_inj_kwh, uncredited),
+            _solar_note(regime, rolling_inj_kwh, list(dict.fromkeys(uncredited))),
             stored_regime=stored_regime,
             regime=regime,
             baseline_eur=baseline_annual,
