@@ -3043,3 +3043,25 @@ async def test_an_earlier_contracts_dead_meters_raise_the_register_card(
         live -= set(old)
         await coord._ensure_annual_volume()
     assert "sensor.old_t1" in coord._register_pair_fault
+
+
+def test_a_switch_takes_the_signing_day_off_the_new_contract() -> None:
+    """The day a contract was signed is the contract left's, which its copy
+    keeps, so it still picks that contract's signing card."""
+    from custom_components.be_electricity_prices.const import CONF_SIGNED_ON_CARD_DATE
+
+    before = dict(
+        make_entry(
+            supplier="bolt",
+            contract="bolt_fix",
+            region="flanders",
+            dso="fluvius_antwerpen",
+            tariff_card_date="2026-03-20",
+            signed_on_card_date=True,
+        ).data
+    )
+    data = _record_switch(before, date(2026, 7, 1))
+    assert CONF_SIGNED_ON_CARD_DATE not in data
+    held = data[CONF_PREVIOUS_CONTRACTS][0]["data"]
+    assert held[CONF_SIGNED_ON_CARD_DATE] is True
+    assert held["tariff_card_date"] == "2026-03-20"

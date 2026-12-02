@@ -141,6 +141,7 @@ from .flow_contracts import (
 )
 from .flow_decimal import DecimalSelector, decimal_text
 from .flow_switch import _add_contract_date_fields
+from .providers import reads_cards_by_day
 from .snapshot_resolve import analog_answer, offers_analog_meter
 
 
@@ -218,7 +219,7 @@ def _contract_schema(
         if current in valid_ids
         else {vol.Required(CONF_CONTRACT): selector}
     )
-    _add_contract_date_fields(fields, defaults)
+    _add_contract_date_fields(fields, defaults, by_day=reads_cards_by_day(supplier_id))
     return vol.Schema(fields)
 
 

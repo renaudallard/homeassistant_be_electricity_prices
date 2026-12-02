@@ -11647,3 +11647,116 @@ async def test_the_sweep_asks_for_a_key_only_without_a_day_ahead_source(
         assert result["reason"] == "sweep", result
     else:
         assert result.get("step_id") == "compare_api_key", result
+
+
+def test_the_signing_day_box_is_offered_for_a_supplier_reading_cards_by_day() -> None:
+    """Only a supplier that answers for the card of a day (Bolt) shows the
+    box; on any other the date's day still means nothing."""
+    from custom_components.be_electricity_prices.const import CONF_SIGNED_ON_CARD_DATE
+    from custom_components.be_electricity_prices.flow_schemas import _contract_schema
+
+    def keys(supplier: str, region: str) -> set[str]:
+        return {str(key) for key in _contract_schema(supplier, region, {}).schema}
+
+    assert CONF_SIGNED_ON_CARD_DATE in keys("bolt", "flanders")
+    assert CONF_SIGNED_ON_CARD_DATE not in keys("eneco", "wallonia")
+
+
+def test_the_signing_day_needs_a_tariff_card_date() -> None:
+    from custom_components.be_electricity_prices.const import CONF_SIGNED_ON_CARD_DATE
+
+    assert _validate_contract_dates({CONF_SIGNED_ON_CARD_DATE: True}) == {
+        CONF_SIGNED_ON_CARD_DATE: "signing_day_needs_card_date"
+    }
+    assert (
+        _validate_contract_dates(
+            {CONF_SIGNED_ON_CARD_DATE: True, "tariff_card_date": "2026-03-20"}
+        )
+        == {}
+    )
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_signing_day_goes_with_its_date_and_its_supplier(
+    hass: HomeAssistant,
+) -> None:
+    """Kept beside a tariff card date on Bolt; refused without one and not
+    kept when the date is blanked, and dropped when an edit moves to a
+    supplier that reads no card by the day, where the box is not shown."""
+    entry = make_entry(
+        supplier="bolt", contract="bolt_fix", region="flanders", dso="fluvius_antwerpen"
+    )
+    entry.add_to_hass(hass)
+    answers: dict[str, dict[str, Any]] = {
+        "signed_rate": {},
+        "dso": {"dso": "fluvius_antwerpen"},
+        "meter": {"meter": "mono"},
+        "dso_tariff_mode": {"dso_tariff_mode": "simple"},
+        "solar": {"solar_kva": "0.0", "solar_regime": "none"},
+    }
+
+    async def edit(supplier: str, region: str, *contract: dict[str, Any]) -> None:
+        result = await _enter_edit_branch(hass, entry)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"supplier": supplier, "region": region}
+        )
+        assert result["step_id"] == "contract"
+        *refused, kept = contract
+        for answer in refused:
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], answer
+            )
+            assert result["errors"] == {
+                "signed_on_card_date": "signing_day_needs_card_date"
+            }
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], kept
+        )
+        while result["type"] == data_entry_flow.FlowResultType.FORM:
+            assert not result.get("errors"), result
+            step = result["step_id"]
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], answers.get(step, {})
+            )
+        assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+
+    await edit(
+        "bolt",
+        "flanders",
+        {
+            "contract": "bolt_fix",
+            "tariff_card_date": "2026-03-20",
+            "signed_on_card_date": True,
+        },
+    )
+    assert entry.data["tariff_card_date"] == "2026-03-20"
+    assert entry.data["signed_on_card_date"] is True
+
+    # Blanked with the box still ticked, the date is asked for; unticked,
+    # neither is kept.
+    await edit(
+        "bolt",
+        "flanders",
+        {"contract": "bolt_fix", "signed_on_card_date": True},
+        {"contract": "bolt_fix", "signed_on_card_date": False},
+    )
+    assert "tariff_card_date" not in entry.data
+    assert "signed_on_card_date" not in entry.data
+
+    await edit(
+        "bolt",
+        "flanders",
+        {
+            "contract": "bolt_fix",
+            "tariff_card_date": "2026-03-20",
+            "signed_on_card_date": True,
+        },
+    )
+    answers["dso"] = {"dso": "ores"}
+    await edit(
+        "eneco",
+        "wallonia",
+        {"contract": "power_fix_one", "tariff_card_date": "2026-03-20"},
+    )
+    assert entry.data["tariff_card_date"] == "2026-03-20"
+    assert "signed_on_card_date" not in entry.data

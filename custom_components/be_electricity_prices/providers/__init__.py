@@ -139,6 +139,14 @@ def is_professional(supplier_id: str | None, contract_id: str | None) -> bool:
     return contract is not None and contract.professional
 
 
+def reads_cards_by_day(supplier_id: str | None) -> bool:
+    """Whether the supplier answers for the card in force on one day of a
+    month it issued more than one card in (``fetch_on_day``), so the day a
+    household signed can pick its signing card."""
+    extractor = EXTRACTORS.get(supplier_id or "")
+    return extractor is not None and extractor.fetch_on_day is not None
+
+
 def withdrawn_on(supplier_id: str | None, contract_id: str | None) -> date | None:
     """The first day this product was no longer sold (``Contract.withdrawn``),
     or ``None`` while it is, read from the registry for the reason

@@ -54,7 +54,7 @@ month does is passed over for its `_2` reissue, which is what the fetch read as 
 The card archive's March 2026 row is the first card, so with the archive on a contract signed that
 month is billed 12,98 c€/kWh whatever its day, and with it off the reissue's 15,61.
 
-A household that ticks "the tariff card date is the day I signed" has its signing card read by that
+A household that ticks 'The "Tariff card month" field holds the day I signed' has its signing card read by that
 day instead (`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
 card Bolt reissued has an answer: its `_2` card is read first, a 404 meaning the month has one card
 and answering None, and the card whose title names days that hold the day signed is the one billed,

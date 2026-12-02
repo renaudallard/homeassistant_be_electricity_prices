@@ -60,6 +60,7 @@ from .const import (
     CONF_PREVIOUS_CONTRACTS,
     CONF_QUARTER_HOURLY,
     CONF_REGION,
+    CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_SWITCH_DATE,
     CONF_TARIFF_CARD_DATE,
@@ -76,8 +77,12 @@ _CONTRACT_DATE_KEYS: tuple[str, ...] = (
 )
 
 
-def _add_contract_date_fields(fields: dict[Any, Any], defaults: dict[str, Any]) -> None:
-    """Append the optional contract start / tariff card / end date pickers.
+def _add_contract_date_fields(
+    fields: dict[Any, Any], defaults: dict[str, Any], *, by_day: bool = False
+) -> None:
+    """Append the optional contract start / tariff card / end date pickers,
+    and, for a supplier that reads cards by day (``by_day``), the box saying
+    the tariff card date is the day the household signed.
 
     Pre-filled with the stored value as a *suggestion* (not a default) on the
     options / reconfigure pass, so blanking the picker truly omits the key from
@@ -104,6 +109,13 @@ def _add_contract_date_fields(fields: dict[Any, Any], defaults: dict[str, Any]) 
             default=bool(defaults.get(CONF_YTD_FROM_CONTRACT_START, False)),
         )
     ] = BooleanSelector()
+    if by_day:
+        fields[
+            vol.Optional(
+                CONF_SIGNED_ON_CARD_DATE,
+                default=bool(defaults.get(CONF_SIGNED_ON_CARD_DATE, False)),
+            )
+        ] = BooleanSelector()
 
 
 def _validate_contract_dates(
@@ -155,6 +167,8 @@ def _validate_contract_dates(
         errors[CONF_CONTRACT_START_DATE] = "start_date_before_switch"
     if card is not None and card > today:
         errors[CONF_TARIFF_CARD_DATE] = "card_date_in_future"
+    if card is None and user_input.get(CONF_SIGNED_ON_CARD_DATE):
+        errors[CONF_SIGNED_ON_CARD_DATE] = "signing_day_needs_card_date"
     if start is not None and end is not None and end <= start:
         errors[CONF_CONTRACT_END_DATE] = "end_before_start"
     answers = {**(data or {}), **user_input}
@@ -240,6 +254,7 @@ def _drop_left_contract_answers(
     for key in (
         *_CONTRACT_DATE_KEYS,
         CONF_YTD_FROM_CONTRACT_START,
+        CONF_SIGNED_ON_CARD_DATE,
         CONF_QUARTER_HOURLY,
     ):
         if key == CONF_CONTRACT_START_DATE and starts_on_switch:
@@ -336,6 +351,7 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     }
     for key in (
         CONF_TARIFF_CARD_DATE,
+        CONF_SIGNED_ON_CARD_DATE,
         CONF_CONTRACT_END_DATE,
         CONF_YTD_FROM_CONTRACT_START,
         *_MANUAL_RATE_KEYS,

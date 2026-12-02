@@ -582,6 +582,12 @@ supplied from August was not on the contract in July, and a renewal onto
 August's card of a supply that began in 2020 was on the terms it renewed until
 then. An entry that names only one of the two starts there.
 
+The day within the tariff card month picks no card, except for an entry that
+says it is the day it signed (`signing_day_of`), on a supplier that issued more
+than one card in that month: Bolt's fixed cards of March 2026, 12,98 c/kWh up
+to the 13th and 15,61 from the 14th. The signing card is then the card of that
+day (`signing_card.py`), and everything else above still keys on the month.
+
 ### Monthly-indexed feed-in credits
 
 The same lag applies to a feed-in credit. Eneco Power Fix, Fix One, Flex and Flex One

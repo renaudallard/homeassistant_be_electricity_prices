@@ -60,6 +60,7 @@ from .const import (
     CONF_KEYLESS_SPOTS,
     CONF_QUARTER_HOURLY,
     CONF_REGION,
+    CONF_SIGNED_ON_CARD_DATE,
     CONF_SOLAR_KVA,
     CONF_SOLAR_REGIME,
     CONF_SUPPLIER,
@@ -133,6 +134,7 @@ from .flow_switch import (
 )
 from .providers import (
     offers_quarter_hourly,
+    reads_cards_by_day,
     settlement_answer,
     takes_signing_rate,
 )
@@ -270,6 +272,12 @@ class _WizardStepsMixin(_CardAnswersMixin):
                 # reason the user had long forgotten agreeing to.
                 if not self._data.get(CONF_CONTRACT_START_DATE):
                     self._data.pop(CONF_YTD_FROM_CONTRACT_START, None)
+                # Nor does the signing day outlive its date, or a supplier
+                # that reads no card by the day.
+                if not self._data.get(CONF_TARIFF_CARD_DATE) or not (
+                    reads_cards_by_day(supplier)
+                ):
+                    self._data.pop(CONF_SIGNED_ON_CARD_DATE, None)
                 return await self._after_contract()
         schema = _contract_schema(supplier, region, self._data)
         if user_input is not None:
