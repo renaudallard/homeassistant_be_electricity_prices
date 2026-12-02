@@ -5419,6 +5419,7 @@ def _run_keep_step(
     stubs.mkdir()
     (stubs / "gh").write_text(f"#!/bin/sh\n{gh}")
     (stubs / "git").write_text("#!/bin/sh\necho 'abc refs/heads/main'\n")
+    (stubs / "sleep").write_text("#!/bin/sh\nexit 0\n")
     for stub in stubs.iterdir():
         stub.chmod(0o755)
     env = {
@@ -5436,15 +5437,24 @@ def _run_keep_step(
     )
 
 
-def _releases_gh(state: Path) -> str:
+def _releases_gh(
+    state: Path, flaky: tuple[str, ...] = (), broken: tuple[str, ...] = ()
+) -> str:
     """A stub gh body holding the cards repository's releases as JSON files
-    under ``state``, one per tag. ``view`` answers as gh does, running a
-    ``--jq`` program through the real jq, which reads the environment as
-    gh's own does; ``create`` makes an empty release; ``upload`` and every
-    call are logged."""
+    under ``state``, one per tag. ``list`` names them; ``view`` answers as
+    gh does, running a ``--jq`` program through the real jq, which reads the
+    environment as gh's own does; ``create`` makes an empty release;
+    ``upload`` and every call are logged. A command in ``flaky`` ("view",
+    "upload"...) fails its first call, one in ``broken`` every call."""
+    (state / "releases").mkdir(parents=True, exist_ok=True)
     return (
         f'echo "$*" >> "{state}/calls.log"\n'
+        f'case " {" ".join(broken)} " in *" $2 "*) exit 1 ;; esac\n'
+        f'case " {" ".join(flaky)} " in *" $2 "*)\n'
+        f'  [ -e "{state}/failed-$2" ] || {{ : > "{state}/failed-$2"; exit 1; }} ;;\n'
+        "esac\n"
         'case "$1 $2" in\n'
+        f'  "release list") ls "{state}/releases" ;;\n'
         '  "release view")\n'
         f'    rel="{state}/releases/$3"\n'
         '    [ -f "$rel" ] || exit 1\n'
@@ -5452,16 +5462,21 @@ def _releases_gh(state: Path) -> str:
         '    while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done\n'
         '    if [ $# -gt 1 ]; then jq -r "$2" "$rel"; else cat "$rel"; fi ;;\n'
         f'  "release create") echo \'{{"assets": []}}\' > "{state}/releases/$3" ;;\n'
-        f'  "release upload") echo "$3 $4" >> "{state}/uploaded.txt" ;;\n'
+        f'  "release upload") echo "$3 $4 $7" >> "{state}/uploaded.txt" ;;\n'
         "esac\n"
         "exit 0\n"
     )
 
 
-def _release(state: Path, tag: str, *names: str) -> None:
+def _release(state: Path, tag: str, *names: str, unfinished: str = "") -> None:
+    """A release holding ``names``, finished uploads but for ``unfinished``."""
     releases = state / "releases"
     releases.mkdir(parents=True, exist_ok=True)
-    (releases / tag).write_text(json.dumps({"assets": [{"name": n} for n in names]}))
+    assets = [
+        {"name": n, "state": "starter" if n == unfinished else "uploaded"}
+        for n in (*names, *((unfinished,) if unfinished else ()))
+    ]
+    (releases / tag).write_text(json.dumps({"assets": assets}))
 
 
 def test_only_the_cards_the_walk_names_are_uploaded(tmp_path: Path) -> None:
@@ -5493,7 +5508,7 @@ def test_only_the_cards_the_walk_names_are_uploaded(tmp_path: Path) -> None:
     assert token not in manifest
     assert json.loads(manifest) == {"e" * 64: f"electricity-2026-10/{'e' * 64}.pdf"}
     assert (state / "uploaded.txt").read_text().splitlines() == [
-        f"electricity-2026-10 tmp/pdfs/electricity-2026-10/{'e' * 64}.pdf"
+        f"electricity-2026-10 tmp/pdfs/electricity-2026-10/{'e' * 64}.pdf --clobber"
     ]
     calls = (state / "calls.log").read_text()
     assert "env.GH_TOKEN" not in calls and "electricity-2026-1 " not in calls
@@ -5516,7 +5531,7 @@ def test_a_card_a_release_of_its_month_holds_is_recorded_not_uploaded(
     done = _run_keep_step(tmp_path, _releases_gh(state))
     assert done.returncode == 0, done.stderr
     assert (state / "uploaded.txt").read_text().splitlines() == [
-        f"electricity-2026-10-2 tmp/pdfs/electricity-2026-10/{c}"
+        f"electricity-2026-10-2 tmp/pdfs/electricity-2026-10/{c} --clobber"
     ]
     manifest = json.loads(
         (tmp_path / "tmp" / "cards" / "electricity" / "pdfs.json").read_text()
@@ -5526,6 +5541,81 @@ def test_a_card_a_release_of_its_month_holds_is_recorded_not_uploaded(
         "b" * 64: f"electricity-2026-10-2/{b}",
         "c" * 64: f"electricity-2026-10-2/{c}",
     }
+
+
+def _keep_month(tmp_path: Path, *names: str) -> Path:
+    month = tmp_path / "tmp" / "pdfs" / "electricity-2026-10"
+    month.mkdir(parents=True)
+    for name in names:
+        (month / name).write_bytes(b"%PDF")
+    return month
+
+
+def _kept(tmp_path: Path) -> dict[str, str]:
+    path = tmp_path / "tmp" / "cards" / "electricity" / "pdfs.json"
+    kept: dict[str, str] = json.loads(path.read_text())
+    return kept
+
+
+def test_a_call_the_api_fails_once_is_tried_again(tmp_path: Path) -> None:
+    """The API answered "release not found" for a release that exists, and
+    the call made once ended the step: an upload stopped the uploads, and a
+    listing of the month's assets that failed read as no asset, so every
+    card held looked new. The release listing, the asset listing and each
+    upload are tried again, a finished asset is recorded, not sent again,
+    and one left unfinished by a broken upload is sent again over itself."""
+    state = tmp_path / "gh"
+    a, b, c = (f"{x * 64}.pdf" for x in "abc")
+    _release(state, "electricity-2026-10", a, unfinished=b)
+    _keep_month(tmp_path, a, b, c)
+    done = _run_keep_step(
+        tmp_path, _releases_gh(state, flaky=("list", "view", "upload"))
+    )
+    assert done.returncode == 0, done.stderr
+    assert (state / "uploaded.txt").read_text().splitlines() == [
+        f"electricity-2026-10 tmp/pdfs/electricity-2026-10/{n} --clobber"
+        for n in (b, c)
+    ]
+    assert "release create" not in (state / "calls.log").read_text()
+    assert _kept(tmp_path) == {
+        n.removesuffix(".pdf"): f"electricity-2026-10/{n}" for n in (a, b, c)
+    }
+
+
+def test_a_release_the_create_call_missed_is_taken_as_there(tmp_path: Path) -> None:
+    """A release created by a call the API reported failed, or one a stale
+    listing missed, is there all the same: the uploads go into it."""
+    state = tmp_path / "gh"
+    a = f"{'a' * 64}.pdf"
+    _keep_month(tmp_path, a)
+    gh = _releases_gh(state, broken=("create",)).replace(
+        'case "$1 $2" in\n',
+        'case "$1 $2" in\n'
+        '  "release view") [ "$3" = electricity-2026-10 ] && exit 0 ;;\n',
+        1,
+    )
+    done = _run_keep_step(tmp_path, gh)
+    assert done.returncode == 0, done.stderr
+    assert _kept(tmp_path) == {"a" * 64: f"electricity-2026-10/{a}"}
+
+
+@pytest.mark.parametrize("broken", ["list", "view"])
+def test_a_listing_that_keeps_failing_fails_the_step(
+    tmp_path: Path, broken: str
+) -> None:
+    """A listing that failed read as a month with no release, so the step
+    made one again and uploaded every card it held as new. One that fails
+    three times uploads nothing and fails the step."""
+    state = tmp_path / "gh"
+    a = f"{'a' * 64}.pdf"
+    _release(state, "electricity-2026-10", a)
+    _keep_month(tmp_path, a, f"{'b' * 64}.pdf")
+    done = _run_keep_step(tmp_path, _releases_gh(state, broken=(broken,)))
+    assert done.returncode != 0
+    calls = (state / "calls.log").read_text()
+    assert "release upload" not in calls and "release create" not in calls
+    assert calls.count(f"release {broken}") == 3
+    assert _kept(tmp_path) == {}
 
 
 @pytest.mark.parametrize(

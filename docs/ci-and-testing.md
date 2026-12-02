@@ -2048,7 +2048,22 @@ and takes those names from the walk's artifact, and the month's tag used to be p
 jq program that lists a release's files, which can read the environment: a folder named to close
 its quote had the token written into `pdfs.json` once its release existed. The tag now reaches
 jq as an `--arg` (`test_only_the_cards_the_walk_names_are_uploaded`,
-`test_a_card_a_release_of_its_month_holds_is_recorded_not_uploaded`). Retention deletes only
+`test_a_card_a_release_of_its_month_holds_is_recorded_not_uploaded`).
+
+The API answers now and then with an error for a release that exists: on 2 December 2026 it
+said "release not found" on the gas archive's seventh upload of a month, and the call, made
+once, ended the step. The releases are listed once at the start, the listing of a month's
+assets and each upload are tried three times, 10 then 20 seconds apart, and a release whose
+`create` fails is taken as there when it then answers a `view`. An upload is sent with
+`--clobber`, which replaces what a broken attempt left under the name, the same bytes since the
+name is their SHA-256, and only assets whose state is `uploaded` count as held. Listing once
+replaced a check per release: "release not found" from one cannot be told from a release that
+is not there, so a listing that failed read as a month with no release, its cards were all
+uploaded again as new, and asking three times for each month's next release, which normally
+does not exist, would cost half a minute a month. A listing that fails three times uploads
+nothing and fails the step (`test_a_call_the_api_fails_once_is_tried_again`,
+`test_a_release_the_create_call_missed_is_taken_as_there`,
+`test_a_listing_that_keeps_failing_fails_the_step`). Retention deletes only
 `electricity-` releases; the gas and water integrations' are not this job's. Where each file landed is merged into the manifest once per month
 directory rather than once per file: a backfill day uploads a thousand files, and rewriting the
 whole manifest for each took longer than some of the uploads. An upload that fails stops the
