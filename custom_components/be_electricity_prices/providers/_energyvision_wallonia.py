@@ -205,33 +205,47 @@ def _extract_dsos_fr(text: str) -> dict[str, DsoOverlay]:
     and off-peak bands and mis-price every Walloon Impact user, so the
     ordering is asserted in the tests by value (eco < medium < pic).
 
+    The 2025 cards print the table from before the Impact tariff, seven
+    columns without the three bands. That row must end after its seventh
+    figure, so a ten-column row is never read as one.
+
     An area whose row does not read is left out, as on the Flemish card
     (``_extract_dsos``), and a table nothing could be read from raises.
     """
     out: dict[str, DsoOverlay] = {}
     for label, key in _DSO_ROWS_FR:
-        row = re.search(
-            rf"^{re.escape(label)}\s+" + r"\s+".join([_NUM] * 10),
-            text,
-            re.MULTILINE,
-        )
-        if not row:
+        start = rf"^{re.escape(label)}\s+"
+        row = re.search(start + r"\s+".join([_NUM] * 10), text, re.MULTILINE)
+        if row:
+            # Bands print ECO | MEDIUM | PIC here, the reverse of the DATS 24
+            # card's order. The keyword-only helper is what makes that safe
+            # to share: the mapping stays visible at the call site.
+            out[key] = walloon_dso_overlay(
+                mono=to_float(row.group(1)),
+                peak=to_float(row.group(2)),
+                offpeak=to_float(row.group(3)),
+                eco=to_float(row.group(4)),
+                medium=to_float(row.group(5)),
+                pic=to_float(row.group(6)),
+                excl_night=to_float(row.group(7)),
+                transport=to_float(row.group(8)),
+                terme_fixe=to_float(row.group(9)),
+                prosumer=to_float(row.group(10)),
+            )
             continue
-        # Bands print ECO | MEDIUM | PIC here, the reverse of the DATS 24
-        # card's order. The keyword-only helper is what makes that safe to
-        # share: the mapping stays visible at the call site.
-        out[key] = walloon_dso_overlay(
-            mono=to_float(row.group(1)),
-            peak=to_float(row.group(2)),
-            offpeak=to_float(row.group(3)),
-            eco=to_float(row.group(4)),
-            medium=to_float(row.group(5)),
-            pic=to_float(row.group(6)),
-            excl_night=to_float(row.group(7)),
-            transport=to_float(row.group(8)),
-            terme_fixe=to_float(row.group(9)),
-            prosumer=to_float(row.group(10)),
+        row = re.search(
+            start + r"[ \t]+".join([_NUM] * 7) + r"[ \t]*$", text, re.MULTILINE
         )
+        if row:
+            out[key] = walloon_dso_overlay(
+                mono=to_float(row.group(1)),
+                peak=to_float(row.group(2)),
+                offpeak=to_float(row.group(3)),
+                excl_night=to_float(row.group(4)),
+                transport=to_float(row.group(5)),
+                terme_fixe=to_float(row.group(6)),
+                prosumer=to_float(row.group(7)),
+            )
     if not out:
         raise ExtractorError("EnergyVision: no DSO row read")
     return out

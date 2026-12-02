@@ -734,6 +734,28 @@ def test_wallonia_fee_printed_above_its_row_is_read() -> None:
     assert snap.energy.single == pytest.approx(0.1357)
 
 
+def test_wallonia_2025_network_table_reads_without_impact_bands() -> None:
+    """The November 2025 card prints the seven-column table from before the
+    Impact tariff. Every area reads, column by column, with no Impact band."""
+    text = fixture_text("energyvision_fixed_1y_wal_nov2025.pdf", layout=True)
+    snap = parse_snapshot(_FIXED_WAL, text, "test://ev-wal-1125", region="wallonia")
+    assert snap.publication_label == "novembre 2025"
+    assert set(snap.dsos) == {"aieg", "aiesh", "ores", "resa", "rew"}
+    ores = snap.dsos["ores"]
+    assert ores.distribution_single == pytest.approx(0.1079)
+    assert ores.distribution_peak == pytest.approx(0.1146)
+    assert ores.distribution_offpeak == pytest.approx(0.0663)
+    assert ores.distribution_exclusive_night == pytest.approx(0.0541)
+    assert ores.transport == pytest.approx(0.0298)
+    assert ores.data_management_per_year == pytest.approx(13.84)
+    assert ores.prosumer_eur_per_kva_year == pytest.approx(86.96)
+    assert snap.dsos["rew"].data_management_per_year == pytest.approx(28.09)
+    for dso in snap.dsos.values():
+        assert dso.distribution_pic is None
+        assert dso.distribution_medium is None
+        assert dso.distribution_eco is None
+
+
 def test_wallonia_mandatory_rows_fail_loud() -> None:
     """Rows no Walloon card omits. A miss is layout drift, so raise rather
     than price a partial card. The energy contribution and the connection fee
