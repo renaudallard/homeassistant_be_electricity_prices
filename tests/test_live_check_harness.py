@@ -5201,6 +5201,44 @@ def test_the_retry_loop_waits_for_a_page_that_did_not_read(tmp_path: Path) -> No
     assert (work / "count").read_text().strip() == "7"
 
 
+def test_a_row_left_unjudged_covers_only_itself(tmp_path: Path) -> None:
+    """A row whose page did not read named its label's prefix, which covered
+    the card's other rows that the same attempt judged: Ecopower's listing
+    read once more and missing on every attempt kept a card fetch that failed
+    on the first and passed on all the others, and filed it. It names its
+    own label, and a failure on that row is still kept and admitted."""
+    card = "ecopower/dyn"
+    listing = f"{card}: resolved the newest card the listing carries"
+    flaky = (
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n + 1)); echo $n > count\n"
+        'if [ "$n" -eq 1 ]; then\n'
+        f"  printf '{card}: fetch\\n' > extractor_failures.txt\n"
+        f"  printf '{card}\\n' > unevaluated.txt\n"
+        "else\n"
+        "  : > extractor_failures.txt\n"
+        f"  printf '{listing}\\n' > unevaluated.txt\n"
+        "fi\n"
+        "exit 1"
+    )
+    assert _run_retry_loop(tmp_path / "flaky", flaky) == "rc=0"
+    assert (tmp_path / "flaky" / "work" / "persistent_failures.txt").read_text() == ""
+
+    stale = (
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n + 1)); echo $n > count\n"
+        'if [ "$n" -eq 1 ]; then\n'
+        "  : > extractor_failures.txt\n"
+        f"  printf '{listing}\\n' > unevaluated.txt\n"
+        "else\n"
+        f"  printf '{listing}\\n' > extractor_failures.txt\n"
+        "  : > unevaluated.txt\n"
+        "fi\n"
+        "exit 1"
+    )
+    assert _run_retry_loop(tmp_path / "stale", stale) == "rc=1"
+    work = tmp_path / "stale" / "work"
+    assert (work / "persistent_failures.txt").read_text() == f"{listing}\n"
+
+
 def test_a_row_whose_page_did_not_read_is_left_unjudged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -5256,11 +5294,12 @@ def test_a_row_whose_page_did_not_read_is_left_unjudged(
     asyncio.run(_run())
     assert all(c.ok and c.unjudged for c in lc.CHECKS)
     assert len(lc.CHECKS) == 4
+    # Each its own row, but Frank's CMS, which every tier's row reads.
     assert lc._unevaluated_scopes(lc.CHECKS) == [
-        "bolt/freshness",
-        "ecopower/dyn",
+        "bolt/freshness: serving the newest advertised variable card",
+        "ecopower/dyn: resolved the newest card the listing carries",
         "frank/freshness",
-        "mega/freshness",
+        "mega/freshness: professional cards published for the current month",
     ]
 
 
@@ -5277,7 +5316,7 @@ def test_an_attempt_that_left_a_row_unjudged_is_not_green(
     rc = _drive_run(monkeypatch, tmp_path, _check_network_consensus=_unread)
     assert rc & 1
     assert (tmp_path / "extractor_failures.txt").read_text() == ""
-    assert (tmp_path / "unevaluated.txt").read_text() == "bolt/freshness\n"
+    assert (tmp_path / "unevaluated.txt").read_text() == f"{label}\n"
 
 
 def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
@@ -5289,7 +5328,7 @@ def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
         lc.Check("spot/fallback: check crashed", False, "x"),
         lc.Check("mega/zen: energy populated", False, "parse"),
         lc.Check("ecofix/flexy: fetch", True),
-        lc.Check("cociter/freshness: x", True, "page unreadable", unjudged=True),
+        lc.Check("cociter/f: x", True, "unread", unjudged="cociter/f: x"),
         # Never filed, so never waited for.
         lc.Check("ecofix/motion/flanders: fetch", False, "x", expected=True),
         # Every Mega card goes unread with it.
@@ -5297,7 +5336,7 @@ def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
     ]
     assert lc._unevaluated_scopes(checks) == [
         "bolt/var/flanders",
-        "cociter/freshness",
+        "cociter/f: x",
         "ebem",
         "eneco/power_fix",
         "luminus",

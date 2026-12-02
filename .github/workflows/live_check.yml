@@ -227,13 +227,14 @@ jobs:
               seeded=1
             else
               # A label stays if it failed again, or if its scope (the
-              # label up to a ':' or '/') went unjudged this attempt. A
+              # label itself, or the label up to a ':' or '/') went
+              # unjudged this attempt. A
               # label failing for the first time is admitted when no
               # earlier attempt judged its scope: seeding from attempt 1
               # alone dropped a card that did not fetch there and then
               # failed its parse on every later attempt.
               awk 'function within(l, s) {
-                     return index(l, s ":") == 1 || index(l, s "/") == 1
+                     return l == s || index(l, s ":") == 1 || index(l, s "/") == 1
                    }
                    FILENAME == ARGV[1] { unjudged[$0] = 1; next }
                    FILENAME == ARGV[2] { scope[$0] = 1; next }
@@ -249,9 +250,12 @@ jobs:
                 LC_ALL=C sort -u > persistent_failures.tmp
               mv persistent_failures.tmp persistent_failures.txt
               # A scope stays unjudged while this attempt left it unjudged
-              # too. One attempt may name a supplier and another a card of
-              # it, so the narrower of two nested scopes is what remains.
-              awk 'function within(l, s) { return l == s || index(l, s "/") == 1 }
+              # too. One attempt may name a supplier or a card and another a
+              # row of it, so the narrower of two nested scopes is what
+              # remains.
+              awk 'function within(l, s) {
+                     return l == s || index(l, s ":") == 1 || index(l, s "/") == 1
+                   }
                    FILENAME == ARGV[1] { old[$0] = 1; next }
                    { now[$0] = 1 }
                    END {

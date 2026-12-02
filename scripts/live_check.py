@@ -303,10 +303,11 @@ class Check:
     # exception type, so it tracks the current card rather than a
     # hardcoded supplier list.
     expected: bool = False
-    # A row that passed only because its page did not read: nothing was
-    # judged. Set by _record_unjudged; _unevaluated_scopes names its scope,
-    # so the retry loop keeps a failure it already holds there.
-    unjudged: bool = False
+    # For a row that passed only because its page did not read, the scope it
+    # could not judge: its own label unless it covers other rows. Set by
+    # _record_unjudged; _unevaluated_scopes names it, so the retry loop keeps
+    # a failure it already holds there.
+    unjudged: str = ""
 
 
 CHECKS: list[Check] = []
@@ -1072,15 +1073,17 @@ def _record(
     )
 
 
-def _record_unjudged(label: str, detail: str) -> None:
+def _record_unjudged(label: str, detail: str, scope: str = "") -> None:
     """Record a row whose page did not read this attempt.
 
     It passes: an outage is not a regression, and the supplier's own fetch
     rows report a real break. It is still not a pass the retry loop may read
     as a fix, so it names its scope there (_unevaluated_scopes), as a card
-    that did not fetch does.
+    that did not fetch does. That scope is the row itself, or ``scope``
+    where the page was what its sibling rows read too: a wider one would
+    cover rows this attempt did judge.
     """
-    CHECKS.append(Check(label=label, ok=True, detail=detail, unjudged=True))
+    CHECKS.append(Check(label=label, ok=True, detail=detail, unjudged=scope or label))
 
 
 def _supplier_of(label: str) -> str:
@@ -1887,19 +1890,20 @@ async def _expect_newest_listed_card(
     being down. Only the provider fetch error, as in _freshness_row: a renamed
     symbol is a failure, never an outage.
     """
+    label = f"{prefix}: resolved the newest card the listing carries"
     try:
         html = await _fetch_text(session, ecopower._DBS_PAGE)
     except _EXTRACTOR_ERROR as err:
-        _record_unjudged(f"{prefix}: newest listed card", f"listing unread: {err}")
+        _record_unjudged(label, f"listing unread: {err}")
         return
     stamps = {d[:6] for d in re.findall(r"/(\d{6,8})[a-z]?_dbs_tariefkaart", html)}
     if not stamps:
-        _record(f"{prefix}: newest listed card", True, "no dated link on the page")
+        _record(label, True, "no dated link on the page")
         return
     newest = max(stamps)
     resolved = str(getattr(snap, "publication_label", "") or "").replace("-", "")
     _expect(
-        f"{prefix}: resolved the newest card the listing carries",
+        label,
         bool(resolved) and resolved >= newest,
         detail=f"listing newest {newest}, resolved {resolved or '<none>'}",
     )
@@ -4734,10 +4738,11 @@ async def _check_card_freshness(
                 " | order(_createdAt desc)[0..59]",
             )
         except _EXTRACTOR_ERROR as err:
-            # Its scope, frank/freshness, covers every tier's row below.
+            # Every tier's row below reads this answer, so it covers them all.
             _record_unjudged(
                 "frank/freshness: serving the newest advertised cards",
                 f"CMS unreadable: {type(err).__name__}: {err}",
+                scope="frank/freshness",
             )
         else:
             blob = "\n".join(str(r.get("originalFilename", "")) for r in rows)
@@ -7023,13 +7028,13 @@ def _write_failure_labels(path: Path, checks: Iterable[Check]) -> None:
 def _unevaluated_scopes(checks: Iterable[Check]) -> list[str]:
     """What this attempt could not judge, as label scopes for the retry loop.
 
-    A label is in a scope when it is the scope followed by ``:`` or ``/``. A
-    card that did not fetch never reaches its assertions, a supplier that hit
-    its hard timeout or an unexpected error none of its own, Mega none when
-    its listing did not fetch, a freshness phase that crashed no freshness
-    row, and a row whose page did not read (_record_unjudged) judged nothing
-    under its own scope. The loop keeps a
-    failure it already holds when its scope is listed here, rather than
+    A label is in a scope when it is the scope, or the scope followed by
+    ``:`` or ``/``. A card that did not fetch never reaches its assertions,
+    a supplier that hit its hard timeout or an unexpected error none of its
+    own, Mega none when its listing did not fetch, a freshness phase that
+    crashed no freshness row, and a row whose page did not read
+    (_record_unjudged) did not judge itself. The loop keeps a failure it
+    already holds when its scope is listed here, rather than
     reading the missing label or the pass as a fix: otherwise one fetch
     timeout on a card in one of up to seven attempts dropped a real parse
     regression on it, and the run ended green.
@@ -7041,7 +7046,7 @@ def _unevaluated_scopes(checks: Iterable[Check]) -> list[str]:
     for check in checks:
         scope, _, what = check.label.partition(": ")
         if check.unjudged:
-            scopes.add(scope)
+            scopes.add(check.unjudged)
             continue
         if check.ok or check.expected:
             continue

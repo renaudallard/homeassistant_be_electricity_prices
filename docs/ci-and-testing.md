@@ -778,8 +778,8 @@ All of them -- Bolt, Cociter, EBEM, Ecopower, Eneco, EnergyVision, Frank, Mega -
 page will not load or carries no card, so their own extractor row already reports the breakage and
 this gate records a pass rather than duplicating it. A page that did not load is a pass left
 **unjudged** (`_record_unjudged`), as are Ecopower's listing in `_expect_newest_listed_card`, a Mega
-professional card's HEAD and Frank's CMS: the retry loop then keeps a failure it holds under that
-row's scope instead of reading the pass as the card fixed (below). A resolver that fell back to a constant or an
+professional card's HEAD and Frank's CMS: the retry loop then keeps a failure it holds on that
+row instead of reading the pass as the card fixed (below). A resolver that fell back to a constant or an
 older card instead would leave every other check green, so for it an unreadable *or* reshaped
 listing would have to be a **failure**, the only signal that would report it; no resolver does
 today, so `_freshness_row` has no such mode.
@@ -1750,8 +1750,11 @@ the seven attempts dropped a real parse regression on that card and ended the ru
 `_unevaluated_scopes` writes what the attempt could not judge to `unevaluated.txt`, as scopes (a
 `<prefix>: fetch` covers that prefix, a `<supplier>: hard timeout` or `unexpected error` the
 supplier, as `mega: listing fetch` covers Mega, a crashed freshness phase every `<supplier>/freshness`, and a row whose page did not read
-the part of its label before `: `), and the loop keeps a label it
-holds when the attempt failed it again or left its scope unjudged
+its own label, Frank's CMS row every `frank/freshness` row since they all read its answer), and
+the loop keeps a label it holds when the attempt failed it again or left its scope unjudged, a
+label being in a scope when it is the scope or starts with the scope and `:` or `/`. A row's own
+label and nothing wider: its prefix covered the card's other rows, which the same attempt judged,
+so a fetch that failed once and passed on every later attempt was filed
 (`test_the_retry_loop_keeps_a_failure_an_attempt_could_not_judge`). An expected failure names no
 scope: it is never filed, and an unreadable card would leave its scope unjudged on every attempt.
 A freshness row whose page did not read passes, so an attempt with nothing else failing ended the
