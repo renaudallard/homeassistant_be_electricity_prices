@@ -466,13 +466,18 @@ async def test_the_own_row_credits_none_of_an_earlier_contract_s_year(
     contract it left fetched. Its sensor and its projection never read that
     year, so a per-slot spot feed-in on its own card is left out there, while
     the page and the ranking credited it on that year: 144 EUR a year on Bolt
-    Fix ten days after the switch. The alternatives still read it."""
+    Fix ten days after the switch. The own contract quoted against itself is
+    priced the same way, so a quote that changes nothing reads zero; the
+    ranking's alternatives still read the held year."""
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
 
     from custom_components.be_electricity_prices import ytd_cost
-    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.compare_engine import (
+        _sweep_rows,
+        _SweepEngine,
+    )
     from custom_components.be_electricity_prices.providers._rates import (
         InjectionRates,
     )
@@ -499,6 +504,7 @@ async def test_the_own_row_credits_none_of_an_earlier_contract_s_year(
 
     quotes = []
     rows = []
+    alternatives = []
     for cache in (stale, {}):
         entry = make_entry(
             supplier="bolt",
@@ -537,15 +543,31 @@ async def test_the_own_row_credits_none_of_an_earlier_contract_s_year(
                 coord, candidates=[("bolt", "bolt_fix", False)]
             )
             rows.append(await engine._sweep_own_row(hh))
+            _sweep_rows(hass, entry.entry_id, "wallonia")[
+                ("wallonia", "bolt", "bolt_fix")
+            ] = (card, False)
+            alternatives.append(
+                await engine._sweep_one(
+                    {"region": "wallonia", "household": hh, "listings": {}},
+                    "bolt",
+                    "bolt_fix",
+                )
+            )
     held, never = quotes
     assert held["current_annual"] != "-"
     assert held["current_annual"] == never["current_annual"]
-    # The same card quoted as an alternative is credited on the held year.
-    assert float(held["compare_annual"]) < float(never["compare_annual"])
+    assert held["compare_annual"] == held["current_annual"]
+    assert float(held["delta_annual"]) == 0.0
+    # Both sides leave the same credit out, and the note says it once.
+    assert held["solar_note"].count("nothing is credited there") == 1
     held_row, never_row = rows
     assert held_row is not None and never_row is not None
     assert held_row.annual is not None
     assert held_row.annual == pytest.approx(never_row.annual)
+    # The same card ranked as an alternative is credited on the held year.
+    held_alt, never_alt = alternatives
+    assert held_alt.annual is not None and never_alt.annual is not None
+    assert held_alt.annual < never_alt.annual
 
 
 async def test_a_feed_in_left_out_on_both_sides_is_said_once(

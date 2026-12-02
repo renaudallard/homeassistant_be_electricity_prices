@@ -417,7 +417,10 @@ class _PlaceholdersMixin(OptionsFlow):
                     inj_hour_weights,
                     raw_snapshot=other_card,
                     meter=meter,
-                    credit_year=hh.credit_year,
+                    # The own contract on the own side's year, or a quote that
+                    # changes nothing reads a saving: an entry with no source
+                    # holds only the year a contract it left fetched.
+                    credit_year=hh.own_credit_year if own_contract else hh.credit_year,
                 )
                 if compare_inj_price is None and rolling_inj_kwh > 0:
                     uncredited.append(
