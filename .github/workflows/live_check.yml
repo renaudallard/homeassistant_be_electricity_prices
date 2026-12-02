@@ -188,8 +188,8 @@ jobs:
             echo "::endgroup::"
             # rc bit 0 (1) = extractor failure, or a check left unjudged
             #                because its page did not read; worth retrying.
-            # rc bit 1 (2) = catalog signal, stable — don't retry.
-            # rc bit 2 (4) = drift signal, stable — don't retry.
+            # rc bit 1 (2) = catalog signal, stable: don't retry.
+            # rc bit 2 (4) = drift signal, stable: don't retry.
             # rc 0 = all green.
             # rc 8 = harness crash (top-level Python exception); the
             #        traceback is in the run's stdout. The issue job
