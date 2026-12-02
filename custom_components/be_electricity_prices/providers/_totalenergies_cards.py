@@ -62,6 +62,7 @@ from ._totalenergies_formulas import (
 from ._totalenergies_overlays import (
     _extract_fee_and_renewables,
     cev_included,
+    check_energy_headings,
     consumption_row,
 )
 from ._validity import label_month_end
@@ -155,7 +156,16 @@ def _extract_energy(
 ) -> EnergyRates:
     """The card's energy leg. ``yearly_fee`` is the fee where the caller has
     read it already, as the professional cards print it on a row of their
-    own; otherwise it is read here."""
+    own; otherwise it is read here. Held to the energy block's headings once
+    read, so a formula refused for its unit says so first."""
+    energy = _read_energy(text, kind, columns, yearly_fee)
+    check_energy_headings(text)
+    return energy
+
+
+def _read_energy(
+    text: str, kind: TariffKind, columns: int, yearly_fee: float | None
+) -> EnergyRates:
     if yearly_fee is None:
         yearly_fee = _extract_yearly_fee(text, columns)
     if kind == "dynamic":

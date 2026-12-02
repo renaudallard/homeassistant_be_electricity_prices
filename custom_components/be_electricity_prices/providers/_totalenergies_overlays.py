@@ -91,6 +91,31 @@ _CONSUMPTION_ROW_RE = re.compile(
 )
 
 
+# The rates and the yearly fee sit under the energy block's column headings,
+# "(c€/kWh)" and "(€/an)", "(€/jaar)" on the Dutch cards, the green energy
+# contribution's column under another "(c€/kWh)" until September 2026, on
+# every card in the archive. A rate restated per MWh, or a fee per month,
+# would otherwise be billed ten or twelve times out.
+_ENERGY_HEADER_RE = re.compile(
+    r"(?:Prix de l[’']énergie|Energieprijs)"
+    r"((?:(?!Prix de l[’']énergie|Energieprijs)[\s\S]){0,400}?)Consommation"
+)
+_HEADING_RE = re.compile(r"\(([^()\n]*€[^()\n]*)\)")
+_HEADINGS = (frozenset({"c€/kWh", "€/an"}), frozenset({"c€/kWh", "€/jaar"}))
+
+
+def check_energy_headings(text: str) -> None:
+    """Refuse a card whose energy block heads its rates or its fee with
+    another unit than its cards', or with none."""
+    match = _ENERGY_HEADER_RE.search(text)
+    units = frozenset(_HEADING_RE.findall(match.group(1))) if match else frozenset()
+    if units not in _HEADINGS:
+        raise ExtractorError(
+            f"TotalEnergies: energy block headings {sorted(units)!r}, "
+            "expected (c€/kWh) and (€/an)"
+        )
+
+
 def consumption_row(text: str, columns: int) -> tuple[float, list[float]] | None:
     """The yearly fee and the ``columns`` meter rates (c EUR/kWh) of a card
     that states its contribution in a footnote, or None when its consumption

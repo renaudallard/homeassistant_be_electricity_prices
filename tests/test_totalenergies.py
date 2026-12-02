@@ -195,6 +195,53 @@ def test_october_2026_fixed_card_folds_the_green_contribution_in() -> None:
     assert snap.publication_label == "octobre 2026"
 
 
+_HEADED_FIXE_V = (
+    "totalenergies_electricite_fixe_v_2026-10.pdf",
+    "totalenergies_electricite_fixe",
+    "flanders",
+)
+_HEADED_COMFORT_B = (
+    "totalenergies_mycomfort_b_2026-10.pdf",
+    "totalenergies_mycomfort",
+    "brussels",
+)
+_HEADED_COMFORT_W_NL = (
+    "totalenergies_mycomfort_w_2026-10_nl.pdf",
+    "totalenergies_mycomfort",
+    "wallonia",
+)
+
+
+@pytest.mark.parametrize(
+    ("card", "printed", "restated"),
+    [
+        (_HEADED_FIXE_V, "(c€/kWh)", "(€/MWh)"),
+        (_HEADED_FIXE_V, "(€/an)", "(€/mois)"),
+        (_HEADED_FIXE_V, "(€/an)", ""),
+        (_HEADED_COMFORT_B, "(c€/kWh)", "(€/MWh)"),
+        (_HEADED_COMFORT_B, "(€/an)", "(€/mois)"),
+        (_HEADED_COMFORT_W_NL, "(c€/kWh)", "(€/MWh)"),
+        (_HEADED_COMFORT_W_NL, "(€/jaar)", "(€/maand)"),
+    ],
+)
+def test_a_rate_or_fee_under_another_heading_is_refused(
+    card: tuple[str, str, str], printed: str, restated: str
+) -> None:
+    """The rates sit under "(c€/kWh)" and the yearly fee under "(€/an)",
+    "(€/jaar)" on the Dutch cards. A card restating either per MWh or per
+    month, or dropping the heading, is refused: a fee of 8,33 a month would be
+    read as 8,33 a year."""
+    fixture, contract, region = card
+    text = fixture_text(fixture, layout=True)
+    # The energy block's heading is the first the card prints.
+    row = text.find("Consommation") if "Consommation" in text else text.find("Verbruik")
+    assert 0 <= text.find(printed) < row
+    parse_snapshot(contract, text, region)
+    # A variable card's formula, under the same heading, is refused first.
+    with pytest.raises(ExtractorError, match=r"heading|formula in €/MWh"):
+        parse_snapshot(contract, text.replace(printed, restated, 1), region)
+
+
 def test_october_2026_fixed_cards_offer_no_feed_in() -> None:
     """The injection block and the page of feed-in conditions are both gone
     from the October 2026 fixed cards: nothing to credit, so no rate is made
@@ -2436,8 +2483,8 @@ def test_a_dynamic_feed_in_formula_in_another_unit_or_price_is_refused() -> None
 def test_a_variable_formula_in_another_unit_is_refused() -> None:
     """The month formulas are read in c€/kWh off the same column heading. A
     card whose footnote states the green contribution always prints them, so
-    one stated in another unit fails it the way a missing formula does, and
-    any other card bills its printed rates unindexed."""
+    one stated in another unit fails it the way a missing formula does. Any
+    other card is refused too: the heading is its printed rates' as well."""
     text = fixture_text("totalenergies_electricite_variable_v_2026-10.pdf", layout=True)
     energy = parse_snapshot(
         "totalenergies_electricite_variable", text, "flanders"
@@ -2457,21 +2504,12 @@ def test_a_variable_formula_in_another_unit_is_refused() -> None:
     assert isinstance(kept, VariableRates)
     assert kept.month_indexed
     assert text.count("fixe 0 (c€/kWh)") == 1
-    energy = parse_snapshot(
-        "totalenergies_mycomfort",
-        text.replace("fixe 0 (c€/kWh)", "fixe 0 (€/MWh)"),
-        "flanders",
-    ).energy
-    assert isinstance(energy, VariableRates)
-    assert not energy.month_indexed
-    assert energy.formula_factor is None
-    assert energy.formula_base is None
-    assert (energy.current, energy.peak, energy.offpeak, energy.exclusive_night) == (
-        kept.current,
-        kept.peak,
-        kept.offpeak,
-        kept.exclusive_night,
-    )
+    with pytest.raises(ExtractorError, match="energy block headings"):
+        parse_snapshot(
+            "totalenergies_mycomfort",
+            text.replace("fixe 0 (c€/kWh)", "fixe 0 (€/MWh)"),
+            "flanders",
+        )
 
 
 @pytest.mark.parametrize(
@@ -2481,26 +2519,24 @@ def test_a_variable_formula_in_another_unit_is_refused() -> None:
         ("totalenergies_pro_procomfort_v_2026-11_nl.pdf", "vergoeding 0 (c€/kWh)"),
     ],
 )
-def test_a_professional_formula_in_another_unit_bills_its_printed_rates(
+def test_a_professional_card_under_another_unit_is_refused(
     fixture: str, heading: str
 ) -> None:
     """The professional cards print the same table, "Prix de l'énergie" and
-    "Energieprijs" over "(c€/kWh)", and no footnote stating the contribution,
-    so a formula under another unit is dropped and the printed rates bill."""
+    "Energieprijs" over "(c€/kWh)", and no footnote stating the contribution.
+    The heading is the printed rates' as well as the formula's, so a card
+    heading them in another unit is refused rather than billed."""
     text = fixture_text(fixture, layout=True)
     kept = parse_snapshot("totalenergies_pro_procomfort", text, "flanders").energy
     assert isinstance(kept, VariableRates)
     assert kept.month_indexed
     assert text.count(heading) == 1
-    energy = parse_snapshot(
-        "totalenergies_pro_procomfort",
-        text.replace(heading, heading.replace("c€/kWh", "€/MWh")),
-        "flanders",
-    ).energy
-    assert isinstance(energy, VariableRates)
-    assert not energy.month_indexed
-    assert energy.formula_factor is None
-    assert energy.current == kept.current
+    with pytest.raises(ExtractorError, match="energy block headings"):
+        parse_snapshot(
+            "totalenergies_pro_procomfort",
+            text.replace(heading, heading.replace("c€/kWh", "€/MWh")),
+            "flanders",
+        )
 
 
 @pytest.mark.parametrize(

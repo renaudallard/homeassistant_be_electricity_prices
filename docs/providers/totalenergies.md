@@ -391,6 +391,18 @@ prices, which is why another month's sentence checks nothing. The November 2026
 Brussels card, on myDrive's layout, states no estimate; a card without the sentence
 reads on its heading alone, and one with a sentence this cannot read is refused.
 
+The printed rates and the yearly fee are held to the same headings
+(`check_energy_headings`, `_totalenergies_overlays.py`): between "Prix de
+l'énergie" ("Energieprijs") and the consumption row every card in the archive, the
+professional and Dutch ones included, heads its columns with "(c€/kWh)" and
+"(€/an)" ("(€/jaar)") and nothing else, the green contribution's column under a
+second "(c€/kWh)" until September 2026. A card heading either otherwise, a rate
+per MWh or a fee per month, or dropping one, is refused rather than billed ten
+or twelve times out: a fee of 8,33 a month would have been read as 8,33 a year.
+The check runs once the energy leg is read, so a formula refused for its unit
+says so first, and a card that would bill its printed rates for a formula
+under another unit (below) is refused as well, the heading being theirs too.
+
 A formula failing any of these is refused the way a missing one is: myDynamic's
 raise, a variable card's raises where its footnote states the green contribution
 and otherwise bills its printed rates (every professional card does the latter),
