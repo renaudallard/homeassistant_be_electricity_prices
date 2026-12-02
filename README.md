@@ -89,7 +89,7 @@ Each of these has a section of its own further down; this is the scan.
 
 - **Cheapest / most-expensive window services** — ask for the best N-hour block of the day from an automation.
 - **Tomorrow-available trigger** — a binary sensor that flips when tomorrow's prices land.
-- **Keyless day-ahead prices** — ENTSO-E is down: prices keep coming from [energy-charts.info](https://energy-charts.info), and from [SMARD](https://www.smard.de) where energy-charts cannot answer either, until it recovers. Both need no key and publish the same prices (CC BY 4.0, Bundesnetzagentur | SMARD.de, credited on the sensor while either is in use). They also fill a day ENTSO-E has not published yet, typically tomorrow's curve when ENTSO-E is late, and the hours ENTSO-E did serve stay on ENTSO-E. The `spot_source` attribute on `current_price` names every source behind the curve: `entsoe`, `energy-charts`, `smard`, or a mix such as `entsoe+energy-charts`. With no key at all, tick *Use keyless day-ahead prices* at the key step and the entry prices off these two alone (a key is still recommended, since they are free services every installation shares as its backup), a dynamic contract included, exactly as it would with a key: wherever this README says what an ENTSO-E key does, the keyless setting does the same. With neither, a monthly-indexed card bills its printed figure until a next card printing the closed month's index settles it, while a feed-in formula settled per slot stays uncredited and its price unknown. See [Getting an ENTSO-E API key](#getting-an-entso-e-api-key).
+- **Keyless day-ahead prices** — ENTSO-E is down: prices keep coming from [energy-charts.info](https://energy-charts.info), and from [SMARD](https://www.smard.de) where energy-charts cannot answer either, until it recovers. Both need no key and publish the same prices (CC BY 4.0, Bundesnetzagentur | SMARD.de, credited on the sensor while either is in use). They also fill a day ENTSO-E has not published yet, typically tomorrow's curve when ENTSO-E is late, and the hours ENTSO-E did serve stay on ENTSO-E. The `spot_source` attribute on `current_price` names every source behind the curve: `entsoe`, `energy-charts`, `smard`, or a mix such as `entsoe+energy-charts`. With no key at all, tick *Use keyless day-ahead prices* at the key step and the entry prices off these two alone (a key is still recommended, since they are free services every installation shares as its backup), a dynamic contract included, exactly as it would with a key: wherever this README says what an ENTSO-E key does, the keyless setting does the same. With neither, a monthly-indexed card bills its printed figure until a next card printing the closed month's index settles it, while a feed-in formula with no printed figure (one settled per slot, or the custom supplier's) stays uncredited and its price unknown. See [Getting an ENTSO-E API key](#getting-an-entso-e-api-key).
 - **Self-healing** — last-known prices keep serving through an outage, and Repairs cards explain anything that needs you. See [Failure mode](#failure-mode).
 - **Catalog drift detection** — a daily check that tells the maintainer when a supplier changes its lineup.
 - **Expert custom formula** — type a card in by hand when a supplier is not covered.
@@ -310,6 +310,9 @@ October indicative rates solve to 181,85 EUR/MWh, the weighted mean comes to
 contract takes a flat feed-in rate or a formula, which it settles on the
 delivery month's mean as the monthly-average mode does: a fixed price for
 consumption often comes with a feed-in credit on the month's average spot.
+That formula needs the day-ahead prices, so the setup asks for an ENTSO-E key
+or the keyless box right after the feed-in step; without either it is never
+credited.
 Every per-kWh box refuses a figure no
 real one reaches, which is how a figure typed in c€/kWh shows up. This trades away the whole point of the live-extractor model: there is no
 card to refresh and no drift check, so the numbers are a static snapshot you must
@@ -725,7 +728,9 @@ dropped rather than billed on the new card.
    index-linked, which is most static cards and not the handful it once was
    — every Bolt fixed card, a Bolt variable card billed per quarter-hour and
    both Cociter variable cards index it per slot, while
-   energie.be Vast and most of the rest index it on a monthly mean)* —
+   energie.be Vast and most of the rest index it on a monthly mean; the
+   *Expert: custom formula* fixed mode with a feed-in formula is asked it
+   after its feed-in step)* —
    validated against the real ENTSO-E endpoint at
    submission; bad keys are rejected before the entry is saved. If ENTSO-E is
    *unreachable* rather than rejecting the key, setup no longer dead-ends: the
@@ -742,8 +747,8 @@ dropped rather than billed on the new card.
    key is the recommended choice: see [Getting an ENTSO-E API key](#getting-an-entso-e-api-key)
    for why. For
    the injection and monthly-indexed cases both are optional and skippable:
-   leave them empty to skip, and a feed-in credit settled per slot stays
-   unavailable until you add a key or tick the box through **Configure →
+   leave them empty to skip, and a feed-in credit with no printed figure
+   (settled per slot, or the custom supplier's) stays unavailable until you add a key or tick the box through **Configure →
    Edit settings**,
    while a leg indexed on the month keeps the card's printed figure, an
    earlier month's (the previous one on most cards, up to three back on

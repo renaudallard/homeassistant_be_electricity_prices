@@ -42,9 +42,11 @@ Related docs:
 Both flows walk the *same* chain: `supplier/region -> contract -> (settlement) ->
 (signed_rate) -> dso -> meter -> (professional) -> (direct_debit) ->
 (dso_tariff_mode) -> (api_key) -> (custom_energy) -> (capacity) ->
-(connection_power) -> solar -> (injection_api_key) -> (custom_injection) ->
+(connection_power) -> solar -> (custom_injection) -> (injection_api_key) ->
 (custom_dso) -> (custom_tax) -> meters`. The four `custom_*` steps run only for
-the expert custom supplier. Only the entry step and `_finalize` differ. The
+the expert custom supplier, which is asked `injection_api_key` after
+`custom_injection`, since only that answer says whether its feed-in needs the
+month's mean. Only the entry step and `_finalize` differ. The
 mixin's docstring in `flow_wizard.py` states the invariant: `_after_meter` is
 overridden in `BePricesConfigFlow` to add the install-time unique-id reject, and
 `_finalize` is abstract (`flow_wizard.py` raises `NotImplementedError`).
@@ -141,11 +143,12 @@ the "Shown when" column gives the gate.
                                           │              │
                           async_step_solar  ◄────────────┘
                                           │
-        _after_solar → _needs_optional_api_key? ─ yes → async_step_injection_api_key
-                                          │                     │ (optional, skippable)
-                          _custom_tail  ── custom? → (custom_injection) →
-                                          │            custom_dso → custom_tax
-                          async_step_meters  ◄──────────────────┘
+        _after_solar ── custom? → _custom_tail → (custom_injection) →
+                                          │      (injection_api_key) → custom_dso → custom_tax
+                                          │                                            │
+                 _needs_optional_api_key? ─┼── yes → async_step_injection_api_key       │
+                                          │              │ (optional, skippable)       │
+                          async_step_meters  ◄──────────┴─────────────────────────────┘
                                           │
                           _finalize  (create entry / update entry)
 ```
@@ -154,7 +157,7 @@ The branch helpers that join the conditional steps back into the main line are a
 in the mixin: `_after_contract`, `_after_settlement`, `_ask_professional`,
 `_ask_direct_debit`, `_ask_green_option` (`flow_card_answers.py`), `_after_meter` (`flow_wizard.py`), `_after_dso_tariff_mode`
 (`flow_wizard.py`), `_after_api_key` (`flow_wizard.py`), `_before_solar`
-(`flow_wizard.py`), and `_after_solar` (`flow_wizard.py`).
+(`flow_wizard.py`), `_after_solar` and `_after_injection_key` (`flow_wizard.py`).
 
 ## Step details and the billing constraint behind each branch
 
@@ -590,7 +593,13 @@ kind has no key step of its own (dynamic or spot-monthly energy collects one on
    contracts). Offered on EVERY solar regime, since the key
    is what lets `_month_indexed_leg` bill the running month on its own mean; or
 2. `CONF_SOLAR_REGIME == SOLAR_REGIME_INJECTION` and
-   `_contract_has_spot_injection(supplier, contract)` is true.
+   `_contract_has_spot_injection(supplier, contract)` is true; or
+3. the expert custom supplier's fixed mode on the injection regime with a
+   feed-in formula (`CUSTOM_INJECTION_MODE_FORMULA`), which settles on the
+   delivery month's mean (`providers/custom.py`). No registry flag says so, so
+   the step is asked from `custom_injection` and continues to `custom_dso`
+   (`_after_injection_key`). With no day-ahead source that feed-in is never
+   credited.
 
 The step keeps its historical id, which is what the translations are keyed on.
 
@@ -601,8 +610,8 @@ spots, which is most of the static range across a dozen suppliers: the energy is
 priced without a spot but the feed-in credit needs the day-ahead curve, per hour or
 as a delivery-month mean. Unlike the required `api_key`
 step, this one is skippable (`flow_schemas.py` docstring): submitting blank pops
-`CONF_API_KEY` and continues to `meters`, with the keyless box stored as answered.
-With neither, a feed-in price settled per slot stays unavailable until a key is
+`CONF_API_KEY` and continues to `meters` (`custom_dso` for the custom supplier), with the keyless box stored as answered.
+With neither, a feed-in price settled per slot, or the custom supplier's formula, stays unavailable until a key is
 added or the box ticked through Edit settings, and a leg indexed on the
 month on the card's printed figure until a later card settles the closed month
 or quarter where the supplier prints the index it closed at. A typed key is

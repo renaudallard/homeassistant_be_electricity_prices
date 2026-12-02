@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -855,7 +855,7 @@ async def test_flow_custom_monthly_injection(
 async def test_flow_custom_fixed_wallonia_no_api_key(
     hass: HomeAssistant, _no_setup: Any
 ) -> None:
-    """Fixed custom skips the api-key step (no spot needed)."""
+    """Fixed custom skips the api-key step with no feed-in formula."""
     result = await _start(hass, const.SUPPLIER_CUSTOM, const.REGION_WALLONIA)
     flow = result["flow_id"]
     cfg = hass.config_entries.flow.async_configure
@@ -878,6 +878,134 @@ async def test_flow_custom_fixed_wallonia_no_api_key(
     result = await cfg(flow, {})
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"][const.CONF_CUSTOM_ENERGY_SINGLE] == 0.30
+
+
+_FEED_IN_FORMULA = {
+    const.CONF_CUSTOM_INJECTION_MODE: const.CUSTOM_INJECTION_MODE_FORMULA,
+    const.CONF_CUSTOM_INJECTION_FACTOR: "0.9",
+    const.CONF_CUSTOM_INJECTION_BASE: "-0.012",
+    const.CONF_CUSTOM_INJECTION_FLOOR: True,
+}
+
+
+async def _walk_custom_tail(
+    hass: HomeAssistant, configure: Any, result: Any, feed_in: dict[str, Any]
+) -> tuple[list[str], Any]:
+    """Answer the steps after the solar one as a household would: the
+    feed-in answer given, the keyless box ticked where a key is asked, and
+    every other form submitted as shown."""
+    steps: list[str] = []
+    while result["type"] == FlowResultType.FORM:
+        step = result["step_id"]
+        steps.append(step)
+        answer: dict[str, Any] = {}
+        if step == "custom_injection":
+            answer = feed_in
+        elif step == "injection_api_key":
+            answer = {const.CONF_KEYLESS_SPOTS: True}
+        result = await configure(result["flow_id"], answer)
+    return steps, result
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_fixed_custom_feed_in_formula_is_offered_a_day_ahead_source(
+    hass: HomeAssistant, _no_setup: Any, freezer: Any
+) -> None:
+    """The fixed mode's feed-in formula settles on the delivery month's mean,
+    so the key step must follow custom_injection, the step that chooses the
+    mode, and lead back to the network step. Without it the entry has no
+    day-ahead source and the feed-in is never credited."""
+    freezer.move_to("2026-07-22 10:30:00+02:00")
+    result = await _start(hass, const.SUPPLIER_CUSTOM, const.REGION_WALLONIA)
+    flow = result["flow_id"]
+    cfg = hass.config_entries.flow.async_configure
+    for answer in (
+        {const.CONF_CONTRACT: const.CUSTOM_CONTRACT_FIXED},
+        {const.CONF_DSO: const.DSO_ORES},
+        {const.CONF_METER: const.METER_MONO},
+        {const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_SIMPLE},
+        {const.CONF_CUSTOM_ENERGY_SINGLE: "0.30"},
+        {
+            const.CONF_SOLAR_KVA: "5.0",
+            const.CONF_SOLAR_REGIME: const.SOLAR_REGIME_INJECTION,
+        },
+    ):
+        result = await cfg(flow, answer)
+    steps, result = await _walk_custom_tail(hass, cfg, result, _FEED_IN_FORMULA)
+    assert steps == [
+        "custom_injection",
+        "injection_api_key",
+        "custom_dso",
+        "custom_tax",
+        "meters",
+    ]
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    data = dict(result["data"])
+    assert data[const.CONF_KEYLESS_SPOTS] is True
+
+    # The entry the flow made credits its feed-in at the month's mean.
+    entry = MockConfigEntry(domain=const.DOMAIN, data=data, title="custom fixed")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
+    coord._fetch_spot_prices = AsyncMock(return_value={})  # type: ignore[method-assign]
+    coord._ensure_historical_spots = AsyncMock()  # type: ignore[method-assign]
+    coord._ensure_spp_weights = AsyncMock()  # type: ignore[method-assign]
+    coord._monthly_spot_mean = MagicMock(return_value=0.08)  # type: ignore[method-assign]
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs._compute_current_year_cost",
+            AsyncMock(return_value=0.0),
+        ),
+        patch.object(coord, "_save_persistent", AsyncMock()),
+    ):
+        tick = await coord._async_update_data()
+    assert tick.injection_price_eur_per_kwh == pytest.approx(0.9 * 0.08 - 0.012)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_fixed_custom_entry_adds_its_day_ahead_source_through_an_edit(
+    hass: HomeAssistant,
+) -> None:
+    """An entry saved before the key step was offered gets it on Edit
+    settings, and a flat feed-in rate, which needs no mean, is not asked."""
+    data = {
+        "supplier": "custom",
+        "contract": "custom_fixed",
+        "region": "wallonia",
+        "dso": "ores",
+        "meter": "mono",
+        "dso_tariff_mode": "simple",
+        "consumption_kwh": "sensor.cons",
+        "solar_regime": "injection",
+        "solar_kva": 5.0,
+        "custom_energy_single": 0.30,
+        "custom_injection_mode": "formula",
+        "custom_injection_factor": 0.9,
+        "custom_injection_base": -0.012,
+        "custom_injection_floor": True,
+        "custom_dso_distribution_single": 0.06,
+        "custom_vat_rate": 0.06,
+    }
+    entry = MockConfigEntry(domain=const.DOMAIN, data=data, title="custom fixed")
+    entry.add_to_hass(hass)
+    opts = hass.config_entries.options
+    for feed_in, expected in (
+        ({}, "injection_api_key"),
+        ({const.CONF_CUSTOM_INJECTION_MODE: const.CUSTOM_INJECTION_MODE_CURRENT}, None),
+    ):
+        result = await opts.async_init(entry.entry_id)
+        result = await opts.async_configure(result["flow_id"], {"next_step_id": "edit"})
+        while result["type"] == FlowResultType.FORM and result["step_id"] != "solar":
+            result = await opts.async_configure(result["flow_id"], {})
+        result = await opts.async_configure(result["flow_id"], {})
+        steps, result = await _walk_custom_tail(
+            hass, opts.async_configure, result, feed_in
+        )
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert steps[:2] == ["custom_injection", expected or "custom_dso"]
+        assert steps[-3:] == ["custom_dso", "custom_tax", "meters"]
 
 
 def test_custom_dso_schema_offers_the_bihourly_split_to_a_dynamic_meter() -> None:

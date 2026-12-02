@@ -52,6 +52,7 @@ from .const import (
     CONF_CAPACITY_PEAK_SENSOR,
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_CUSTOM_INJECTION_MODE,
     CONF_DAY_HOURS,
     CONF_DSO_TARIFF_MODE,
     CONF_ENECO_BILL,
@@ -64,6 +65,7 @@ from .const import (
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
     CONF_YTD_FROM_CONTRACT_START,
+    CUSTOM_INJECTION_MODE_FORMULA,
     DSO_MODE_IMPACT,
     REGION_BRUSSELS,
     REGION_FLANDERS,
@@ -590,7 +592,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
     async def _accept_pending_key(self) -> ConfigFlowResult:
         self._data[CONF_API_KEY] = self._pending_key
         if self._pending_key_step == "injection_api_key":
-            return await self.async_step_meters()
+            return await self._after_injection_key()
         return await self._after_api_key()
 
     def _set_keyless(self, user_input: dict[str, Any]) -> None:
@@ -699,7 +701,11 @@ class _WizardStepsMixin(_CardAnswersMixin):
         Which products those are is the registry's ``month_indexed_energy``
         and ``spot_indexed_injection``, not a list kept here: the list ran a
         supplier behind twice, and a contract missing from it is a household
-        billing last month's index with no step that could fix it."""
+        billing last month's index with no step that could fix it.
+
+        The custom supplier's fixed mode has no registry flag to ask: its
+        feed-in formula settles on the delivery month's mean, which only the
+        custom_injection answer says, so the step follows that one."""
         supplier = self._data[CONF_SUPPLIER]
         contract = self._data[CONF_CONTRACT]
         if (
@@ -709,15 +715,27 @@ class _WizardStepsMixin(_CardAnswersMixin):
             return False
         if _contract_is_month_indexed(supplier, contract):
             return True
-        return self._data.get(
-            CONF_SOLAR_REGIME
-        ) == SOLAR_REGIME_INJECTION and _contract_has_spot_injection(supplier, contract)
+        if self._data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_INJECTION:
+            return False
+        if self._is_custom():
+            return (
+                self._data.get(CONF_CUSTOM_INJECTION_MODE)
+                == CUSTOM_INJECTION_MODE_FORMULA
+            )
+        return _contract_has_spot_injection(supplier, contract)
 
     async def _after_solar(self) -> ConfigFlowResult:
-        if self._needs_optional_api_key():
-            return await self.async_step_injection_api_key()
         if self._is_custom():
             return await self._custom_tail()
+        if self._needs_optional_api_key():
+            return await self.async_step_injection_api_key()
+        return await self.async_step_meters()
+
+    async def _after_injection_key(self) -> ConfigFlowResult:
+        # A custom entry is asked from custom_injection, ahead of its network
+        # and tax steps.
+        if self._is_custom():
+            return await self.async_step_custom_dso()
         return await self.async_step_meters()
 
     async def _custom_tail(self) -> ConfigFlowResult:
@@ -731,15 +749,17 @@ class _WizardStepsMixin(_CardAnswersMixin):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Optional ENTSO-E key for an index-linked leg the kind does not
-        collect one for: a month-indexed energy leg or spot-indexed injection.
+        collect one for: a month-indexed energy leg, spot-indexed injection,
+        or the custom fixed mode's feed-in formula.
 
         Unlike the dynamic-energy ``api_key`` step this one is skippable:
         the card prints a figure to fall back on, so leaving it blank bills
         that figure (last month's index) until a next card printing the
         closed month's index settles it or a key is added through Edit
-        settings. A typed key is validated against the live endpoint, except
-        the one already stored, so an edit of some other setting does not
-        fail on it while ENTSO-E is down.
+        settings. A feed-in formula with no printed figure, the custom one
+        included, stays uncredited meanwhile. A typed key is validated
+        against the live endpoint, except the one already stored, so an edit
+        of some other setting does not fail on it while ENTSO-E is down.
         """
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -747,13 +767,13 @@ class _WizardStepsMixin(_CardAnswersMixin):
             self._set_keyless(user_input)
             if not key:
                 self._data.pop(CONF_API_KEY, None)
-                return await self.async_step_meters()
+                return await self._after_injection_key()
             if key == self._data.get(CONF_API_KEY):
-                return await self.async_step_meters()
+                return await self._after_injection_key()
             err = await _validate_entsoe_key(self.hass, key)
             if err is None:
                 self._data[CONF_API_KEY] = key
-                return await self.async_step_meters()
+                return await self._after_injection_key()
             if err == "cannot_connect":
                 return await self._offer_unverified_key(key, "injection_api_key")
             errors[CONF_API_KEY] = err
@@ -921,6 +941,8 @@ class _WizardStepsMixin(_CardAnswersMixin):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
+            if self._needs_optional_api_key():
+                return await self.async_step_injection_api_key()
             return await self.async_step_custom_dso()
         return self.async_show_form(
             step_id="custom_injection",
