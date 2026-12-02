@@ -107,6 +107,7 @@ from .providers import get as get_extractor
 from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
 from .snapshot_resolve import analog_meter
+from .spot_stats import own_day_ahead
 from .ytd_legs import _days_through
 
 _LOGGER = logging.getLogger(__name__)
@@ -648,6 +649,8 @@ class _HouseholdMixin:
                 regime=regime,
                 day_start=day_start,
             )
+        history = getattr(coord, "_historical_spots", None) or {}
+        credit_year = _credit_year(history, export, today_local)
         return _HouseholdQuote(
             region=region,
             day_start=day_start,
@@ -704,9 +707,8 @@ class _HouseholdMixin:
             index_gaps=spots.index_gaps,
             credit_month_spot_for=spots.credit_month_spot_for,
             export_rate_for=spots.export_rate_for,
-            credit_year=_credit_year(
-                getattr(coord, "_historical_spots", None) or {}, export, today_local
-            ),
+            credit_year=credit_year,
+            own_credit_year=credit_year if own_day_ahead(current, history) else None,
         )
 
     async def _ocr_fallback(

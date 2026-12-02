@@ -659,6 +659,11 @@ class _HouseholdQuote:
     # static card's spot-indexed feed-in credit is quoted (_credit_year); None
     # short of a full year of either, where that credit is left out.
     credit_year: CreditYear | None = None
+    # The same on the entry's own day-ahead (``own_day_ahead``), which the own
+    # contract is credited on, as its sensor and projection credit it: None
+    # for an entry with no source, whose cache can only be a year an earlier
+    # contract fetched.
+    own_credit_year: CreditYear | None = None
     # The entry's card as parsed, which ``raw_snapshot`` was resolved from:
     # the own row's walk bills a month no archive holds on it, with that
     # month's federal levies (``_snapshot_for_month``).

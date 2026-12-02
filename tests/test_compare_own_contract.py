@@ -457,3 +457,92 @@ async def test_the_own_side_follows_its_sensor_when_a_key_is_typed(
     # the fetched month, 0,77 x 0,10 - 0,03 against the printed 0,0904.
     assert keyed["current_annual"] == blank["current_annual"]
     assert keyed["compare_annual"] != blank["compare_annual"]
+
+
+async def test_the_own_row_credits_none_of_an_earlier_contract_s_year(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An entry with no day-ahead source of its own can hold the year a keyed
+    contract it left fetched. Its sensor and its projection never read that
+    year, so a per-slot spot feed-in on its own card is left out there, while
+    the page and the ranking credited it on that year: 144 EUR a year on Bolt
+    Fix ten days after the switch. The alternatives still read it."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices import ytd_cost
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.providers._rates import (
+        InjectionRates,
+    )
+
+    freezer.move_to("2026-12-02 13:00:00+01:00")
+    card = replace(
+        _stub_snapshot("bolt", "bolt_fix", 0.18),
+        injection=InjectionRates(
+            current=0.03, factor=1.0, base=-0.01, slot_indexed=True
+        ),
+    )
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = [now - timedelta(hours=h) for h in range(1, 370 * 24)]
+    export = {t: 1.0 if 11 <= dt_util.as_local(t).hour <= 15 else 0.0 for t in hours}
+    # A year of day-ahead that stopped ten days ago, dearer at midday than
+    # the card's printed figure.
+    stale = {t - timedelta(days=10): 0.12 for t in hours}
+
+    async def hourly(*_a: Any, side: str = "consumption", **_k: Any) -> Any:
+        return export if side == "injection" else None
+
+    async def total(*_a: Any, side: str = "consumption", **_k: Any) -> MeasuredKwh:
+        return MeasuredKwh(sum(export.values()) if side == "injection" else 3500.0, 365)
+
+    quotes = []
+    rows = []
+    for cache in (stale, {}):
+        entry = make_entry(
+            supplier="bolt",
+            contract="bolt_fix",
+            solar_regime="injection",
+            solar_kva=5.0,
+            consumption_kwh="sensor.c",
+            injection_kwh="sensor.i",
+        )
+        entry.add_to_hass(hass)
+        coord = _real_coordinator(hass, entry, card)
+        coord._historical_spots = dict(cache)
+        entry.runtime_data = coord
+        household = "custom_components.be_electricity_prices.compare_household."
+        with (
+            patch(household + "_measured_hourly", hourly),
+            patch(household + "_measured_kwh", total),
+            patch.object(type(coord), "_ensure_historical_spots", AsyncMock()),
+            patch.object(
+                ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=100.0)
+            ),
+        ):
+            quotes.append(
+                await _compare_placeholders(
+                    hass,
+                    entry,
+                    supplier="bolt",
+                    contract="bolt_fix",
+                    target_snapshot=card,
+                    meter="mono",
+                    api_key=" ",
+                )
+            )
+            engine = _SweepEngine(hass, entry, {})
+            hh = await engine._resolve_household(
+                coord, candidates=[("bolt", "bolt_fix", False)]
+            )
+            rows.append(await engine._sweep_own_row(hh))
+    held, never = quotes
+    assert held["current_annual"] != "-"
+    assert held["current_annual"] == never["current_annual"]
+    # The same card quoted as an alternative is credited on the held year.
+    assert float(held["compare_annual"]) < float(never["compare_annual"])
+    held_row, never_row = rows
+    assert held_row is not None and never_row is not None
+    assert held_row.annual is not None
+    assert held_row.annual == pytest.approx(never_row.annual)

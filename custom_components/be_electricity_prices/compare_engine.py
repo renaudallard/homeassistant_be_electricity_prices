@@ -597,7 +597,7 @@ class _SweepEngine(_HouseholdMixin):
                 ),
                 hh.inj_hour_weights,
                 raw_snapshot=hh.raw_snapshot,
-                credit_year=hh.credit_year,
+                credit_year=hh.own_credit_year,
             )
             annual = _annual_bill(
                 hh.current_snapshot,
