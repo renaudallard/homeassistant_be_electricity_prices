@@ -1610,11 +1610,12 @@ successful refresh:
   reads, whatever the solar regime: the year is then billed on today's
   reading alone.
 
-  The first four of those eight are not failures either: each clears when the
+  None of those ten is a failure either: the first four clear when the
   supplier prints the missing row again, the kVA one as soon as the inverter
   capacity is filled in, the direct-debit one as soon as the question is
-  answered, the Brussels one as soon as Brugel's sheet can be read, and the
-  register one as soon as both halves report again.
+  answered, the Brussels one as soon as Brugel's sheet can be read, the
+  excise one once the law is read, the recorder one once the recorder runs,
+  and the register one as soon as both halves report again.
 - **`bill_check_off_<entry>`** *(an Eneco entry with an Eneco bill picked)*
   — a unit price on the last Eneco bill differs from what this entry bills
   for the same dates by more than the bill's rounding. The card names the
