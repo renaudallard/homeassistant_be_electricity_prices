@@ -448,14 +448,14 @@ async def test_setup_keeps_the_hourly_slot_boundary_push(hass: HomeAssistant) ->
 # ---- the retired Bolt dynamic contracts ------------------------------------------
 
 
-def _bolt_entry(hass: HomeAssistant, contract: str) -> Any:
+def _bolt_entry(hass: HomeAssistant, contract: str, title: str = "") -> Any:
     entry = make_entry(
         supplier="bolt",
         contract=contract,
         region="flanders",
         dso="fluvius_antwerpen",
         meter="dynamic",
-        title=f"Bolt - {contract} (Flanders)",
+        title=title or f"Bolt - {contract} (Flanders)",
     )
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
@@ -471,7 +471,11 @@ def test_retired_bolt_dynamic_entry_moves_to_its_variable_card(
     entry stored under the old id points at a contract the registry no longer
     knows and has no card to fetch. It moves to the variable card with the
     settlement box ticked, which bills exactly what it billed before."""
-    entry = _bolt_entry(hass, "bolt_plenty_online_dynamic")
+    entry = _bolt_entry(
+        hass,
+        "bolt_plenty_online_dynamic",
+        "Bolt - Bolt Plenty Online Dynamisch (Flanders)",
+    )
 
     _migrate_bolt_dynamic_contract(hass, entry)
 
@@ -480,6 +484,17 @@ def test_retired_bolt_dynamic_entry_moves_to_its_variable_card(
     # The unique id and the title both name the contract, so both move.
     assert entry.unique_id == "bolt:bolt_plenty_online:flanders:fluvius_antwerpen"
     assert entry.title == "Bolt - Bolt Plenty Online (Flanders)"
+
+
+def test_migration_keeps_a_title_the_user_typed(hass: HomeAssistant) -> None:
+    """Only the title the wizard made names the retired product. A renamed
+    entry keeps its name, as an edit in the options flow keeps it."""
+    entry = _bolt_entry(hass, "bolt_dynamic", "Huis Kerkstraat")
+
+    _migrate_bolt_dynamic_contract(hass, entry)
+
+    assert entry.data["contract"] == "bolt_variable"
+    assert entry.title == "Huis Kerkstraat"
 
 
 def test_migration_leaves_every_other_entry_alone(hass: HomeAssistant) -> None:

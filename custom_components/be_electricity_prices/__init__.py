@@ -338,17 +338,25 @@ def _migrate_current_year_cost_unique_id(
 
 # The eight Bolt contract ids that used to model the quarter-hourly settlement
 # as a product of its own, mapped to the variable contract they were the other
-# reading of. Bolt sells one card per slug and lets the customer settle it
-# either way, so the pair collapsed into one contract plus the settlement box.
-_RETIRED_BOLT_DYNAMIC: Final[dict[str, str]] = {
-    "bolt_dynamic": "bolt_variable",
-    "bolt_plenty_dynamic": "bolt_plenty",
-    "bolt_online_dynamic": "bolt_online",
-    "bolt_plenty_online_dynamic": "bolt_plenty_online",
-    "bolt_pro_dynamic": "bolt_pro_variable",
-    "bolt_pro_plenty_dynamic": "bolt_pro_plenty",
-    "bolt_pro_online_dynamic": "bolt_pro_online",
-    "bolt_pro_plenty_online_dynamic": "bolt_pro_plenty_online",
+# reading of, and to the label the registry gave them, which a title the
+# wizard made still carries. Bolt sells one card per slug and lets the
+# customer settle it either way, so the pair collapsed into one contract plus
+# the settlement box.
+_RETIRED_BOLT_DYNAMIC: Final[dict[str, tuple[str, str]]] = {
+    "bolt_dynamic": ("bolt_variable", "Bolt Dynamisch"),
+    "bolt_plenty_dynamic": ("bolt_plenty", "Bolt Plenty Dynamisch"),
+    "bolt_online_dynamic": ("bolt_online", "Bolt Online Dynamisch"),
+    "bolt_plenty_online_dynamic": (
+        "bolt_plenty_online",
+        "Bolt Plenty Online Dynamisch",
+    ),
+    "bolt_pro_dynamic": ("bolt_pro_variable", "Bolt Dynamisch (pro)"),
+    "bolt_pro_plenty_dynamic": ("bolt_pro_plenty", "Bolt Plenty Dynamisch (pro)"),
+    "bolt_pro_online_dynamic": ("bolt_pro_online", "Bolt Online Dynamisch (pro)"),
+    "bolt_pro_plenty_online_dynamic": (
+        "bolt_pro_plenty_online",
+        "Bolt Plenty Online Dynamisch (pro)",
+    ),
 }
 
 
@@ -372,9 +380,10 @@ def _migrate_bolt_dynamic_contract(
     id costs nothing but a duplicate check the user has already passed.
     """
     old_contract = entry.data.get(CONF_CONTRACT)
-    new_contract = _RETIRED_BOLT_DYNAMIC.get(str(old_contract))
-    if entry.data.get(CONF_SUPPLIER) != "bolt" or new_contract is None:
+    retired = _RETIRED_BOLT_DYNAMIC.get(str(old_contract))
+    if entry.data.get(CONF_SUPPLIER) != "bolt" or retired is None:
         return
+    new_contract, old_label = retired
     data = {**entry.data, CONF_CONTRACT: new_contract, CONF_QUARTER_HOURLY: True}
     unique_id = entry.unique_id
     if unique_id is not None and old_contract is not None:
@@ -386,14 +395,20 @@ def _migrate_bolt_dynamic_contract(
         }
         if candidate != unique_id and candidate not in taken:
             unique_id = candidate
-    # The title names the contract, so it would otherwise keep advertising a
-    # product that no longer exists. Imported inside the function: config_flow
-    # is a leaf HA loads on its own, and pulling it in at module scope would
-    # tie setup to it.
+    # The title the wizard made names the contract, so it would otherwise keep
+    # advertising a product that no longer exists. A title the user typed is
+    # kept, as an edit in the options flow keeps it. The retired id is no
+    # longer in the registry, so _entry_title is handed the old label in its
+    # place, which it shows as it is. Imported inside the function:
+    # config_flow is a leaf HA loads on its own, and pulling it in at module
+    # scope would tie setup to it.
     from .config_flow import _entry_title
 
+    title = entry.title
+    if title == _entry_title({**entry.data, CONF_CONTRACT: old_label}):
+        title = _entry_title(data)
     hass.config_entries.async_update_entry(
-        entry, data=data, unique_id=unique_id, title=_entry_title(data)
+        entry, data=data, unique_id=unique_id, title=title
     )
     _LOGGER.info(
         "Bolt %s is now %s with quarter-hourly settlement; the bill is unchanged",

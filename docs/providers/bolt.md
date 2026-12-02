@@ -110,7 +110,8 @@ charge.
 retired ids onto its variable card with the box ticked, and moves the unique id and the title with
 it. The bill does not change: same coefficients, same standing charge, same feed-in formula, same
 card. The unique id stays put in the one case where the target is already taken, which is a
-household that deliberately ran both readings as two entries.
+household that deliberately ran both readings as two entries. The title moves only when it is the
+one the wizard made for the retired contract; a title the user typed is kept.
 
 ### Plenty Online's formula
 
