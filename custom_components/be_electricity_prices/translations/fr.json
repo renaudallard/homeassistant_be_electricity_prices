@@ -281,7 +281,8 @@
       "meter_sensor_reused": "Ce capteur est déjà choisi dans un autre champ. Chaque champ demande son propre compteur, sinon ses kWh sont comptés deux fois.",
       "compensation_kva_missing": "Le tarif prosumer wallon du régime de compensation est calculé sur la puissance de l'onduleur : indiquez-la en kVA.",
       "invalid_number": "Saisissez un nombre avec une virgule ou un point décimal, par exemple 0,25, dans les limites de ce champ. Un prix en EUR/kWh saisi en c€/kWh est cent fois trop élevé.",
-      "supplier_region_unavailable": "Ce fournisseur ne vend pas d'électricité résidentielle dans la région sélectionnée. Choisissez un autre fournisseur ou une autre région."
+      "supplier_region_unavailable": "Ce fournisseur ne vend pas d'électricité résidentielle dans la région sélectionnée. Choisissez un autre fournisseur ou une autre région.",
+      "analog_replaced_in_future": "Le jour du remplacement du compteur ne peut pas être dans le futur."
     }
   },
   "options": {

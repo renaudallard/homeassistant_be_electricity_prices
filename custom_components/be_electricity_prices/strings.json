@@ -281,7 +281,8 @@
       "meter_sensor_reused": "This sensor is already picked in another field. Each field needs its own meter, or its kWh are counted twice.",
       "compensation_kva_missing": "The Walloon prosumer tariff of the compensation regime is worked out from the inverter capacity: enter it in kVA.",
       "invalid_number": "Type a number with a decimal comma or point, such as 0,25, within what this field takes. A price in EUR/kWh typed in c€/kWh is a hundred times too high.",
-      "supplier_region_unavailable": "This supplier does not sell residential electricity in the selected region. Pick a different supplier or region."
+      "supplier_region_unavailable": "This supplier does not sell residential electricity in the selected region. Pick a different supplier or region.",
+      "analog_replaced_in_future": "The day the meter was replaced cannot be in the future."
     }
   },
   "options": {
@@ -315,7 +316,7 @@
       "switch_date_outside_year": "The switch date must fall between 2 January and today.",
       "switch_date_before_last": "The switch date must be after the last switch recorded this year.",
       "switch_date_before_start": "The switch date must be after the start date of the contract you are leaving.",
-      "analog_replaced_in_future": "The day the meter was replaced cannot be in the future.",
+      "analog_replaced_in_future": "[%key:component::be_electricity_prices::config::error::analog_replaced_in_future%]",
       "eneco_bill_not_a_bill": "Pick the Last yearly bill sensor of the Eneco integration: its other sensors carry no bill.",
       "eneco_bill_other_energy": "That is the bill of a gas meter: pick the Last yearly bill sensor of the electricity meter."
     },

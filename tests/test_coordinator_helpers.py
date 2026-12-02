@@ -9560,6 +9560,52 @@ def test_every_key_reference_in_strings_json_resolves() -> None:
     assert not dangling, f"strings.json references no literal at {dangling}"
 
 
+# Errors only an options step raises: the supplier switch's date checks, the
+# Eneco bill picker, the what-if volumes, a start before a recorded switch and
+# a card month carried over from the contract an edit replaces. A setup has no
+# stored entry, so none of them can reach config.error.
+_OPTIONS_ONLY_ERRORS = frozenset(
+    {
+        "card_date_of_other_contract",
+        "eneco_bill_not_a_bill",
+        "eneco_bill_other_energy",
+        "start_date_before_switch",
+        "switch_date_before_last",
+        "switch_date_before_start",
+        "switch_date_outside_year",
+        "whatif_volumes_required",
+    }
+)
+
+
+def test_every_error_the_shared_steps_raise_has_text_in_both_flows() -> None:
+    """The setup and Edit settings walk the same wizard steps, so an error one
+    of them raises is looked up under config.error at setup and options.error
+    on an edit. The analog meter's replacement day was asked at setup of every
+    Flemish entry for weeks while its error sat under options.error alone, and
+    a future date showed the bare key.
+    """
+    import json
+    import pathlib
+
+    base = pathlib.Path("custom_components/be_electricity_prices")
+    files = [
+        base / "strings.json",
+        *sorted(base.joinpath("translations").glob("*.json")),
+    ]
+    for path in files:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        setup = set(doc["config"]["error"])
+        edit = set(doc["options"]["error"])
+        assert not setup - edit, (
+            f"{path.name} options.error lacks {sorted(setup - edit)}"
+        )
+        assert edit - setup == _OPTIONS_ONLY_ERRORS, (
+            f"{path.name}: errors under options.error alone "
+            f"{sorted(edit - setup)} against {sorted(_OPTIONS_ONLY_ERRORS)}"
+        )
+
+
 def test_every_selector_translation_key_names_a_selector_block() -> None:
     """A `translation_key` on a select selector makes the frontend look the
     option labels up under `selector.<key>.options` in strings.json, falling

@@ -281,7 +281,8 @@
       "meter_sensor_reused": "Dieser Sensor ist bereits in einem anderen Feld gewählt. Jedes Feld braucht seinen eigenen Zähler, sonst werden die kWh doppelt gezählt.",
       "compensation_kva_missing": "Der wallonische Prosumer-Tarif der Kompensationsregelung wird aus der Wechselrichterleistung berechnet: Geben Sie sie in kVA an.",
       "invalid_number": "Geben Sie eine Zahl mit Dezimalkomma oder -punkt ein, zum Beispiel 0,25, innerhalb dessen, was dieses Feld annimmt. Ein Preis in EUR/kWh, in c€/kWh eingegeben, ist hundertmal zu hoch.",
-      "supplier_region_unavailable": "Dieser Lieferant verkauft in der gewählten Region keinen Haushaltsstrom. Wählen Sie einen anderen Lieferanten oder eine andere Region."
+      "supplier_region_unavailable": "Dieser Lieferant verkauft in der gewählten Region keinen Haushaltsstrom. Wählen Sie einen anderen Lieferanten oder eine andere Region.",
+      "analog_replaced_in_future": "Der Tag des Zählerwechsels darf nicht in der Zukunft liegen."
     }
   },
   "options": {
