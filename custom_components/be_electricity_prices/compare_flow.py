@@ -114,7 +114,10 @@ from .spot_stats import spots_available
 
 
 def _compare_supplier_options(
-    region: str, current_kind: str, professional: bool
+    region: str,
+    current_kind: str,
+    professional: bool,
+    own: tuple[str, str] | None = None,
 ) -> list[SelectOptionDict]:
     """Suppliers that have at least one contract available in the
     user's region. ``current_kind`` is kept in the signature for
@@ -124,7 +127,9 @@ def _compare_supplier_options(
     fetch when crossing into dynamic territory.
 
     ``professional`` scopes the list to products the household could
-    actually sign; see ``_compare_contract_schema`` for why."""
+    actually sign; see ``_compare_contract_schema`` for why. ``own`` is the
+    entry's (supplier, contract): its supplier stays listed for the own
+    contract's what-if when that is all it still sells, as DATS 24 is."""
     out: list[SelectOptionDict] = []
     # By label, as the install picker lists them; the registry's import order
     # put a supplier added later wherever its import happened to land.
@@ -141,11 +146,10 @@ def _compare_supplier_options(
             continue
         if region not in ext.regions():
             continue
+        keep = own[1] if own is not None and own[0] == ext.id else None
         if not any(
-            region in c.regions
-            and c.professional == professional
-            and c.withdrawn is None
-            for c in ext.contracts
+            c.professional == professional
+            for c in _contracts_for(ext.id, region, keep=keep)
         ):
             continue
         out.append(SelectOptionDict(value=ext.id, label=ext.label))
@@ -236,7 +240,10 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
             self._compare.update(user_input)
             return await self.async_step_compare_contract()
         options = _compare_supplier_options(
-            current[CONF_REGION], current_kind, own_professional
+            current[CONF_REGION],
+            current_kind,
+            own_professional,
+            (current[CONF_SUPPLIER], current[CONF_CONTRACT]),
         )
         if not options:
             return self.async_abort(reason="compare_no_alternative")

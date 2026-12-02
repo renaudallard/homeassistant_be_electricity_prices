@@ -1305,6 +1305,51 @@ async def test_compare_branch_supplier_picker_lists_all_in_region(
     assert dynamic_ids == static_ids
 
 
+async def test_a_supplier_selling_only_the_own_contract_is_offered(
+    hass: HomeAssistant,
+) -> None:
+    """Every DATS 24 product is withdrawn, so a DATS 24 household found its
+    supplier missing from the picker and could not quote its own contract on
+    another meter or solar regime. Its own supplier stays listed for it, and
+    for nobody else."""
+
+    async def _offered(supplier: str, contract: str) -> list[str]:
+        entry = make_entry(
+            supplier=supplier,
+            contract=contract,
+            region="flanders",
+            dso="fluvius_zenne_dijle",
+        )
+        entry.add_to_hass(hass)
+        entry.runtime_data = _real_coordinator(
+            hass, entry, _stub_snapshot(supplier, contract, 0.18)
+        )
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare"}
+        )
+        assert result["step_id"] == "compare"
+        schema = result["data_schema"]
+        assert schema is not None
+        selector = next(iter(schema.schema.values()))
+        offered = [o["value"] for o in selector.config["options"]]
+        if "dats24" not in offered:
+            return []
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"supplier": "dats24"}
+        )
+        assert result["step_id"] == "compare_contract"
+        schema = result["data_schema"]
+        assert schema is not None
+        selector = next(iter(schema.schema.values()))
+        return [o["value"] for o in selector.config["options"]]
+
+    assert await _offered("eneco", "power_flex") == []
+    assert await _offered("dats24", "dats24_groen_variabel") == [
+        "dats24_groen_variabel"
+    ]
+
+
 def _static_to_dynamic_compare(hass: HomeAssistant) -> tuple[Any, Any]:
     """A static entry and a patched cociter_dynamic target to compare it to.
 
