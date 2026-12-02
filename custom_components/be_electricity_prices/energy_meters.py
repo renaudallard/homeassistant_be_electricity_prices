@@ -209,7 +209,14 @@ async def _read_deltas(
     rows = await _recorder_rows(
         hass, entity_id, start - timedelta(days=1), end, period, {"change", "sum"}
     )
-    before = [r for r in rows if (r.get("start") or 0) < window_start.timestamp()]
+    # By the hour, only the hour right before the window is its run-up. Any
+    # earlier one of the day read ahead let a gap ending inside the first hour
+    # through, which then carried the gap's energy, measured at 28 kWh billed
+    # to a day that used 24, and every hour read, so the window read whole.
+    # By the day, the one day read ahead is the day before.
+    opens = window_start.timestamp()
+    run_up = opens - 3600.0 if period == "hour" else float("-inf")
+    before = [r for r in rows if run_up <= (r.get("start") or 0) < opens]
     out: list[tuple[datetime, float]] = []
     negative = 0.0
     skip_first = not before

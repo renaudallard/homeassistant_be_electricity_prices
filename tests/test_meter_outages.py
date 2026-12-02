@@ -182,3 +182,53 @@ async def test_a_first_bucket_dropped_for_what_it_carries_is_noted(
     assert restarts == {date(2026, 1, 9)}
     days = {date(2026, 1, 6): 24.0, date(2026, 1, 10): 24.0}
     assert spread_outages(days, restarts) == days
+
+
+async def test_an_hourly_window_needs_the_hour_right_before_it(
+    hass: HomeAssistant,
+) -> None:
+    """The sensor recorded the day before until 19:00, then nothing until
+    the window opened: Home Assistant puts 20:00 to midnight's 4 kWh in the
+    window's first hour. An earlier hour of the day read ahead is no run-up,
+    so that hour is dropped rather than billed, and the window is one hour
+    short of whole, as an hour that was not read is."""
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    total = 1_000.0
+    rows: list[dict[str, float]] = []
+    for hour in range(20):
+        total += 1.0
+        start = first - timedelta(hours=24 - hour)
+        rows.append({"start": start.timestamp(), "change": 1.0, "sum": total})
+    total += 4.0
+    for hour in range(24):
+        total += 1.0
+        start = first + timedelta(hours=hour)
+        change = 5.0 if hour == 0 else 1.0
+        rows.append({"start": start.timestamp(), "change": change, "sum": total})
+
+    async def recorder_rows(*_args: object, **_kwargs: object) -> list[Any]:
+        return rows
+
+    with patch.object(energy_meters, "_recorder_rows", new=recorder_rows):
+        read = await energy_meters._read_deltas(
+            hass, "sensor.a", date(2026, 1, 1), date(2026, 1, 1), "hour"
+        )
+    assert len(read) == 23
+    assert sum(kwh for _when, kwh in read) == 23.0
+
+    # With 23:00 recorded, the first hour is measured from it and kept.
+    rows.insert(
+        20,
+        {
+            "start": (first - timedelta(hours=1)).timestamp(),
+            "change": 4.0,
+            "sum": total - 24.0,
+        },
+    )
+    rows[21]["change"] = 1.0
+    with patch.object(energy_meters, "_recorder_rows", new=recorder_rows):
+        read = await energy_meters._read_deltas(
+            hass, "sensor.a", date(2026, 1, 1), date(2026, 1, 1), "hour"
+        )
+    assert len(read) == 24
+    assert sum(kwh for _when, kwh in read) == 24.0

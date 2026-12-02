@@ -1920,9 +1920,10 @@ it is. Five messages are worth searching for:
 
 - **"accumulated before the window"** — the first hour or day of the window
   carried energy from before it, which happens when the run-up to 1 January
-  (or to your contract start date) is missing from the recorder. That bucket
-  is left out rather than billed, so the year no longer over-bills, but its
-  own energy is lost with it.
+  (or to your contract start date) is missing from the recorder: the hour
+  right before it for an hourly read, the day before for a daily one. That
+  bucket is left out rather than billed, so the year no longer over-bills,
+  but its own energy is lost with it.
 - **"dropped from the year-to-date figure"** — a past month's archived card
   has no row for your network operator and neither has any other card of
   the same calendar year, or (on a fixed or variable contract) was a
