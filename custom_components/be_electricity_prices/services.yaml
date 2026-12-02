@@ -204,8 +204,10 @@ bill_cost:
     Price what the meters recorded over a closed run of days as the
     year-to-date cost prices it, to hold a supplier's bill against: each
     month on its own card, and a compensation net settled over the whole
-    run. Returns the cost with VAT, whether the meters' history covers
-    every day, and the walk's breakdown. Changes nothing.
+    run. Returns the cost on the entry's VAT basis, whether every day was
+    read and priced in full, the months no card of their own was found
+    for, the meters the recorder could not read, and the walk's breakdown.
+    Changes nothing.
   fields:
     entry_id:
       name: Entry ID

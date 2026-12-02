@@ -175,8 +175,9 @@ def _covered(breakdown: dict[str, float]) -> bool:
 async def window_cost(
     coordinator: BePricesCoordinator, start: date, end: date
 ) -> dict[str, JsonValueType]:
-    """What the meters recorded from ``start`` to ``end`` cost, VAT
-    included, with what the walk reports of its days and kWh."""
+    """What the meters recorded from ``start`` to ``end`` cost, on the
+    entry's VAT basis (VAT included unless a professional entry bills
+    without it), with what the walk reports of its days and kWh."""
     entry = coordinator.entry
     today = dt_util.now().date()
     check_window(entry.data, start, end, today)
