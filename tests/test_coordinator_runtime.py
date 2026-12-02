@@ -1737,9 +1737,9 @@ async def test_two_coordinators_share_snapshot_and_only_fetch_once(
 async def test_force_refresh_keeps_snapshot_when_refetch_fails(
     hass: HomeAssistant,
 ) -> None:
-    """A failing forced refetch must not blank the cached snapshot or
-    its fetched_at marker, so _save_persistent can still write the
-    blob to disk and survive an HA restart before the next attempt."""
+    """A forced refetch that fails on the network must not blank the cached
+    snapshot or its fetched_at marker, so _save_persistent can still write
+    the blob to disk and survive an HA restart before the next attempt."""
     entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
@@ -1750,7 +1750,7 @@ async def test_force_refresh_keeps_snapshot_when_refetch_fails(
     async def _fake_fetch(*_args: object, **_kwargs: object) -> SupplierSnapshot:
         if initial_call:
             return _fake_snapshot()
-        raise ExtractorError("boom")
+        raise ExtractorError("network error fetching https://x.pdf: TimeoutError")
 
     extractor = make_stub_extractor(fetch=_fake_fetch)
     with patch(
@@ -1777,6 +1777,54 @@ async def test_force_refresh_keeps_snapshot_when_refetch_fails(
     assert coord._force_refresh is True
     assert coord._snapshot is initial_snapshot
     assert coord._snapshot_fetched_at is initial_fetched_at
+
+
+async def test_a_forced_fetch_of_an_unreadable_card_is_not_repeated(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A forced refresh is one attempt. The flag bypasses the backoff on a
+    card that could not be read, so left set after the card failed to parse
+    it downloaded and parsed the same card on every later tick, until a
+    restart."""
+    state: dict[str, Any] = {"ok": True, "fetches": 0, "key": "etag-1"}
+
+    async def _fetch(*_args: object, **_kwargs: object) -> SupplierSnapshot:
+        state["fetches"] += 1
+        if state["ok"]:
+            return _fake_snapshot()
+        raise ExtractorError("could not find the energy row on the card")
+
+    async def _probe(*_args: object, **_kwargs: object) -> str:
+        return str(state["key"])
+
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
+    extractor = replace(make_stub_extractor(fetch=_fetch), probe=_probe)
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+        return_value=extractor,
+    ):
+        await coord._maybe_refresh_snapshot()
+        # A new card the parser cannot read goes up.
+        state["ok"] = False
+        state["key"] = "etag-2"
+        freezer.tick(timedelta(hours=1))
+        await coord._maybe_refresh_snapshot()
+        freezer.tick(timedelta(minutes=5))
+        await coord.async_force_refresh()
+        before = state["fetches"]
+        await coord._maybe_refresh_snapshot()
+        assert state["fetches"] == before + 1
+        per_tick = []
+        for _ in range(5):
+            freezer.tick(timedelta(hours=1))
+            before = state["fetches"]
+            await coord._maybe_refresh_snapshot()
+            per_tick.append(state["fetches"] - before)
+    assert per_tick == [0, 0, 0, 0, 0]
+    assert coord._force_refresh is False
 
 
 async def test_force_refresh_evicts_shared_cache_for_other_coordinator(

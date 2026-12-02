@@ -765,6 +765,12 @@ class _SnapshotMixin:
         transient = isinstance(err, asyncio.TimeoutError) or is_transient_fetch_error(
             result.error_message
         )
+        # A forced refresh is one attempt. It bypasses the backoff on a card
+        # that could not be read, so kept after such a failure it downloaded
+        # and parsed the same card on every tick. A network failure keeps it,
+        # and the next tick asks again.
+        if not transient:
+            self._force_refresh = False
         # A card with no text layer is a third case: it downloaded fine and no
         # parser change can read it, so the user needs the workaround rather
         # than a request to report a layout change. Derived from THIS download,
