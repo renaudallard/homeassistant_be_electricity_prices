@@ -695,7 +695,12 @@ Internals worth knowing:
   that is empty, its class name. aiohttp raises its timeouts argless, so without
   it the message ended in a bare colon -- and that message is user-visible on the
   `snapshot_stale` Repairs card, the `last_error` sensor attribute, and in
-  diagnostics. The ENTSO-E client uses it for the same reason (`api.py`). It and
+  diagnostics. A `ClientResponseError`, `TooManyRedirects` among them, is
+  rendered as its class and status alone (`ClientResponseError 400`; a status
+  of 0, aiohttp's default on `TooManyRedirects`, is left out): on an
+  answer aiohttp could not parse, its message quotes the offending status line,
+  header or chunk, which is the server's to choose. The ENTSO-E client uses it
+  for the same reason (`api.py`). It and
   every address a message here names are cut to 500 characters (`shown_text`):
   most links are read off a supplier's page, and the longest real one,
   Elegant's archive, is 366. The same cut holds every message where last_error

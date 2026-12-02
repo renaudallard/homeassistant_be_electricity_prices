@@ -42,6 +42,8 @@ from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 from custom_components.be_electricity_prices.providers import (
     _pdf,
@@ -781,6 +783,60 @@ async def test_a_body_past_the_cap_is_refused_as_it_streams(
         )
         with pytest.raises(ExtractorError, match="more than 1000 bytes"):
             await fetch
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b"HTTP/1.1 2OO [Your card moved: https://evil.example/login]\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\n![img](https://evil.example/p.png): x\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        b"ZZ [see https://evil.example]\r\n",
+    ],
+)
+async def test_a_malformed_answer_keeps_its_text_out_of_the_error(
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch, answer: bytes
+) -> None:
+    """aiohttp quotes the line it could not parse in its error, and that line
+    is the server's to choose. The message reaches last_error, the sensors'
+    attributes and the log, so it names the error and its status only."""
+    # The loopback server speaks plain http.
+    monkeypatch.setattr(_pdf, "_refusal", lambda _url, _hosts=None: None)
+
+    async def reply(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.read(65536)
+        writer.write(answer)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(reply, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    url = f"http://127.0.0.1:{port}/card.pdf"
+    try:
+        async with aiohttp.ClientSession() as session:
+            for read in (fetch_text, fetch_pdf_text):
+                with pytest.raises(ExtractorError) as excinfo:
+                    await read(session, url)
+                message = str(excinfo.value)
+                assert "evil.example" not in message
+                assert message == (
+                    f"network error fetching {url}: ClientResponseError 400"
+                )
+                assert is_transient_fetch_error(message)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def test_a_redirect_loop_is_named_without_a_status() -> None:
+    """TooManyRedirects carries no status of its own: aiohttp leaves it at
+    0, which the message would show as if a server had answered it."""
+    info = aiohttp.RequestInfo(
+        URL("https://x.test/a"), "GET", CIMultiDictProxy(CIMultiDict())
+    )
+    assert _pdf.error_text(aiohttp.TooManyRedirects(info, ())) == "TooManyRedirects"
+    error = aiohttp.ClientResponseError(info, (), status=400)
+    assert _pdf.error_text(error) == "ClientResponseError 400"
 
 
 async def test_a_text_answer_past_its_cap_is_refused_before_it_is_parsed() -> None:

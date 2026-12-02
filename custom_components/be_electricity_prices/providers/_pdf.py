@@ -156,7 +156,15 @@ def error_text(err: BaseException) -> str:
     Also used by the ENTSO-E client, whose ``EntsoeError`` reaches the same
     three surfaces through ``ENTSO-E: {err}``. Cut like an address
     (:func:`shown_text`), since aiohttp's errors spell out the one they failed on.
+
+    A ClientResponseError, TooManyRedirects among them, gives its class and
+    status alone: on an answer it could not parse, aiohttp quotes the
+    offending status line, header or chunk, which is the server's to choose.
+    A status of 0 is aiohttp's default, TooManyRedirects', and is left out.
     """
+    if isinstance(err, aiohttp.ClientResponseError):
+        name = type(err).__name__
+        return f"{name} {err.status}" if err.status else name
     return shown_text(str(err) or type(err).__name__)
 
 

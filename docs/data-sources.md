@@ -77,6 +77,7 @@ address on a public host, checked before it is asked.
 ```
 resp.status == 401          -> EntsoeAuthError("ENTSO-E rejected the API key")
 resp.status >= 400          -> EntsoeError("HTTP <status>")
+aiohttp.ClientResponseError -> EntsoeError("<class> <status>")
 aiohttp.ClientError         -> EntsoeError(str(err))  (redacted)
 TimeoutError                -> EntsoeError(str(err))  (redacted)
 ```
