@@ -186,7 +186,8 @@ jobs:
             rc=$?
             cat report.md
             echo "::endgroup::"
-            # rc bit 0 (1) = extractor failure — worth retrying.
+            # rc bit 0 (1) = extractor failure, or a check left unjudged
+            #                because its page did not read; worth retrying.
             # rc bit 1 (2) = catalog signal, stable — don't retry.
             # rc bit 2 (4) = drift signal, stable — don't retry.
             # rc 0 = all green.
@@ -260,7 +261,11 @@ jobs:
                 LC_ALL=C sort -u > unjudged.tmp
               mv unjudged.tmp unjudged.txt
             fi
-            if [ ! -s persistent_failures.txt ]; then
+            # Nothing held and no scope left that no attempt has judged:
+            # there is nothing a later attempt could confirm. A scope still
+            # unjudged keeps the loop going, as a failure first seen on a
+            # later attempt is admitted there.
+            if [ ! -s persistent_failures.txt ] && [ ! -s unjudged.txt ]; then
               echo "no check failed in every attempt; transient, not filing" >&2
               break
             fi

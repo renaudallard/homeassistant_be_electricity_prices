@@ -4928,7 +4928,7 @@ def test_every_frank_tier_is_checked_and_gets_its_own_freshness_row(
     fresh = {c.label: c for c in _rows("frank/freshness")}
     assert len(fresh) == len(tiers)
     hv = fresh["frank/freshness: newest advertised frank_dynamic_hv card"]
-    assert hv.ok and "CMS unreadable" in hv.detail
+    assert hv.ok and hv.unjudged and "CMS unreadable" in hv.detail
     assert fresh["frank/freshness: newest advertised frank_dynamic_jn card"].ok
 
 
@@ -5136,6 +5136,120 @@ def test_the_retry_loop_keeps_a_failure_an_attempt_could_not_judge(
     assert (tmp_path / "rotating" / "work" / "count").read_text().strip() == "2"
 
 
+def test_the_retry_loop_waits_for_a_page_that_did_not_read(tmp_path: Path) -> None:
+    """A freshness row whose page did not read passed, so an attempt with
+    nothing else failing ended the loop green and a stale card failing every
+    other attempt was never filed. Such an attempt fails nothing and names
+    the row itself, as live_check writes it: the loop holds on until a later
+    attempt judges it, and a page that never reads files nothing."""
+    stale = "bolt/freshness: serving the newest advertised variable card"
+    unread = (
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n + 1)); echo $n > count\n"
+        'if [ "$n" -eq 1 ]; then\n'
+        "  : > extractor_failures.txt\n"
+        f"  printf '{stale}\\n' > unevaluated.txt\n"
+        "else\n"
+        f"  printf '{stale}\\n' > extractor_failures.txt\n"
+        "  : > unevaluated.txt\n"
+        "fi\n"
+        "exit 1"
+    )
+    assert _run_retry_loop(tmp_path / "first", unread) == "rc=1"
+    work = tmp_path / "first" / "work"
+    assert (work / "persistent_failures.txt").read_text() == f"{stale}\n"
+    assert (work / "count").read_text().strip() == "7"
+
+    never = (
+        "n=$(cat count 2>/dev/null || echo 0); n=$((n + 1)); echo $n > count\n"
+        ": > extractor_failures.txt\n"
+        f"printf '{stale}\\n' > unevaluated.txt\n"
+        "exit 1"
+    )
+    assert _run_retry_loop(tmp_path / "never", never) == "rc=0"
+    work = tmp_path / "never" / "work"
+    assert (work / "persistent_failures.txt").read_text() == ""
+    assert (work / "count").read_text().strip() == "7"
+
+
+def test_a_row_whose_page_did_not_read_is_left_unjudged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bolt's listing, Ecopower's, a Mega professional card's HEAD and
+    Frank's CMS each passed their row when they did not answer, and the
+    retry loop read that pass as the stale card fixed. They still pass, and
+    each names the scope it could not judge."""
+    frank = lc._load_providers()["frank"]
+
+    async def _unread(_session: object, url: str) -> str:
+        raise lc._EXTRACTOR_ERROR(f"network error fetching {url}: TimeoutError")
+
+    async def _cms(_session: object, _query: str) -> list[dict[str, str]]:
+        raise frank.ExtractorError("network error fetching https://cms/: timeout")
+
+    def _head(_url: str, **_kwargs: object) -> object:
+        raise TimeoutError
+
+    async def _served(_html: str) -> list[str | None]:
+        raise AssertionError("no page, nothing served")
+
+    monkeypatch.setattr(lc, "_fetch_text", _unread)
+    monkeypatch.setattr(frank, "_sanity_query", _cms)
+    mega = SimpleNamespace(
+        dt_util=SimpleNamespace(now=lambda: datetime(2026, 12, 20)),
+        _CONTRACTS=[
+            SimpleNamespace(
+                professional=True,
+                withdrawn=None,
+                regions={"flanders"},
+                contract_id="mega_pro_flex",
+            )
+        ],
+        _REGION_TO_CODE={"flanders": "VL"},
+        _pro_pdf_urls=lambda _c, _code, _today: ["https://cdn/pro.pdf"],
+        _PRO_PUBLICATION_GRACE_DAYS=5,
+    )
+
+    async def _run() -> None:
+        await lc._freshness_row(
+            "bolt/freshness: serving the newest advertised variable card",
+            None,
+            "https://bolt/pricelists",
+            r"bolt_res_el_fr_(\w+)\.pdf",
+            _served,
+            key=lc._version_key,
+        )
+        ecopower = SimpleNamespace(_DBS_PAGE="https://ecopower/dbs")
+        await lc._expect_newest_listed_card(None, ecopower, None, "ecopower/dyn")
+        await lc._check_mega_professional(SimpleNamespace(head=_head), mega)
+        await lc._check_card_freshness(None, {"frank": frank})
+
+    asyncio.run(_run())
+    assert all(c.ok and c.unjudged for c in lc.CHECKS)
+    assert len(lc.CHECKS) == 4
+    assert lc._unevaluated_scopes(lc.CHECKS) == [
+        "bolt/freshness",
+        "ecopower/dyn",
+        "frank/freshness",
+        "mega/freshness",
+    ]
+
+
+def test_an_attempt_that_left_a_row_unjudged_is_not_green(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With nothing failing, the run exited green and the loop stopped there,
+    whatever it had not judged."""
+    label = "bolt/freshness: serving the newest advertised variable card"
+
+    def _unread(*_args: Any) -> None:
+        lc._record_unjudged(label, "page unreadable: ExtractorError: timeout")
+
+    rc = _drive_run(monkeypatch, tmp_path, _check_network_consensus=_unread)
+    assert rc & 1
+    assert (tmp_path / "extractor_failures.txt").read_text() == ""
+    assert (tmp_path / "unevaluated.txt").read_text() == "bolt/freshness\n"
+
+
 def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
     checks = [
         lc.Check("eneco/power_fix: fetch", False, "TimeoutError"),
@@ -5145,9 +5259,13 @@ def test_unevaluated_scopes_name_what_an_attempt_could_not_judge() -> None:
         lc.Check("spot/fallback: check crashed", False, "x"),
         lc.Check("mega/zen: energy populated", False, "parse"),
         lc.Check("ecofix/flexy: fetch", True),
+        lc.Check("cociter/freshness: x", True, "page unreadable", unjudged=True),
+        # Never filed, so never waited for.
+        lc.Check("ecofix/motion/flanders: fetch", False, "x", expected=True),
     ]
     assert lc._unevaluated_scopes(checks) == [
         "bolt/var/flanders",
+        "cociter/freshness",
         "ebem",
         "eneco/power_fix",
         "luminus",

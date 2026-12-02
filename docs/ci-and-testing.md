@@ -776,7 +776,10 @@ served URL the gate's own pattern cannot read fails the row instead.
 It depends on how that supplier's resolver fails, and it is read out of the resolver, never assumed.
 All of them -- Bolt, Cociter, EBEM, Ecopower, Eneco, EnergyVision, Frank, Mega -- **raise** when the
 page will not load or carries no card, so their own extractor row already reports the breakage and
-this gate records a pass rather than duplicating it. A resolver that fell back to a constant or an
+this gate records a pass rather than duplicating it. A page that did not load is a pass left
+**unjudged** (`_record_unjudged`), as are Ecopower's listing in `_expect_newest_listed_card`, a Mega
+professional card's HEAD and Frank's CMS: the retry loop then keeps a failure it holds under that
+row's scope instead of reading the pass as the card fixed (below). A resolver that fell back to a constant or an
 older card instead would leave every other check green, so for it an unreadable *or* reshaped
 listing would have to be a **failure**, the only signal that would report it; no resolver does
 today, so `_freshness_row` has no such mode.
@@ -1085,7 +1088,7 @@ The exit code is bit-encoded (`scripts/live_check.py`):
 
 | Bit | Value | Meaning | Retried by workflow? |
 | --- | --- | --- | --- |
-| 0 | 1 | extractor **regression** (fetch or parse, the spot fallback included) or a phase of the run that crashed, excluding unreadable cards | yes |
+| 0 | 1 | extractor **regression** (fetch or parse, the spot fallback included) or a phase of the run that crashed, excluding unreadable cards; also a row left unjudged because its page did not read, with nothing failing | yes |
 | 1 | 2 | catalog signal: a new product appeared at a supplier or its discovery failed, a supplier's federal tax block or network figure disagrees with the month's consensus, or a card's French and Dutch editions disagree. One bit for four kinds of news, because none is a regression in what this repository bills and none should fail a pull request; `catalog_report.md`, `tax_report.md`, `network_report.md` and `edition_report.md` carry one kind each, and the workflow files whichever has failures under its own title | no |
 | 2 | 4 | drift alert (latency or byte budget blown) | no |
 | - | 8 | harness crash: a top-level Python exception in the script, or, set by the workflow's loop itself, any exit above 7 and any odd exit with no `extractor_failures.txt` written (a module-level ImportError exits 1, an OOM kill 137, a runner SIGTERM 143) | no |
@@ -1706,7 +1709,8 @@ all `TimeoutError`, all transient, and every card fetched fine off-runner. So th
 intersects the per-attempt failures and only a check that failed in **every** attempt is filed.
 `scripts/live_check.py` writes each attempt's failing check labels to `extractor_failures.txt`
 alongside `report.md`, and the loop folds them with `awk`. When the
-intersection empties it stops retrying (there is nothing persistent left to confirm) and clears
+intersection empties and no scope is left unjudged it stops retrying (there is nothing persistent
+left to confirm), and once it ends with the intersection empty it clears
 bit 0 from `rc`, leaving the catalog and drift bits alone. A real regression - a parse error, a
 withdrawn card - fails the same checks every attempt and still files.
 
@@ -1716,9 +1720,15 @@ its own, so a plain intersection read the missing label as a pass: one fetch tim
 the seven attempts dropped a real parse regression on that card and ended the run green.
 `_unevaluated_scopes` writes what the attempt could not judge to `unevaluated.txt`, as scopes (a
 `<prefix>: fetch` covers that prefix, a `<supplier>: hard timeout` or `unexpected error` the
-supplier, a crashed freshness phase every `<supplier>/freshness`), and the loop keeps a label it
+supplier, a crashed freshness phase every `<supplier>/freshness`, and a row whose page did not read
+the part of its label before `: `), and the loop keeps a label it
 holds when the attempt failed it again or left its scope unjudged
-(`test_the_retry_loop_keeps_a_failure_an_attempt_could_not_judge`). The loop also carries the
+(`test_the_retry_loop_keeps_a_failure_an_attempt_could_not_judge`). An expected failure names no
+scope: it is never filed, and an unreadable card would leave its scope unjudged on every attempt.
+A freshness row whose page did not read passes, so an attempt with nothing else failing ended the
+loop green and a stale card failing every other attempt went unfiled. Such an attempt now sets bit 0
+with an empty failure list, and the loop does not stop while a scope is still unjudged
+(`test_the_retry_loop_waits_for_a_page_that_did_not_read`); a page that never reads files nothing. The loop also carries the
 scopes no attempt has judged so far (`unjudged.txt`), and a label failing for the first time joins
 the list when its scope is still among them: seeded from attempt 1 alone, a card that did not fetch
 there and failed its parse on every later attempt was never filed. The fetch and timeout labels

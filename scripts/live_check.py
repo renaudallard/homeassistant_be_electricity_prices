@@ -303,6 +303,10 @@ class Check:
     # exception type, so it tracks the current card rather than a
     # hardcoded supplier list.
     expected: bool = False
+    # A row that passed only because its page did not read: nothing was
+    # judged. Set by _record_unjudged; _unevaluated_scopes names its scope,
+    # so the retry loop keeps a failure it already holds there.
+    unjudged: bool = False
 
 
 CHECKS: list[Check] = []
@@ -1066,6 +1070,17 @@ def _record(
             expected=not ok and detail.startswith(_EXPECTED_MARKERS),
         )
     )
+
+
+def _record_unjudged(label: str, detail: str) -> None:
+    """Record a row whose page did not read this attempt.
+
+    It passes: an outage is not a regression, and the supplier's own fetch
+    rows report a real break. It is still not a pass the retry loop may read
+    as a fix, so it names its scope there (_unevaluated_scopes), as a card
+    that did not fetch does.
+    """
+    CHECKS.append(Check(label=label, ok=True, detail=detail, unjudged=True))
 
 
 def _supplier_of(label: str) -> str:
@@ -1867,13 +1882,15 @@ async def _expect_newest_listed_card(
     ``20260801_dbs_tariefkaart.pdf``, and the resolver quietly served January's
     card for eleven days, billing a superseded tax block that parsed clean.
 
-    A listing that cannot be read is not a regression, so it records a pass and
-    says so: the fetch assertions above already cover the page being down.
+    A listing that cannot be read is not a regression, so it records a pass,
+    unjudged, and says so: the fetch assertions above already cover the page
+    being down. Only the provider fetch error, as in _freshness_row: a renamed
+    symbol is a failure, never an outage.
     """
     try:
         html = await _fetch_text(session, ecopower._DBS_PAGE)
-    except Exception as err:  # a listing outage is not a regression
-        _record(f"{prefix}: newest listed card", True, f"listing unread: {err}")
+    except _EXTRACTOR_ERROR as err:
+        _record_unjudged(f"{prefix}: newest listed card", f"listing unread: {err}")
         return
     stamps = {d[:6] for d in re.findall(r"/(\d{6,8})[a-z]?_dbs_tariefkaart", html)}
     if not stamps:
@@ -2935,7 +2952,7 @@ async def _freshness_row(
         # signature propagates to the caller and is recorded as a failure:
         # catching those made the gate pass green precisely when it had
         # stopped working.
-        _record(label, True, f"page unreadable: {type(err).__name__}: {err}")
+        _record_unjudged(label, f"page unreadable: {type(err).__name__}: {err}")
         return
     if not served:
         _expect(label, False, "extractor resolved no card at all")
@@ -3024,7 +3041,7 @@ async def _check_mega_professional(
                     # A transport failure is not a publication signal, and the
                     # supplier's own extractor rows already report a real break.
                     # aiohttp raises a bare TimeoutError past the total timeout.
-                    _record(label, True, f"HEAD failed: {type(err).__name__}: {err}")
+                    _record_unjudged(label, f"HEAD failed: {type(err).__name__}: {err}")
                     return
                 if "pdf" in ctype.lower():
                     published = True
@@ -4717,9 +4734,9 @@ async def _check_card_freshness(
                 " | order(_createdAt desc)[0..59]",
             )
         except _EXTRACTOR_ERROR as err:
-            _record(
+            # Its scope, frank/freshness, covers every tier's row below.
+            _record_unjudged(
                 "frank/freshness: serving the newest advertised cards",
-                True,
                 f"CMS unreadable: {type(err).__name__}: {err}",
             )
         else:
@@ -4746,13 +4763,11 @@ async def _check_card_freshness(
                             session, tier_id
                         )
                     except _EXTRACTOR_ERROR as err:
-                        transient = _is_transient_fetch_error(str(err))
-                        _record(
-                            label,
-                            transient,
-                            f"{'CMS unreadable' if transient else 'no card resolved'}: "
-                            f"{type(err).__name__}: {err}",
-                        )
+                        what = f"{type(err).__name__}: {err}"
+                        if _is_transient_fetch_error(str(err)):
+                            _record_unjudged(label, f"CMS unreadable: {what}")
+                        else:
+                            _record(label, False, f"no card resolved: {what}")
                         continue
                     served = _frank_month_key(card_label)
                     if served == _UNREADABLE_STAMP:
@@ -6784,15 +6799,15 @@ async def _run(texts: Path | None = None) -> int:
         ROOT / "drift_fingerprint.txt", _drift_fingerprint(METRICS, failed_suppliers)
     )
     regressions = _extractor_regressions(extractor_checks)
+    unjudged = _unevaluated_scopes(extractor_checks)
     # Side-channel: this attempt's failing check labels for the workflow's
     # retry loop to intersect across attempts, and what it could not judge.
     # Written first, so a failure list on disk always has its scopes.
-    _hand_over(
-        ROOT / "unevaluated.txt",
-        "".join(f"{scope}\n" for scope in _unevaluated_scopes(extractor_checks)),
-    )
+    _hand_over(ROOT / "unevaluated.txt", "".join(f"{s}\n" for s in unjudged))
     _write_failure_labels(ROOT / "extractor_failures.txt", regressions)
-    extractor_failed = bool(regressions)
+    # An attempt that left a scope unjudged is not a green one either, even
+    # with nothing failing: the loop goes on to judge it.
+    extractor_failed = bool(regressions or unjudged)
     # One bit for both: neither fails a pull request, and the workflow tells
     # them apart by which report carries failures.
     catalog_failed = _catalog_gates_ci(
@@ -6800,7 +6815,7 @@ async def _run(texts: Path | None = None) -> int:
     )
     drift_alert = bool(drift_warnings)
     # Bit-encoded exit codes:
-    #   bit 0 (1) = extractor failure
+    #   bit 0 (1) = extractor failure, or a check this attempt left unjudged
     #   bit 1 (2) = catalog signal (a new product or a failed discovery,
     #               a tax block, a network figure or a card's two editions
     #               that disagree; the four reports say which)
@@ -7010,18 +7025,25 @@ def _unevaluated_scopes(checks: Iterable[Check]) -> list[str]:
 
     A label is in a scope when it is the scope followed by ``:`` or ``/``. A
     card that did not fetch never reaches its assertions, a supplier that hit
-    its hard timeout or an unexpected error none of its own, and a freshness
-    phase that crashed no freshness row. The loop keeps a failure it already
-    holds when its scope is listed here, rather than reading the missing
-    label as a pass: otherwise one fetch timeout on a card in one of up to
-    seven attempts dropped a real parse regression on it, and the run ended
-    green.
+    its hard timeout or an unexpected error none of its own, a freshness
+    phase that crashed no freshness row, and a row whose page did not read
+    (_record_unjudged) judged nothing under its own scope. The loop keeps a
+    failure it already holds when its scope is listed here, rather than
+    reading the missing label or the pass as a fix: otherwise one fetch
+    timeout on a card in one of up to seven attempts dropped a real parse
+    regression on it, and the run ended green.
+
+    An expected failure names nothing: it is never filed, and its scope
+    would stay unjudged on every attempt, keeping the loop retrying for it.
     """
     scopes: set[str] = set()
     for check in checks:
-        if check.ok:
-            continue
         scope, _, what = check.label.partition(": ")
+        if check.unjudged:
+            scopes.add(scope)
+            continue
+        if check.ok or check.expected:
+            continue
         if what in ("fetch", "hard timeout", "unexpected error"):
             scopes.add(scope)
         elif check.label == "_freshness: probe crashed":
