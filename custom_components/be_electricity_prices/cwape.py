@@ -49,7 +49,11 @@ A grid states the days it is valid. The one valid on a delivery month is
 billed, else the latest that began before it, so from 1 January until the
 year's grid is read the year before's stands in. Nothing read is kept over a
 restart, so where a year's documents do not cover it the year before's are
-read too.
+read too. A grid the CWaPE approves again is listed beside the one it
+replaces, as AIESH's and RESA's 2027 to 2029 grids were on 30 November 2026:
+only the documents of the last day a year's grids were published are read,
+so the one replaced is never billed, not even while its successor fails to
+read, when the year before's stands in and the failure is logged.
 
 Never raises, for the reason ``brugel.py`` gives: the fetch runs inside the
 coordinator tick, and a failure leaves the entry on the figures it typed.
@@ -124,6 +128,12 @@ _PERIOD_RE: Final = re.compile(
     r"(\d{2})\.(\d{2})\.(\d{4})\s*(?:au|à)\s*(\d{2})\.(\d{2})\.(\d{4})"
 )
 _LOW_VOLTAGE_RE: Final = re.compile(r"Pr[ée]l[èe]vement basse tension", re.IGNORECASE)
+# RESA lists its gas grid among its electricity ones, titled as electricity.
+_GAS_RE: Final = re.compile(r"\bGAZ\b", re.IGNORECASE)
+# Where the teaser the listing renders for a document gives the day it was
+# put on the service: its creation field, then the first date after it.
+_CREATED: Final = "field-created"
+_DATETIME_RE: Final = re.compile(r'<time datetime="(\d{4})-(\d{2})-(\d{2})T')
 _CODE_RE: Final = re.compile(r"E\d{3}")
 _NUMBER_RE: Final = re.compile(r"\d+(?:[.,]\d+)?(?:[eE]-?\d+)?")
 # What a grid prints for a rate set municipality by municipality rather than
@@ -198,6 +208,9 @@ class _Document:
     operator: str
     year: int
     url: str
+    # The day it was published, or the earliest day for one whose listing
+    # does not say.
+    published: date = date.min
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,34 +330,47 @@ def _wanted(
 def _grid_documents(
     documents: Sequence[_Document], year: int, operator: tuple[str, str]
 ) -> list[_Document]:
-    """The operator's grid for ``year``, off its workbook, else off its PDF."""
+    """The operator's grid for ``year`` as last published (:func:`_latest`),
+    off its workbook, else off its PDF."""
     grd, name = operator
-    grids = [
-        doc
-        for doc in documents
-        if doc.kind == _GRID_TYPE
-        and doc.operator == grd
-        and doc.year == year
-        and _names(doc.url, name)
-    ]
+    grids = _latest(
+        [
+            doc
+            for doc in documents
+            if doc.kind == _GRID_TYPE
+            and doc.operator == grd
+            and doc.year == year
+            and _names(doc.url, name)
+            and _GAS_RE.search(_file_name(doc.url)) is None
+        ]
+    )
     workbooks = [doc for doc in grids if doc.url.lower().endswith(".xlsx")]
     return workbooks or [doc for doc in grids if doc.url.lower().endswith(".pdf")]
 
 
 def _transport_documents(documents: Sequence[_Document], year: int) -> list[_Document]:
-    """The transport grid for ``year``, off its workbook."""
-    return [
-        doc
-        for doc in documents
-        if doc.kind == _TRANSPORT_TYPE
-        and doc.year == year
-        and doc.url.lower().endswith(".xlsx")
-    ]
+    """The transport grid for ``year`` as last published, off its workbook."""
+    transports = _latest(
+        [doc for doc in documents if doc.kind == _TRANSPORT_TYPE and doc.year == year]
+    )
+    return [doc for doc in transports if doc.url.lower().endswith(".xlsx")]
+
+
+def _latest(documents: Sequence[_Document]) -> list[_Document]:
+    """The documents of ``documents`` published on the last day any was: a
+    grid approved again is listed beside the one it replaces, with nothing
+    else to tell them apart."""
+    last = max((doc.published for doc in documents), default=date.min)
+    return [doc for doc in documents if doc.published == last]
+
+
+def _file_name(url: str) -> str:
+    return unquote(url.rsplit("/", 1)[-1])
 
 
 def _names(url: str, name: str) -> bool:
     """Whether the file ``url`` points at is named after operator ``name``."""
-    file = unquote(url.rsplit("/", 1)[-1])
+    file = _file_name(url)
     return re.match(rf"{re.escape(name)}(?![A-Za-z])", file, re.IGNORECASE) is not None
 
 
@@ -374,8 +400,8 @@ async def read_listing(session: aiohttp.ClientSession) -> list[_Document]:
 
 def parse_listing(text: str) -> list[_Document]:
     """The listing's documents that apply to one year, each with its type,
-    operator, year and address. Raises ValueError for a listing past
-    ``_MAX_LISTING_CHARS``, before it is parsed."""
+    operator, year, address and the day it was published. Raises ValueError
+    for a listing past ``_MAX_LISTING_CHARS``, before it is parsed."""
     if len(text) > _MAX_LISTING_CHARS:
         raise ValueError(f"CWaPE listing runs {len(text)} characters")
     payload: Any = json.loads(text)
@@ -398,9 +424,29 @@ def parse_listing(text: str) -> list[_Document]:
         if span is None or span[1] != span[2] or not str(path).startswith("/"):
             continue
         documents.append(
-            _Document(str(kind), str(grd), int(span[1]), _SITE + str(path))
+            _Document(
+                str(kind),
+                str(grd),
+                int(span[1]),
+                _SITE + str(path),
+                _published(item.get("rendered_entity")),
+            )
         )
     return documents
+
+
+def _published(teaser: object) -> date:
+    """The day the listing's teaser says a document was published, or the
+    earliest day where it does not say."""
+    if not isinstance(teaser, str) or (start := teaser.find(_CREATED)) < 0:
+        return date.min
+    found = _DATETIME_RE.search(teaser, start)
+    if found is None:
+        return date.min
+    try:
+        return date(int(found[1]), int(found[2]), int(found[3]))
+    except ValueError:
+        return date.min
 
 
 async def _read(session: aiohttp.ClientSession, doc: _Document, dso: str) -> None:
@@ -457,10 +503,10 @@ async def read_grids(
     year: int,
     dso: str,
 ) -> list[GridTerms]:
-    """``dso``'s grids listed for ``year`` that read, read now. Raises on a
-    network error, for the live check and the card archive to tell it from a
-    grid that does not read; ``KeyError`` for a key that is not a Walloon
-    operator."""
+    """``dso``'s grids last published for ``year`` that read, read now.
+    Raises on a network error, for the live check and the card archive to
+    tell it from a grid that does not read; ``KeyError`` for a key that is
+    not a Walloon operator."""
     grids: list[GridTerms] = []
     for doc in _grid_documents(documents, year, _OPERATORS[dso]):
         terms = await read_document(session, doc)
@@ -472,8 +518,8 @@ async def read_grids(
 async def read_transports(
     session: aiohttp.ClientSession, documents: Sequence[_Document], year: int
 ) -> list[TransportTerms]:
-    """The transport grids listed for ``year`` that read, read now; raises
-    as :func:`read_grids` does."""
+    """The transport grids last published for ``year`` that read, read now;
+    raises as :func:`read_grids` does."""
     transports: list[TransportTerms] = []
     for doc in _transport_documents(documents, year):
         terms = await read_document(session, doc)
@@ -519,9 +565,10 @@ def parse_grid(payload: bytes, *, pdf: bool = False) -> GridTerms | None:
         "peak": standard(r"heures pleines"),
         "offpeak": standard(r"heures creuses"),
         "exclusive_night": incitative(r"exclusif de nuit"),
-        "pic": incitative(r"\bPIC\b"),
-        "medium": incitative(r"\bMEDIUM\b"),
-        "eco": incitative(r"\bECO\b"),
+        # AIESH's grids of 30 November 2026 name the bands by colour.
+        "pic": incitative(r"\b(?:PIC|rouges?)\b"),
+        "medium": incitative(r"\b(?:MEDIUM|orange)\b"),
+        "eco": incitative(r"\b(?:ECO|vertes?)\b"),
     }
     fixed = _figure(_row(rows, r"terme fixe", "E270"), -1)
     prosumer = _figure(_row(rows, r"prosumer"), 0)

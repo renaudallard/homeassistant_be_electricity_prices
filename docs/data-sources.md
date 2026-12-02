@@ -1760,6 +1760,19 @@ from 2026, the first year of the 2026 to 2029 tariff structure with its Impact
 bands: the 2025 grids print another layout, and a year before 2026 keeps the
 figures typed.
 
+A grid the CWaPE approves again is listed beside the one it replaces, with
+the same type, operator and years: on 30 November 2026 AIESH's and RESA's 2027
+to 2029 grids were published again, and AIESH's July 2025 grid for 2027 billed
+0,0053442 EUR/kWh short of the new one on every register and band. So each
+record also carries the day it was published, the date in the creation field
+of the teaser the listing renders (`rendered_entity`), and of an operator's
+grids for a year only those published on the last such day are read
+(`_latest`), the transport grid's likewise. The one replaced is never billed,
+not even while its successor fails to read: the year before's stands in, as
+for a year not published yet, and the failure is logged. RESA lists its 2028
+gas grid among these, titled as electricity, so a file named "GAZ" is left out;
+its new 2028 electricity grid is published as a PDF alone, which is read.
+
 An operator's grid is read off its workbook (`parse_grid`), the sheet titled
 "Prélèvement basse tension": the first is the higher voltages', with the same
 labels and codes. A workbook is opened through the bounded zip reader of
@@ -1775,7 +1788,7 @@ one per column, "Configuration tarifaire incitative" then "standard":
 | Row | Code | Column |
 | --- | --- | --- |
 | Heures normales, pleines, creuses | E210 | standard, the last |
-| Heures PIC, MEDIUM, ECO | E210 | incitative, the first |
+| Heures PIC, MEDIUM, ECO (rouges, orange, vertes on AIESH's grids of 30 November 2026) | E210 | incitative, the first |
 | Exclusif de nuit | E210 | the only one |
 | Terme fixe | E270 | standard, the last |
 | Tarif prosumer | E250 (E260 at REW) | the only one |
@@ -1831,4 +1844,6 @@ gives for a month stands in.
 The parser is tested on the five operators' 2026 grids, ORES's and RESA's for
 2027 and the 2026 transport grid as the CWaPE served them on 2026-11-05
 (`tests/fixtures/cwape_*`), and on the listing of that day trimmed to the
-records of 2025 to 2027.
+records of 2025 to 2027; and on AIESH's 2027 grids of July 2025 and of 30
+November 2026 and RESA's new 2027 grid as served on 2026-12-02, with the
+listing of that day trimmed to the records of 2025 to 2029.

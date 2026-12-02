@@ -262,9 +262,14 @@ class _Session:
             elif file.startswith("ORES") and file.endswith("2027_1.xlsx"):
                 self.pages[doc.url] = (_FIXTURES / "cwape_ores_2027.xlsx").read_bytes()
         self.asked: list[str] = []
+        # Addresses whose next download fails, as a transient error would.
+        self.failing: set[str] = set()
 
     def get(self, url: str, *_a: object, **_k: object) -> _Response:
         self.asked.append(url)
+        if url in self.failing:
+            self.failing.discard(url)
+            return _Response(b"", 503)
         body = self.pages.get(url)
         return _Response(b"", 404) if body is None else _Response(body)
 
@@ -425,3 +430,105 @@ def test_a_listing_past_its_cap_is_refused_before_it_is_parsed() -> None:
     assert len(cwape.parse_listing(_LISTING)) == 36
     with pytest.raises(ValueError, match="CWaPE listing runs"):
         cwape.parse_listing(_LISTING + " " * (9 * 1024 * 1024))
+
+
+# The service's listing of 2 December 2026, trimmed the same way for 2025 to
+# 2029. On 30 November 2026 the CWaPE published AIESH's and RESA's grids for
+# 2027 to 2029 again, listed beside the July 2025 ones they replace.
+_LISTING_DECEMBER = (_FIXTURES / "cwape_documents_2026_12.json").read_text(
+    encoding="utf-8"
+)
+_PERIODIC = "Tarifs%20p%C3%A9riodiques%20de%20pr%C3%A9l%C3%A8vement%20"
+_AIESH_2027 = f"AIESH%20{_PERIODIC}2027.xlsx"
+_AIESH_2027_SUPERSEDED = f"AIESH%20-%20{_PERIODIC}2027.xlsx"
+_RESA_2027 = f"RESA%20ELEC%20{_PERIODIC}2027.xlsx"
+_RESA_2027_SUPERSEDED = f"RESA%20-%20{_PERIODIC}2027.xlsx"
+
+
+def _december_session() -> Any:
+    files = {
+        _AIESH_2027: "cwape_aiesh_2027.xlsx",
+        _AIESH_2027_SUPERSEDED: "cwape_aiesh_2027_superseded.xlsx",
+        f"AIESH%20-%20{_PERIODIC}2026.xlsx": "cwape_aiesh_2026.xlsx",
+        _RESA_2027: "cwape_resa_elec_2027.xlsx",
+        _RESA_2027_SUPERSEDED: "cwape_resa_2027.xlsx",
+        f"RESA%20-%20{_PERIODIC}2026.xlsx": "cwape_resa_2026.xlsx",
+        "GRD%27s-Tarifs%20de%20refacturation%20du%20transport%202026.xlsx": (
+            "cwape_transport_2026.xlsx"
+        ),
+    }
+    session = _Session(_LISTING_DECEMBER)
+    for doc in cwape.parse_listing(_LISTING_DECEMBER):
+        name = files.get(doc.url.rsplit("/", 1)[-1])
+        if name is not None:
+            session.pages[doc.url] = (_FIXTURES / name).read_bytes()
+    return session
+
+
+def _files(urls: list[str]) -> list[str]:
+    return [url.rsplit("/", 1)[-1] for url in urls]
+
+
+async def test_a_grid_published_again_replaces_the_one_before(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """AIESH's 2027 grid of 30 November 2026 names its Impact bands red,
+    orange and green hours and raises the regulatory balances to 0,0085821:
+    it is read, and the July 2025 grid it replaces is not, which billed every
+    month of 2027 0,0053442 short."""
+    session = _december_session()
+    with caplog.at_level("WARNING", logger=cwape.__name__):
+        await cwape.ensure_network(session, 2027, "aiesh")
+    assert not [r for r in caplog.records if r.name == cwape.__name__]
+    assert _AIESH_2027_SUPERSEDED not in _files(session.asked)
+    grid, _transport = cwape.cached_network(date(2027, 1, 1), "aiesh")
+    assert grid is not None
+    assert grid.single == pytest.approx(0.1396906, abs=1e-7)
+    superseded = cwape.parse_grid(
+        (_FIXTURES / "cwape_aiesh_2027_superseded.xlsx").read_bytes()
+    )
+    assert superseded is not None
+    for band in ("pic", "medium", "eco"):
+        moved = getattr(grid, band) - getattr(superseded, band)
+        assert moved == pytest.approx(0.0085821 - 0.0032379, abs=1e-7), band
+
+
+async def test_a_grid_replaced_is_not_billed_while_its_successor_fails(
+    freezer: Any,
+) -> None:
+    """RESA's 2027 grid of 30 November 2026 fails its first download: the
+    year before's stands in rather than the July 2025 grid it replaces, and
+    once it reads it is billed from January."""
+    session = _december_session()
+    resa = next(url for url in session.pages if url.endswith(_RESA_2027))
+    session.failing.add(resa)
+    await cwape.ensure_network(session, 2027, DSO_RESA)
+    assert _RESA_2027_SUPERSEDED not in _files(session.asked)
+    grid, _transport = cwape.cached_network(date(2027, 1, 1), DSO_RESA)
+    assert grid is not None and grid.valid_from == date(2026, 1, 1)
+    freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
+    await cwape.ensure_network(session, 2027, DSO_RESA)
+    grid, _transport = cwape.cached_network(date(2027, 1, 1), DSO_RESA)
+    assert grid is not None
+    assert grid.single == pytest.approx(0.1197949, abs=1e-7)
+
+
+def test_only_the_latest_publication_of_a_year_is_read() -> None:
+    """RESA's 2028 grid of 30 November 2026 is listed as a PDF alone, beside
+    a gas workbook titled as electricity and the July 2025 workbook it
+    replaces: the PDF is read. A year published once reads as it did."""
+    documents = cwape.parse_listing(_LISTING_DECEMBER)
+
+    def grids(dso: str, year: int) -> list[str]:
+        return _files(
+            [
+                doc.url
+                for doc in cwape._grid_documents(documents, year, cwape._OPERATORS[dso])
+            ]
+        )
+
+    assert grids(DSO_RESA, 2028) == [f"RESA%20ELEC%20{_PERIODIC}2028.pdf"]
+    assert grids("aiesh", 2027) == [_AIESH_2027]
+    assert grids(DSO_RESA, 2027) == [_RESA_2027]
+    assert grids(DSO_ORES, 2027) == [f"ORES%20-%20{_PERIODIC}2027_1.xlsx"]
+    assert grids(DSO_REW, 2027) == [f"REW%20-%20{_PERIODIC}2027.pdf"]
