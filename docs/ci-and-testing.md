@@ -2097,7 +2097,9 @@ release's own gate. The `release` job needs all three
    and release steps out of the workflow against a scratch origin and a fake `gh` that answers
    through the real `jq`).
 3. Builds `dist/be_electricity_prices.zip` from the component directory, excluding `*.pyc` and
-   `__pycache__` (`.github/workflows/autorelease.yml`). `hacs.json` names it with `zip_release`,
+   `__pycache__` (`.github/workflows/autorelease.yml`), from the tag when it is already on origin:
+   `main` may have moved since the run that pushed it, and the release has to carry the tag's code
+   (`test_a_rerun_releases_what_was_tagged_not_main`). `hacs.json` names it with `zip_release`,
    so HACS and the Marketplace install this zip rather than the archive of the tag, which the test
    fixtures put over the 100 MiB the Marketplace accepts (#163). A symbolic link anywhere from
    `custom_components` down fails the step first: zip stores what a link points at, a folder's

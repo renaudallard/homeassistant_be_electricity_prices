@@ -99,6 +99,18 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build from what was tagged, if it was
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          # The tag is on origin when an earlier run pushed it and every
+          # release attempt failed. main may have moved since, by a push
+          # that touched the manifest and not its version, and the zip on a
+          # release has to be the tag's code, not the pushed commit's.
+          tag="${{ steps.version.outputs.tag }}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            git checkout -q "refs/tags/$tag"
+          fi
+
       - name: Build release zip
         if: steps.check.outputs.exists == 'false'
         run: |

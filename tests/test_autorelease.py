@@ -152,6 +152,12 @@ def _run_job(root: Path, env: dict[str, str]) -> int | None:
     )
     if "exists=false" not in output.read_text():
         return None
+    subprocess.run(
+        ["bash", "-e", "-c", _script(steps["Build from what was tagged, if it was"])],
+        cwd=work,
+        env=env,
+        check=True,
+    )
     return subprocess.run(
         ["bash", "-e", "-c", _script(steps["Tag and release"])],
         cwd=work,
@@ -183,6 +189,35 @@ def test_a_rerun_publishes_a_release_whose_tag_is_already_pushed(
 
     assert _run_job(tmp_path, env) == 0
     assert (tmp_path / "releases" / TAG).exists()
+
+
+def test_a_rerun_releases_what_was_tagged_not_main(tmp_path: Path) -> None:
+    """With the tag already on origin, a later push touching the manifest and
+    not its version ran the job again on the new commit, and the release
+    went out under the old tag carrying the new commit's code."""
+    env = _scratch(tmp_path)
+    (tmp_path / "failures").write_text("5")
+    assert _run_job(tmp_path, env) == 1
+    seed = tmp_path / "seed"
+    for args in (
+        ["-C", str(seed), "commit", "-q", "--allow-empty", "-m", "later"],
+        ["-C", str(seed), "push", "-q", str(tmp_path / "origin.git"), "main"],
+    ):
+        subprocess.run(["git", *args], env=env, check=True)
+
+    def _commit(repo: Path, ref: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", f"{ref}^{{commit}}"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    origin = tmp_path / "origin.git"
+    assert _commit(origin, TAG) != _commit(origin, "main")
+    assert _run_job(tmp_path, env) == 0
+    assert _commit(tmp_path / "work", "HEAD") == _commit(origin, TAG)
 
 
 def test_a_published_release_is_left_alone(tmp_path: Path) -> None:
