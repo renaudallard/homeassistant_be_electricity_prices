@@ -124,7 +124,7 @@ class _PlaceholdersMixin(OptionsFlow):
         current = self.config_entry.data
         coord = getattr(self.config_entry, "runtime_data", None)
         # Coordinator may not be a BePricesCoordinator if the entry is
-        # mid-reload (UNDEFINED sentinel) or never finished setup. There is
+        # mid-reload (runtime_data absent) or never finished setup. There is
         # nothing to quote then, and the step aborts with a translated reason
         # rather than render a page of dashes around English placeholders.
         if not isinstance(coord, BePricesCoordinator):
