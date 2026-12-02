@@ -1085,6 +1085,196 @@ async def test_a_supplier_settling_in_place_keeps_the_card_it_caught(
     assert replayed["publication_label"] == "augustus 2026"
 
 
+async def test_a_row_settled_in_place_is_settled_on_the_current_parse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The backfill settles a held row in place before the replay of the same
+    run, and wrote it at the current schema on the parse an older parser had
+    made: TotalEnergies' November rows, read under the old contribution rule,
+    would settle on the old base, and a replay stopped at its deadline before
+    them left that for good. Under a parser the archive has not replayed yet,
+    the row is read again first and settled on that."""
+    from freezegun import freeze_time
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices.providers._settle import (
+        settled_energy,
+    )
+
+    base = [0.0]
+    serving = ["august"]
+
+    def card(contract: str) -> SupplierSnapshot:
+        # A replay runs on the day the row was caught.
+        august = serving[0] == "august" or dt_util.now().month == 8
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=VariableRates(
+                current=0.1761 if august else 0.25,
+                formula_factor=1.0,
+                formula_base=base[0],
+                month_indexed=True,
+            ),
+            publication_label="augustus 2026" if august else "september 2026",
+            source_url=CARD_URL,
+        )
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        await fetch_text(_Session({CARD_URL: "card"}), CARD_URL)  # type: ignore[arg-type]
+        return card(contract)
+
+    async def settle_month(
+        _session: Any,
+        _contract: str,
+        _region: str,
+        _month: date,
+        held: SupplierSnapshot,
+    ) -> SupplierSnapshot:
+        return replace(held, energy=settled_energy(held.energy, 0.2079))
+
+    extractor = SupplierExtractor(
+        id="acme",
+        label="Acme",
+        contracts=(
+            Contract(
+                id="acme_flex",
+                label="Flex",
+                kind="variable",
+                regions=frozenset({"wallonia"}),
+            ),
+        ),
+        fetch=fetch,
+        settles_on_next_card=True,
+        settle_month=settle_month,
+    )
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-a")
+    row = tmp_path / "cards/acme/acme_flex/wallonia/2026-08.json"
+    await ac.archive(
+        tmp_path,
+        extractors=[extractor],
+        now=datetime(2026, 8, 20, 6, 0, tzinfo=UTC),
+        sleep=_no_sleep,
+    )
+    assert json.loads(row.read_text())["energy"]["formula_base"] == 0.0
+    # A parser that reads the August card's base otherwise, and a replay
+    # stopped at its deadline before its first row.
+    base[0] = 0.0125
+    serving[0] = "september"
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-b")
+    summary = await ac.archive(
+        tmp_path,
+        extractors=[extractor],
+        backfill_months=1,
+        now=NOW,
+        sleep=_no_sleep,
+        replay_deadline=0.0,
+        clock=lambda: 1.0,
+    )
+    assert summary.settled == 1
+    assert summary.stopped == (0, 2)
+    with freeze_time("2026-08-20T12:00:00+02:00"):
+        current = card("acme_flex").energy
+    expected = settled_energy(current, 0.2079)
+    assert isinstance(expected, VariableRates)
+    settled = json.loads(row.read_text())["energy"]
+    assert settled["formula_base"] == expected.formula_base == 0.0125
+    assert settled["current"] == pytest.approx(expected.current)
+    assert settled["index_realised"] == pytest.approx(0.2079)
+    assert (tmp_path / "parser.txt").read_text() == "digest-a\n"
+
+
+async def test_a_held_row_that_no_longer_replays_is_left_unsettled(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A held row the current parser no longer reads is not settled on the
+    old parse, and the run says why: the replay that would report it may
+    stop at its deadline before reaching it."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices.providers._settle import (
+        settled_energy,
+    )
+
+    broken = [False]
+    asked: list[str] = []
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        await fetch_text(_Session({CARD_URL: "card"}), CARD_URL)  # type: ignore[arg-type]
+        august = not broken[0] or dt_util.now().month == 8
+        if broken[0] and august:
+            raise ExtractorError("the August layout no longer reads")
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=VariableRates(
+                current=0.1761 if august else 0.25,
+                formula_factor=1.0,
+                formula_base=0.0,
+                month_indexed=True,
+            ),
+            publication_label="augustus 2026" if august else "september 2026",
+            source_url=CARD_URL,
+        )
+
+    async def settle_month(
+        _session: Any,
+        _contract: str,
+        _region: str,
+        _month: date,
+        held: SupplierSnapshot,
+    ) -> SupplierSnapshot:
+        asked.append("settle")
+        return replace(held, energy=settled_energy(held.energy, 0.2079))
+
+    extractor = SupplierExtractor(
+        id="acme",
+        label="Acme",
+        contracts=(
+            Contract(
+                id="acme_flex",
+                label="Flex",
+                kind="variable",
+                regions=frozenset({"wallonia"}),
+            ),
+        ),
+        fetch=fetch,
+        settles_on_next_card=True,
+        settle_month=settle_month,
+    )
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-a")
+    row = tmp_path / "cards/acme/acme_flex/wallonia/2026-08.json"
+    await ac.archive(
+        tmp_path,
+        extractors=[extractor],
+        now=datetime(2026, 8, 20, 6, 0, tzinfo=UTC),
+        sleep=_no_sleep,
+    )
+    caught = row.read_text()
+    broken[0] = True
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-b")
+    capsys.readouterr()
+    summary = await ac.archive(
+        tmp_path,
+        extractors=[extractor],
+        backfill_months=1,
+        now=NOW,
+        sleep=_no_sleep,
+        replay_deadline=0.0,
+        clock=lambda: 1.0,
+    )
+    log = capsys.readouterr().out
+    assert asked == []
+    assert (summary.settled, summary.absent, summary.failed) == (0, 0, [])
+    assert row.read_text() == caught
+    assert (
+        "not settled in place, it does not replay: acme/acme_flex/wallonia/"
+        "2026-08: ExtractorError: the August layout no longer reads"
+    ) in log
+
+
 async def test_a_row_settled_on_its_energy_alone_is_asked_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

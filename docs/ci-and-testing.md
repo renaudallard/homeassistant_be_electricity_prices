@@ -1570,7 +1570,14 @@ provisional or None the live row stays. The live walk never writes a card back o
 month already filed under `archive`, which keeps a supplier still serving last month's card on
 the 1st from undoing the settlement. A supplier with `settle_month` (Luminus, TotalEnergies, Bolt) is the exception
 to the replacement: every row of its, live or archive, is settled in place (`_settle_held`), the
-row keeping its sources, capture day and every field but the re-priced month-indexed rates. A
+row keeping its sources, capture day and every field but the re-priced month-indexed rates. The
+backfill runs before the replay of the same run, so while `parser.txt` is stale such a row is
+first replayed alone under the current parser (`_reparsed`) and settled on that parse, or left
+for a later run if it does not replay, the run printing why
+(`test_a_held_row_that_no_longer_replays_is_left_unsettled`): settled on what the older parser read and written at the
+current schema, it kept that parser's figures for good whenever the replay stopped at its
+deadline before reaching it, since the integration takes a settled row at the current schema as
+final (`test_a_row_settled_in_place_is_settled_on_the_current_parse`). A
 settle that moved one leg and left the month provisional (TotalEnergies' feed-in card lagging its
 tariff card) is written all the same and asked again daily; its other leg settles only while the
 next card is still the live one. A replay of such a row puts the stored index back on the

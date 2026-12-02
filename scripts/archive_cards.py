@@ -105,7 +105,7 @@ import sys
 import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -2293,6 +2293,52 @@ def _rendered_afresh(
     return source.get("readers") != readers
 
 
+def _capture_day(day: str) -> AbstractContextManager[object]:
+    """The clock pinned to a row's capture day, as its replay reads it, or
+    left as it is for a row that names none. Ticking, so the loop's own
+    timers and the render threads keep working; the date stays the capture
+    day for the seconds this takes."""
+    if not day:
+        return nullcontext()
+    return freeze_time(f"{day}T12:00:00+02:00", tick=True)
+
+
+async def _reparsed(
+    path: Path,
+    extractor: SupplierExtractor,
+    cards: _Cards,
+    replay: _ReplaySession,
+    now: datetime,
+) -> dict[str, Any] | None:
+    """The held row at ``path`` replayed through the current parser, as the
+    replay replays it, or None when it would not replay.
+
+    A row is settled in place on the parse it holds, before the replay of
+    the same run, and written at the current schema: settled on what an
+    older parser read, it kept that parser's figures for good, since the
+    replay may stop at its deadline before the row and the integration
+    takes a settled row at the current schema as final. Why a row does not
+    replay is printed here: the replay may stop before reaching it.
+
+    The cards' addresses it reads are put back as they were, for the walk's
+    own fetch of the next card that follows.
+    """
+    held = _read_row(path) or {}
+    scratch = _Summary()
+    digests = dict(cards.digests)
+    try:
+        with _capture_day(str(held.get("_seen_on", ""))):
+            await _replay_row(
+                path, {extractor.id: extractor}, cards, replay, now, scratch
+            )
+    finally:
+        cards.digests.clear()
+        cards.digests.update(digests)
+    for line in scratch.unreplayable:
+        print(f"  not settled in place, it does not replay: {line[:300]}")
+    return None if scratch.unreplayable else _read_row(path)
+
+
 async def _replay_all(
     out: Path,
     extractors: dict[str, SupplierExtractor],
@@ -2331,10 +2377,7 @@ async def _replay_all(
         done += len(rows) - len(left)
         if not left:
             continue
-        # Ticking, so the loop's own timers and the render threads keep
-        # working; the date stays the capture day for the seconds this takes.
-        pinned = freeze_time(f"{day}T12:00:00+02:00", tick=True) if day else None
-        with pinned or nullcontext():
+        with _capture_day(day):
             for name, path in left:
                 if past_deadline():
                     summary.stopped = (done, total)
@@ -2466,6 +2509,9 @@ async def archive(
                 else:
                     summary.unchanged += 1
                 cards.file(month_id, (s["pdf"] for s in sources if "pdf" in s))
+            # What a held row is read again with before it is settled in place
+            # (_reparsed): the kept cards, as the replay has them.
+            reparse_session = _ReplaySession(session, pdf_dir, pdf_base_url, cards.kept)
             for ex, contract, region in targets:
                 fetch_for_month = ex.fetch_for_month
                 if fetch_for_month is None and ex.settle_month is None:
@@ -2482,9 +2528,10 @@ async def archive(
                     if ex.id in patience.given_up:
                         break
                     month_id = _months_before(today, back)
-                    held = _read_row(
+                    held_path = (
                         out / _ROWS / ex.id / contract / region / f"{month_id}.json"
                     )
+                    held = _read_row(held_path)
                     settle = ex.settle_month
                     # A held month whose PDF upload failed is fetched again for
                     # its bytes alone: the row went out with the run, so
@@ -2505,6 +2552,18 @@ async def archive(
                     if settle is not None and (
                         fetch_for_month is not None or (held is not None and back == 1)
                     ):
+                        if held is not None and stamped != parser:
+                            # Under a parser the archive has not replayed
+                            # yet, the row is read again first: it is
+                            # settled on what this parser reads.
+                            held = await _reparsed(
+                                held_path, ex, cards, reparse_session, now
+                            )
+                            if held is None:
+                                # It does not replay under this parser, as
+                                # _reparsed printed: not settled on the old
+                                # parse while the stamp says it is stale.
+                                continue
                         # Settled in place, the card held kept whole.
                         fetch = functools.partial(
                             _settle_held,
