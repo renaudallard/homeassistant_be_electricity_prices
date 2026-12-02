@@ -316,7 +316,7 @@
       "switch_date_before_last": "The switch date must be after the last switch recorded this year.",
       "switch_date_before_start": "The switch date must be after the start date of the contract you are leaving.",
       "analog_replaced_in_future": "The day the meter was replaced cannot be in the future.",
-      "eneco_bill_not_a_bill": "[%key:component::be_electricity_prices::config::error::eneco_bill_not_a_bill%]",
+      "eneco_bill_not_a_bill": "Pick the Last yearly bill sensor of the Eneco integration: its other sensors carry no bill.",
       "eneco_bill_other_energy": "That is the bill of a gas meter: pick the Last yearly bill sensor of the electricity meter."
     },
     "step": {

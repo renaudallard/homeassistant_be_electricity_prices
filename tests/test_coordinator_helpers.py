@@ -9523,6 +9523,43 @@ def test_strings_json_reads_the_same_as_the_english_translation() -> None:
     assert not missing, f"strings.json has no source string for {missing}"
 
 
+def test_every_key_reference_in_strings_json_resolves() -> None:
+    """A "[%key:component::be_electricity_prices::...%]" must name a literal.
+
+    The test above skips references, so the options copy of the Eneco bill
+    error went on pointing at a config error removed with the meters step's
+    bill picker. The translations carried the text, so users saw nothing,
+    but strings.json had lost the English sentence for good.
+    """
+    import json
+    import pathlib
+    import re
+
+    base = pathlib.Path("custom_components/be_electricity_prices")
+    src = json.loads(base.joinpath("strings.json").read_text(encoding="utf-8"))
+    prefix = "component::be_electricity_prices::"
+
+    def leaves(node: Any, path: str = "") -> dict[str, str]:
+        if isinstance(node, dict):
+            out: dict[str, str] = {}
+            for key, value in node.items():
+                out |= leaves(value, f"{path}.{key}" if path else key)
+            return out
+        return {path: str(node)}
+
+    dangling: list[str] = []
+    for path, text in leaves(src).items():
+        for ref in re.findall(r"\[%key:([^%]+)%\]", text):
+            if not ref.startswith(prefix):
+                continue
+            node: Any = src
+            for part in ref[len(prefix) :].split("::"):
+                node = node.get(part) if isinstance(node, dict) else None
+            if not isinstance(node, str) or node.startswith("[%key:"):
+                dangling.append(f"{path} -> {ref}")
+    assert not dangling, f"strings.json references no literal at {dangling}"
+
+
 def test_every_selector_translation_key_names_a_selector_block() -> None:
     """A `translation_key` on a select selector makes the frontend look the
     option labels up under `selector.<key>.options` in strings.json, falling
