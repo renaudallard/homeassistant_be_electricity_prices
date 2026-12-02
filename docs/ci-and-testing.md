@@ -1771,6 +1771,7 @@ the script through a fake `gh`.
 | bit 1 (rc 2/3/6/7) | Open or update tax-block issue | `live-check-tax` | `[live-check] a supplier's federal tax block disagrees` |
 | bit 1 (rc 2/3/6/7) | Open or update tax-block issue | `live-check-tax-fluvius` | `[live-check] the Fluvius tariff sheet can no longer be read`, when the sheet or its analog kWh rate are the only failures |
 | bit 1 (rc 2/3/6/7) | Open or update tax-block issue | `live-check-tax-schedule` | `[live-check] an operator's published hours no longer match`, when every failure is a schedule row |
+| bit 1 (rc 2/3/6/7) | Open or update tax-block issue | `live-check-tax-reader` | `[live-check] a federal tax source is unreadable or disagrees`, when every failure is one of this repository's `_federal:` reader rows (the law on Justel, the archive's VAT table, the VREG ceiling, the month's tax block against the law) |
 | bit 1 (rc 2/3/6/7) | Open or update network-figure issue | `live-check-network` | `[live-check] a supplier's network figure disagrees` |
 | bit 1 (rc 2/3/6/7) | Open or update network-figure issue | `live-check-network-sheet` | `[live-check] a regulator's network sheet is unreadable or disagrees`, when every failure is a sheet row |
 | bit 1 (rc 2/3/6/7) | Open or update card-editions issue | `live-check-editions` | `[live-check] a supplier's French and Dutch cards disagree` |

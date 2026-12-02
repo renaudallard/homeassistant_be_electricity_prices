@@ -4418,6 +4418,36 @@ def test_a_network_sheet_files_under_its_own_title(tmp_path: Path) -> None:
     ) == ("[live-check] a supplier's network figure disagrees")
 
 
+def test_a_federal_reader_files_under_its_own_title(tmp_path: Path) -> None:
+    """The law on Justel or the archive's VAT table no longer reading is code
+    to change here, and it was filed under the title saying a supplier's tax
+    block disagrees. A run where a card fails too keeps the supplier's."""
+    step = "Open or update tax-block issue"
+    reader = tmp_path / "reader"
+    reader.mkdir()
+    assert _file_catalog_issue(
+        reader,
+        "_federal: the archive's VAT table unreadable\n"
+        "_federal: the excise law on Justel unreadable\n",
+        step,
+        "tax",
+    ) == ("[live-check] a federal tax source is unreadable or disagrees")
+    both = tmp_path / "both"
+    both.mkdir()
+    assert _file_catalog_issue(
+        both,
+        "_federal: the excise law on Justel unreadable\n"
+        "c/federal tax block disagrees for 2026-11\n",
+        step,
+        "tax",
+    ) == ("[live-check] a supplier's federal tax block disagrees")
+    sheet = tmp_path / "sheet"
+    sheet.mkdir()
+    assert _file_catalog_issue(
+        sheet, "_federal: Fluvius 2026 tariff sheet unreadable\n", step, "tax"
+    ) == ("[live-check] the Fluvius tariff sheet can no longer be read")
+
+
 def test_a_network_sheet_that_stops_reading_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

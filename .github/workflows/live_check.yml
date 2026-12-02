@@ -609,12 +609,15 @@ jobs:
             bash scripts/code_block.sh tmp/report/tax_report.md
           } > tax_issue_body.md
 
-          # Titled after what failed, as the products issue is. Two kinds of
+          # Titled after what failed, as the products issue is. Three kinds of
           # row are not a supplier's: Fluvius's tariff sheet no longer
-          # reading, its analog kWh rate included, and an operator's published
-          # hours no longer matching the ones the integration bills by. Both are code to change here, and
-          # filed as a supplier's block they would send the triager looking
-          # for a card printing a wrong levy.
+          # reading, its analog kWh rate included, an operator's published
+          # hours no longer matching the ones the integration bills by, and
+          # the other readers of this repository (the law on Justel, the
+          # archive's VAT table, the VREG ceiling, the month's tax block
+          # against the law), whose rows open in "_federal: ". All are code
+          # to change here, and filed as a supplier's block they would send
+          # the triager looking for a card printing a wrong levy.
           # Each title has its own label, for the reason the products step
           # gives.
           if [ -s tmp/report/tax_failures.txt ] \
@@ -625,6 +628,10 @@ jobs:
             && ! grep -qv 'hours no longer match$' tmp/report/tax_failures.txt; then
             title="[live-check] an operator's published hours no longer match"
             label='live-check-tax-schedule'
+          elif [ -s tmp/report/tax_failures.txt ] \
+            && ! grep -qv '^_federal: ' tmp/report/tax_failures.txt; then
+            title='[live-check] a federal tax source is unreadable or disagrees'
+            label='live-check-tax-reader'
           else
             title="[live-check] a supplier's federal tax block disagrees"
             label='live-check-tax'
