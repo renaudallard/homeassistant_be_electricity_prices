@@ -132,8 +132,10 @@ class _PeakMixin:
             # one being accumulated. A peak of 0 means the month collected no
             # reading at all (fresh entry, or HA down throughout), which is not
             # a measured 0 and must not drag the mean down.
+            banked = False
             if self._peak_month is not None and self._peak_kw > 0.0:
                 self._peak_history[self._peak_month.isoformat()] = self._peak_kw
+                banked = True
             # Eleven completed months plus the running one make twelve, but
             # prune by DATE rather than by key count. A month that banked
             # nothing leaves no key, so counting keys keeps a peak from outside
@@ -153,6 +155,11 @@ class _PeakMixin:
                 del self._peak_history[stale]
             self._peak_month = current_month
             self._peak_kw = 0.0
+            # Written now, not at the end of the tick: the meter has reset its
+            # own maximum, and a month closed while ticks fail would otherwise
+            # be lost to a restart, which banks the last maximum written.
+            if banked:
+                await self._save_persistent()
 
         mode = self.entry.data.get(CONF_CAPACITY_MODE)
         if not self._measures_peak():

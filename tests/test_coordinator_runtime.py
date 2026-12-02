@@ -6485,6 +6485,43 @@ async def test_the_peak_window_is_pruned_by_date_not_by_count(
     assert min(coord._peak_history) == "2025-06-01"
 
 
+async def test_a_month_closed_by_failing_ticks_survives_a_restart(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Only a tick that runs to the end wrote the store, and the meter resets
+    its own maximum when the month closes. A month that closed while ticks
+    failed was banked in memory only, so a restart before a good tick banked
+    the last maximum written instead of the month's."""
+    entity_id = "sensor.peak_power_this_month"
+    entry = _flanders_sensor_entry(entity_id)
+    entry.add_to_hass(hass)
+    freezer.move_to("2026-11-25 10:00:00+01:00")
+    coord = BePricesCoordinator(hass, entry)
+    entry.runtime_data = coord
+    await coord.async_load_persistent()
+    # The last tick that runs to the end.
+    hass.states.async_set(entity_id, "5.0", {"unit_of_measurement": "kW"})
+    await coord._track_monthly_peak()
+    await coord._save_persistent()
+    # Every later tick fails after tracking the peak, so it saves nothing.
+    freezer.move_to("2026-11-27 18:00:00+01:00")
+    hass.states.async_set(entity_id, "6.4", {"unit_of_measurement": "kW"})
+    await coord._track_monthly_peak()
+    freezer.move_to("2026-12-01 00:30:00+01:00")
+    hass.states.async_set(entity_id, "0.8", {"unit_of_measurement": "kW"})
+    await coord._track_monthly_peak()
+    assert coord._peak_history == {"2026-11-01": 6.4}
+    # Home Assistant restarts before a tick succeeds.
+    freezer.move_to("2026-12-02 08:00:00+01:00")
+    coord._unloaded = True
+    fresh = BePricesCoordinator(hass, entry)
+    entry.runtime_data = fresh
+    await fresh.async_load_persistent()
+    hass.states.async_set(entity_id, "1.2", {"unit_of_measurement": "kW"})
+    await fresh._track_monthly_peak()
+    assert fresh._peak_history == {"2026-11-01": 6.4}
+
+
 async def test_capacity_peak_keeps_kilowatts_unscaled(
     hass: HomeAssistant, freezer: Any
 ) -> None:
