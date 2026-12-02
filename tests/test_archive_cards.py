@@ -2204,6 +2204,246 @@ async def test_a_reader_that_moved_renders_the_kept_cards_by_itself(
     ]
 
 
+async def test_a_replay_stopped_at_its_deadline_carries_on_the_next_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A re-render past the walk's six hours was stopped with nothing handed
+    over and the stamp where it was, so the next day started it again on the
+    same budget and it never ended. The replay stops before a row once its
+    deadline is past, leaving the stamp; the rows it reached keep what they
+    rendered, and the next run is served those texts and finishes."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF v1"})
+    renders: list[bytes] = []
+    extractor = _extractor(
+        _pdf_fetch(session, renders), contracts=("acme_fix", "acme_flex")
+    )
+    _readers(monkeypatch, "pypdf==6.18.0 pdfplumber==0.11.9 render=a")
+    await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        now=NOW.replace(day=5),
+        sleep=_no_sleep,
+    )
+    assert renders == [b"%PDF v1"]
+    new = "pypdf==7.0.0 pdfplumber==0.11.9 render=a"
+    _readers(monkeypatch, new)
+    session.pdfs.clear()  # the supplier is gone; only the kept copy is left
+    stamp = (out / "parser.txt").read_text()
+    ticks = iter(range(1, 100))
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        now=NOW.replace(day=6),
+        sleep=_no_sleep,
+        replay_deadline=1.5,
+        clock=lambda: float(next(ticks)),
+    )
+    assert summary.stopped == (1, 2)
+    assert summary.replayed == 1
+    assert (out / "parser.txt").read_text() == stamp
+    assert ac.rerender_due(out)
+    assert renders == [b"%PDF v1", b"%PDF v1"]
+
+    def readers(contract: str) -> list[str]:
+        row = out / f"cards/acme/{contract}/wallonia/2026-09.json"
+        return [s["readers"] for s in json.loads(row.read_text())["_sources"]]
+
+    assert readers("acme_fix") == [new]
+    assert readers("acme_flex") != [new]
+
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        now=NOW.replace(day=7),
+        sleep=_no_sleep,
+    )
+    # It resumes after the row done, and that card's text is served.
+    assert summary.stopped is None
+    assert summary.replayed == 1
+    assert renders == [b"%PDF v1", b"%PDF v1"]
+    assert readers("acme_flex") == [new]
+    assert (out / "parser.txt").read_text() != stamp
+    assert not (out / "replay.json").exists()
+    assert not ac.rerender_due(out)
+
+
+async def _two_rows_then_parser_b(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., Awaitable[Any]]:
+    """Two rows stored under parser-a, the parser now parser-b, and a run of
+    the archive on a given day: with a deadline, its budget is one row."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF v1"})
+    extractor = _extractor(_pdf_fetch(session, []), contracts=("acme_fix", "acme_flex"))
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "parser-a")
+    await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        now=NOW.replace(day=5),
+        sleep=_no_sleep,
+    )
+    session.pdfs.clear()
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "parser-b")
+
+    async def run(day: int, deadline: float | None = 1.5, reparse: bool = False) -> Any:
+        ticks = iter(range(1, 100))
+        return await ac.archive(
+            out,
+            extractors=[extractor],
+            pdf_dir=pdfs,
+            now=NOW.replace(day=day),
+            sleep=_no_sleep,
+            reparse=reparse,
+            replay_deadline=deadline,
+            clock=lambda: float(next(ticks)),
+        )
+
+    return run
+
+
+async def test_a_stop_that_missed_a_download_starts_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A row whose kept card did not download counts as gone through, so a
+    mark after it would have the next replay pass it over and stamp: the row
+    would keep the old parser's figures. Such a stop keeps no mark and says
+    the next replay starts over, and the failed download is logged too; the
+    warning claimed a mark it had just removed, and the download line was
+    never printed."""
+    run = await _two_rows_then_parser_b(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    replay_all = ac._replay_all
+
+    async def _missed(*args: Any, **kwargs: Any) -> Any:
+        last = await replay_all(*args, **kwargs)
+        args[3].download_failed = True
+        return last
+
+    monkeypatch.setattr(ac, "_replay_all", _missed)
+    capsys.readouterr()
+    summary = await run(6)
+    log = capsys.readouterr().out
+    assert summary.stopped == (1, 2)
+    assert not (out / "replay.json").exists()
+    assert "a kept card could not be downloaded" in log
+    assert "the next replay starts from the first row" in log
+    assert "replay.json says" not in log
+    monkeypatch.setattr(ac, "_replay_all", replay_all)
+    # From the first row again, so it stops where the last one did.
+    summary = await run(7)
+    assert (summary.stopped, summary.replayed) == ((1, 2), 1)
+    assert (out / "parser.txt").read_text() == "parser-a\n"
+
+
+async def test_a_run_that_replays_nothing_drops_the_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A dispatched --reparse stopped while the stamp was current left its
+    mark, the scheduled runs replayed nothing and kept it, and a later full
+    --reparse under the same parser resumed after it, replaying half the
+    rows and saying nothing. A run that replays nothing drops the mark, and
+    a replay that resumes says so."""
+    run = await _two_rows_then_parser_b(tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    await run(6, deadline=None)
+    assert (out / "parser.txt").read_text() == "parser-b\n"
+    summary = await run(7, reparse=True)
+    assert summary.stopped == (1, 2)
+    assert (out / "replay.json").exists()
+    capsys.readouterr()
+    summary = await run(8, reparse=True)
+    assert (summary.stopped, summary.replayed) == (None, 1)
+    assert "the replay resumes after cards/acme/acme_fix" in capsys.readouterr().out
+    summary = await run(9, reparse=True)
+    assert summary.stopped == (1, 2)
+    summary = await run(10, deadline=None)
+    assert summary.replayed == 0
+    assert not (out / "replay.json").exists()
+    summary = await run(20, deadline=None, reparse=True)
+    assert summary.replayed == 2
+
+
+async def test_a_parser_only_replay_stopped_at_its_deadline_resumes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A parser fix leaves every text current, so a replay stopped at its
+    deadline carried nothing over and the next run started from the first
+    row again, stopped at the same place and never moved the stamp. How far
+    it got is kept, and the next replay under that parser resumes after it;
+    one left by another parser is ignored."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF v1"})
+    renders: list[bytes] = []
+    extractor = _extractor(
+        _pdf_fetch(session, renders), contracts=("acme_fix", "acme_flex")
+    )
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "parser-a")
+    await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        now=NOW.replace(day=5),
+        sleep=_no_sleep,
+    )
+    session.pdfs.clear()
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "parser-b")
+    assert not ac.rerender_due(out)
+
+    async def day(n: int) -> Any:
+        ticks = iter(range(1, 100))  # the same budget every day: one row
+        return await ac.archive(
+            out,
+            extractors=[extractor],
+            pdf_dir=pdfs,
+            now=NOW.replace(day=n),
+            sleep=_no_sleep,
+            replay_deadline=1.5,
+            clock=lambda: float(next(ticks)),
+        )
+
+    summary = await day(6)
+    assert (summary.stopped, summary.replayed) == ((1, 2), 1)
+    assert (out / "parser.txt").read_text() == "parser-a\n"
+    assert json.loads((out / "replay.json").read_text()) == {
+        "parser": "parser-b",
+        "rerender": False,
+        "through": ["2026-09-05", "cards/acme/acme_fix/wallonia/2026-09.json"],
+    }
+    summary = await day(7)
+    assert (summary.stopped, summary.replayed) == (None, 1)
+    assert (out / "parser.txt").read_text() == "parser-b\n"
+    assert not (out / "replay.json").exists()
+    assert renders == [b"%PDF v1"]
+
+    # Progress another parser left means starting over.
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "parser-c")
+    (out / "replay.json").write_text(
+        json.dumps({"parser": "parser-b", "rerender": False, "through": ["9", "x"]})
+    )
+    summary = await day(8)
+    assert (summary.stopped, summary.replayed) == ((1, 2), 1)
+    assert json.loads((out / "replay.json").read_text())["parser"] == "parser-c"
+
+
+def test_the_replay_deadline_is_read_off_the_real_clock() -> None:
+    """The replay pins the clock to each row's capture day, and a deadline
+    read off that clock would never be past."""
+    import time
+
+    from freezegun import freeze_time
+
+    clock = ac.archive.__kwdefaults__["clock"]
+    with freeze_time("2001-01-01T12:00:00+02:00", tick=True):
+        assert time.time() < 1e9
+        # 2026, whatever the frozen clock says.
+        assert clock() > 1.7e9
+
+
 def test_a_probe_in_a_replay_finds_only_the_card_the_row_read(tmp_path: Path) -> None:
     """An extractor that HEADs candidate URLs before choosing one lands on
     the kept card and nowhere else."""
@@ -4893,6 +5133,55 @@ def _archive_jobs() -> dict[str, Any]:
     return jobs
 
 
+def test_the_walk_stops_its_replay_short_of_its_own_limit(tmp_path: Path) -> None:
+    """A re-render longer than the store step's limit was killed with nothing
+    handed over. The step's limit is the budget's minutes, and the script is
+    told to stop its replay 20 minutes before it, for what follows the
+    replay in the script."""
+    import time
+
+    steps = {s.get("id"): s for s in _archive_jobs()["walk"]["steps"]}
+    store, budget = steps["store"], steps["budget"]
+    assert store["timeout-minutes"] == "${{ fromJSON(steps.budget.outputs.minutes) }}"
+    assert store["env"]["MINUTES"] == "${{ steps.budget.outputs.minutes }}"
+    assert '--replay-deadline "$deadline"' in store["run"]
+    first = store["run"].split(" &&")[0]
+    assert first.startswith("deadline=")
+    before = time.time()
+    done = subprocess.run(
+        ["bash", "-e", "-c", f'{first}; echo "$deadline"'],
+        env={**os.environ, "MINUTES": "60"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert before + 40 * 60 - 1 <= float(done.stdout) <= time.time() + 40 * 60 + 1
+
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    (stubs / "python").write_text('#!/bin/sh\necho "$DUE"\n')
+    (stubs / "python").chmod(0o755)
+    for due, rerender, backfill, minutes in (
+        ("false", "", "", "60"),
+        ("false", "", "0", "60"),
+        ("true", "", "", "360"),
+        ("false", "true", "", "360"),
+        ("false", "", "3", "360"),
+    ):
+        output = tmp_path / "output"
+        output.write_text("")
+        env = {
+            **os.environ,
+            "PATH": f"{stubs}:{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(output),
+            "DUE": due,
+            "RERENDER": rerender,
+            "BACKFILL": backfill,
+        }
+        subprocess.run(["bash", "-e", "-c", budget["run"]], env=env, check=True)
+        assert output.read_text() == f"minutes={minutes}\n", (due, rerender, backfill)
+
+
 def _run_keep_step(
     tmp_path: Path, gh: str, token: str = "x"
 ) -> subprocess.CompletedProcess[str]:
@@ -5073,9 +5362,8 @@ def test_the_glyph_check_cannot_hold_the_hand_over() -> None:
     assert len(uploads) == 3 and find < min(uploads)
     step = walk["steps"][find]
     assert step["continue-on-error"] is True
-    store = next(s for s in walk["steps"] if s.get("id") == "store")
-    budgets = store["timeout-minutes"].split("&&")[-1]
-    longest = max(int(n) for n in re.findall(r"\b\d+\b", budgets))
+    budget = next(s for s in walk["steps"] if s.get("id") == "budget")
+    longest = max(int(n) for n in re.findall(r"\bminutes=(\d+)", budget["run"]))
     assert 0 < step["timeout-minutes"] < walk["timeout-minutes"] - longest
 
 

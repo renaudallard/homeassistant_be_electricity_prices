@@ -95,6 +95,7 @@ NOT_OURS = frozenset(
         "pdfs.md",
         "persistent_failures.txt",
         "providers/foo.py",
+        "replay.json",
         "report.md",
         "sensor/recorder.py",
         "tax_failures.txt",

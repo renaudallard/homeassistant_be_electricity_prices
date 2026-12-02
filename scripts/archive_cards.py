@@ -103,7 +103,9 @@ import json
 import re
 import sys
 import tempfile
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -200,6 +202,10 @@ _CARD_TIMEOUT_S = 300
 _VOLATILE_KEYS = ("_cached_at", "_seen_on")
 # The digest of the parser sources the archive was last replayed with.
 _PARSER_STAMP = "parser.txt"
+# How far a replay stopped at its deadline got, for the next one to resume
+# after: the parser digest it ran under, whether it rendered every card, and
+# the last row it went through (_replay_all). Gone once a replay completes.
+_REPLAY_PROGRESS = "replay.json"
 # This integration's namespace in the cards repository, which it shares
 # with be_water_prices: its releases are electricity-<YYYY-MM>, one per
 # month of cards, its listings live under electricity/ in that
@@ -280,6 +286,9 @@ class _Summary:
     # its bytes are offered to the upload once more; the row is left as it is.
     reoffered: int = 0
     unreplayable: list[str] = field(default_factory=list)
+    # The rows gone through and the rows held, when the replay stopped at
+    # its deadline before the last of them.
+    stopped: tuple[int, int] | None = None
     failed: list[str] = field(default_factory=list)
     # The failed lines that are the OCR engine's, filed as an issue of their
     # own: the live check cannot read those cards and only notes them.
@@ -743,6 +752,28 @@ def _parser_digest() -> str:
             digest.update(path.read_bytes())
     digest.update(f"{readers_line()} {engine_version()}".encode())
     return digest.hexdigest()
+
+
+def _read_progress(path: Path, parser: str, rerender: bool) -> tuple[str, str] | None:
+    """The last row a stopped replay under ``parser`` and ``rerender`` went
+    through, or None: a progress file missing, unreadable or left by another
+    parser or mode means starting over."""
+    try:
+        held = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(held, dict):
+        return None
+    through = held.get("through")
+    if (
+        held.get("parser") != parser
+        or held.get("rerender") is not rerender
+        or not isinstance(through, list)
+        or len(through) != 2
+        or not all(isinstance(part, str) for part in through)
+    ):
+        return None
+    return through[0], through[1]
 
 
 def _read_stamp(stamp: Path, default: str) -> str:
@@ -2271,33 +2302,43 @@ async def _replay_all(
     summary: _Summary,
     *,
     rerender: bool = False,
-) -> None:
+    past_deadline: Callable[[], bool] = lambda: False,
+    resume_after: tuple[str, str] | None = None,
+) -> tuple[str, str] | None:
     """Every stored row, grouped by capture day so the clock is pinned
-    once per day rather than once per row."""
-    by_day: dict[str, list[Path]] = {}
-    for path in sorted(out.glob(f"{_ROWS}/*/*/*/????-??.json")):
+    once per day rather than once per row, in the order of (capture day,
+    path). Returns the last row gone through, as that pair.
+
+    Rows up to ``resume_after`` were replayed by an earlier run under the
+    same parser and are left. It stops before a row once ``past_deadline``
+    says so, and says how far in ``summary.stopped``, counting those: the
+    rows it reached are written, so a replay too long for one run ends over
+    several. A row the walk wrote since is written by this parser anyway.
+    """
+    by_day: dict[str, list[tuple[str, Path]]] = {}
+    for path in out.glob(f"{_ROWS}/*/*/*/????-??.json"):
         try:
             day = json.loads(path.read_text(encoding="utf-8")).get("_seen_on", "")
         except ValueError:
             day = ""
-        by_day.setdefault(day, []).append(path)
-    for day, paths in sorted(by_day.items()):
-        if not day:
-            for path in paths:
-                await _replay_row(
-                    path,
-                    extractors,
-                    cards,
-                    replay,
-                    now,
-                    summary,
-                    rerender=rerender,
-                )
+        by_day.setdefault(day, []).append((path.relative_to(out).as_posix(), path))
+    total = sum(len(rows) for rows in by_day.values())
+    done = 0
+    last = resume_after
+    for day, rows in sorted(by_day.items()):
+        rows.sort()
+        left = [r for r in rows if resume_after is None or (day, r[0]) > resume_after]
+        done += len(rows) - len(left)
+        if not left:
             continue
         # Ticking, so the loop's own timers and the render threads keep
         # working; the date stays the capture day for the seconds this takes.
-        with freeze_time(f"{day}T12:00:00+02:00", tick=True):
-            for path in paths:
+        pinned = freeze_time(f"{day}T12:00:00+02:00", tick=True) if day else None
+        with pinned or nullcontext():
+            for name, path in left:
+                if past_deadline():
+                    summary.stopped = (done, total)
+                    return last
                 await _replay_row(
                     path,
                     extractors,
@@ -2307,6 +2348,9 @@ async def _replay_all(
                     summary,
                     rerender=rerender,
                 )
+                done += 1
+                last = (day, name)
+    return last
 
 
 async def archive(
@@ -2323,9 +2367,16 @@ async def archive(
     extractors: Iterable[SupplierExtractor] | None = None,
     now: datetime | None = None,
     sleep: Callable[[float], Any] = asyncio.sleep,
+    replay_deadline: float | None = None,
+    clock: Callable[[], float] = time.time,
 ) -> _Summary:
     """Fetch every card, store what changed, replay what the parser
-    changed for, prune the old, report."""
+    changed for, prune the old, report.
+
+    ``replay_deadline``, seconds since the epoch on ``clock``, is when the
+    replay stops before its next row. ``clock`` is bound here, at import, to
+    the real clock: the replay pins time to each row's capture day.
+    """
     now = now or datetime.now(UTC)
     today = now.astimezone(_BRUSSELS).date()
     seen_month = _month_id(today.year, today.month)
@@ -2574,13 +2625,25 @@ async def archive(
         # A fresh archive holds nothing older than this parser, so the first
         # run only stamps it; from then on a changed digest replays the rows.
         download_failed = False
+
+        def past_deadline() -> bool:
+            return replay_deadline is not None and clock() >= replay_deadline
+
+        progress = out / _REPLAY_PROGRESS
+        resumable = False
         if reparse or rerender or stamped != parser:
+            resume_after = _read_progress(progress, parser, rerender)
+            if resume_after is not None:
+                print(
+                    f"the replay resumes after {resume_after[1]}, where one under "
+                    f"this parser stopped at its deadline ({_REPLAY_PROGRESS})"
+                )
             # The downloads go with the replay: a re-render keeps every card.
             with tempfile.TemporaryDirectory(prefix="cards-replay-") as cache:
                 replay = _ReplaySession(
                     session, pdf_dir, pdf_base_url, cards.kept, cache=Path(cache)
                 )
-                await _replay_all(
+                last = await _replay_all(
                     out,
                     {ex.id: ex for ex in registry},
                     cards,
@@ -2588,13 +2651,52 @@ async def archive(
                     now,
                     summary,
                     rerender=rerender,
+                    past_deadline=past_deadline,
+                    resume_after=resume_after,
                 )
                 # Same trigger, same reason: a reader that changed is the only
                 # thing that can turn a card nobody could read into a row.
-                await _retry_unparsed(
-                    out, {ex.id: ex for ex in registry}, cards, replay, now, summary
-                )
+                if summary.stopped is None:
+                    await _retry_unparsed(
+                        out, {ex.id: ex for ex in registry}, cards, replay, now, summary
+                    )
             download_failed = replay.download_failed
+            # A row whose card did not download is among those gone through,
+            # so a replay that missed one starts over, as it always did.
+            resumable = summary.stopped is not None and bool(last)
+            resumable = resumable and not download_failed
+            if resumable:
+                progress.write_text(
+                    json.dumps(
+                        {"parser": parser, "rerender": rerender, "through": last},
+                        indent=2,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+            else:
+                progress.unlink(missing_ok=True)
+        else:
+            # A mark only the next replay under this parser may read: one a
+            # stopped dispatch left while the stamp was current would cut a
+            # later --reparse or --rerender short.
+            progress.unlink(missing_ok=True)
+        if summary.stopped is not None:
+            # The rows it did not reach were not replayed, so the stamp waits
+            # as it does for a card that could not be downloaded, and the
+            # next replay under this parser resumes after the last row done,
+            # if this one got past a row and missed no card. A warning, so
+            # the run says so where it is read.
+            then = (
+                f"{_REPLAY_PROGRESS} says where the next replay resumes"
+                if resumable
+                else "the next replay starts from the first row"
+            )
+            print(
+                f"::warning::replay stopped at its deadline: {summary.stopped[0]} "
+                f"of {summary.stopped[1]} rows replayed; the parser stamp is left "
+                f"as it was and {then}"
+            )
         if download_failed:
             # Stamping now would call the rows it missed replayed, and no later
             # run would look at them until an unrelated parser edit: the
@@ -2604,7 +2706,7 @@ async def archive(
                 "a kept card could not be downloaded; the parser stamp is left as "
                 "it was so the next run replays the rows again"
             )
-        else:
+        if summary.stopped is None and not download_failed:
             stamp.write_text(f"{parser}\n", encoding="utf-8")
         # The law the months are billed on, for law.json: article 419
         # fetched the way a card is, a network failure tried again after a
@@ -2686,12 +2788,24 @@ def main() -> int:
     parser.add_argument(
         "--reparse",
         action="store_true",
-        help="replay every stored row through the parser even if it did not change",
+        help="replay every stored row through the parser even if it did not change, "
+        "resuming where a replay under the same parser and mode stopped at its "
+        f"deadline ({_REPLAY_PROGRESS})",
     )
     parser.add_argument(
         "--rerender",
         action="store_true",
-        help="replay every row with its PDFs rendered afresh, as a reader upgrade does",
+        help="replay every row with its PDFs rendered afresh, as a reader upgrade "
+        "does, resuming only where a --rerender under the same parser stopped at "
+        "its deadline",
+    )
+    parser.add_argument(
+        "--replay-deadline",
+        type=float,
+        default=None,
+        metavar="EPOCH",
+        help="stop the replay before its next row once the clock passes EPOCH, "
+        "in seconds since 1970, leaving the parser stamp for the next run",
     )
     parser.add_argument(
         "--backfill",
@@ -2731,6 +2845,7 @@ def main() -> int:
             archive_base_url=args.archive_base_url,
             reparse=args.reparse,
             rerender=args.rerender,
+            replay_deadline=args.replay_deadline,
         )
     )
     if args.ocr_failures is not None:

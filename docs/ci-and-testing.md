@@ -1395,7 +1395,34 @@ itself, card by card: each PDF source names the readers and render code that mad
 live check alike (`StoredTexts`, `scripts/card_texts.py`), and the replay renders afresh every
 card whose text others made. The workflow gives the run that will render them, the first after
 the upgrade, the six-hour budget a dispatched re-render gets (`rerender_due`, `Size the walk's
-budget`); a row that replay could not replay keeps its old texts without holding later runs on it. A source the OCR engine
+budget`); a row that replay could not replay keeps its old texts without holding later runs on it.
+A re-render past that budget handed nothing over and moved no stamp, so the next day started it
+again on the same budget, never to finish: the 5 November 2026 one took 3 h 08 for about 4070
+rows, and the archive held 5300 on 2 December. The walk step passes `--replay-deadline`, 20
+minutes short of its own limit, and the replay stops before its next row once it is past
+(`_replay_all`): the rows it reached are written with the texts they rendered, the run logs a
+warning, "replay stopped at its deadline: N of M rows replayed", which shows on the run's
+summary, `parser.txt` is left as it was, so a re-render's next run gets the long budget again,
+and the run ends normally and hands everything over. The rows go in the order of their capture
+day and path, and `replay.json` in the archive folder keeps the parser digest, whether every
+card was rendered (`--rerender`) and the last row gone through. The next replay under the same
+parser and mode resumes after that row (`_read_progress`), and says so in the log, whatever
+changed: a parser fix alone
+leaves every text current, so carrying the renders over gave it nothing and it stopped at the
+same row every day (`test_a_parser_only_replay_stopped_at_its_deadline_resumes`). A re-render
+gets the texts too: a row past the mark whose card a done row read is served it
+(`test_a_replay_stopped_at_its_deadline_carries_on_the_next_day`). A progress file that is
+missing, unreadable or left by another parser or mode means starting over, as does a stop after
+a kept card failed to download, since that row would otherwise be passed over: the warning then
+says the next replay starts from the first row, and the download failure is logged too
+(`test_a_stop_that_missed_a_download_starts_over`). A replay that completes removes the file,
+and so does a run that replays nothing. A row the walk wrote since the stop is written by the current parser
+anyway. The 20 minutes are for what follows the replay in the script, the law and the
+regulators' sheets, about ten seconds on 2 December 2026, and one sheet failing its three
+attempts. A dispatched `--reparse` or `--rerender` that stopped while `parser.txt` was current
+resumes only if dispatched again before the next scheduled run, which replays nothing and so
+removes its mark: a mark kept past it cut a later full `--reparse` short
+(`test_a_run_that_replays_nothing_drops_the_mark`). A source the OCR engine
 read names the engine instead (`"ocr"`), and an engine move alone reads again only those cards,
 serving every other card its stored text within the usual budget: the engine is installed from
 a pinned commit of its main branch, its version stamped with that commit, so moving the pin moves
@@ -1952,7 +1979,8 @@ the two booleans `reparse` and `rerender`, passed as the flags of the same names
 runs with a 12-month backfill and neither boolean, inside the usual hour. A dispatch asking for
 a backfill or a re-render gets a six-hour job timeout instead, since either is far more work than the daily walk: a
 backfill is one archived card per supplier, contract, region and month, a re-render downloads
-and renders every kept card. The install line adds `freezegun` for the replay's clock.
+and renders every kept card. `Size the walk's budget` says which, 60 or 360 minutes, and the
+store step takes it as its limit and its replay deadline, 20 minutes short of it. The install line adds `freezegun` for the replay's clock.
 
 The run is seven jobs, so the `BE_ELECTRICITY_CARDS` token that writes `be_price_cards` never
 shares a runner with third-party code. The integration, its PDF readers and the OCR package run
