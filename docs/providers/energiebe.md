@@ -154,9 +154,9 @@ The kind is also what makes the config flow collect an ENTSO-E key
 card URL for the contract (`_CARD_URL` for the dynamic one, the contracts API for the
 variable one), calls `fetch_pdf_text_layout` to download and layout-extract the PDF (the
 layout extractor keeps column alignment, important for the DSO table), then
-`parse_snapshot`. When that text shows the November 2026 price row (see below), `_plain`
-also reads the card's plain text with `fetch_pdf_text`, for the formulas; `fetch_for_month`
-does the same. Both readings sit inside `download_each_card_once` (`_pdf.py`), so the
+`parse_snapshot`. When that text shows the November 2026 price row's heading line (see
+below), `_plain` also reads the card's plain text with `fetch_pdf_text`, for the price row
+and the formulas; `fetch_for_month` does the same. Both readings sit inside `download_each_card_once` (`_pdf.py`), so the
 second one takes the bytes the first downloaded instead of downloading the card again,
 which had cost about a megabyte on every fetch. Validation is by `%PDF` magic bytes in the
 shared helper (`_pdf.py`), not Content-Type, so the JSON-style API URL and its blob
@@ -238,11 +238,11 @@ in one would show up there.
 
 On 3 November 2026 energie.be replaced its dynamic and variable cards with a new template
 ("Tariefkaart november 2026 - Particulier"). The prices sit in one row under their column
-heads (`_PRICE_ROW_RE`), "Energieprijs Vaste vergoeding Terugleveringsvergoeding GSC WKK"
-over "19,83 15 8,49 1,17 0,39" on the dynamic card, and the formulas run in three columns of
-text, which the layout reading interleaves line by line: the dynamic formula follows
-"formule vervullen van onze verplichtingen ...", and the variable one's "0,80)" lands two
-lines after its "(1,12 x Belpex_RLP +". On that template:
+heads, "Energieprijs Vaste vergoeding Terugleveringsvergoeding GSC WKK" (`_ROW_HEADS_RE`)
+over "19,83 15 8,49 1,17 0,39" on the dynamic card's layout reading, and the formulas run
+in three columns of text, which the layout reading interleaves line by line: the dynamic
+formula follows "formule vervullen van onze verplichtingen ...", and the variable one's
+"0,80)" lands two lines after its "(1,12 x Belpex_RLP +". On that template:
 
 - the energy formula is read from the plain text, where each sentence is whole, by the same
   `_ENERGY_RE`;
@@ -253,16 +253,34 @@ lines after its "(1,12 x Belpex_RLP +". On that template:
   "Terugleveringsvergoeding", which now heads the price row above the energy formula,
   so on the dynamic card it read the energy formula as the feed-in;
 - the standing charge, the fixed card's rate, the variable and fixed cards' feed-in
-  indicative and GSC and WKK come from the price row (`_ROW_GSC_RE`, `_ROW_WKK_RE` for the
-  shared tax reader); `_WKK_RE` would read the energy price there. The blanks before the
-  feed-in value's optional sign are read as one run, as before the older cards'
-  "Zonnestroom" figure (`_INJECTION_CURRENT_RE`): split with the blanks after the sign, a
-  long run of them was cut in every way before the figure failed;
+  indicative and GSC and WKK come from the price row, read off the plain text too
+  (`price_row`, `_energiebe_row.py`). There the heads come first, in the order of the
+  values under them, "Energieprijs Vaste vergoeding GSC WKK" on the dynamic and variable
+  cards and "GSC WKKEnergieprijs Vaste vergoeding" on the fixed one, then each value on its
+  own with its unit, then "Terugleveringsvergoeding" and the feed-in with its. Each value
+  is paired with its head by that order, never by its place on the layout reading, and
+  GSC plus WKK go to the shared tax reader as one levy (`levy=` of
+  `regional_tax_overlay`); `_WKK_RE` would read the energy price there.
+
+The December 2026 cards, put up on 2 December at 14:38 UTC, keep the layout reading's
+heading line but print one value of the row on the line under the others: the dynamic
+card "18,59 15 1,17 0,39" over "7,78", the variable one "20,87 35 1,17 0,39" over "4,41",
+the fixed one "1,17 0,39" over "20,83 35 4,41". The layout row patterns of 2026.12.3 let
+the line break pass for a blank between two values, so the values went by position: the
+dynamic card's feed-in figure 7,78 became the WKK levy, taxes of 12,64 c€/kWh where the
+card bills 6,03, and the fixed card was read at 0,0117 EUR/kWh with a standing charge of
+0,39 EUR and levies of 39,41 c€/kWh (issue #188). Their plain readings list the row as the
+November cards' do, so all three now read through `price_row`. The variable card's feed-in
+sentence also drops its closing parenthesis, "(0,60 x Belpex_SPP – 0,80 c€/kWh.", which
+kept it from being read at all: `_INJECTION_SENTENCE_RE` takes a formula without it only
+where the unit follows the base on the same line, and the formula is kept with the
+parenthesis put back.
 - the month comes from the title (`_TITLE_RE`), and a DSO row whose label is printed under
   its figures, Fluvius (West), is joined to them (`_LABEL_BELOW_RE`).
 
 A card of the older template parses as before: replaying the archive's 33 energie.be rows
-through the new code gave identical snapshots. The fixed card took the new template at
+through the new code gave identical snapshots, and replaying its 36 rows, the three
+November 2026 ones included, through the plain row reader of issue #188 did too. The fixed card took the new template at
 17:18 UTC the same day, "Energieprijs Vaste vergoeding ..." over "23,12 35 4,83 1,17
 0,39", and failed until it was read the same way (issue #155); its formula check then
 reads the plain text as well (see the guard below).
@@ -292,19 +310,18 @@ the plain reading of the November 2026 dynamic card breaks it after the slash, a
 months print `11,56c €/kWh`. A formula stated in anything else, or in nothing, is refused
 with the unit found and the one expected, as one that does not read is; restated in
 EUR/MWh it would parse clean with its base ten times too large. The formula's unit has to
-follow the parenthesis itself, because the layout reading puts the price column's own
-`(c€/kWh)` heading on the next line.
+follow the parenthesis itself, or the base where the parenthesis is missing, because the
+layout reading puts the price column's own `(c€/kWh)` heading on the next line.
 
 The printed figures are held to their units too, since each is stated once and a figure
 restated in €/kWh would read a hundredth of itself. Up to October 2026 the fixed card's
 price opens the line under "Energieprijs" (`18,26 looptijd van het contract .`) and the
 "Zonnestroom" feed-in indicative the line under its label, each with `(c€/kWh)` on the line
-under it (`_require_unit_below`). The November 2026 price row has its units on the line
-under its values, `c€/kWh €/jaar c€/kWh c€/kWh c€/kWh`, the last wrapped onto the next line
-on the dynamic and variable cards (`_require_row_units`); the standing charge's is held to
-`/jaar` alone, as `_FEE_RE` holds the older template's. A figure stating another unit, or
-none, is refused with the units found and those expected. Every card from December 2025 to
-November 2026 states them so.
+under it (`_require_unit_below`). The November 2026 price row prints each value with its
+unit on the plain reading, and each is held to its head's, `c€/kWh` for the price, the
+feed-in and the two levies (`price_row`); the standing charge's is held to `/jaar` alone,
+as `_FEE_RE` holds the older template's. A figure stating another unit, or none, is
+refused. Every card from December 2025 to December 2026 states them so.
 
 ## Energy formula
 
@@ -523,7 +540,7 @@ VAT-exempt), so `vat_rate=0.0` is set explicitly (`test_taxes_vat_rate_zero`).
 | --- | --- | --- | --- |
 | `federal_excise` | Bijzondere accijns op Energie (c€/kWh) | `_EXCISE_RE` | yes; its footnote said "Degressiviteit van toepassing voor verbruik > 20,000 kWh" until July 2026 without printing the other rates, so no bands are read |
 | `energy_contribution` | Bijdrage op de Energie (c€/kWh) | `_CONTRIB_RE` | yes |
-| `flanders_renewables` | GSC + WKK (c€/kWh) | `_GSC_RE`, `_WKK_RE` | yes (both) |
+| `flanders_renewables` | GSC + WKK (c€/kWh) | `_GSC_RE`, `_WKK_RE`, or the November 2026 price row (`price_row`) | yes (both) |
 | `energy_fund_eur_per_month` | Bijdrage Energiefonds Residentieel (EUR/maand) | `_FUND_RE` | no (0.0 default) |
 
 Note the label differences from Frank: energie.be prints the unit as `(c€/kWh)` (Frank uses
@@ -673,10 +690,13 @@ The fixtures live under `tests/fixtures/`:
 | `energiebe_dynamic_nov.pdf` | the `?key=DynamicTariffs` PDF of November 2026, the first of the new template, with its professional block |
 | `energiebe_variable_nov.pdf` | the residential variable card of November 2026, new template |
 | `energiebe_fixed_nov.pdf` | the residential fixed card of November 2026, new template, put up on 3 November at 17:18 UTC |
+| `energiebe_dynamic_dec.pdf` | the `?key=DynamicTariffs` PDF of December 2026, put up on 2 December at 14:38 UTC, its feed-in figure on the line under the row (issue #188) |
+| `energiebe_variable_dec.pdf` | the residential variable card of December 2026, its feed-in figure under the row and its feed-in formula without the closing parenthesis |
+| `energiebe_fixed_dec.pdf` | the residential fixed card of December 2026, its levies on the first line under the heads |
 
 Tests load them through `fixture_text(..., layout=True)`, matching the layout-preserving
-extraction used in production, and the November ones through `fixture_text(...)` as well
-for their plain text. The dynamic fixture is from a different month on purpose: the
+extraction used in production, and the November and December ones through
+`fixture_text(...)` as well for their plain text. The dynamic fixture is from a different month on purpose: the
 August card is the one that prints the post-2026-08-01 tax block (excise 4,8760, federal
 contribution 0), so the pair covers both sides of that change.
 
@@ -687,6 +707,7 @@ contribution 0), so the pair covers both sides of that change.
 | "could not parse energie.be energy formula" | `_ENERGY_RE` | the "formule (excl. BTW):" wording, Belpex wording or sign chars changed |
 | "could not parse energie.be variable energy formula" | `_ENERGY_RE` | same row on the variable card; check the `Belpex_RLP` parameter name first |
 | "could not parse energie.be fixed energy price" | `_FIXED_ENERGY_RE` | the "Energieprijs" column label on the fixed card changed |
+| "price row not found on the plain reading" / "price row heads ..." | `price_row` (`_energiebe_row.py`) | the November 2026 template's row changed its heads, their order or the units printed with its values |
 | "fixed contract served an indexed (variable/dynamic) card" / "does not print a 'vaste prijs'" | `_resolve_card_url` or the card itself | the contracts API pointed the Fixed entry at another product's PDF, or the fixed card started printing a formula |
 | "energie.be: no residential Variable card in contracts API" (or `Fixed`) | `_resolve_card_url` | the contracts API changed its `tariffType` / `contractTypeElRes` shape, or dropped the product |
 | "energie.be contracts API parse error" | `_resolve_card_url` | the endpoint stopped returning JSON (an HTML error page, a login wall) |
@@ -703,6 +724,6 @@ contribution 0), so the pair covers both sides of that change.
 | Professional rows leaking into the snapshot | `_PROF_HEADER_RE` / `_residential` | the professional section header wording changed |
 | Empty publication label, live check flags the month | `_LABEL_RE`, `_TITLE_RE` | the residential card title was reworded again |
 | "energie.be: card read without its plain text" | `fetch` / `_plain` | a caller parsed a November 2026 card from its layout text alone |
-| Several rows fail at once on a new month's card | `_PRICE_ROW_RE`, `_INJECTION_SENTENCE_RE` | the template changed again, as it did in November 2026 |
+| Several rows fail at once on a new month's card | `_ROW_HEADS_RE`, `price_row`, `_INJECTION_SENTENCE_RE` | the template changed again, as it did in November and December 2026 |
 | A DSO sub-area missing, or all DSOs missing | `_DSO_ROWS` and the row regex in `_extract_dsos`; the "Nettarieven" anchor | a label renamed, a new wrap artifact, or the section header changed |
 | Coordinator never refreshes | none - there is no probe; the time-based TTL drives refetch | expected for this supplier |

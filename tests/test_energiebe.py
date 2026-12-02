@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import time
 from datetime import UTC, date
 from typing import Any
@@ -368,9 +369,7 @@ def _fee_of(text: str) -> None:
         pytest.param(
             "_ENERGY_RE", "formule (excl BTW)" + "\xa0" * 100_000, id="energy formula"
         ),
-        pytest.param("_PRICE_ROW_RE", _ROW + "\xa0" * 100_000, id="price row"),
-        pytest.param("_ROW_GSC_RE", _ROW + "\xa0" * 100_000, id="row green levy"),
-        pytest.param("_ROW_WKK_RE", _ROW + "\xa0" * 100_000, id="row cogeneration"),
+        pytest.param("_ROW_HEADS_RE", _ROW + "\xa0" * 100_000, id="row heads"),
         pytest.param(
             "_INJECTION_CURRENT_RE", "Zonnestroom " + "\n" * 100_000, id="indicative"
         ),
@@ -416,6 +415,31 @@ def test_a_crafted_row_is_read_in_time_linear_in_its_length(
 
     started = time.perf_counter()
     getattr(energiebe, pattern).search(crafted)
+    assert time.perf_counter() - started < 2.0
+
+
+_PLAIN_HEADS = "Energieprijs Vaste vergoeding GSC WKK\n"
+
+
+@pytest.mark.parametrize(
+    "crafted",
+    [
+        pytest.param(_PLAIN_HEADS + " \n" * 50_000, id="blank lines"),
+        pytest.param(_PLAIN_HEADS + "1" * 100_000, id="digits"),
+        pytest.param(_PLAIN_HEADS + "1 c€/kWh " * 20_000, id="values"),
+        pytest.param("GSC" + " " * 100_000, id="blanks after a head"),
+        pytest.param("GSC WKK\n" * 20_000, id="head lines"),
+    ],
+)
+def test_a_crafted_plain_row_is_read_in_time_linear_in_its_length(
+    crafted: str,
+) -> None:
+    """The plain reading's price row on runs of blank lines, digits, values
+    or heads where its parts are expected, each about 100,000 characters."""
+    from custom_components.be_electricity_prices.providers import _energiebe_row
+
+    started = time.perf_counter()
+    _energiebe_row._PLAIN_ROW_RE.search(crafted)
     assert time.perf_counter() - started < 2.0
 
 
@@ -1638,28 +1662,39 @@ def test_a_price_restated_in_another_unit_is_refused(
         parse_snapshot(text.replace(printed, restated), "t://x", contract)
 
 
-_ROW = "23,12 35 4,83 1,17 0,39\nc€/kWh €/jaar c€/kWh c€/kWh c€/kWh"
+def _restated(text: str, pattern: str, restated: str) -> str:
+    """``text`` with the one statement ``pattern`` finds restated. Found by
+    pattern, not spelled out: pypdf 6.20 prints the fixed card's row
+    "23,12c€/kWh 35€/jaar", pypdf 7 "23,12 c€/kWh 35 €/jaar"."""
+    changed, found = re.subn(pattern, restated, text)
+    assert found == 1, (pattern, found)
+    return changed
 
 
+# The fixed card's row on the plain reading, each value with its unit.
 @pytest.mark.parametrize(
-    "restated",
+    ("pattern", "restated"),
     [
-        "0,2312 35 4,83 1,17 0,39\n€/kWh €/jaar c€/kWh c€/kWh c€/kWh",
-        "23,12 2,92 4,83 1,17 0,39\nc€/kWh €/maand c€/kWh c€/kWh c€/kWh",
-        "23,12 35 0,0483 1,17 0,39\nc€/kWh €/jaar €/kWh c€/kWh c€/kWh",
-        "23,12 35 4,83 1,17 0,39\nc€/kWh €/jaar c€/kWh c€/kWh",
+        (r"23,12[ \t]*c€/kWh", "0,2312 €/kWh"),
+        (r"35[ \t]*€/jaar", "2,92 €/maand"),
+        (r"\n4,83\nc€/kWh", "\n0,0483\n€/kWh"),
+        (r"(?<=c€/kWh)([ \t]*35)[ \t]*€/jaar", r"\1"),
     ],
     ids=["price", "fee", "feed-in", "unit missing"],
 )
 def test_a_november_2026_row_restated_in_another_unit_is_refused(
-    restated: str,
+    pattern: str, restated: str
 ) -> None:
-    """The line under the price row is the only statement of its units."""
+    """Each value of the price row is printed with its unit, its only
+    statement: restated in another, or with none, the card is refused."""
     layout, plain = _nov("energiebe_fixed_nov.pdf")
-    assert _ROW in layout
-    with pytest.raises(ExtractorError, match="price row is in"):
+    parse_snapshot(layout, "t://x", "energiebe_fixed", plain=plain)
+    with pytest.raises(ExtractorError, match="price row"):
         parse_snapshot(
-            layout.replace(_ROW, restated), "t://x", "energiebe_fixed", plain=plain
+            layout,
+            "t://x",
+            "energiebe_fixed",
+            plain=_restated(plain, pattern, restated),
         )
 
 
@@ -1667,36 +1702,139 @@ def test_a_november_2026_row_s_fee_unit_is_held_to_a_year_alone() -> None:
     """As the older template's standing charge is: a render dropping the
     € of "€/jaar" leaves the card read."""
     layout, plain = _nov("energiebe_fixed_nov.pdf")
-    text = layout.replace(_ROW, _ROW.replace("€/jaar", "?/jaar"))
-    snap = parse_snapshot(text, "t://x", "energiebe_fixed", plain=plain)
+    text = _restated(plain, r"(?<=35)([ \t]*)€/jaar", r"\1?/jaar")
+    snap = parse_snapshot(layout, "t://x", "energiebe_fixed", plain=text)
     assert snap.energy.yearly_fixed_fee == pytest.approx(35.0)
+
+
+def test_the_price_row_is_read_by_its_heads_not_by_position() -> None:
+    """The plain reading lists the heads in the order of the values under
+    them, the fixed card's levies first. With the standing charge's head and
+    value put before the price's, each is still read under its own head,
+    where a reader by position would take 35 €/jaar for the price."""
+    layout, plain = _nov("energiebe_fixed_nov.pdf")
+    heads = "GSC WKKEnergieprijs Vaste vergoeding"
+    assert heads in plain
+    swapped = _restated(
+        plain.replace(heads, "GSC WKKVaste vergoeding Energieprijs"),
+        r"(23,12)([ \t]*c€/kWh)([ \t]*)(35)([ \t]*€/jaar)",
+        r"\4\5\3\1\2",
+    )
+    snap = parse_snapshot(layout, "t://x", "energiebe_fixed", plain=swapped)
+    assert isinstance(snap.energy, FixedRates)
+    assert snap.energy.single == pytest.approx(0.2312)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(35.0)
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    with pytest.raises(ExtractorError, match="heads"):
+        parse_snapshot(
+            layout,
+            "t://x",
+            "energiebe_fixed",
+            plain=plain.replace(heads, "GSC GSCEnergieprijs Vaste vergoeding"),
+        )
 
 
 def test_a_row_value_on_the_next_line_is_never_read_as_a_levy() -> None:
     """The December 2026 dynamic card prints its feed-in figure on the line
     under the other four values of the row. Read across the line break the
     values went by position: the feed-in 8,49 here became the WKK levy and
-    the green certificate 1,17 the feed-in."""
+    the green certificate 1,17 the feed-in. The row comes off the plain
+    reading, by its heads, whatever the layout reading makes of it."""
     layout, plain = _nov("energiebe_dynamic_nov.pdf")
     row = "19,83 15 8,49 1,17 0,39"
     assert row in layout
     moved = layout.replace(row, "19,83 15 1,17 0,39\n8,49")
-    with pytest.raises(ExtractorError):
-        parse_snapshot(moved, "t://x", plain=plain)
+    snap = parse_snapshot(moved, "t://x", plain=plain)
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(15.0)
 
 
-@pytest.mark.parametrize("card", ["dynamic", "fixed", "variable"])
-def test_the_december_2026_cards_are_refused_rather_than_misread(card: str) -> None:
-    """The three December 2026 cards keep the November heading line over a
-    row split across two lines: none of them is read off it by position."""
+def _dec(card: str) -> SupplierSnapshot:
+    """A December 2026 card, read off its two readings."""
     name = f"energiebe_{card}_dec.pdf"
-    with pytest.raises(ExtractorError):
-        parse_snapshot(
-            fixture_text(name, layout=True),
-            "t://x",
-            f"energiebe_{card}",
-            plain=fixture_text(name),
-        )
+    return parse_snapshot(
+        fixture_text(name, layout=True),
+        "t://x",
+        f"energiebe_{card}",
+        plain=fixture_text(name),
+    )
+
+
+def test_the_december_2026_dynamic_card_is_read() -> None:
+    """The December 2026 cards keep the November heading line, and the
+    dynamic one prints its feed-in figure 7,78 on the line under the other
+    values, where it was read as the WKK levy: taxes of 12,64 c€/kWh where
+    the card bills 6,03."""
+    snap = _dec("dynamic")
+    assert snap.publication_label == "december 2026"
+    energy = snap.energy
+    assert isinstance(energy, DynamicRates)
+    assert energy.factor == pytest.approx(1.02 * 1.06)
+    assert energy.base == pytest.approx(0.34 / 100.0 * 1.06)
+    assert energy.yearly_fixed_fee == pytest.approx(15.0)
+    injection = snap.injection
+    assert injection is not None
+    assert injection.factor == pytest.approx(1.01)
+    assert injection.base == pytest.approx(-0.0098)
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert snap.taxes.federal_excise == pytest.approx(0.044732)
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+
+
+def test_the_december_2026_fixed_card_is_read() -> None:
+    """The fixed card prints its levies on the first line under the heads
+    and its rate, standing charge and feed-in on the next, where they were
+    read as an energy price of 0,0117, a standing charge of 0,39 and levies
+    of 39,41 c€/kWh."""
+    snap = _dec("fixed")
+    assert snap.publication_label == "december 2026"
+    energy = snap.energy
+    assert isinstance(energy, FixedRates)
+    assert energy.single == pytest.approx(0.2083)
+    assert energy.yearly_fixed_fee == pytest.approx(35.0)
+    injection = snap.injection
+    assert injection is not None and injection.spp_indexed
+    assert injection.current == pytest.approx(0.0441)
+    assert injection.factor == pytest.approx(0.60)
+    assert injection.base == pytest.approx(-0.008)
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+
+
+def test_the_december_2026_variable_card_is_read() -> None:
+    """The variable card's feed-in figure is on the next line too, and its
+    feed-in sentence drops the closing parenthesis, "(0,60 x Belpex_SPP –
+    0,80 c€/kWh.", which kept the card from being read at all."""
+    snap = _dec("variable")
+    assert snap.publication_label == "december 2026"
+    energy = snap.energy
+    assert isinstance(energy, SpotMonthlyRates)
+    assert energy.rlp_indexed
+    assert energy.factor == pytest.approx(1.12 * 1.06)
+    assert energy.base == pytest.approx(0.80 / 100.0 * 1.06)
+    assert energy.yearly_fixed_fee == pytest.approx(35.0)
+    injection = snap.injection
+    assert injection is not None and injection.spp_indexed
+    assert injection.current == pytest.approx(0.0441)
+    assert injection.factor == pytest.approx(0.60)
+    assert injection.base == pytest.approx(-0.008)
+    assert injection.formula == "(0,60 x Belpex_SPP – 0,80)"
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+
+
+def test_a_feed_in_formula_without_its_parenthesis_needs_its_unit() -> None:
+    """The missing parenthesis is taken only where "c€/kWh" follows the
+    base on the same line: with another unit there the feed-in formula is
+    not read at all, and the card is refused for lacking it."""
+    name = "energiebe_variable_dec.pdf"
+    layout, plain = fixture_text(name, layout=True), fixture_text(name)
+    # One blank before the unit on pypdf 7, two on pypdf 6.20.
+    restated = _restated(
+        plain, r"(\(0,60 x Belpex_SPP – 0,80)([ \t]+)c€/kWh\.", r"\1\2€/MWh."
+    )
+    with pytest.raises(ExtractorError, match="injection indicative row not found"):
+        parse_snapshot(layout, "t://x", "energiebe_variable", plain=restated)
 
 
 def test_a_november_2026_card_without_its_plain_text_is_refused() -> None:

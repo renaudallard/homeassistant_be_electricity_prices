@@ -527,7 +527,10 @@ class _MigratingStore(Store[dict[str, Any]]):
 # Luminus's feed-in settled on its own index, and Engie's and Eneco's 2023 and
 # 2024 Flemish data fee read off the meter's reading column: a v94 row read
 # them wrong or not at all.
-_SNAPSHOT_SCHEMA_VERSION = 95
+# v96: energie.be's December 2026 cards, whose price row the layout reading
+# splits over two lines: a v95 row took the dynamic card's feed-in figure for
+# the WKK levy and the fixed card's levies for its rate and standing charge.
+_SNAPSHOT_SCHEMA_VERSION = 96
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is

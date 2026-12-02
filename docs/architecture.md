@@ -204,7 +204,9 @@ month (`_settle.py` settles the month on it), and `_cociter_rows.py`, the
 per-meter rows its card readers call: the indicative rate, the BELIX formula and
 the price ceiling. Belvus has `_belvus_older.py`, which reads its cards of
 January to August 2026 in the older layout into the shapes `belvus.py` reads
-its later ones into. The supplier module keeps the urls, the archive and
+its later ones into, and energie.be has `_energiebe_row.py`, which reads the
+price row of its cards from November 2026 by the heads above its values. The
+supplier module keeps the urls, the archive and
 `parse_snapshot`, which calls into them.
 
 A twenty-fourth module, `custom.py`, is the expert escape hatch: it is not scraped (its `fetch` is a

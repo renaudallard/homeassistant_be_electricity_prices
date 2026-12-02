@@ -520,6 +520,7 @@ def regional_tax_overlay(
     region: str,
     excise: Sequence[re.Pattern[str]],
     renewables: Sequence[re.Pattern[str]],
+    levy: float | None = None,
     contribution: re.Pattern[str] | None = None,
     fund: re.Pattern[str] | None = None,
 ) -> TaxOverlay:
@@ -540,7 +541,9 @@ def regional_tax_overlay(
       (:func:`excise_tier_bands`).
     * ``renewables``: MANDATORY, and ALL of them must match. Summed. Some
       cards print GSC and WKK separately, others one pre-summed row, and a
-      Brussels card prints a single "groene stroom" cost.
+      Brussels card prints a single "groene stroom" cost. ``levy``, where
+      the caller read the levies off a row no pattern can pair by itself,
+      stands in for them, in EUR/kWh.
     * ``contribution``: OPTIONAL, absent means 0.0. The federal levy dropped
       to zero on 2026-08-01 and suppliers answered by deleting the row, so an
       absent row is the abolished levy, not a layout drift.
@@ -559,17 +562,18 @@ def regional_tax_overlay(
     excise_match = next((m for p in excise if (m := p.search(text))), None)
     if excise_match is None:
         raise ExtractorError(f"{supplier}: could not parse the tax block")
-    renewables_matches = [p.search(text) for p in renewables]
-    if not renewables or any(m is None for m in renewables_matches):
-        # These cards always bill a green-certificate levy; a miss is a layout
-        # drift that would silently under-bill, so fail loud and let the
-        # coordinator keep serving its cached snapshot.
-        raise ExtractorError(f"{supplier}: could not parse the GSC/WKK levies")
+    if levy is None:
+        renewables_matches = [p.search(text) for p in renewables]
+        if not renewables or any(m is None for m in renewables_matches):
+            # These cards always bill a green-certificate levy; a miss is a
+            # layout drift that would silently under-bill, so fail loud and
+            # let the coordinator keep serving its cached snapshot.
+            raise ExtractorError(f"{supplier}: could not parse the GSC/WKK levies")
+        levy = sum(
+            to_float(m.group(1)) / 100.0 for m in renewables_matches if m is not None
+        )
     contribution_match = contribution.search(text) if contribution else None
     fund_match = fund.search(text) if fund else None
-    levy = sum(
-        to_float(m.group(1)) / 100.0 for m in renewables_matches if m is not None
-    )
     federal_excise = to_float(excise_match.group(1)) / 100.0
     return TaxOverlay(
         federal_excise=federal_excise,
