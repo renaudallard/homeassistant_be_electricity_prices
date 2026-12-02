@@ -27,11 +27,18 @@ on:
       - "custom_components/be_electricity_prices/const.py"
       - "custom_components/be_electricity_prices/api.py"
       - "custom_components/be_electricity_prices/archive_table.py"
+      - "custom_components/be_electricity_prices/brugel.py"
+      - "custom_components/be_electricity_prices/cwape.py"
+      - "custom_components/be_electricity_prices/day_night.py"
       - "custom_components/be_electricity_prices/excise_law.py"
+      - "custom_components/be_electricity_prices/fluvius.py"
       - "custom_components/be_electricity_prices/law_archive.py"
+      - "custom_components/be_electricity_prices/pricing.py"
+      - "custom_components/be_electricity_prices/synergrid.py"
       - "custom_components/be_electricity_prices/vat_rates.py"
       - "scripts/live_check.py"
-      # live_check imports it.
+      # live_check imports them.
+      - "scripts/card_finder.py"
       - "scripts/card_texts.py"
       - ".github/workflows/live_check.yml"
 

@@ -1703,9 +1703,10 @@ These validate packaging and manifest conformance, not runtime behaviour.
 
 Runs on the daily `cron: "17 6 * * *"` (06:17 UTC, after suppliers' overnight publication), on
 manual dispatch, and on pull requests that touch `providers/**`, the package modules it loads
-beside them or the providers import (`const.py`, `api.py`, `archive_table.py`, `excise_law.py`,
-`law_archive.py`, `vat_rates.py`),
-`scripts/live_check.py`, `scripts/card_texts.py` (which it imports), or the workflow itself
+beside them or the providers import (`const.py`, `api.py`, `archive_table.py`, `brugel.py`,
+`cwape.py`, `day_night.py`, `excise_law.py`, `fluvius.py`, `law_archive.py`, `pricing.py`,
+`synergrid.py`, `vat_rates.py`), `scripts/live_check.py`, `scripts/card_finder.py` and
+`scripts/card_texts.py` (which it imports), or the workflow itself
 (`.github/workflows/live_check.yml`). It runs as two jobs. `check` runs the extractors and the
 card readers, third-party code, on what the suppliers serve, with a read-only `github.token` and
 `persist-credentials: false`. `file` holds the `issues: write` token, runs no Python and files the
