@@ -240,8 +240,9 @@ extra settings appear:
   professional cards print the federal special excise as a degressive schedule (bands at
   20 000, 50 000 and 1 000 000 kWh/year) billed *per tranche*, so the rate
   applied is the blend of every band your year's volume spans rather than
-  the band it lands in: at 30 000 kWh that is 0.013503 EUR/kWh, not
-  0.012090. Bolt's professional cards printed a single flat excise up to
+  the band it lands in: at 30 000 kWh on the cards from November 2026 that
+  is 0.0104 EUR/kWh before VAT (20 000 kWh at 0.0111 and 10 000 at
+  0.0090), not 0.0090. Bolt's professional cards printed a single flat excise up to
   October 2026, so the setting does not change what those months bill per
   kWh; from November 2026 they print the schedule too. The household excise was
   degressive too until July 2026 (lower above 20 000 kWh/year), and the
