@@ -668,7 +668,7 @@ Iterates `async_loaded_entries(DOMAIN)`, or only the entry `entry_id` names
 (`_target_entries`, which refuses an id no loaded entry has with the
 translated `no_loaded_entry_with_id` error), and calls
 `coordinator.async_force_refresh(clear_history=...)` on each, skipping any
-entry whose `runtime_data` is still the `UNDEFINED` sentinel mid-reload
+entry whose `runtime_data` is still absent mid-reload
 (`__init__.py`). It drops the cached supplier snapshot, the ENTSO-E spot
 cache of today and tomorrow and the month cards the year-to-date cost is
 billed on, and re-fetches them immediately, clearing a transient fetch error
@@ -828,8 +828,8 @@ All handlers raise localized `ServiceValidationError`s keyed under
 
 `async_get_config_entry_diagnostics` (`diagnostics.py`) returns a single
 dict a contributor downloads via "Download diagnostics" on the entry. If the
-entry is mid-reload (`runtime_data` is HA's `UNDEFINED` singleton, detected by
-type name to avoid importing a HA-private symbol) it returns
+entry is mid-reload (`runtime_data` is absent, since Home Assistant deletes it
+on unload) it returns
 `{"status": "coordinator_not_ready"}` instead of raising (`diagnostics.py`).
 An entry that is loaded but holds no snapshot, because its supplier's card
 cannot be read and no cached one could stand in, returns

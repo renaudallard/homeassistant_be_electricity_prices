@@ -674,11 +674,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: BePricesConfigEntry) ->
     # the tuple it was constructed with so an OptionsFlow edit that
     # mutated entry.data prior to reload can still evict the
     # *previous* tuple's cache rows.
-    # entry.runtime_data may be HA's UNDEFINED sentinel rather than None
-    # if async_setup_entry raised before the explicit assignment (e.g.
-    # async_config_entry_first_refresh raised ConfigEntryNotReady). The
-    # `is not None` test would still pass, then access to ._supplier_tuple
-    # raises AttributeError and masks the real setup failure.
+    # entry.runtime_data is absent if async_setup_entry raised before the
+    # assignment or took it back (async_config_entry_first_refresh raised
+    # ConfigEntryNotReady), and reading it then raises AttributeError, which
+    # would mask the real setup failure.
     coordinator = getattr(entry, "runtime_data", None)
     if not isinstance(coordinator, BePricesCoordinator):
         coordinator = None

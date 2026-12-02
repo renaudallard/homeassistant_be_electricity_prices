@@ -100,9 +100,9 @@ class BePriceSensorDescription(SensorEntityDescription):
     """Sensor description with a pure value extractor."""
 
     value_fn: Callable[[CoordinatorData], float | None]
-    # Takes the entry: current_year_cost's reset instant is per-entry now,
-    # since an entry can bill from its contract start date instead of 1
-    # January.
+    # Takes the coordinator's data: current_year_cost's reset instant is
+    # per-entry now, since an entry can bill from its contract start date
+    # instead of 1 January.
     last_reset_fn: Callable[[CoordinatorData], datetime | None] | None = None
     # A None from value_fn reads as unavailable rather than unknown. For the
     # band sensors, which exist for a constant the entry may not have: a

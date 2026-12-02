@@ -451,11 +451,11 @@ async def test_diagnostics_returns_placeholder_when_runtime_data_undefined(
     hass: HomeAssistant,
 ) -> None:
     """A user clicking 'Download diagnostics' mid-reload (entry.runtime_data
-    is HA's UNDEFINED singleton) must get a structured placeholder rather
-    than an AttributeError on coordinator.data."""
+    absent, as Home Assistant deletes it on unload) must get a structured
+    placeholder rather than an AttributeError on coordinator.data."""
     entry = _entry_with_data()
     entry.add_to_hass(hass)
-    # Don't assign runtime_data: HA returns UNDEFINED for unset attributes.
+    # Don't assign runtime_data: it is absent, as mid-reload.
     dump = await async_get_config_entry_diagnostics(hass, entry)
     assert dump == {"status": "coordinator_not_ready"}
 

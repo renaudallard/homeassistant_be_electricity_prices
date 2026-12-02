@@ -60,9 +60,9 @@ async def _async_refresh_service(call: ServiceCall) -> None:
     clear_history = bool(call.data.get("clear_history", False))
     for entry in _target_entries(call):
         # async_loaded_entries returns entries that have begun setup, but
-        # a reload race can leave runtime_data as the UNDEFINED sentinel
-        # between platform unload and the new coordinator assignment.
-        # Skip those rather than raising AttributeError mid-iteration.
+        # a reload race can leave runtime_data absent between the unload,
+        # which deletes it, and the new coordinator's assignment. Skip those
+        # rather than raising AttributeError mid-iteration.
         coordinator = getattr(entry, "runtime_data", None)
         if not isinstance(coordinator, BePricesCoordinator):
             continue
@@ -218,7 +218,7 @@ def _target_entries(call: ServiceCall) -> list[BePricesConfigEntry]:
 def _resolve_target_coordinator(call: ServiceCall) -> BePricesCoordinator:
     """Resolve the target entry's live coordinator for a service call.
 
-    Honours an optional ``entry_id`` (defaults to the sole loaded entry),
+    Honours an optional ``entry_id`` (defaults to the first loaded entry),
     raising a localized ServiceValidationError when no entry matches or
     the entry is mid-reload. Callers layer their own readiness checks
     (price table populated, snapshot loaded) on top.

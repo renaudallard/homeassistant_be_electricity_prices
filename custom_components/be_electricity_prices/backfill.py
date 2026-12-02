@@ -738,7 +738,7 @@ async def backfill_if_missing(
     Tolerates entry removal mid-flight: this runs as a fire-and-forget
     background task, and the user can delete the entry between scheduling
     and execution. ``hass.config_entries.async_get_entry`` returns None
-    when the entry is gone; ``runtime_data`` becomes UNDEFINED on unload.
+    when the entry is gone; ``runtime_data`` is deleted on unload.
     Bail in either case so the background task never writes statistics
     for an entry the user has removed.
     """

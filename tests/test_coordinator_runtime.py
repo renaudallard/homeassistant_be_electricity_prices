@@ -5420,9 +5420,8 @@ async def test_save_persistent_runs_during_first_refresh(
 ) -> None:
     """Regression: BePricesCoordinator.async_config_entry_first_refresh
     triggers _save_persistent before HA's setup hook assigns
-    entry.runtime_data. The identity guard must not raise (older
-    runtime_data was unset; recent HA cores expose UNDEFINED) and
-    must allow the save to proceed."""
+    entry.runtime_data. The identity guard must not raise (runtime_data
+    is absent) and must allow the save to proceed."""
     entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
@@ -5488,16 +5487,16 @@ async def test_save_persistent_skipped_during_reload_window(
     isinstance check (covered by
     test_save_persistent_skipped_when_runtime_data_replaced) and (2)
     the tuple guard against entry.data drift. This test exercises the
-    second guard. The synthetic UNDEFINED-shaped runtime_data is a
-    realistic stand-in for the brief window after async_unload but
-    before async_setup_entry assigns the new coord; that branch is
-    not what the assertion validates."""
+    second guard. Any runtime_data that is not a coordinator stands in
+    for the brief window after async_unload but before
+    async_setup_entry assigns the new coord; that branch is not what
+    the assertion validates."""
     entry = _entry()
     entry.add_to_hass(hass)
     old_coord = BePricesCoordinator(hass, entry)
 
-    # Sentinel-shaped runtime_data so the isinstance(BePricesCoordinator)
-    # check fails identically to the real UNDEFINED case.
+    # Not a coordinator, so the isinstance(BePricesCoordinator) check fails
+    # as it does with runtime_data absent.
     entry.runtime_data = type("UndefinedType", (), {"_singleton": 0})()
 
     # Simulate OptionsFlow having swapped entry.data BEFORE the new
@@ -6010,8 +6009,7 @@ async def test_first_refresh_end_to_end_does_not_crash(hass: HomeAssistant) -> N
     """Regression for the v0.5.14 production crash: drive the actual
     coordinator tick (refresh → update → save → load) with a mocked
     extractor while ``entry.runtime_data`` is unset. The chain must
-    complete without raising AttributeError or comparing against an
-    UNDEFINED sentinel.
+    complete without raising AttributeError.
 
     The previous regression test only called _save_persistent directly,
     which masked the production failure mode -- runtime_data being

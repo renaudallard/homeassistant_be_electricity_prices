@@ -532,9 +532,9 @@ class _PersistMixin:
         # coordinator instance. If we wrote the file unconditionally,
         # the obsolete coord would clobber the new coord's saved state
         # and the next HA restart would serve the wrong supplier's
-        # rates against the new entry. ``runtime_data`` is unset (or
-        # UNDEFINED on recent HA cores) during the very first refresh
-        # that runs from ``async_config_entry_first_refresh``: only
+        # rates against the new entry. ``runtime_data`` can be absent
+        # during the very first refresh that runs from
+        # ``async_config_entry_first_refresh``: only
         # skip the save when it has been explicitly assigned to a
         # *different* coordinator.
         # Local: the concrete class mixes this one in, so importing it at the
@@ -550,7 +550,7 @@ class _PersistMixin:
             )
             return
         # Tuple guard: covers the window where ``runtime_data`` is
-        # still UNDEFINED (in-flight reload) but ``entry.data`` has
+        # still absent (in-flight reload) but ``entry.data`` has
         # already been swapped to the new supplier/contract/region by
         # ``async_update_entry``. A late-finishing tick on the obsolete
         # coordinator would otherwise stamp this coord's old tuple over
