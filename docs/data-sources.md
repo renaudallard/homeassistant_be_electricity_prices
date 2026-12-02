@@ -1843,9 +1843,14 @@ which it bills, and `fees.py` bills no fixed term on Impact. The live check
 reads every operator's grid and the transport grid through `read_listing` and
 `read_network`, which raise where the integration logs, and holds them to the
 cards. The card archive reads them through `read_grids` and `read_transports`
-and keeps each month's in `network.json`, from which a field the month's own
-grids, as the entry read them, leave unset stands in, ahead of an earlier
-grid held.
+and keeps each month's in `network.json`, off both grids or not at all, since
+a month written off one alone would leave the other's fields out. Until a
+year's transport grid is listed the year before's stands in, as it does for
+an installation, and the next run after it is listed writes the month again;
+a listed one whose read fails, or which no longer reads, keeps the months
+written.
+A field the month's own grids, as the entry read them, leave unset is taken
+from it, ahead of an earlier grid held.
 
 The parser is tested on the five operators' 2026 grids, ORES's and RESA's for
 2027 and the 2026 transport grid as the CWaPE served them on 2026-11-05

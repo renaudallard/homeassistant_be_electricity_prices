@@ -97,8 +97,9 @@ def fields_for(month: date, dso: str) -> dict[str, float | None]:
 
 
 def _fields(raw: Any) -> dict[str, float | None]:
-    """One DSO's month, or nothing when any of its fields does not read: half
-    of it would bill a network short of a charge."""
+    """One DSO's month, or nothing when any of its fields does not read or
+    one an overlay needs is missing: half of it would bill a network short of
+    a charge."""
     out: dict[str, float | None] = {}
     if not isinstance(raw, Mapping):
         return out
@@ -113,7 +114,7 @@ def _fields(raw: Any) -> dict[str, float | None]:
         if figure is None or not 0.0 <= figure < bound:
             return {}
         out[field] = figure
-    return out
+    return out if out.keys() >= _REQUIRED else {}
 
 
 def _months(section: Any) -> dict[tuple[int, int], dict[str, dict[str, float | None]]]:

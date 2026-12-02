@@ -2127,7 +2127,11 @@ def test_the_card_archive_s_month_stands_in_for_a_sheet_not_held(
         {
             "months": {
                 "2026-11": {
-                    "ores": {"distribution_single": 0.2, "transport": 0.03},
+                    "ores": {
+                        "distribution_single": 0.2,
+                        "transport": 0.03,
+                        "data_management_per_year": 13.3,
+                    },
                     "fluvius_zenne_dijle": {
                         "distribution_single": 0.0553921,
                         "distribution_peak": None,
@@ -2229,9 +2233,12 @@ def test_a_month_of_this_year_no_sheet_was_read_for_is_unread(freezer: Any) -> N
     try:
         # The operator's grid without the transport grid is half a network.
         assert network_sheet_unread(walloon, date(2026, 3, 1))
-        network_archive.hold(
-            {"months": {"2026-03": {"ores": {"transport": 0.0258728}}}}
-        )
+        whole = {
+            "distribution_single": 0.1130255,
+            "transport": 0.0258728,
+            "data_management_per_year": 13.3,
+        }
+        network_archive.hold({"months": {"2026-03": {"ores": whole}}})
         assert not network_sheet_unread(walloon, date(2026, 3, 1))
     finally:
         cwape._grids.clear()

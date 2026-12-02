@@ -27,7 +27,7 @@ import aiohttp
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import excise_law
+from custom_components.be_electricity_prices import excise_law, network_archive
 from custom_components.be_electricity_prices.const import (
     SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
@@ -438,8 +438,180 @@ async def test_each_sheet_gives_the_months_of_its_own_year() -> None:
         "distribution_medium": 0.102191,
         "transport": 0.0258728,
     }
-    assert months["2026-02"]["resa"] == {"transport": 0.0258728}
+    assert "resa" not in months["2026-02"], "half a Walloon month was written"
     assert all(year == 2026 for _dso, year in asked)
+
+
+async def test_a_walloon_month_is_written_off_both_grids_or_kept(
+    tmp_path: Path,
+) -> None:
+    """A Walloon operator's month comes off two grids, its own and the
+    transport grid. A run that reads only one of them leaves the month as
+    written: it was rewritten from that one alone, losing the other's
+    figures, which an installation then read as the whole month."""
+    grid = SimpleNamespace(
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+        overlay_fields=lambda: {
+            "distribution_single": 0.1130255,
+            "data_management_per_year": 13.3,
+        },
+    )
+    transport = SimpleNamespace(
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+        overlay_fields=lambda: {"transport": 0.0258728},
+    )
+    reads = {"grids": True, "transports": True}
+
+    async def _none(*_args: Any) -> None:
+        return None
+
+    async def _listing(_session: Any) -> list[str]:
+        return ["listed"]
+
+    async def _grids(_session: Any, _docs: Any, _year: int, _dso: str) -> list[Any]:
+        return [grid] if reads["grids"] else []
+
+    async def _transports(_session: Any, _docs: Any, _year: int) -> list[Any]:
+        if not reads["transports"]:
+            raise ExtractorError("network error fetching the transport grid: reset")
+        return [transport]
+
+    today = date(2026, 12, 2)
+    whole = {
+        "distribution_single": 0.1130255,
+        "data_management_per_year": 13.3,
+        "transport": 0.0258728,
+    }
+    with (
+        patch.object(ac.fluvius, "read_area_terms", _none),
+        patch.object(ac.brugel, "read_network_terms", _none),
+        patch.object(ac.cwape, "read_listing", _listing),
+        patch.object(ac.cwape, "read_grids", _grids),
+        patch.object(ac.cwape, "read_transports", _transports),
+    ):
+        for grids, transports in ((True, True), (True, False), (False, True)):
+            reads.update(grids=grids, transports=transports)
+            months = await _NETWORK_MONTHS(None, today, _no_sleep)
+            ac._write_network(tmp_path, months, today)
+            table = json.loads((tmp_path / "network.json").read_text())
+            assert table["months"]["2026-11"]["ores"] == whole, (grids, transports)
+    network_archive.hold(table)
+    assert network_archive.fields_for(date(2026, 11, 1), "ores") == whole
+
+
+async def test_a_walloon_month_takes_last_year_s_transport_until_its_own() -> None:
+    """In January 2027 the CWaPE lists ORES's 2027 grid but no 2027 transport
+    grid: the month is written off the 2027 grid with the 2026 transport
+    grid standing in, as an installation bills it, where it was left out
+    and an entry without the CWaPE billed what it typed for both halves."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    grids_of = {
+        year: ac.cwape.parse_grid((fixtures / f"cwape_ores_{year}.xlsx").read_bytes())
+        for year in (2026, 2027)
+    }
+    transport = ac.cwape.parse_transport(
+        (fixtures / "cwape_transport_2026.xlsx").read_bytes()
+    )
+    grid_2027 = grids_of[2027]
+    assert transport is not None and grid_2027 is not None
+
+    async def _none(*_args: Any) -> None:
+        return None
+
+    async def _listing(_session: Any) -> list[Any]:
+        return [_transport_listed(2026)]
+
+    async def _grids(_session: Any, _docs: Any, year: int, dso: str) -> list[Any]:
+        return [grids_of[year]] if dso == "ores" else []
+
+    async def _transports(_session: Any, _docs: Any, year: int) -> list[Any]:
+        return [transport] if year == 2026 else []
+
+    with (
+        patch.object(ac.fluvius, "read_area_terms", _none),
+        patch.object(ac.brugel, "read_network_terms", _none),
+        patch.object(ac.cwape, "read_listing", _listing),
+        patch.object(ac.cwape, "read_grids", _grids),
+        patch.object(ac.cwape, "read_transports", _transports),
+    ):
+        months = await _NETWORK_MONTHS(None, date(2027, 1, 15), _no_sleep)
+    january = months["2027-01"]["ores"]
+    assert january["transport"] == 0.0258728
+    assert january["distribution_single"] == round(grid_2027.single, 7)
+    assert months["2026-12"]["ores"]["transport"] == 0.0258728
+
+
+def _transport_listed(year: int) -> Any:
+    """A transport grid of ``year`` as the CWaPE's listing gives it."""
+    return ac.cwape._Document(
+        ac.cwape._TRANSPORT_TYPE, "452", year, f"https://www.cwape.be/t{year}.xlsx"
+    )
+
+
+@pytest.mark.parametrize("failure", ["raises", "does not read"])
+async def test_a_walloon_month_keeps_its_transport_when_the_year_s_fails(
+    tmp_path: Path, failure: str
+) -> None:
+    """The 2027 transport grid is listed and was read once: a run where its
+    read fails, or where it no longer reads, keeps the months written off
+    it, rather than writing them again off the 2026 grid standing in, as
+    it does for a year with no transport grid listed."""
+
+    def _terms(year: int, **fields: float) -> Any:
+        return SimpleNamespace(
+            valid_from=date(year, 1, 1),
+            valid_to=date(year, 12, 31),
+            published=date.min,
+            overlay_fields=lambda: dict(fields),
+        )
+
+    grids = {
+        year: _terms(year, distribution_single=0.11, data_management_per_year=13.3)
+        for year in (2026, 2027)
+    }
+    transports = {
+        2026: _terms(2026, transport=0.0258728),
+        2027: _terms(2027, transport=0.0301),
+    }
+    failing = {"on": False}
+
+    async def _none(*_args: Any) -> None:
+        return None
+
+    async def _listing(_session: Any) -> list[Any]:
+        return [_transport_listed(2026), _transport_listed(2027)]
+
+    async def _grids(_session: Any, _docs: Any, year: int, dso: str) -> list[Any]:
+        return [grids[year]] if dso == "ores" else []
+
+    async def _transports(_session: Any, _docs: Any, year: int) -> list[Any]:
+        if year == 2027 and failing["on"]:
+            if failure == "raises":
+                raise ExtractorError("network error fetching the transport grid: reset")
+            return []
+        return [transports[year]]
+
+    today = date(2027, 3, 2)
+    written = []
+    with (
+        patch.object(ac.fluvius, "read_area_terms", _none),
+        patch.object(ac.brugel, "read_network_terms", _none),
+        patch.object(ac.cwape, "read_listing", _listing),
+        patch.object(ac.cwape, "read_grids", _grids),
+        patch.object(ac.cwape, "read_transports", _transports),
+    ):
+        for on in (False, True):
+            failing["on"] = on
+            months = await _NETWORK_MONTHS(None, today, _no_sleep)
+            ac._write_network(tmp_path, months, today)
+            table = json.loads((tmp_path / "network.json").read_text())["months"]
+            written.append(
+                {m: table[m]["ores"]["transport"] for m in ("2027-01", "2027-03")}
+            )
+    assert written[0] == {"2027-01": 0.0301, "2027-03": 0.0301}
+    assert written[1] == written[0]
 
 
 async def test_a_dropped_connection_to_justel_is_tried_again(

@@ -1558,8 +1558,10 @@ async def _network_months(
     overlay fields the integration bills, excluding VAT, off the sheet of the
     month's own year (``overlay_fields``), read with the integration's
     readers and fetched the way a card is. A sheet that cannot be read gives
-    none of its months, and a CWaPE grid is read from 2026 only, the first
-    year of the structure the reader knows."""
+    none of its months, a Walloon operator's month needs both its grid and
+    the transport grid, the year before's standing in as it does for an
+    installation while the year's is not listed, and a CWaPE grid is read from
+    2026 only, the first year of the structure the reader knows."""
     out: dict[str, dict[str, dict[str, float | None]]] = {}
 
     async def read(what: str, fetch: Callable[[], Awaitable[Any]]) -> Any:
@@ -1581,6 +1583,7 @@ async def _network_months(
     documents = await read(
         "the CWaPE's listing", functools.partial(cwape.read_listing, session)
     )
+    earlier: list[Any] = []
     for year in (today.year - 1, today.year):
         last = today.month if year == today.year else 12
         days = [date(year, month, 1) for month in range(1, last + 1)]
@@ -1604,20 +1607,31 @@ async def _network_months(
             f"the CWaPE's {year} transport grid",
             functools.partial(cwape.read_transports, session, documents, year),
         )
+        # The year before's stands in where the year's do not cover a month,
+        # as cwape.cached_network has it, while the listing has no transport
+        # grid for the year: a read that failed, or a grid listed that does
+        # not read, keeps the months written.
+        held = list(transports or ())
+        if (
+            earlier
+            and transports is not None
+            and not cwape._transport_documents(documents, year)
+        ):
+            held += earlier
+        earlier = list(transports or ())
         for dso in sorted(cwape._OPERATORS):
             grids = await read(
                 f"the CWaPE's {year} grid for {dso}",
                 functools.partial(cwape.read_grids, session, documents, year, dso),
             )
+            # A month is written off both grids or not at all: one written
+            # off either alone lost the other's figures, which an
+            # installation then read as the whole month.
             for day in days:
-                fields: dict[str, float | None] = {}
-                for terms in (
-                    cwape.valid_on(grids or (), day),
-                    cwape.valid_on(transports or (), day),
-                ):
-                    if terms is not None:
-                        fields.update(terms.overlay_fields())
-                put(day, dso, fields)
+                grid = cwape.valid_on(grids or (), day)
+                transport = cwape.valid_on(held, day)
+                if grid is not None and transport is not None:
+                    put(day, dso, grid.overlay_fields() | transport.overlay_fields())
     return out
 
 

@@ -2457,8 +2457,10 @@ and the integration bills it only for a month the law it read does not
 give.
 And it writes `network.json`: for each month of last year and this one, what
 each regulator's sheet gives a custom entry taking its network from it,
-every Fluvius area, Brugel's sheet and each Walloon operator's CWaPE grid,
-read as an installation reads them. A month no longer read keeps what was
+every Fluvius area, Brugel's sheet and each Walloon operator's CWaPE grid
+with the transport grid (a Walloon month only where both read, the year
+before's transport grid standing in until the year's is listed), read as an
+installation reads them. A month no longer read keeps what was
 written, and such an entry, a withdrawn product past its last card's
 year, or a card that prints an earlier year's network table (Belvus's of
 January to April 2026 print Fluvius's 2025 one, and a Wase Wind card stands

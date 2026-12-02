@@ -70,6 +70,21 @@ def test_a_dso_month_that_does_not_read_whole_is_left_out(
     assert network_archive.fields_for(date(2026, 11, 1), "resa") == _ORES
 
 
+@pytest.mark.parametrize(
+    "dropped", ["distribution_single", "transport", "data_management_per_year"]
+)
+def test_a_dso_month_missing_a_field_an_overlay_needs_is_left_out(
+    dropped: str,
+) -> None:
+    """A month written from one of a Walloon operator's two grids lacks the
+    other's fields: missing a field the overlay needs, it is left out as one
+    holding it unset is, and the figures typed stand in."""
+    half = {field: value for field, value in _ORES.items() if field != dropped}
+    network_archive.hold({"months": {"2026-11": {"ores": half, "resa": _ORES}}})
+    assert network_archive.fields_for(date(2026, 11, 1), "ores") == {}
+    assert network_archive.fields_for(date(2026, 11, 1), "resa") == _ORES
+
+
 def test_a_field_a_sheet_leaves_unset_reads_as_such() -> None:
     """Fluvius's sheet leaves the day/night split unset, so the typed one
     goes with the typed figures."""
