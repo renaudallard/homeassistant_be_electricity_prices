@@ -119,11 +119,12 @@ class PricedPeriod:
     says the supplier could not be reached and no archive held any of its cards,
     so the period was priced on the entry's current card instead, which is what
     the whole year was priced on before switches could be recorded.
-    ``read_failed`` says that stand-in is there because a read failed just now,
-    the old supplier's site or an archive not answering, rather than because no
-    archive kept its cards: only such a row may price on its own cards later
-    in the day. ``read_by_ocr`` says the old supplier's card carries no text
-    layer and the period was priced on the archive's reading of its pixels.
+    ``read_failed`` says that stand-in, or an archived card standing in for the
+    supplier's own, is there because a read failed just now, the old supplier's
+    site or an archive not answering, rather than because no archive kept its
+    cards: only such a row may price on its own cards later in the day.
+    ``read_by_ocr`` says the old supplier's card carries no text layer and
+    the period was priced on the archive's reading of its pixels.
     """
 
     start: date

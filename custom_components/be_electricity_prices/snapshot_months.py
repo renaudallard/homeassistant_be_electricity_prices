@@ -738,6 +738,36 @@ async def month_card(
     stage 2 over it). The warm-up that follows fills the cache off the setup
     path and asks for a refresh.
     """
+    snap = await month_row(
+        hass,
+        session,
+        extractor,
+        contract,
+        region,
+        year_month,
+        entry,
+        cached_only=cached_only,
+        nearest_area=nearest_area,
+    )
+    if snap is None or entry is None:
+        return snap
+    return _resolve_snapshot(entry, snap, delivery_month=year_month)
+
+
+async def month_row(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    year_month: date,
+    entry: ConfigEntry | None = None,
+    *,
+    cached_only: bool = False,
+    nearest_area: bool = False,
+) -> SupplierSnapshot | None:
+    """``month_card``'s card as parsed, before the entry's facts are applied,
+    for a caller that resolves it for other months too."""
 
     async def row(month: date) -> SupplierSnapshot | None:
         return await _month_row(
@@ -752,17 +782,15 @@ async def month_card(
         )
 
     snap = await row(year_month)
-    if snap is None or entry is None:
+    if snap is None or entry is None or not nearest_area:
         return snap
-    if nearest_area:
-        snap = await _with_nearest_area(
-            snap,
-            str(entry.data.get(CONF_DSO, "")),
-            year_month,
-            row,
-            partial(_month_held, hass, extractor.id, contract, region),
-        )
-    return _resolve_snapshot(entry, snap, delivery_month=year_month)
+    return await _with_nearest_area(
+        snap,
+        str(entry.data.get(CONF_DSO, "")),
+        year_month,
+        row,
+        partial(_month_held, hass, extractor.id, contract, region),
+    )
 
 
 async def _month_row(

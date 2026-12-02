@@ -1866,6 +1866,203 @@ async def test_a_stand_in_says_whether_a_read_failed_or_the_cards_are_gone(
     assert await answer("HTTP 404 fetching the card") == (True, False)
 
 
+def _withdrawn_mega() -> tuple[Any, Any, Any]:
+    """Mega Off-peak Fixed, withdrawn on 30 October 2026 with its address
+    gone, the archive holding its October card and no later one, and a
+    household whose card is now another supplier's."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    async def gone(*_a: Any, **_k: Any) -> Any:
+        raise ExtractorError("HTTP 404 fetching the card")
+
+    async def no_month(*_a: Any, **_k: Any) -> Any:
+        return None
+
+    mega = dataclasses.replace(
+        EXTRACTORS["mega"], fetch=gone, fetch_for_month=no_month, probe=None
+    )
+    october = make_snapshot(
+        supplier="mega",
+        contract="mega_offpeak_fixed",
+        energy=FixedRates(single=0.2061),
+        publication_label="octobre 2026",
+    )
+
+    async def archive(
+        _session: Any, _s: str, _c: str, _r: str, month: date
+    ) -> ArchivedCard | None:
+        if month != date(2026, 10, 1):
+            return None
+        return ArchivedCard(snapshot=october, read_by_ocr=False)
+
+    own = make_snapshot(
+        supplier="engie", contract="engie_easy_fixed", publication_label="own"
+    )
+    coordinator = SimpleNamespace(_snapshot=own, _snapshot_raw=own, entry=make_entry())
+    return mega, archive, coordinator
+
+
+async def test_an_earlier_contract_on_a_withdrawn_product_bills_its_last_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Once a withdrawn product's address is gone an earlier contract on it
+    found no card after its last card month and was priced on the
+    household's current card, another supplier's, where the entry's own
+    contract on the product is priced on that last card."""
+    mega, archive, coordinator = _withdrawn_mega()
+    freezer.move_to("2027-02-15 12:00:00+01:00")
+    period = ContractPeriod(
+        date(2027, 1, 1), date(2027, 1, 31), _held("mega", "mega_offpeak_fixed")
+    )
+    with (
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+        patch.object(period_cards, "get_extractor", lambda _id: mega),
+    ):
+        got = await period_cards.period_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            period,
+        )
+    _proxy, _ex, card, stand_in, read_failed, _ocr, raw = got
+    assert card is not None and raw is not None
+    assert (card.supplier, card.publication_label) == ("mega", "octobre 2026")
+    assert raw.publication_label == "octobre 2026"
+    assert not stand_in and not read_failed
+
+
+async def test_an_earlier_contract_s_months_after_its_archived_card_bill_their_levies(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An archived card inside the period came back resolved for its own
+    month, with no card as parsed to resolve the months after it for, so a
+    November no archive holds billed October's excise. It bills November's,
+    as the entry's own contract does."""
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _proxy_for_month,
+        _resolve_snapshot,
+    )
+
+    mega, archive, coordinator = _withdrawn_mega()
+    freezer.move_to("2026-12-02 12:00:00+01:00")
+    period = ContractPeriod(
+        date(2026, 1, 1), date(2026, 11, 30), _held("mega", "mega_offpeak_fixed")
+    )
+    november = date(2026, 11, 1)
+    with (
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+        patch.object(period_cards, "get_extractor", lambda _id: mega),
+    ):
+        got = await period_cards.period_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            period,
+        )
+        proxy, _ex, card, stand_in, _failed, _ocr, raw = got
+        assert card is not None and raw is not None and not stand_in
+        billed = await snapshot_months._snapshot_for_month(
+            hass,
+            None,  # type: ignore[arg-type]
+            mega,
+            "mega_offpeak_fixed",
+            "wallonia",
+            november,
+            card,
+            proxy,
+            current_raw=raw,
+        )
+    as_own = _proxy_for_month(proxy, _resolve_snapshot(proxy, raw), raw, november)
+    in_october = _resolve_snapshot(proxy, raw, delivery_month=date(2026, 10, 1))
+    # The levies moved, or this proves nothing.
+    assert in_october.taxes.federal_excise != as_own.taxes.federal_excise
+    assert billed.taxes.federal_excise == pytest.approx(as_own.taxes.federal_excise)
+
+
+async def test_an_archived_card_standing_in_for_later_months_carries_no_settled_index(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The live card of an earlier Mega Smart Flex contract answers 503 and
+    the archive's November card is the newest inside the period. It stood in
+    for December with November's settled index, which a month-indexed card
+    bills ahead of December's own mean. November still bills on its own row,
+    and the period is retried since the live read failed just now."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    async def blip(*_a: Any, **_k: Any) -> Any:
+        raise ExtractorError("HTTP 503 fetching the card")
+
+    async def no_month(*_a: Any, **_k: Any) -> Any:
+        return None
+
+    mega = dataclasses.replace(
+        EXTRACTORS["mega"], fetch=blip, fetch_for_month=no_month, probe=None
+    )
+    november = make_snapshot(
+        supplier="mega",
+        contract="mega_smart_flex",
+        energy=VariableRates(
+            current=0.2897,
+            month_indexed=True,
+            formula_factor=1.17607,
+            formula_base=0.0101,
+            index_realised=0.2378,
+            settled_as_stated=True,
+        ),
+        publication_label="novembre 2026",
+    )
+
+    async def archive(
+        _session: Any, _s: str, _c: str, _r: str, month: date
+    ) -> ArchivedCard | None:
+        if month != date(2026, 11, 1):
+            return None
+        return ArchivedCard(snapshot=november, read_by_ocr=False)
+
+    own = make_snapshot(supplier="engie", contract="engie_easy_fixed")
+    coordinator = SimpleNamespace(_snapshot=own, _snapshot_raw=own, entry=make_entry())
+    freezer.move_to("2026-12-20 12:00:00+01:00")
+    period = ContractPeriod(
+        date(2026, 6, 1), date(2026, 12, 10), _held("mega", "mega_smart_flex")
+    )
+    with (
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+        patch.object(period_cards, "get_extractor", lambda _id: mega),
+    ):
+        got = await period_cards.period_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            period,
+        )
+        proxy, _ex, card, stand_in, read_failed, _ocr, raw = got
+        assert card is not None and raw is not None
+        assert not stand_in and read_failed
+        walked = {
+            month: await snapshot_months._snapshot_for_month(
+                hass,
+                None,  # type: ignore[arg-type]
+                mega,
+                "mega_smart_flex",
+                "wallonia",
+                month,
+                card,
+                proxy,
+                current_raw=raw,
+            )
+            for month in (date(2026, 11, 1), date(2026, 12, 1))
+        }
+    own_month = walked[date(2026, 11, 1)].energy
+    december = walked[date(2026, 12, 1)].energy
+    assert isinstance(raw.energy, VariableRates)
+    assert isinstance(own_month, VariableRates)
+    assert isinstance(december, VariableRates)
+    assert raw.energy.index_realised is None
+    assert own_month.index_realised == 0.2378
+    assert december.index_realised is None
+    assert not december.settled_as_stated
+
+
 async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
     hass: HomeAssistant, freezer: Any
 ) -> None:

@@ -25,8 +25,8 @@
 
 """The card an earlier contract of the year is priced on: the one its
 supplier publishes today, the archive's reading of one published as page
-images, the newest one an archive kept inside the contract's days, or the
-entry's own as the last resort.
+images, the newest one an archive kept inside the contract's days, a
+withdrawn product's last card, or the entry's own as the last resort.
 """
 
 from __future__ import annotations
@@ -44,17 +44,22 @@ from homeassistant.util import dt as dt_util
 from .compare_inputs import _QuoteEntry
 from .const import CONF_CONTRACT, CONF_DSO, CONF_REGION, CONF_SUPPLIER, SUPPLIER_CUSTOM
 from .providers import get as get_extractor
+from .providers import withdrawn_on
 from .providers._pdf import is_transient_fetch_error
 from .providers._resolve import without_welcome_credit
 from .providers.base import CardNotReadableError, SupplierExtractor, SupplierSnapshot
 from .providers.custom import build_snapshot as build_custom_snapshot
-from .snapshot_months import month_card, month_card_failed
+from .snapshot_months import month_card_failed, month_row
 from .snapshot_resolve import (
     _resolve_snapshot,
     ensure_delivery_year_sheet,
     entry_annual_kwh,
 )
-from .snapshot_stand_ins import card_for_unreadable_month
+from .snapshot_stand_ins import (
+    _unsettled,
+    card_for_unreadable_month,
+    card_of_last_month_sold,
+)
 from .snapshot_store import fetch_shared
 
 if TYPE_CHECKING:
@@ -135,13 +140,24 @@ async def _latest_archived_card(
     period: ContractPeriod,
 ) -> tuple[SupplierSnapshot | None, bool]:
     """The newest card an archive holds for the old contract inside its days,
-    and, when there is none, whether a month's read failed just now.
+    as parsed, else a withdrawn product's last card, and, when there is
+    neither, whether a read failed just now.
 
     For a supplier that has left the market and no longer publishes one: DATS
     24's cards answer 404 since September 2026, and the project's archive keeps
-    the months it captured. ``month_card`` answers None for a month no archive
+    the months it captured. ``month_row`` answers None for a month no archive
     holds and for a month whose read failed, which ``month_card_failed`` tells
-    apart.
+    apart. The card is returned as parsed, so a month no archive holds is
+    billed its own federal levies on it rather than those of the card's month,
+    and without what settled the card's own month (``_unsettled``), which
+    that month still bills on its own row: a month-indexed card stood in
+    for the months after it at its month's settled index.
+
+    A withdrawn product's card address is gone once it is no longer sold
+    (Mega Off-peak after October 2026), so a period after its last card month
+    finds nothing inside its days. It is priced on that last card, as the
+    entry's own contract on the product is (``card_of_last_month_sold``),
+    rather than on the household's current card from another supplier.
     """
     data = proxy.data
     contract = data.get(CONF_CONTRACT, "")
@@ -150,16 +166,30 @@ async def _latest_archived_card(
     first = date(period.start.year, period.start.month, 1)
     failed = False
     while month >= first:
-        card = await month_card(
+        card = await month_row(
             hass, session, extractor, contract, region, month, proxy, nearest_area=True
         )
         if card is not None:
-            return card, False
+            return _unsettled(card), False
         failed = failed or month_card_failed(
             hass, extractor.id, contract, region, month
         )
         month = (month - timedelta(days=1)).replace(day=1)
-    return None, failed
+    withdrawn = withdrawn_on(extractor.id, contract)
+    if withdrawn is None:
+        return None, failed
+    try:
+        archived = await card_of_last_month_sold(
+            session, extractor.id, contract, region, withdrawn, proxy
+        )
+    except Exception as err:  # a blip on the archive is not this period's problem
+        _LOGGER.debug(
+            "card archive read failed for %s/%s: %s", extractor.id, contract, err
+        )
+        return None, True
+    if archived is None:
+        return None, failed
+    return archived.snapshot, False
 
 
 async def _delivery_year_sheets(
@@ -195,16 +225,16 @@ async def period_card(
     SupplierSnapshot | None,
 ]:
     """The stand-in entry, extractor and card an earlier contract is priced on,
-    whether that card is the entry's own standing in, whether it stands in
-    because a read failed just now (``PricedPeriod.read_failed``), whether
+    whether that card is the entry's own standing in, whether it or an
+    archived card stands in for the supplier's own because a read failed just
+    now (``PricedPeriod.read_failed``), so the period is priced again, whether
     it was read off the archive's OCR reading, and the card it was resolved
     from.
 
     The last is what the walk resolves for a month no archive holds, which
     owes that month's federal levies rather than today's
-    (``_snapshot_for_month``): the card as parsed, the entry's own
-    (``_snapshot_raw``) where that stands in, and ``None`` for an archived
-    card, which was resolved for its own month.
+    (``_snapshot_for_month``): the card as parsed, or the entry's own
+    (``_snapshot_raw``) where that stands in.
 
     The card is the one its supplier publishes today, resolved for this
     household, and each month still bills on its own archived card through the
@@ -212,8 +242,10 @@ async def period_card(
     entry's current card does for its own contract. A card published as page
     images is the archive's reading of it (``_current_card``). A supplier that
     no longer publishes one falls back to the newest card an archive kept
-    inside the period, and one with neither to the entry's current card, the
-    last resort. ``None`` only when the entry has no card of its own either.
+    inside the period, or a withdrawn product's last card
+    (``_latest_archived_card``), and one with neither to the entry's current
+    card, the last resort. ``None`` only when the entry has no card of its own
+    either.
 
     A stand-in prices the days and nothing the card offers a new customer: it
     is walked with the old contract's start date, so a welcome credit left on
@@ -231,20 +263,20 @@ async def period_card(
     extractor = get_extractor(str(period.data.get(CONF_SUPPLIER, "")))
     fallback = getattr(coordinator, "_snapshot", None)
     raw, read_by_ocr, read_failed = await _current_card(hass, session, extractor, proxy)
+    if raw is None and fallback is not None:
+        raw, archive_failed = await _latest_archived_card(
+            hass, session, extractor, proxy, period
+        )
+        read_failed = read_failed or archive_failed
     await _delivery_year_sheets(session, proxy, raw, period)
     card = (
         None
         if raw is None
         else _resolve_snapshot(proxy, raw, annual_kwh=entry_annual_kwh(proxy))
     )
-    if card is None and fallback is not None:
-        card, archive_failed = await _latest_archived_card(
-            hass, session, extractor, proxy, period
-        )
-        read_failed = read_failed or archive_failed
     if card is None:
         stand_in = None if fallback is None else without_welcome_credit(fallback)
         own_raw = getattr(coordinator, "_snapshot_raw", None)
         await _delivery_year_sheets(session, proxy, own_raw, period)
         return proxy, extractor, stand_in, True, read_failed, False, own_raw
-    return proxy, extractor, card, False, False, read_by_ocr, raw
+    return proxy, extractor, card, False, read_failed, read_by_ocr, raw
