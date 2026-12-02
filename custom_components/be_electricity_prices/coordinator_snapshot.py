@@ -183,6 +183,7 @@ class _SnapshotMixin:
     _stale_snapshot: dict[str, Any] | None
     _card_unreadable: bool
     _archive_asked: bool
+    _card_fetched: bool
     _card_read_by_ocr: bool
     _last_error: str | None
     _supplier_tuple: tuple[str, str, str]
@@ -609,6 +610,7 @@ class _SnapshotMixin:
         the one held, whether or not the fetch failed.
         """
         self._archive_asked = False
+        self._card_fetched = False
         await self._refresh_from_supplier()
         if (
             not self._archive_asked
@@ -751,6 +753,7 @@ class _SnapshotMixin:
                 # Only a real fetch satisfies a forced refresh, and only a real
                 # fetch clears the extractor issue.
                 self._force_refresh = False
+                self._card_fetched = True
                 self._sync_extractor_issue(None)
             return
 

@@ -317,6 +317,10 @@ class BePricesCoordinator(
         # Whether this refresh has already asked the card archive for a
         # stand-in, so a card it just adopted is not looked up again.
         self._archive_asked = False
+        # Whether this refresh fetched a card from the supplier itself, for
+        # the stale card's retry: a card the archive stood in, or a
+        # sibling's, says nothing of whether the supplier answered.
+        self._card_fetched = False
         # Whether the prices being served were read off a picture of the
         # card rather than out of it: the archive walk's OCR reading,
         # adopted because the supplier publishes page images. Set when

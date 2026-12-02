@@ -28,20 +28,29 @@ the card only when that cleared it."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+from custom_components.be_electricity_prices.api import EntsoeError
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.markdown_text import escape_markdown
-from tests import make_entry, make_snapshot
+from custom_components.be_electricity_prices.providers._rates import DynamicRates
+from custom_components.be_electricity_prices.providers.base import ExtractorError
+from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+from tests import make_entry, make_snapshot, make_stub_extractor
+
+_SNAPSHOT = "custom_components.be_electricity_prices.coordinator_snapshot"
 
 
 def _stale_entry(hass: HomeAssistant) -> BePricesCoordinator:
@@ -54,6 +63,27 @@ def _stale_entry(hass: HomeAssistant) -> BePricesCoordinator:
     coord._last_error = "HTTP 503 fetching https://card.test/x.pdf"
     coord._sync_stale_issue(coord._snapshot_overdue())
     return coord
+
+
+@contextmanager
+def _supplier(
+    answer: object, archived: tuple[date, ArchivedCard] | None = None
+) -> Iterator[None]:
+    """The supplier answers the card fetch with ``answer``, a card or an
+    error, and the card archive with ``archived``."""
+
+    async def _fetch(*_args: object, **_kwargs: object) -> object:
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    with (
+        patch(
+            f"{_SNAPSHOT}.get_extractor", return_value=make_stub_extractor(fetch=_fetch)
+        ),
+        patch(f"{_SNAPSHOT}.newest_archived_card", AsyncMock(return_value=archived)),
+    ):
+        yield
 
 
 @pytest.mark.parametrize("cured", [True, False])
@@ -117,16 +147,130 @@ async def test_a_card_the_supplier_has_not_replaced_says_the_supplier_is_late(
     manager = hass.data["repairs"]["flow_manager"]
     form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
 
-    async def _fetched(*_args: object, wait: bool = False) -> None:
-        coord._snapshot_fetched_at = dt_util.utcnow()
-        coord._last_error = ""
+    late = make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
 
-    with patch.object(coord, "async_force_refresh", AsyncMock(side_effect=_fetched)):
+    async def _body() -> None:
+        await coord._maybe_refresh_snapshot()
+        raise UpdateFailed("the rest of the tick")
+
+    with _supplier(late), patch.object(coord, "_update_body", side_effect=_body):
         done = await manager.async_configure(form["flow_id"], {})
     assert done["type"] is FlowResultType.ABORT
     assert done["reason"] == "supplier_late"
     assert done["description_placeholders"] == {"supplier": "Eneco"}
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+
+async def test_a_spot_outage_after_the_fetch_still_says_the_supplier_is_late(
+    hass: HomeAssistant,
+) -> None:
+    """last_error holds whatever step of the tick failed last. Both day-ahead
+    sources down after the card was fetched filled it, and the flow said the
+    card still could not be refreshed, quoting ENTSO-E."""
+    assert await async_setup_component(hass, "repairs", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    late = dt_util.now().date() - timedelta(days=20)
+    coord = _stale_entry(hass)
+    coord._set_snapshot(make_snapshot(valid_until=late))
+    issue_id = f"snapshot_stale_{coord.entry.entry_id}"
+    manager = hass.data["repairs"]["flow_manager"]
+    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    dynamic = make_snapshot(
+        energy=DynamicRates(factor=1.0, base=0.01), valid_until=late
+    )
+    hour = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    outage = EntsoeError("ENTSO-E: HTTP 503; fallback: energy-charts: HTTP 502")
+
+    async def _body() -> None:
+        # The card fetch works, then the spot step serves the cached curve.
+        await coord._maybe_refresh_snapshot()
+        with (
+            patch.object(coord, "_fetch_spot_prices", AsyncMock(side_effect=outage)),
+            patch.object(coord, "_fallback_spots", return_value={hour: 0.1}),
+        ):
+            await coord._tick_spot_prices(dynamic)
+        raise UpdateFailed("the rest of the tick")
+
+    with (
+        _supplier(make_snapshot(valid_until=late)),
+        patch.object(coord, "_update_body", side_effect=_body),
+    ):
+        done = await manager.async_configure(form["flow_id"], {})
+    assert coord._last_error.startswith("ENTSO-E:")
+    assert done["type"] is FlowResultType.ABORT
+    assert done["reason"] == "supplier_late"
+
+
+async def test_a_tick_refused_after_the_fetch_still_says_the_supplier_is_late(
+    hass: HomeAssistant,
+) -> None:
+    """A step after the card fetch that refuses to publish, the excise law
+    gate here, has its message copied into last_error, which read as the
+    fetch having failed."""
+    assert await async_setup_component(hass, "repairs", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    coord = _stale_entry(hass)
+    coord._set_snapshot(
+        make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
+    )
+    issue_id = f"snapshot_stale_{coord.entry.entry_id}"
+    manager = hass.data["repairs"]["flow_manager"]
+    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+
+    late = make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
+
+    async def _body() -> None:
+        await coord._maybe_refresh_snapshot()
+        raise UpdateFailed(
+            "the excise is not known yet: the law could not be read from Justel"
+        )
+
+    # The real refresh runs; only the rest of the tick body is stubbed.
+    with _supplier(late), patch.object(coord, "_update_body", side_effect=_body):
+        done = await manager.async_configure(form["flow_id"], {})
+    assert coord._last_error.startswith("the excise is not known yet")
+    assert done["type"] is FlowResultType.ABORT
+    assert done["reason"] == "supplier_late"
+
+
+async def test_an_archived_card_after_a_failed_fetch_is_not_a_late_supplier(
+    hass: HomeAssistant,
+) -> None:
+    """The card archive stands in a later card after the fetch failed, which
+    moves the card's stamp although the supplier never answered. A check
+    keyed on that stamp would read the still overdue card as a late
+    supplier; the flow keys on whether the fetch itself worked, and reports
+    the 503."""
+    assert await async_setup_component(hass, "repairs", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    today = dt_util.now().date()
+    coord = _stale_entry(hass)
+    coord._set_snapshot(make_snapshot(valid_until=today - timedelta(days=45)))
+    issue_id = f"snapshot_stale_{coord.entry.entry_id}"
+    manager = hass.data["repairs"]["flow_manager"]
+    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    archived = ArchivedCard(
+        snapshot=make_snapshot(valid_until=today - timedelta(days=15)),
+        read_by_ocr=False,
+    )
+    error = ExtractorError("HTTP 503 fetching https://card.test/x.pdf")
+
+    async def _body() -> None:
+        await coord._maybe_refresh_snapshot()
+        raise UpdateFailed("the rest of the tick")
+
+    with (
+        _supplier(error, (month, archived)),
+        patch.object(coord, "_update_body", side_effect=_body),
+    ):
+        done = await manager.async_configure(form["flow_id"], {})
+    # The archive's card stood in, stamped with its month.
+    assert coord._snapshot_fetched_at == datetime(
+        month.year, month.month, 1, tzinfo=UTC
+    )
+    assert done["type"] is FlowResultType.ABORT
+    assert done["reason"] == "still_stale"
 
 
 async def test_an_entry_that_is_not_loaded_keeps_its_card(

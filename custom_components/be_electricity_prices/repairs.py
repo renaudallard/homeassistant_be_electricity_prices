@@ -74,7 +74,12 @@ class RetryFetchFlow(RepairsFlow):
         if coordinator._snapshot is None or coordinator._snapshot_overdue():
             # Finishing the flow would delete the Repairs card although
             # nothing was fixed; aborted, it stays.
-            if coordinator._snapshot is not None and not coordinator._last_error:
+            # Whether the fetch worked is told by what the refresh saw, not
+            # by last_error, which is the error of whatever step of the tick
+            # failed last, the day-ahead or the excise law after the fetch
+            # too, nor by the card's stamp, which a card the archive stands
+            # in after a failed fetch moves.
+            if coordinator._snapshot is not None and coordinator._card_fetched:
                 # The fetch worked, so the card is fresh and still overdue by
                 # its period: the supplier has published none since.
                 return self.async_abort(
