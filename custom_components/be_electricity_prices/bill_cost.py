@@ -59,6 +59,7 @@ from .backfill_window import _BACKFILL_FIRST_MONTH, ensure_year_sheets
 from .bill_check import _months, has_own_card
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
+from .energy_meters import noting_failed_reads
 from .fees import bills_capacity
 from .providers import get as get_extractor
 from .spot_stats import (
@@ -216,24 +217,27 @@ async def window_cost(
             coordinator._session, entry, raw, list(range(start.year, end.year + 1))
         )
         breakdown: dict[str, float] = {}
-        cost = await _compute_current_year_cost(
-            coordinator.hass,
-            coordinator._session,
-            get_extractor(entry.data[CONF_SUPPLIER]),
-            snapshot,
-            entry,
-            historical_spots=own_day_ahead(entry.data, spots),
-            spot_quarters=own_day_ahead(entry.data, quarters),
-            spp_weights=spp,
-            rlp_weights=rlp,
-            billed_peak_kw=(
-                coordinator._billed_peak_kw() if bills_capacity(entry.data) else 0.0
-            ),
-            breakdown=breakdown,
-            window_start_override=start,
-            window_end=end,
-            snapshot_raw=raw,
-        )
+        # A read the recorder failed reads as a meter that measured nothing,
+        # which no bill is held against: the answer names it, not covered.
+        with noting_failed_reads() as failed:
+            cost = await _compute_current_year_cost(
+                coordinator.hass,
+                coordinator._session,
+                get_extractor(entry.data[CONF_SUPPLIER]),
+                snapshot,
+                entry,
+                historical_spots=own_day_ahead(entry.data, spots),
+                spot_quarters=own_day_ahead(entry.data, quarters),
+                spp_weights=spp,
+                rlp_weights=rlp,
+                billed_peak_kw=(
+                    coordinator._billed_peak_kw() if bills_capacity(entry.data) else 0.0
+                ),
+                breakdown=breakdown,
+                window_start_override=start,
+                window_end=end,
+                snapshot_raw=raw,
+            )
     finally:
         coordinator._spot_prune_holds -= 1
     # The months no card of their own was found for, which the walk billed
@@ -244,13 +248,15 @@ async def window_cost(
         for month in _months(start, end)
         if not await has_own_card(coordinator, month)
     ]
+    unread: list[JsonValueType] = [*sorted(failed)]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "cost": None if cost is None else round(cost, 2),
-        "covered": _covered(breakdown) and not stand_in,
+        "covered": _covered(breakdown) and not stand_in and not failed,
         "days": (end - start).days + 1,
         "months_on_stand_in_card": stand_in,
+        "meters_not_read": unread,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
         "load_profile": rlp is not None,

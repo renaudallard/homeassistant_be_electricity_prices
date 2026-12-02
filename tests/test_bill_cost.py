@@ -523,3 +523,63 @@ async def test_a_custom_entrys_card_is_its_own_every_month() -> None:
     with patch.object(bill_check, "month_card", AsyncMock(return_value=None)) as card:
         assert await bill_check.has_own_card(coordinator, date(2025, 7, 1))
     card.assert_not_awaited()
+
+
+def _rows(entity_id: str, start: date, end: date, period: str) -> list[Any]:
+    """Recorder rows of a meter drawing 0,5 kWh an hour (consumption) or
+    exporting 0,3 (injection), with a running sum from 2025."""
+    origin = dt_util.as_utc(dt_util.start_of_local_day(date(2025, 1, 1)))
+    per_hour = 0.5 if entity_id == "sensor.cons" else 0.3
+    out = []
+    if period == "hour":
+        for hour in bill_cost._hours(start, end):
+            total = ((hour - origin).total_seconds() / 3600 + 1) * per_hour
+            out.append({"start": hour.timestamp(), "change": per_hour, "sum": total})
+        return out
+    day = start
+    while day <= end:
+        lo = dt_util.as_utc(dt_util.start_of_local_day(day))
+        hi = dt_util.as_utc(dt_util.start_of_local_day(day + timedelta(days=1)))
+        hours = (hi - lo).total_seconds() / 3600
+        total = (hi - origin).total_seconds() / 3600 * per_hour
+        out.append({"start": lo.timestamp(), "change": hours * per_hour, "sum": total})
+        day += timedelta(days=1)
+    return out
+
+
+async def test_a_failed_recorder_read_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any
+) -> None:
+    """The injection read fails: it reads as a meter that exported nothing,
+    so consumption bills without its netting while every day still reads
+    as seen. The answer names the meter and is not covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    entry = await _entry(hass)
+    answers: dict[str, Any] = {}
+    # Read through the recorder, under the stand-in _offline puts on it.
+    daily = energy_meters._recorder_daily_kwh
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        if entity_id in answers.get("fail", ()):
+            return None
+        return _rows(entity_id, start, end, period)
+
+    with (
+        _offline({}),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        got = {}
+        for name, fail in (("ok", ()), ("failed", ("sensor.inj",))):
+            answers["fail"] = fail
+            got[name] = await _cost(
+                hass, entry.entry_id, "2026-02-01", "2026-04-30", hass_admin_user.id
+            )
+    assert got["ok"]["covered"] is True
+    assert got["failed"]["cost"] > got["ok"]["cost"] + 100
+    assert got["failed"]["covered"] is False
+    assert got["ok"]["meters_not_read"] == []
+    assert got["failed"]["meters_not_read"] == ["sensor.inj"]

@@ -1829,10 +1829,11 @@ window, as the meter readout that closes a bill settles it, whichever years
 the days fall in. Each hour is weighted on the load and solar profiles of its
 own year. A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
-year-to-date bills it, and listed in `months_on_stand_in_card`. The answer
-has the cost VAT included (`cost`), `covered`, true when the meters have a
-reading for every day, every day or hour was priced in full and no month is
-on a stand-in card (false when a month's card lacks the entry's network, an
+year-to-date bills it, and listed in `months_on_stand_in_card`; a meter the
+recorder failed to read is listed in `meters_not_read`. The answer has the
+cost VAT included (`cost`), `covered`, true when the meters have a reading
+for every day, every day or hour was priced in full, no month is on a
+stand-in card and no read failed (false when a month's card lacks the entry's network, an
 hour has no day-ahead for its energy, or an exported hour had no feed-in
 credit), and the walk's `breakdown` (the kWh, the energy, network, tax and
 fee legs, and the days or hours it saw and priced). A start before 1 February 2022 or before the last recorded change of
