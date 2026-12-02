@@ -194,7 +194,8 @@ not serve; the coordinator then falls back to its time based TTL.
 ### Historical fetch (archive)
 
 There is **no** `fetch_for_month` on the extractor (`EXTRACTOR`,
-`totalenergies.py`, only sets `fetch` and `probe`). TotalEnergies is an
+`totalenergies.py`, sets `fetch`, `probe`, `settle_month` and
+`settles_on_next_card`). TotalEnergies is an
 overwrite-in-place supplier: the `/latest/` URL exposes only the current month
 and no dated archive is reachable (`providers/base.py`). Since September
 2026 the repository's own card archive (`.github/workflows/archive_cards.yml`)
@@ -748,7 +749,7 @@ This places TotalEnergies in two of the injection taxonomy shapes
 month-indexed formula for every other product. Until September 2026 both came off
 the product cards, and from October 2026 they come off the separate feed-in cards.
 Shape (c) spot-indexed-variable is not used, which is a statement
-about the INDEX and not about the flag: 8 of the 9 contracts set
+about the INDEX and not about the flag: 13 of the 14 contracts set
 `spot_indexed_injection`, because a monthly-mean credit needs spots the energy leg
 never fetches.
 
