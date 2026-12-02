@@ -50,7 +50,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from custom_components.be_electricity_prices.providers.engie import parse_snapshot
-from tests import fixture_text
+from tests import FIXTURES, fixture_text
 
 
 def _dynamic_three_regions() -> dict[str, str]:
@@ -70,6 +70,27 @@ def test_engie_is_registered() -> None:
     assert "engie_empower_flextime" in contract_ids
     assert "engie_easy_fixed" in contract_ids
     assert "engie_easy_variable" in contract_ids
+
+
+@pytest.mark.parametrize(
+    ("contract", "name", "data"),
+    [
+        ("engie_easy_fixed", "engie_easy_fixed_v_2024-06", 13.95),
+        ("engie_dynamic", "engie_dynamic_v_2024-06", 15.14),
+    ],
+)
+def test_2024_flemish_data_fee_follows_the_meter_reading(
+    contract: str, name: str, data: float
+) -> None:
+    """The 2024 cards print the Fluvius data-management fee twice, "regime de
+    mesure : quart-horaire 15,14" and "mensuel/annuel 13,95". A household is
+    read monthly or yearly unless a dynamic contract needs the quarter-hour
+    reading, so only the dynamic cards bill 15,14."""
+    text = (FIXTURES / f"{name}.pypdf72.txt").read_text(encoding="utf-8")
+    snap = parse_snapshot(contract, {REGION_FLANDERS: text})
+    assert snap.dsos["fluvius_antwerpen"].data_management_per_year == (
+        pytest.approx(data)
+    )
 
 
 def test_empower_flextime_extracts_tou_triplet() -> None:
@@ -1165,7 +1186,9 @@ def test_a_crafted_row_is_read_in_time_linear_in_its_length(
         "named": _engie_cards.published_index,
         "contribution": _engie_overlays._extract_energy_contribution,
         "excise": _engie_overlays._extract_federal_excise,
-        "flanders": _engie_overlays._extract_flanders_dsos,
+        "flanders": lambda text: _engie_overlays._extract_flanders_dsos(
+            text, quarter_hourly=False
+        ),
         "wallonia": _engie_overlays._extract_wallonia_dsos,
     }
     started = time.perf_counter()

@@ -224,13 +224,19 @@ _DIGITAL_HEADING_RE = re.compile(r"Compteur\s+digital")
 _DIGITAL_END_RE = re.compile(r"Compteur\s+analogique|Suppléments")
 
 
-def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
+def _extract_flanders_dsos(text: str, *, quarter_hourly: bool) -> dict[str, DsoOverlay]:
     """Read the Compteur digital Fluvius table.
 
     Static cards include both a digital and an analog meter table; the
     integration only uses the digital one. Distribution rates already
     include transport ('incluant déjà les coûts de transport') so we set
     ``transport=0`` and put the full c€/kWh into ``distribution_single``.
+
+    The data-management fee is printed for the quarter-hour reading and
+    for the monthly or yearly one, 15,14 and 13,95 in 2024 and one figure
+    from 2025. Only the dynamic and Flextime contracts need the quarter-hour
+    reading (``quarter_hourly``); every other contract bills the second
+    column.
 
     The table runs from the first heading to the first end past it. Found as
     one pattern, a card with no end was scanned to its close again from every
@@ -250,7 +256,7 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
         capacity = to_float(row[0])
         dist_normal = to_float(row[1])
         dist_excl = to_float(row[2])
-        data_qh = to_float(row[3])
+        data = to_float(row[3] if quarter_hourly else row[4])
         out[key] = DsoOverlay(
             distribution_single=dist_normal / 100.0,
             # Group 3 is the "tarif-kWh exclusif nuit" column, lower than
@@ -258,7 +264,7 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
             # of falling back to the day rate.
             distribution_exclusive_night=dist_excl / 100.0,
             transport=0.0,
-            data_management_per_year=data_qh,
+            data_management_per_year=data,
             capacity_eur_per_kw_year=capacity,
         )
     return out

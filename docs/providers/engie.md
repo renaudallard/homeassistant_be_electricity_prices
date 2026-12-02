@@ -472,7 +472,10 @@ canonical keys one-to-one:
 
 Each row yields capacity (`capacity_eur_per_kw_year`), distribution single,
 distribution exclusive-night (a lower dedicated night-meter rate), and the
-quarter-hourly data-management fee (`_engie_overlays.py`).
+data-management fee (`_engie_overlays.py`). The table prints that fee for the
+quarter-hour reading and for the monthly or yearly one (15,14 and 13,95 in 2024,
+one figure from 2025): the dynamic and Flextime contracts, which need the
+quarter-hour reading, take the first, every other contract the second.
 
 ### Wallonia (`_extract_wallonia_dsos`, `_engie_overlays.py`)
 

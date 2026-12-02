@@ -639,7 +639,9 @@ def parse_snapshot(
     for region_key, text in region_texts.items():
         renewables = _extract_consumption_renewables(text)
         if region_key == REGION_FLANDERS:
-            dsos.update(_extract_flanders_dsos(text))
+            # Dynamic and Flextime bill on the quarter-hour reading (SMR3).
+            quarter_hourly = contract.kind in ("dynamic", "tou")
+            dsos.update(_extract_flanders_dsos(text, quarter_hourly=quarter_hourly))
             flanders_renewables = renewables
             energy_fund = _extract_energy_fund(
                 text,
