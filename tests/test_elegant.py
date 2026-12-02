@@ -505,23 +505,49 @@ def _offers(month: str, *keys: str, day: str = "01") -> str:
     return json.dumps([{"result": {"data": {"productOffers": offers}}}])
 
 
+_SEARCH = "https://www.elegant.be/api/trpc/tariefArchief.search"
+_INDEX_LIST = "https://www.elegant.be/api/trpc/energyExchanges.listIndexes"
+_INDEX_RATES = "https://www.elegant.be/api/trpc/energyExchanges.getRates"
+# The ids the index list gave EPEXDAMREK and EPEXDAMSPP on 2026-12-02.
+_REK, _SPP = "7", "13"
+
+
+def _published() -> dict[str, str | ExtractorError]:
+    """The index list and the EPEXDAMREK and EPEXDAMSPP series as Elegant
+    served them on 2026-12-02, November 2026 the last month, by request."""
+    return {
+        "list": (FIXTURES / "elegant_index_list_2026-12-02.json").read_text(),
+        _REK: (FIXTURES / "elegant_index_rates_epexdamrek_2026-12-02.json").read_text(),
+        _SPP: (FIXTURES / "elegant_index_rates_epexdamspp_2026-12-02.json").read_text(),
+    }
+
+
 def _archive(
     monkeypatch: pytest.MonkeyPatch,
     answers: Mapping[str, str | ExtractorError],
     cards: dict[str, str],
 ) -> list[str]:
-    """Serve ``answers`` (search answer by date, or the error the search
-    raises) and ``cards`` (card text by chart URL) to the archive reader;
-    returns the dates asked for."""
+    """Serve ``answers`` (search answer by date, the index list as "list"
+    and a series by its id, or the error the request raises) and ``cards``
+    (card text by chart URL) to the archive reader; returns what was asked
+    for."""
     asked: list[str] = []
 
     async def search(_session: Any, url: str, *, params: dict[str, str]) -> str:
-        assert url == "https://www.elegant.be/api/trpc/tariefArchief.search"
         query = json.loads(params["input"])["0"]
-        assert query["energyType"] == "Electricity"
-        assert query["customerType"] == "Residential"
-        asked.append(query["date"])
-        answer = answers[query["date"]]
+        if url == _INDEX_LIST:
+            assert query == {"energyType": "Electricity"}
+            key = "list"
+        elif url == _INDEX_RATES:
+            assert set(query) == {"exchangeId"}
+            key = str(query["exchangeId"])
+        else:
+            assert url == _SEARCH
+            assert query["energyType"] == "Electricity"
+            assert query["customerType"] == "Residential"
+            key = query["date"]
+        asked.append(key)
+        answer = answers[key]
         if isinstance(answer, ExtractorError):
             raise answer
         return answer
@@ -538,63 +564,87 @@ def _chart(contract_id: str, month: str, day: str = "01") -> str:
     return _CHART + quote(_path(_KEYS[contract_id], month, day), safe="")
 
 
-async def test_a_closed_month_settles_on_the_indices_the_next_card_names(
+async def test_a_closed_month_settles_on_the_published_indices(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """September's card prints August's indices; October's names
-    September's, 15,641 and 10,053 c€/kWh, and every register and the
-    credit are rebuilt on them."""
-    keys = tuple(_KEYS.values())
+    """September's card prints August's indices and names them, 12,932 and
+    7,911 c€/kWh, which the series hold; every register and the credit are
+    rebuilt on September's, 156,41 and 100,53 EUR/MWh."""
     asked = _archive(
         monkeypatch,
-        {
-            "2026-09-01": _offers("202609", *keys),
-            "2026-10-01": _offers("202610", *keys),
-        },
-        {
-            _chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf"),
-            _chart(_FLEX, "202610"): _card("elegant_flex_2026-10.pdf"),
-        },
+        {**_published(), "2026-09-01": _offers("202609", *_KEYS.values())},
+        {_chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf")},
     )
     snap = await elegant.fetch_for_month(
         make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 9, 14)
     )
-    assert asked == ["2026-09-01", "2026-10-01"]
+    assert asked == ["2026-09-01", "list", _REK, _SPP]
     assert snap is not None
     assert not snap.provisional
     assert snap.source_url == _chart(_FLEX, "202609")
     assert snap.publication_label == "september 2026"
+    index, spp = 0.1564058333, 0.1005259007
     energy = snap.energy
     assert isinstance(energy, VariableRates)
-    assert energy.index_realised == pytest.approx(0.15641)
-    assert energy.current == pytest.approx(1.1448 * 0.15641 + 0.01961)
-    assert energy.peak == pytest.approx(1.092 * 1.06 * 0.15641 + 0.01961)
-    assert energy.offpeak == pytest.approx(1.068 * 1.06 * 0.15641 + 0.01961)
+    assert energy.index_realised == pytest.approx(index)
+    assert energy.current == pytest.approx(1.1448 * index + 0.01961)
+    assert energy.peak == pytest.approx(1.092 * 1.06 * index + 0.01961)
+    assert energy.offpeak == pytest.approx(1.068 * 1.06 * index + 0.01961)
     assert energy.exclusive_night == energy.offpeak
     injection = snap.injection
     assert injection is not None
-    assert injection.index_realised == pytest.approx(0.10053)
-    assert injection.current == pytest.approx(0.85 * 0.10053 - 0.015)
+    assert injection.index_realised == pytest.approx(spp)
+    assert injection.current == pytest.approx(0.85 * spp - 0.015)
+
+
+async def test_october_settles_though_the_next_copy_names_september(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The archive's copy of 1 November 2026 names September's indices, as
+    October's does, while the live November card named October's, 17,419
+    and 14,152 c€/kWh: October settles on the series all the same."""
+    october = _card("elegant_flex_2026-10.pdf")
+    november = october.replace("Versie oktober 2026", "Versie november 2026")
+    assert november != october
+    assert elegant.published_indices(november) == elegant.published_indices(october)
+    keys = tuple(_KEYS.values())
+    _archive(
+        monkeypatch,
+        {
+            **_published(),
+            "2026-10-01": _offers("202610", *keys),
+            "2026-11-01": _offers("202611", *keys),
+        },
+        {_chart(_FLEX, "202610"): october, _chart(_FLEX, "202611"): november},
+    )
+    snap = await elegant.fetch_for_month(
+        make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 10, 1)
+    )
+    assert snap is not None
+    assert not snap.provisional
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.index_realised == pytest.approx(0.17419, abs=5e-6)
+    assert energy.current == pytest.approx(1.1448 * 0.1741931376 + 0.01961)
+    injection = snap.injection
+    assert injection is not None
+    assert injection.index_realised == pytest.approx(0.14152, abs=5e-6)
+    assert injection.current == pytest.approx(0.85 * 0.1415208112 - 0.015)
 
 
 async def test_zeker_vast_settles_its_credit_alone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Its card names the feed-in index alone, and its energy is fixed."""
-    _archive(
+    asked = _archive(
         monkeypatch,
-        {
-            "2026-09-01": _offers("202609", _KEYS[_VAST]),
-            "2026-10-01": _offers("202610", _KEYS[_VAST]),
-        },
-        {
-            _chart(_VAST, "202609"): _card("elegant_zeker_vast_2026-09.pdf"),
-            _chart(_VAST, "202610"): _card("elegant_zeker_vast_2026-10.pdf"),
-        },
+        {**_published(), "2026-09-01": _offers("202609", _KEYS[_VAST])},
+        {_chart(_VAST, "202609"): _card("elegant_zeker_vast_2026-09.pdf")},
     )
     snap = await elegant.fetch_for_month(
         make_text_session(""), _VAST, REGION_FLANDERS, date(2026, 9, 1)
     )
+    assert asked == ["2026-09-01", "list", _SPP]
     assert snap is not None
     assert not snap.provisional
     energy = snap.energy
@@ -602,20 +652,23 @@ async def test_zeker_vast_settles_its_credit_alone(
     assert energy.single == pytest.approx(0.1688)
     injection = snap.injection
     assert injection is not None
-    assert injection.index_realised == pytest.approx(0.10053)
-    assert injection.current == pytest.approx(0.85 * 0.10053 - 0.015)
+    assert injection.index_realised == pytest.approx(0.1005259007)
+    assert injection.current == pytest.approx(0.85 * 0.1005259007 - 0.015)
 
 
 async def test_the_running_month_stays_provisional(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    """Asked for a month that has not started, the archive offers nothing,
-    as it answered for 1 November on 2026-10-16: October keeps its printed
-    rates and is asked again, and November has no card."""
+    """A month still running keeps its printed rates and is asked again,
+    without asking for a series that cannot hold it yet. Asked for a month
+    that has not started, the archive offers nothing, as it answered for
+    1 November on 2026-10-16, so November has no card."""
+    freezer.move_to("2026-10-16 12:00:00+02:00")
     nothing = _offers("202611")
     asked = _archive(
         monkeypatch,
         {
+            **_published(),
             "2026-10-01": _offers("202610", _KEYS[_FLEX]),
             "2026-11-01": nothing,
             "2026-11-30": nothing,
@@ -638,43 +691,39 @@ async def test_the_running_month_stays_provisional(
         )
         is None
     )
-    # October asks for November's card to settle it, and the first day of
-    # November and its last both answer with no offer.
-    assert asked == [
-        "2026-10-01",
-        "2026-11-01",
-        "2026-11-30",
-        "2026-11-01",
-        "2026-11-30",
+    assert asked == ["2026-10-01", "2026-11-01", "2026-11-30"]
+
+
+def _series_without(series: str, month: str) -> str:
+    """A series answer short of the row starting with ``month``."""
+    answer = json.loads(series)
+    rates = answer[0]["result"]["data"]["rates"]
+    answer[0]["result"]["data"]["rates"] = [
+        rate for rate in rates if not rate["startDate"].startswith(month)
     ]
+    return json.dumps(answer)
 
 
-@pytest.mark.parametrize(
-    "following",
-    [
-        # October's card naming August's indices, as a card that skipped a
-        # month would.
-        lambda: _card("elegant_flex_2026-10.pdf").replace(
-            "de waarde van september 2026", "de waarde van augustus 2026"
-        ),
-        # An October card printing no index sentence at all.
-        lambda: _card("elegant_flex_2026-10.pdf").replace("namelijk de waarde", ""),
-    ],
-    ids=["another month", "no index"],
-)
-async def test_a_next_card_not_naming_the_month_settles_nothing(
-    monkeypatch: pytest.MonkeyPatch, following: Any
+def _series_scaled(series: str, scale: float) -> str:
+    """A series answer with every value multiplied by ``scale``."""
+    answer = json.loads(series)
+    for rate in answer[0]["result"]["data"]["rates"]:
+        rate["price"] *= scale
+    return json.dumps(answer)
+
+
+async def test_a_month_not_published_yet_stays_provisional(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
+    """Closed, but not in the series yet, as on the morning of its next
+    month's first day: the month is asked again."""
+    freezer.move_to("2026-10-01 08:00:00+02:00")
+    published = _published()
+    published[_REK] = _series_without(str(published[_REK]), "2026-09")
     _archive(
         monkeypatch,
-        {
-            "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-            "2026-10-01": _offers("202610", _KEYS[_FLEX]),
-        },
-        {
-            _chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf"),
-            _chart(_FLEX, "202610"): following(),
-        },
+        {**published, "2026-09-01": _offers("202609", _KEYS[_FLEX])},
+        {_chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf")},
     )
     snap = await elegant.fetch_for_month(
         make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 9, 1)
@@ -684,20 +733,68 @@ async def test_a_next_card_not_naming_the_month_settles_nothing(
     assert isinstance(energy, VariableRates)
     assert energy.index_realised is None
     assert energy.current == pytest.approx(0.1677)
-    assert snap.injection is not None and snap.injection.index_realised is None
+    # The credit's series has the month, so the credit is settled.
+    assert snap.injection is not None
+    assert snap.injection.index_realised == pytest.approx(0.1005259007)
+
+
+@pytest.mark.parametrize(
+    ("change", "settles_credit"),
+    [
+        # The series in c€/kWh rather than EUR/MWh, read a tenth of its value.
+        (lambda p, card: p.update({_REK: _series_scaled(p[_REK], 0.1)}), True),
+        # The ids renumbered, EPEXDAMREK's answering EPEXDAMSPP's values.
+        (lambda p, card: p.update({_REK: p[_SPP]}), True),
+        # The card naming August's figures as July's.
+        (
+            lambda p, card: card.replace(
+                "de waarde van augustus 2026", "de waarde van juli 2026"
+            ),
+            False,
+        ),
+    ],
+    ids=["scale", "ids", "another month"],
+)
+async def test_a_series_not_holding_the_card_figure_settles_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[[dict[str, Any], str], str | None],
+    settles_credit: bool,
+) -> None:
+    """A series is used only where it holds the figure the card names for
+    the card's month, which tells a series on another scale or the other
+    index from the one the card names. A card naming no figure, or one on
+    a variable card, is refused before it gets here."""
+    published: dict[str, Any] = _published()
+    card = _card("elegant_flex_2026-09.pdf")
+    card = change(published, card) or card
+    _archive(
+        monkeypatch,
+        {**published, "2026-09-01": _offers("202609", _KEYS[_FLEX])},
+        {_chart(_FLEX, "202609"): card},
+    )
+    snap = await elegant.fetch_for_month(
+        make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 9, 1)
+    )
+    assert snap is not None and snap.provisional
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.index_realised is None
+    assert energy.current == pytest.approx(0.1677)
+    assert snap.injection is not None
+    assert (snap.injection.index_realised is not None) == settles_credit
 
 
 async def test_an_unreadable_archive_answer_is_no_card(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Refused rather than raised: the month falls back to the proxy, and a
-    month whose next card does not read is asked again."""
+    month whose index list does not read is asked again."""
     _archive(
         monkeypatch,
         {
             "2026-08-01": "<html>maintenance</html>",
             "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-            "2026-10-01": "[]",
+            "list": "[]",
         },
         {_chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf")},
     )
@@ -719,35 +816,21 @@ async def test_a_past_month_keeps_a_short_network_table(
     so a table short of an area keeps the card and settles it; the month
     cache bills the missing area on the nearest card printing it. As the
     running month's card it is refused, so the live card stands in, as
-    ``fetch`` refuses it. A short table on the next card does not hold back
-    the settlement, which reads only its indices."""
+    ``fetch`` refuses it."""
     september = _card("elegant_flex_2026-09.pdf")
-    october = _card("elegant_flex_2026-10.pdf")
-    short = {
-        name: text.replace("Fluvius Midden-Vl.", "Fluvius Gent")
-        for name, text in (("september", september), ("october", october))
-    }
-    assert short["september"] != september and short["october"] != october
-    answers = {
-        "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-        "2026-10-01": _offers("202610", _KEYS[_FLEX]),
-    }
+    short = september.replace("Fluvius Midden-Vl.", "Fluvius Gent")
+    assert short != september
+    answers = {**_published(), "2026-09-01": _offers("202609", _KEYS[_FLEX])}
     session = make_text_session("")
+    _archive(monkeypatch, answers, {_chart(_FLEX, "202609"): short})
     freezer.move_to("2026-10-16 12:00:00+02:00")
-    for sep, octo in ((short["september"], october), (september, short["october"])):
-        _archive(
-            monkeypatch,
-            answers,
-            {_chart(_FLEX, "202609"): sep, _chart(_FLEX, "202610"): octo},
-        )
-        snap = await elegant.fetch_for_month(
-            session, _FLEX, REGION_FLANDERS, date(2026, 9, 1)
-        )
-        assert snap is not None and not snap.provisional
-        assert isinstance(snap.energy, VariableRates)
-        assert snap.energy.index_realised == pytest.approx(0.15641)
-        assert ("fluvius_intergem" in snap.dsos) == (sep == september)
-    _archive(monkeypatch, answers, {_chart(_FLEX, "202609"): short["september"]})
+    snap = await elegant.fetch_for_month(
+        session, _FLEX, REGION_FLANDERS, date(2026, 9, 1)
+    )
+    assert snap is not None and not snap.provisional
+    assert isinstance(snap.energy, VariableRates)
+    assert snap.energy.index_realised == pytest.approx(0.1564058333)
+    assert "fluvius_intergem" not in snap.dsos
     freezer.move_to("2026-09-20 12:00:00+02:00")
     assert (
         await elegant.fetch_for_month(session, _FLEX, REGION_FLANDERS, date(2026, 9, 1))
@@ -755,32 +838,34 @@ async def test_a_past_month_keeps_a_short_network_table(
     )
 
 
-_SEARCH = "https://www.elegant.be/api/trpc/tariefArchief.search"
-
-
 @pytest.mark.parametrize(
-    "error",
-    [f"network error fetching {_SEARCH}: timeout", f"HTTP 503 fetching {_SEARCH}"],
+    ("failing", "url"),
+    [
+        ("2026-09-01", _SEARCH),
+        ("list", _INDEX_LIST),
+        (_REK, _INDEX_RATES),
+        (_SPP, _INDEX_RATES),
+    ],
 )
-@pytest.mark.parametrize("failing", ["2026-09-01", "2026-10-01"])
+@pytest.mark.parametrize(
+    "error", ["network error fetching {}: timeout", "HTTP 503 fetching {}"]
+)
 async def test_a_transient_archive_failure_is_raised(
-    monkeypatch: pytest.MonkeyPatch, error: str, failing: str
+    monkeypatch: pytest.MonkeyPatch, error: str, failing: str, url: str
 ) -> None:
-    """A timeout or a 5xx on the month's own search or on the next card's
-    says nothing about the month, so it is raised for the month cache to
-    retry instead of filing the month as absent or as an estimate."""
+    """A timeout or a 5xx on the month's own search or on the series it
+    settles on says nothing about the month, so it is raised for the month
+    cache to retry instead of filing the month as absent or as an
+    estimate."""
     answers: dict[str, str | ExtractorError] = {
+        **_published(),
         "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-        "2026-10-01": _offers("202610", _KEYS[_FLEX]),
     }
-    failure = answers[failing] = ExtractorError(error)
+    failure = answers[failing] = ExtractorError(error.format(url))
     _archive(
         monkeypatch,
         answers,
-        {
-            _chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf"),
-            _chart(_FLEX, "202610"): _card("elegant_flex_2026-10.pdf"),
-        },
+        {_chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf")},
     )
     with pytest.raises(ExtractorError) as caught:
         await elegant.fetch_for_month(
@@ -789,17 +874,20 @@ async def test_a_transient_archive_failure_is_raised(
     assert caught.value is failure
 
 
-@pytest.mark.parametrize("failing", ["2026-09-01", "2026-10-01"])
+@pytest.mark.parametrize(
+    ("failing", "url"),
+    [("2026-09-01", _SEARCH), ("list", _INDEX_LIST), (_SPP, _INDEX_RATES)],
+)
 async def test_a_missing_archive_answer_is_not_raised(
-    monkeypatch: pytest.MonkeyPatch, failing: str
+    monkeypatch: pytest.MonkeyPatch, failing: str, url: str
 ) -> None:
-    """A 404 is no blip: the month's own search failing is no card, the next
-    card's leaves the month provisional."""
+    """A 404 is no blip: the month's own search failing is no card, the
+    series' leaves the month provisional."""
     answers: dict[str, str | ExtractorError] = {
+        **_published(),
         "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-        "2026-10-01": _offers("202610", _KEYS[_FLEX]),
     }
-    answers[failing] = ExtractorError(f"HTTP 404 fetching {_SEARCH}")
+    answers[failing] = ExtractorError(f"HTTP 404 fetching {url}")
     _archive(
         monkeypatch,
         answers,
@@ -828,30 +916,27 @@ def test_published_indices_read_both_forms() -> None:
     assert vast[2] == pytest.approx(0.10053)
 
 
-async def test_a_variable_card_naming_one_index_settles_neither_leg(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """On a Flex card a lone figure could be either index, so neither leg is
-    settled on it."""
-    following = _card("elegant_flex_2026-10.pdf").replace(
-        "15,641 c€/kWh voor afname en 10,053 c€/kWh voor injectie", "10,053 c€/kWh"
-    )
-    _archive(
-        monkeypatch,
-        {
-            "2026-09-01": _offers("202609", _KEYS[_FLEX]),
-            "2026-10-01": _offers("202610", _KEYS[_FLEX]),
-        },
-        {
-            _chart(_FLEX, "202609"): _card("elegant_flex_2026-09.pdf"),
-            _chart(_FLEX, "202610"): following,
-        },
-    )
-    snap = await elegant.fetch_for_month(
-        make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 9, 1)
-    )
-    assert snap is not None and snap.provisional
-    assert snap.injection is not None and snap.injection.index_realised is None
+def test_the_series_keep_one_row_per_month() -> None:
+    """Asked for one month, the same call answers a row per day, each with
+    the month's value; only a row spanning a calendar month is a month's."""
+    day = {"endDate": "2026-10-02T00:00:00+02:00", "price": 174.1931376}
+    stray = {"startDate": "2026-10-01T00:00:00+02:00", **day}
+    month = {
+        "startDate": "2026-09-01T00:00:00+02:00",
+        "endDate": "2026-10-01T00:00:00+02:00",
+        "price": 156.4058333,
+    }
+    odd = [
+        {**month, "price": "156,4"},
+        {**month, "price": True},
+        {**month, "endDate": None},
+        "2026-09",
+    ]
+    # The month's row first, so a stray or odd row read would replace it.
+    body = json.dumps([{"result": {"data": {"rates": [month, stray, *odd]}}}])
+    assert elegant._monthly_values(body) == {
+        date(2026, 9, 1): pytest.approx(0.1564058333)
+    }
 
 
 async def test_a_month_without_the_product_is_not_archived(
@@ -881,19 +966,17 @@ async def test_the_launch_month_reads_the_first_day_with_the_product(
 ) -> None:
     """The current products start on 8 November 2025, when the 1st still
     offers the old ones. A contract signed later that month is billed on
-    the card of the 8th, settled on the 8,619 and 7,889 c€/kWh December's
-    card names for November."""
+    the card of the 8th, settled on November's 86,19 and 78,89 EUR/MWh, the
+    8,619 and 7,889 c€/kWh December's card names."""
     old = _offers("202111", "BEGreenFlexStroom", "BEComfortFlexStroom")
     new = _offers("202511", *_KEYS.values(), day="08")
-    answers = {f"2025-11-{day:02d}": old if day < 8 else new for day in range(1, 31)}
-    answers["2025-12-01"] = _offers("202512", *_KEYS.values())
+    answers: dict[str, str | ExtractorError] = {
+        f"2025-11-{day:02d}": old if day < 8 else new for day in range(1, 31)
+    }
     asked = _archive(
         monkeypatch,
-        answers,
-        {
-            _chart(_FLEX, "202511", "08"): _card("elegant_flex_2025-11.pdf"),
-            _chart(_FLEX, "202512"): _card("elegant_flex_2025-12.pdf"),
-        },
+        {**answers, **_published()},
+        {_chart(_FLEX, "202511", "08"): _card("elegant_flex_2025-11.pdf")},
     )
     snap = await elegant.fetch_for_month(
         make_text_session(""), _FLEX, REGION_FLANDERS, date(2025, 11, 20)
@@ -907,20 +990,25 @@ async def test_the_launch_month_reads_the_first_day_with_the_product(
         "2025-11-04",
         "2025-11-06",
         "2025-11-07",
-        "2025-12-01",
+        "list",
+        _REK,
+        _SPP,
     ]
     assert snap is not None
     assert not snap.provisional
     assert snap.source_url == _chart(_FLEX, "202511", "08")
     assert snap.publication_label == "november 2025"
+    index, spp = 0.0861891493, 0.0788927716
+    assert index == pytest.approx(0.08619, abs=5e-6)
+    assert spp == pytest.approx(0.07889, abs=5e-6)
     energy = snap.energy
     assert isinstance(energy, VariableRates)
-    assert energy.index_realised == pytest.approx(0.08619)
-    assert energy.current == pytest.approx(1.1419 * 1.06 * 0.08619 + 0.01987 * 1.06)
+    assert energy.index_realised == pytest.approx(index)
+    assert energy.current == pytest.approx(1.1419 * 1.06 * index + 0.01987 * 1.06)
     injection = snap.injection
     assert injection is not None
-    assert injection.index_realised == pytest.approx(0.07889)
-    assert injection.current == pytest.approx(0.85 * 0.07889 - 0.02)
+    assert injection.index_realised == pytest.approx(spp)
+    assert injection.current == pytest.approx(0.85 * spp - 0.02)
 
 
 def _heading_of(text: str) -> None:

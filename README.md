@@ -108,7 +108,7 @@ Each of these has a section of its own further down; this is the scan.
 | **EBEM** | Groen Variabel (BelpexRLP0 monthly, mono / bi / excl. night) · Groen B@sic+ (BelpexRLP0 monthly, single rate, online-only) · Groen Dyn@mic (Belpex 15-min, SMR3) | Flanders only · [`ebem.py`](./custom_components/be_electricity_prices/providers/ebem.py) · [notes](./docs/providers/ebem.md)
 | **Ecofix** ⚠️ *(cards are page images since August 2026, read in CI)* | Motion (quarter-hourly Belpex 15M) · Motion Online (same index, own coefficients and a 10 €/yr standing charge, online-only) · Flexy (BELPEX-RLP-M monthly variable) · Flexy Online (same index, own coefficients and the same 10 €/yr charge, online-only) | Flanders + Wallonia · [`ecofix.py`](./custom_components/be_electricity_prices/providers/ecofix.py) · [notes](./docs/providers/ecofix.md) · **see the note below the table**
 | **Ecopower** | Groene Burgerstroom (50% fixed + 50% Belpex DA, indexed monthly) · Dynamische Burgerstroom *(quarter-hourly EPEX DA)* | Flanders cooperative, Flanders only · [`ecopower.py`](./custom_components/be_electricity_prices/providers/ecopower.py) · [notes](./docs/providers/ecopower.md)
-| **Elegant** | Flex *(open-ended)* · ComfortFlex *(one year)*, both indexed monthly on EPEXDAMREK, the plain Belpex mean, mono / bi / excl. night · Zeker & Vast *(fixed for a year)* · the feed-in credit of all three is indexed monthly on EPEXDAMSPP, the SPP-weighted Belpex mean · a closed month settles on the indices the next card prints for it, energy and feed-in, back to November 2025 | Flanders only · [`elegant.py`](./custom_components/be_electricity_prices/providers/elegant.py) · [notes](./docs/providers/elegant.md)
+| **Elegant** | Flex *(open-ended)* · ComfortFlex *(one year)*, both indexed monthly on EPEXDAMREK, the plain Belpex mean, mono / bi / excl. night · Zeker & Vast *(fixed for a year)* · the feed-in credit of all three is indexed monthly on EPEXDAMSPP, the SPP-weighted Belpex mean · a closed month settles on the indices Elegant publishes for it at elegant.be/indexatie, energy and feed-in, back to November 2025 | Flanders only · [`elegant.py`](./custom_components/be_electricity_prices/providers/elegant.py) · [notes](./docs/providers/elegant.md)
 | **Eneco** | Zon & Wind Fix One · Zon & Wind Flex · Zon & Wind Flex One · Zon & Wind Dynamisch · *withdrawn on 2026-10-30, marked † in the picker for households still on it:* Zon & Wind Vast | Flanders + Wallonia (Dynamisch since its October 2026 card) · [`eneco.py`](./custom_components/be_electricity_prices/providers/eneco.py) · [notes](./docs/providers/eneco.md)
 | **energie.be** | Dynamisch *(quarter-hourly EPEX)* · Variabel *(monthly Belpex_RLP)* · Vast | Flanders only · [`energiebe.py`](./custom_components/be_electricity_prices/providers/energiebe.py) · [notes](./docs/providers/energiebe.md)
 | **Energy Knights** | Agilior Online *(quarter-hourly Belpex_15)* · Agilis Online *(hourly Belpex_h)* · Essentia Online *(monthly Belpex_RLP)* · all three as **Green** · *withdrawn on 2026-10-01, marked † in the picker for households still on them:* Optima Online and Optima Online Green *(quarter-hourly Belpex_15, for an EMS trading on the imbalance market; what the trading earns is not modelled)* | Flanders only · [`energyknights.py`](./custom_components/be_electricity_prices/providers/energyknights.py) · [notes](./docs/providers/energyknights.md)
@@ -327,7 +327,7 @@ reproduces the Belpex-SPP-M Energy Knights publishes to 0,007%. Three suppliers
 ones and so publish a value about 1 EUR/MWh lower; their closed months are settled
 on the figure their own card prints rather than on this mean. Elegant's EPEXDAMSPP is
 the series EBEM and Trevion publish, and its closed months are settled the same way,
-on the figure its next card prints. It falls back to the plain mean if the profile
+on the value Elegant publishes for the month. It falls back to the plain mean if the profile
 can't be fetched. A backfill reaching into an earlier year weights its months on that
 year's own profile, which for 2025 reproduces Energy Knights' published figures to
 0,004 EUR/MWh; 2024's is published per grid area only and is not read, so its months
@@ -2388,7 +2388,8 @@ energy and feed-in, and the feed-in credit of Zeker & Vast), Eneco
 (Flex, and the feed-in credit of every card but Dynamic), EBEM (the variable
 cards), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
 (the monthly contracts) prints last month's index while it runs, and the
-supplier settles the month on the card after it. Ecopower's Groene
+supplier settles the month on the card after it (Elegant on the monthly
+series it publishes). Ecopower's Groene
 Burgerstroom card is published once its month has closed and prints that
 month's settled energy and feed-in indices, which only the month lookup
 applies, since the live card stands in for the running month. A month the archive caught live on such a card is

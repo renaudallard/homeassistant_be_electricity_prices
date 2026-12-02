@@ -75,7 +75,9 @@ campaign a live card carries, and TotalEnergies and Bolt's variable cards,
 which no archive addresses by month) keeps the row it holds and has only its
 month-indexed rates, or Bolt's a quarter at a time, re-priced on the index
 the next card names, written even while one leg still waits on its index; a
-replay puts that index back on the re-parsed card (``settled_as``).
+replay puts that index back on the re-parsed card (``settled_as``). So does
+the replay of a month settled on a source apart from the cards, Elegant's
+index series, which the row may keep no copy of (``settling_as``).
 
 Exits 0 when at least one card was stored or confirmed unchanged and 1 when
 none was: that is a runner-wide problem rather than a supplier's, so the
@@ -161,6 +163,7 @@ from custom_components.be_electricity_prices.providers._pdf_render import (  # n
 from custom_components.be_electricity_prices.providers._settle import (  # noqa: E402
     is_settled,
     settled_as,
+    settling_as,
 )
 from custom_components.be_electricity_prices.providers.base import (  # noqa: E402
     ArchivedSnapshotFetcher,
@@ -2054,7 +2057,16 @@ async def _replay_row(
                 if fetch_for_month is None:
                     summary.unreplayable.append(f"{label}: supplier has no archive now")
                     return
-                snap = await fetch_for_month(session, contract, region, first)
+                # A month settled on a source apart from the cards (Elegant's
+                # index series), which the row may hold no copy of, keeps
+                # what it settled at.
+                held = (
+                    settling_as(_snapshot_from_dict(row, min_schema_version=0))
+                    if extractor.settles_on_next_card
+                    else nullcontext()
+                )
+                with held:
+                    snap = await fetch_for_month(session, contract, region, first)
             else:
                 snap = await _published(extractor, session, contract, region)
             if snap is not None and extractor.settle_month is not None:

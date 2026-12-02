@@ -63,8 +63,8 @@ month (March 2026 has offers dated the 1st, the 6th and the 21st). The
 current products were launched on 8 November 2025, so November's first day
 carries none of them, and that month is read on the first day that carries
 the product; before it the offers carry other products and a combined
-electricity and gas card. A closed month is settled on the indices the next
-card names for it.
+electricity and gas card. A closed month is settled on the indices Elegant
+publishes for it behind elegant.be/indexatie.
 """
 
 from __future__ import annotations
@@ -72,16 +72,18 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import quote
 
 import aiohttp
+from homeassistant.util import dt as dt_util
 
 from ..const import DSO_FLUVIUS_INTERGEM, FLUVIUS_CARD_LABELS, REGION_FLANDERS
 from ._parse import (
     BRACKETED_UNIT,
     SIGN_CHARS,
+    finite_number,
     numeric_row,
     parse_sign,
     regional_tax_overlay,
@@ -108,7 +110,13 @@ from ._rates import (
     TariffKind,
     VariableRates,
 )
-from ._settle import settled_energy, settled_injection
+from ._settle import (
+    has_unsettled_index,
+    held_settlement,
+    settled_as,
+    settled_energy,
+    settled_injection,
+)
 from ._validity import archive_validity_check, end_of_month
 from .base import (
     DsoOverlay,
@@ -123,6 +131,8 @@ _SITE = "https://www.elegant.be"
 _LISTING_URL = f"{_SITE}/tariefkaarten"
 _ARCHIVE_SEARCH_URL = f"{_SITE}/api/trpc/tariefArchief.search"
 _ARCHIVE_CHART_URL = f"{_SITE}/api/tarief-archief/tariff-chart"
+_INDEX_LIST_URL = f"{_SITE}/api/trpc/energyExchanges.listIndexes"
+_INDEX_RATES_URL = f"{_SITE}/api/trpc/energyExchanges.getRates"
 _CURRENT_URL = "https://cdn.elegant.be/Pricing/TariffCharts/Current"
 _FLANDERS_ONLY = frozenset({REGION_FLANDERS})
 
@@ -330,6 +340,13 @@ _SPP_UNIT_RE = re.compile(
     re.IGNORECASE,
 )
 _INDEX_UNIT_REACH = 110
+# The series a closed month is settled on, as the index list names them.
+_REK, _SPP = "EPEXDAMREK", "EPEXDAMSPP"
+# The card names its indices in c€/kWh to three decimals, so a series in
+# EUR/MWh holds the month the card names to within half a unit of the last,
+# 0,000005 EUR/kWh. One unit is allowed, which still tells a series on
+# another scale, or the other index, from the one the card names.
+_CARD_INDEX_TOLERANCE = 1e-5
 
 
 # ---- public entry points -----------------------------------------------------
@@ -384,8 +401,8 @@ async def fetch_for_month(
     year_month: date,
 ) -> SupplierSnapshot | None:
     """The card in force on the first day of ``year_month``, or on the first
-    day of it that has an offer for the product, settled on the next card,
-    or ``None``.
+    day of it that has an offer for the product, settled on the indices
+    Elegant publishes for the month, or ``None``.
 
     A month the archive has no offer for, October 2025 and before, is None;
     so is a card that names another month. A transient failure raises so the
@@ -405,7 +422,7 @@ async def fetch_for_month(
         found[0].dsos, _AREAS.values(), month
     ):
         return None
-    return await _settle_on_next_card(session, contract, found[0], month)
+    return await _settle_on_published_indices(session, *found, month)
 
 
 async def _archived_card(
@@ -467,24 +484,32 @@ async def _offer_on(
         "energyType": "Electricity",
         "customerType": "Residential",
     }
-    body = await fetch_text(
-        session,
-        _ARCHIVE_SEARCH_URL,
-        params={"batch": "1", "input": json.dumps({"0": query})},
-    )
+    body = await fetch_text(session, _ARCHIVE_SEARCH_URL, params=_trpc_params(query))
     return _archived_chart_path(body, contract)
+
+
+def _trpc_params(query: dict[str, Any]) -> dict[str, str]:
+    """The query string of one call to the site's tRPC API, batched as its
+    pages send it."""
+    return {"batch": "1", "input": json.dumps({"0": query})}
+
+
+def _trpc_list(body: str, field: str, what: str) -> list[Any]:
+    """The list ``field`` of a batched tRPC answer, ``what`` naming the call
+    in the error raised when the answer has none."""
+    try:
+        found = json.loads(body)[0]["result"]["data"][field]
+    except (ValueError, KeyError, IndexError, TypeError) as err:
+        raise ExtractorError(f"Elegant: unexpected {what} answer") from err
+    if not isinstance(found, list):
+        raise ExtractorError(f"Elegant: {what} answer has no {field} list")
+    return found
 
 
 def _archived_chart_path(body: str, contract: _ContractDef) -> str | None:
     """The ``tariffChartUrl`` of ``contract`` in an archive search answer, or
     ``None`` where the date has no offer for it."""
-    try:
-        offers = json.loads(body)[0]["result"]["data"]["productOffers"]
-    except (ValueError, KeyError, IndexError, TypeError) as err:
-        raise ExtractorError("Elegant: unexpected archive search answer") from err
-    if not isinstance(offers, list):
-        raise ExtractorError("Elegant: archive search answer has no offer list")
-    for offer in offers:
+    for offer in _trpc_list(body, "productOffers", "archive search"):
         if not isinstance(offer, dict):
             continue
         key = str(offer.get("productOfferKey", "")).split("_", 1)[0]
@@ -494,61 +519,137 @@ def _archived_chart_path(body: str, contract: _ContractDef) -> str | None:
     return None
 
 
-async def _settle_on_next_card(
+async def _settle_on_published_indices(
     session: aiohttp.ClientSession,
-    contract: _ContractDef,
     snap: SupplierSnapshot,
+    text: str,
     month: date,
 ) -> SupplierSnapshot:
-    """Bill a closed month at the indices the next card names for it.
+    """Bill a closed month at the indices Elegant publishes for it.
 
-    The card prints its rates at the month before's EPEXDAMREK and its
-    credit at the month before's EPEXDAMSPP, and the card after it names
-    this month's, with the month spelled out, so both legs are rebuilt on
-    them. The EPEXDAMSPP it names is the one Elegant publishes, which the
-    hourly SPP mean the integration computes overstates by about 0,9
-    EUR/MWh.
+    The card prints its rates at an earlier month's EPEXDAMREK and its
+    credit at that month's EPEXDAMSPP, and names that month and both values
+    (``text``, the card's own text). Elegant publishes both series behind
+    elegant.be/indexatie, one value per delivery month in EUR/MWh, so both
+    legs are rebuilt on the month's own. Its EPEXDAMSPP weights each
+    quarter-hour, which the hourly SPP mean the integration computes
+    overstates by about 0,9 EUR/MWh.
 
-    Only indexed legs ask, so a card with neither pays for no second card.
-    While the next card is not out, or names another month or no index for
-    a leg, the month is flagged ``provisional``, so the month cache asks
-    again rather than filing an estimate as a closed month's fact.
+    The series' answer states no unit, and its ids are the site's database
+    keys, so a series is used only where it holds the figure the card names
+    for the card's month: one on another scale, or the other index, settles
+    nothing. The next card named the month until 1 November 2026, when the
+    archive's copies began to name an index a month older than the live
+    card's.
+
+    Only indexed legs ask, and only for a closed month. While the series
+    has no value for the month, or does not hold the card's figure, the
+    month is flagged ``provisional``, so the month cache asks again rather
+    than filing an estimate as a closed month's fact. A replay of the card
+    archive puts back the indices the stored row settled at instead
+    (``settling_as``), as rows filed before keep no copy of the series.
     """
     energy, injection = snap.energy, snap.injection
     settles_energy = isinstance(energy, VariableRates) and energy.month_indexed
     settles_injection = injection is not None and injection.spp_indexed
     if not settles_energy and not settles_injection:
         return snap
-    following = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
-    try:
-        found = await _archived_card(session, contract, following)
-    except ExtractorError as err:
-        # A timeout or a 5xx says nothing about the month, so let the month
-        # cache retry it rather than freeze an estimate behind it.
-        if is_transient_fetch_error(str(err)):
-            raise
-        found = None
-    named = None if found is None else published_indices(found[1])
+    held = held_settlement()
+    if held is not None:
+        # The card archive's replay: the row keeps what it settled at.
+        snap = settled_as(snap, held)
+        return replace(snap, provisional=has_unsettled_index(snap))
+    named = published_indices(text)
+    today = dt_util.now().date()
     changed: dict[str, Any] = {}
-    # The month is checked, not assumed: a card that skipped a month would
-    # otherwise settle this one on another month's index.
-    if named is not None and named[0] == month:
-        _month, consumption, feed_in = named
-        if settles_energy and consumption is not None:
-            changed["energy"] = settled_energy(energy, consumption)
-        # A lone figure is the feed-in index only on a card that indexes
-        # nothing else; a variable card naming one has dropped a figure.
-        if (
-            injection is not None
-            and settles_injection
-            and (consumption is not None or not settles_energy)
-        ):
-            changed["injection"] = settled_injection(injection, feed_in)
+    if named is not None and (month.year, month.month) < (today.year, today.month):
+        named_month, consumption, feed_in = named
+        try:
+            ids = _index_ids(
+                await fetch_text(
+                    session,
+                    _INDEX_LIST_URL,
+                    params=_trpc_params({"energyType": "Electricity"}),
+                )
+            )
+            if settles_energy and consumption is not None:
+                index = await _published_index(
+                    session, ids.get(_REK), named_month, consumption, month
+                )
+                if index is not None:
+                    changed["energy"] = settled_energy(energy, index)
+            if injection is not None and settles_injection:
+                index = await _published_index(
+                    session, ids.get(_SPP), named_month, feed_in, month
+                )
+                if index is not None:
+                    changed["injection"] = settled_injection(injection, index)
+        except ExtractorError as err:
+            # A timeout or a 5xx says nothing about the month, so let the month
+            # cache retry it rather than freeze an estimate behind it.
+            if is_transient_fetch_error(str(err)):
+                raise
     if (settles_energy and "energy" not in changed) or (
         settles_injection and "injection" not in changed
     ):
         return replace(snap, provisional=True, **changed)
     return replace(snap, **changed)
+
+
+async def _published_index(
+    session: aiohttp.ClientSession,
+    index_id: int | None,
+    named_month: date,
+    named: float,
+    month: date,
+) -> float | None:
+    """The value series ``index_id`` publishes for ``month``, in EUR/kWh,
+    once it is shown to hold ``named``, the figure the card names for
+    ``named_month``; else ``None``."""
+    if index_id is None:
+        return None
+    values = _monthly_values(
+        await fetch_text(
+            session, _INDEX_RATES_URL, params=_trpc_params({"exchangeId": index_id})
+        )
+    )
+    held = values.get(named_month)
+    if held is None or abs(held - named) > _CARD_INDEX_TOLERANCE:
+        return None
+    return values.get(month)
+
+
+def _index_ids(body: str) -> dict[str, int]:
+    """The ids the index list gives each index, by the name the card
+    prints."""
+    ids: dict[str, int] = {}
+    for entry in _trpc_list(body, "indexes", "index list"):
+        if not isinstance(entry, dict):
+            continue
+        name, index_id = entry.get("name"), entry.get("id")
+        if isinstance(name, str) and type(index_id) is int:
+            ids[name] = index_id
+    return ids
+
+
+def _monthly_values(body: str) -> dict[date, float]:
+    """An index's published values by delivery month, in EUR/kWh.
+
+    Only a row spanning one calendar month counts: asked for a month, the
+    same call answers one row per day.
+    """
+    values: dict[date, float] = {}
+    for rate in _trpc_list(body, "rates", "index rates"):
+        try:
+            start = datetime.fromisoformat(rate["startDate"]).date()
+            end = datetime.fromisoformat(rate["endDate"]).date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        price = finite_number(rate.get("price"))
+        following = date(start.year + start.month // 12, start.month % 12 + 1, 1)
+        if price is not None and start.day == 1 and end == following:
+            values[start] = price / 1000.0
+    return values
 
 
 def published_indices(text: str) -> tuple[date, float | None, float] | None:

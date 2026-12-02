@@ -20,7 +20,7 @@ this alongside the framework and pricing references:
 | Region(s) served | Flanders only | `EXTRACTOR`, `elegant.py` |
 | Publication form | One text PDF of two pages per product, read with pdfplumber (`fetch_pdf_text_layout`) | `fetch` |
 | Current card | `https://cdn.elegant.be/Pricing/TariffCharts/Current/<file>_Residential.pdf`, overwritten in place, the file named with spaces ("Zeker & Vast Electricity") since 2 November 2026 and percent-encoded | `_current_url` |
-| Archive | The card in force on the first day of each month, from November 2025 (the launch day, 8 November, for that month), through the site's tariff archive | `fetch_for_month` |
+| Archive | The card in force on the first day of each month, from November 2025 (the launch day, 8 November, for that month), through the site's tariff archive, settled on the published indices | `fetch_for_month` |
 | Probe | The card's `Last-Modified` | `probe` |
 | Catalog | The residential electricity links on `https://www.elegant.be/tariefkaarten` | `discover` |
 
@@ -79,9 +79,9 @@ were checked against the other suppliers' published indices on 2026-10-16:
   27,95 for April). It weights each quarter-hour by its own solar share, and
   sits about 0,9 EUR/MWh below the hourly SPP mean the integration computes.
 
-A closed month is settled on the values the next card names for it (see
-[Archive](#archive)), so only the running month bills on the integration's
-own means, with an ENTSO-E key.
+A closed month is settled on these series (see [Settlement](#settlement)), so
+only the running month bills on the integration's own means, with an ENTSO-E
+key.
 
 ## Energy
 
@@ -155,8 +155,7 @@ would fail every tick until the next good card (`require_every_area`,
 month's card keeps its short table: its energy is what the month and a
 contract signed then are billed on, and the month cache bills the missing area
 on the nearest card of the same calendar year that prints it (`_with_nearest_area`,
-`snapshot_areas.py`). Neither check applies to the next card a closed month is settled on,
-which is read for its indices only
+`snapshot_areas.py`), and is settled all the same
 (`test_a_past_month_keeps_a_short_network_table`, `tests/test_elegant.py`).
 
 The tax block goes through `regional_tax_overlay`: the excise row opens a table
@@ -189,9 +188,8 @@ turns that path into the PDF. `fetch_for_month` asks for the first day of the
 month, so it reads the card in force on the 1st, and passes it through
 `archive_validity_check`, which refuses a card of another month. Asked for a
 month that has not started, the archive offers nothing (`{"productOffers":[]}`
-for 1 November 2026 and 1 March 2027, checked on 2026-10-16), so the running
-month stays provisional until its next card is out; a later day of the
-running month offers the card in force today. The archive's copies carry the
+for 1 November 2026 and 1 March 2027, checked on 2026-10-16), so such a month
+has no card; a later day of the running month offers the card in force today. The archive's copies carry the
 month after the product's name ("Flex 09.26"), or on the launch cards the day
 the offer started ("Flex 08/11/2025"), which the heading reader allows. The
 same approach reads Elegant's gas cards in the sibling gas integration.
@@ -210,39 +208,66 @@ day, are `None` and fall back to the proxy. A product's offer can change
 within a month: Zeker & Vast was reissued on 6 and 21 March 2026, and the
 month is billed on the card of the 1st.
 
-A month is then settled on the next card. `published_indices` reads the
-sentence naming the month the printed rates were computed on and its indices,
-EPEXDAMREK and EPEXDAMSPP, or on Zeker & Vast the feed-in one alone. When the
-next month's card names this month, Flex and ComfortFlex rebuild every register
-and the credit on them (`settled_energy`, `settled_injection`) and Zeker & Vast
-its credit; while that card is not out, or names another month, or a variable
-card names a single figure that could be either index, the month comes back
-`provisional`. Checked on 2026-10-16, every month from November 2025 to
-September 2026 of all three products settles on the values Elegant publishes
-at `elegant.be/indexatie`, to the rounding of the three decimals the card
-prints.
+## Settlement
+
+A closed month is settled on the indices Elegant publishes for it.
+`energyExchanges.listIndexes` (energy type `Electricity`) names each index with
+its id, the site's database key, so EPEXDAMREK and EPEXDAMSPP are looked up by
+name (ids 7 and 13 on 2026-12-02), and `energyExchanges.getRates` with that id
+answers its series, one row per delivery month in EUR/MWh from the month's
+first day to the next month's. Asked for one month, the same call answers a row
+per day, so only a row spanning a calendar month is read (`_monthly_values`).
+Flex and ComfortFlex rebuild every register and the credit on the month's
+values (`settled_energy`, `settled_injection`), Zeker & Vast its credit.
+
+The answer states no unit. So a series is used only where it holds the figure
+the card names for the card's own month (`published_indices`, "namelijk de
+waarde van september 2026. Deze bedroeg 15,641 c€/kWh voor afname en 10,053
+c€/kWh voor injectie", unit-checked), to within one unit of the last of its
+three decimals: a series restated in c€/kWh, or renumbered to answer the other
+index, settles nothing. Only a closed month asks, and while the series has no
+value for it, or does not hold the card's figure, the month comes back
+`provisional` and is asked again; a timeout or a 5xx is raised for the month
+cache to retry. On 2026-12-02 every month from November 2025 to November 2026
+named on a card or settled from one matched the series to that rounding.
+
+A month used to be settled on the next card, on the indices it names for
+the month. From 1 November 2026 the archive's copies name an index a month
+older than the live card's: the copies of 1 November name September for all
+three products, those of 1 December November for Flex but October for
+ComfortFlex and Zeker & Vast, so October and November never settled that way.
+The rows the card archive filed then hold the cards they read and no copy of
+the series, so its offline replay puts back the indices a row settled at
+(`settling_as`, `_settle.py`) instead of asking the series, as it does for the
+suppliers settling in place.
 
 ## Tests
 
-`tests/test_elegant.py` runs against eight cards:
+`tests/test_elegant.py` runs against eight cards and three index answers:
 
 - `elegant_flex_2026-10.pdf`, `elegant_comfortflex_2026-10.pdf` and
   `elegant_zeker_vast_2026-10.pdf`: the October 2026 cards, every field read,
   the formulas reproducing the rates the Flex card prints at September's
-  indices, the Flex card as the running month's, left provisional, and the
-  Flex and Zeker & Vast cards refused once a heading or an index states
-  another unit, or none.
+  indices, the Flex card as the running month's, left provisional, October
+  settled on the series though the archive's copy of 1 November names
+  September, and the Flex and Zeker & Vast cards refused once a heading or an
+  index states another unit, or none.
 - `elegant_flex_2025-11.pdf` and `elegant_zeker_vast_2025-11.pdf`: the cards
   of 8 November 2025, when the current products were launched, with the day
   after the product's name, and the launch month read on them and settled on
-  the indices the December card names.
+  the series.
 - `elegant_flex_2025-12.pdf`: the December 2025 card as the archive serves it,
   with the month after the product's name, the volume table of the excise and
   the energy contribution still printed.
 - `elegant_flex_2026-09.pdf` and `elegant_zeker_vast_2026-09.pdf`: the
-  September 2026 cards as the archive serves them, settled on the indices the
-  October cards name, and a next card naming another month, or no index,
-  settling nothing.
+  September 2026 cards as the archive serves them, settled on the series, and
+  a series on another scale, renumbered, or not holding the month the card
+  names settling nothing.
+- `tests/fixtures/elegant_index_list_2026-12-02.json`,
+  `tests/fixtures/elegant_index_rates_epexdamrek_2026-12-02.json` and
+  `tests/fixtures/elegant_index_rates_epexdamspp_2026-12-02.json`: the index
+  list and the two series as the site answered them on 2026-12-02, November
+  2026 the last month.
 
 `test_a_crafted_card_is_read_in_time_linear_in_its_length` hands the heading,
 the fee, the forfait and the two levy readers runs of blanks or labels with no

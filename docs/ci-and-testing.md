@@ -1539,7 +1539,8 @@ row keeping its sources, capture day and every field but the re-priced month-ind
 settle that moved one leg and left the month provisional (TotalEnergies' feed-in card lagging its
 tariff card) is written all the same and asked again daily; its other leg settles only while the
 next card is still the live one. A replay of such a row puts the stored index back on the
-re-parsed card (`settled_as`). Such a row stays `live`, so the live walk also leaves a closed
+re-parsed card (`settled_as`), and so does a replay of an Elegant row, settled on an index
+series no row filed before December 2026 holds a copy of (`settling_as`). Such a row stays `live`, so the live walk also leaves a closed
 month alone once any leg of its row is settled (`_settled_row`), should the supplier's address
 serve that month's card again.
 TotalEnergies keeps no archive of its own, so it is walked for its held rows alone: nothing is

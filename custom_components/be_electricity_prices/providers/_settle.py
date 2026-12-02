@@ -34,7 +34,9 @@ cards do the same on the delivery quarter.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from typing import Any
 
@@ -46,6 +48,30 @@ from ._rates import (
     VariableRates,
 )
 from .base import SupplierSnapshot
+
+# The stored row of the month the card archive is replaying, if any.
+_HELD: ContextVar[SupplierSnapshot | None] = ContextVar("held_settlement", default=None)
+
+
+@contextmanager
+def settling_as(settled: SupplierSnapshot) -> Iterator[None]:
+    """Inside this block, a month settled on a source apart from its cards
+    takes back what ``settled``, its stored row, was settled at instead.
+
+    For the card archive's replay, which holds the cards a row read and no
+    copy of such a source: Elegant settles a month on its published index
+    series, which rows filed before 2 December 2026 never read.
+    """
+    token = _HELD.set(settled)
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
+def held_settlement() -> SupplierSnapshot | None:
+    """The stored row :func:`settling_as` holds, or None outside it."""
+    return _HELD.get()
 
 
 def settled_injection(inj: InjectionRates, index: float) -> InjectionRates:
