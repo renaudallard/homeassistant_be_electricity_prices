@@ -583,7 +583,13 @@ The third digital column (exclusive-night distribution, lower than normal) is
 captured optionally and only set when present, so dynamic cards leave
 `distribution_exclusive_night` as `None`. Distribution rates already include
 transport (`incluant déjà les coûts de transport`), so `transport` is set to 0.0,
-same convention as Engie / Luminus Flanders. Compensation-regime Flanders cards also
+same convention as Engie / Luminus Flanders. The 2024 cards are the exception: each
+row opens with a `Tous les compteurs` transport column (`Transport (c€/kWh)`) before the
+capacity tariff, which `_TRANSPORT_COLUMN_RE` detects; the row is read one column on
+and the transport added to both distribution rates, matching Engie's 2024 cards. Those
+cards print the areas of that year (Gaselwest, Imewo, Intergem, Iveka, Iverlek, PBE VL,
+Sibelgas beside the three Fluvius ones), and only Antwerpen, Limburg and West match a
+label; the others are left out, as on Engie's 2024 cards. Compensation-regime Flanders cards also
 carry a Fluvius `Tarif Prosumer` (EUR/kW/an) table, scoped to its own block to avoid
 picking up a distribution rate; dynamic cards omit it.
 

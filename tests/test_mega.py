@@ -496,6 +496,26 @@ def test_flanders_static_carries_exclusive_night_distribution() -> None:
     assert excl is not None and excl < antwerpen.distribution_single
 
 
+def test_flanders_2024_table_reads_its_transport_column() -> None:
+    """The 2024 cards open each Fluvius row with a "Tous les compteurs"
+    transport column: "Fluvius Antwerpen 0.44791 40.2419 4.14453 2.95796
+    ...". Read as the later layout, the transport became the capacity
+    tariff and the capacity tariff the distribution rate, 0,40 EUR/kWh.
+    Transport is folded into both distribution rates, giving the 4,59244
+    c/kWh Engie's June 2024 card prints for the same area."""
+    text = (FIXTURES / "mega_smart_fixed_v_2024-06.pypdf72.txt").read_text(
+        encoding="utf-8"
+    )
+    snap = parse_snapshot("mega_smart_fixed", text, "flanders")
+    antwerpen = snap.dsos["fluvius_antwerpen"]
+    assert antwerpen.capacity_eur_per_kw_year == pytest.approx(40.2419)
+    assert antwerpen.distribution_single == pytest.approx(0.0459244)
+    assert antwerpen.distribution_exclusive_night == pytest.approx(0.0340587)
+    assert antwerpen.transport == 0.0
+    # The other areas print the names of that year, which match no key.
+    assert set(snap.dsos) == {"fluvius_antwerpen", "fluvius_limburg", "fluvius_west"}
+
+
 def test_flanders_static_carries_fluvius_prosumer_rate() -> None:
     # Compensation-regime Flanders cards print a Fluvius "Tarif Prosumer"
     # (EUR/kW/an) table; the per-DSO rate must be billed on top of the

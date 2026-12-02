@@ -634,6 +634,8 @@ def _extract_renewables(text: str, region_label: str) -> float:
 
 
 _FLANDERS_LABELS = FLUVIUS_CARD_LABELS
+# The column heading only the 2024 tables print, in either pypdf layout.
+_TRANSPORT_COLUMN_RE = re.compile(r"Transport\s*\(c€/kWh\)")
 
 
 def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
@@ -649,6 +651,13 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
 
     Distribution rates already include transport ('incluant déjà les
     coûts de transport'), same convention as Engie/Luminus Flanders.
+
+    The 2024 cards open each row with a "Tous les compteurs" Transport
+    column (c€/kWh) ahead of the capacity tariff. It is added to both
+    distribution rates, as the later cards print them and Engie's 2024
+    card does. Those cards name the areas of that year; only
+    the three that kept their name (Antwerpen, Limburg, West) match a
+    label, and the rest are left out, as on Engie's 2024 cards.
     """
     data_mgmt = 0.0
     # Both gaps stop at the next label and the fee is read from the start of
@@ -678,25 +687,30 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
             pmatch = re.search(rf"{re.escape(label)}{GAP}(\d+[.,]\d+)", block)
             if pmatch:
                 prosumer_by_key[key] = to_float(pmatch.group(1))
+    transport_first = _TRANSPORT_COLUMN_RE.search(text) is not None
+    lead = rf"(?P<transport>[\d.,]+){GAP}" if transport_first else ""
     out: dict[str, DsoOverlay] = {}
     for label, key in _FLANDERS_LABELS.items():
         match = re.search(
-            rf"{re.escape(label)}{GAP}([\d.,]+){GAP}([\d.,]+)"
-            rf"(?:{GAP}([\d.,]+))?",
+            rf"{re.escape(label)}{GAP}{lead}(?P<capacity>[\d.,]+){GAP}"
+            rf"(?P<normal>[\d.,]+)(?:{GAP}(?P<night>[\d.,]+))?",
             text,
             re.IGNORECASE,
         )
         if not match:
             continue
-        capacity = to_float(match.group(1))
-        dist_normal = to_float(match.group(2))
+        transport = to_float(match["transport"]) if transport_first else 0.0
+        capacity = to_float(match["capacity"])
+        dist_normal = to_float(match["normal"]) + transport
         # Static cards print a third digital column, the exclusive-night
         # distribution rate (lower than normal); dynamic cards stop at
         # two, so capture it optionally and only set it when present.
-        excl = match.group(3)
+        excl = match["night"]
         out[key] = DsoOverlay(
             distribution_single=dist_normal / 100.0,
-            distribution_exclusive_night=to_float(excl) / 100.0 if excl else None,
+            distribution_exclusive_night=(
+                (to_float(excl) + transport) / 100.0 if excl else None
+            ),
             transport=0.0,
             data_management_per_year=data_mgmt,
             capacity_eur_per_kw_year=capacity,
