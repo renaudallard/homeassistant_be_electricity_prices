@@ -2167,7 +2167,8 @@ commit, cold caches, with maci7, an eight-thread Intel MacBook Air, as the remot
 Unset, everything runs locally. Before the checks start, the integration's own requirements are
 brought to the newest the manifest allows, and the suite runs on them and then on their floor,
 kept in `tmp/floor` (`~/be_gate/floor` on the remote) and installed again only when the manifest
-changes, as the two jobs of `test.yml` do (`scripts/gate_pytest.sh`). The remote needs a venv at
+changes, as the two matrix jobs of `test.yml` do (`scripts/gate_pytest.sh`). Its third job,
+`test-current-ha`, which runs the suite on a current Home Assistant, is left to CI. The remote needs a venv at
 `~/be_gate/.venv`, which the gate refreshes with uv whenever `requirements-dev.txt` changes, GNU
 `date` first in its `PATH` for the tests of `scripts/file_ci_issue.sh`, and GNU `timeout`. A remote
 that cannot be reached, or drops mid-run, costs a local pytest, never a gate result. pytest gets

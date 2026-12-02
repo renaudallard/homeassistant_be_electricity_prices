@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run the suite on both ends of what an installation reads its cards with,
-# as test.yml's two jobs do: the newest requirements the manifest allows,
-# installed in the venv, then their floor, installed in a directory of its
-# own put ahead of the venv. Run by scripts/gate.sh, here or on its remote,
+# as test.yml's two matrix jobs do (not its test-current-ha job): the newest
+# requirements the manifest allows, installed in the venv, then their floor,
+# installed in a directory of its own put ahead of the venv. Run by scripts/gate.sh, here or on its remote,
 # with the arguments test.yml runs pytest with.
 #
 # usage: gate_pytest.sh python floor-dir pytest-args...

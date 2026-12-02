@@ -30,8 +30,9 @@
 #
 # The integration's own requirements are brought to the newest the manifest
 # allows before the checks start, and the suite runs on them and again on
-# their floor, kept in tmp/floor, as test.yml's two jobs do
-# (scripts/gate_pytest.sh).
+# their floor, kept in tmp/floor, as test.yml's two matrix jobs do
+# (scripts/gate_pytest.sh). Its third job, test-current-ha, which runs the
+# suite on a current Home Assistant, is not run here.
 #
 # Usage: scripts/gate.sh [pytest args...]
 #   scripts/gate.sh                     the whole suite, as test.yml runs it
