@@ -152,6 +152,22 @@ def _utc_key(hour: datetime) -> tuple[int, int, int]:
     return hour.month, hour.day, hour.hour
 
 
+def _covered(breakdown: dict[str, float]) -> bool:
+    """Whether the walk read and priced every day or hour of the window:
+    the meters reported each one, the cards priced each one, energy
+    included, and every exported hour got its credit. The walk counts hours
+    on its hourly branches and days on the daily one."""
+    seen = breakdown.get("days_seen", breakdown.get("hours_seen"))
+    priced = breakdown.get("days_priced", breakdown.get("hours_priced"))
+    elapsed = breakdown.get("days_elapsed", breakdown.get("hours_elapsed"))
+    return (
+        seen is not None
+        and seen == elapsed
+        and priced == seen
+        and not breakdown.get("injection_hours_uncredited")
+    )
+
+
 async def window_cost(
     coordinator: BePricesCoordinator, start: date, end: date
 ) -> dict[str, JsonValueType]:
@@ -217,16 +233,12 @@ async def window_cost(
         )
     finally:
         coordinator._spot_prune_holds -= 1
-    days = (end - start).days + 1
-    # The walk counts hours on its hourly branches and days on the daily one.
-    seen = breakdown.get("days_seen", breakdown.get("hours_seen"))
-    elapsed = breakdown.get("days_elapsed", breakdown.get("hours_elapsed"))
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "cost": None if cost is None else round(cost, 2),
-        "covered": seen is not None and seen == elapsed,
-        "days": days,
+        "covered": _covered(breakdown),
+        "days": (end - start).days + 1,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
         "load_profile": rlp is not None,

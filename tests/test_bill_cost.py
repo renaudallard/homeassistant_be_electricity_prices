@@ -41,13 +41,25 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import bill_cost, energy_meters, ytd_cost
+from custom_components.be_electricity_prices import (
+    bill_cost,
+    cohort,
+    energy_meters,
+    ytd_cost,
+)
 from custom_components.be_electricity_prices.const import (
     CONF_PREVIOUS_CONTRACTS,
     DOMAIN,
 )
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
-from custom_components.be_electricity_prices.providers._rates import FixedRates
+from custom_components.be_electricity_prices.providers._rates import (
+    DynamicRates,
+    FixedRates,
+)
+from custom_components.be_electricity_prices.providers.base import (
+    DsoOverlay,
+    SupplierSnapshot,
+)
 from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 
@@ -335,3 +347,139 @@ def test_the_hours_of_a_day_follow_the_clock() -> None:
         dt_util.set_default_time_zone(held)
     assert len(hours) == 25
     assert all(isinstance(hour, datetime) for hour in hours)
+
+
+ORES = DsoOverlay(distribution_single=0.10, transport=0.0145)
+
+# 0,4 kWh every hour from December 2025 to June 2026.
+_METERED = bill_cost._hours(date(2025, 12, 1), date(2026, 6, 30))
+
+
+async def _deltas(
+    _h: Any, entity_id: str, start: date, end: date, period: str
+) -> list[tuple[datetime, float]]:
+    if entity_id != "sensor.cons":
+        return []
+    lo = dt_util.as_utc(dt_util.start_of_local_day(start))
+    hi = dt_util.as_utc(dt_util.start_of_local_day(end + timedelta(days=1)))
+    rows = [(hour, 0.4) for hour in _METERED if lo <= hour < hi]
+    if period == "hour":
+        return rows
+    days: dict[datetime, float] = {}
+    for hour, kwh in rows:
+        day = dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(hour)))
+        days[day] = days.get(day, 0.0) + kwh
+    return sorted(days.items())
+
+
+async def _priced(
+    hass: HomeAssistant,
+    user: str,
+    snapshot: SupplierSnapshot,
+    *,
+    month_card: SupplierSnapshot | None = None,
+    spots: dict[datetime, float] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    """January to May 2026 on ``snapshot``, March on ``month_card`` when
+    given, with ``spots`` as the cached day-ahead."""
+    from custom_components.be_electricity_prices import async_setup
+
+    assert await async_setup(hass, {})
+    entry = make_entry(
+        solar_regime="none", consumption_kwh="sensor.cons", api_key="k", **extra
+    )
+    entry.add_to_hass(hass)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._set_snapshot(snapshot)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    entry.runtime_data = coordinator
+
+    async def card(*args: Any, **_k: Any) -> SupplierSnapshot:
+        month, current = args[5], args[6]
+        if month_card is not None and month == date(2026, 3, 1):
+            return month_card
+        return cast(SupplierSnapshot, current)
+
+    async def held(*_a: Any) -> Any:
+        return dict(spots or {}), {}
+
+    with (
+        patch.object(energy_meters, "_read_deltas", new=_deltas),
+        patch.object(cohort, "_snapshot_for_month", new=card),
+        patch.object(bill_cost, "get_extractor", return_value=make_stub_extractor()),
+        patch.object(bill_cost, "_ensure_dynamic_spots", new=held),
+        patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
+    ):
+        return await _cost(hass, entry.entry_id, "2026-01-01", "2026-05-31", user)
+
+
+async def test_a_month_left_off_the_bill_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any
+) -> None:
+    """March's card has no row for the entry's network: every day was read,
+    but March is on no bill, so the cost is not the bill's."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+    no_row = make_snapshot(energy=FixedRates(single=0.30), dsos={"other": ORES})
+    got = await _priced(hass, hass_admin_user.id, snap, month_card=no_row)
+    breakdown = got["breakdown"]
+    assert breakdown["days_seen"] == breakdown["days_elapsed"] == 151
+    assert breakdown["days_priced"] == 120
+    assert got["covered"] is False
+
+
+async def test_a_whole_window_read_and_priced_is_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any
+) -> None:
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+    got = await _priced(hass, hass_admin_user.id, snap)
+    assert got["breakdown"]["days_priced"] == 151
+    assert got["covered"] is True
+
+
+@pytest.mark.parametrize("gap", ["day_ahead", "card"])
+async def test_hours_billed_without_their_energy_are_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, gap: str
+) -> None:
+    """A dynamic contract: February has no day-ahead cached, and its hours
+    bill only the network and the taxes; or March's card has no row for the
+    entry's network and is left out."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    dynamic = DynamicRates(factor=1.0, base=0.02)
+    snap = make_snapshot(energy=dynamic, dsos={"ores": ORES})
+    spots = {hour: 0.10 for hour in _METERED}
+    whole = await _priced(hass, hass_admin_user.id, snap, spots=spots, meter="dynamic")
+    assert whole["covered"] is True
+    if gap == "day_ahead":
+        spots = {
+            hour: price
+            for hour, price in spots.items()
+            if dt_util.as_local(hour).month != 2
+        }
+        got = await _priced(
+            hass, hass_admin_user.id, snap, spots=spots, meter="dynamic"
+        )
+    else:
+        no_row = make_snapshot(energy=dynamic, dsos={"other": ORES})
+        got = await _priced(
+            hass,
+            hass_admin_user.id,
+            snap,
+            month_card=no_row,
+            spots=spots,
+            meter="dynamic",
+        )
+    breakdown = got["breakdown"]
+    assert breakdown["hours_seen"] == breakdown["hours_elapsed"]
+    assert breakdown["hours_priced"] < breakdown["hours_seen"]
+    assert got["covered"] is False
+
+
+def test_an_uncredited_export_hour_is_not_covered() -> None:
+    """A feed-in credit that follows the day-ahead had none for an hour."""
+    full = {"hours_seen": 24.0, "hours_priced": 24.0, "hours_elapsed": 24.0}
+    assert bill_cost._covered(full)
+    assert not bill_cost._covered(full | {"injection_hours_uncredited": 1.0})
+    assert not bill_cost._covered({})

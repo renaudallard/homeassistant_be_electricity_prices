@@ -1828,7 +1828,10 @@ card, fees over the days held, and a compensation net settled over the whole
 window, as the meter readout that closes a bill settles it, whichever years
 the days fall in. Each hour is weighted on the load and solar profiles of its
 own year. The answer has the cost VAT included (`cost`), `covered`, true when
-the meters have a reading for every day, and the walk's `breakdown` (the
+the meters have a reading for every day and every day or hour was priced in
+full (false when a month's card lacks the entry's network, an hour has no
+day-ahead for its energy, or an exported hour had no feed-in credit), and the
+walk's `breakdown` (the
 kWh, the energy, network, tax and fee legs, and the days or hours it saw and
 priced). A start before 1 February 2022 or before the last recorded change of
 contract is refused, and so is a window of more than two years: past a year,
