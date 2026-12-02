@@ -100,7 +100,7 @@ per config entry (`providers/base.py`).
 | region connection fee | Regional per-kWh connection levy in the tax overlay (`region_connection_fee`). | `providers/base.py` |
 | regional renewables | Region-specific green-energy / cogen surcharges: `flanders_renewables`, `wallonia_renewables`, `brussels_renewables` (EUR/kWh). The pricing engine picks the one matching the entry's region; extractors leave the others at 0. A card whose energy row carries the cost (Luminus from November 2026) bills 0 for its own region too and sets `renewables_in_energy`. | `providers/base.py` |
 | RESA | Walloon DSO for the Liege area. | `const.py` |
-| REW (Regie de Wavre) | Small Walloon municipal DSO. | `const.py` |
+| REW (Régie de Wavre) | Small Walloon municipal DSO. | `const.py` |
 | SDAC 15-minute go-live | The Single Day-Ahead Coupling switch to a 15-minute MTU on 2025-10-01, after which ENTSO-E publishes the BE curve at 15-minute resolution. | `const.py` |
 | Sibelga | The single Brussels DSO; its overlay uniquely carries the Brugel OSP tier table. | `const.py` |
 | SMR3 | Smart Meter Rollout phase 3, the Belgian digital smart meter. Required for TOU, dynamic, and Tarif Impact billing; Flemish digital meters are SMR3 from install (no compensation-regime prosumer fee there). | `providers/base.py`, `const.py` |
