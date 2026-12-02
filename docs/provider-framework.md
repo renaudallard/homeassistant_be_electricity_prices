@@ -558,6 +558,7 @@ EXTRACTORS: dict[str, SupplierExtractor] = with_moved_fallbacks({
     _ELEGANT.id: _ELEGANT,
     _DOTS.id: _DOTS,
     _BELVUS.id: _BELVUS,
+    _WASEWIND.id: _WASEWIND,
     # Expert escape hatch, listed last so it sorts to the bottom of the
     # supplier dropdown.
     _CUSTOM.id: _CUSTOM,
@@ -642,10 +643,10 @@ consistent.
 | Symbol | Signature (async unless noted) | Solves |
 | --- | --- | --- |
 | `USER_AGENT` | module constant | `Home Assistant be_electricity_prices/<version>`, read from `manifest.json` (`_pdf.py`). Sent on every request. |
-| `fetch_text` | `fetch_text(session, url, *, timeout=20) -> str` | GET an HTML listing / index / plain-text source. Raises `ExtractorError` on non-2xx or network error (`_pdf.py`). |
-| `fetch_pdf_text` | `fetch_pdf_text(session, url, *, timeout=30) -> str` | Download a PDF and return concatenated pypdf text; parsing runs in a worker thread so a multi-page card never stalls the HA event loop (`_pdf.py`). |
-| `fetch_pdf_text_layout` | `fetch_pdf_text_layout(session, url, *, timeout=30) -> str` | The same download read through `extract_pdf_text_layout` (`_pdf.py`). |
-| `fetch_pdf_text_aligned` | `fetch_pdf_text_aligned(session, url, x_join_threshold=0.0, *, timeout=30) -> str` | Word-coordinate aligned pdfplumber variant (`_pdf.py`). |
+| `fetch_text` | `fetch_text(session, url, *, params=None, timeout=20, limit=MAX_TEXT_BYTES) -> str` | GET an HTML listing / index / plain-text source. `params` is the query of an endpoint that takes one, `limit` caps the body. Raises `ExtractorError` on non-2xx or network error (`_pdf.py`). |
+| `fetch_pdf_text` | `fetch_pdf_text(session, url, *, timeout=30, min_text_chars=_MIN_TEXT_LAYER_CHARS) -> str` | Download a PDF and return concatenated pypdf text; parsing runs in a worker thread so a multi-page card never stalls the HA event loop (`_pdf.py`). |
+| `fetch_pdf_text_layout` | `fetch_pdf_text_layout(session, url, *, timeout=30, min_text_chars=_MIN_TEXT_LAYER_CHARS) -> str` | The same download read through `extract_pdf_text_layout` (`_pdf.py`). On all three readers `min_text_chars` is the text a card must give before it counts as having a text layer (600 characters by default, in `_pdf_render.py`); a supplier whose cards run shorter passes its own, as Wase Wind does. |
+| `fetch_pdf_text_aligned` | `fetch_pdf_text_aligned(session, url, x_join_threshold=0.0, *, timeout=30, hosts=None, min_text_chars=_MIN_TEXT_LAYER_CHARS) -> str` | Word-coordinate aligned pdfplumber variant, every hop held to `hosts` where given (`_pdf.py`). |
 | `regional_tax_overlay` | `regional_tax_overlay(text, *, supplier, region, excise, renewables, contribution=None, fund=None) -> TaxOverlay` | The tax block of a single-region, VAT-inclusive card. `region` picks which of the three regional renewables fields the levy lands in and the other two stay zero, which is what such a card actually says; an unknown region raises rather than zeroing all three. Callers pass their own compiled anchors; this holds the POLICY, which is what drifted: excise mandatory (patterns tried in order, so a flat row wins over the tiered one being phased out), renewables mandatory and all summed, contribution optional (absent = the levy abolished on 2026-08-01, not a layout drift), fund optional and in EUR/month so unscaled. Used by Aspiravi, Elegant, energie.be, Energy Knights, EnergyVision (for Flanders and for Brussels) and Frank. |
 | `head_freshness_key` | `head_freshness_key(session, url, *, prefer=("Last-Modified", "ETag")) -> str \| None` | Cheap `SnapshotProbe` implementation: HEAD the card and return the first present preferred header, else `None`. EnergyVision prefers `ETag` first on Brusol's pages; everyone else prefers `Last-Modified` (`_pdf.py`). |
 | `head_or_raise` | `head_or_raise(session, url, *, timeout=10) -> str \| None` | HEAD the URL and raise `ExtractorError` the way the fetch helpers do (`HTTP <status>` at 400 and above, `network error fetching` on a client error or timeout), so `is_transient_fetch_error` can tell a card that is not there from a supplier that is down. Returns the answer's `Last-Modified`, or `None` when it sends none, for a lookup that has to tell one upload of a file from a later one. For a lookup that probes before it downloads (Eneco's five volumes a month, EnergyVision's uploads of a card). `head_ok` is the `bool` form of it for `discover()` paths (`_pdf.py`). |

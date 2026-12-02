@@ -167,7 +167,6 @@ relative to that package directory.
 | `providers/_moved.py` | A card that left its usual address: wraps the registered `fetch` of Elegant, Engie and Luminus so that a missing card, or one of the month before, is looked for where the supplier's own pages list the product's card of the running month (`with_moved_fallbacks`). The candidates are also what `scripts/card_finder.py` reports. |
 | `providers/_pdf.py` | Fetching a card: the HTTP layer, transient-error classification via `is_transient_fetch_error`, the text and download memos and the render hook the card archive listens on. |
 | `providers/_render_thread.py` | Running a render in a worker thread with what pypdf logs about the card sent to the debug log; kept out of the render stamp, since it changes no text. |
-| `providers/_render_thread.py` | Running a render in a worker thread with what pypdf logs about the card sent to the debug log; kept out of the render stamp, since it changes no text. |
 | `providers/_pdf_payload.py` | What a download is: a PDF once a leading BOM or blank space is stripped, or an object store's error document served in its place. |
 | `providers/_pdf_render.py` | Getting text out of a card: the plain, layout and column-aligned readers and the text-layer check. The card archive stamps every stored text with a digest of this module and the decode bounds (`scripts/card_texts.py`), so only a change here renders the kept cards again. |
 | `providers/_pdf_bound.py` | What a card's streams may decode to, the file itself for each search and each copy pypdf makes of the whole of it included, how many pages it has, what the readers parse of it, the blanks pypdf passes over a byte at a time, the entries of a cross-reference stream and what it reads again of an object stream included, build of its fonts and make of its text, how many steps pdfminer takes, how long a token or line it gathers and what it lays out and holds of it, and how many lines pypdf reads backwards, held to while pypdf (`bounded_pypdf`), or pdfminer under pdfplumber (`bounded_pdfminer`), reads it: the decode bound, counted on each reader as it reads. Checking a move for the line or word it starts, pypdf is handed only the last character of the page. |
@@ -206,7 +205,7 @@ January to August 2026 in the older layout into the shapes `belvus.py` reads
 its later ones into. The supplier module keeps the urls, the archive and
 `parse_snapshot`, which calls into them.
 
-A twentieth module, `custom.py`, is the expert escape hatch: it is not scraped (its `fetch` is a
+A twenty-fourth module, `custom.py`, is the expert escape hatch: it is not scraped (its `fetch` is a
 stub) and the
 coordinator builds its snapshot from the config entry. The framework they implement is
 documented in [provider-framework.md](provider-framework.md).
