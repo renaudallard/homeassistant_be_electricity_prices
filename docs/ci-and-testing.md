@@ -174,6 +174,7 @@ machinery.
 | `tests/test_moved.py` | `providers/_moved.py`, the registry reading a moved card where its supplier lists it, on the same moves, a search that fails leaving the usual answer, and a listing of thousands of names compared on its first hundred |
 | `tests/test_card_texts.py` | `scripts/card_texts.py`, the card archive's texts as a render cache |
 | `tests/test_file_ci_issue.py` | `scripts/file_ci_issue.sh`: one issue per problem, one comment per cooldown |
+| `tests/test_gate_pytest.py` | `scripts/gate_pytest.sh` installs the floor again when the manifest, `requirements-dev.txt` or the interpreter moves |
 | `tests/test_autorelease.py` | The release job of `autorelease.yml` against a scratch origin and a fake `gh`, and every workflow's token permissions |
 | `tests/test_doc_ref_check.py` | The doc reference checker (`scripts/doc_ref_check.py`) on a docs tree of its own |
 | `tests/test_flow_decimal.py` | Typed figures read with a decimal comma or point (`flow_decimal.py`): a blank one dropped, anything else or a figure past its field's bounds refused, a stored one shown without an exponent |
@@ -2209,8 +2210,11 @@ commit, cold caches, with maci7, an eight-thread Intel MacBook Air, as the remot
 
 Unset, everything runs locally. Before the checks start, the integration's own requirements are
 brought to the newest the manifest allows, and the suite runs on them and then on their floor,
-kept in `tmp/floor` (`~/be_gate/floor` on the remote) and installed again only when the manifest
-changes, as the two matrix jobs of `test.yml` do (`scripts/gate_pytest.sh`). Its third job,
+kept in `tmp/floor` (`~/be_gate/floor` on the remote) and installed again only when the manifest,
+`requirements-dev.txt` or the interpreter changes: it is resolved under the constraints of the
+Home Assistant in the venv and put ahead of the venv, so one kept past a pin or interpreter move
+shadowed the venv with stale packages. The two runs mirror the two matrix jobs of `test.yml`
+(`scripts/gate_pytest.sh`). Its third job,
 `test-current-ha`, which runs the suite on a current Home Assistant, is left to CI. The remote needs a venv at
 `~/be_gate/.venv`, which the gate refreshes with uv whenever `requirements-dev.txt` changes, GNU
 `date` first in its `PATH` for the tests of `scripts/file_ci_issue.sh`, and GNU `timeout`. A remote
