@@ -8014,7 +8014,7 @@ async def test_ytd_static_fees_honours_meter_override(hass: HomeAssistant) -> No
     async def _fake_walk(*_a: Any, **_k: Any):
         # One full-year month-equivalent: days_in_ytd == days_in_year, so
         # the fee accrues in full.
-        yield snap, None, 365, 365
+        yield snap, date(2026, 1, 1), 365, 365
 
     with patch(
         "custom_components.be_electricity_prices.ytd_legs._walk_ytd_months",
@@ -8186,6 +8186,46 @@ async def test_a_leap_years_fees_add_up_to_one_year(hass: HomeAssistant) -> None
             window_start=date(2028, 1, 1),
         )
     assert fees.total == pytest.approx(366.0)
+
+
+async def test_fees_across_new_year_take_each_years_length(
+    hass: HomeAssistant,
+) -> None:
+    """A bill from February 2024 to January 2025: 2024's months on its
+    366 days, January 2025 on 365, the same as each year billed apart."""
+    snap = make_snapshot(
+        energy=VariableRates(current=0.16, yearly_fixed_fee=366.0), dsos={}
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={"meter": "mono", "dso": "", "contract": "x", "region": ""}
+    )
+
+    async def _snap_for_month(*_a: Any, **_k: Any) -> Any:
+        return snap
+
+    async def fees(first: date, last: date) -> float:
+        got = await _ytd_static_fees(
+            hass,
+            None,  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            snap,
+            entry,
+            last,
+            window_start=first,
+        )
+        return got.total
+
+    with patch(
+        "custom_components.be_electricity_prices.ytd_legs"
+        "._effective_snapshot_for_month",
+        new=_snap_for_month,
+    ):
+        whole = await fees(date(2024, 2, 1), date(2025, 1, 31))
+        split = await fees(date(2024, 2, 1), date(2024, 12, 31)) + await fees(
+            date(2025, 1, 1), date(2025, 1, 31)
+        )
+    assert split == pytest.approx(335.0 + 31.0 * 366.0 / 365.0)
+    assert whole == pytest.approx(split)
 
 
 async def test_the_ytd_attributes_describe_the_window_they_bill(

@@ -178,10 +178,12 @@ async def _ytd_static_fees(
     meter override so the fixed fee is billed at the same meter the energy
     is billed at (e.g. an exclusive-night override).
 
-    Uses the uniform days_in_year proration but reads the rate from the
-    archived snapshot for each past month, so a supplier indexation
-    that lands mid-year is honoured for the months it applies to.
-    Falls back to the current snapshot for months with no archive.
+    Prorates each month's days over the length of its own year, and reads
+    the rate from the archived snapshot for each past month, so a supplier
+    indexation that lands mid-year is honoured for the months it applies
+    to. Falls back to the current snapshot for months with no archive. A
+    window across 1 January (the bill_cost action's) bills each year's days
+    as that year billed apart would.
 
     The second figure is the SUPPLIER's standing charge alone, out of a total
     that also carries the energy fund, the data-management charge and the
@@ -189,7 +191,6 @@ async def _ytd_static_fees(
     off none of the other three, so it needs them told apart; the same walk
     answers both rather than a second one drifting from this.
     """
-    days_in_year = 366 if calendar.isleap(today.year) else 365
     total = 0.0
     supplier_fee = 0.0
     for_meter = meter or entry.data.get(CONF_METER, METER_MONO)
@@ -204,7 +205,7 @@ async def _ytd_static_fees(
         contract=contract,
         cached_only=cached_only,
     ):
-        share = days_in_ytd / days_in_year
+        share = days_in_ytd / (366 if calendar.isleap(month_first.year) else 365)
         total += _annual_static_fees(snap_m, for_meter, entry, day=month_first) * share
         supplier_fee += (
             float(yearly_fixed_fee_for_meter(snap_m.energy, for_meter) or 0.0) * share
