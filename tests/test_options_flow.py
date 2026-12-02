@@ -2619,6 +2619,71 @@ async def test_compare_scales_a_partial_window_and_says_so(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_compare_scales_compensation_with_no_feed_in_meter(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A compensation entry with no feed-in meter has no injection leg to keep
+    on the consumption window's basis, so consumption is scaled to a year as
+    the projection scales it. Quoted on the raw window instead, 121 days of
+    history priced every row on a third of a year."""
+    from custom_components.be_electricity_prices.compare_quote import _annual_volume
+    from custom_components.be_electricity_prices.projected_cost import (
+        _compute_projected_year_cost,
+    )
+
+    freezer.move_to("2026-12-02 13:00:00+01:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "eneco",
+            "contract": "power_fix",
+            "region": "wallonia",
+            "dso": "ores",
+            "meter": "mono",
+            "consumption_kwh": "sensor.house_total",
+            "solar_regime": "compensation",
+            "solar_kva": 5.0,
+        },
+        title="Eneco - Wallonia",
+    )
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+
+    async def _fake_recorder_daily_kwh(
+        _hass: HomeAssistant, entity_id: str, start: Any, end: Any
+    ) -> dict[Any, float]:
+        if entity_id != "sensor.house_total":
+            return {}
+        # 121 days at 10 kWh: 1210 measured, 3650 annualised.
+        return {end - timedelta(days=i): 10.0 for i in range(121)}
+
+    today = dt_util.now().date()
+    with patch(
+        "custom_components.be_electricity_prices.energy_meters._recorder_daily_kwh",
+        new=_fake_recorder_daily_kwh,
+    ):
+        ph = await _drive_compare(
+            hass, entry, other_snap=_stub_snapshot("cociter", "cociter_variable", 0.16)
+        )
+        volume = await _annual_volume(hass, entry, today - timedelta(days=364), today)
+        projected = await _compute_projected_year_cost(
+            hass,
+            entry,
+            coord._snapshot,
+            coord._snapshot,
+            billed_peak_kw=0.0,
+            today=today,
+        )
+    assert volume.kwh == pytest.approx(3650.0)
+    assert ph["annual_kwh"] == "3650"
+    assert "scaled from 121 days" in ph["consumption_source"]
+    assert "injection" not in ph["consumption_source"]
+    assert projected is not None
+    assert float(ph["current_annual"]) == pytest.approx(projected, abs=0.01)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_compare_falls_back_to_the_entry_typed_annual_volume(
     hass: HomeAssistant,
 ) -> None:
