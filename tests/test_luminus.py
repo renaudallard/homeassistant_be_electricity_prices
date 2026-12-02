@@ -1991,6 +1991,50 @@ async def test_a_closed_month_is_settled_in_place_on_the_index_the_next_card_nam
     assert EXTRACTORS["luminus"].settle_month is luminus.settle_month
 
 
+async def test_a_next_card_settles_each_leg_it_names_an_index_for(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """October's BasicFlex energy priced on Belpex RLP M, which November's
+    card, on plain Belpex, does not name: it says only "Belpex = 174,19
+    EUR/MWh (valeur de l'indice de octobre 2026)". The feed-in, on plain
+    Belpex, settles there, and the energy keeps its printed rates. While
+    November runs the month is asked again for the energy's index."""
+    from custom_components.be_electricity_prices.providers import luminus
+
+    held = parse_snapshot(
+        "luminus_basicflex", fixture_text("luminus_basicflex_w_oct.pdf"), "wallonia"
+    )
+    inj0 = held.injection
+    assert inj0 is not None and inj0.factor is not None and inj0.base is not None
+    assert isinstance(held.energy, VariableRates) and held.energy.rlp_indexed
+
+    async def _next_card(session: object, url: str, **kwargs: object) -> str:
+        return fixture_text("luminus_basicflex_w_nov.pdf")
+
+    async def _product(*_a: object) -> str:
+        return "id-basicflex"
+
+    monkeypatch.setattr(luminus, "fetch_pdf_text", _next_card)
+    monkeypatch.setattr(luminus, "_resolve_archive_product_id", _product)
+    for now, provisional in (
+        ("2026-12-10 12:00:00+01:00", False),
+        ("2026-11-10 12:00:00+01:00", True),
+    ):
+        freezer.move_to(now)
+        out = await luminus.settle_month(
+            None,  # type: ignore[arg-type]
+            "luminus_basicflex",
+            "wallonia",
+            date(2026, 10, 1),
+            held,
+        )
+        assert out.injection is not None
+        assert out.injection.index_realised == pytest.approx(0.17419)
+        assert out.injection.current == pytest.approx(inj0.factor * 0.17419 + inj0.base)
+        assert out.energy == held.energy
+        assert out.provisional is provisional
+
+
 async def test_a_closed_quarter_settles_its_months_on_the_next_quarters_card(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:

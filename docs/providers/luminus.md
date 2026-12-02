@@ -205,8 +205,11 @@ de septembre 2026)", and "Belpex RLP M = 164,42" on BasicFlex (`published_indice
 closed month on that index, through `settled_energy` and `settled_injection`
 (`_settle.py`), and records it as `index_realised`. The next card is the live one
 while its month runs and the archive's after it. Not out yet, or naming another
-month while it is the live one, the month stays `provisional`; a closed next card
-naming another month settles nothing.
+month or no index a leg needs while it is the live one, the month stays
+`provisional`; a closed next card settles each leg it names an index for and
+leaves the others as printed. November 2026's BasicFlex card names October's plain
+Belpex only, so October's feed-in settles on 174,19 and its energy, priced on
+Belpex RLP M, keeps its printed rates.
 
 ComfyFlex and ComfyFlex+ settle the same way a quarter at a time: every month of a
 quarter, energy and feed-in, settles on the index the first card of the quarter

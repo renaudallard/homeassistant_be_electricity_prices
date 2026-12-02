@@ -637,14 +637,17 @@ async def settle_month(
     without its new-customer campaign, and on 5 October 2026 it still served
     the first October edition the live card had corrected. So the energy
     formula rows (MaxxFlex, SmartFlex, BasicFlex, ComfyFlex) and the indexed
-    feed-in are re-priced, and every other field of ``held`` stays.
+    feed-in are re-priced, and every other field of ``held`` stays. Each leg
+    settles on its own index: November's BasicFlex card names October's
+    plain Belpex only, which settles the feed-in, not the energy priced on
+    Belpex RLP M.
 
     The next card is the live one while its month runs and the archive's
     after. Not out yet, or naming another period while it is the live one
     (the live card of the 1st was a month behind in October 2026), and the
-    month is ``provisional`` so it is asked again. A next card of a closed
-    month that names another period, or no index a leg needs, settles
-    nothing.
+    month is ``provisional`` so it is asked again, as it is while the live
+    one names no index a leg needs. A next card of a closed month settles
+    the legs it names an index for and leaves the others as held.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None or region not in _REGION_TO_TAB:
@@ -685,24 +688,23 @@ async def settle_month(
         if period == start
     }
     energy, injection = held.energy, held.injection
-    energy_index = injection_index = None
+    pending = False
     if indexed_energy(energy):
         rlp = getattr(energy, "rlp_indexed", False)
-        energy_index = named.get("Belpex RLP M" if rlp else "Belpex")
-        if energy_index is None:
-            return replace(held, provisional=True) if live else held
+        index = named.get("Belpex RLP M" if rlp else "Belpex")
+        pending = index is None
+        if index is not None:
+            energy = _settled(energy, index)
     if injection is not None and injection.month_indexed:
-        injection_index = named.get("Belpex")
-        if injection_index is None:
-            return replace(held, provisional=True) if live else held
+        index = named.get("Belpex")
+        pending = pending or index is None
+        if index is not None:
+            injection = settled_injection(injection, index)
     return replace(
         held,
-        energy=energy if energy_index is None else _settled(energy, energy_index),
-        injection=(
-            injection
-            if injection is None or injection_index is None
-            else settled_injection(injection, injection_index)
-        ),
+        energy=energy,
+        injection=injection,
+        provisional=held.provisional or (live and pending),
     )
 
 
