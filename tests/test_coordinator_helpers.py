@@ -5888,6 +5888,51 @@ async def test_snapshot_for_month_reasks_a_row_that_can_still_move(
     assert fetch_calls == 2
 
 
+async def test_a_provisional_row_whose_re_ask_fails_still_bills_its_month(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A provisional closed month was dropped from the cache before it was
+    asked again, so one 503 from the archive billed it on the current card
+    until the failure marker ran out, on a supplier with no archive of its
+    own (TotalEnergies, Dots, Ecofix). The row held is that month's own card:
+    it bills while the re-ask waits on the marker, and an answer replaces it."""
+    november = replace(_archive_snapshot("2026-11"), provisional=True)
+    settled = _archive_snapshot("2026-11-settled")
+    current = _archive_snapshot("current")
+    extractor = SupplierExtractor(
+        id="test", label="Test", contracts=(), fetch=AsyncMock()
+    )
+    github = AsyncMock(
+        side_effect=[
+            _archive_row(november),
+            ExtractorError("HTTP 503 fetching the row"),
+            _archive_row(settled),
+        ]
+    )
+    _monthly_snapshots(hass).clear()
+    _monthly_fetched_at(hass).clear()
+    _monthly_failed_fetches(hass).clear()
+
+    async def _ask() -> SupplierSnapshot:
+        return await _snapshot_for_month(
+            hass, MagicMock(), extractor, "test", "flanders", date(2026, 11, 1), current
+        )
+
+    with patch.object(snapshot_months, "_archived_card_from_github", github):
+        freezer.move_to("2026-12-02 12:00:00+01:00")
+        assert await _ask() is november
+        # Past its TTL the archive answers 503 once.
+        freezer.move_to("2026-12-03 13:00:00+01:00")
+        assert await _ask() is november
+        assert github.await_count == 2
+        freezer.move_to("2026-12-03 13:10:00+01:00")
+        assert await _ask() is november
+        assert github.await_count == 2
+        freezer.move_to("2026-12-03 14:00:00+01:00")
+        assert await _ask() is settled
+        assert github.await_count == 3
+
+
 async def test_a_row_asked_while_its_month_ran_is_asked_again_once_it_closed(
     hass: HomeAssistant, freezer: Any
 ) -> None:

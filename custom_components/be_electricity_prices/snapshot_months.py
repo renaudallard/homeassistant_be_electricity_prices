@@ -713,7 +713,8 @@ async def month_card(
     repository.
     A blip reading the archive is not "no card": the supplier is still
     asked, and a month neither could give is retried on the failure marker
-    rather than cached. Both answer None, so a caller that keeps what it
+    rather than cached, a provisional card already held billing the month
+    meanwhile. Otherwise both answer None, so a caller that keeps what it
     priced asks ``month_card_failed`` which it got.
 
     Caches the result per (supplier, contract, region, YYYY-MM): a hit skips the network
@@ -793,6 +794,16 @@ async def _month_row(
             row is None and cache_key in skipped and may_ask_archive and not cached_only
         )
 
+    def failed_lately() -> bool:
+        """Whether the month's last read failed inside the failure marker."""
+        last_fail = failed.get(cache_key)
+        return (
+            last_fail is not None
+            and dt_util.utcnow() - last_fail < _MONTHLY_FAILURE_TTL
+        )
+
+    held: SupplierSnapshot | None = None
+    held_at: datetime | None = None
     if cache_key in cache and unasked(cache[cache_key]):
         cache.pop(cache_key, None)
         fetched_at.pop(cache_key, None)
@@ -814,13 +825,18 @@ async def _month_row(
             # it here would forfeit a month it is already holding and hand back the
             # current card in its place.
             return row
+        if row is not None and failed_lately():
+            # Its re-ask failed just now: it bills until the next one.
+            return row
         # Provisional and past its TTL: drop the row and re-ask. Without this a supplier
         # correcting the running month's card moved current_price within a day while the
         # year-to-date and every backfilled row kept billing the vintage first cached at
         # startup, and a month whose card had not published yet stayed "no archive" for
         # the life of the HA process even after the card appeared. One asked while its
         # month was still running is re-asked once that month has closed, whatever its
-        # age.
+        # age. A card is held until an answer comes, so a failed re-ask keeps
+        # billing the month on its own card rather than on the current one.
+        held, held_at = row, stamped
         cache.pop(cache_key, None)
         fetched_at.pop(cache_key, None)
     if extractor.id == SUPPLIER_CUSTOM:
@@ -838,22 +854,26 @@ async def _month_row(
     # secondary marker the hourly YTD walk would re-attempt every uncached month against
     # a flaky CDN. Skip the retry while the marker is fresh; the current card is the
     # documented proxy for non-archive months.
-    last_fail = failed.get(cache_key)
-    if last_fail is not None and dt_util.utcnow() - last_fail < _MONTHLY_FAILURE_TTL:
+    if failed_lately():
         return None
     gen_at_entry = _month_generation(hass, cache_key)
+
+    def keep_held() -> SupplierSnapshot | None:
+        """The card held over a re-ask that failed, put back with its stamp
+        so it bills its month while the failure marker runs."""
+        if held is not None and _month_generation(hass, cache_key) == gen_at_entry:
+            cache[cache_key] = held
+            if held_at is not None:
+                fetched_at[cache_key] = held_at
+        return held
+
     async with _monthly_lock(hass, cache_key):
         # Re-check under the lock so the second waiter doesn't repeat
         # what the first just did.
         if cache_key in cache and not unasked(cache[cache_key]):
             return cache[cache_key]
-
-        last_fail = failed.get(cache_key)
-        if (
-            last_fail is not None
-            and dt_util.utcnow() - last_fail < _MONTHLY_FAILURE_TTL
-        ):
-            return None
+        if failed_lately():
+            return keep_held()
         fetch_failed = False
         archive_failed = False
         snap: SupplierSnapshot | None = None
@@ -926,6 +946,7 @@ async def _month_row(
             fetch_failed = True
         if fetch_failed:
             failed[cache_key] = dt_util.utcnow()
+            snap = keep_held()
         # Skip the cache write if eviction ran during the await: the tuple is no longer
         # this entry's, and re-creating the row would orphan it for any future re-add of
         # the same tuple. Also skip when the fetch raised: a transient error must not be
