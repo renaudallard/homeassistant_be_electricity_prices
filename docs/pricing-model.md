@@ -618,11 +618,12 @@ considers any mean. From May 2026 on the two publish identical figures, which is
 makes them the market's numbers rather than one supplier's; over the three
 months before that they differ by up to 1,3 EUR/MWh, so each is settled on its
 own card and never on the other's. Elegant publishes the same series as its
-EPEXDAMSPP from May 2026 on, and EBEM's figure for April, and names the month
-with both of its indices on the next card ("namelijk de waarde van september
-2026. Deze bedroeg 15,641 c€/kWh voor afname en 10,053 c€/kWh voor
-injectie"), so `elegant.fetch_for_month` settles both legs on them, the credit
-alone on Zeker & Vast (`docs/providers/elegant.md`).
+EPEXDAMSPP from May 2026 on, and EBEM's figure for April. Its next card used
+to name the month with both indices, but since November 2026 its tariff
+archive's copies name an older month, so `elegant.fetch_for_month` settles both
+legs on the series Elegant publishes on its own site (EPEXDAMREK and
+EPEXDAMSPP, one row per month), the credit alone on Zeker & Vast
+(`docs/providers/elegant.md`).
 The mean it replaces is not the same number for these two. It weights each
 hour's MEAN price by that hour's solar share, while both of their indices weight
 each quarter by its own, and since PV output and the day-ahead price both move

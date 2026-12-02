@@ -343,8 +343,8 @@ def _spp_month_mean(
     by its own share and sit about 0,9 EUR/MWh below this in every month.
     Computing at quarter resolution just swaps which family is wrong. Those two
     publish their settled value on the following card, as Elegant does for its
-    EPEXDAMSPP, the same series from May 2026 on, and are settled on it
-    outright (``InjectionRates.index_realised``), which is why this stays
+    EPEXDAMSPP (the same series from May 2026 on) in a series on its own site,
+    and are settled on it outright (``InjectionRates.index_realised``), which is why this stays
     hourly for the suppliers that have no published series to settle against.
     """
     num = 0.0
