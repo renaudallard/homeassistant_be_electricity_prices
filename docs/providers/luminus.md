@@ -668,8 +668,12 @@ it the figure of the newest card of the contract that still printed one, October
 2026's today (`green_cost_beside`, `cohort_green.py`), on the live price and every past
 month: a contract signed in June 2024 pays 1,56 c/kWh, not its card's 1,63. A leg
 billed on the month's printed rate, a keyless variable cohort while its month runs,
-already carries the cost and takes none. No card prints the 2027 figures, so
-October's stands until Luminus prints them again.
+already carries the cost and takes none. So does a typed signing rate whose signing
+card was not read, where a rate the meter bills was left blank: that box takes the
+current card's figure, which carries the cost, and one figure beside the leg cannot
+add it to the typed rates only (`_typed_every_billed_rate`, `cohort_legs.py`). With
+every rate the meter bills typed, the cost goes beside them. No card prints the 2027
+figures, so October's stands until Luminus prints them again.
 
 The look-back reads each card from the month before the one billed. Past one it
 cannot read just now it fetches nothing: fetching on landed on an older year's

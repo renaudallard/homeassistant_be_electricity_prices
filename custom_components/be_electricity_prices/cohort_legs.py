@@ -41,6 +41,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 
 from .const import (
+    CONF_DSO_TARIFF_MODE,
     CONF_MANUAL_ENERGY_BASE,
     CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,
     CONF_MANUAL_ENERGY_FACTOR,
@@ -48,9 +49,14 @@ from .const import (
     CONF_MANUAL_ENERGY_PEAK,
     CONF_MANUAL_ENERGY_SINGLE,
     CONF_MANUAL_YEARLY_FEE,
+    CONF_METER,
+    DSO_MODE_BI_HORAIRE,
+    METER_EXCLUSIVE_NIGHT,
+    METER_MONO,
 )
 from .entry_answers import _include_vat
 from .injection import _register_coefficients, _slot_coefficients
+from .pricing import _bills_pair
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -213,6 +219,43 @@ def _manual_energy_leg(
             day_night_under_impact=energy.day_night_under_impact,
         )
     return None
+
+
+def _typed_every_billed_rate(entry: ConfigEntry, leg: EnergyRates) -> bool:
+    """Whether every per-kWh figure ``leg``, a typed signing rate, bills on
+    ``entry``'s meter was typed rather than left blank and so filled from
+    the card it was laid onto.
+
+    A spot-priced leg bills its factor and base, and a spot-monthly one also
+    any band pair the card printed, which no box replaces. A fixed one bills
+    the night circuit's rate, the day/night pair or the single rate, as
+    ``pricing._routed_rate`` routes the meter.
+    """
+    data = entry.data
+    if isinstance(leg, (DynamicRates, SpotMonthlyRates)):
+        if isinstance(leg, SpotMonthlyRates) and (
+            leg.factor_transition is not None or leg.factor_pic is not None
+        ):
+            return False
+        return (
+            data.get(CONF_MANUAL_ENERGY_FACTOR) is not None
+            and data.get(CONF_MANUAL_ENERGY_BASE) is not None
+        )
+    if not isinstance(leg, FixedRates):
+        return False
+    meter = data.get(CONF_METER, METER_MONO)
+    mode = data.get(CONF_DSO_TARIFF_MODE, DSO_MODE_BI_HORAIRE)
+    if meter == METER_EXCLUSIVE_NIGHT and leg.exclusive_night is not None:
+        boxes: tuple[str, ...] = (CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,)
+    elif (
+        _bills_pair(leg, meter, mode, meter in ("bi", "dynamic"))
+        and leg.peak is not None
+        and leg.offpeak is not None
+    ):
+        boxes = (CONF_MANUAL_ENERGY_PEAK, CONF_MANUAL_ENERGY_OFFPEAK)
+    else:
+        boxes = (CONF_MANUAL_ENERGY_SINGLE,)
+    return all(data.get(box) is not None for box in boxes)
 
 
 def _cohort_energy_from_archived(

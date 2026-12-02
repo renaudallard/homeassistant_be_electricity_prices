@@ -56,6 +56,7 @@ from .cohort_legs import (
     _month_indexed_leg,
     _on_settled_quarter,
     _settled_index,
+    _typed_every_billed_rate,
     _with_billed_impact_rule,
     _with_standing_charge,
 )
@@ -572,9 +573,16 @@ async def _cohort_legs(
             and (injection.fixed_for_term or spots_available(entry.data))
         )
     )
+    # The green energy cost goes beside the leg only where every rate it bills
+    # leaves the cost out: read off the signing card, or typed. A rate left
+    # blank with no signing card is filled from the card it was laid onto,
+    # whose energy row from November 2026 carries the cost already.
+    beside = archived is not None or (
+        manual is not None and _typed_every_billed_rate(entry, manual)
+    )
     green_cost, green_unread = (
         (None, None)
-        if manual is None and archived is None
+        if not beside
         else await green_cost_beside(
             hass,
             session,

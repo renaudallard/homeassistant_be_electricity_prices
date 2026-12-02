@@ -3038,6 +3038,79 @@ def _serve_maxxfix_months(
     return asked
 
 
+async def test_a_rate_left_blank_on_a_folded_card_takes_no_green_cost_beside(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A MaxxFix contract signed in March 2023, whose card no archive gives,
+    with only its fee typed: the rate it bills is December 2026's own, which
+    carries the green energy cost, so none is billed beside it a second time
+    and no unread month is reported for it. With every rate typed the leg
+    leaves the cost out, so October's 1,56 c/kWh goes beside it."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.cohort import _cohort_legs
+    from custom_components.be_electricity_prices.const import (
+        CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,
+        CONF_MANUAL_ENERGY_OFFPEAK,
+        CONF_MANUAL_ENERGY_PEAK,
+        CONF_MANUAL_ENERGY_SINGLE,
+        CONF_MANUAL_YEARLY_FEE,
+    )
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2026-10": "luminus_maxxfix_v_oct.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+        },
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    assert isinstance(today.energy, FixedRates)
+    printed = today.energy.single
+
+    async def legs(answers: dict[str, object]) -> Any:
+        entry = _signed_entry(
+            "luminus_maxxfix",
+            "flanders",
+            "fluvius_antwerpen",
+            "2023-03-15",
+            answers=answers,
+        )
+        return await _cohort_legs(
+            hass,
+            MagicMock(),
+            EXTRACTORS["luminus"],
+            "luminus_maxxfix",
+            "flanders",
+            entry,
+            today,
+        )
+
+    fee_only = await legs({CONF_MANUAL_YEARLY_FEE: 80.0})
+    billed = fee_only.splice(today)
+    assert isinstance(billed.energy, FixedRates)
+    assert billed.energy.single == printed
+    assert billed.energy.yearly_fixed_fee == 80.0
+    assert billed.taxes.flanders_renewables == 0.0
+    assert fee_only.green_unread is None
+
+    typed = await legs(
+        {
+            CONF_MANUAL_ENERGY_SINGLE: 0.15,
+            CONF_MANUAL_ENERGY_PEAK: 0.17,
+            CONF_MANUAL_ENERGY_OFFPEAK: 0.13,
+            CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT: 0.12,
+        }
+    )
+    billed = typed.splice(today)
+    assert isinstance(billed.energy, FixedRates)
+    assert billed.energy.single == pytest.approx(0.15)
+    assert billed.taxes.flanders_renewables == pytest.approx(0.0156)
+
+
 async def test_a_green_cost_card_that_cannot_be_read_stops_the_look_back(
     hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
