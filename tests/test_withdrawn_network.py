@@ -469,3 +469,64 @@ def test_the_hold_and_the_resolver_agree_on_every_withdrawn_card_s_year(
             billed = snapshot_resolve.past_last_card(entry, snap, month, region)
             held = snapshot_resolve.network_sheet_unread(entry.data, month)
             assert (billed, held) == (past, past), (supplier, contract, region, month)
+
+
+def test_the_archive_s_month_beats_an_earlier_year_s_sheet_standing_in() -> None:
+    """The entry holds Zenne-Dijle's 2026 sheet alone, Fluvius not answering
+    it since, and the card archive kept February 2027 off the 2027 sheet:
+    the archive's month is billed, the 2026 sheet only standing in for what
+    neither gives. Once the entry reads the 2027 sheet itself, its own
+    reading is billed. The stamp the coordinator re-resolves on agrees."""
+    terms = _hold_zenne_dijle_2026()
+    # The archive's month: the 2026 sheet's figures 5% up, as a 2027 sheet
+    # Fluvius has not published yet would give them.
+    archived = {
+        field: None if value is None else round(value * 1.05, 7)
+        for field, value in terms.overlay_fields().items()
+    }
+    network_archive.hold({"months": {"2027-02": {_ZENNE_DIJLE: archived}}})
+    snap = _lifepowr()
+    entry = _entry("trevion", "lifepowr", "flanders", _ZENNE_DIJLE)
+    february = date(2027, 2, 1)
+
+    billed = _resolve_snapshot(entry, snap, delivery_month=february)
+    single = billed.dsos[_ZENNE_DIJLE].distribution_single
+    assert single == pytest.approx(round(terms.kwh_normal * 1.05, 7) * 1.06)
+    assert single != pytest.approx(terms.kwh_normal * 1.06)
+    stamp = snapshot_resolve.sheet_network(entry.data, february, snap)
+    assert stamp["distribution_single"] == archived["distribution_single"]
+
+    own = replace(terms, kwh_normal=terms.kwh_normal * 1.08)
+    fluvius._area[(2027, _ZENNE_DIJLE)] = own
+    billed = _resolve_snapshot(entry, snap, delivery_month=february)
+    assert billed.dsos[_ZENNE_DIJLE].distribution_single == pytest.approx(
+        own.kwh_normal * 1.06
+    )
+    stamp = snapshot_resolve.sheet_network(entry.data, february, snap)
+    assert stamp["distribution_single"] == own.kwh_normal
+
+
+@pytest.mark.usefixtures("_cwape_held")
+def test_the_archive_s_transport_beats_last_year_s_grid_standing_in() -> None:
+    """ORES's 2027 grid is read but the 2027 transport grid is not, which the
+    card archive kept: its transport is billed, not the 2026 grid's."""
+    snap = mega.parse_snapshot(
+        "mega_offpeak_fixed", fixture_text("mega_offpeak_fixed_w.pdf"), "wallonia"
+    )
+    entry = _entry("mega", "mega_offpeak_fixed", "wallonia", "ores")
+    grid_2027 = cwape.parse_grid((_FIXTURES / "cwape_ores_2027.xlsx").read_bytes())
+    transport = cwape.parse_transport(
+        (_FIXTURES / "cwape_transport_2026.xlsx").read_bytes()
+    )
+    assert grid_2027 is not None and transport is not None
+    cwape._grids["ores"] = {"2027": grid_2027}
+    cwape._transport["2026"] = transport
+    rate = round(transport.rate * 1.05, 7)
+    kept = {**grid_2027.overlay_fields(), "transport": rate}
+    network_archive.hold({"months": {"2027-02": {"ores": kept}}})
+
+    billed = _resolve_snapshot(entry, snap, delivery_month=date(2027, 2, 1))
+    assert billed.dsos["ores"].transport == pytest.approx(rate * 1.06)
+    assert billed.dsos["ores"].distribution_single == pytest.approx(
+        grid_2027.single * 1.06
+    )

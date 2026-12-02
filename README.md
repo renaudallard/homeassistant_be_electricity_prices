@@ -268,11 +268,11 @@ network step can take the DSO values off the published tariff sheet instead:
 tick **Take them from Fluvius's tariff sheet for my area** in Flanders,
 **Take them from Brugel's tariff sheet** in Brussels or **Take them from the
 CWaPE's tariff grid for my operator** in Wallonia, and they follow each
-1 January change by themselves, read off the sheet of each delivery year,
-the latest one held standing in until the next is published. For a month no
-sheet held covers, what the card archive kept of that month's sheet stands in
-(see [The card archive](#the-card-archive)), and the figures typed only until
-either is read. Brugel's sheet does not print the Brugel
+1 January change by themselves, read off the sheet of each delivery year.
+Until the entry has read that year's sheet, what the card archive kept of
+the month's sheet stands in (see [The card archive](#the-card-archive)), then
+the latest earlier sheet held, and the figures typed only until one of them
+is read. Brugel's sheet does not print the Brugel
 OSP fee, which stays as typed. In Wallonia the operator's approved grid
 gives the rates, Impact bands, fixed term and prosumer rate, and the CWaPE's
 transport grid the transport, each standing on its own, from 2026, the first
@@ -2462,9 +2462,9 @@ read as an installation reads them. A month no longer read keeps what was
 written, and such an entry, a withdrawn product past its last card's
 year, or a card that prints an earlier year's network table (Belvus's of
 January to April 2026 print Fluvius's 2025 one, and a Wase Wind card stands
-on the year before's sheet while Fluvius has not listed its own year's), takes from it only what its
-own reading of the sheets leaves unset for a month, ahead of the figures
-typed or printed.
+on the year before's sheet while Fluvius has not listed its own year's), takes from it what its
+own reading of the month's own sheet leaves unset, ahead of an earlier
+year's sheet standing in and of the figures typed or printed.
 The *Read past cards from the project's archive* box on the meters step,
 on by default, switches all four off per entry: the integration then never
 contacts GitHub, those months are priced on the current card, a rate a

@@ -297,9 +297,10 @@ def _resolve_fluvius_network(
     year gives it for the entry's area, where the entry asks for it, and a
     withdrawn product's past its card's year (:func:`past_last_card`).
 
-    While no sheet of that year or an earlier one is held, the month the card
-    archive kept stands in (network_archive.py), and without it the figures
-    typed into the entry, as they do for a key that is not a Fluvius area.
+    Until the entry has read that year's sheet, the month the card archive
+    kept stands in (network_archive.py), then an earlier year's sheet held,
+    and without either the figures typed into the entry, as they do for a
+    key that is not a Fluvius area (:func:`_sheet_fields`).
     The sheet is excluding VAT and put on the basis the entry typed on, as
     the ceiling is: a household typing VAT-inclusive figures at a 0 rate was
     billed it 6% short. Transmission is included in its rates, and a
@@ -313,7 +314,7 @@ def _resolve_fluvius_network(
     ):
         return delivery_year_network(entry.data, snap, month, REGION_FLANDERS)
     dso = str(entry.data.get(CONF_DSO, ""))
-    return _with_sheet(snap, month, dso, _sheet_read(REGION_FLANDERS, month, dso))
+    return _with_sheet(snap, month, dso, REGION_FLANDERS)
 
 
 def takes_brugel_network(data: Mapping[str, Any]) -> bool:
@@ -333,13 +334,14 @@ def _resolve_brugel_network(
     delivery year gives it, where the entry asks for it, and a withdrawn
     product's past its card's year (:func:`past_last_card`).
 
-    While no sheet of that year or an earlier one is held, the month the card
-    archive kept stands in, and without it the figures typed. The sheet is
-    excluding VAT and put on the basis the entry typed on, as Brugel's power
-    term is. A single meter pays the day rate and an exclusive-night circuit
-    the night one. The yearly charge carries the power term, with the band
-    above 13 kVA beside it, so :func:`resolve_brussels_power_term` leaves it
-    alone; the OSP fee typed stays, since the sheet does not print it.
+    Until the entry has read that year's sheet, the month the card archive
+    kept stands in, then an earlier year's sheet held, and without either the
+    figures typed (:func:`_sheet_fields`). The sheet is excluding VAT and
+    put on the basis the entry typed on, as Brugel's power term is. A single
+    meter pays the day rate and an exclusive-night circuit the night one. The
+    yearly charge carries the power term, with the band above 13 kVA beside
+    it, so :func:`resolve_brussels_power_term` leaves it alone; the OSP fee
+    typed stays, since the sheet does not print it.
     """
     if not (
         takes_brugel_network(entry.data)
@@ -347,7 +349,7 @@ def _resolve_brugel_network(
     ):
         return delivery_year_network(entry.data, snap, month, REGION_BRUSSELS)
     dso = str(entry.data.get(CONF_DSO, ""))
-    return _with_sheet(snap, month, dso, _sheet_read(REGION_BRUSSELS, month, dso))
+    return _with_sheet(snap, month, dso, REGION_BRUSSELS)
 
 
 def takes_cwape_network(data: Mapping[str, Any]) -> bool:
@@ -369,12 +371,12 @@ def _resolve_cwape_network(
     asks for it, and a withdrawn product's past its card's year
     (:func:`past_last_card`).
 
-    Each stands on its own: for one not read yet, what the card archive kept
-    of the month stands in, and without it the figures typed, so a transport
-    grid published after the operator's leaves the transport typed until it
-    is. Excluding VAT, put on the basis the entry typed on. Every register
-    and Impact band is set, and the entry's meter and tariff mode decide
-    which it bills.
+    Each stands on its own: for one of the month's year not read yet, what
+    the card archive kept of the month stands in, then the latest grid held
+    that began before it, and without either the figures typed
+    (:func:`_sheet_fields`). Excluding VAT, put on the basis the entry typed
+    on. Every register and Impact band is set, and the entry's meter and
+    tariff mode decide which it bills.
     """
     if not (
         takes_cwape_network(entry.data)
@@ -382,7 +384,7 @@ def _resolve_cwape_network(
     ):
         return delivery_year_network(entry.data, snap, month, REGION_WALLONIA)
     dso = str(entry.data.get(CONF_DSO, ""))
-    return _with_sheet(snap, month, dso, _sheet_read(REGION_WALLONIA, month, dso))
+    return _with_sheet(snap, month, dso, REGION_WALLONIA)
 
 
 def _sheet_read(region: str, month: date, dso: str) -> dict[str, float | None]:
@@ -408,11 +410,12 @@ def sheet_network(
     data: Mapping[str, Any], month: date, snap: SupplierSnapshot | None = None
 ) -> dict[str, float | None]:
     """What this entry's region's sheet gives its area for ``month``, with
-    what the card archive kept of it beneath, or nothing for an entry that
-    reads none (:func:`_sheet_region`), unless ``snap`` is a card of another
-    year, which bills its area off the sheet of ``month``'s own year once
-    read (``network_year``). The coordinator stamps it, so a sheet
-    read after the card was resolved reaches the card on the next tick."""
+    what the card archive kept of it (:func:`_sheet_fields`), or nothing for
+    an entry that reads none (:func:`_sheet_region`), unless ``snap`` is a
+    card of another year, which bills its area off the sheet of ``month``'s
+    own year once read (``network_year``). The coordinator stamps it, so a
+    sheet read after the card was resolved reaches the card on the next
+    tick."""
     region = _sheet_region(data)
     dso = str(data.get(CONF_DSO, ""))
     if region is None:
@@ -420,7 +423,7 @@ def sheet_network(
         if snap is None or not billed_outside_its_year(snap, month):
             return {}
         return own_year_sheet(region, month, dso) if isinstance(region, str) else {}
-    return {**archived_network(month, dso), **_sheet_read(region, month, dso)}
+    return _sheet_fields(region, month, dso)
 
 
 def network_sheet_unread(data: Mapping[str, Any], month: date) -> bool:
@@ -488,17 +491,26 @@ def reads_network_sheet(data: Mapping[str, Any]) -> bool:
     return _sheet_region(data) is not None
 
 
+def _sheet_fields(region: str, month: date, dso: str) -> dict[str, float | None]:
+    """What ``dso``'s overlay takes off ``region``'s sheets for ``month``,
+    field by field: the sheet of the month's own year the entry read, else
+    what the card archive kept of the month (network_archive.py), which is
+    that sheet too, else an earlier year's sheet the entry holds standing in
+    (:func:`_sheet_read`)."""
+    return {
+        **_sheet_read(region, month, dso),
+        **archived_network(month, dso),
+        **own_year_sheet(region, month, dso),
+    }
+
+
 def _with_sheet(
-    snap: SupplierSnapshot,
-    month: date,
-    dso: str,
-    read: Mapping[str, float | None],
+    snap: SupplierSnapshot, month: date, dso: str, region: str
 ) -> SupplierSnapshot:
-    """``snap`` with ``dso``'s overlay set from what its sheet gives for
-    ``month``: what the entry read, and for each field it did not, what the
-    card archive kept of the month (network_archive.py)."""
+    """``snap`` with ``dso``'s overlay set from what ``region``'s sheets give
+    for ``month`` (:func:`_sheet_fields`)."""
     overlay = snap.dsos.get(dso)
-    fields = {**archived_network(month, dso), **read}
+    fields = _sheet_fields(region, month, dso)
     if overlay is None or not fields:
         return snap
     sheet = on_sheet(snap, month, overlay, fields)

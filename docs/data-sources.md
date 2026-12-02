@@ -1562,8 +1562,9 @@ The live check reads every area's through `read_area_terms`, which raises on
 a network error where the integration logs, and holds it to the cards (see
 "Network figures" in [ci-and-testing.md](ci-and-testing.md)). The card
 archive reads them the same way every day and keeps each month's in
-`network.json`, which stands in for a month no sheet held covers
-(`network_archive.py`), ahead of the figures typed.
+`network.json`, which stands in for a month until the entry reads that
+month's own sheet (`network_archive.py`), ahead of an earlier year's sheet
+held and of the figures typed (`_sheet_fields`, `snapshot_resolve.py`).
 
 A withdrawn product takes the same overlay, off the same sheets, for a month
 of a later year than its last card's (`past_last_card`, `snapshot_resolve.py`):
@@ -1729,7 +1730,8 @@ the figures on the basis the entry typed on (`on_card_basis`), before
 the band above 13 kVA is set. The live check reads the sheet through
 `read_network_terms`, which raises where the download or the reader fails,
 and holds it to the cards, and the card archive keeps each month's in
-`network.json`, which stands in for a month no sheet held covers.
+`network.json`, which stands in for a month until its own year's final
+sheet is read, ahead of an earlier year's.
 
 The parser is tested on the 2026 sheet as Brugel served it on 2026-11-05
 (`tests/fixtures/brugel_elec_2026.pdf`).
@@ -1841,8 +1843,9 @@ which it bills, and `fees.py` bills no fixed term on Impact. The live check
 reads every operator's grid and the transport grid through `read_listing` and
 `read_network`, which raise where the integration logs, and holds them to the
 cards. The card archive reads them through `read_grids` and `read_transports`
-and keeps each month's in `network.json`, from which a field neither grid held
-gives for a month stands in.
+and keeps each month's in `network.json`, from which a field the month's own
+grids, as the entry read them, leave unset stands in, ahead of an earlier
+grid held.
 
 The parser is tested on the five operators' 2026 grids, ORES's and RESA's for
 2027 and the 2026 transport grid as the CWaPE served them on 2026-11-05
