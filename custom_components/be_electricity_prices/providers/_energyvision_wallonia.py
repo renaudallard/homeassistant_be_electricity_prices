@@ -101,12 +101,9 @@ def _extract_tiered_fr(text: str) -> tuple[SpotMonthlyRates, InjectionRates]:
     read rather than a row to treat as missing: ``_FEE_FR_RE`` matching
     "Frais fixes 0 €/an" is the card saying nothing is owed.
     """
-    fee = _FEE_FR_RE.search(text)
-    if fee is None:
-        raise ExtractorError("EnergyVision: frais fixes row not found")
     return _tiered_legs(
         text,
-        fee=to_float(fee.group(1)),
+        fee=_fee_fr(text),
         vat_re=_VAT_FR_RE,
         tier_re=_TIER_FIXED_FR_RE,
         injection_re=_FIXED_INJECTION_FR_RE,
@@ -115,9 +112,7 @@ def _extract_tiered_fr(text: str) -> tuple[SpotMonthlyRates, InjectionRates]:
 
 
 def _extract_fixed_fr(text: str) -> tuple[FixedRates, InjectionRates]:
-    fee = _FEE_FR_RE.search(text)
-    if fee is None:
-        raise ExtractorError("EnergyVision: frais fixes row not found")
+    fee = _fee_fr(text)
     m = _FIXED_ENERGY_FR_RE.search(text)
     if m is None:
         raise ExtractorError("EnergyVision: could not parse Wallonia energy price")
@@ -125,14 +120,25 @@ def _extract_fixed_fr(text: str) -> tuple[FixedRates, InjectionRates]:
     # price (those words appear only as DSO-table column headers), so peak /
     # offpeak / exclusive_night stay unset and the engine bills `single` for
     # every meter type. Printed VAT-inclusive, so used as-is.
-    energy = FixedRates(
-        single=to_float(m.group(1)) / 100.0, yearly_fixed_fee=to_float(fee.group(1))
-    )
+    energy = FixedRates(single=to_float(m.group(1)) / 100.0, yearly_fixed_fee=fee)
     inj = _FIXED_INJECTION_FR_RE.search(text)
     if inj is None:
         raise ExtractorError("EnergyVision: could not parse Wallonia injection price")
     injection = _spp_injection(text, to_float(inj.group(1)) / 100.0)
     return energy, injection
+
+
+def _fee_fr(text: str) -> float:
+    """The yearly standing charge, "Frais fixes 75 €/an".
+
+    The April to June 2026 1-year cards print the figure a few points above
+    its row, so the layout reader gives it a line of its own: "75", then
+    "Frais fixes €/an". Both shapes are read.
+    """
+    fee = _FEE_FR_RE.search(text)
+    if fee is None:
+        raise ExtractorError("EnergyVision: frais fixes row not found")
+    return to_float(fee.group(1) or fee.group(2))
 
 
 def _extract_taxes_fr(text: str) -> TaxOverlay:
@@ -262,7 +268,11 @@ _TIER_FIXED_FR_RE = re.compile(
     rf"tarif\s+fixe\s*\)\s*{_NUM}{_CENT}\s*/\s*kWh",
     re.IGNORECASE,
 )
-_FEE_FR_RE = re.compile(rf"Frais\s+fixes\s+{_NUM}\s*€\s*/\s*an", re.IGNORECASE)
+_FEE_FR_RE = re.compile(
+    rf"(?:Frais\s+fixes\s+{_NUM}|^[ \t]*{_NUM}[ \t]*\n[ \t]*Frais\s+fixes)"
+    r"\s*€\s*/\s*an",
+    re.IGNORECASE | re.MULTILINE,
+)
 # Walloon tax block. The units live in the section headers ("Suppléments
 # (€cent/kWh)", "Accise fédérale (€cent/kWh)"), not on the rows, so every
 # value here is c€/kWh and divides by 100.

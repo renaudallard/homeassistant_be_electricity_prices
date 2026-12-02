@@ -719,6 +719,21 @@ def test_wallonia_dsos_are_not_all_the_same_row() -> None:
     assert dsos["rew"].data_management_per_year == pytest.approx(26.44)
 
 
+def test_wallonia_fee_printed_above_its_row_is_read() -> None:
+    """The April to June 2026 cards print the "75" of "Frais fixes 75 €/an"
+    a few points above its row, so the layout text has the figure on a line
+    of its own. The card is read, standing charge included."""
+    text = fixture_text("energyvision_fixed_1y_wal_apr.pdf", layout=True)
+    assert re.search(r"^75\nFrais fixes €/an$", text, re.MULTILINE), (
+        "the fixture stopped printing the figure above its row"
+    )
+    snap = parse_snapshot(_FIXED_WAL, text, "test://ev-wal-apr", region="wallonia")
+    assert snap.publication_label == "avril 2026"
+    assert isinstance(snap.energy, FixedRates)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(75.0)
+    assert snap.energy.single == pytest.approx(0.1357)
+
+
 def test_wallonia_mandatory_rows_fail_loud() -> None:
     """Rows no Walloon card omits. A miss is layout drift, so raise rather
     than price a partial card. The energy contribution and the connection fee
@@ -2366,6 +2381,16 @@ _BLANKS = " " * 100_000
             _energyvision_wallonia._TIER_FIXED_FR_RE,
             "Électricité verte " * 20_000,
             id="walloon tier labels",
+        ),
+        pytest.param(
+            _energyvision_wallonia._FEE_FR_RE,
+            "Frais fixes 1" + _BLANKS,
+            id="walloon fee",
+        ),
+        pytest.param(
+            _energyvision_wallonia._FEE_FR_RE,
+            "1" + _BLANKS + "\n" + "Frais fixes" + _BLANKS,
+            id="walloon fee above",
         ),
         pytest.param(
             _energyvision_wallonia._EXCISE_FLAT_FR_RE,

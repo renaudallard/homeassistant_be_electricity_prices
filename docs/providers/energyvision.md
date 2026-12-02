@@ -784,12 +784,17 @@ map already carries the French months.
 | Green certificates | `certificats verts et ... cogénération ... 3,00 €cent/kWh` | `wallonia_renewables=0.03` |
 | Connection fee *(to July 2026)* | `Redevance de raccordement 0,07500` | `region_connection_fee=0.00075` |
 
-Five things a maintainer needs to know about this card:
+Six things a maintainer needs to know about this card:
 
 - **One flat energy rate.** The card prints no bi-horaire or exclusive-night energy price;
   `Compteur mono-horaire`, `Heures pleines/creuses` and `Exclusif nuit` appear only as DSO
   table column headers. So `peak` / `offpeak` / `exclusive_night` stay unset and every meter
   type bills `single`.
+- **The standing charge can print above its row.** On the April, May and June 2026 cards
+  the "75" of `Frais fixes 75 €/an` sits a few points higher than the rest of the row, so
+  the layout text gives it a line of its own: `75`, then `Frais fixes €/an`. `_FEE_FR_RE`
+  reads the figure on the row or alone on the line just above, for the fixed and the tiered
+  Walloon cards alike (`test_wallonia_fee_printed_above_its_row_is_read`).
 - **The Impact bands print in the REVERSE order to DATS 24.** EnergyVision lays the CWaPE
   3-band columns out cheapest-first (ECO | MEDIUM | PIC) while `dats24.py` parses
   PIC | MEDIUM | ECO off the very same regulated numbers. Copying that positional mapping
@@ -880,6 +885,7 @@ The fixtures live under `tests/fixtures/`:
 | `energyvision_fixed_5y_wal_nov.pdf` | the GS5JV Walloon card, November 2026 |
 | `energyvision_fixed_1y_wal_jul.pdf` | the GS1JV "Électricité bon marché 1 an fixe" Walloon card, July 2026 |
 | `energyvision_fixed_1y_wal_aug.pdf` | the same card for August 2026, carrying the rewritten tax block |
+| `energyvision_fixed_1y_wal_apr.pdf` | the same card for April 2026: the standing charge's figure printed above its row |
 | `energyvision_tiered_1800_sep.pdf` | the GS1800V card for Flanders, September 2026 |
 | `energyvision_tiered_1800_feb.pdf` | the same card for February 2026 (the `_4` reissue the archive holds): a welcome credit paid at the anniversary |
 | `energyvision_tiered_1800_jun.pdf` | the same card for June 2026: the anniversary lump with its cap |
