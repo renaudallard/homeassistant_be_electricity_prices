@@ -551,6 +551,8 @@ class _ReplaySession:
         pdf_dir: Path | None,
         pdf_base_url: str | None,
         kept: dict[str, str] | None = None,
+        *,
+        cache: Path | None = None,
     ) -> None:
         self._session = session
         self._pdf_dir = pdf_dir
@@ -561,7 +563,9 @@ class _ReplaySession:
         self.pdfs: dict[str, str] = {}
         # url -> digest for the cards its sibling and next month's rows read.
         self.related: dict[str, str] = {}
-        self._cache = Path(tempfile.mkdtemp(prefix="cards-replay-"))
+        # Where a download is kept for the sibling rows reading the same card,
+        # a folder archive() removes at the end of the replay; None keeps none.
+        self._cache = cache
         # Set when a kept card could not be downloaded, retries included, for
         # a reason that says nothing about the card: a network error, a 5xx,
         # a 429, a 408 or a 403. The row it was for is left as it was, and
@@ -615,8 +619,8 @@ class _ReplaySession:
             local = next(self._pdf_dir.glob(f"*/{digest}.pdf"), None)
             if local is not None:
                 return local.read_bytes()
-        cached = self._cache / f"{digest}.pdf"
-        if cached.exists():
+        cached = None if self._cache is None else self._cache / f"{digest}.pdf"
+        if cached is not None and cached.exists():
             return cached.read_bytes()
         path = self._kept.get(digest)
         if self._pdf_base_url is None or path is None:
@@ -636,7 +640,8 @@ class _ReplaySession:
             if is_transient_fetch_error(str(err)):
                 self.download_failed = True
             raise
-        cached.write_bytes(payload)
+        if cached is not None:
+            cached.write_bytes(payload)
         return payload
 
     async def _download(self, source: str, url: str) -> bytes:
@@ -2570,21 +2575,25 @@ async def archive(
         # run only stamps it; from then on a changed digest replays the rows.
         download_failed = False
         if reparse or rerender or stamped != parser:
-            replay = _ReplaySession(session, pdf_dir, pdf_base_url, cards.kept)
-            await _replay_all(
-                out,
-                {ex.id: ex for ex in registry},
-                cards,
-                replay,
-                now,
-                summary,
-                rerender=rerender,
-            )
-            # Same trigger, same reason: a reader that changed is the only
-            # thing that can turn a card nobody could read into a row.
-            await _retry_unparsed(
-                out, {ex.id: ex for ex in registry}, cards, replay, now, summary
-            )
+            # The downloads go with the replay: a re-render keeps every card.
+            with tempfile.TemporaryDirectory(prefix="cards-replay-") as cache:
+                replay = _ReplaySession(
+                    session, pdf_dir, pdf_base_url, cards.kept, cache=Path(cache)
+                )
+                await _replay_all(
+                    out,
+                    {ex.id: ex for ex in registry},
+                    cards,
+                    replay,
+                    now,
+                    summary,
+                    rerender=rerender,
+                )
+                # Same trigger, same reason: a reader that changed is the only
+                # thing that can turn a card nobody could read into a row.
+                await _retry_unparsed(
+                    out, {ex.id: ex for ex in registry}, cards, replay, now, summary
+                )
             download_failed = replay.download_failed
         if download_failed:
             # Stamping now would call the rows it missed replayed, and no later

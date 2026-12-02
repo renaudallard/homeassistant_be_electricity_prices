@@ -2691,6 +2691,29 @@ async def test_the_parser_stamp_waits_for_a_replay_that_could_not_download(
     assert (tmp_path / "parser.txt").read_text().splitlines()[0] == "digest-b"
 
 
+async def test_a_replay_leaves_no_download_folder_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every replay made a folder for the kept cards it downloads and never
+    removed it, a re-render's every card included: 19 028 of them on one
+    machine. The folder goes with the replay."""
+    import tempfile
+
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    out = tmp_path / "out"
+    session = _Session({CARD_URL: "price=0.2 month=augustus 2026"})
+    extractor = _extractor(_text_fetch(session, {"version": "plain"}, []))
+    august = datetime(2026, 8, 5, 6, 0, tzinfo=UTC)
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-a")
+    await ac.archive(out, extractors=[extractor], now=august, sleep=_no_sleep)
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-b")
+    summary = await ac.archive(out, extractors=[extractor], now=august, sleep=_no_sleep)
+    assert summary.replayed
+    assert list(temp.iterdir()) == []
+
+
 async def test_a_pdf_is_filed_under_the_month_of_the_card_not_the_day_taken(
     tmp_path: Path,
 ) -> None:
