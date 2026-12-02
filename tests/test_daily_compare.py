@@ -1999,3 +1999,112 @@ async def test_the_page_and_the_ranking_resolve_a_target_on_its_own_dso_mode(
         )
     assert row.annual is not None
     assert page["compare_annual"] == f"{row.annual:.2f}"
+
+
+@pytest.mark.parametrize(
+    ("contract", "november_held", "figure"),
+    [
+        # Withdrawn on 30 October 2026: November is billed on its last card.
+        ("mega_offpeak_fixed", False, 700.0),
+        ("mega_offpeak_fixed", True, 700.0),
+        # On sale: a month with no card of its own is a stand-in.
+        ("mega_smart_fixed", False, None),
+    ],
+)
+async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
+    hass: HomeAssistant,
+    freezer: Any,
+    contract: str,
+    november_held: bool,
+    figure: float | None,
+) -> None:
+    """The months after a withdrawn product's last card are billed on that
+    card for good, so they hold no card of their own. Left out of the own
+    contract's baseline, every candidate covering November missed it and
+    lost its year-to-date figure. A product still sold is unchanged."""
+    from custom_components.be_electricity_prices import compare_engine
+    from custom_components.be_electricity_prices.providers._rates import FixedRates
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _monthly_snapshots,
+    )
+    from tests import make_snapshot
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    today = dt_util.now().date()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "mega",
+            "contract": contract,
+            "region": "wallonia",
+            "dso": "ores",
+            "meter": "digital",
+            "dso_tariff_mode": "bi_horaire",
+            "solar_regime": "none",
+        },
+    )
+    entry.add_to_hass(hass)
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    cand = make_snapshot(
+        supplier="octaplus", contract="octaplus_boostfix", energy=FixedRates(single=0.2)
+    )
+    own = make_snapshot(
+        supplier="mega", contract=contract, energy=FixedRates(single=0.2)
+    )
+    cache = _monthly_snapshots(hass)
+    for month in range(1, 12):
+        key = f"2026-{month:02d}"
+        cache[("octaplus", "octaplus_boostfix", "wallonia", key)] = cand
+        held = month <= 10 or november_held
+        cache[("mega", contract, "wallonia", key)] = own if held else None
+    household = SimpleNamespace(
+        today_local=today,
+        ytd_from=date(2026, 1, 1),
+        current_snapshot=own,
+        raw_snapshot=own,
+        parsed_snapshot=None,
+        quote_entry=entry,
+        peak_kw=4.0,
+        current_meter="digital",
+        dso_mode="bi_horaire",
+        regime="none",
+    )
+    sweep = {
+        "region": "wallonia",
+        "rows": [
+            RankedRow(label="Mega", annual=1000.0, is_own=True),
+            RankedRow(label="OCTA+ Boost Fix", annual=900.0),
+        ],
+        "labels": {"OCTA+ Boost Fix": ("octaplus", "octaplus_boostfix", False)},
+        "household": household,
+    }
+    rows_held = {("wallonia", "octaplus", "octaplus_boostfix"): (cand, False)}
+    with (
+        patch(
+            "custom_components.be_electricity_prices.ytd_cost._compute_current_year_cost",
+            AsyncMock(return_value=700.0),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.snapshot_months._snapshot_for_month",
+            AsyncMock(return_value=cand),
+        ),
+        patch.object(compare_engine, "get_extractor", return_value=object()),
+        patch.object(compare_engine, "_sweep_rows", return_value=rows_held),
+        patch.object(
+            compare_engine, "_coordinator_rlp_weights", lambda *_a, **_k: None
+        ),
+        patch.object(
+            compare_engine, "_coordinator_rlp_index_weights", lambda *_a, **_k: None
+        ),
+        patch.object(
+            compare_engine, "_coordinator_spp_weights", lambda *_a, **_k: None
+        ),
+    ):
+        rows = await engine.fill_ytd_column(
+            sweep,
+            SimpleNamespace(_historical_spots={}, _historical_spot_quarters={}),
+        )
+    assert {row.label: row.ytd for row in rows} == {
+        "Mega": 700.0,
+        "OCTA+ Boost Fix": figure,
+    }

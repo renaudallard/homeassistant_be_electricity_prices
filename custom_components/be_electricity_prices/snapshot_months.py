@@ -62,6 +62,7 @@ from .const import (
     DEFAULT_CARD_ARCHIVE,
     SUPPLIER_CUSTOM,
 )
+from .providers import after_last_card
 from .providers._pdf import fetch_text, is_transient_fetch_error
 from .providers._settle import indexed_energy, is_settled
 from .providers._validity import names_other_month
@@ -125,13 +126,17 @@ def archived_months_present(
     with nothing on screen to tell the two kinds of row apart.
 
     A month is present only when the cache holds an actual snapshot for it.
-    A cached ``None`` is the proxy case and is deliberately not counted.
+    A cached ``None`` is the proxy case and is deliberately not counted,
+    except after a withdrawn product's last card (``after_last_card``), which
+    bills every later month for good: no card is ever held for one, and
+    counting it out took the year-to-date figure off every candidate the
+    comparison holds to that contract's months.
     """
     cache = _monthly_snapshots(hass)
     out: set[tuple[int, int]] = set()
     for month in months:
         key = (supplier, contract, region, f"{month.year:04d}-{month.month:02d}")
-        if cache.get(key) is not None:
+        if cache.get(key) is not None or after_last_card(supplier, contract, month):
             out.add((month.year, month.month))
     return out
 

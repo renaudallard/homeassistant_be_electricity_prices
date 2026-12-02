@@ -94,9 +94,8 @@ from .pricing import (
     taxes_vat_exempt_eur_per_kwh,
     yearly_fixed_fee_for_meter,
 )
+from .providers import after_last_card
 from .providers import get as get_extractor
-from .providers import withdrawn_on
-from .providers._rates import last_card_month
 from .providers._resolve import card_residential_vat
 from .providers.base import ExtractorError, SupplierSnapshot
 from .snapshot_months import month_card
@@ -442,8 +441,7 @@ async def has_own_card(coordinator: BePricesCoordinator, month: date) -> bool:
     supplier, contract, region = coordinator._supplier_tuple
     if supplier == SUPPLIER_CUSTOM:
         return True
-    withdrawn = withdrawn_on(supplier, contract)
-    if withdrawn is not None and month > last_card_month(withdrawn):
+    if after_last_card(supplier, contract, month):
         return True
     running = dt_util.now().date().replace(day=1)
     return month == running or (

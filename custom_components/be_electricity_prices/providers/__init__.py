@@ -45,6 +45,7 @@ from ._rates import (
     FixedRates,
     SpotMonthlyRates,
     VariableRates,
+    last_card_month,
 )
 from .aspiravi import EXTRACTOR as _ASPIRAVI
 from .base import (
@@ -144,6 +145,16 @@ def withdrawn_on(supplier_id: str | None, contract_id: str | None) -> date | Non
     :func:`offers_quarter_hourly` gives."""
     contract = _contract(supplier_id, contract_id)
     return None if contract is None else contract.withdrawn
+
+
+def after_last_card(
+    supplier_id: str | None, contract_id: str | None, month: date
+) -> bool:
+    """Whether ``month`` comes after the last card of a withdrawn product,
+    which bills it for good with the month's own levies and network: a month
+    billed on a card of its own, though none is held for it."""
+    withdrawn = withdrawn_on(supplier_id, contract_id)
+    return withdrawn is not None and month > last_card_month(withdrawn)
 
 
 def prints_earlier_network(supplier_id: str | None, contract_id: str | None) -> bool:
