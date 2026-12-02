@@ -401,6 +401,52 @@ def test_every_period_in_a_timeseries_is_read() -> None:
     assert out[datetime(2026, 8, 2, 0, tzinfo=UTC)] == pytest.approx(0.03)
 
 
+def _contract_series(contract: str | None, price: float) -> str:
+    kind = (
+        ""
+        if contract is None
+        else f"<contract_MarketAgreement.type>{contract}</contract_MarketAgreement.type>"
+    )
+    points = "".join(
+        f"<Point><position>{i}</position><price.amount>{price}</price.amount></Point>"
+        for i in range(1, 5)
+    )
+    return (
+        f"<TimeSeries>{kind}<Period><timeInterval><start>2026-12-01T23:00Z</start>"
+        "<end>2026-12-02T00:00Z</end></timeInterval><resolution>PT15M</resolution>"
+        f"{points}</Period></TimeSeries>"
+    )
+
+
+@pytest.mark.parametrize("quarter_hourly", [False, True])
+def test_only_the_day_ahead_contract_is_read(quarter_hourly: bool) -> None:
+    """A44 carries the intraday auctions too where a zone publishes them
+    (A07), at the same resolution as the day-ahead (A01). Averaged with it,
+    a day-ahead at 100 and an intraday at 160 read as 130. A series that
+    names no contract is read."""
+    doc = (
+        f'<?xml version="1.0"?><Publication_MarketDocument xmlns="{_NS_URL}">'
+        + _contract_series("A01", 100.0)
+        + _contract_series("A07", 160.0)
+        + _contract_series(None, 100.0)
+        + "</Publication_MarketDocument>"
+    )
+    first = datetime(2026, 12, 1, 23, 0, tzinfo=UTC)
+    out = parse_day_ahead_xml(doc, quarter_hourly=quarter_hourly)
+    assert out[first] == pytest.approx(0.10)
+
+
+async def test_the_request_asks_for_the_day_ahead_contract() -> None:
+    session = MagicMock()
+    session.get = MagicMock(return_value=_CM(exc=aiohttp.ClientError("refused")))
+    client = EntsoeClient("key", session)
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    with pytest.raises(EntsoeError):
+        await client.fetch_day_ahead(now, now + timedelta(days=1))
+    params = session.get.call_args.kwargs["params"]
+    assert params["contract_MarketAgreement.type"] == "A01"
+
+
 def test_out_of_range_point_position_cannot_blow_the_slot_cap() -> None:
     """The interval cap bounds what a document's own timeInterval can ask
     for, but the loop ran to `max(inferred, max(explicit))`, so one Point

@@ -60,6 +60,7 @@ GET against `ENTSOE_BASE_URL` with these parameters (`api.py`):
 documentType = A44          # day-ahead prices publication
 in_Domain    = 10YBE----------2
 out_Domain   = 10YBE----------2   # in == out for a price document
+contract_MarketAgreement.type = A01   # the day-ahead auction, not intraday (A07)
 periodStart  = YYYYMMDDhhmm  (UTC)
 periodEnd    = YYYYMMDDhhmm  (UTC)
 securityToken = <api key>
@@ -369,6 +370,11 @@ handles three resolutions via `_resolution_to_timedelta` (`api.py`):
 Any other resolution (for example PT5M) is skipped for that `TimeSeries`
 rather than aborting the whole document, because other series in the same
 publication may still be usable (`api.py`).
+
+A `TimeSeries` whose `contract_MarketAgreement.type` is present and not `A01`
+is skipped as well: an intraday auction's series has the day-ahead's resolution,
+and the averaging below would blend the two. The request already asks for `A01`
+only; an unpinned A44 answers with every contract a zone publishes.
 
 Points are accumulated into `(sum, count)` buckets keyed first by the resolution
 step in seconds, then by slot key (`api.py`). Bucketing per resolution is

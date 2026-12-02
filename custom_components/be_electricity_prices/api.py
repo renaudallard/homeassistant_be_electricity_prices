@@ -137,6 +137,7 @@ class EntsoeClient:
             "documentType": "A44",
             "in_Domain": ENTSOE_BE_DOMAIN,
             "out_Domain": ENTSOE_BE_DOMAIN,
+            "contract_MarketAgreement.type": "A01",
             "periodStart": _fmt(period_start),
             "periodEnd": _fmt(period_end),
             "securityToken": self._api_key,
@@ -239,6 +240,11 @@ def parse_day_ahead_xml(
     counts: dict[float, dict[datetime, int]] = {}
 
     for ts in root.findall("ns:TimeSeries", _NS):
+        # The day-ahead (A01) only: an intraday auction's series (A07) at the
+        # same resolution would be averaged into it.
+        contract = ts.findtext("ns:contract_MarketAgreement.type", namespaces=_NS)
+        if contract is not None and contract.strip() != "A01":
+            continue
         # Iterate EVERY Period, not just the first. `find` returned one, so a
         # TimeSeries carrying consecutive Periods (a publication that splits
         # the window per day) silently lost every slot after the first block.
