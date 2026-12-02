@@ -575,12 +575,13 @@ Flanders (`_extract_flanders_dsos`, `_mega_overlays.py`, `_FLANDERS_LABELS` `_me
 maps the eight Fluvius sub-areas. Note the label-to-key gotchas: `Fluvius Kempen`
 maps to `DSO_FLUVIUS_IVEKA` and `Fluvius Midden-Vlaanderen` to
 `DSO_FLUVIUS_INTERGEM`. Static cards print 6 numbers per row (digital + classic
-bundles); dynamic cards print only the 2 digital-meter numbers and surface the
+bundles); dynamic cards up to June 2026 print only the 2 digital-meter numbers, and
+from July 2026 the same 6. Every card surfaces the
 `Tarif de gestion des données` fee in a separate `18.92 €/an` line outside the table,
 read from the first figure after the label, from the start of its digits, before the
 next such label.
 The third digital column (exclusive-night distribution, lower than normal) is
-captured optionally and only set when present, so dynamic cards leave
+captured optionally and only set when present, so dynamic cards up to June 2026 leave
 `distribution_exclusive_night` as `None`. Distribution rates already include
 transport (`incluant déjà les coûts de transport`), so `transport` is set to 0.0,
 same convention as Engie / Luminus Flanders. The 2024 cards are the exception: each
@@ -591,7 +592,7 @@ cards print the areas of that year (Gaselwest, Imewo, Intergem, Iveka, Iverlek, 
 Sibelgas beside the three Fluvius ones), and only Antwerpen, Limburg and West match a
 label; the others are left out, as on Engie's 2024 cards. Compensation-regime Flanders cards also
 carry a Fluvius `Tarif Prosumer` (EUR/kW/an) table, scoped to its own block to avoid
-picking up a distribution rate; dynamic cards omit it.
+picking up a distribution rate; dynamic cards omit it up to June 2026.
 
 That table's Halle-Vilvoorde row disagrees with every other supplier's card: 58,43 on
 the residential cards where the rest print 62,66, and 55,12 ex VAT on the professional
@@ -796,10 +797,12 @@ after, before, or with the label line-wrapped), the parser anchors on the
 window rather than a fixed layout. Illustrative: 7.63 EUR/kVA/month annualises to
 91.56 EUR/kVA/yr (`test_mega.py`).
 
-Absence is legitimate only on Brussels cards and the Flanders Dynamic card (neither
-carries a compensation regime); everywhere else a miss is a layout drift and raises
-(`_mega_overlays.py`). `test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic`
-(`test_mega.py`) pins the two legitimate-`None` cases.
+Absence is legitimate only on Brussels cards and on the Flanders Dynamic card up to
+June 2026; from July 2026 that card prints the forfait too (76,92 EUR/kVA/yr in July,
+116,40 in December), as the Walloon Dynamic card does. Everywhere else a miss is a
+layout drift and raises (`_mega_overlays.py`).
+`test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic` (`test_mega.py`) pins
+the two legitimate-`None` cases, the Flemish one on a card from before July 2026.
 
 ## Quirks and historical bugs
 
@@ -842,9 +845,10 @@ The land mines a future maintainer must know, drawn from the module comments:
 - **Prosumer rates live in a separate table** from the main DSO row in both Flanders
   and Wallonia; scope the match to the `Tarif Prosumer` block to avoid grabbing a
   distribution rate (`_mega_overlays.py`).
-- **Dynamic cards carry no compensation regime:** no supplier forfait, no
-  DSO prosumer table, only 2 Fluvius columns (digital), and the data-management fee
-  is broken out into a separate paragraph (`_mega_overlays.py`).
+- **Flemish Dynamic cards up to June 2026 carry no compensation regime:** no
+  supplier forfait, no DSO prosumer table, only 2 Fluvius columns (digital). From
+  July 2026 they print all three like the static cards. The data-management fee is
+  broken out into a separate paragraph on every card (`_mega_overlays.py`).
 - **Brussels folds two flat annual euros** (metering fee + Sibelga <=13kVA term) into
   `data_management_per_year`; the >13kVA term is intentionally dropped
   (`_mega_overlays.py`).
@@ -893,7 +897,7 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_smart_fixed_b.pdf` | Smart Fixed, Brussels (Sibelga row, OSP tiers, no PV forfait) |
 | `mega_smart_flex_w.pdf` | Smart Flex, Wallonia (variable contract, PV forfait) |
 | `mega_dynamic_w.pdf` | Dynamic, Wallonia (consumption + injection formulas, connection fee) |
-| `mega_dynamic_v.pdf` | Dynamic, Flanders (2-column Fluvius rows, external data fee, no prosumer, no PV forfait) |
+| `mega_dynamic_v.pdf` | Dynamic, Flanders, before July 2026 (2-column Fluvius rows, external data fee, no prosumer, no PV forfait) |
 | `mega_offpeak_impact_w.pdf` | Off-peak Impact, Wallonia (three-tier rates, per-tier injection, Impact DSO triplet) |
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |
 

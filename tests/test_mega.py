@@ -454,8 +454,8 @@ def test_supplier_pv_forfait_extracted_where_card_prints_it() -> None:
 
 
 def test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic() -> None:
-    # Brussels cards and the Flanders Dynamic card carry no compensation
-    # regime and omit the forfait line; that absence is legitimate, not a
+    # Brussels cards, and the Flanders Dynamic card up to June 2026 (this
+    # fixture), omit the forfait line; that absence is legitimate, not a
     # drift, so the field stays None rather than raising.
     brussels = parse_snapshot(
         "mega_smart_fixed", fixture_text("mega_smart_fixed_b.pdf"), "brussels"

@@ -116,11 +116,12 @@ def _extract_supplier_prosumer(text: str, region: str, kind: str) -> float | Non
     so anchor on the "Forfait panneaux" lead-in and take the first
     decimal in the row rather than matching a fixed layout.
 
-    Brussels cards and the Flanders Dynamic card carry no compensation
-    regime and omit the line, so a miss there is legitimate. Everywhere
-    else (all Wallonia cards and the Flanders non-dynamic cards) the
-    forfait is mandatory, so a miss is a layout drift; raise rather than
-    silently drop it, the same way the injection and tax parsers do.
+    Brussels cards carry no compensation regime and omit the line, and so
+    did the Flanders Dynamic card up to June 2026, so a miss there is
+    legitimate; it prints the line from July 2026. Everywhere else (all
+    Wallonia cards and the Flanders non-dynamic cards) the forfait is
+    mandatory, so a miss is a layout drift; raise rather than silently
+    drop it, the same way the injection and tax parsers do.
     """
     anchor = re.search(r"Forfait\s+panneaux", text)
     if anchor is not None:
@@ -645,9 +646,10 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
       capacity_digital | dist_digital_normal | dist_digital_excl_night |
       terme_fixe_classic | dist_classic_normal | dist_classic_excl_night
 
-    Dynamic cards print only the 2 digital-meter numbers, with the
-    ``Tarif de gestion des données`` fee surfaced in a separate
-    ``18.92 €/an`` line outside the table.
+    Dynamic cards up to June 2026 print only the 2 digital-meter numbers;
+    from July 2026 they print the static table. Every card surfaces the
+    ``Tarif de gestion des données`` fee in a separate ``18.92 €/an`` line
+    outside the table.
 
     Distribution rates already include transport ('incluant déjà les
     coûts de transport'), same convention as Engie/Luminus Flanders.
@@ -677,8 +679,7 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
     # forfait by _compute_prosumer. The distribution table below uses the same
     # "label then value" layout, so scope the match to the "Tarif Prosumer"
     # block (bounded by its footnote) to avoid picking up a distribution rate.
-    # Dynamic cards carry no compensation regime and omit the table, so a miss
-    # is legitimate.
+    # Dynamic cards up to June 2026 omit the table, so a miss is legitimate.
     prosumer_by_key: dict[str, float] = {}
     prosumer_block = re.search(r"Tarif Prosumer\b.*?(?=\*\s*Le\b|\Z)", text, re.S)
     if prosumer_block:
@@ -703,8 +704,9 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
         capacity = to_float(match["capacity"])
         dist_normal = to_float(match["normal"]) + transport
         # Static cards print a third digital column, the exclusive-night
-        # distribution rate (lower than normal); dynamic cards stop at
-        # two, so capture it optionally and only set it when present.
+        # distribution rate (lower than normal); dynamic cards up to June
+        # 2026 stop at two, so capture it optionally and only set it when
+        # present.
         excl = match["night"]
         out[key] = DsoOverlay(
             distribution_single=dist_normal / 100.0,
