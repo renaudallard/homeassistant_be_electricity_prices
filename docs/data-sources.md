@@ -968,12 +968,13 @@ Skipping it is safe: `async_import_statistics` upserts on
 `(statistic_id, start)`, so the re-imported year still lands over whatever was
 there.
 
-### `after_dependencies` on `energy` and `recorder`
+### `after_dependencies` on `energy`, `recorder` and `utility_meter`
 
-`manifest.json` declares `"after_dependencies": ["energy", "recorder"]`. Unlike
+`manifest.json` declares
+`"after_dependencies": ["energy", "recorder", "utility_meter"]`. Unlike
 `dependencies`, this does not force those integrations to exist; it only orders
-setup so that when they are configured they load before this integration. Both
-matter to this module:
+setup so that when they are configured they load before this integration. The
+first two matter to this module:
 
 - `recorder` provides every statistics primitive backfill uses:
   `async_import_statistics` and `StatisticData` / `StatisticMetaData` /
@@ -991,6 +992,11 @@ matter to this module:
 - `energy` is the consumer: the Energy dashboard reads the `current_year_cost`
   sum series and the price means this module writes. Ordering after it keeps the
   dashboard's expectations satisfied on first load.
+
+`utility_meter` is read by the setup flow, not by this module: a YAML-rooted
+helper's settings are looked up to pre-fill the day and night meter sensors
+(`flow_prefill.py`), only once utility_meter is set up, so its package is not
+imported on the event loop when it is not.
 
 ## Part 3: the Synergrid SPP and RLP profiles (`synergrid.py`)
 
