@@ -1820,18 +1820,21 @@ Each grid states the days it is valid ("Période de validité : du 01.01.2026 au
 31.12.2026"). `cached_network` answers the grid valid on the delivery month,
 else the latest that began before it, never one that begins after, and the same
 for the transport grid, so from 1 January until a year's grids are read the
-year before's stand in, and each stands on its own: a transport grid published
-after the operator's leaves the transport typed until it is.
+year before's stand in, and each stands on its own: on 2 December 2026 the
+CWaPE lists every operator's 2027 grid but no 2027 transport grid, so the
+2026 transport grid is billed beside each operator's 2027 grid until it is.
 `ensure_network` reads what is not held, once per document for the life of the
 process, the listing and a document that did not read being kept six hours,
 its warning showing the document's address as the listing gives it escaped and
 cut to 500 characters, and the error cut too; and
 where a year's documents do not cover every month of it, it reads the year
-before's of the kind that is missing. RESA's 2027 workbook says its low-voltage
-sheet is valid until 31 January 2027, its other sheet and its PDF until 31
-December: it is billed every month as the latest begun, and the year counts as
-not covered, so the listing is asked again every six hours for a grid that
-would take over. `_resolve_cwape_network` (`snapshot_resolve.py`) puts every
+before's of the kind that is missing. A grid valid for part of the year is
+billed every month after it as the latest begun, and the year counts as not
+covered, so the listing is asked again every six hours for a grid that would
+take over: RESA's 2027 workbook of July 2025 said its low-voltage sheet was
+valid until 31 January 2027, its other sheet and its PDF until 31 December,
+and its grid of 30 November 2026, valid all year, replaced it.
+`_resolve_cwape_network` (`snapshot_resolve.py`) puts every
 register and Impact band, the fixed term and the prosumer rate on the basis the
 entry typed on (`on_card_basis`); the entry's meter and tariff mode decide
 which it bills, and `fees.py` bills no fixed term on Impact. The live check

@@ -201,10 +201,11 @@ def test_a_grid_still_valid_wins_over_a_later_one_that_has_ended() -> None:
 
 
 def test_a_grid_whose_period_ends_early_still_bills_until_another_begins() -> None:
-    """RESA's 2027 workbook says its low-voltage page is valid until 31
-    January, its other page and its PDF until 31 December: the grid is billed
-    every month as the latest begun, and the year counts as not covered, so
-    the listing is asked again for a grid that would take over."""
+    """RESA's 2027 workbook of July 2025 said its low-voltage page was valid
+    until 31 January, its other page and its PDF until 31 December: such a
+    grid is billed every month as the latest begun, and the year counts as
+    not covered, so the listing is asked again for a grid that would take
+    over, as RESA's of 30 November 2026 did."""
     old, new = _grid("resa", 2026), _grid("resa", 2027)
     assert new.valid_to == date(2027, 1, 31)
     _held(DSO_RESA, old, new)
