@@ -519,7 +519,15 @@ class _MigratingStore(Store[dict[str, Any]]):
 # formulas and month index read, where a v92 row kept the printed figures.
 # v94: Engie's and Dots' dynamic cards carry the green option they price per
 # kWh (``green_option_eur_per_kwh``), which a v93 row did not read.
-_SNAPSHOT_SCHEMA_VERSION = 94
+# v95: Mega's flat ristourne in its late 2026 wordings and its Cosy and Zen
+# Fixed footnotes, Bolt's November 2026 offer split at its comma, Mega's 2024
+# Flemish table read off its transport column, EnergyVision's Walloon cards
+# with the standing charge above its row or the 2025 network table,
+# TotalEnergies' formulas from November 2026 keeping the contribution's VAT,
+# Luminus's feed-in settled on its own index, and Engie's and Eneco's 2023 and
+# 2024 Flemish data fee read off the meter's reading column: a v94 row read
+# them wrong or not at all.
+_SNAPSHOT_SCHEMA_VERSION = 95
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
