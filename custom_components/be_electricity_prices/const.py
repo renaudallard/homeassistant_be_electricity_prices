@@ -159,7 +159,7 @@ DSO_CHOICES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
         (DSO_AIESH, "AIESH"),
         (DSO_ORES, "ORES"),
         (DSO_RESA, "RESA"),
-        (DSO_REW, "Regie de Wavre"),
+        (DSO_REW, "Régie de Wavre"),
     ),
     REGION_BRUSSELS: ((DSO_SIBELGA, "Sibelga"),),
 }

@@ -89,7 +89,7 @@ body:
         - AIESH
         - ORES
         - RESA
-        - Regie de Wavre
+        - Régie de Wavre
         - Sibelga
     validations:
       required: true

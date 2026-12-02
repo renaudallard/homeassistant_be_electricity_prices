@@ -20,15 +20,15 @@
           "ytd_from_contract_start": "Reken de kost van dit jaar vanaf de startdatum van het contract"
         },
         "data_description": {
-          "contract_start_date": "De datum waarop uw levering onder dit contract is gestart. Uw tarief wordt dan gelezen van de tariefkaart van die maand in plaats van de huidige, bij elke leverancier die zijn oude kaarten archiveert, en zowel voor vaste, dynamische als maandelijks geïndexeerde contracten. Draagt de tariefkaart die u tekende een andere maand, vul die dan hieronder in. Het attribuut signing_card van de sensor current_price noemt de kaart waarop deze invoer is uitgekomen. Laat leeg om altijd de huidige kaart te gebruiken.",
-          "tariff_card_date": "Een willekeurige datum in de maand van de tariefkaart waarop uw contract loopt. Een vast of dynamisch contract wordt geprijsd op de kaart die gold toen u tekende, en een overstap duurt ongeveer een maand, dus die kaart draagt vaak de maand voor de start van uw levering. energie.be zet ze in de productnaam (Elektriciteit dynamisch particulier online 06/26). Laat leeg om de maand van de start van uw levering te gebruiken, wat klopt als u in dezelfde maand tekende en startte. Maanden vóór deze maand of vóór de startdatum van het contract, naargelang wat later valt, worden elk op de kaart van hun eigen maand aangerekend. Uw kost van dit jaar en vaste kosten blijven tellen vanaf de startdatum hierboven.",
-          "contract_end_date": "De datum waarop uw contract afloopt. Wordt als tijdstempelsensor beschikbaar gesteld zodat een automatisering u aan verlenging kan herinneren, en wordt door de voortschrijdende jaarkost gebruikt om aan te geven welk deel van het jaar nog onder dit contract valt. Het wijzigt geen enkel gefactureerd tarief.",
-          "ytd_from_contract_start": "Standaard telt de kost van dit jaar vanaf 1 januari, ongeacht wie u toen leverde. Werd een contract dat bij een geregistreerde leverancierswissel bewaard is vanaf zijn eigen startdatum gefactureerd, dan begint het jaar daar. Vink dit aan om te starten op de startdatum van het contract hierboven, zodat het bedrag alleen dit contract dekt. Vaste kosten worden over dezelfde periode pro rata berekend, en de waarde daalt de eerste keer dat dit van toepassing is. Geldt alleen voor het eerste kalenderjaar van het contract; vanaf de volgende 1 januari zijn beide gelijk."
+          "contract_start_date": "De datum waarop je levering onder dit contract is gestart. Je tarief wordt dan gelezen van de tariefkaart van die maand in plaats van de huidige, bij elke leverancier die zijn oude kaarten archiveert, en zowel voor vaste, dynamische als maandelijks geïndexeerde contracten. Draagt de tariefkaart die je tekende een andere maand, vul die dan hieronder in. Het attribuut signing_card van de sensor current_price noemt de kaart waarop deze invoer is uitgekomen. Laat leeg om altijd de huidige kaart te gebruiken.",
+          "tariff_card_date": "Een willekeurige datum in de maand van de tariefkaart waarop je contract loopt. Een vast of dynamisch contract wordt geprijsd op de kaart die gold toen je tekende, en een overstap duurt ongeveer een maand, dus die kaart draagt vaak de maand voor de start van je levering. energie.be zet ze in de productnaam (Elektriciteit dynamisch particulier online 06/26). Laat leeg om de maand van de start van je levering te gebruiken, wat klopt als je in dezelfde maand tekende en startte. Maanden vóór deze maand of vóór de startdatum van het contract, naargelang wat later valt, worden elk op de kaart van hun eigen maand aangerekend. Je kost van dit jaar en vaste kosten blijven tellen vanaf de startdatum hierboven.",
+          "contract_end_date": "De datum waarop je contract afloopt. Wordt als tijdstempelsensor beschikbaar gesteld zodat een automatisering je aan verlenging kan herinneren, en wordt door de voortschrijdende jaarkost gebruikt om aan te geven welk deel van het jaar nog onder dit contract valt. Het wijzigt geen enkel gefactureerd tarief.",
+          "ytd_from_contract_start": "Standaard telt de kost van dit jaar vanaf 1 januari, ongeacht wie je toen leverde. Werd een contract dat bij een geregistreerde leverancierswissel bewaard is vanaf zijn eigen startdatum gefactureerd, dan begint het jaar daar. Vink dit aan om te starten op de startdatum van het contract hierboven, zodat het bedrag alleen dit contract dekt. Vaste kosten worden over dezelfde periode pro rata berekend, en de waarde daalt de eerste keer dat dit van toepassing is. Geldt alleen voor het eerste kalenderjaar van het contract; vanaf de volgende 1 januari zijn beide gelijk."
         }
       },
       "signed_rate": {
         "title": "Tarief bij ondertekening (optioneel)",
-        "description": "Laat deze stap leeg, tenzij uw contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van uw leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat uw contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt uw leverancier een archief van oude tariefkaarten bij, dan vult de kaart van uw ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw.",
+        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw.",
         "data": {
           "manual_energy_single": "Vastgelegd energietarief (EUR/kWh)",
           "manual_energy_peak": "Vastgelegd piektarief (EUR/kWh)",
@@ -54,7 +54,7 @@
           "analog_meter": "Analoge meter"
         },
         "data_description": {
-          "day_hours": "Fluvius rekent op weekdagen het dagtarief aan van 07:00 tot 22:00, behalve in de gemeenten op zijn lijst, waar het van 06:00 tot 21:00 loopt. Staat een gemeente met een sterretje op de lijst, dan werd het schakelmoment bij de plaatsing van de meter bepaald: kijk dan uw meter na. Enkel gebruikt bij een tweevoudige of digitale meter.",
+          "day_hours": "Fluvius rekent op weekdagen het dagtarief aan van 07:00 tot 22:00, behalve in de gemeenten op zijn lijst, waar het van 06:00 tot 21:00 loopt. Staat een gemeente met een sterretje op de lijst, dan werd het schakelmoment bij de plaatsing van de meter bepaald: kijk dan je meter na. Enkel gebruikt bij een tweevoudige of digitale meter.",
           "analog_meter": "Vink aan als je meter nog een analoge (klassieke) meter is die Fluvius nog niet door een digitale meter heeft vervangen. Fluvius kan de piek ervan niet meten: het rekent het capaciteitstarief aan op een forfaitaire 2,5 kW en een hoger nettarief per kWh. Bij de leverancier 'Expert: custom formula' worden de nettarieven die je invult gerekend zoals ingevuld: het vakje rekent het capaciteitstarief aan op 2,5 kW en prijst de vergeleken tariefkaarten tegen de analoge tarieven. Het sociaal tarief heeft geen capaciteitstarief en houdt de nettarieven van de CREG: daar prijst het vakje enkel de vergeleken tariefkaarten tegen de analoge tarieven en 2,5 kW. Blijft het uitgevinkt, of kies je een meter of contract dat een digitale meter vraagt, dan vraagt de volgende stap de dag waarop Fluvius de meter verving, zodat de dagen ervoor analoog blijven: één keer, en opnieuw telkens het vakje in 'Instellingen wijzigen' van aangevinkt naar uitgevinkt gaat."
         }
       },
@@ -76,8 +76,8 @@
           "annual_consumption_kwh": "Geschat jaarverbruik"
         },
         "data_description": {
-          "include_vat": "Zet dit uit als uw onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
-          "annual_consumption_kwh": "Uw jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op uw meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
+          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
+          "annual_consumption_kwh": "Je jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op je meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
         }
       },
       "direct_debit": {
@@ -101,22 +101,22 @@
         }
       },
       "dso_tariff_mode": {
-        "title": "Distributietarief (Wallonie)",
-        "description": "Hoe je netbeheerder het netgebruik factureert. 'Simple' / 'Bi-horaire' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
+        "title": "Distributietarief (Wallonië)",
+        "description": "Hoe je netbeheerder het netgebruik factureert. 'Enkelvoudig' / 'Tweevoudig' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
         "data": {
           "dso_tariff_mode": "Distributiemodus"
         }
       },
       "connection_power": {
         "title": "Aansluitvermogen (Brussel)",
-        "description": "Uw contractueel aansluitvermogen in kVA. Brussel rekent een Brugel-bijdrage voor openbaredienstverplichtingen aan die hiermee schaalt, en boven 13 kVA de hogere vermogensterm van Sibelga. De meeste woningen zitten op 13 kVA of minder; een 3x400 V / 25 A-aansluiting met een warmtepomp of een laadpaal zit daarboven.",
+        "description": "Je contractuele aansluitvermogen in kVA. Brussel rekent een Brugel-bijdrage voor openbaredienstverplichtingen aan die hiermee schaalt, en boven 13 kVA de hogere vermogensterm van Sibelga. De meeste woningen zitten op 13 kVA of minder; een 3x400 V / 25 A-aansluiting met een warmtepomp of een laadpaal zit daarboven.",
         "data": {
           "connection_kva_tier": "Aansluitvermogen"
         }
       },
       "api_key": {
         "title": "ENTSO-E API-sleutel",
-        "description": "De energieprijs van dit contract wordt bepaald door de Belgische day-ahead markt: per slot bij een dynamisch contract, of op het gemiddelde van de leveringsmaand bij een maandelijks geïndexeerd contract. Plak een gratis ENTSO-E-sleutel van transparency.entsoe.eu, of vink het vakje aan om de day-ahead prijzen zonder sleutel op te halen bij energy-charts.info en SMARD. Gebruik een sleutel als het kan: energy-charts en SMARD zijn gratis openbare diensten die elke installatie als reserve deelt, dus vink het vakje alleen aan als u geen sleutel kunt krijgen.",
+        "description": "De energieprijs van dit contract wordt bepaald door de Belgische day-ahead markt: per slot bij een dynamisch contract, of op het gemiddelde van de leveringsmaand bij een maandelijks geïndexeerd contract. Plak een gratis ENTSO-E-sleutel van transparency.entsoe.eu, of vink het vakje aan om de day-ahead prijzen zonder sleutel op te halen bij energy-charts.info en SMARD. Gebruik een sleutel als het kan: energy-charts en SMARD zijn gratis openbare diensten die elke installatie als reserve deelt, dus vink het vakje alleen aan als je geen sleutel kunt krijgen.",
         "data": {
           "api_key": "ENTSO-E API-sleutel",
           "keyless_spots": "Day-ahead prijzen zonder sleutel gebruiken (energy-charts, SMARD)"
@@ -132,7 +132,7 @@
       },
       "api_key_unreachable": {
         "title": "ENTSO-E is niet bereikbaar",
-        "description": "Uw API-sleutel kon niet worden gecontroleerd omdat het ENTSO-E Transparency Platform momenteel niet antwoordt. Dat betekent niet dat de sleutel fout is: ENTSO-E kan een dag of langer onbereikbaar zijn, en zolang dat duurt valt een goede sleutel niet van een foute te onderscheiden.\n\nU kunt straks opnieuw controleren, of doorgaan en de sleutel laten controleren bij de eerste prijsverversing. Blijkt hij toch geweigerd, dan verschijnt er een reparatiemelding en kunt u hem alsnog corrigeren.",
+        "description": "Je API-sleutel kon niet worden gecontroleerd omdat het ENTSO-E Transparency Platform momenteel niet antwoordt. Dat betekent niet dat de sleutel fout is: ENTSO-E kan een dag of langer onbereikbaar zijn, en zolang dat duurt valt een goede sleutel niet van een foute te onderscheiden.\n\nJe kunt straks opnieuw controleren, of doorgaan en de sleutel laten controleren bij de eerste prijsverversing. Blijkt hij toch geweigerd, dan verschijnt er een reparatiemelding en kun je hem alsnog corrigeren.",
         "menu_options": {
           "api_key_recheck": "Sleutel opnieuw controleren",
           "api_key_unverified": "Doorgaan zonder controle"
@@ -180,9 +180,9 @@
           "night_injection_kwh": "Cumulatieve meterstand in kWh, die alleen maar oploopt. Een sensor die terugvalt naar nul, zoals een totaal 'huidig jaar', wordt alleen juist gelezen als zijn state class total_increasing is of hij last_reset publiceert; elke andere daling telt als nul.",
           "consumption_kwh": "Wordt gebruikt voor zijn kant wanneer de twee registers van die kant leeg zijn, en in de plaats van een paar dat uitvalt, bevriest of andere periodes rapporteert: een meter zonder dag/nacht-onderscheid, een klemmeter, of een omvormer die maar één totaal geeft. Zelfde regel, hij mag alleen oplopen.",
           "injection_kwh": "Wordt gebruikt voor zijn kant wanneer de twee registers van die kant leeg zijn, en in de plaats van een paar dat uitvalt, bevriest of andere periodes rapporteert: een meter zonder dag/nacht-onderscheid, een klemmeter, of een omvormer die maar één totaal geeft. Zelfde regel, hij mag alleen oplopen.",
-          "daily_compare": "Standaard uit. Eenmaal per dag, op een vast tijdstip afgeleid van deze invoer zodat installaties niet allemaal tegelijk ophalen, wordt elk contract van uw soort in uw regio berekend en de jaarlijkse besparing van het beste als sensor gepubliceerd. De meeste dagen kost dit slechts enkele controles, want tariefkaarten worden ongeveer één keer per maand opnieuw gepubliceerd.",
-          "card_archive": "Standaard aan. Voor een voorbije maand waarvoor uw leverancier geen kaart meer publiceert, wordt de kaart opgehaald die het archief van dit project ervoor bewaarde: één klein bestand per maand vanaf GitHub, met enkel de leverancier, het contract, de regio en de maand. Leest ook, één keer per dag, het btw-tarief waarover de gearchiveerde kaarten het eens zijn, voor de prijzen die een kaart zonder tarief vermeldt, de federale accijns die het archief bewaarde voor de maanden die de wet op Justel niet meer geeft, en, voor een invoer met de leverancier 'Expert: custom formula' die zijn net van de tarieflijst van een regulator overneemt, het net dat het archief bewaarde voor een maand die de lijst niet meer geeft, en levert de lezing van dit project van een kaart die als paginafoto's verschijnt, zodat een leverancier die dat doet (Ecofix sinds augustus 2026) zonder prijzen zit als dit uit staat. Als de huidige kaart onleesbaar is en er geen kaart bewaard is, neemt de kaart van vorige maand uit het archief het over. Zet uit om te vermijden dat de integratie GitHub contacteert; die maanden worden dan op de huidige kaart berekend, en een btw-tarief dat een kaart niet vermeldt is het laatste dat gelezen werd toen dit aan stond, of anders 6% voor een gezin en 21% bij een professioneel contract.",
-          "ev_home_charging_rate": "Standaard uit. Voor een bedrijfswagen die thuis laadt: publiceert het maximum per kWh dat uw werkgever belastingvrij mag terugbetalen volgens de forfaitaire methode, voor uw regio en het lopende kwartaal, zoals de FOD Financiën het vastlegt op basis van de prijzen van de CREG. Uw werkgever mag minder betalen, of uw werkelijke kost terugbetalen. Aangevinkt leest de integratie één keer per kwartaal een klein bestand van creg.be."
+          "daily_compare": "Standaard uit. Eenmaal per dag, op een vast tijdstip afgeleid van deze invoer zodat installaties niet allemaal tegelijk ophalen, wordt elk contract van je soort in je regio berekend en de jaarlijkse besparing van het beste als sensor gepubliceerd. De meeste dagen kost dit slechts enkele controles, want tariefkaarten worden ongeveer één keer per maand opnieuw gepubliceerd.",
+          "card_archive": "Standaard aan. Voor een voorbije maand waarvoor je leverancier geen kaart meer publiceert, wordt de kaart opgehaald die het archief van dit project ervoor bewaarde: één klein bestand per maand vanaf GitHub, met enkel de leverancier, het contract, de regio en de maand. Leest ook, één keer per dag, het btw-tarief waarover de gearchiveerde kaarten het eens zijn, voor de prijzen die een kaart zonder tarief vermeldt, de federale accijns die het archief bewaarde voor de maanden die de wet op Justel niet meer geeft, en, voor een invoer met de leverancier 'Expert: custom formula' die zijn net van de tarieflijst van een regulator overneemt, het net dat het archief bewaarde voor een maand die de lijst niet meer geeft, en levert de lezing van dit project van een kaart die als paginafoto's verschijnt, zodat een leverancier die dat doet (Ecofix sinds augustus 2026) zonder prijzen zit als dit uit staat. Als de huidige kaart onleesbaar is en er geen kaart bewaard is, neemt de kaart van vorige maand uit het archief het over. Zet uit om te vermijden dat de integratie GitHub contacteert; die maanden worden dan op de huidige kaart berekend, en een btw-tarief dat een kaart niet vermeldt is het laatste dat gelezen werd toen dit aan stond, of anders 6% voor een gezin en 21% bij een professioneel contract.",
+          "ev_home_charging_rate": "Standaard uit. Voor een bedrijfswagen die thuis laadt: publiceert het maximum per kWh dat je werkgever belastingvrij mag terugbetalen volgens de forfaitaire methode, voor je regio en het lopende kwartaal, zoals de FOD Financiën het vastlegt op basis van de prijzen van de CREG. Je werkgever mag minder betalen, of je werkelijke kost terugbetalen. Aangevinkt leest de integratie één keer per kwartaal een klein bestand van creg.be."
         }
       },
       "custom_energy": {
@@ -208,7 +208,7 @@
       },
       "custom_injection": {
         "title": "Aangepaste injectieformule",
-        "description": "Hoe je zonne-injectie wordt vergoed. Een vast tarief is een vaste EUR/kWh-vergoeding; een formule is factor x index + basis op de live spot (dynamisch) of het maandgemiddelde. De index en de basis zijn allebei in EUR/kWh, en de basis behoudt haar teken: een kaart met (0,07 x Belpex - 2) c€/kWh, op een Belpex in EUR/MWh, is een factor van 0.7 en een basis van -0.02. Vink de ondergrens aan als het contract garandeert dat de injectieprijs nooit negatief is. Vink 'injectie wegen met het zonneprofiel' aan om het maandgemiddelde van de injectie te wegen met het zonneproductieprofiel van Synergrid (live opgehaald; een ex-ante prognose, dus dicht bij maar niet exact de definitieve SPP-waarde).",
+        "description": "Hoe je zonne-injectie wordt vergoed. Een vast tarief is een vaste EUR/kWh-vergoeding; een formule is factor x index + basis op de live spot (dynamisch) of het maandgemiddelde (modi maandgemiddelde en vast). De index en de basis zijn allebei in EUR/kWh, en de basis behoudt haar teken: een kaart met (0,07 x Belpex - 2) c€/kWh, op een Belpex in EUR/MWh, is een factor van 0.7 en een basis van -0.02. Vink de ondergrens aan als het contract garandeert dat de injectieprijs nooit negatief is. Vink 'injectie wegen met het zonneprofiel' aan om het maandgemiddelde van de injectie te wegen met het zonneproductieprofiel van Synergrid (live opgehaald; een ex-ante prognose, dus dicht bij maar niet exact de definitieve SPP-waarde).",
         "data": {
           "custom_injection_mode": "Injectietarifering",
           "custom_injection_current": "Vast injectietarief (EUR/kWh)",
@@ -220,7 +220,7 @@
       },
       "custom_dso": {
         "title": "Nettarieven (DNB)",
-        "description": "Gereguleerde netkosten, gelijk voor elke leverancier op je DNB. Neem ze over van je factuur of de tariefkaart van je DNB, exclusief btw. Enkel distributie is verplicht. Laat de vakken voor dag, nacht en de tariefblokken leeg als je tarief die opsplitsing niet kent: leeg rekent het enkelvoudige distributietarief aan, 0 rekent niets aan. Laat andere kosten die je niet betaalt op 0. Het jaarlijkse veld neemt de databeheervergoeding in Vlaanderen, de vaste term (terme fixe) in Wallonie, die het Impact-tarief niet aanrekent, en de meet- en vaste kosten samen in Brussel. Vink het eerste vak aan om ze in plaats daarvan van de gepubliceerde tarieflijst te nemen, die van Fluvius voor je gebied in Vlaanderen, die van Brugel in Brussel of het tariefrooster van de CWaPE voor je DNB in Wallonië: ze volgen dan vanzelf elke jaarlijkse wijziging, en de vakken gelden alleen tot die lijst gelezen is. De lijst van Brugel vermeldt de Brugel OSP-vergoeding niet, die blijft zoals ingevuld.",
+        "description": "Gereguleerde netkosten, gelijk voor elke leverancier op je DNB. Neem ze over van je factuur of de tarieflijst van je DNB, exclusief btw. Enkel distributie is verplicht. Laat de vakken voor dag, nacht en de tariefblokken leeg als je tarief die opsplitsing niet kent: leeg rekent het enkelvoudige distributietarief aan, 0 rekent niets aan. Laat andere kosten die je niet betaalt op 0. Het jaarlijkse veld neemt de databeheervergoeding in Vlaanderen, de vaste term (terme fixe) in Wallonië, die het Impact-tarief niet aanrekent, en de meet- en vaste kosten samen in Brussel. Vink het eerste vak aan om ze in plaats daarvan van de gepubliceerde tarieflijst te nemen, die van Fluvius voor je gebied in Vlaanderen, die van Brugel in Brussel of het tariefrooster van de CWaPE voor je DNB in Wallonië: ze volgen dan vanzelf elke jaarlijkse wijziging, en de vakken gelden alleen tot die lijst gelezen is. De lijst van Brugel vermeldt de Brugel OSP-vergoeding niet, die blijft zoals ingevuld.",
         "data": {
           "custom_dso_from_fluvius": "Neem ze over van de tarieflijst van Fluvius voor mijn gebied",
           "custom_dso_from_brugel": "Neem ze over van de tarieflijst van Brugel",
@@ -241,7 +241,7 @@
       },
       "custom_tax": {
         "title": "Belastingen en heffingen",
-        "description": "Gereguleerde belastingen en heffingen, exclusief btw. Zonder 'Zakelijk contract' aangevinkt worden de federale accijns en de energiebijdrage vanaf augustus 2026 aangerekend zoals de wet ze vastlegt, wat er ook in hun vakjes staat: die tellen alleen voor een eerdere maand, of zolang de wet niet gelezen is. Het btw-tarief hieronder rekent energie, net en belastingen door (injectie blijft btw-vrij). De Belgische residentiele btw is 0.06; zet 0 als je alles inclusief btw hebt ingevoerd, of met 'Zakelijk contract' aangevinkt als je de btw aftrekt en alles exclusief btw hebt ingevoerd: de bedragen van de regulatoren, zoals het maximumtarief, worden dan ook exclusief btw aangerekend.",
+        "description": "Gereguleerde belastingen en heffingen, exclusief btw. Zonder 'Zakelijk contract' aangevinkt worden de federale accijns en de energiebijdrage vanaf augustus 2026 aangerekend zoals de wet ze vastlegt, wat er ook in hun vakjes staat: die tellen alleen voor een eerdere maand, of zolang de wet niet gelezen is. Het btw-tarief hieronder rekent energie, net en belastingen door (injectie blijft btw-vrij). De Belgische residentiële btw is 0.06; zet 0 als je alles inclusief btw hebt ingevoerd, of met 'Zakelijk contract' aangevinkt als je de btw aftrekt en alles exclusief btw hebt ingevoerd: de bedragen van de regulatoren, zoals het maximumtarief, worden dan ook exclusief btw aangerekend.",
         "data": {
           "custom_tax_federal_excise": "Federale accijns (EUR/kWh)",
           "custom_tax_energy_contribution": "Energiebijdrage (EUR/kWh)",
@@ -264,34 +264,34 @@
       }
     },
     "abort": {
-      "supplier_region_unavailable": "Deze leverancier biedt geen residentiele elektriciteit aan in de gekozen regio. Begin opnieuw en kies een andere leverancier of regio.",
-      "already_configured": "Een andere invoer bevraagt al dezelfde combinatie (leverancier, contract, regio, DNB). Pas die invoer aan, of kies een andere combinatie. Een exclusief-nachtcircuit is de uitzondering: dat maakt u aan als een eigen extra invoer, dus het botst niet met uw hoofdinvoer.",
+      "supplier_region_unavailable": "Deze leverancier biedt geen residentiële elektriciteit aan in de gekozen regio. Begin opnieuw en kies een andere leverancier of regio.",
+      "already_configured": "Een andere invoer bevraagt al dezelfde combinatie (leverancier, contract, regio, DNB). Pas die invoer aan, of kies een andere combinatie. Een exclusief-nachtcircuit is de uitzondering: dat maak je aan als een eigen extra invoer, dus het botst niet met je hoofdinvoer.",
       "compare_no_alternative": "Geen andere leverancier of contract beschikbaar in jouw regio om mee te vergelijken.",
       "compare_done": "Vergelijking voltooid - geen wijzigingen opgeslagen."
     },
     "error": {
       "invalid_api_key": "ENTSO-E heeft deze token geweigerd. Controleer de waarde op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
-      "empty_api_key": "Voer uw ENTSO-E token in, of vink het vakje aan om de day-ahead prijzen zonder sleutel te gebruiken. Dit contract wordt geprijsd op de day-ahead markt en kan niet zonder een van beide worden ingesteld. Vraag een token aan op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
-      "cannot_connect": "Kon ENTSO-E niet bereiken om de token te verifieren. Controleer uw netwerk en probeer opnieuw.",
+      "empty_api_key": "Voer je ENTSO-E token in, of vink het vakje aan om de day-ahead prijzen zonder sleutel te gebruiken. Dit contract wordt geprijsd op de day-ahead markt en kan niet zonder een van beide worden ingesteld. Vraag een token aan op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
+      "cannot_connect": "Kon ENTSO-E niet bereiken om de token te verifieren. Controleer je netwerk en probeer opnieuw.",
       "start_date_in_future": "De startdatum van het contract kan niet in de toekomst liggen.",
       "card_date_in_future": "De maand van de tariefkaart kan niet in de toekomst liggen.",
       "card_month_unread": "Deze integratie leest de tariefkaarten van dit product alleen van {first_card} tot {last_card}, dus een contract dat in die maand werd ondertekend kan ze niet berekenen. Valt de kaart die je ondertekende in die periode, vul dan haar maand in als maand van de tariefkaart: je orderbevestiging vermeldt ze. Laat anders de startdatum en de maand van de tariefkaart leeg, dan wordt het contract berekend op zijn laatste kaart, {last_card}.",
       "end_before_start": "De einddatum van het contract moet na de startdatum liggen.",
-      "register_pair_incomplete": "Vul zowel het dag- als het nachtregister in, of vul in de plaats de totaalsensor in, of laat ze alle drie leeg. Met een register van het paar en geen totaal kan de kost van dit jaar uw verbruik niet splitsen en valt hij terug op enkel de vaste kosten.",
+      "register_pair_incomplete": "Vul zowel het dag- als het nachtregister in, of vul in de plaats de totaalsensor in, of laat ze alle drie leeg. Met een register van het paar en geen totaal kan de kost van dit jaar je verbruik niet splitsen en valt hij terug op enkel de vaste kosten.",
       "meter_sensor_reused": "Deze sensor is al gekozen in een ander veld. Elk veld heeft zijn eigen meter nodig, anders worden de kWh dubbel geteld.",
       "compensation_kva_missing": "Het Waalse prosumententarief van het compensatieregime wordt op het omvormervermogen berekend: vul het in kVA in.",
       "invalid_number": "Typ een getal met een decimale komma of punt, zoals 0,25, binnen wat dit veld aanneemt. Een prijs in EUR/kWh getypt in c€/kWh is honderd keer te hoog.",
-      "supplier_region_unavailable": "Deze leverancier biedt geen residentiele elektriciteit aan in de gekozen regio. Kies een andere leverancier of regio.",
+      "supplier_region_unavailable": "Deze leverancier biedt geen residentiële elektriciteit aan in de gekozen regio. Kies een andere leverancier of regio.",
       "analog_replaced_in_future": "De dag waarop de meter vervangen werd, kan niet in de toekomst liggen."
     }
   },
   "options": {
     "abort": {
-      "supplier_region_unavailable": "Deze leverancier biedt geen residentiele elektriciteit aan in de gekozen regio. Begin opnieuw en kies een andere leverancier of regio.",
-      "already_configured": "Een andere invoer bevraagt al dezelfde combinatie (leverancier, contract, regio, DNB). Pas die invoer aan, of kies een andere combinatie. Een exclusief-nachtcircuit is de uitzondering: dat maakt u aan als een eigen extra invoer, dus het botst niet met uw hoofdinvoer.",
+      "supplier_region_unavailable": "Deze leverancier biedt geen residentiële elektriciteit aan in de gekozen regio. Begin opnieuw en kies een andere leverancier of regio.",
+      "already_configured": "Een andere invoer bevraagt al dezelfde combinatie (leverancier, contract, regio, DNB). Pas die invoer aan, of kies een andere combinatie. Een exclusief-nachtcircuit is de uitzondering: dat maak je aan als een eigen extra invoer, dus het botst niet met je hoofdinvoer.",
       "compare_no_alternative": "Geen andere leverancier of contract beschikbaar in jouw regio om mee te vergelijken.",
       "compare_done": "Vergelijking voltooid - geen wijzigingen opgeslagen.",
-      "compare_all_no_alternatives": "Er wordt in uw gewest geen ander contract van dit type verkocht, dus er valt niets te rangschikken. De eenmalige vergelijking kan nog steeds een ander type contract berekenen.",
+      "compare_all_no_alternatives": "Er wordt in je gewest geen ander contract van dit type verkocht, dus er valt niets te rangschikken. De eenmalige vergelijking kan nog steeds een ander type contract berekenen.",
       "compare_all_unknown_contract": "Het contract van deze invoer staat niet meer in de catalogus van de leverancier en kan dus niet naast de andere worden geplaatst. Kies het eerst opnieuw bij Instellingen wijzigen.",
       "compare_all_entry_reloading": "De invoer wordt nog geladen. Probeer het zo meteen opnieuw.",
       "no_switch_recorded": "Er is dit jaar geen leverancierswissel geregistreerd voor deze invoer.",
@@ -299,23 +299,23 @@
     },
     "error": {
       "invalid_api_key": "ENTSO-E heeft deze token geweigerd. Controleer de waarde op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
-      "empty_api_key": "Voer uw ENTSO-E token in, of vink het vakje aan om de day-ahead prijzen zonder sleutel te gebruiken. Dit contract wordt geprijsd op de day-ahead markt en kan niet zonder een van beide worden ingesteld. Vraag een token aan op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
-      "cannot_connect": "Kon ENTSO-E niet bereiken om de token te verifieren. Controleer uw netwerk en probeer opnieuw.",
+      "empty_api_key": "Voer je ENTSO-E token in, of vink het vakje aan om de day-ahead prijzen zonder sleutel te gebruiken. Dit contract wordt geprijsd op de day-ahead markt en kan niet zonder een van beide worden ingesteld. Vraag een token aan op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
+      "cannot_connect": "Kon ENTSO-E niet bereiken om de token te verifieren. Controleer je netwerk en probeer opnieuw.",
       "start_date_in_future": "De startdatum van het contract kan niet in de toekomst liggen.",
       "start_date_before_switch": "De startdatum van het contract kan niet voor de laatste geregistreerde leverancierswissel van deze invoer liggen.",
       "card_date_in_future": "De maand van de tariefkaart kan niet in de toekomst liggen.",
       "card_month_unread": "Deze integratie leest de tariefkaarten van dit product alleen van {first_card} tot {last_card}, dus een contract dat in die maand werd ondertekend kan ze niet berekenen. Valt de kaart die je ondertekende in die periode, vul dan haar maand in als maand van de tariefkaart: je orderbevestiging vermeldt ze. Laat anders de startdatum en de maand van de tariefkaart leeg, dan wordt het contract berekend op zijn laatste kaart, {last_card}.",
       "card_date_of_other_contract": "Deze maand van de tariefkaart hoorde bij het vorige contract. Vul de maand in waarin dit contract werd ondertekend (opnieuw dezelfde maand als die nog geldt), of laat het veld leeg om de maand van de startdatum te gebruiken.",
       "end_before_start": "De einddatum van het contract moet na de startdatum liggen.",
-      "register_pair_incomplete": "Vul zowel het dag- als het nachtregister in, of vul in de plaats de totaalsensor in, of laat ze alle drie leeg. Met een register van het paar en geen totaal kan de kost van dit jaar uw verbruik niet splitsen en valt hij terug op enkel de vaste kosten.",
+      "register_pair_incomplete": "Vul zowel het dag- als het nachtregister in, of vul in de plaats de totaalsensor in, of laat ze alle drie leeg. Met een register van het paar en geen totaal kan de kost van dit jaar je verbruik niet splitsen en valt hij terug op enkel de vaste kosten.",
       "meter_sensor_reused": "Deze sensor is al gekozen in een ander veld. Elk veld heeft zijn eigen meter nodig, anders worden de kWh dubbel geteld.",
       "compensation_kva_missing": "Het Waalse prosumententarief van het compensatieregime wordt op het omvormervermogen berekend: vul het in kVA in.",
       "invalid_number": "Typ een getal met een decimale komma of punt, zoals 0,25, binnen wat dit veld aanneemt. Een prijs in EUR/kWh getypt in c€/kWh is honderd keer te hoog.",
-      "supplier_region_unavailable": "Deze leverancier biedt geen residentiele elektriciteit aan in de gekozen regio. Kies een andere leverancier of regio.",
+      "supplier_region_unavailable": "Deze leverancier biedt geen residentiële elektriciteit aan in de gekozen regio. Kies een andere leverancier of regio.",
       "whatif_volumes_required": "Een ander regime offreren vereist je jaarlijkse afname en injectie in kWh: aan deze invoer is geen injectiemeter gekoppeld, dus ze kunnen niet uit je meters gelezen worden.",
       "switch_date_outside_year": "De wisseldatum moet tussen 2 januari en vandaag liggen.",
       "switch_date_before_last": "De wisseldatum moet na de laatste geregistreerde wissel van dit jaar liggen.",
-      "switch_date_before_start": "De wisseldatum moet na de startdatum liggen van het contract dat u verlaat.",
+      "switch_date_before_start": "De wisseldatum moet na de startdatum liggen van het contract dat je verlaat.",
       "analog_replaced_in_future": "De dag waarop de meter vervangen werd, kan niet in de toekomst liggen.",
       "eneco_bill_not_a_bill": "Kies de sensor Laatste jaarfactuur van de Eneco-integratie: de andere sensoren dragen geen factuur.",
       "eneco_bill_other_energy": "Dat is de factuur van een gasmeter: kies de sensor Laatste jaarfactuur van de elektriciteitsmeter."
@@ -328,14 +328,14 @@
           "switch": "Leverancierswissel registreren",
           "remove_switch": "Laatste leverancierswissel verwijderen",
           "compare": "Andere leverancier vergelijken (eenmalige offerte)",
-          "compare_all": "Alle contracten van uw soort vergelijken (rangschikking)",
+          "compare_all": "Alle contracten van je soort vergelijken (rangschikking)",
           "reset_monthly_peak": "Maandpiek resetten",
           "bill": "Een Eneco-factuur controleren"
         }
       },
       "switch": {
         "title": "Leverancierswissel registreren",
-        "description": "In de loop van het jaar van leverancier gewisseld? Geef de eerste leveringsdag van het nieuwe contract op. Uw huidige instellingen blijven bewaard als het contract dat u tot de dag ervoor had, en de volgende stappen stellen het nieuwe in, vertrekkend van wat u nu hebt. De kost sinds het begin van het jaar rekent dan elk contract af op zijn eigen tariefkaarten voor zijn eigen dagen. In Wallonië onder het compensatiestelsel verrekent elk contract zijn eigen injectie, zoals de regulator bepaalt bij een wissel in de loop van het jaar.",
+        "description": "In de loop van het jaar van leverancier gewisseld? Geef de eerste leveringsdag van het nieuwe contract op. Je huidige instellingen blijven bewaard als het contract dat je tot de dag ervoor had, en de volgende stappen stellen het nieuwe in, vertrekkend van wat je nu hebt. De kost sinds het begin van het jaar rekent dan elk contract af op zijn eigen tariefkaarten voor zijn eigen dagen. In Wallonië onder het compensatiestelsel verrekent elk contract zijn eigen injectie, zoals de regulator bepaalt bij een wissel in de loop van het jaar.",
         "data": {
           "switch_date": "Eerste dag met het nieuwe contract"
         },
@@ -345,11 +345,11 @@
       },
       "remove_switch": {
         "title": "Laatste leverancierswissel verwijderen",
-        "description": "Dit verwijdert de wissel die geregistreerd is op {until}, toen u {supplier} - {contract} verliet, en zet de invoer terug zoals ze was voor die wissel werd geregistreerd: {supplier} - {contract} wordt opnieuw uw huidige contract, met de instellingen van toen, en alles wat sindsdien gewijzigd is wordt ongedaan gemaakt, behalve het antwoord op een vraag die pas na de registratie van de wissel bijkwam: dat blijft behouden. Om een wisseldatum te verbeteren, verwijdert u de wissel, registreert u hem opnieuw met de juiste datum en kiest u het nieuwe contract opnieuw. Bevestig om hem te verwijderen."
+        "description": "Dit verwijdert de wissel die geregistreerd is op {until}, toen je {supplier} - {contract} verliet, en zet de invoer terug zoals ze was voor die wissel werd geregistreerd: {supplier} - {contract} wordt opnieuw je huidige contract, met de instellingen van toen, en alles wat sindsdien gewijzigd is wordt ongedaan gemaakt, behalve het antwoord op een vraag die pas na de registratie van de wissel bijkwam: dat blijft behouden. Om een wisseldatum te verbeteren, verwijder je de wissel, registreer je hem opnieuw met de juiste datum en kies je het nieuwe contract opnieuw. Bevestig om hem te verwijderen."
       },
       "reset_monthly_peak": {
         "title": "Maandpiek resetten",
-        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die u sindsdien hebt gewijzigd. De gewiste maanden komen niet terug. Bevestig om te resetten."
+        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die je sindsdien hebt gewijzigd. De gewiste maanden komen niet terug. Bevestig om te resetten."
       },
       "edit": {
         "title": "Belgische elektriciteitsprijzen",
@@ -368,7 +368,7 @@
       },
       "compare_contract": {
         "title": "Andere leverancier vergelijken",
-        "description": "Kies een contract bij {supplier}. Zowel vaste als dynamische contracten staan in de lijst, zodat u over contracttypes heen kunt vergelijken, en uw eigen contract staat er ook bij: kies het om te zien wat hetzelfde contract zou kosten met een ander metertype of zonneregime, waar die stappen worden aangeboden: de meter alleen bij een contract zonder verplichte digitale meter, het zonneregime alleen bij een invoer met zonnepanelen.",
+        "description": "Kies een contract bij {supplier}. Zowel vaste als dynamische contracten staan in de lijst, zodat je over contracttypes heen kunt vergelijken, en je eigen contract staat er ook bij: kies het om te zien wat hetzelfde contract zou kosten met een ander metertype of zonneregime, waar die stappen worden aangeboden: de meter alleen bij een contract zonder verplichte digitale meter, het zonneregime alleen bij een invoer met zonnepanelen.",
         "data": {
           "contract": "Contract"
         }
@@ -412,15 +412,15 @@
           "ytd_from_contract_start": "Reken de kost van dit jaar vanaf de startdatum van het contract"
         },
         "data_description": {
-          "contract_start_date": "De datum waarop uw levering onder dit contract is gestart. Uw tarief wordt dan gelezen van de tariefkaart van die maand in plaats van de huidige, bij elke leverancier die zijn oude kaarten archiveert, en zowel voor vaste, dynamische als maandelijks geïndexeerde contracten. Draagt de tariefkaart die u tekende een andere maand, vul die dan hieronder in. Het attribuut signing_card van de sensor current_price noemt de kaart waarop deze invoer is uitgekomen. Laat leeg om altijd de huidige kaart te gebruiken.",
-          "tariff_card_date": "Een willekeurige datum in de maand van de tariefkaart waarop uw contract loopt. Een vast of dynamisch contract wordt geprijsd op de kaart die gold toen u tekende, en een overstap duurt ongeveer een maand, dus die kaart draagt vaak de maand voor de start van uw levering. energie.be zet ze in de productnaam (Elektriciteit dynamisch particulier online 06/26). Laat leeg om de maand van de start van uw levering te gebruiken, wat klopt als u in dezelfde maand tekende en startte. Maanden vóór deze maand of vóór de startdatum van het contract, naargelang wat later valt, worden elk op de kaart van hun eigen maand aangerekend. Uw kost van dit jaar en vaste kosten blijven tellen vanaf de startdatum hierboven.",
-          "contract_end_date": "De datum waarop uw contract afloopt. Wordt als tijdstempelsensor beschikbaar gesteld zodat een automatisering u aan verlenging kan herinneren, en wordt door de voortschrijdende jaarkost gebruikt om aan te geven welk deel van het jaar nog onder dit contract valt. Het wijzigt geen enkel gefactureerd tarief.",
-          "ytd_from_contract_start": "Standaard telt de kost van dit jaar vanaf 1 januari, ongeacht wie u toen leverde. Werd een contract dat bij een geregistreerde leverancierswissel bewaard is vanaf zijn eigen startdatum gefactureerd, dan begint het jaar daar. Vink dit aan om te starten op de startdatum van het contract hierboven, zodat het bedrag alleen dit contract dekt. Vaste kosten worden over dezelfde periode pro rata berekend, en de waarde daalt de eerste keer dat dit van toepassing is. Geldt alleen voor het eerste kalenderjaar van het contract; vanaf de volgende 1 januari zijn beide gelijk."
+          "contract_start_date": "De datum waarop je levering onder dit contract is gestart. Je tarief wordt dan gelezen van de tariefkaart van die maand in plaats van de huidige, bij elke leverancier die zijn oude kaarten archiveert, en zowel voor vaste, dynamische als maandelijks geïndexeerde contracten. Draagt de tariefkaart die je tekende een andere maand, vul die dan hieronder in. Het attribuut signing_card van de sensor current_price noemt de kaart waarop deze invoer is uitgekomen. Laat leeg om altijd de huidige kaart te gebruiken.",
+          "tariff_card_date": "Een willekeurige datum in de maand van de tariefkaart waarop je contract loopt. Een vast of dynamisch contract wordt geprijsd op de kaart die gold toen je tekende, en een overstap duurt ongeveer een maand, dus die kaart draagt vaak de maand voor de start van je levering. energie.be zet ze in de productnaam (Elektriciteit dynamisch particulier online 06/26). Laat leeg om de maand van de start van je levering te gebruiken, wat klopt als je in dezelfde maand tekende en startte. Maanden vóór deze maand of vóór de startdatum van het contract, naargelang wat later valt, worden elk op de kaart van hun eigen maand aangerekend. Je kost van dit jaar en vaste kosten blijven tellen vanaf de startdatum hierboven.",
+          "contract_end_date": "De datum waarop je contract afloopt. Wordt als tijdstempelsensor beschikbaar gesteld zodat een automatisering je aan verlenging kan herinneren, en wordt door de voortschrijdende jaarkost gebruikt om aan te geven welk deel van het jaar nog onder dit contract valt. Het wijzigt geen enkel gefactureerd tarief.",
+          "ytd_from_contract_start": "Standaard telt de kost van dit jaar vanaf 1 januari, ongeacht wie je toen leverde. Werd een contract dat bij een geregistreerde leverancierswissel bewaard is vanaf zijn eigen startdatum gefactureerd, dan begint het jaar daar. Vink dit aan om te starten op de startdatum van het contract hierboven, zodat het bedrag alleen dit contract dekt. Vaste kosten worden over dezelfde periode pro rata berekend, en de waarde daalt de eerste keer dat dit van toepassing is. Geldt alleen voor het eerste kalenderjaar van het contract; vanaf de volgende 1 januari zijn beide gelijk."
         }
       },
       "signed_rate": {
         "title": "Tarief bij ondertekening (optioneel)",
-        "description": "Laat deze stap leeg, tenzij uw contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van uw leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat uw contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt uw leverancier een archief van oude tariefkaarten bij, dan vult de kaart van uw ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw.",
+        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw.",
         "data": {
           "manual_energy_single": "Vastgelegd energietarief (EUR/kWh)",
           "manual_energy_peak": "Vastgelegd piektarief (EUR/kWh)",
@@ -455,7 +455,7 @@
           "analog_meter": "Analoge meter"
         },
         "data_description": {
-          "day_hours": "Fluvius rekent op weekdagen het dagtarief aan van 07:00 tot 22:00, behalve in de gemeenten op zijn lijst, waar het van 06:00 tot 21:00 loopt. Staat een gemeente met een sterretje op de lijst, dan werd het schakelmoment bij de plaatsing van de meter bepaald: kijk dan uw meter na. Enkel gebruikt bij een tweevoudige of digitale meter.",
+          "day_hours": "Fluvius rekent op weekdagen het dagtarief aan van 07:00 tot 22:00, behalve in de gemeenten op zijn lijst, waar het van 06:00 tot 21:00 loopt. Staat een gemeente met een sterretje op de lijst, dan werd het schakelmoment bij de plaatsing van de meter bepaald: kijk dan je meter na. Enkel gebruikt bij een tweevoudige of digitale meter.",
           "analog_meter": "Vink aan als je meter nog een analoge (klassieke) meter is die Fluvius nog niet door een digitale meter heeft vervangen. Fluvius kan de piek ervan niet meten: het rekent het capaciteitstarief aan op een forfaitaire 2,5 kW en een hoger nettarief per kWh. Bij de leverancier 'Expert: custom formula' worden de nettarieven die je invult gerekend zoals ingevuld: het vakje rekent het capaciteitstarief aan op 2,5 kW en prijst de vergeleken tariefkaarten tegen de analoge tarieven. Het sociaal tarief heeft geen capaciteitstarief en houdt de nettarieven van de CREG: daar prijst het vakje enkel de vergeleken tariefkaarten tegen de analoge tarieven en 2,5 kW. Blijft het uitgevinkt, of kies je een meter of contract dat een digitale meter vraagt, dan vraagt de volgende stap de dag waarop Fluvius de meter verving, zodat de dagen ervoor analoog blijven: één keer, en opnieuw telkens het vakje in 'Instellingen wijzigen' van aangevinkt naar uitgevinkt gaat."
         }
       },
@@ -477,8 +477,8 @@
           "annual_consumption_kwh": "Geschat jaarverbruik"
         },
         "data_description": {
-          "include_vat": "Zet dit uit als uw onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
-          "annual_consumption_kwh": "Uw jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op uw meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
+          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
+          "annual_consumption_kwh": "Je jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op je meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
         }
       },
       "direct_debit": {
@@ -502,22 +502,22 @@
         }
       },
       "dso_tariff_mode": {
-        "title": "Distributietarief (Wallonie)",
-        "description": "Hoe je netbeheerder het netgebruik factureert. 'Simple' / 'Bi-horaire' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
+        "title": "Distributietarief (Wallonië)",
+        "description": "Hoe je netbeheerder het netgebruik factureert. 'Enkelvoudig' / 'Tweevoudig' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
         "data": {
           "dso_tariff_mode": "Distributiemodus"
         }
       },
       "connection_power": {
         "title": "Aansluitvermogen (Brussel)",
-        "description": "Uw contractueel aansluitvermogen in kVA. Brussel rekent een Brugel-bijdrage voor openbaredienstverplichtingen aan die hiermee schaalt, en boven 13 kVA de hogere vermogensterm van Sibelga. De meeste woningen zitten op 13 kVA of minder; een 3x400 V / 25 A-aansluiting met een warmtepomp of een laadpaal zit daarboven.",
+        "description": "Je contractuele aansluitvermogen in kVA. Brussel rekent een Brugel-bijdrage voor openbaredienstverplichtingen aan die hiermee schaalt, en boven 13 kVA de hogere vermogensterm van Sibelga. De meeste woningen zitten op 13 kVA of minder; een 3x400 V / 25 A-aansluiting met een warmtepomp of een laadpaal zit daarboven.",
         "data": {
           "connection_kva_tier": "Aansluitvermogen"
         }
       },
       "api_key": {
         "title": "ENTSO-E API-sleutel",
-        "description": "De energieprijs van dit contract wordt bepaald door de Belgische day-ahead markt: per slot bij een dynamisch contract, of op het gemiddelde van de leveringsmaand bij een maandelijks geïndexeerd contract. Plak een gratis ENTSO-E-sleutel van transparency.entsoe.eu, of vink het vakje aan om de day-ahead prijzen zonder sleutel op te halen bij energy-charts.info en SMARD. Gebruik een sleutel als het kan: energy-charts en SMARD zijn gratis openbare diensten die elke installatie als reserve deelt, dus vink het vakje alleen aan als u geen sleutel kunt krijgen.",
+        "description": "De energieprijs van dit contract wordt bepaald door de Belgische day-ahead markt: per slot bij een dynamisch contract, of op het gemiddelde van de leveringsmaand bij een maandelijks geïndexeerd contract. Plak een gratis ENTSO-E-sleutel van transparency.entsoe.eu, of vink het vakje aan om de day-ahead prijzen zonder sleutel op te halen bij energy-charts.info en SMARD. Gebruik een sleutel als het kan: energy-charts en SMARD zijn gratis openbare diensten die elke installatie als reserve deelt, dus vink het vakje alleen aan als je geen sleutel kunt krijgen.",
         "data": {
           "api_key": "ENTSO-E API-sleutel",
           "keyless_spots": "Day-ahead prijzen zonder sleutel gebruiken (energy-charts, SMARD)"
@@ -533,7 +533,7 @@
       },
       "api_key_unreachable": {
         "title": "ENTSO-E is niet bereikbaar",
-        "description": "Uw API-sleutel kon niet worden gecontroleerd omdat het ENTSO-E Transparency Platform momenteel niet antwoordt. Dat betekent niet dat de sleutel fout is: ENTSO-E kan een dag of langer onbereikbaar zijn, en zolang dat duurt valt een goede sleutel niet van een foute te onderscheiden.\n\nU kunt straks opnieuw controleren, of doorgaan en de sleutel laten controleren bij de eerste prijsverversing. Blijkt hij toch geweigerd, dan verschijnt er een reparatiemelding en kunt u hem alsnog corrigeren.",
+        "description": "Je API-sleutel kon niet worden gecontroleerd omdat het ENTSO-E Transparency Platform momenteel niet antwoordt. Dat betekent niet dat de sleutel fout is: ENTSO-E kan een dag of langer onbereikbaar zijn, en zolang dat duurt valt een goede sleutel niet van een foute te onderscheiden.\n\nJe kunt straks opnieuw controleren, of doorgaan en de sleutel laten controleren bij de eerste prijsverversing. Blijkt hij toch geweigerd, dan verschijnt er een reparatiemelding en kun je hem alsnog corrigeren.",
         "menu_options": {
           "api_key_recheck": "Sleutel opnieuw controleren",
           "api_key_unverified": "Doorgaan zonder controle"
@@ -581,9 +581,9 @@
           "night_injection_kwh": "Cumulatieve meterstand in kWh, die alleen maar oploopt. Een sensor die terugvalt naar nul, zoals een totaal 'huidig jaar', wordt alleen juist gelezen als zijn state class total_increasing is of hij last_reset publiceert; elke andere daling telt als nul.",
           "consumption_kwh": "Wordt gebruikt voor zijn kant wanneer de twee registers van die kant leeg zijn, en in de plaats van een paar dat uitvalt, bevriest of andere periodes rapporteert: een meter zonder dag/nacht-onderscheid, een klemmeter, of een omvormer die maar één totaal geeft. Zelfde regel, hij mag alleen oplopen.",
           "injection_kwh": "Wordt gebruikt voor zijn kant wanneer de twee registers van die kant leeg zijn, en in de plaats van een paar dat uitvalt, bevriest of andere periodes rapporteert: een meter zonder dag/nacht-onderscheid, een klemmeter, of een omvormer die maar één totaal geeft. Zelfde regel, hij mag alleen oplopen.",
-          "daily_compare": "Standaard uit. Eenmaal per dag, op een vast tijdstip afgeleid van deze invoer zodat installaties niet allemaal tegelijk ophalen, wordt elk contract van uw soort in uw regio berekend en de jaarlijkse besparing van het beste als sensor gepubliceerd. De meeste dagen kost dit slechts enkele controles, want tariefkaarten worden ongeveer één keer per maand opnieuw gepubliceerd.",
-          "card_archive": "Standaard aan. Voor een voorbije maand waarvoor uw leverancier geen kaart meer publiceert, wordt de kaart opgehaald die het archief van dit project ervoor bewaarde: één klein bestand per maand vanaf GitHub, met enkel de leverancier, het contract, de regio en de maand. Leest ook, één keer per dag, het btw-tarief waarover de gearchiveerde kaarten het eens zijn, voor de prijzen die een kaart zonder tarief vermeldt, de federale accijns die het archief bewaarde voor de maanden die de wet op Justel niet meer geeft, en, voor een invoer met de leverancier 'Expert: custom formula' die zijn net van de tarieflijst van een regulator overneemt, het net dat het archief bewaarde voor een maand die de lijst niet meer geeft, en levert de lezing van dit project van een kaart die als paginafoto's verschijnt, zodat een leverancier die dat doet (Ecofix sinds augustus 2026) zonder prijzen zit als dit uit staat. Als de huidige kaart onleesbaar is en er geen kaart bewaard is, neemt de kaart van vorige maand uit het archief het over. Zet uit om te vermijden dat de integratie GitHub contacteert; die maanden worden dan op de huidige kaart berekend, en een btw-tarief dat een kaart niet vermeldt is het laatste dat gelezen werd toen dit aan stond, of anders 6% voor een gezin en 21% bij een professioneel contract.",
-          "ev_home_charging_rate": "Standaard uit. Voor een bedrijfswagen die thuis laadt: publiceert het maximum per kWh dat uw werkgever belastingvrij mag terugbetalen volgens de forfaitaire methode, voor uw regio en het lopende kwartaal, zoals de FOD Financiën het vastlegt op basis van de prijzen van de CREG. Uw werkgever mag minder betalen, of uw werkelijke kost terugbetalen. Aangevinkt leest de integratie één keer per kwartaal een klein bestand van creg.be."
+          "daily_compare": "Standaard uit. Eenmaal per dag, op een vast tijdstip afgeleid van deze invoer zodat installaties niet allemaal tegelijk ophalen, wordt elk contract van je soort in je regio berekend en de jaarlijkse besparing van het beste als sensor gepubliceerd. De meeste dagen kost dit slechts enkele controles, want tariefkaarten worden ongeveer één keer per maand opnieuw gepubliceerd.",
+          "card_archive": "Standaard aan. Voor een voorbije maand waarvoor je leverancier geen kaart meer publiceert, wordt de kaart opgehaald die het archief van dit project ervoor bewaarde: één klein bestand per maand vanaf GitHub, met enkel de leverancier, het contract, de regio en de maand. Leest ook, één keer per dag, het btw-tarief waarover de gearchiveerde kaarten het eens zijn, voor de prijzen die een kaart zonder tarief vermeldt, de federale accijns die het archief bewaarde voor de maanden die de wet op Justel niet meer geeft, en, voor een invoer met de leverancier 'Expert: custom formula' die zijn net van de tarieflijst van een regulator overneemt, het net dat het archief bewaarde voor een maand die de lijst niet meer geeft, en levert de lezing van dit project van een kaart die als paginafoto's verschijnt, zodat een leverancier die dat doet (Ecofix sinds augustus 2026) zonder prijzen zit als dit uit staat. Als de huidige kaart onleesbaar is en er geen kaart bewaard is, neemt de kaart van vorige maand uit het archief het over. Zet uit om te vermijden dat de integratie GitHub contacteert; die maanden worden dan op de huidige kaart berekend, en een btw-tarief dat een kaart niet vermeldt is het laatste dat gelezen werd toen dit aan stond, of anders 6% voor een gezin en 21% bij een professioneel contract.",
+          "ev_home_charging_rate": "Standaard uit. Voor een bedrijfswagen die thuis laadt: publiceert het maximum per kWh dat je werkgever belastingvrij mag terugbetalen volgens de forfaitaire methode, voor je regio en het lopende kwartaal, zoals de FOD Financiën het vastlegt op basis van de prijzen van de CREG. Je werkgever mag minder betalen, of je werkelijke kost terugbetalen. Aangevinkt leest de integratie één keer per kwartaal een klein bestand van creg.be."
         }
       },
       "custom_energy": {
@@ -609,7 +609,7 @@
       },
       "custom_injection": {
         "title": "Aangepaste injectieformule",
-        "description": "Hoe je zonne-injectie wordt vergoed. Een vast tarief is een vaste EUR/kWh-vergoeding; een formule is factor x index + basis op de live spot (dynamisch) of het maandgemiddelde. De index en de basis zijn allebei in EUR/kWh, en de basis behoudt haar teken: een kaart met (0,07 x Belpex - 2) c€/kWh, op een Belpex in EUR/MWh, is een factor van 0.7 en een basis van -0.02. Vink de ondergrens aan als het contract garandeert dat de injectieprijs nooit negatief is. Vink 'injectie wegen met het zonneprofiel' aan om het maandgemiddelde van de injectie te wegen met het zonneproductieprofiel van Synergrid (live opgehaald; een ex-ante prognose, dus dicht bij maar niet exact de definitieve SPP-waarde).",
+        "description": "Hoe je zonne-injectie wordt vergoed. Een vast tarief is een vaste EUR/kWh-vergoeding; een formule is factor x index + basis op de live spot (dynamisch) of het maandgemiddelde (modi maandgemiddelde en vast). De index en de basis zijn allebei in EUR/kWh, en de basis behoudt haar teken: een kaart met (0,07 x Belpex - 2) c€/kWh, op een Belpex in EUR/MWh, is een factor van 0.7 en een basis van -0.02. Vink de ondergrens aan als het contract garandeert dat de injectieprijs nooit negatief is. Vink 'injectie wegen met het zonneprofiel' aan om het maandgemiddelde van de injectie te wegen met het zonneproductieprofiel van Synergrid (live opgehaald; een ex-ante prognose, dus dicht bij maar niet exact de definitieve SPP-waarde).",
         "data": {
           "custom_injection_mode": "Injectietarifering",
           "custom_injection_current": "Vast injectietarief (EUR/kWh)",
@@ -621,7 +621,7 @@
       },
       "custom_dso": {
         "title": "Nettarieven (DNB)",
-        "description": "Gereguleerde netkosten, gelijk voor elke leverancier op je DNB. Neem ze over van je factuur of de tariefkaart van je DNB, exclusief btw. Enkel distributie is verplicht. Laat de vakken voor dag, nacht en de tariefblokken leeg als je tarief die opsplitsing niet kent: leeg rekent het enkelvoudige distributietarief aan, 0 rekent niets aan. Laat andere kosten die je niet betaalt op 0. Het jaarlijkse veld neemt de databeheervergoeding in Vlaanderen, de vaste term (terme fixe) in Wallonie, die het Impact-tarief niet aanrekent, en de meet- en vaste kosten samen in Brussel. Vink het eerste vak aan om ze in plaats daarvan van de gepubliceerde tarieflijst te nemen, die van Fluvius voor je gebied in Vlaanderen, die van Brugel in Brussel of het tariefrooster van de CWaPE voor je DNB in Wallonië: ze volgen dan vanzelf elke jaarlijkse wijziging, en de vakken gelden alleen tot die lijst gelezen is. De lijst van Brugel vermeldt de Brugel OSP-vergoeding niet, die blijft zoals ingevuld.",
+        "description": "Gereguleerde netkosten, gelijk voor elke leverancier op je DNB. Neem ze over van je factuur of de tarieflijst van je DNB, exclusief btw. Enkel distributie is verplicht. Laat de vakken voor dag, nacht en de tariefblokken leeg als je tarief die opsplitsing niet kent: leeg rekent het enkelvoudige distributietarief aan, 0 rekent niets aan. Laat andere kosten die je niet betaalt op 0. Het jaarlijkse veld neemt de databeheervergoeding in Vlaanderen, de vaste term (terme fixe) in Wallonië, die het Impact-tarief niet aanrekent, en de meet- en vaste kosten samen in Brussel. Vink het eerste vak aan om ze in plaats daarvan van de gepubliceerde tarieflijst te nemen, die van Fluvius voor je gebied in Vlaanderen, die van Brugel in Brussel of het tariefrooster van de CWaPE voor je DNB in Wallonië: ze volgen dan vanzelf elke jaarlijkse wijziging, en de vakken gelden alleen tot die lijst gelezen is. De lijst van Brugel vermeldt de Brugel OSP-vergoeding niet, die blijft zoals ingevuld.",
         "data": {
           "custom_dso_from_fluvius": "Neem ze over van de tarieflijst van Fluvius voor mijn gebied",
           "custom_dso_from_brugel": "Neem ze over van de tarieflijst van Brugel",
@@ -642,7 +642,7 @@
       },
       "custom_tax": {
         "title": "Belastingen en heffingen",
-        "description": "Gereguleerde belastingen en heffingen, exclusief btw. Zonder 'Zakelijk contract' aangevinkt worden de federale accijns en de energiebijdrage vanaf augustus 2026 aangerekend zoals de wet ze vastlegt, wat er ook in hun vakjes staat: die tellen alleen voor een eerdere maand, of zolang de wet niet gelezen is. Het btw-tarief hieronder rekent energie, net en belastingen door (injectie blijft btw-vrij). De Belgische residentiele btw is 0.06; zet 0 als je alles inclusief btw hebt ingevoerd, of met 'Zakelijk contract' aangevinkt als je de btw aftrekt en alles exclusief btw hebt ingevoerd: de bedragen van de regulatoren, zoals het maximumtarief, worden dan ook exclusief btw aangerekend.",
+        "description": "Gereguleerde belastingen en heffingen, exclusief btw. Zonder 'Zakelijk contract' aangevinkt worden de federale accijns en de energiebijdrage vanaf augustus 2026 aangerekend zoals de wet ze vastlegt, wat er ook in hun vakjes staat: die tellen alleen voor een eerdere maand, of zolang de wet niet gelezen is. Het btw-tarief hieronder rekent energie, net en belastingen door (injectie blijft btw-vrij). De Belgische residentiële btw is 0.06; zet 0 als je alles inclusief btw hebt ingevoerd, of met 'Zakelijk contract' aangevinkt als je de btw aftrekt en alles exclusief btw hebt ingevoerd: de bedragen van de regulatoren, zoals het maximumtarief, worden dan ook exclusief btw aangerekend.",
         "data": {
           "custom_tax_federal_excise": "Federale accijns (EUR/kWh)",
           "custom_tax_energy_contribution": "Energiebijdrage (EUR/kWh)",
@@ -658,7 +658,7 @@
       },
       "compare_all_result": {
         "title": "Gerangschikte alternatieven",
-        "description": "Alle contracten uit dezelfde familie als het uwe (vast of variabel, spotgeïndexeerd, of met tijdsblokken) die in uw regio beschikbaar zijn, berekend met uw eigen instellingen. Uw eigen contract draagt de badge YOUR CONTRACT; elke andere regel eindigt met het verschil ten opzichte daarvan, waarbij een minteken een besparing is.\n\n{ranking}\n\nSchattingen, geen offertes. Elke regel berekent een volledig jaar van uw gemeten volumes tegen één gepubliceerde tariefkaart: het zegt wat een jaar tegen die prijzen zou kosten, niet wat u gefactureerd krijgt. Er wordt niets opgeslagen; bevestig om te sluiten.",
+        "description": "Alle contracten uit dezelfde familie als het jouwe (vast of variabel, spotgeïndexeerd, of met tijdsblokken) die in je regio beschikbaar zijn, berekend met je eigen instellingen. Je eigen contract draagt de badge YOUR CONTRACT; elke andere regel eindigt met het verschil ten opzichte daarvan, waarbij een minteken een besparing is.\n\n{ranking}\n\nSchattingen, geen offertes. Elke regel berekent een volledig jaar van je gemeten volumes tegen één gepubliceerde tariefkaart: het zegt wat een jaar tegen die prijzen zou kosten, niet wat je gefactureerd krijgt. Er wordt niets opgeslagen; bevestig om te sluiten.",
         "data": {
           "with_ytd": "Ook de kost van dit jaar berekenen (trager: haalt de kaart van elke voorbije maand op)",
           "refresh": "Nu opnieuw berekenen (duurt ongeveer twee minuten)"
@@ -676,7 +676,7 @@
       },
       "compare_direct_debit": {
         "title": "Domiciliëring",
-        "description": "{contract} prijst een gezin dat via domiciliëring betaalt anders, en uw eigen kaart heeft dat nooit gevraagd. Uw antwoord geldt enkel voor deze offerte.",
+        "description": "{contract} prijst een gezin dat via domiciliëring betaalt anders, en je eigen kaart heeft dat nooit gevraagd. Je antwoord geldt enkel voor deze offerte.",
         "data": {
           "direct_debit": "Ik betaal via domiciliëring"
         },
@@ -710,7 +710,7 @@
     "region": {
       "options": {
         "flanders": "Vlaanderen",
-        "wallonia": "Wallonie",
+        "wallonia": "Wallonië",
         "brussels": "Brussel"
       }
     },
@@ -750,7 +750,7 @@
     "solar_regime": {
       "options": {
         "none": "Geen zonnepanelen",
-        "compensation": "Compensatieregeling (Wallonie, gecertificeerd voor 2024-01-01, tot 2030)",
+        "compensation": "Compensatieregeling (Wallonië, gecertificeerd voor 2024-01-01, tot 2030)",
         "injection": "Injectietarief (na-2024 installatie of digitale meter)"
       }
     },
@@ -965,15 +965,15 @@
     },
     "supplier_deprecated_ended": {
       "title": "{supplier} heeft je contract overgedragen aan {successor}",
-      "description": "{supplier} heeft de residentiele energiemarkt verlaten op {ends_on} en je contract is automatisch overgedragen aan {successor}. Er wordt geen tariefkaart meer gepubliceerd, dus deze invoer kan niet meer bijwerken: ze toont nog de laatst ingelezen prijzen, en die komen niet meer overeen met je factuur. Om je nieuwe contract te laten berekenen, open je de opties van deze invoer, kies je 'Leverancierswissel registreren', vul je de eerste dag in waarop {successor} je leverde en kies je daarna {successor} en het product dat in hun brief staat. Zo blijven de dagen van {supplier} op zijn eigen tariefkaarten berekend, terwijl 'Instellingen wijzigen' het hele jaar op de kaarten van {successor} zou berekenen. Viel die dag op 1 januari van dit jaar of vroeger, gebruik dan 'Instellingen wijzigen'. Staat het product niet in de lijst, dan kan deze integratie dat product nog niet berekenen: de leverancier 'Expert: custom formula' neemt intussen de waarden van je tariefkaart over, en een issue op GitHub is de manier om het netjes te laten ondersteunen."
+      "description": "{supplier} heeft de residentiële energiemarkt verlaten op {ends_on} en je contract is automatisch overgedragen aan {successor}. Er wordt geen tariefkaart meer gepubliceerd, dus deze invoer kan niet meer bijwerken: ze toont nog de laatst ingelezen prijzen, en die komen niet meer overeen met je factuur. Om je nieuwe contract te laten berekenen, open je de opties van deze invoer, kies je 'Leverancierswissel registreren', vul je de eerste dag in waarop {successor} je leverde en kies je daarna {successor} en het product dat in hun brief staat. Zo blijven de dagen van {supplier} op zijn eigen tariefkaarten berekend, terwijl 'Instellingen wijzigen' het hele jaar op de kaarten van {successor} zou berekenen. Viel die dag op 1 januari van dit jaar of vroeger, gebruik dan 'Instellingen wijzigen'. Staat het product niet in de lijst, dan kan deze integratie dat product nog niet berekenen: de leverancier 'Expert: custom formula' neemt intussen de waarden van je tariefkaart over, en een issue op GitHub is de manier om het netjes te laten ondersteunen."
     },
     "supplier_deprecated_no_successor": {
       "title": "{supplier} stopt op {ends_on} met de levering van energie aan particulieren",
       "description": "{supplier} verlaat op {ends_on} de markt voor energie aan particulieren. De prijzen blijven correct tot de tariefkaart niet langer gepubliceerd wordt, maar daarna stopt deze invoer met bijwerken. Je contract wordt overgedragen aan een andere leverancier: kijk in de brief die je ontvangt. Zodra die leverancier je levert, kies je in de opties van deze invoer 'Leverancierswissel registreren', vul je de eerste dag in waarop hij je leverde en kies je hem daarna. 'Instellingen wijzigen' zou het hele jaar op de kaarten van de nieuwe leverancier berekenen, tenzij die dag op 1 januari van dit jaar of vroeger viel. Staat hij niet in de lijst, dan ondersteunt deze integratie hem nog niet in jouw gewest: open dan een issue op GitHub."
     },
     "supplier_deprecated_ended_no_successor": {
-      "title": "{supplier} levert geen residentiele energie meer",
-      "description": "{supplier} heeft de residentiele energiemarkt verlaten op {ends_on} en publiceert geen tariefkaart meer: deze invoer kan niet meer bijwerken en toont nog de laatst ingelezen prijzen, die niet meer overeenkomen met je factuur. Je contract is overgedragen aan een andere leverancier: kijk in de brief die je kreeg, kies dan in de opties van deze invoer 'Leverancierswissel registreren', vul de eerste dag in waarop de nieuwe leverancier je leverde en kies hem daarna. 'Instellingen wijzigen' zou het hele jaar op de kaarten van de nieuwe leverancier berekenen, tenzij die dag op 1 januari van dit jaar of vroeger viel. Staat hij niet in de lijst, dan dekt deze integratie hem nog niet in jouw regio: open een issue op GitHub."
+      "title": "{supplier} levert geen residentiële energie meer",
+      "description": "{supplier} heeft de residentiële energiemarkt verlaten op {ends_on} en publiceert geen tariefkaart meer: deze invoer kan niet meer bijwerken en toont nog de laatst ingelezen prijzen, die niet meer overeenkomen met je factuur. Je contract is overgedragen aan een andere leverancier: kijk in de brief die je kreeg, kies dan in de opties van deze invoer 'Leverancierswissel registreren', vul de eerste dag in waarop de nieuwe leverancier je leverde en kies hem daarna. 'Instellingen wijzigen' zou het hele jaar op de kaarten van de nieuwe leverancier berekenen, tenzij die dag op 1 januari van dit jaar of vroeger viel. Staat hij niet in de lijst, dan dekt deze integratie hem nog niet in jouw regio: open een issue op GitHub."
     },
     "contract_withdrawn": {
       "title": "{supplier} verkoopt {contract} niet meer",
@@ -985,11 +985,11 @@
     },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) publiceert geen distributietarief voor exclusief nacht",
-      "description": "Deze invoer is ingesteld voor een apart exclusief-nachtcircuit, maar de tariefkaart die {supplier} voor {dso} publiceert bevat geen distributietarief voor exclusief nacht en ook geen daltarief. De integratie rekent dat circuit aan het gewone distributietarief voor dag aan, dus het netgedeelte van de prijs ligt hoger dan wat u werkelijk betaalt. Het energiegedeelte klopt wel.\n\nEr kan niets automatisch worden ingevuld: de integratie bewaart nooit een prijs in haar eigen broncode, en het cijfer van een andere leverancier overnemen zou giswerk zijn. Vraag {supplier} om de kolom exclusief nacht af te drukken, of kies een leverancier waarvan de kaart die wel publiceert."
+      "description": "Deze invoer is ingesteld voor een apart exclusief-nachtcircuit, maar de tariefkaart die {supplier} voor {dso} publiceert bevat geen distributietarief voor exclusief nacht en ook geen daltarief. De integratie rekent dat circuit aan het gewone distributietarief voor dag aan, dus het netgedeelte van de prijs ligt hoger dan wat je werkelijk betaalt. Het energiegedeelte klopt wel.\n\nEr kan niets automatisch worden ingevuld: de integratie bewaart nooit een prijs in haar eigen broncode, en het cijfer van een andere leverancier overnemen zou giswerk zijn. Vraag {supplier} om de kolom exclusief nacht af te drukken, of kies een leverancier waarvan de kaart die wel publiceert."
     },
     "impact_rates_missing": {
       "title": "{supplier} ({contract}) publiceert geen Tarif Impact-tarieven voor {dso}",
-      "description": "Deze invoer staat op de Waalse Tarif Impact-facturatiemodus, maar de tariefkaart die {supplier} voor {contract} publiceert bevat geen PIC / MEDIUM / ECO distributietarieven. Het netgedeelte valt terug op het tweevoudige schema terwijl het energiegedeelte de Impact-blokken blijft volgen; die twee lopen uiteen tussen 22.00 en 01.00 uur, waar Impact MEDIUM aanrekent.\n\nDe factuur blijft dichtbij, maar u wordt niet gefactureerd op het tarief dat u koos. Zet de 'Distributiemodus' van deze invoer op 'Tweevoudig (dag / nacht)', of kies een contract waarvan de kaart het Impact-blok publiceert."
+      "description": "Deze invoer staat op de Waalse Tarif Impact-facturatiemodus, maar de tariefkaart die {supplier} voor {contract} publiceert bevat geen PIC / MEDIUM / ECO distributietarieven. Het netgedeelte valt terug op het tweevoudige schema terwijl het energiegedeelte de Impact-blokken blijft volgen; die twee lopen uiteen tussen 22.00 en 01.00 uur, waar Impact MEDIUM aanrekent.\n\nDe factuur blijft dichtbij, maar je wordt niet gefactureerd op het tarief dat je koos. Zet de 'Distributiemodus' van deze invoer op 'Tweevoudig (dag / nacht)', of kies een contract waarvan de kaart het Impact-blok publiceert."
     },
     "connection_fee_missing": {
       "title": "{supplier} ({contract}) publiceert de Waalse aansluitingsvergoeding niet meer",
@@ -1005,7 +1005,7 @@
     },
     "register_pair_incomplete": {
       "title": "Een meter van {supplier} ({contract}) registreert niet meer",
-      "description": "{entities} registreert niets, of is gestopt terwijl het andere register van zijn dag/nachtpaar, of de meter van de andere richting (verbruik of injectie), verder registreert. Een dag die niet alle verbruiksmeters rapporteren wordt aan geen enkele kant aangerekend, zodat de lopende kost van deze invoer te laag uitvalt; een dag die enkel een injectiemeter mist wordt zonder zijn injectie aangerekend, zodat de kost te hoog uitvalt. Geen andere foutmelding wijst daarop. Een register dat lang na zijn tweeling begon, zoals een register dat na een vervanging opnieuw gekoppeld werd, laat het paar pas vanaf zijn eerste dag aanrekenen: deze melding blijft dus staan tot het paar het grootste deel van het jaar dekt, tenzij een totaalsensor aan die kant in zijn plaats wordt aangerekend.\n\nControleer of de sensor nog bestaat en een state_class total_increasing heeft; werd hij hernoemd of vervangen, verwijs dan in de stap Energiemeters naar de nieuwe. Een sensor gevolgd door een leverancier en twee datums hoort bij een contract dat u eerder dit jaar had, en dat de meters behoudt die het had toen de leverancierswissel werd geregistreerd: om het naar een andere sensor te laten verwijzen, verwijdert u de leverancierswissel, verbetert u de stap Energiemeters en registreert u de wissel opnieuw. Deze melding verdwijnt automatisch zodra alle meters opnieuw rapporteren."
+      "description": "{entities} registreert niets, of is gestopt terwijl het andere register van zijn dag/nachtpaar, of de meter van de andere richting (verbruik of injectie), verder registreert. Een dag die niet alle verbruiksmeters rapporteren wordt aan geen enkele kant aangerekend, zodat de lopende kost van deze invoer te laag uitvalt; een dag die enkel een injectiemeter mist wordt zonder zijn injectie aangerekend, zodat de kost te hoog uitvalt. Geen andere foutmelding wijst daarop. Een register dat lang na zijn tweeling begon, zoals een register dat na een vervanging opnieuw gekoppeld werd, laat het paar pas vanaf zijn eerste dag aanrekenen: deze melding blijft dus staan tot het paar het grootste deel van het jaar dekt, tenzij een totaalsensor aan die kant in zijn plaats wordt aangerekend.\n\nControleer of de sensor nog bestaat en een state_class total_increasing heeft; werd hij hernoemd of vervangen, verwijs dan in de stap Energiemeters naar de nieuwe. Een sensor gevolgd door een leverancier en twee datums hoort bij een contract dat je eerder dit jaar had, en dat de meters behoudt die het had toen de leverancierswissel werd geregistreerd: om het naar een andere sensor te laten verwijzen, verwijder je de leverancierswissel, verbeter je de stap Energiemeters en registreer je de wissel opnieuw. Deze melding verdwijnt automatisch zodra alle meters opnieuw rapporteren."
     },
     "register_pair_covered": {
       "title": "Een register van {supplier} ({contract}) is defect",
@@ -1017,15 +1017,15 @@
     },
     "recorder_missing": {
       "title": "De recorder van Home Assistant draait niet",
-      "description": "De kostensensoren van {supplier} ({contract}) worden berekend uit de geschiedenis van uw meters, die de recorder van Home Assistant bijhoudt, en de recorder is niet geladen. De kost dit jaar en deze maand, de voortschrijdende jaarkost, de verwachte kost op 31 december en het verwachte en voortschrijdende jaarverbruik en de jaarinjectie blijven onbekend tot hij draait. De prijssensoren zijn niet getroffen.\n\nSchakel de recorder in (hij hoort bij default_config, of voeg `recorder:` toe aan configuration.yaml) en herstart Home Assistant."
+      "description": "De kostensensoren van {supplier} ({contract}) worden berekend uit de geschiedenis van je meters, die de recorder van Home Assistant bijhoudt, en de recorder is niet geladen. De kost dit jaar en deze maand, de voortschrijdende jaarkost, de verwachte kost op 31 december en het verwachte en voortschrijdende jaarverbruik en de jaarinjectie blijven onbekend tot hij draait. De prijssensoren zijn niet getroffen.\n\nSchakel de recorder in (hij hoort bij default_config, of voeg `recorder:` toe aan configuration.yaml) en herstart Home Assistant."
     },
     "excise_law_unread": {
       "title": "{supplier} ({contract}) wacht op de accijns van de beschermde afnemer",
-      "description": "Een beschermde afnemer betaalt een eigen bijzondere accijns, die het sociaal tarief niet bevat en die de wet vastlegt: artikel 419 van de programmawet van 27 december 2004, gelezen op Justel (ejustice.just.fgov.be). Die kon nog niet gelezen worden: de prijzen van deze invoer zouden de accijns weglaten of het tarief van een gewoon gezin aanrekenen, en geen van beide is uw factuur. De sensoren blijven onbeschikbaar tot ze gelezen is.\n\nDe wet wordt om de zes uur opnieuw gelezen en deze melding verdwijnt vanzelf zodra dat lukt. Blijft ze staan, controleer dan of Home Assistant ejustice.just.fgov.be kan bereiken."
+      "description": "Een beschermde afnemer betaalt een eigen bijzondere accijns, die het sociaal tarief niet bevat en die de wet vastlegt: artikel 419 van de programmawet van 27 december 2004, gelezen op Justel (ejustice.just.fgov.be). Die kon nog niet gelezen worden: de prijzen van deze invoer zouden de accijns weglaten of het tarief van een gewoon gezin aanrekenen, en geen van beide is je factuur. De sensoren blijven onbeschikbaar tot ze gelezen is.\n\nDe wet wordt om de zes uur opnieuw gelezen en deze melding verdwijnt vanzelf zodra dat lukt. Blijft ze staan, controleer dan of Home Assistant ejustice.just.fgov.be kan bereiken."
     },
     "federal_levies_unread": {
       "title": "{supplier} ({contract}) wacht op de federale accijns",
-      "description": "De tariefkaart van deze leverancier vermeldt geen federale accijns, die elk gezin betaalt en die de wet vastlegt: artikel 419 van de programmawet van 27 december 2004, gelezen op Justel (ejustice.just.fgov.be). Die kon nog niet gelezen worden: de prijzen van deze invoer zouden de accijns weglaten, en dat is uw factuur niet. De sensoren blijven onbeschikbaar tot ze gelezen is.\n\nDe wet wordt om de zes uur opnieuw gelezen en deze melding verdwijnt vanzelf zodra dat lukt. Blijft ze staan, controleer dan of Home Assistant ejustice.just.fgov.be kan bereiken."
+      "description": "De tariefkaart van deze leverancier vermeldt geen federale accijns, die elk gezin betaalt en die de wet vastlegt: artikel 419 van de programmawet van 27 december 2004, gelezen op Justel (ejustice.just.fgov.be). Die kon nog niet gelezen worden: de prijzen van deze invoer zouden de accijns weglaten, en dat is je factuur niet. De sensoren blijven onbeschikbaar tot ze gelezen is.\n\nDe wet wordt om de zes uur opnieuw gelezen en deze melding verdwijnt vanzelf zodra dat lukt. Blijft ze staan, controleer dan of Home Assistant ejustice.just.fgov.be kan bereiken."
     },
     "brussels_power_term_missing": {
       "title": "{supplier} ({contract}) wordt aangerekend zonder de vermogensterm van Sibelga",

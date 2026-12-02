@@ -208,7 +208,7 @@
       },
       "custom_injection": {
         "title": "Formule d'injection personnalisée",
-        "description": "Comment votre injection solaire est payée. Un tarif fixe est un crédit fixe EUR/kWh ; une formule est facteur x indice + base sur le spot en direct (dynamique) ou la moyenne mensuelle. L'indice et la base sont tous deux en EUR/kWh, et la base garde son signe : une fiche indiquant (0,07 x Belpex - 2) c€/kWh, sur un Belpex en EUR/MWh, donne un facteur de 0.7 et une base de -0.02. Cochez le plancher si le contrat garantit que le prix d'injection n'est jamais négatif. Cochez 'pondérer l'injection par le profil solaire' pour pondérer la moyenne mensuelle d'injection par le profil de production solaire de Synergrid (récupéré en direct ; une prévision ex-ante, donc proche mais pas exactement la valeur SPP définitive).",
+        "description": "Comment votre injection solaire est payée. Un tarif fixe est un crédit fixe EUR/kWh ; une formule est facteur x indice + base sur le spot en direct (dynamique) ou la moyenne mensuelle (modes moyenne mensuelle et fixe). L'indice et la base sont tous deux en EUR/kWh, et la base garde son signe : une fiche indiquant (0,07 x Belpex - 2) c€/kWh, sur un Belpex en EUR/MWh, donne un facteur de 0.7 et une base de -0.02. Cochez le plancher si le contrat garantit que le prix d'injection n'est jamais négatif. Cochez 'pondérer l'injection par le profil solaire' pour pondérer la moyenne mensuelle d'injection par le profil de production solaire de Synergrid (récupéré en direct ; une prévision ex-ante, donc proche mais pas exactement la valeur SPP définitive).",
         "data": {
           "custom_injection_mode": "Tarification de l'injection",
           "custom_injection_current": "Tarif d'injection fixe (EUR/kWh)",
@@ -609,7 +609,7 @@
       },
       "custom_injection": {
         "title": "Formule d'injection personnalisée",
-        "description": "Comment votre injection solaire est payée. Un tarif fixe est un crédit fixe EUR/kWh ; une formule est facteur x indice + base sur le spot en direct (dynamique) ou la moyenne mensuelle. L'indice et la base sont tous deux en EUR/kWh, et la base garde son signe : une fiche indiquant (0,07 x Belpex - 2) c€/kWh, sur un Belpex en EUR/MWh, donne un facteur de 0.7 et une base de -0.02. Cochez le plancher si le contrat garantit que le prix d'injection n'est jamais négatif. Cochez 'pondérer l'injection par le profil solaire' pour pondérer la moyenne mensuelle d'injection par le profil de production solaire de Synergrid (récupéré en direct ; une prévision ex-ante, donc proche mais pas exactement la valeur SPP définitive).",
+        "description": "Comment votre injection solaire est payée. Un tarif fixe est un crédit fixe EUR/kWh ; une formule est facteur x indice + base sur le spot en direct (dynamique) ou la moyenne mensuelle (modes moyenne mensuelle et fixe). L'indice et la base sont tous deux en EUR/kWh, et la base garde son signe : une fiche indiquant (0,07 x Belpex - 2) c€/kWh, sur un Belpex en EUR/MWh, donne un facteur de 0.7 et une base de -0.02. Cochez le plancher si le contrat garantit que le prix d'injection n'est jamais négatif. Cochez 'pondérer l'injection par le profil solaire' pour pondérer la moyenne mensuelle d'injection par le profil de production solaire de Synergrid (récupéré en direct ; une prévision ex-ante, donc proche mais pas exactement la valeur SPP définitive).",
         "data": {
           "custom_injection_mode": "Tarification de l'injection",
           "custom_injection_current": "Tarif d'injection fixe (EUR/kWh)",
@@ -696,7 +696,7 @@
       },
       "bill": {
         "title": "Facture Eneco",
-        "description": "Choisissez le capteur Dernière facture annuelle de l'intégration Eneco pour comparer chaque ligne de cette facture au tarif que cette intégration calcule pour la période propre à la ligne. Un capteur Contrôle de facture compte alors les lignes qui s'en écartent. Laissez-le vide pour ne rien contrôler.",
+        "description": "Choisissez le capteur Dernière facture annuelle de l'intégration Eneco pour comparer chaque ligne de cette facture au tarif que cette intégration calcule pour la période propre à la ligne. Un capteur Contrôle de la facture compte alors les lignes qui s'en écartent. Laissez-le vide pour ne rien contrôler.",
         "data": {
           "eneco_bill": "Facture Eneco"
         }
