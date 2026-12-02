@@ -539,6 +539,53 @@ async def test_a_row_nested_past_the_decoder_s_stack_does_not_decode() -> None:
         )
 
 
+_BANDS = "federal_excise_bands"
+_BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        [],
+        None,
+        7,
+        {**_ARCHIVED_ROW, "energy": []},
+        {**_ARCHIVED_ROW, "dsos": []},
+        {**_ARCHIVED_ROW, "dsos": {"fluvius_antwerpen": []}},
+        {**_ARCHIVED_ROW, "taxes": []},
+        {**_ARCHIVED_ROW, "injection": [0.05]},
+        *(
+            {**_ARCHIVED_ROW, "taxes": {**_ARCHIVED_ROW["taxes"], _BANDS: bands}}
+            for bands in _BAD_BANDS
+        ),
+    ],
+    ids=[
+        "list",
+        "null",
+        "number",
+        "energy",
+        "dsos",
+        "overlay",
+        "taxes",
+        "feed-in",
+        "short band",
+        "empty band",
+        "text bands",
+    ],
+)
+async def test_an_archive_row_that_is_not_an_object_does_not_decode(
+    row: object,
+) -> None:
+    """Valid JSON that is not an object where one belongs raised
+    AttributeError, which the month cache read as a failed read and retried
+    every half hour, billing the month on the current card meanwhile, and
+    which stopped the walk back to an older row. It is a row that does not
+    decode, and the store's readers refuse it as such."""
+    assert await _served(row) is None  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        _snapshot_from_dict(row, min_schema_version=0)  # type: ignore[arg-type]
+
+
 async def test_a_real_archive_row_still_reads() -> None:
     card = await _served(_ARCHIVED_ROW)
     assert card is not None
