@@ -439,6 +439,29 @@ async def test_a_month_left_off_the_bill_is_not_covered(
     assert got["covered"] is False
 
 
+@pytest.mark.parametrize("not_read", [[], ["2026-03"]])
+async def test_a_month_whose_green_cost_card_was_not_read_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, not_read: list[str]
+) -> None:
+    """A month billed on its own card whose green energy cost look-back
+    passed a card that could not be read just now (``_figures_not_read``,
+    driven on real Luminus cards in tests/test_luminus.py) is listed in
+    ``months_not_read``, not among the months on a stand-in card, and the
+    window is not covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+
+    async def figures_not_read(_coordinator: Any, month: date) -> bool:
+        return f"{month:%Y-%m}" in not_read
+
+    with patch.object(bill_cost, "_figures_not_read", new=figures_not_read):
+        got = await _priced(hass, hass_admin_user.id, snap)
+    assert got["breakdown"]["days_priced"] == 151
+    assert got["months_not_read"] == not_read
+    assert got["months_on_stand_in_card"] == []
+    assert got["covered"] is (not not_read)
+
+
 async def test_a_whole_window_read_and_priced_is_covered(
     hass: HomeAssistant, hass_admin_user: Any, freezer: Any
 ) -> None:

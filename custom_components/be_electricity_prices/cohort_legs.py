@@ -61,6 +61,7 @@ from .providers._rates import (
     TimeOfUseRates,
     VariableRates,
 )
+from .providers._resolve import card_residential_vat
 from .providers._settle import _register_indices, settled_registers
 from .providers.base import SupplierSnapshot
 from .spot_stats import spots_available
@@ -761,3 +762,12 @@ def _cohort_card(
     if start >= month_now:
         return label
     return f"{label} (no archived card for {start:%Y-%m})"
+
+
+def _leg_vat(snapshot: SupplierSnapshot, month: date) -> float | None:
+    """The residential rate a leg read off ``snapshot`` carries, or None on a
+    card priced excluding VAT, whose legs carry none."""
+    taxes = snapshot.taxes
+    if taxes.published_vat_rate or taxes.vat_rate:
+        return None
+    return card_residential_vat(snapshot, month)

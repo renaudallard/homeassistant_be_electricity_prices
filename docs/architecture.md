@@ -94,6 +94,7 @@ relative to that package directory.
 | `cohort.py` | Signing-cohort pricing: retrieves the archived signing-month card and splices its energy leg onto the delivery month's overlays. |
 | `signing_month.py` | The month the household signed (`_tariff_card_month`: the tariff card month, else the contract start date) and what a card read for a later month owes it from the one signed: no feed-in floor where that card granted none (`resolve_signed_feed_in_floor`, wired into `_resolve_snapshot`; `Contract.feed_in_floor_from`). |
 | `cohort_legs.py` | The legs a cohort is priced on: the typed signing rate, the energy and injection legs of the archived card, and a month-indexed leg re-priced on its delivery month. |
+| `cohort_green.py` | The green energy cost a signed leg pays beside it on a card that carries it in its energy row: read off the newest card that still printed it; past a card it cannot read it fetches nothing more and carries on only through the cards it already holds. |
 | `injection.py` | The injection taxonomy: which shape a card is, the per-slot rate shared by the live scalar and the YTD walk, and the historical rate. |
 | `fees.py` | Standing charges: capacity tariff, Brussels OSP, prosumer forfait, and the annual static-fee sum the three cost paths share. |
 | `ytd_cost.py` | The year-to-date cost walk itself: which months it covers, what each is billed on, and the total the sensor publishes. |

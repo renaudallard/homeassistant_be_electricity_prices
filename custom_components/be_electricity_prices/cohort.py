@@ -45,11 +45,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .cohort_green import green_cost_beside
 from .cohort_legs import (
     _at_forward_index,
     _cohort_card,
     _cohort_energy_from_archived,
     _cohort_injection_from_archived,
+    _leg_vat,
     _manual_energy_leg,
     _month_indexed_leg,
     _on_settled_quarter,
@@ -88,7 +90,6 @@ from .snapshot_months import (
     month_card_cached,
 )
 from .snapshot_resolve import meter_of_day, meter_segment
-from .snapshot_stand_ins import month_before
 from .spot_stats import spots_available
 from .vat_rates import residential_vat
 from .year_ahead import YEAR_AHEAD
@@ -165,8 +166,11 @@ class _CohortLegs(NamedTuple):
     # The green energy cost a signed leg pays beside it where the card it is
     # spliced onto carries that cost in its energy row (``taxes_on``): the
     # taxes of the newest card that still billed it beside, from
-    # :func:`_green_cost_beside`. None where there is none to pay.
+    # :func:`cohort_green.green_cost_beside`. None where there is none to pay.
     green_cost: TaxOverlay | None = None
+    # The month whose card that look-back could not read just now, so the
+    # figure billed may move once it reads; None where every read worked.
+    green_unread: date | None = None
 
     def energy_on(
         self, snapshot: SupplierSnapshot, delivery_month: date
@@ -568,6 +572,21 @@ async def _cohort_legs(
             and (injection.fixed_for_term or spots_available(entry.data))
         )
     )
+    green_cost, green_unread = (
+        (None, None)
+        if manual is None and archived is None
+        else await green_cost_beside(
+            hass,
+            session,
+            extractor,
+            contract,
+            region,
+            entry,
+            month_snapshot or current_snapshot,
+            year_month or this_month,
+            start,
+        )
+    )
     return _CohortLegs(
         energy=energy,
         injection=injection,
@@ -579,82 +598,9 @@ async def _cohort_legs(
             None if billed_off_archive else unbilled,
         ),
         vat_rate=vat_rate,
-        green_cost=(
-            None
-            if manual is None and archived is None
-            else await _green_cost_beside(
-                hass,
-                session,
-                extractor,
-                contract,
-                region,
-                entry,
-                month_snapshot or current_snapshot,
-                year_month or this_month,
-                start,
-            )
-        ),
+        green_cost=green_cost,
+        green_unread=green_unread,
     )
-
-
-async def _green_cost_beside(
-    hass: HomeAssistant,
-    session: aiohttp.ClientSession,
-    extractor: SupplierExtractor,
-    contract: str,
-    region: str,
-    entry: ConfigEntry,
-    delivery: SupplierSnapshot,
-    delivery_month: date,
-    start: date,
-) -> TaxOverlay | None:
-    """The taxes of the newest card of ``contract`` before ``delivery_month``
-    that bills the green energy cost beside its energy row, its renewables on
-    ``delivery``'s VAT, for a leg signed in ``start`` billed on ``delivery``.
-
-    None where ``delivery`` bills the cost beside its own energy row, so the
-    leg pays its own card's, or where no card from ``start`` on does, so the
-    leg was signed on prices that carry it.
-
-    Luminus folded the cost into the prices of contracts signed from November
-    2026 and bills it on top to the others, at one figure a quarter for every
-    customer whenever they signed: its cards printed it up to October. A
-    contract signed in 2024 on a card printing 1,63 c/kWh in Flanders pays
-    the 1,56 of 2026 like everyone else, and a rate typed with no card to read
-    leaves the cost out as much as one read off its card.
-    """
-    if not delivery.taxes.renewables_in_energy:
-        return None
-    today = dt_util.now().date()
-    month = delivery_month.replace(day=1)
-    while month > start:
-        month = month_before(month)
-        if not _month_card_retrievable(extractor, month, today, entry):
-            continue
-        card = await month_card(
-            hass, session, extractor, contract, region, month, entry
-        )
-        if card is None or card.taxes.renewables_in_energy:
-            continue
-        old, new = _leg_vat(card, month), _leg_vat(delivery, delivery_month)
-        ratio = 1.0 if old is None or new is None else (1.0 + new) / (1.0 + old)
-        taxes = card.taxes
-        return replace(
-            taxes,
-            flanders_renewables=taxes.flanders_renewables * ratio,
-            wallonia_renewables=taxes.wallonia_renewables * ratio,
-            brussels_renewables=taxes.brussels_renewables * ratio,
-        )
-    return None
-
-
-def _leg_vat(snapshot: SupplierSnapshot, month: date) -> float | None:
-    """The residential rate a leg read off ``snapshot`` carries, or None on a
-    card priced excluding VAT, whose legs carry none."""
-    taxes = snapshot.taxes
-    if taxes.published_vat_rate or taxes.vat_rate:
-        return None
-    return card_residential_vat(snapshot, month)
 
 
 async def _cohort_energy_leg(

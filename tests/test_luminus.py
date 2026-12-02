@@ -3013,6 +3013,297 @@ async def test_the_green_cost_on_top_is_the_latest_card_figure_not_the_signed_on
     assert november.taxes.flanders_renewables == pytest.approx(0.0156)
 
 
+def _serve_maxxfix_months(
+    monkeypatch: pytest.MonkeyPatch, cards: dict[str, str]
+) -> list[str]:
+    """Luminus's archive serving MaxxFix ``cards`` by month and failing to
+    answer for any other, as a network outage does. Returns the months asked
+    for, in order."""
+    from custom_components.be_electricity_prices.providers import luminus
+
+    asked: list[str] = []
+
+    async def _products(session: object, url: str, **kwargs: object) -> str:
+        return _archive_products(("Luminus MaxxFix Electricité", "id-product"))
+
+    async def _card(session: object, url: str, **kwargs: object) -> str:
+        month = url.split("date=")[1][:7]
+        asked.append(month)
+        if month in cards:
+            return fixture_text(cards[month])
+        raise ExtractorError(f"network error fetching {url}: timeout")
+
+    monkeypatch.setattr(luminus, "fetch_text", _products)
+    monkeypatch.setattr(luminus, "fetch_pdf_text", _card)
+    return asked
+
+
+async def test_a_green_cost_card_that_cannot_be_read_stops_the_look_back(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In January 2027 a contract signed in June 2024 takes its green energy
+    cost from October 2026's card, reached through the December and November
+    cards. A restart while the archive is down read none of them, so the
+    look-back went on a month at a time to the signing card, a fetch pair
+    each inside setup, and billed June 2024's 1,63 c/kWh. It stops at the
+    first month it could not read, and that month is reported unread."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.backfill_window import (
+        _months_not_read,
+    )
+
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    asked = _serve_maxxfix_months(
+        monkeypatch, {"2024-06": "luminus_maxxfix_v_2024-06.pdf"}
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    legs = await _signed_legs(
+        hass, "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15", today
+    )
+    assert legs.splice(today).taxes.flanders_renewables == 0.0
+    # The signing card is read, with July 2024's that settles its feed-in,
+    # and the look-back asks December only.
+    assert "2026-12" in asked
+    assert not [month for month in asked if "2024-08" <= month < "2026-12"]
+
+    # Only October fails: December's own card reads, its green cost does not.
+    asked = _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+            "2026-12": "luminus_maxxfix_v_dec.pdf",
+        },
+    )
+    freezer.move_to("2027-01-10 13:00:00+01:00")
+    entry = _signed_entry(
+        "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+    )
+    spans = await _months_not_read(
+        hass, MagicMock(), entry, today, date(2026, 12, 1), date(2026, 12, 31)
+    )
+    assert [(s[0], s[1], s[3]) for s in spans] == [
+        (date(2026, 12, 1), date(2026, 12, 31), True)
+    ]
+    assert "2026-10" in spans[0][2]
+    assert not [month for month in asked if "2024-08" <= month < "2026-10"]
+
+
+async def test_a_stopped_look_back_still_bills_the_cards_held_behind_it(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """October and November 2026 restored from disk, December never kept and
+    its read failing: the look-back fetches nothing past December, but the
+    rows held behind it without a gap still give October's 1,56 c/kWh, where
+    stopping billed none. December is still left unread for the backfill."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.backfill_window import (
+        _months_not_read,
+    )
+    from custom_components.be_electricity_prices.snapshot_months import month_card
+
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-10": "luminus_maxxfix_v_oct.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+        },
+    )
+    entry = _signed_entry(
+        "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+    )
+    for month in (date(2024, 6, 1), date(2026, 10, 1), date(2026, 11, 1)):
+        await month_card(
+            hass,
+            MagicMock(),
+            EXTRACTORS["luminus"],
+            "luminus_maxxfix",
+            "flanders",
+            month,
+            entry,
+        )
+    asked = _serve_maxxfix_months(monkeypatch, {})
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    legs = await _signed_legs(
+        hass, "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15", today
+    )
+    assert legs.splice(today).taxes.flanders_renewables == pytest.approx(0.0156)
+    assert legs.green_unread == date(2026, 12, 1)
+    assert set(asked) <= {"2026-12"}
+    spans = await _months_not_read(
+        hass, MagicMock(), entry, today, date(2026, 12, 1), date(2026, 12, 31)
+    )
+    assert [(s[0], s[1], s[3]) for s in spans] == [
+        (date(2026, 12, 1), date(2026, 12, 31), True)
+    ]
+
+
+async def test_bill_cost_names_a_month_whose_green_cost_card_was_not_read(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """December 2026 is billed on its own card while October's, which its
+    green energy cost is read from, fails: bill_cost lists it apart from the
+    months with no card of their own, which December is not."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.bill_check import has_own_card
+
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+            "2026-12": "luminus_maxxfix_v_dec.pdf",
+        },
+    )
+    coordinator: Any = SimpleNamespace(
+        _supplier_tuple=("luminus", "luminus_maxxfix", "flanders"),
+        hass=hass,
+        _session=MagicMock(),
+        entry=_signed_entry(
+            "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+        ),
+        _snapshot=parse_snapshot(
+            "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+        ),
+    )
+    december = date(2026, 12, 1)
+    assert await has_own_card(coordinator, december)
+    from custom_components.be_electricity_prices.bill_cost import _figures_not_read
+
+    assert await _figures_not_read(coordinator, december)
+    # October itself has no card of its own read: a stand-in month, listed so.
+    assert not await has_own_card(coordinator, date(2026, 10, 1))
+    assert not await _figures_not_read(coordinator, date(2026, 10, 1))
+
+
+async def test_a_month_billed_on_its_own_card_is_not_left_unread(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A contract renewed on June 2024's card and supplied from December 2026
+    bills November on November's own card, which carries the green energy
+    cost: no signed leg, so no look-back. October's read failing does not
+    make November a month left for later."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.backfill_window import (
+        _months_not_read,
+    )
+    from custom_components.be_electricity_prices.const import CONF_TARIFF_CARD_DATE
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+        },
+    )
+    entry = _signed_entry(
+        "luminus_maxxfix",
+        "flanders",
+        "fluvius_antwerpen",
+        "2026-12-01",
+        answers={CONF_TARIFF_CARD_DATE: "2024-06-15"},
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    spans = await _months_not_read(
+        hass, MagicMock(), entry, today, date(2026, 11, 1), date(2026, 11, 30)
+    )
+    assert spans == []
+
+
+async def test_the_green_cost_look_back_is_kept_on_disk(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From January 2027 the cards the look-back reads are of last year,
+    outside the months kept on disk, so every restart fetched them again
+    inside setup. They are kept like the signing month."""
+    from custom_components.be_electricity_prices.coordinator import (
+        BePricesCoordinator,
+    )
+
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-10": "luminus_maxxfix_v_oct.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+            "2026-12": "luminus_maxxfix_v_dec.pdf",
+        },
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    legs = await _signed_legs(
+        hass, "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15", today
+    )
+    assert legs.splice(today).taxes.flanders_renewables == pytest.approx(0.0156)
+    entry = _signed_entry(
+        "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+    )
+    entry.add_to_hass(hass)
+    months = BePricesCoordinator(hass, entry)._persisted_months(date(2027, 1, 10))
+    assert {date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1)} <= set(months)
+
+
+async def test_the_rows_kept_for_the_look_back_survive_a_save_before_it_lands(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """October and November 2026 restored from disk and December failing: a
+    save before any look-back landed in this process kept neither, so the
+    next restart fetched them inside setup. The rows held are kept, from the
+    cache, up to the card printing the cost beside its energy row, and no
+    older one: not the 2025 card behind it."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices.coordinator import (
+        BePricesCoordinator,
+    )
+    from custom_components.be_electricity_prices.snapshot_months import month_card
+
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2025-03": "luminus_maxxfix_v_2025-03.pdf",
+            "2026-10": "luminus_maxxfix_v_oct.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+        },
+    )
+    entry = _signed_entry(
+        "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+    )
+    for month in (date(2025, 3, 1), date(2026, 10, 1), date(2026, 11, 1)):
+        await month_card(
+            hass,
+            MagicMock(),
+            EXTRACTORS["luminus"],
+            "luminus_maxxfix",
+            "flanders",
+            month,
+            entry,
+        )
+    entry.add_to_hass(hass)
+    months = BePricesCoordinator(hass, entry)._persisted_months(date(2027, 1, 10))
+    assert {date(2026, 10, 1), date(2026, 11, 1)} <= set(months)
+    assert date(2025, 3, 1) not in months
+
+
 async def test_a_variable_contract_pays_the_green_cost_off_one_card_only(
     hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -57,11 +57,13 @@ from homeassistant.util.json import JsonValueType
 from .backfill import _ensure_dynamic_spots
 from .backfill_window import _BACKFILL_FIRST_MONTH, ensure_year_sheets
 from .bill_check import _months, has_own_card
+from .cohort import _cohort_legs
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
 from .energy_meters import noting_failed_reads
 from .fees import bills_capacity
 from .providers import get as get_extractor
+from .snapshot_months import month_card
 from .spot_stats import (
     _energy_is_rlp_indexed,
     _rlp_blend_for,
@@ -172,6 +174,40 @@ def _covered(breakdown: dict[str, float]) -> bool:
     )
 
 
+async def _figures_not_read(coordinator: BePricesCoordinator, month: date) -> bool:
+    """Whether ``month``'s green energy cost look-back passed a card that
+    could not be read just now (``_CohortLegs.green_unread``): a Luminus
+    contract signed before November 2026, whose month was billed without that
+    cost or on the card held behind it, and may move once the read works."""
+    current = coordinator._snapshot
+    if current is None:
+        return False
+    supplier, contract, region = coordinator._supplier_tuple
+    running = dt_util.now().date().replace(day=1)
+    extractor = get_extractor(supplier)
+    hass, session, entry = coordinator.hass, coordinator._session, coordinator.entry
+    card = None
+    if month < running:
+        # One with no card of its own is on a stand-in, listed as such.
+        card = await month_card(
+            hass, session, extractor, contract, region, month, entry
+        )
+        if card is None:
+            return False
+    legs = await _cohort_legs(
+        hass,
+        session,
+        extractor,
+        contract,
+        region,
+        entry,
+        current,
+        month_snapshot=card,
+        year_month=None if card is None else month,
+    )
+    return legs.green_unread is not None
+
+
 async def window_cost(
     coordinator: BePricesCoordinator, start: date, end: date
 ) -> dict[str, JsonValueType]:
@@ -249,14 +285,24 @@ async def window_cost(
         for month in _months(start, end)
         if not await has_own_card(coordinator, month)
     ]
+    # And those billed on their own card whose green energy cost look-back
+    # passed a card that could not be read just now.
+    not_read: list[JsonValueType] = [
+        f"{month:%Y-%m}"
+        for month in _months(start, end)
+        if await _figures_not_read(coordinator, month)
+    ]
     unread: list[JsonValueType] = [*sorted(failed)]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "cost": None if cost is None else round(cost, 2),
-        "covered": _covered(breakdown) and not stand_in and not failed,
+        "covered": (
+            _covered(breakdown) and not stand_in and not not_read and not failed
+        ),
         "days": (end - start).days + 1,
         "months_on_stand_in_card": stand_in,
+        "months_not_read": not_read,
         "meters_not_read": unread,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.

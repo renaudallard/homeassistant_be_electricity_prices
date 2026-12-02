@@ -47,6 +47,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .cohort import ytd_window_start
+from .cohort_green import green_cost_months
 from .const import CONF_CAPACITY_FIXED_KW, CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER
 from .contract_periods import PricedPeriods, priced_from_dict, priced_to_dict
 from .coordinator_profiles import (
@@ -495,11 +496,21 @@ class _PersistMixin:
         disk, the first tick after a restart dropped that month and the
         warm-up fetched the card again. Only rows the month cache holds are
         written, so a window from 1 January writes what it always did.
+
+        And every month before the year the green energy cost look-back reads
+        as the month cache holds it, back to the card printing the cost beside
+        its energy row (``green_cost_months``): ``_cohort_legs`` reads them on
+        every tick, inside setup too, for the same reason as the signing month.
         """
         months = self._year_months(today)
         signing = _tariff_card_month(self.entry)
         if signing is not None and signing not in months:
             months.append(signing)
+        for month in green_cost_months(
+            self.hass, *self._supplier_tuple, signing, date(today.year, 1, 1)
+        ):
+            if month not in months:
+                months.append(month)
         return months
 
     def _year_months(self, today: date) -> list[date]:

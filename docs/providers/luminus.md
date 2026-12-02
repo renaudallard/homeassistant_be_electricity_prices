@@ -665,11 +665,22 @@ figure a quarter for every customer whenever they signed (Flanders 1,21 + 0,42 i
 2024, 1,17 + 0,39 in 2026), and the cards followed it month by month. So where the
 cohort splice puts such a leg on a card with `renewables_in_energy`, it bills beside
 it the figure of the newest card of the contract that still printed one, October
-2026's today (`_green_cost_beside`, `cohort.py`), on the live price and every past
+2026's today (`green_cost_beside`, `cohort_green.py`), on the live price and every past
 month: a contract signed in June 2024 pays 1,56 c/kWh, not its card's 1,63. A leg
 billed on the month's printed rate, a keyless variable cohort while its month runs,
 already carries the cost and takes none. No card prints the 2027 figures, so
 October's stands until Luminus prints them again.
+
+The look-back reads each card from the month before the one billed. Past one it
+cannot read just now it fetches nothing: fetching on landed on an older year's
+figure, 1,63 or 2,25 c/kWh, after a card fetch a month inside setup. It carries on
+through the cards it already holds, which lead to the figure without a gap, and
+stops at the first it does not hold, so it never jumps to the signing card's. With
+no held card to reach, the month is billed without the cost until the read works.
+Either way the backfill leaves the month for a later run and `bill_cost` lists it
+in `months_not_read` (`_CohortLegs.green_unread`). The cards it lands on and passes
+are kept on disk with the year's, as the month cache holds them (`green_cost_months`),
+so a restart in 2027 reads none of them again.
 
 ## Injection
 
@@ -871,6 +882,7 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_basicflex_w_nov.pdf` | BasicFlex (variable), Wallonia, November 2026 | formulas on plain Belpex; names October's plain Belpex only |
 | `luminus_maxxfix_v_oct.pdf` | MaxxFix (fixed), Flanders, October 2026 | today's card beside a 2025 signing card; the feed-in registers alike |
 | `luminus_maxxfix_v_2024-06.pdf` | MaxxFix (fixed), Flanders, June 2024 | a signing card printing 1,63 c/kWh of green energy cost |
+| `luminus_maxxfix_v_dec.pdf` | MaxxFix (fixed), Flanders, December 2026 | a card the green cost look-back passes in January 2027 |
 | `luminus_maxxfix_v_nov.pdf` | MaxxFix (fixed), Flanders, November 2026 | green energy cost in the energy row, billed beside an older contract's leg at October's figure |
 | `luminus_maxxfix_v_2025-03.pdf` | MaxxFix (fixed), March 2025, one card for both regions | "Compensation pour l'énergie injectée" row, registers priced apart, a signing month of 2025 |
 | `luminus_maxxflex_v_2025-03.pdf` | MaxxFlex (variable), March 2025, one card for both regions | energy formulas named after the meter, "Jour (compteur de jour)" |

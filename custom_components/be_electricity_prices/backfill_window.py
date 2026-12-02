@@ -791,18 +791,13 @@ async def _months_not_read(
     All of them when the contract's signing month is one: its card is what
     every month's energy is re-priced from (``_cohort_legs``) and the welcome
     credit read off. The running month is never one, since the current card
-    is that month's card.
+    is that month's card. And a month whose signed leg takes its green energy
+    cost off a card that could not be read (``_CohortLegs.green_unread``).
     """
     extractor = get_extractor(entry.data[CONF_SUPPLIER])
     contract = entry.data[CONF_CONTRACT]
     region = entry.data.get(CONF_REGION, "")
     this_month = dt_util.now().date().replace(day=1)
-
-    async def failed(month: date) -> bool:
-        await _snapshot_for_month(
-            hass, session, extractor, contract, region, month, card, entry
-        )
-        return month_card_failed(hass, extractor.id, contract, region, month, entry)
 
     signing = _tariff_card_month(entry)
     if signing is not None and signing < this_month:
@@ -825,7 +820,10 @@ async def _months_not_read(
     while month <= last and month < this_month:
         following = (month + timedelta(days=31)).replace(day=1)
         why = None
-        if await failed(month):
+        snap = await _snapshot_for_month(
+            hass, session, extractor, contract, region, month, card, entry
+        )
+        if month_card_failed(hass, extractor.id, contract, region, month, entry):
             why = f"the {extractor.id} card of {month:%Y-%m} could not be read"
         elif stopped := nearer_card_not_read(
             hass, extractor.id, contract, region, month, dso
@@ -834,6 +832,24 @@ async def _months_not_read(
                 f"the {extractor.id} card of {month:%Y-%m} has no row for {dso},"
                 f" and the card of {stopped:%Y-%m}, the nearest of {month.year}"
                 " that may print it, could not be read"
+            )
+        elif green := (
+            await _cohort_legs(
+                hass,
+                session,
+                extractor,
+                contract,
+                region,
+                entry,
+                card,
+                month_snapshot=snap,
+                year_month=month,
+            )
+        ).green_unread:
+            why = (
+                f"the {extractor.id} card of {green:%Y-%m}, which the green"
+                " energy cost billed beside the signed rate is read from, could"
+                " not be read"
             )
         if why is not None:
             spans.append(

@@ -232,7 +232,7 @@ class TaxOverlay:
     # unread: Luminus's cards from November 2026. A zero adds nothing and the
     # energy row bills the cost, except for a contract signed on a card that
     # billed it beside its energy row: that leg leaves it out, so the figure of
-    # the newest card printing it is put back (``cohort._green_cost_beside``).
+    # the newest card printing it is put back (``cohort_green.green_cost_beside``).
     renewables_in_energy: bool = False
     region_connection_fee: float = 0.0
     # True when the card is Walloon but prints no connection-fee row, so the
