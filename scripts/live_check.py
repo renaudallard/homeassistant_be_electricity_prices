@@ -218,6 +218,12 @@ def _load_providers() -> dict[str, types.ModuleType]:
     # the copy the providers import, which _check_vat_table fills.
     global _VAT_RATES
     _VAT_RATES = importlib.import_module("be_pkg.vat_rates")
+    # And the ceilings it holds the regional green levies of an archived row
+    # to, which _expect_regional_levies holds every card to.
+    global _REGIONAL_LEVY_CEILINGS
+    _REGIONAL_LEVY_CEILINGS = importlib.import_module(
+        "be_pkg.snapshot_figures"
+    ).REGIONAL_LEVY_CEILINGS
     # And its reader of the excise law, the copy the providers bill from,
     # which _check_excise_law fills, with the month the law struck the
     # energy contribution from.
@@ -325,6 +331,8 @@ _VAT_RATE_REDUCED: float = 0.06
 # The package's vat_rates and excise_law, bound by the loader above.
 _VAT_RATES: Any = None
 _EXCISE_LAW: Any = None
+# The package's ceilings on the regional green levies, bound by the loader.
+_REGIONAL_LEVY_CEILINGS: dict[str, float] = {}
 _CONTRIBUTION_ZEROED_FROM: tuple[int, int] = (2026, 8)
 # How many cards have to PRINT the sentence before a disagreeing majority
 # among them is read as the regulator having moved. Two is the smallest number
@@ -1152,9 +1160,11 @@ _MAX_ENERGY_CONTRIBUTION = 0.01
 
 # Ceiling on the federal excise and the regional certificate levies, in
 # EUR/kWh. Measured over the September 2026 archive the excise runs 0,0142
-# (a professional band) to 0,0503 and the levies up to 0,0581 (Wallonia), so
-# a figure read in c/kWh instead of EUR/kWh lands ten times above this and a
-# figure in EUR/MWh a hundred times below the floor the > 0 checks keep.
+# (a professional band) to 0,0503, and over the December 2026 one the levies
+# reach 0,0339 (Wallonia), so a figure read in c/kWh instead of EUR/kWh lands
+# ten times above this and a figure in EUR/MWh a hundred times below the
+# floor the > 0 checks keep. Each region's levy is held closer still by
+# REGIONAL_LEVY_CEILINGS (_expect_regional_levies).
 _MAX_LEVY = 0.10
 
 # Bounds on the per-kWh rates every rate shape and every DSO overlay can
@@ -1419,6 +1429,17 @@ def _expect_regional_levies(
     fund = float(getattr(taxes, "energy_fund_eur_per_month", 0.0))
     fee = float(getattr(taxes, "region_connection_fee", 0.0))
     unavailable = bool(getattr(taxes, "region_connection_fee_unavailable", False))
+    # Each green levy under its region's ceiling, whichever region the card
+    # was fetched for: the checks above ask for a levy above zero only, and
+    # energie.be's December 2026 dynamic card passed them with its feed-in
+    # figure read as the WKK levy, 8,17 c€/kWh where the card bills 1,56.
+    for field, ceiling in _REGIONAL_LEVY_CEILINGS.items():
+        levy = float(getattr(taxes, field, 0.0))
+        _expect(
+            f"{prefix}: {field.replace('_', ' ')} at most {ceiling} EUR/kWh",
+            levy <= ceiling,
+            detail=f"{field}={levy}",
+        )
     _expect(
         f"{prefix}: energy fund 0 or in [{_MIN_ENERGY_FUND_EUR_PER_MONTH}, "
         f"{_MAX_ENERGY_FUND_EUR_PER_MONTH}] EUR/month",
@@ -5359,9 +5380,9 @@ def _expect_region_basics(prefix: str, region_key: str, snap: object) -> None:
             detail=str(taxes),
         )
     # Ceilings sized on the unit slip they catch, not on tariff economics:
-    # the Walloon certificate levy tops out near 0,06 and the residential
-    # excise sits at 0,05 EUR/kWh, so a value read in c/kWh lands a factor
-    # ten above either. A floor alone let that through green.
+    # the Walloon certificate levy tops out at 0,0339 in the archive and the
+    # residential excise sits at 0,05 EUR/kWh, so a value read in c/kWh lands
+    # a factor ten above either. A floor alone let that through green.
     for label, field in (
         ("regional renewables", _RENEWABLES_FIELD[region_key]),
         ("federal excise", "federal_excise"),

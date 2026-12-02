@@ -5888,6 +5888,43 @@ def test_a_green_option_and_the_registry_agree_both_ways() -> None:
     assert lc.CHECKS == []
 
 
+def test_a_green_levy_above_its_region_s_ceiling_fails() -> None:
+    """energie.be's December 2026 dynamic card was read with its feed-in
+    figure 7,78 as the WKK levy, 8,17 c€/kWh of Flemish levies where it
+    prints 1,56, and passed every check, which asked for a levy above zero
+    only. Each region's levy is held to the ceiling the archive's rows are."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers.energiebe import (
+        parse_snapshot,
+    )
+    from tests import fixture_text
+
+    lc._load_providers()
+    name = "energiebe_dynamic_dec.pdf"
+    snap = parse_snapshot(
+        fixture_text(name, layout=True), "t://x", plain=fixture_text(name)
+    )
+    ceiling = "energiebe/dyn: flanders renewables at most 0.05 EUR/kWh"
+
+    def failed(taxes: Any) -> list[str]:
+        lc.CHECKS.clear()
+        lc._validate_snapshot(
+            "energiebe/dyn",
+            "energiebe_dynamic",
+            replace(snap, taxes=taxes),
+            region="flanders",
+        )
+        return [c.label for c in lc.CHECKS if not c.ok]
+
+    assert snap.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert ceiling not in failed(snap.taxes)
+    misread = replace(snap.taxes, flanders_renewables=0.0039 + 0.0778)
+    assert ceiling in failed(misread)
+    walloon = replace(snap.taxes, wallonia_renewables=0.0817)
+    assert "energiebe/dyn: wallonia renewables at most 0.06 EUR/kWh" in failed(walloon)
+
+
 def test_the_regional_levies_are_gated() -> None:
     """Nothing read the Flemish energy fund (10,07 EUR a month, 120,84 EUR a
     year on 25 September cards), the Walloon connection fee, the flag a

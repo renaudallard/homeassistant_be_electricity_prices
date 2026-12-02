@@ -179,6 +179,9 @@ from custom_components.be_electricity_prices.snapshot_codec import (  # noqa: E4
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
+from custom_components.be_electricity_prices.snapshot_figures import (  # noqa: E402
+    _check_figures,
+)
 from custom_components.be_electricity_prices.snapshot_months import (  # noqa: E402
     _settles_after_its_month,
 )
@@ -1028,10 +1031,11 @@ def _write_card(
     ``_ocr`` and nothing kept it in step, so it is gone; readers ask the
     sources.
 
-    Raises on a value holding half a surrogate pair, read off a card's text
-    (see ``_UNWRITABLE``), before the file is opened, so the row held there
-    stays whole.
+    Raises on a value holding half a surrogate pair, read off a card's text,
+    or a figure out of its unit's bounds (see ``_UNWRITABLE``), before the
+    file is opened, so the row held there stays whole.
     """
+    _check_figures(snap)
     today = seen_on or now.astimezone(_BRUSSELS).date()
     card: dict[str, Any] = json.loads(json_dumps(_snapshot_to_dict(snap, now)))
     card["_seen_on"] = today.isoformat()
@@ -1050,8 +1054,10 @@ def _write_card(
 
 # What a row no installation could read raises: half a surrogate pair is
 # refused by Home Assistant's encoder in a parsed field and by UTF-8 in a
-# source, and an installation reads the row as UTF-8.
-_UNWRITABLE = (TypeError, UnicodeEncodeError)
+# source, and an installation reads the row as UTF-8. A figure out of its
+# unit's bounds (snapshot_figures.py) raises ValueError, since an
+# installation refuses the row whole: a misread card is not archived.
+_UNWRITABLE = (TypeError, UnicodeEncodeError, ValueError)
 
 
 def _stored(lines: list[str], label: str, write: Callable[[], bool]) -> bool | None:

@@ -640,7 +640,12 @@ rate per kWh is held within 2 EUR either side of zero, a yearly, monthly or one-
 100 million (`_MAX_PER_KWH` and the rest, `snapshot_figures.py`), where the 4.894 rows on file on 6 November 2026 run
 -0,04 to 0,44 EUR/kWh, 0 to 1.089 EUR, 0 to 9,22, 0 to 0,33 and 12 to 1.000.000. The figures
 are found from the dataclasses' annotations, so a field added later is held too, as a rate per
-kWh unless `_FIGURE_BOUNDS` names its unit.
+kWh unless `_FIGURE_BOUNDS` names its unit. The regional green levies are held closer, 0,05
+EUR/kWh in Flanders and Brussels and 0,06 in Wallonia (`REGIONAL_LEVY_CEILINGS`), where the
+5.300 rows on file on 2 December 2026 print at most 0,0225, 0,0295 and 0,0339: energie.be's
+December 2026 dynamic card was read with 0,0817 of Flemish levies (issue #188). The archiver
+holds the row it writes to the same bounds (`_write_card`, `scripts/archive_cards.py`), so a
+misread card is that walk's failure rather than a row every installation then refuses.
 A month's card whose network table lacks the entry's area while printing
 others (`_short_of`) keeps its own energy, taxes and fees and takes that one
 area's overlay from the nearest card of the same calendar year that prints it

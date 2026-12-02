@@ -46,9 +46,21 @@ _MAX_SUM = 10_000.0
 _MAX_FACTOR = 100.0
 _MAX_FRACTION = 1.0
 _MAX_QUANTITY = 1e8
+# The regional green levies, EUR/kWh, held closer than a rate: from December
+# 2023 to December 2026 the archive's cards print at most 2,25 c€/kWh in
+# Flanders, 2,95 in Brussels and 3,39 in Wallonia. A levy above these is
+# another figure read in its place, as energie.be's December 2026 dynamic
+# card's feed-in figure was, which billed 8,17 c€/kWh of Flemish levies. The
+# live check holds every card to the same.
+REGIONAL_LEVY_CEILINGS = {
+    "flanders_renewables": 0.05,
+    "brussels_renewables": 0.05,
+    "wallonia_renewables": 0.06,
+}
 # The figures in another unit than EUR per kWh, by name. Every other figure a
 # row holds is a rate per kWh, save a factor, which is named as one.
 _FIGURE_BOUNDS = {
+    **REGIONAL_LEVY_CEILINGS,
     **dict.fromkeys(
         (
             "yearly_fixed_fee",

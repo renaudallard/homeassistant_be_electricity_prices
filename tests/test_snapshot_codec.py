@@ -619,14 +619,29 @@ async def test_an_archive_row_whose_rates_are_not_figures_reads_as_missing(
         (("taxes", "federal_excise_bands"), [[20000, float("nan")]]),
         (("injection", "factor"), 5000.0),
         (("welcome_credit_eur",), 1e9),
+        (("taxes", "flanders_renewables"), 0.0817),
+        (("taxes", "wallonia_renewables"), 0.0817),
+        (("taxes", "brussels_renewables"), 0.0817),
     ],
-    ids=["network", "OSP tier", "VAT", "excise band", "feed-in factor", "credit"],
+    ids=[
+        "network",
+        "OSP tier",
+        "VAT",
+        "excise band",
+        "feed-in factor",
+        "credit",
+        "Flemish levy",
+        "Walloon levy",
+        "Brussels levy",
+    ],
 )
 async def test_an_archive_row_holding_any_figure_past_its_unit_reads_as_missing(
     where: tuple[str, ...], value: object
 ) -> None:
     """Every figure a row holds is held to its unit, the network, the taxes,
-    the feed-in and the credits as much as the energy leg."""
+    the feed-in and the credits as much as the energy leg. The regional green
+    levies are held closer: energie.be's December 2026 dynamic card was read
+    with 8,17 c€/kWh of them."""
     row = copy.deepcopy(_ARCHIVED_ROW)
     part = row
     for key in where[:-1]:

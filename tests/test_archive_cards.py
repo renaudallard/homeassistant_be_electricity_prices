@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import io
 import json
@@ -2037,6 +2038,34 @@ def test_a_row_that_cannot_be_encoded_leaves_the_held_file_whole(
     quoting = {**source, "url": f"{CARD_URL}/{_HALF_PAIR}"}
     with pytest.raises(UnicodeEncodeError):
         ac._write_card(tmp_path, *args, [quoting], NOW, "live")
+    assert row.read_bytes() == held
+
+
+def test_a_row_holding_a_figure_out_of_its_bounds_is_not_written(
+    tmp_path: Path,
+) -> None:
+    """A row an installation would refuse is refused here too, rather than
+    archived: energie.be's December 2026 dynamic card was read with 8,17
+    c€/kWh of Flemish levies, above their ceiling, and the row it made would
+    have held them. The card is that walk's failure alone."""
+    from custom_components.be_electricity_prices.providers.base import TaxOverlay
+
+    taxes = TaxOverlay(
+        federal_excise=0.05, energy_contribution=0.0, flanders_renewables=0.0156
+    )
+    snap = replace(make_snapshot(supplier="acme", contract="acme_fix"), taxes=taxes)
+    args = ("acme", "acme_fix", "flanders", "2026-12")
+    source = {"url": CARD_URL, "variant": "text", "text": "texts/a.txt"}
+    assert ac._write_card(tmp_path, *args, snap, [source], NOW, "live")
+    row = tmp_path / "cards/acme/acme_fix/flanders/2026-12.json"
+    held = row.read_bytes()
+    misread = replace(snap, taxes=replace(taxes, flanders_renewables=0.0817))
+    failed: list[str] = []
+    write = functools.partial(
+        ac._write_card, tmp_path, *args, misread, [source], NOW, "live"
+    )
+    assert ac._stored(failed, "acme/acme_fix/flanders", write) is None
+    assert failed and "flanders_renewables" in failed[0]
     assert row.read_bytes() == held
 
 

@@ -867,7 +867,11 @@ runs these gates:
   with zero exempt since a card granting nothing does not always say so with a null, plus a cap
   that may not sit under the amount it caps), and a ceiling on the federal excise and
   the regional levies (`_expect_region_basics`, which expects the regional levy at zero on a card
-  whose energy row carries it, `renewables_in_energy`). The bands are sized on the unit slip they catch,
+  whose energy row carries it, `renewables_in_energy`), with each region's green levy held, for
+  every supplier from `_expect_regional_levies`, to the ceiling the archive's rows are
+  (`REGIONAL_LEVY_CEILINGS`, `snapshot_figures.py`: 0,05 EUR/kWh in Flanders and Brussels,
+  0,06 in Wallonia), since a levy above zero passed energie.be's December 2026 dynamic card
+  with its feed-in figure read as the WKK levy, 0,0817 EUR/kWh (issue #188). The bands are sized on the unit slip they catch,
   measured over the September 2026 archive, never on tariff economics: a figure read in c/kWh
   lands ten times above a ceiling, one read in EUR/MWh a hundred below a floor, while every real
   card sits well inside. The federal energy contribution is bounded for every supplier from
