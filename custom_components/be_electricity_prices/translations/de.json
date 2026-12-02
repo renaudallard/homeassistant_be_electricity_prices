@@ -658,7 +658,7 @@
       },
       "compare_all_result": {
         "title": "Alternativen nach Preis",
-        "description": "Alle Verträge derselben Familie wie Ihrer (fest oder variabel, spotindexiert oder mit Zeitfenstern), die in Ihrer Region verfügbar sind, mit Ihren eigenen Einstellungen berechnet. Ihr eigener Vertrag trägt das Abzeichen YOUR CONTRACT; jede andere Zeile endet mit dem Abstand dazu, wobei ein Minus eine Ersparnis ist.\n\n{ranking}\n\nSchätzungen, keine Angebote. Jede Zeile rechnet ein volles Jahr Ihrer gemessenen Mengen gegen eine einzelne veröffentlichte Tarifkarte: sie sagt, was ein Jahr zu diesen Preisen kosten würde, nicht was Ihnen berechnet wird. Es wird nichts gespeichert; zum Schließen bestätigen.",
+        "description": "Alle Verträge derselben Familie wie Ihrer (fest oder variabel, spotindexiert oder mit Zeitfenstern), die in Ihrer Region verfügbar sind, mit Ihren eigenen Einstellungen berechnet. Ihr eigener Vertrag trägt das Abzeichen YOUR CONTRACT; jede andere Zeile endet mit dem Abstand dazu, wobei ein Minus eine Ersparnis ist.\n\n{ranking}\n\nSchätzungen, keine Angebote. Jede Zeile rechnet ein volles Jahr Ihrer gemessenen Mengen (bei Kompensation mit einem Einspeisezähler, der weniger als ein Jahr Werte hat: den gemessenen Zeitraum, mit einem vollen Jahr Gebühren) gegen eine einzelne veröffentlichte Tarifkarte: sie sagt, was ein Jahr zu diesen Preisen kosten würde, nicht was Ihnen berechnet wird. Es wird nichts gespeichert; zum Schließen bestätigen.",
         "data": {
           "with_ytd": "Auch die Kosten dieses Jahres berechnen (langsamer: holt die Tarifkarte jedes vergangenen Monats)",
           "refresh": "Jetzt neu berechnen (dauert etwa zwei Minuten)"

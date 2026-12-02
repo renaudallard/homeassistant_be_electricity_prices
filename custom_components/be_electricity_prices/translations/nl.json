@@ -658,7 +658,7 @@
       },
       "compare_all_result": {
         "title": "Gerangschikte alternatieven",
-        "description": "Alle contracten uit dezelfde familie als het jouwe (vast of variabel, spotgeïndexeerd, of met tijdsblokken) die in je regio beschikbaar zijn, berekend met je eigen instellingen. Je eigen contract draagt de badge YOUR CONTRACT; elke andere regel eindigt met het verschil ten opzichte daarvan, waarbij een minteken een besparing is.\n\n{ranking}\n\nSchattingen, geen offertes. Elke regel berekent een volledig jaar van je gemeten volumes tegen één gepubliceerde tariefkaart: het zegt wat een jaar tegen die prijzen zou kosten, niet wat je gefactureerd krijgt. Er wordt niets opgeslagen; bevestig om te sluiten.",
+        "description": "Alle contracten uit dezelfde familie als het jouwe (vast of variabel, spotgeïndexeerd, of met tijdsblokken) die in je regio beschikbaar zijn, berekend met je eigen instellingen. Je eigen contract draagt de badge YOUR CONTRACT; elke andere regel eindigt met het verschil ten opzichte daarvan, waarbij een minteken een besparing is.\n\n{ranking}\n\nSchattingen, geen offertes. Elke regel berekent een volledig jaar van je gemeten volumes (bij compensatie met een injectiemeter die minder dan een jaar metingen heeft: de gemeten periode, met een volledig jaar vaste kosten) tegen één gepubliceerde tariefkaart: het zegt wat een jaar tegen die prijzen zou kosten, niet wat je gefactureerd krijgt. Er wordt niets opgeslagen; bevestig om te sluiten.",
         "data": {
           "with_ytd": "Ook de kost van dit jaar berekenen (trager: haalt de kaart van elke voorbije maand op)",
           "refresh": "Nu opnieuw berekenen (duurt ongeveer twee minuten)"
