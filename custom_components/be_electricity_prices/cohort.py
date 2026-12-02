@@ -172,6 +172,10 @@ class _CohortLegs(NamedTuple):
     # The month whose card that look-back could not read just now, so the
     # figure billed may move once it reads; None where every read worked.
     green_unread: date | None = None
+    # True where a rate the leg bills was filled from a card that carries the
+    # green energy cost in its energy row, so a card printing the cost beside
+    # its energy row bills none there (``taxes_on``).
+    green_in_rate: bool = False
 
     def energy_on(
         self, snapshot: SupplierSnapshot, delivery_month: date
@@ -216,8 +220,17 @@ class _CohortLegs(NamedTuple):
         """``snapshot``'s taxes beside the energy leg this cohort bills: with
         the green energy cost the leg leaves out (``green_cost``) where the
         card carries it in its energy row (``renewables_in_energy``) instead
-        of beside it."""
+        of beside it, and without the one the card prints beside it where the
+        leg's rate carries it already (``green_in_rate``)."""
         taxes, green = snapshot.taxes, self.green_cost
+        if self.green_in_rate and not taxes.renewables_in_energy:
+            return replace(
+                taxes,
+                flanders_renewables=0.0,
+                wallonia_renewables=0.0,
+                brussels_renewables=0.0,
+                renewables_in_energy=True,
+            )
         if green is None or not taxes.renewables_in_energy:
             return taxes
         return replace(
@@ -575,10 +588,16 @@ async def _cohort_legs(
     )
     # The green energy cost goes beside the leg only where every rate it bills
     # leaves the cost out: read off the signing card, or typed. A rate left
-    # blank with no signing card is filled from the card it was laid onto,
-    # whose energy row from November 2026 carries the cost already.
+    # blank with no signing card is filled from the current card, whose energy
+    # row from November 2026 carries the cost already, so a month whose own
+    # card prints it beside bills none there either.
     beside = archived is not None or (
         manual is not None and _typed_every_billed_rate(entry, manual)
+    )
+    green_in_rate = (
+        manual is not None
+        and not beside
+        and current_snapshot.taxes.renewables_in_energy
     )
     green_cost, green_unread = (
         (None, None)
@@ -608,6 +627,7 @@ async def _cohort_legs(
         vat_rate=vat_rate,
         green_cost=green_cost,
         green_unread=green_unread,
+        green_in_rate=green_in_rate,
     )
 
 

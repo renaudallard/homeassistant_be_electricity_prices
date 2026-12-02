@@ -631,9 +631,11 @@ async def _signed_month(
     entry: Any,
     month: date,
     card: SupplierSnapshot,
+    current: SupplierSnapshot | None = None,
 ) -> SupplierSnapshot:
     """``entry``'s ``month`` as the year-to-date walk bills it, ``card``
-    being the card the month is held on."""
+    being the card the month is held on and ``current`` today's, ``card``
+    itself when None."""
     from unittest.mock import AsyncMock, MagicMock
 
     from custom_components.be_electricity_prices import cohort
@@ -647,7 +649,7 @@ async def _signed_month(
         data["contract"],
         data["region"],
         month,
-        card,
+        card if current is None else current,
         entry,
     )
 
@@ -3109,6 +3111,53 @@ async def test_a_rate_left_blank_on_a_folded_card_takes_no_green_cost_beside(
     assert isinstance(billed.energy, FixedRates)
     assert billed.energy.single == pytest.approx(0.15)
     assert billed.taxes.flanders_renewables == pytest.approx(0.0156)
+
+
+async def test_a_month_before_the_fold_bills_a_rate_filled_from_a_folded_card_once(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same contract, fee typed alone and no signing card read, billed
+    for October 2026: its rate is December's printed figure, which carries
+    the green energy cost, while October's card prints the cost beside its
+    energy row. October bills it once, inside the rate. With every rate the
+    meter bills typed, October's 1,56 c/kWh stays beside the typed rate."""
+    from custom_components.be_electricity_prices.const import (
+        CONF_MANUAL_ENERGY_SINGLE,
+        CONF_MANUAL_YEARLY_FEE,
+    )
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    _serve_maxxfix_months(monkeypatch, {"2026-11": "luminus_maxxfix_v_nov.pdf"})
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_dec.pdf"), "flanders"
+    )
+    october = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_oct.pdf"), "flanders"
+    )
+    assert isinstance(today.energy, FixedRates)
+    assert october.taxes.flanders_renewables == pytest.approx(0.0156)
+
+    async def billed(answers: dict[str, object]) -> SupplierSnapshot:
+        entry = _signed_entry(
+            "luminus_maxxfix",
+            "flanders",
+            "fluvius_antwerpen",
+            "2023-03-15",
+            answers=answers,
+        )
+        return await _signed_month(
+            hass, monkeypatch, entry, date(2026, 10, 1), october, today
+        )
+
+    fee_only = await billed({CONF_MANUAL_YEARLY_FEE: 80.0})
+    assert isinstance(fee_only.energy, FixedRates)
+    assert fee_only.energy.single == today.energy.single
+    assert fee_only.taxes.flanders_renewables == 0.0
+
+    typed = await billed({CONF_MANUAL_ENERGY_SINGLE: 0.15})
+    assert isinstance(typed.energy, FixedRates)
+    assert typed.energy.single == pytest.approx(0.15)
+    assert typed.taxes.flanders_renewables == pytest.approx(0.0156)
 
 
 async def test_a_green_cost_card_that_cannot_be_read_stops_the_look_back(

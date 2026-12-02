@@ -671,8 +671,11 @@ billed on the month's printed rate, a keyless variable cohort while its month ru
 already carries the cost and takes none. So does a typed signing rate whose signing
 card was not read, where a rate the meter bills was left blank: that box takes the
 current card's figure, which carries the cost, and one figure beside the leg cannot
-add it to the typed rates only (`_typed_every_billed_rate`, `cohort_legs.py`). With
-every rate the meter bills typed, the cost goes beside them. No card prints the 2027
+add it to the typed rates only (`_typed_every_billed_rate`, `cohort_legs.py`). The
+same figure bills the months before November 2026 too, whose own cards print the
+cost beside the energy row: such a month drops the figure its card prints there
+(`_CohortLegs.green_in_rate`), or it would bill the cost twice. With every rate the
+meter bills typed, the cost goes beside them in every month. No card prints the 2027
 figures, so October's stands until Luminus prints them again.
 
 The look-back reads each card from the month before the one billed. Past one it
