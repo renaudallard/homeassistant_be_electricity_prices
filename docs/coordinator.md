@@ -553,15 +553,15 @@ layer (`CardNotReadableError`, Ecofix's every day) is the archive's OCR row for
 the running month (`card_for_unreadable_month`), as for the live tick and the
 compare page, and the row carries `read_by_ocr`. A supplier that no longer
 publishes one falls back to the newest card an archive kept inside the period,
-found by asking `month_card` for each month and stopping at the first that
-answers one, and one with neither to the
-entry's current card, flagged `stand_in`. A stand-in carries no welcome credit
+found by asking `month_row` for each month and stopping at the first that
+answers one (the row as parsed), or for a withdrawn product to its last card
+(`card_of_last_month_sold`), as the entry's own contract does, and one with
+neither to the entry's current card, flagged `stand_in`. A stand-in carries no welcome credit
 (`without_welcome_credit`): it is walked with the old contract's start date,
 so the ristourne or first-year bonus the current card offers a new customer
 was credited to a contract that never signed it. `period_card` also hands back
-the card as parsed (the entry's `_snapshot_raw` for a stand-in, none for a
-card an archive kept, which was resolved for its own month), which the walk
-takes as `snapshot_raw`: a month no archive holds bills on the card with that
+the card as parsed (the entry's `_snapshot_raw` for a stand-in), which the
+walk takes as `snapshot_raw`: a month no archive holds bills on the card with that
 month's federal levies (`_proxy_for_month`), and a withdrawn product's on that month's network, as the entry's own contract does.
 
 Pricing fetches the old supplier's cards, so the tick never does it. It runs
