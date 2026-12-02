@@ -283,10 +283,14 @@ def past_last_card(
 
 
 def takes_fluvius_network(data: Mapping[str, Any]) -> bool:
-    """Whether this entry is a custom one taking its network rates off
-    Fluvius's sheet for its area rather than the figures it typed."""
-    return data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM and bool(
-        data.get(CONF_CUSTOM_DSO_FROM_FLUVIUS)
+    """Whether this entry is a custom Flemish one taking its network rates
+    off Fluvius's sheet for its area rather than the figures it typed. The
+    box stays stored on an entry moved to another region, whose network step
+    no longer shows it."""
+    return (
+        data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM
+        and data.get(CONF_REGION) == REGION_FLANDERS
+        and bool(data.get(CONF_CUSTOM_DSO_FROM_FLUVIUS))
     )
 
 

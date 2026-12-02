@@ -2244,6 +2244,55 @@ def test_a_month_of_this_year_no_sheet_was_read_for_is_unread(freezer: Any) -> N
         cwape._grids.clear()
 
 
+async def test_a_fluvius_box_kept_after_a_move_out_of_flanders_is_inert() -> None:
+    """An entry set up in Flanders with Fluvius's box ticked and moved to
+    Wallonia keeps the box stored, though the network step no longer shows
+    it. It reads the CWaPE's grid as an entry set up there does, not
+    Fluvius's listing, and with the CWaPE box unticked the figures typed are
+    billed, not the card archive's month for ORES."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.be_electricity_prices import (
+        network_archive,
+        snapshot_resolve,
+    )
+
+    moved = _walloon_network(
+        **{
+            const.CONF_CUSTOM_DSO_FROM_FLUVIUS: True,
+            const.CONF_CUSTOM_DSO_FROM_CWAPE: True,
+        }
+    )
+    assert snapshot_resolve._sheet_region(moved) == const.REGION_WALLONIA
+    area, grid = AsyncMock(), AsyncMock()
+    with (
+        patch.object(snapshot_resolve, "ensure_area_terms", area),
+        patch.object(snapshot_resolve, "ensure_cwape_network", grid),
+    ):
+        await snapshot_resolve.ensure_custom_network(None, moved, 2026)  # type: ignore[arg-type]
+    area.assert_not_awaited()
+    grid.assert_awaited_once_with(None, 2026, const.DSO_ORES)
+
+    network_archive.hold(
+        {
+            "months": {
+                "2026-11": {
+                    "ores": {
+                        "distribution_single": 0.1130255,
+                        "transport": 0.0258728,
+                        "data_management_per_year": 13.3,
+                    }
+                }
+            }
+        }
+    )
+    typed = {**moved, const.CONF_CUSTOM_DSO_FROM_CWAPE: False}
+    assert snapshot_resolve._sheet_region(typed) is None
+    network, overlay = _resolved_network(typed, const.REGION_WALLONIA, "ores")
+    assert network == pytest.approx((0.04 + 0.01) * 1.06)
+    assert overlay.data_management_per_year == pytest.approx(15.0 * 1.06)
+
+
 async def test_the_backfill_leaves_out_the_months_no_sheet_was_read_for(
     hass: Any, freezer: Any
 ) -> None:
