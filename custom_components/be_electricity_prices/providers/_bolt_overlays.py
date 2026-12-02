@@ -190,9 +190,11 @@ def _extract_excise_bands(
     The tax table prints the first tier alone and its footnote the schedule:
     "Tarif réduit en fonction de la consommation annuelle : 0 - 3 000 kWh :
     5,0329 c€/kWh, 3 001 - 20 000 kWh : 5,0329 c€/kWh, 20 001 - 50 000 kWh :
-    4,8188 c€/kWh". The professional cards print the residential footnote
-    beside their own 1,4210, which is not its first tier, so they keep one
-    rate.
+    4,8188 c€/kWh". Up to October 2026 the professional cards print the
+    residential footnote beside their own 1,4210, which is not its first
+    tier, so they keep one rate. From November 2026 they print their own
+    schedule, "0-20.000 kWh: 1.11 c€/Kwh, ... 1.000.000-25.000.000 kWh: 0.76
+    c€/Kwh", whose first tier is the table's 1,110, so they carry four bands.
     """
     start = text.find("Tarif réduit en fonction de la consommation annuelle")
     if start < 0:

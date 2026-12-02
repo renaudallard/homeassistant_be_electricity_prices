@@ -218,18 +218,23 @@ pro lane is just `_ContractDef.segment` feeding `_document_url`. Three things di
   ex-VAT formula and then let `vat_rate` scale it again. The professional branch asserts `HTVA`
   and scales by 1.0 instead.
 
-Bolt prints only the first excise tranche (`1,4210` c€/kWh, the 0-20.000 kWh band) rather than the
-whole schedule Engie and Mega publish, so a professional Bolt snapshot carries no
-`federal_excise_bands` and a site above 20 MWh/year is billed the first band's rate. Nothing can be
-done about that from the card alone, and inventing the other bands would put EUR values in source.
+Up to October 2026 Bolt printed only the first excise tranche (`1,4210` c€/kWh, the 0-20.000 kWh
+band) rather than the whole schedule Engie and Mega publish, so a professional Bolt snapshot of
+those months carries no `federal_excise_bands` and a site above 20 MWh/year is billed the first
+band's rate. Nothing can be done about that from the card alone, and inventing the other bands
+would put EUR values in source. From November 2026 the professional footnote prints its own
+schedule (see below), so those cards carry four bands.
 
 A residential card prints its schedule in the excise footnote, "Tarif réduit en fonction de la
 consommation annuelle : 0 - 3 000 kWh : 5,0329 c€/kWh, 3 001 - 20 000 kWh : 5,0329 c€/kWh, 20 001 -
 50 000 kWh : 4,8188 c€/kWh" until July 2026, and `_extract_excise_bands` (`_bolt_overlays.py`) reads
 it into `federal_excise_bands` through the shared `excise_tier_bands` (`_parse.py`). The layout reader
 wraps "3 001" at its thousands space with a line of the next column between, which the shared reader
-puts back together. The professional cards print the same household footnote beside their own
-1,4210, which is not its first tier, so they keep one rate.
+puts back together. Up to October 2026 the professional cards print the same household footnote
+beside their own 1,4210, which is not its first tier, so they keep one rate. From November 2026
+they print the professional schedule instead, "0-20.000 kWh: 1.11 c€/Kwh, 20.000-50.000 kWh:
+0.9c€/Kwh, 50.000-1.000.000 kWh: 0.83 c€/Kwh, 1.000.000-25.000.000 kWh: 0.76 c€/Kwh", whose
+first tier is the table's 1,110, so they carry those four bands.
 
 The same limitation applies to **Brussels**, and it is worth stating so nobody "fixes" it by
 hardcoding. Sibelga bills two separate regulated annual terms for a residential connection:

@@ -241,8 +241,9 @@ extra settings appear:
   20 000, 50 000 and 1 000 000 kWh/year) billed *per tranche*, so the rate
   applied is the blend of every band your year's volume spans rather than
   the band it lands in: at 30 000 kWh that is 0.013503 EUR/kWh, not
-  0.012090. Bolt's professional cards print a single flat excise, so the
-  setting does not change what they bill per kWh. The household excise was
+  0.012090. Bolt's professional cards printed a single flat excise up to
+  October 2026, so the setting does not change what those months bill per
+  kWh; from November 2026 they print the schedule too. The household excise was
   degressive too until July 2026 (lower above 20 000 kWh/year), and the
   residential cards that print the table bill a month before August 2026 the
   same way. Once a full year of your own meter is recorded, that measured
