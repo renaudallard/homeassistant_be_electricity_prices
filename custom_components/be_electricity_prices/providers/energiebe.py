@@ -228,22 +228,31 @@ _INJECTION_RE = re.compile(
 # and the blanks before its sign are taken whole: shared with those after it
 # when no sign is printed, a run of blanks was split between the two in every
 # way before the figure failed.
+#
+# The five values are read on one line, the blanks between them never a line
+# break: the December 2026 cards keep the heading line but print a value of
+# the row on the line under the others, and read across that break the
+# values were taken by position, the feed-in figure as the WKK levy.
 _ROW_HEADS = (
     r"Energieprijs\s+Vaste\s+vergoeding\s+Terugleveringsvergoeding\s+GSC\s+WKK"
-    r"[ \t]*\n\s*"
+    r"[ \t]*\n[ \t]*"
 )
 _ROW_VALUE = r"\d+(?:[.,]\d+)?"
 _PRICE_ROW_RE = re.compile(
-    _ROW_HEADS + rf"{_NUM}\s+{_NUM}\s++([{SIGN_CHARS}]?)\s*{_NUM}\s+{_NUM}\s+{_NUM}"
+    _ROW_HEADS
+    + rf"{_NUM}[ \t]+{_NUM}[ \t]++([{SIGN_CHARS}]?)[ \t]*{_NUM}[ \t]+{_NUM}[ \t]+{_NUM}"
+    + r"[ \t]*$",
+    re.MULTILINE,
 )
 # The row's two levies for the shared tax reader, which takes one pattern
 # per levy: GSC is the fourth value and WKK the fifth. On that row the
 # older _WKK_RE would read the energy price under its heading.
 _ROW_LEVY = (
-    _ROW_HEADS + rf"{_ROW_VALUE}\s+{_ROW_VALUE}\s+(?:[{SIGN_CHARS}]\s*)?{_ROW_VALUE}\s+"
+    _ROW_HEADS
+    + rf"{_ROW_VALUE}[ \t]+{_ROW_VALUE}[ \t]+(?:[{SIGN_CHARS}][ \t]*)?{_ROW_VALUE}[ \t]+"
 )
-_ROW_GSC_RE = re.compile(_ROW_LEVY + _NUM)
-_ROW_WKK_RE = re.compile(_ROW_LEVY + rf"{_ROW_VALUE}\s+{_NUM}")
+_ROW_GSC_RE = re.compile(_ROW_LEVY + rf"{_NUM}[ \t]+{_ROW_VALUE}[ \t]*$", re.MULTILINE)
+_ROW_WKK_RE = re.compile(_ROW_LEVY + rf"{_ROW_VALUE}[ \t]+{_NUM}[ \t]*$", re.MULTILINE)
 # That card's feed-in formula, by its own sentence: "injectievergoeding op
 # kwartierbasis volgens de formule: (1,01 x Belpex – 0,98)" on the dynamic
 # card, "terugleververgoeding volgens de formule: (0,60 x Belpex_SPP –

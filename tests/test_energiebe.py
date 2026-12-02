@@ -1672,6 +1672,33 @@ def test_a_november_2026_row_s_fee_unit_is_held_to_a_year_alone() -> None:
     assert snap.energy.yearly_fixed_fee == pytest.approx(35.0)
 
 
+def test_a_row_value_on_the_next_line_is_never_read_as_a_levy() -> None:
+    """The December 2026 dynamic card prints its feed-in figure on the line
+    under the other four values of the row. Read across the line break the
+    values went by position: the feed-in 8,49 here became the WKK levy and
+    the green certificate 1,17 the feed-in."""
+    layout, plain = _nov("energiebe_dynamic_nov.pdf")
+    row = "19,83 15 8,49 1,17 0,39"
+    assert row in layout
+    moved = layout.replace(row, "19,83 15 1,17 0,39\n8,49")
+    with pytest.raises(ExtractorError):
+        parse_snapshot(moved, "t://x", plain=plain)
+
+
+@pytest.mark.parametrize("card", ["dynamic", "fixed", "variable"])
+def test_the_december_2026_cards_are_refused_rather_than_misread(card: str) -> None:
+    """The three December 2026 cards keep the November heading line over a
+    row split across two lines: none of them is read off it by position."""
+    name = f"energiebe_{card}_dec.pdf"
+    with pytest.raises(ExtractorError):
+        parse_snapshot(
+            fixture_text(name, layout=True),
+            "t://x",
+            f"energiebe_{card}",
+            plain=fixture_text(name),
+        )
+
+
 def test_a_november_2026_card_without_its_plain_text_is_refused() -> None:
     layout, _plain = _nov("energiebe_dynamic_nov.pdf")
     with pytest.raises(ExtractorError, match="plain text"):
