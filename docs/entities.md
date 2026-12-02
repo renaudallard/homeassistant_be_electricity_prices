@@ -926,10 +926,10 @@ Top-level keys in `strings.json`:
 | --- | --- |
 | `config` | config-flow steps, `abort`, `error` (see [config-flow.md](config-flow.md)) |
 | `options` | options/compare flow steps |
-| `selector` | option labels for `region`, `capacity_mode`, `meter`, `dso_tariff_mode`, `connection_kva_tier`, `solar_regime`, `custom_injection_mode` |
+| `selector` | option labels for `region`, `capacity_mode`, `meter`, `dso_tariff_mode`, `connection_kva_tier`, `solar_regime`, `custom_injection_mode`, `day_hours` |
 | `services` | names and field descriptions for the four services |
 | `exceptions` | `ServiceValidationError` messages |
-| `issues` | Repairs cards: `snapshot_stale`, `extractor_failed`, `extractor_unreachable`, `extractor_card_missing`, `extractor_unreadable`, `extractor_unreadable_no_prices`, `card_read_by_ocr`, `entsoe_auth_failed`, `supplier_deprecated`, `supplier_deprecated_no_successor`, `supplier_deprecated_ended`, `supplier_deprecated_ended_no_successor`, `contract_withdrawn`, `contract_withdrawn_no_spots`, `exclusive_night_rate_missing`, `impact_rates_missing`, `prosumer_tariff_missing`, `compensation_kva_missing`, `connection_fee_missing`, `brussels_power_term_missing`, `excise_law_unread`, `recorder_missing`, `direct_debit_unanswered`, `register_pair_incomplete`, `register_pair_covered`, `brussels_power_term_indicative` |
+| `issues` | Repairs cards: `snapshot_stale`, `extractor_failed`, `extractor_unreachable`, `extractor_card_missing`, `extractor_unreadable`, `extractor_unreadable_no_prices`, `card_read_by_ocr`, `entsoe_auth_failed`, `supplier_deprecated`, `supplier_deprecated_no_successor`, `supplier_deprecated_ended`, `supplier_deprecated_ended_no_successor`, `contract_withdrawn`, `contract_withdrawn_no_spots`, `exclusive_night_rate_missing`, `impact_rates_missing`, `prosumer_tariff_missing`, `compensation_kva_missing`, `connection_fee_missing`, `brussels_power_term_missing`, `excise_law_unread`, `recorder_missing`, `direct_debit_unanswered`, `register_pair_incomplete`, `register_pair_covered`, `brussels_power_term_indicative`, `federal_levies_unread`, `bill_check_off` |
 | `entity` | entity names under `sensor.*` and `binary_sensor.*` |
 
 Entity names are resolved by `translation_key`, which each description sets equal
