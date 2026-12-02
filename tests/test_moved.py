@@ -414,6 +414,40 @@ async def test_a_search_that_trips_over_a_page_leaves_the_usual_answer(
     assert f"no moved card looked for: {raised}: " in logged[0].getMessage()
 
 
+@pytest.mark.parametrize("old", ["404", "older card"])
+async def test_a_candidate_the_parser_trips_over_leaves_the_usual_answer(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any, old: str
+) -> None:
+    """A candidate whose read raises anything but an ExtractorError, an
+    IndexError off a page the parser does not expect, escaped the fallback:
+    the tick lost October's card read at the usual address, or the 404 was
+    replaced by "list index out of range". It is no card, and the usual
+    answer stands."""
+    freezer.move_to("2026-11-03 12:00:00+01:00")
+
+    async def fetch(_session: Any, contract_id: str, region: str) -> SupplierSnapshot:
+        if old == "404":
+            raise ExtractorError("HTTP 404 fetching x")
+        return make_snapshot(
+            supplier="engie", contract=contract_id, publication_label="oktober 2026"
+        )
+
+    async def candidates(*_args: Any) -> list[tuple[str, str, bool]]:
+        return [("https://www.engie.be/x.pdf", "https://www.engie.be/", True)]
+
+    async def read_at(*_args: Any) -> SupplierSnapshot:
+        raise IndexError("list index out of range")
+
+    monkeypatch.setitem(_moved.FALLBACKS, "engie", (read_at, candidates))
+    fetch_or_moved = _moved._with_moved_fallback("engie", fetch)
+    if old == "404":
+        with pytest.raises(ExtractorError, match="HTTP 404"):
+            await fetch_or_moved(None, "engie_x", REGION_FLANDERS)  # type: ignore[arg-type]
+    else:
+        snap = await fetch_or_moved(None, "engie_x", REGION_FLANDERS)  # type: ignore[arg-type]
+        assert snap.publication_label == "oktober 2026"
+
+
 async def test_a_search_the_fetch_budget_cuts_short_is_a_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -255,7 +255,19 @@ async def read_moved(
     for url, where, _exact in [c for c in found if c[2]][:_MAX_TRIED]:
         try:
             snap = await read_at(session, contract_id, region, url)
-        except ExtractorError:
+        except Exception as err:
+            # A candidate is a page the parser may not expect, and one it
+            # trips over is no card: the usual answer stands.
+            if not isinstance(err, ExtractorError):
+                _LOGGER.debug(
+                    "%s/%s/%s: moved card at %s not read: %s: %s",
+                    supplier,
+                    contract_id,
+                    region,
+                    url,
+                    type(err).__name__,
+                    error_text(err),
+                )
             continue
         if card_month(snap) == month:
             _LOGGER.warning(
