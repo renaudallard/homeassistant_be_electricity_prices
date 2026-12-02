@@ -63,6 +63,7 @@ import logging
 import re
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from functools import partial
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -89,6 +90,7 @@ from ._bolt_cards import (
     with_spp_registers,
     with_table_figures,
 )
+from ._bolt_days import card_on_day, card_on_last_day, fixed_suffix
 from ._bolt_overlays import (
     _FLANDERS_LABELS,
     _WALLONIA_LABELS,
@@ -298,25 +300,12 @@ def _document_url(contract: _ContractDef, suffix: str | None = None) -> str:
     )
 
 
-# A fixed card's suffix on the listing: its month, and the number of a card
-# reissued within it ("202603_2" from 14 March 2026).
-_FIXED_SUFFIX_RE = re.compile(r"(\d{6})(?:_(\d+))?")
-
-
 def _fixed_suffix(listing_html: str, contract: _ContractDef, month: str) -> str:
-    """``month``, or its highest reissue the listing links for ``contract``,
-    "202603_2" where it links that: the card in force."""
-    reissues = [
-        int(found.group(2))
-        for folder, slug, segment, version in _CARD_URL_RE.findall(listing_html)
-        if folder.lower() == "fix"
-        and slug.lower() == contract.slug
-        and segment.lower() == contract.segment
-        and (found := _FIXED_SUFFIX_RE.fullmatch(version)) is not None
-        and found.group(1) == month
-        and found.group(2) is not None
-    ]
-    return f"{month}_{max(reissues)}" if reissues else month
+    """The suffix of ``contract``'s card in force in ``month``, as the
+    listing links it (``_bolt_days.fixed_suffix``)."""
+    return fixed_suffix(
+        _CARD_URL_RE.findall(listing_html), contract.slug, contract.segment, month
+    )
 
 
 async def _fixed_listing(session: aiohttp.ClientSession) -> str:
@@ -613,7 +602,7 @@ async def fetch_for_month(
     those return ``None`` and the YTD path falls back to the current snapshot
     as a proxy. A variable month the card archive holds settles in place
     (:func:`settle_month`). A fixed month is the card in force on its last
-    day, its reissue where Bolt reissued it (:func:`_card_on_last_day`).
+    day, its reissue where Bolt reissued it (``_bolt_days.card_on_last_day``).
     """
     if contract_id not in _CONTRACTS_BY_ID:
         return None
@@ -621,13 +610,53 @@ async def fetch_for_month(
     if contract.folder != "fix":
         # The variable folder has no month-addressable card.
         return None
-    found = await _card_on_last_day(session, contract, year_month)
+    found = await card_on_last_day(
+        partial(fetch_pdf_text_layout, session, timeout=60),
+        partial(_document_url, contract),
+        year_month,
+    )
     if found is None:
         return None
+    return await _fixed_month_card(session, contract, region, year_month, found)
+
+
+async def fetch_on_day(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    day: date,
+) -> SupplierSnapshot | None:
+    """The fixed card in force on ``day``, for a month Bolt reissued its card
+    in, or None for a month with one card or a variable product
+    (``_bolt_days.card_on_day``). A transient failure raises."""
+    contract = _CONTRACTS_BY_ID.get(contract_id)
+    if contract is None or contract.folder != "fix":
+        return None
+    found = await card_on_day(
+        partial(fetch_pdf_text_layout, session, timeout=60),
+        partial(_document_url, contract),
+        day,
+    )
+    if found is None:
+        return None
+    return await _fixed_month_card(session, contract, region, day.replace(day=1), found)
+
+
+async def _fixed_month_card(
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    region: str,
+    year_month: date,
+    found: tuple[str, str],
+) -> SupplierSnapshot | None:
+    """The snapshot of a fixed card of ``year_month`` read at ``found``'s
+    address, or None where it does not parse or is not that month's."""
     url, text = found
     dutch_text = await _dutch_edition(session, contract, url, text)
     try:
-        snap = parse_snapshot(contract_id, text, region, url, dutch_text=dutch_text)
+        snap = parse_snapshot(
+            contract.contract_id, text, region, url, dutch_text=dutch_text
+        )
     except ExtractorError:
         return None
     if running_month_short_of_an_area(snap.dsos, _areas(region), year_month):
@@ -638,52 +667,6 @@ async def fetch_for_month(
     # against the requested month and fall back to the proxy snapshot on
     # a mismatch rather than mis-billing a past month at current rates.
     return archive_validity_check(snap, text, year_month, month_names=_FR_MONTH_NAMES)
-
-
-# The days a fixed card is for, where it names them in its title rather
-# than the month: "01/03/2026-13/03/2026 - résidentiel" on the first card of
-# March 2026, "14/03/2026 - 31/03/2026" on its reissue. No other card on
-# file names them.
-_CARD_DAYS_RE = re.compile(
-    r"\d{2}/\d{2}/\d{4}\s*-\s*(\d{2})/(\d{2})/(\d{4})\s*-\s*(?:résidentiel|professionnel)"
-)
-
-
-async def _card_on_last_day(
-    session: aiohttp.ClientSession, contract: _ContractDef, year_month: date
-) -> tuple[str, str] | None:
-    """The address and text of the fixed card in force on the last day of
-    ``year_month``, or None where Bolt has none.
-
-    The card is filed under its month, and a card reissued within it under
-    the month with "_2": the first card of March 2026 is for the 1st to the
-    13th and says so, and its reissue is what the listing linked as the
-    month ended. A card naming days that end before the month does is
-    passed over for its reissue. A transient failure raises, so the month
-    cache retries the month instead of caching it as absent.
-    """
-    month = f"{year_month:%Y%m}"
-    following = date(
-        year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
-    )
-    for suffix in (month, f"{month}_2"):
-        url = _document_url(contract, suffix=suffix)
-        try:
-            text = await fetch_pdf_text_layout(session, url, timeout=60)
-        except ExtractorError as err:
-            if is_transient_fetch_error(str(err)):
-                raise
-            return None
-        days = _CARD_DAYS_RE.search(text)
-        if days is None:
-            return url, text
-        try:
-            last = date(int(days.group(3)), int(days.group(2)), int(days.group(1)))
-        except ValueError:
-            return None
-        if last >= following - timedelta(days=1):
-            return url, text
-    return None
 
 
 async def settle_month(
@@ -986,6 +969,7 @@ EXTRACTOR = SupplierExtractor(
     ),
     fetch=fetch,
     fetch_for_month=fetch_for_month,
+    fetch_on_day=fetch_on_day,
     probe=probe,
     settles_on_next_card=True,
     settle_month=settle_month,

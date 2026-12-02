@@ -49,8 +49,21 @@ say so in their title (`01/03/2026-13/03/2026 - résidentiel`), and `<YYYYMM>_2`
 on the professional cards). The fetch and the probe read the listing for a fixed card too and take
 the highest reissue of the month it links (`_fixed_suffix`, `bolt.py`); a listing that does not
 load, or links none, leaves the month's own card read, as before (`_fixed_listing`). A past month
-is the card in force on its last day (`_card_on_last_day`): a card naming days that end before the
+is the card in force on its last day (`card_on_last_day`, `providers/_bolt_days.py`): a card naming days that end before the
 month does is passed over for its `_2` reissue, which is what the fetch read as the month ended.
+The card archive's March 2026 row is the first card, so with the archive on a contract signed that
+month is billed 12,98 c€/kWh whatever its day, and with it off the reissue's 15,61.
+
+A household that ticks "the tariff card date is the day I signed" has its signing card read by that
+day instead (`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
+card Bolt reissued has an answer: its `_2` card is read first, a 404 meaning the month has one card
+and answering None, and the card whose title names days that hold the day signed is the one billed,
+through the same parse, Dutch edition and month check as `fetch_for_month` (`_fixed_month_card`).
+March 2026 is the only such month on file: 12,98 up to the 13th, 15,61 from the 14th, the archive on
+or off. The day's card is not settled in place as a month's row is, since the contract takes only
+its rates and its feed-in coefficients off it. Variable cards are not read by the day: Bolt put up
+two June 2026 versions, `_11` on 4 June and `_12` on 22 June, and `_12` prints only the Walloon
+and Brussels columns of its tax table, which the reader, built for three, does not parse.
 Variable cards carry a version number that Bolt
 bumps in place on no fixed schedule, leaving every superseded file served, so a pinned version
 keeps returning 200 and parsing cleanly while billing an old formula. `_resolve_variable_suffix`
@@ -886,6 +899,8 @@ Under `tests/fixtures/` (2,5 to 5 MB each, French-language, all three regions):
 | `bolt_plenty_online_oct_reissue.pdf` | Bolt Plenty Online October 2026, as replaced on 2 October | the Online card's prices beside the professional formula |
 | `bolt_online_oct_reissue.pdf` | Bolt Online October 2026, as replaced on 2 October | the card Plenty Online's formula and Impact bands are read off, the quarterly re-price |
 | `bolt_online_oct.pdf` | Bolt Online October 2026, as first published | a card whose index table is the quarter before its prices', refused |
+| `bolt_fix_2026-03.pdf` | Bolt Fixe March 2026, first card ("01/03/2026-13/03/2026") | the card of a day up to the 13th, 12,98 c€/kWh |
+| `bolt_fix_2026-03_2.pdf` | Bolt Fixe March 2026, reissue ("14/03/2026 - 31/03/2026") | the card of a day from the 14th, 15,61 c€/kWh |
 
 Fixtures are loaded via `fixture_text("bolt_fix.pdf", layout=True)` (`tests/test_bolt.py`), which
 routes through the `pdfplumber` layout extractor so tests see the same text the live path parses.

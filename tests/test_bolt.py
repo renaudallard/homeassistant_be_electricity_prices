@@ -34,6 +34,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -47,6 +48,9 @@ from custom_components.be_electricity_prices.providers import (
     effective_kind,
 )
 from custom_components.be_electricity_prices.providers import bolt as bolt_mod
+from custom_components.be_electricity_prices.providers._bolt_days import (
+    card_on_last_day,
+)
 from custom_components.be_electricity_prices.providers._pdf import (
     is_transient_fetch_error,
 )
@@ -951,7 +955,7 @@ async def test_the_listing_down_leaves_a_fixed_card_read_by_its_month(
     ids=["reissued", "whole-month", "no-reissue", "every-day"],
 )
 async def test_a_past_fixed_month_is_the_card_in_force_on_its_last_day(
-    monkeypatch: pytest.MonkeyPatch, first: str, reissue: str | None, read: str | None
+    first: str, reissue: str | None, read: str | None
 ) -> None:
     """March 2026's first card was for the 1st to the 13th and said so, and
     the month was billed on it: the card in force at its end is the "_2"
@@ -966,10 +970,9 @@ async def test_a_past_fixed_month_is_the_card_in_force_on_its_last_day(
             raise ExtractorError(f"HTTP 404 fetching {url}")
         return texts[url]
 
-    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
-    found = await bolt_mod._card_on_last_day(
-        None,  # type: ignore[arg-type]
-        bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
+    found = await card_on_last_day(
+        partial(text, None),
+        partial(bolt_mod._document_url, bolt_mod._CONTRACTS_BY_ID["bolt_fix"]),
         date(2026, 3, 1),
     )
     if read is None:
@@ -977,6 +980,164 @@ async def test_a_past_fixed_month_is_the_card_in_force_on_its_last_day(
     else:
         assert found is not None
         assert found[0] == f"{bolt_mod._BASE_URL}/fix/fix_res_el_fr_{read}.pdf"
+
+
+# March 2026's two fixed cards, as Bolt still serves them: the first for the
+# 1st to the 13th, its reissue from the 14th.
+_MARCH_CARDS = {
+    "fix_res_el_fr_202603.pdf": "bolt_fix_2026-03.pdf",
+    "fix_res_el_fr_202603_2.pdf": "bolt_fix_2026-03_2.pdf",
+}
+
+
+def _serve_march(monkeypatch: pytest.MonkeyPatch, cards: dict[str, str]) -> list[str]:
+    """Bolt's fix folder serving ``cards`` by file name, answering 404 for
+    any other. Returns the addresses read."""
+    read: list[str] = []
+
+    async def text(_session: object, url: str, **_kw: object) -> str:
+        read.append(url)
+        name = url.rsplit("/", 1)[-1]
+        if name not in cards:
+            raise ExtractorError(f"HTTP 404 fetching {url}")
+        return fixture_text(cards[name], layout=True)
+
+    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
+    return read
+
+
+@pytest.mark.parametrize(
+    ("day", "single"),
+    [
+        (date(2026, 3, 1), 0.1298),
+        (date(2026, 3, 13), 0.1298),
+        (date(2026, 3, 14), 0.1561),
+        (date(2026, 3, 31), 0.1561),
+    ],
+)
+async def test_a_fixed_card_reissued_in_its_month_is_read_by_the_day(
+    monkeypatch: pytest.MonkeyPatch, day: date, single: float
+) -> None:
+    """Bolt's fixed card of March 2026 is 12,98 c/kWh up to the 13th and its
+    reissue 15,61 from the 14th, each naming its days in its title: the card
+    in force on the day signed is the one whose days hold it."""
+    _serve_march(monkeypatch, _MARCH_CARDS)
+    snap = await bolt_mod.fetch_on_day(
+        None,  # type: ignore[arg-type]
+        "bolt_fix",
+        "flanders",
+        day,
+    )
+    assert snap is not None
+    assert isinstance(snap.energy, FixedRates)
+    assert snap.energy.single == pytest.approx(single)
+    assert EXTRACTORS["bolt"].fetch_on_day is bolt_mod.fetch_on_day
+
+
+async def test_a_month_with_one_fixed_card_has_no_day_to_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No reissue filed for the month: its card is the month's own, which the
+    month's lookup reads, so the day's answers None after one request. A
+    variable product is never read by the day."""
+    read = _serve_march(monkeypatch, {"fix_res_el_fr_202604.pdf": "bolt_fix.pdf"})
+    got = await bolt_mod.fetch_on_day(
+        None,  # type: ignore[arg-type]
+        "bolt_fix",
+        "flanders",
+        date(2026, 4, 20),
+    )
+    assert got is None
+    assert [url.rsplit("/", 1)[-1] for url in read] == ["fix_res_el_fr_202604_2.pdf"]
+    read.clear()
+    got = await bolt_mod.fetch_on_day(
+        None,  # type: ignore[arg-type]
+        "bolt_variable",
+        "flanders",
+        date(2026, 6, 25),
+    )
+    assert got is None
+    assert read == []
+
+
+async def test_a_day_read_that_fails_in_transit_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A timeout is no answer: it raises, so the day is asked again rather
+    than taken for a month with one card."""
+
+    async def text(_session: object, url: str, **_kw: object) -> str:
+        raise ExtractorError(f"network error fetching {url}: timeout")
+
+    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
+    with pytest.raises(ExtractorError, match="network error"):
+        await bolt_mod.fetch_on_day(
+            None,  # type: ignore[arg-type]
+            "bolt_fix",
+            "flanders",
+            date(2026, 3, 20),
+        )
+
+
+@pytest.mark.parametrize(
+    ("signed", "day", "single"),
+    [
+        (False, "2026-03-20", 0.1298),
+        (True, "2026-03-05", 0.1298),
+        (True, "2026-03-20", 0.1561),
+    ],
+    ids=["no day", "signed on the 5th", "signed on the 20th"],
+)
+async def test_a_march_2026_signer_is_billed_the_card_of_their_day(
+    hass: Any,
+    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    signed: bool,
+    day: str,
+    single: float,
+) -> None:
+    """With the card archive on, March 2026 is the first card, 12,98 c/kWh,
+    whatever day of March a contract was signed: so it stays without the
+    signing day. A household that says its tariff card date is the day it
+    signed is billed the card of that day, 15,61 from the 14th."""
+    from unittest.mock import MagicMock
+
+    from custom_components.be_electricity_prices import cohort
+    from custom_components.be_electricity_prices.const import (
+        CONF_SIGNED_ON_CARD_DATE,
+        DOMAIN,
+    )
+    from tests.harness import MockConfigEntry
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    _serve_march(monkeypatch, _MARCH_CARDS)
+    first = parse_snapshot(
+        "bolt_fix",
+        fixture_text("bolt_fix_2026-03.pdf", layout=True),
+        "flanders",
+        "archive",
+    )
+    today = parse_snapshot(
+        "bolt_fix", fixture_text("bolt_fix.pdf", layout=True), "flanders", "now"
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "bolt",
+            "contract": "bolt_fix",
+            "region": "flanders",
+            "dso": "fluvius_antwerpen",
+            "meter": "mono",
+            "tariff_card_date": day,
+            **({CONF_SIGNED_ON_CARD_DATE: True} if signed else {}),
+        },
+    )
+    with patch.object(cohort, "month_card", AsyncMock(return_value=first)):
+        legs = await cohort._cohort_legs(
+            hass, MagicMock(), EXTRACTORS["bolt"], "bolt_fix", "flanders", entry, today
+        )
+    assert isinstance(legs.energy, FixedRates)
+    assert legs.energy.single == pytest.approx(single)
 
 
 def test_probe_keys_on_the_card_and_its_own_freshness() -> None:
