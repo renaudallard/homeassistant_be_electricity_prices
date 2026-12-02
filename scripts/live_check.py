@@ -1177,7 +1177,13 @@ _INJECTION_FACTOR_BOUNDS = (0.15, 2.0)
 _INJECTION_BASE_BOUNDS = (-0.2, 0.05)
 # The printed feed-in rates: the indicative, a register pair, a slot triplet.
 # A producer can pay to inject at a very low spot, hence the negative floor.
-_INJECTION_RATE_BOUNDS = (-0.10, 0.20)
+# The ceiling follows the market: November 2026's day-ahead mean of 232,8
+# EUR/MWh put Engie's Flextime peak at 0,2176 and Belvus's SPP credit at
+# 0,2097 on the December cards. 0,50 leaves room for a month above 500
+# EUR/MWh and still catches a credit of 0,005 or more read in c/kWh (2,10
+# for 0,021). A smaller one read so lands under it: Mega's Smart and Online
+# cards print 0,002 to 0,005, which the 0,20 ceiling still caught.
+_INJECTION_RATE_BOUNDS = (-0.10, 0.50)
 
 
 def _expect_rate(
@@ -4924,9 +4930,10 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
                 detail=f"base={base}",
             )
     if current is not None:
+        lo, hi = _INJECTION_RATE_BOUNDS
         _expect(
-            f"{prefix}: injection credit in [-0.10, 0.20] EUR/kWh",
-            -0.10 <= current <= 0.20,
+            f"{prefix}: injection credit in [{lo:.2f}, {hi:.2f}] EUR/kWh",
+            lo <= current <= hi,
             detail=f"current={current}",
         )
     if shape not in ("spp", "month", "forward"):

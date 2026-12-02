@@ -2914,6 +2914,18 @@ def test_every_populated_rate_is_bounded_against_a_unit_slip(
         assert _failures(functools.partial(lc._validate_energy, "x", "c", leg)) == []
     assert _failures(lambda: lc._validate_injection("x", snap(spot_inj), "spot")) == []
     assert _failures(lambda: lc._validate_injection("x", snap(pair), "bihourly")) == []
+    # The December 2026 cards, after a November at 232,8 EUR/MWh: Belvus's
+    # SPP credit and Engie Flextime's peak slot pass, the credit read in
+    # c/kWh does not.
+    belvus = InjectionRates(current=0.2097, factor=1.0, base=-0.02, spp_indexed=True)
+    assert _failures(lambda: lc._validate_injection("x", snap(belvus), "spp")) == []
+    flextime = replace(pair, peak=0.21756)
+    assert (
+        _failures(lambda: lc._validate_injection("x", snap(flextime), "bihourly")) == []
+    )
+    assert _failures(
+        lambda: lc._validate_injection("x", snap(replace(belvus, current=20.97)), "spp")
+    ) == ["injection credit in [-0.10, 0.50] EUR/kWh"]
     assert _failures(lambda: lc._validate_dsos("x", snap(pair))) == []
     assert (
         _failures(lambda: lc._expect_region_basics("x", "wallonia", snap(pair))) == []
@@ -2961,7 +2973,7 @@ def test_every_populated_rate_is_bounded_against_a_unit_slip(
         lambda: lc._validate_injection(
             "x", snap(replace(pair, peak=6.3329)), "bihourly"
         )
-    ) == ["injection peak EUR/kWh in [-0.1, 0.2]"]
+    ) == ["injection peak EUR/kWh in [-0.1, 0.5]"]
     slipped = SimpleNamespace(
         injection=pair,
         dsos={"ores": replace(ores, distribution_single=11.98)},
