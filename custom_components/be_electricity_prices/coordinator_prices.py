@@ -392,11 +392,11 @@ class _PricesMixin:
                 self._year_spots_deferred = False
                 # And bounded, because scoping the window is not the same as
                 # bounding the wait. Each week-chunk carries a 30 s client
-                # timeout and a chunk that times out is logged and followed by
-                # the next one, so a month is five of them plus the keyless
-                # fallback: about 180 s against a supplier that hangs rather
-                # than refuses, inside the same 300 s bootstrap budget issue
-                # #88 was cancelled by. On the deadline this keeps whatever
+                # timeout and a chunk that times out is set aside for the
+                # keyless fallback and followed by the next one, so a month is
+                # five of them plus the fallback: about 180 s against a
+                # supplier that hangs rather than refuses, inside the same
+                # 300 s bootstrap budget issue #88 was cancelled by. On the deadline this keeps whatever
                 # chunks did land: they are merged per chunk, and the fill
                 # below asks for the rest, which is the arrangement the year
                 # already had.
