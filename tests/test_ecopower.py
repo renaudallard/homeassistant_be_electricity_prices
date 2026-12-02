@@ -1417,3 +1417,20 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read(crafted)
     assert time.perf_counter() - started < 2.0
+
+
+def test_a_month_name_only_unicode_folds_to_is_not_a_month() -> None:
+    """A long s or a dotless i matches a month name under IGNORECASE but is
+    no key of the month table: the card is read as naming no month."""
+    from custom_components.be_electricity_prices.providers import _ecopower_cards
+
+    assert _ecopower_cards._fixed_note_in_effect(
+        "OPGELET t.e.m. 30 juni\nTariefkaart jul\u0131 2026"
+    )
+    assert (
+        _ecopower_cards.printed_spp_index(
+            "formule 1 x 0,05 [EPEX SPP]\n"
+            "werkelijke SPP gewogen gemiddelde voor de maand augu\u017ftu\u017f"
+        )
+        is None
+    )

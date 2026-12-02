@@ -83,10 +83,11 @@ def parse_index_document(text: str) -> dict[date, tuple[float, float]]:
     out: dict[date, tuple[float, float]] = {}
     for row in _ROW_RE.finditer(text):
         figures = row.group(3).split()
-        if len(figures) != len(columns):
+        name = row.group(1).lower()
+        # A name only Unicode case folding matched, a long s for an s.
+        if len(figures) != len(columns) or name not in NL_MONTHS:
             continue
-        number = NL_MONTHS.index(row.group(1).lower()) + 1
-        out[date(int(row.group(2)), number, 1)] = (
+        out[date(int(row.group(2)), NL_MONTHS.index(name) + 1, 1)] = (
             to_float(figures[quarter]) / 1000.0,
             to_float(figures[month]) / 1000.0,
         )

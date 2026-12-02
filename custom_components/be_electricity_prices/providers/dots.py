@@ -303,7 +303,8 @@ def _green_option(text: str) -> float | None:
 
 def _card_month(text: str) -> date:
     match = _CARD_MONTH_RE.search(text)
-    if match is None:
+    # Unicode case folding also matches a long s for an s: no month.
+    if match is None or match.group(1).lower() not in NL_MONTHS:
         raise ExtractorError(f"{_LABEL}: card month not found")
     return date(int(match.group(2)), NL_MONTHS.index(match.group(1).lower()) + 1, 1)
 

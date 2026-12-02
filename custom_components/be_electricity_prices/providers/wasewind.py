@@ -527,7 +527,8 @@ def _card_month(text: str) -> date:
     year = _card_year(text)
     offtake_at = _OFFTAKE_RE.search(text)
     match = _MONTH_RE.search(text, offtake_at.end() if offtake_at else 0)
-    if match is None:
+    # Unicode case folding also matches a long s for an s: no month.
+    if match is None or match.group(1).lower() not in NL_MONTHS:
         raise ExtractorError(f"{_LABEL}: card month not found")
     named = match.group(2)
     if named is None or int(named) == year:

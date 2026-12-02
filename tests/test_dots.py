@@ -445,3 +445,12 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read()
     assert time.perf_counter() - started < 2.0
+
+
+def test_a_month_name_only_unicode_folds_to_is_refused() -> None:
+    """A long s matches "augustus" under IGNORECASE but is no month: the
+    card is refused as naming none, not with a ValueError."""
+    from custom_components.be_electricity_prices.providers import dots
+
+    with pytest.raises(ExtractorError, match="card month"):
+        dots._card_month("Tariefkaart augu\u017ftu\u017f 2026")

@@ -663,7 +663,10 @@ def published_indices(text: str) -> tuple[date, float | None, float] | None:
     if match is None:
         return None
     name, year, first, feed_in = match.groups()
-    month = date(int(year), _MONTH_NUMBERS[name.lower()], 1)
+    number = _MONTH_NUMBERS.get(name.lower())
+    if number is None:
+        return None
+    month = date(int(year), number, 1)
     if feed_in is None:
         return month, None, to_float(first) / 100.0
     return month, to_float(first) / 100.0, to_float(feed_in) / 100.0

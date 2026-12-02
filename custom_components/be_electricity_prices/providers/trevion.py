@@ -435,9 +435,10 @@ def _extract_validity(text: str) -> date | None:
     match = re.search(rf"{_MONTH}\s+(20\d{{2}})", text, re.IGNORECASE)
     if not match:
         return None
-    month_name = match.group(0).split()[0].lower()
+    month = _MONTH_NUMBERS.get(match.group(0).split()[0].lower())
+    if month is None:
+        return None
     year = int(match.group(1))
-    month = _MONTH_NUMBERS[month_name]
     return date(year, month, monthrange(year, month)[1])
 
 
@@ -446,9 +447,9 @@ def _published_index(text: str, marker: str) -> tuple[date, float] | None:
     match = re.search(
         re.escape(marker) + _PUBLISHED_INDEX_TAIL, text, re.IGNORECASE | re.DOTALL
     )
-    if match is None:
+    month = None if match is None else _MONTH_NUMBERS.get(match.group(1).lower())
+    if match is None or month is None:
         return None
-    month = _MONTH_NUMBERS[match.group(1).lower()]
     return date(int(match.group(2)), month, 1), _number(match.group(3)) / 1000.0
 
 

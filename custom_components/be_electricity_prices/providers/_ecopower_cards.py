@@ -197,9 +197,10 @@ def printed_rlp_index(text: str) -> tuple[int, float] | None:
     when the card does not say the figure is a month's settled value."""
     formula = _energy_formula(text)
     month = _RLP_MONTH_RE.search(text)
-    if formula is None or month is None:
+    number = None if month is None else _NL_MONTH_INDEX.get(month.group(1).lower())
+    if formula is None or number is None:
         return None
-    return _NL_MONTH_INDEX[month.group(1).lower()], formula[2]
+    return number, formula[2]
 
 
 def _extract_energy(text: str) -> EnergyRates:
@@ -458,12 +459,11 @@ def _fixed_note_in_effect(text: str) -> bool:
     """
     note = _FIXED_NOTE_EXPIRY_RE.search(text)
     card = _CARD_MONTH_RE.search(text)
-    if note is None or card is None:
+    expiry = None if note is None else _NL_MONTH_INDEX.get(note.group(1).lower())
+    month = None if card is None else _NL_MONTH_INDEX.get(card.group(1).lower())
+    if expiry is None or month is None:
         return True
-    ahead = (
-        _NL_MONTH_INDEX[note.group(1).lower()] - _NL_MONTH_INDEX[card.group(1).lower()]
-    ) % 12
-    return ahead < 6
+    return (expiry - month) % 12 < 6
 
 
 # The July 2026 generation split the feed-in credit 50/50 between a fixed half
@@ -618,9 +618,10 @@ def printed_spp_index(text: str) -> tuple[int, float] | None:
     """
     value = _SPP_PRINTED_RE.search(text)
     month = _SPP_MONTH_RE.search(text)
-    if value is None or month is None:
+    number = None if month is None else _NL_MONTH_INDEX.get(month.group(1).lower())
+    if value is None or number is None:
         return None
-    return _NL_MONTH_INDEX[month.group(1).lower()], to_float(value.group(1))
+    return number, to_float(value.group(1))
 
 
 # The dynamic card prints the injection formula like the consumption one,

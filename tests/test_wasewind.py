@@ -633,3 +633,15 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read()
     assert time.perf_counter() - started < 2.0
+
+
+def test_a_card_month_named_by_unicode_folding_alone_is_refused() -> None:
+    """A long s matches "augustus" under IGNORECASE but is no month: the
+    card is refused as naming none, not with a ValueError."""
+    from custom_components.be_electricity_prices.providers import wasewind
+
+    with pytest.raises(ExtractorError, match="card month"):
+        wasewind._card_month(
+            "in de periode 1/1/2026 tot 1/1/2027\n"
+            "Vlaamse nutsregulator in augu\u017ftu\u017f 2026"
+        )

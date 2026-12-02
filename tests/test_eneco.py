@@ -2110,3 +2110,13 @@ def test_a_contract_on_the_october_2022_card_has_no_first_year_cut_off(
             )
             cents = energy_eur_per_kwh(energy, noon, None, "mono") / 1.06 * 100
             assert cents == pytest.approx(0.1 * index + 5.966, abs=1e-6), month
+
+
+def test_an_index_row_named_by_unicode_folding_alone_is_skipped() -> None:
+    """A long s matches "augustus" under IGNORECASE but is no month: the row
+    is left out rather than failing the document with a ValueError, which
+    the older document's reader does not catch."""
+    from custom_components.be_electricity_prices.providers import _eneco_index
+
+    text = "Maand Belpex-RLP Belpex-RLP-M\naugu\u017ftu\u017f 2026 80,1 81,2\n"
+    assert _eneco_index.parse_index_document(text) == {}

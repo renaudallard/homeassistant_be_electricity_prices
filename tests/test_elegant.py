@@ -1084,3 +1084,11 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read()
     assert time.perf_counter() - started < 2.0
+
+
+def test_an_index_month_named_by_unicode_folding_alone_is_not_read() -> None:
+    """A long s matches "augustus" under IGNORECASE but is no month."""
+    from custom_components.be_electricity_prices.providers import elegant
+
+    text = "namelijk de waarde van augu\u017ftu\u017f 2026. Deze bedroeg 8,1 c€/kWh"
+    assert elegant.published_indices(text) is None
