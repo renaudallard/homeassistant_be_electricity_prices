@@ -1077,10 +1077,12 @@ on an Eneco entry:
   rate and cohort splice you are actually billed on — and **every other row
   states its gap against yours**, signed, so a minus is money you would save.
   Same-kind on purpose: a fixed rate is a contracted price while a dynamic row
-  is a projection of one year of spot prices onto the next, and sorting the two
-  together puts the least certain number on top and calls it the cheapest. The
-  one-off quote above is the place to cross that line, because it explains one
-  pair at a time and has room to say why.
+  holds the day-ahead prices in front of the ranking for a whole year (today's
+  and tomorrow's, weighted by your consumption, or the running month's mean for
+  a card indexed on the month), so it moves with the day the ranking runs, and
+  sorting the two together puts the least certain number on top and calls it
+  the cheapest. The one-off quote above is the place to cross that line,
+  because it explains one pair at a time and has room to say why.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
   do not all weight it the same way: Eneco averages the three regional

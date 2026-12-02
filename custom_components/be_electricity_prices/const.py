@@ -385,8 +385,8 @@ MAX_QUOTED_WELCOME_WAIT_MONTHS: Final = 14
 # The third partition of TariffKind, after the two above: which kinds may be
 # RANKED against one another. The ranking page sorts its rows on one annual
 # figure, and that figure only means the same thing down a column of contracts
-# shaped alike. A fixed rate is a contracted price; a spot row is a projection
-# of one year's spots onto next year's bill; a slot row prices by hour of day
+# shaped alike. A fixed rate is a contracted price; a spot row holds a day or
+# two of day-ahead, or the month's mean, for a year; a slot row prices by hour of day
 # and needs the meter to agree. Sorting the three together puts the least
 # certain number on top and calls it the cheapest. The 1:1 compare page
 # deliberately crosses these lines, because it explains one pair at a time and
