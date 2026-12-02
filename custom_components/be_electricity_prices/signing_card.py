@@ -1,0 +1,339 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""The card a contract was signed on, read by the day it was signed.
+
+A supplier that issued more than one card within a month
+(``SupplierExtractor.fetch_on_day``) signed its customers on different cards
+in that month: Bolt's fixed card of March 2026 is 12,98 c/kWh up to the 13th
+and 15,61 from the 14th. A household that says its tariff card date is the
+day it signed (``CONF_SIGNED_ON_CARD_DATE``) is priced on the card in force
+that day. Every other entry, and every month with one card, takes the month's
+card exactly as before (``month_card``).
+
+The day's row lives in the month cache under the day's key, "YYYY-MM-DD"
+beside the months' "YYYY-MM", so eviction drops it with them, and the entry's
+own is kept on disk under its own store key (``signing_rows_to_store``).
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime
+from typing import Any
+
+import aiohttp
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_CONTRACT, CONF_SUPPLIER
+from .providers import EXTRACTORS
+from .providers.base import SupplierExtractor, SupplierSnapshot
+from .signing_month import signing_day_of
+from .snapshot_codec import (
+    _SNAPSHOT_SCHEMA_VERSION,
+    _snapshot_from_dict,
+    _snapshot_to_dict,
+)
+from .snapshot_months import month_card_failed
+from .snapshot_resolve import _resolve_snapshot
+from .snapshot_store import (
+    _MONTHLY_FAILURE_TTL,
+    _month_generation,
+    _monthly_failed_fetches,
+    _monthly_fetched_at,
+    _monthly_lock,
+    _monthly_snapshots,
+    cached_month_card,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _day_key(
+    supplier: str, contract: str, region: str, day: date
+) -> tuple[str, str, str, str]:
+    """The month cache's key for the card of one day."""
+    return (supplier, contract, region, day.isoformat())
+
+
+def _signing_day(
+    extractor: SupplierExtractor,
+    contract: str,
+    entry: ConfigEntry | None,
+    start: date,
+) -> date | None:
+    """The day ``entry`` signed ``contract`` on, where that day picks its
+    signing card: the entry's own contract, a supplier that reads cards by
+    day, a day in the signing month ``start``, and a month that has closed,
+    since the running month's card is the current one."""
+    day = None if entry is None else signing_day_of(entry.data)
+    if day is None or entry is None or extractor.fetch_on_day is None:
+        return None
+    data = entry.data
+    if data.get(CONF_SUPPLIER) != extractor.id or data.get(CONF_CONTRACT) != contract:
+        return None
+    if day.replace(day=1) != start:
+        return None
+    if start >= dt_util.now().date().replace(day=1):
+        return None
+    return day
+
+
+def _failed_lately(hass: HomeAssistant, key: tuple[str, str, str, str]) -> bool:
+    """Whether the day's last read failed inside the failure marker."""
+    last = _monthly_failed_fetches(hass).get(key)
+    return last is not None and dt_util.utcnow() - last < _MONTHLY_FAILURE_TTL
+
+
+async def _day_row(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    day: date,
+    *,
+    cached_only: bool,
+) -> SupplierSnapshot | None:
+    """The card in force on ``day`` as parsed, or None where the month has
+    one card, where it is not held under ``cached_only``, or where reading it
+    failed, which leaves a failure marker instead of a row. Never asked of
+    the card archive, which holds one card a month."""
+    fetch = extractor.fetch_on_day
+    if fetch is None:
+        return None
+    cache = _monthly_snapshots(hass)
+    key = _day_key(extractor.id, contract, region, day)
+    if key in cache:
+        return cache[key]
+    if cached_only or _failed_lately(hass, key):
+        return None
+    generation = _month_generation(hass, key)
+    async with _monthly_lock(hass, key):
+        if key in cache:
+            return cache[key]
+        if _failed_lately(hass, key):
+            return None
+        try:
+            row = await fetch(session, contract, region, day)
+        except Exception as err:  # the month's card still prices the contract
+            _LOGGER.debug(
+                "fetch_on_day failed for %s/%s/%s/%s: %s",
+                extractor.id,
+                contract,
+                region,
+                key[3],
+                err,
+            )
+            _monthly_failed_fetches(hass)[key] = dt_util.utcnow()
+            return None
+        if _month_generation(hass, key) == generation:
+            cache[key] = row
+            _monthly_fetched_at(hass)[key] = dt_util.utcnow()
+        return row
+
+
+async def signing_day_card(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry | None,
+    *,
+    cached_only: bool = False,
+) -> SupplierSnapshot | None:
+    """The card ``contract`` was signed on in ``start`` by the day the entry
+    signed, resolved for that month as ``month_card`` resolves it, or None:
+    no day named, a month with one card, a day not held under
+    ``cached_only``, or a read that failed. The caller then reads the month's
+    own card (``month_card``), which is all an entry without the day ever
+    reads."""
+    day = _signing_day(extractor, contract, entry, start)
+    if day is None or entry is None:
+        return None
+    row = await _day_row(
+        hass, session, extractor, contract, region, day, cached_only=cached_only
+    )
+    return None if row is None else _resolve_snapshot(entry, row, delivery_month=start)
+
+
+def signing_card_failed(
+    hass: HomeAssistant,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry | None,
+) -> bool:
+    """Whether reading the signing card failed just now: the day's, which the
+    month's card then stands in for, or the month's own
+    (``month_card_failed``), unless the day's card is held, which prices the
+    contract whatever became of the month's."""
+    day = _signing_day(extractor, contract, entry, start)
+    if day is not None:
+        key = _day_key(extractor.id, contract, region, day)
+        cache = _monthly_snapshots(hass)
+        if cache.get(key) is not None:
+            return False
+        if key not in cache and _failed_lately(hass, key):
+            return True
+    return month_card_failed(hass, extractor.id, contract, region, start)
+
+
+def signing_card_cached(
+    hass: HomeAssistant,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry | None,
+) -> bool:
+    """Whether the cache holds an answer for the signing card's day, where
+    the entry names one a day is read for, so a caller that cannot fetch can
+    tell a day not yet read from one answered by the month's card."""
+    day = _signing_day(extractor, contract, entry, start)
+    return day is None or _day_key(
+        extractor.id, contract, region, day
+    ) in _monthly_snapshots(hass)
+
+
+def held_signing_day(
+    hass: HomeAssistant,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry | None,
+) -> SupplierSnapshot | None:
+    """The card of the day the entry signed as the cache holds it, as
+    parsed, or None where it names no day or the cache holds no card for
+    it."""
+    day = _signing_day(extractor, contract, entry, start)
+    if day is None:
+        return None
+    return _monthly_snapshots(hass).get(_day_key(extractor.id, contract, region, day))
+
+
+def cached_signing_card(
+    hass: HomeAssistant,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry | None,
+) -> SupplierSnapshot | None:
+    """The signing card as parsed, from the cache alone: the day's card where
+    it holds one, else the month's (``cached_month_card``)."""
+    held = held_signing_day(hass, extractor, contract, region, start, entry)
+    if held is not None:
+        return held
+    return cached_month_card(hass, extractor.id, contract, region, start)
+
+
+def signing_rows_to_store(
+    hass: HomeAssistant,
+    supplier: str,
+    contract: str,
+    region: str,
+    entry: ConfigEntry,
+) -> dict[str, dict[str, Any]]:
+    """The entry's signing day's row, for the store, keyed by the day.
+
+    A day of a closed month is history, and finding it can mean reading
+    several cards, so it is kept until the snapshot schema moves: a row as
+    the card was parsed, or a marker where the month had one card, carrying
+    the schema it was established under. Nothing for an entry that names no
+    day, or a day the cache does not hold.
+    """
+    extractor = EXTRACTORS.get(supplier)
+    day = signing_day_of(entry.data)
+    if (
+        extractor is None
+        or day is None
+        or _signing_day(extractor, contract, entry, day.replace(day=1)) is None
+    ):
+        return {}
+    key = _day_key(extractor.id, contract, region, day)
+    cache = _monthly_snapshots(hass)
+    if key not in cache:
+        return {}
+    row = cache[key]
+    if row is None:
+        return {key[3]: {"_absent": True, "_schema_version": _SNAPSHOT_SCHEMA_VERSION}}
+    stamp = _monthly_fetched_at(hass).get(key) or dt_util.utcnow()
+    return {key[3]: _snapshot_to_dict(row, stamp)}
+
+
+def restore_signing_rows(
+    hass: HomeAssistant,
+    supplier: str,
+    contract: str,
+    region: str,
+    rows: dict[str, Any],
+) -> int:
+    """Seed the cache with stored signing days' rows, returning how many.
+
+    A row the cache already holds is left alone, and a row or marker written
+    under another snapshot schema is dropped, so a parser fix reaches it as
+    it reaches the month rows. A day of a month that has not closed is
+    dropped too: the running month's card is the current one.
+    """
+    running = dt_util.now().date().replace(day=1)
+    cache = _monthly_snapshots(hass)
+    stamped = _monthly_fetched_at(hass)
+    restored = 0
+    for day_id, data in rows.items():
+        if not isinstance(day_id, str) or not isinstance(data, dict):
+            continue
+        try:
+            day = date.fromisoformat(day_id)
+        except ValueError:
+            continue
+        key = _day_key(supplier, contract, region, day)
+        if key in cache or day.replace(day=1) >= running:
+            continue
+        if data.get("_absent") is True:
+            if data.get("_schema_version") != _SNAPSHOT_SCHEMA_VERSION:
+                continue
+            cache[key] = None
+            stamped[key] = dt_util.utcnow()
+            restored += 1
+            continue
+        try:
+            row = _snapshot_from_dict(data)
+        except (KeyError, ValueError, TypeError) as err:
+            _LOGGER.debug("discarding stored signing card %s: %s", day_id, err)
+            continue
+        cache[key] = row
+        try:
+            stamped[key] = datetime.fromisoformat(data["_cached_at"])
+        except (KeyError, TypeError, ValueError):
+            stamped[key] = dt_util.utcnow()
+        restored += 1
+    return restored

@@ -88,6 +88,7 @@ from .pricing import DsoTariffMode, MeterType
 from .providers import get as get_extractor
 from .providers._rates import InjectionRates
 from .providers.base import SupplierSnapshot
+from .signing_card import signing_card_failed, signing_day_card
 from .signing_month import _tariff_card_month
 from .snapshot_months import (
     _snapshot_for_month,
@@ -803,8 +804,15 @@ async def _months_not_read(
     if signing is not None and signing < this_month:
         # Read as _cohort_legs reads it, for its energy and credit: a network
         # area it lacks bills nothing, and looking for it fetched its year.
-        await month_card(hass, session, extractor, contract, region, signing, entry)
-        if month_card_failed(hass, extractor.id, contract, region, signing):
+        # The day it was signed picks the card where the entry names it.
+        if (
+            await signing_day_card(
+                hass, session, extractor, contract, region, signing, entry
+            )
+            is None
+        ):
+            await month_card(hass, session, extractor, contract, region, signing, entry)
+        if signing_card_failed(hass, extractor, contract, region, signing, entry):
             return [
                 (
                     first,

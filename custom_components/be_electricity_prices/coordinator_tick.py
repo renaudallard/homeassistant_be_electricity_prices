@@ -58,6 +58,7 @@ from .const import (
     CONF_SUPPLIER,
     DEFAULT_CARD_ARCHIVE,
     DEFAULT_EV_HOME_CHARGING_RATE,
+    DOMAIN,
     DSO_MODE_BI_HORAIRE,
     MEASURED_FULL_YEAR_DAYS,
     METER_MONO,
@@ -106,12 +107,18 @@ from .pricing import (
     yearly_fixed_fee_for_meter,
 )
 from .providers import (
+    SupplierExtractor,
     SupplierSnapshot,
 )
 from .providers import (
     get as get_extractor,
 )
 from .providers._rates import DynamicRates, EnergyRates, SpotMonthlyRates
+from .signing_card import (
+    cached_signing_card,
+    signing_card_cached,
+    signing_day_card,
+)
 from .signing_month import _tariff_card_month
 from .snapshot_resolve import (
     analog_meter,
@@ -119,7 +126,6 @@ from .snapshot_resolve import (
     ensure_delivery_year_sheet,
     reads_network_sheet,
 )
-from .snapshot_store import cached_month_card
 from .spot_stats import _injection_is_quarter_hourly
 from .vat_rates import ensure_vat_rates
 
@@ -141,6 +147,9 @@ class _TickMixin:
     _previous_priced: PricedPeriods | None
     _priced: SupplierSnapshot | None
     _session: aiohttp.ClientSession
+    _signing_day_deferred: bool
+    _supplier_tuple: tuple[str, str, str]
+    _unloaded: bool
     _snapshot: SupplierSnapshot | None
     _snapshot_raw: SupplierSnapshot | None
     _spot_source: str
@@ -156,6 +165,7 @@ class _TickMixin:
         # one mixin composed anywhere else is the profiles mixin, which the
         # spots mixin extends.
         async def _ensure_annual_volume(self) -> None: ...
+        async def async_request_reprice(self) -> None: ...
         async def _maybe_refresh_snapshot(self) -> None: ...
         async def _save_persistent(self) -> None: ...
         async def _track_monthly_peak(self) -> None: ...
@@ -224,6 +234,34 @@ class _TickMixin:
         async def _tick_spot_prices(
             self, priced: SupplierSnapshot
         ) -> dict[datetime, float]: ...
+
+    def _schedule_signing_day(self) -> None:
+        """Read the card of the day the entry signed off the setup path,
+        where the first tick found it not held, and price again once it is
+        in (``signing_day_card``)."""
+        supplier, contract, region = self._supplier_tuple
+        extractor = get_extractor(supplier)
+        month = _tariff_card_month(self.entry)
+        if month is None or signing_card_cached(
+            self.hass, extractor, contract, region, month, self.entry
+        ):
+            return
+        self.entry.async_create_background_task(
+            self.hass,
+            self._fill_signing_day(extractor, month),
+            f"{DOMAIN}_signing_day_{self.entry.entry_id}",
+        )
+
+    async def _fill_signing_day(
+        self, extractor: SupplierExtractor, month: date
+    ) -> None:
+        """The background half of ``_schedule_signing_day``."""
+        _supplier, contract, region = self._supplier_tuple
+        card = await signing_day_card(
+            self.hass, self._session, extractor, contract, region, month, self.entry
+        )
+        if card is not None and not self._unloaded:
+            await self.async_request_reprice()
 
     async def _update_body(self) -> CoordinatorData:
         # Setup's own refresh reads no meter: the day's results and the costs
@@ -360,6 +398,13 @@ class _TickMixin:
         # while the card archive still holds it under an older schema or the
         # extractor flags it provisional (a provisional row is never written),
         # and when the month had no card, whose marker is trusted for a day.
+        #
+        # The card of the day the entry signed is another matter: finding it
+        # can mean reading several of the supplier's PDFs, so the first tick
+        # takes it off the cache alone, its month's card standing in, and it
+        # is read in the background (``_schedule_signing_day``).
+        day_deferred = self._signing_day_deferred
+        self._signing_day_deferred = False
         cohort = await _cohort_legs(
             self.hass,
             self._session,
@@ -368,7 +413,10 @@ class _TickMixin:
             self.entry.data.get(CONF_REGION, ""),
             self.entry,
             self._snapshot,
+            day_cached_only=day_deferred,
         )
+        if day_deferred:
+            self._schedule_signing_day()
         # A contract that locks its offtake formula locks the feed-in one with
         # it, so the credit follows the signing card too (issue #85).
         priced = cohort.splice(self._snapshot)
@@ -461,12 +509,13 @@ class _TickMixin:
         signed_on = self._snapshot_raw
         month = _tariff_card_month(self.entry)
         if costs.signing is not self._snapshot and month is not None:
-            signed_on = cached_month_card(
+            signed_on = cached_signing_card(
                 self.hass,
-                self.entry.data[CONF_SUPPLIER],
+                get_extractor(self.entry.data[CONF_SUPPLIER]),
                 self.entry.data[CONF_CONTRACT],
                 self.entry.data.get(CONF_REGION, ""),
                 month,
+                self.entry,
             )
         self._sync_direct_debit_unanswered_issue(signed_on)
         self._sync_brussels_power_term_issue()

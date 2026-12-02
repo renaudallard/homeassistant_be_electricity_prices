@@ -63,7 +63,8 @@ from .fees import (
 )
 from .meter_daily import _measured_kwh
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_month import _parse_iso_date
+from .signing_card import held_signing_day
+from .signing_month import _parse_iso_date, _tariff_card_month
 from .snapshot_store import cached_month_card
 
 
@@ -109,6 +110,7 @@ async def first_year_charges(
         months.append(month)
         month = (month + timedelta(days=32)).replace(day=1)
     pieces = _year_pieces(entry, first, last, walk)
+    signed = _tariff_card_month(entry)
     inputs = (
         tuple(
             cached_month_card(
@@ -122,6 +124,14 @@ async def first_year_charges(
         ),
         walk.get("spp_weights"),
         walk.get("cached_only", False),
+        # The card of the day the contract was signed, which prices each
+        # month of it where the entry names the day: read after the year
+        # closed, it moves what the year cost.
+        None
+        if signed is None
+        else held_signing_day(
+            hass, extractor, contract, entry.data.get(CONF_REGION, ""), signed, entry
+        ),
     )
     now = dt_util.now()
     closed = now.date() > last + timedelta(days=1) or (

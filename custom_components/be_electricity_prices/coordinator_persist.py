@@ -65,6 +65,7 @@ from .law_archive import restore as restore_law_table
 from .network_archive import held_table as held_network_table
 from .network_archive import restore as restore_network_table
 from .providers.base import SupplierSnapshot
+from .signing_card import restore_signing_rows, signing_rows_to_store
 from .signing_month import _tariff_card_month
 from .snapshot_codec import _MigratingStore, _snapshot_from_dict, _snapshot_to_dict
 from .snapshot_feed_in import reference_rows_to_store, restore_reference_rows
@@ -309,6 +310,11 @@ class _PersistMixin:
                     restored,
                     self.entry.entry_id,
                 )
+        # The card of the day the contract was signed, where the entry names
+        # it (``signing_card``), behind the same gate.
+        stored_days = stored.get("signing_cards")
+        if isinstance(stored_days, dict) and not tuple_mismatch:
+            restore_signing_rows(self.hass, *self._supplier_tuple, stored_days)
         # And the other contract's cards its stand-in months settle their
         # feed-in on (``snapshot_feed_in``), behind the same gate.
         stored_references = stored.get("reference_cards")
@@ -645,6 +651,11 @@ class _PersistMixin:
         )
         if reference_cards:
             payload["reference_cards"] = reference_cards
+        signing_cards = signing_rows_to_store(
+            self.hass, *self._supplier_tuple, self.entry
+        )
+        if signing_cards:
+            payload["signing_cards"] = signing_cards
         if self._historical_spots:
             payload["historical_spots"] = {
                 h.isoformat(): v for h, v in self._historical_spots.items()

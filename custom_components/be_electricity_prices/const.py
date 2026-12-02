@@ -195,6 +195,14 @@ CONF_CONTRACT_END_DATE: Final = "contract_end_date"
 # began being supplied, not about which card priced it.
 CONF_TARIFF_CARD_DATE: Final = "tariff_card_date"
 
+# Whether CONF_TARIFF_CARD_DATE is the day the household signed rather than any
+# day of its card's month. Off and absent on every entry that predates it, so
+# the date's day stays meaningless for them, as the field has always said. It
+# matters only for a supplier that issued more than one card within a month
+# (``SupplierExtractor.fetch_on_day``), and the flow offers it only there and
+# pops it with the date.
+CONF_SIGNED_ON_CARD_DATE: Final = "signed_on_card_date"
+
 # Whether current_year_cost accumulates from the contract start date instead
 # of 1 January. Off by default and absent from every entry that predates it,
 # because turning it on lowers the figure: a contract signed on 30 June bills

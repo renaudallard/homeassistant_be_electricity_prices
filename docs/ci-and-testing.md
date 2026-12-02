@@ -111,6 +111,7 @@ machinery.
 | `tests/test_luminus.py` | Luminus extractor |
 | `tests/test_mega.py` | Mega extractor |
 | `tests/test_octaplus.py` | OCTA+ extractor |
+| `tests/test_signing_card.py` | The signing card read by the day signed (`signing_card.py`): only with the box ticked, on the entry's own contract and a closed month; read once, a month with one card answering None, a failed read falling back and holding the backfill unless the day's card is held, nothing read under `cached_only`, setup's first tick reading no day while the background fill and the next tick price it, an entry without the box taking today's path, a closed first year walked again once the day's card arrives, and the `signing_cards` store rows, saved and restored by the coordinator |
 | `tests/test_social.py` | Social tariff extractor: the CREG quarterly card, the protected customer's excise, the feed-in on Engie's and Luminus's social cards |
 | `tests/test_totalenergies.py` | TotalEnergies extractor |
 | `tests/test_totalenergies_pro.py` | TotalEnergies' professional cards |

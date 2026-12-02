@@ -43,6 +43,7 @@ from homeassistant.config_entries import ConfigEntry
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
 )
@@ -93,6 +94,15 @@ def signing_month_of(data: Mapping[str, Any]) -> date | None:
     if d is None:
         return None
     return date(d.year, d.month, 1)
+
+
+def signing_day_of(data: Mapping[str, Any]) -> date | None:
+    """The day the household signed, where its settings say the tariff card
+    date is that day (``CONF_SIGNED_ON_CARD_DATE``), else ``None``: any day
+    of the month then names the month's card, as it always has."""
+    if not data.get(CONF_SIGNED_ON_CARD_DATE):
+        return None
+    return _parse_iso_date(data.get(CONF_TARIFF_CARD_DATE))
 
 
 def resolve_signed_feed_in_floor(

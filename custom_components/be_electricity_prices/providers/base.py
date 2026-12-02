@@ -581,6 +581,12 @@ class SupplierExtractor:
     # repository's card archive and falls back to the current snapshot as
     # a proxy.
     fetch_for_month: ArchivedSnapshotFetcher | None = None
+    # The card in force on one day, for a supplier that issued more than one
+    # card within a month: the signing card of a household that names the day
+    # it signed (``signing_card.py``). None for a month with one card, which
+    # the month's own card then answers, and a transient failure raises. None
+    # here where no month of the supplier has more than one card.
+    fetch_on_day: ArchivedSnapshotFetcher | None = None
     # Whether ``fetch_for_month`` settles a month-indexed month on the card
     # that follows it, and flags it provisional until that card is out
     # (Aspiravi, Belvus, Cociter, Eneco, EBEM, Elegant, Trevion, Mega and
