@@ -93,7 +93,7 @@ Most descriptions are built by the `_eur_per_kwh(key, value_fn)` helper
 | `BI_HOURLY_INJECTION_SENSORS` (2 band credits) | `sensor.py` | injection regime on a bi-hourly or dynamic meter, the two meters the engine credits a register pair on |
 | `ContractEndDateSensor` (1) | `sensor.py` | `CONF_CONTRACT_END_DATE` is set |
 | `PotentialSavingSensor` (1) | `sensor.py` | `CONF_DAILY_COMPARE` is on and `_ranking_candidates` (`flow_contracts.py`) leaves something to rank |
-| `BillCheckSensor` (1) | `bill_check.py` | `bill_checked`: an Eneco entry whose `CONF_ENECO_BILL` names a sensor; one picked before a switch to another supplier checks nothing |
+| `BillCheckSensor` (1) | `bill_check.py` | `bill_checked`: an Eneco entry whose `CONF_ENECO_BILL` names a sensor; one picked before a switch to another supplier checks nothing, and neither does a gas meter's bill (the eneco subentry's `energy_type`), kept from a release before the picker refused one |
 
 The capacity gate exists because the Flemish capacity tariff (introduced Jan
 2023) is the only region that bills a monthly-peak term; outside Flanders
