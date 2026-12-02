@@ -40,7 +40,7 @@ from custom_components.be_electricity_prices.sensor import (
     ContractEndDateSensor,
     async_setup_entry,
 )
-from tests import make_entry
+from tests import device_info_field, make_entry
 from tests.harness import MockConfigEntry
 
 
@@ -73,7 +73,9 @@ def test_metadata_matches_conventions() -> None:
     assert sensor.translation_key == "contract_end_date"
     assert sensor.unique_id == f"{entry.entry_id}_contract_end_date"
     assert sensor.device_info is not None
-    assert (DOMAIN, entry.entry_id) in sensor.device_info["identifiers"]
+    assert (DOMAIN, entry.entry_id) in device_info_field(
+        sensor.device_info, "identifiers"
+    )
 
 
 def test_stays_available_when_a_fetch_fails() -> None:

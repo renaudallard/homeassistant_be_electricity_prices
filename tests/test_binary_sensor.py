@@ -40,7 +40,7 @@ from custom_components.be_electricity_prices.binary_sensor import (
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator_data import CoordinatorData
 from custom_components.be_electricity_prices.pricing import PriceBreakdown
-from tests import make_entry
+from tests import device_info_field, make_entry
 from tests.harness import MockConfigEntry
 
 
@@ -90,7 +90,9 @@ def test_entity_is_on_when_tomorrow_loaded() -> None:
     assert sensor.unique_id == f"{entry.entry_id}_tomorrow_prices_available"
     # Device info groups the binary sensor with the rest of the entry's entities.
     assert sensor.device_info is not None
-    assert (DOMAIN, entry.entry_id) in sensor.device_info["identifiers"]
+    assert (DOMAIN, entry.entry_id) in device_info_field(
+        sensor.device_info, "identifiers"
+    )
 
 
 def test_entity_is_off_when_only_today_loaded() -> None:
@@ -114,7 +116,7 @@ def test_entity_uses_supplier_label_for_manufacturer() -> None:
     # Eneco extractor's label is "Eneco". It falls back to the supplier id
     # only when the extractor lookup raises (unknown supplier).
     assert sensor.device_info is not None
-    assert sensor.device_info["manufacturer"] == "Eneco"
+    assert device_info_field(sensor.device_info, "manufacturer") == "Eneco"
 
 
 def test_entity_is_off_when_snapshot_validity_is_today() -> None:

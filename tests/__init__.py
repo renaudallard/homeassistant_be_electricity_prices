@@ -326,6 +326,18 @@ def make_stub_extractor(
     )
 
 
+def device_info_field(info: object, name: str) -> Any:
+    """A field of an entity's DeviceInfo.
+
+    A TypedDict, so a plain dict, up to Home Assistant 2026.11, and a
+    dataclass from 2026.12, which reports reading it as a mapping as
+    deprecated use and drops that in 2027.12.
+    """
+    if isinstance(info, dict):
+        return info[name]
+    return getattr(info, name)
+
+
 @contextmanager
 def dats24_leaving() -> Iterator[None]:
     """The registry with DATS 24 declared as a supplier leaving the market,

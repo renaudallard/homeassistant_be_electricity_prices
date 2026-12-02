@@ -49,7 +49,7 @@ from custom_components.be_electricity_prices.sensor import (
     PotentialSavingSensor,
     async_setup_entry,
 )
-from tests import make_entry
+from tests import device_info_field, make_entry
 from tests.harness import MockConfigEntry
 
 _RAN_AT = datetime(2026, 8, 30, 3, 17, tzinfo=dt_util.UTC)
@@ -1173,7 +1173,9 @@ def test_metadata_matches_conventions() -> None:
     assert sensor.translation_key == "potential_saving"
     assert sensor.unique_id == f"{entry.entry_id}_potential_saving"
     assert sensor.device_info is not None
-    assert (DOMAIN, entry.entry_id) in sensor.device_info["identifiers"]
+    assert (DOMAIN, entry.entry_id) in device_info_field(
+        sensor.device_info, "identifiers"
+    )
     # No state_class: a standing comparison is not metered, and a monthly
     # mean of it would be meaningless in long-term statistics.
     assert sensor.state_class is None
