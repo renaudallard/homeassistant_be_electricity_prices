@@ -556,7 +556,12 @@ fund is 0 (`test_taxes_energy_fund_residential_zero`).
 `flanders_renewables` is the sum of GSC and WKK. Because energie.be is Flanders-only,
 both are mandatory; a miss raises "could not parse energie.be GSC/WKK
 levies" (`test_missing_gsc_wkk_is_fatal`). `test_taxes_flanders_renewables_gsc_plus_wkk`
-pins GSC 1,17 + WKK 0,39 = 1,56 c€/kWh. All c€/kWh values are divided by 100.
+pins GSC 1,17 + WKK 0,39 = 1,56 c€/kWh. All c€/kWh values are divided by 100. The sum is
+held under 2,5 c€/kWh (`_MAX_LEVY`): every archived card from December 2025 to December
+2026 prints 1,56 or 1,59 and no Flemish card of any supplier more than 2,25, while the
+December 2026 dynamic card's feed-in figure read as WKK gave 8,17 and, on the fixed and
+variable cards, whose archived feed-in figures run from 2,21 to 4,83, the same misread
+gives 2,60 or more. A sum above the bound is a misread and refuses the card.
 
 ## DSO overlay
 

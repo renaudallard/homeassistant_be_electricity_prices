@@ -1823,6 +1823,29 @@ def test_the_december_2026_variable_card_is_read() -> None:
     assert set(snap.dsos) == set(FLUVIUS_KEYS)
 
 
+@pytest.mark.parametrize(
+    ("card", "levy", "feed_in"),
+    [
+        ("dynamic", "0,39", "7,78"),
+        ("dynamic", "1,17", "7,78"),
+        ("fixed", "0,39", "4,41"),
+        ("fixed", "1,17", "4,41"),
+        ("variable", "0,39", "4,41"),
+        ("variable", "1,17", "4,41"),
+    ],
+)
+def test_an_absurd_green_levy_is_refused(card: str, levy: str, feed_in: str) -> None:
+    """GSC plus WKK print 1,56 c€/kWh on every card: the card's feed-in
+    figure read in the place of either, as the dynamic card's 7,78 once was
+    for WKK, is refused rather than billed, on the fixed and variable cards
+    too, where it gives 4,80 or 5,58."""
+    name = f"energiebe_{card}_dec.pdf"
+    layout, plain = fixture_text(name, layout=True), fixture_text(name)
+    misread = _restated(plain, rf"(?<=\n){levy}(?=\nc€/kWh)", feed_in)
+    with pytest.raises(ExtractorError, match="GSC and WKK"):
+        parse_snapshot(layout, "t://x", f"energiebe_{card}", plain=misread)
+
+
 def test_a_feed_in_formula_without_its_parenthesis_needs_its_unit() -> None:
     """The missing parenthesis is taken only where "c€/kWh" follows the
     base on the same line: with another unit there the feed-in formula is

@@ -334,6 +334,13 @@ _FEE_RE = re.compile(
     re.IGNORECASE,
 )
 _GSC_RE = re.compile(rf"\bGSC\b\s+{_NUM}")
+# GSC plus WKK, EUR/kWh: 1,56 or 1,59 c€/kWh on every archived card from
+# December 2025 to December 2026, and no Flemish card of any supplier prints
+# more than 2,25. Sized to refuse a feed-in figure read in place of either
+# levy: the December 2026 dynamic card's read as WKK gave 8,17, and on the
+# fixed and variable cards, whose archived feed-in figures run from 2,21 to
+# 4,83, the same misread gives 2,60 or more.
+_MAX_LEVY = 0.025
 _WKK_RE = re.compile(rf"\bWKK\b\s+{_NUM}")
 # Each levy's unit bracket runs to the next label with its bracket at most,
 # which reads the same unit and figure, and a footnote star with the blanks
@@ -870,8 +877,10 @@ def _extract_taxes(text: str, levy: float | None = None) -> TaxOverlay:
     already made it optional for the 2026-08-01 abolition, so energie.be would
     have gone offline the moment its card dropped the row the way theirs did.
     The shared helper holds that policy now.
+
+    GSC plus WKK above _MAX_LEVY is a misread, refused rather than billed.
     """
-    return regional_tax_overlay(
+    taxes = regional_tax_overlay(
         text,
         supplier="energie.be",
         region=REGION_FLANDERS,
@@ -881,6 +890,12 @@ def _extract_taxes(text: str, levy: float | None = None) -> TaxOverlay:
         contribution=_CONTRIB_RE,
         fund=_FUND_RE,
     )
+    if taxes.flanders_renewables > _MAX_LEVY:
+        raise ExtractorError(
+            f"energie.be: GSC and WKK read as {taxes.flanders_renewables:.4f} "
+            f"EUR/kWh, above {_MAX_LEVY}"
+        )
+    return taxes
 
 
 # ---- EXTRACTOR ---------------------------------------------------------------
