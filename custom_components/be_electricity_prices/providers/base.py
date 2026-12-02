@@ -229,8 +229,10 @@ class TaxOverlay:
     brussels_renewables: float = 0.0
     # True when the card's energy row carries the region's green energy cost,
     # so the renewables figure above is zero by the card's word rather than
-    # unread: Luminus's cards from November 2026. Pricing needs nothing more,
-    # since a zero adds nothing and the energy row bills the cost.
+    # unread: Luminus's cards from November 2026. A zero adds nothing and the
+    # energy row bills the cost, except for a contract signed on a card that
+    # billed it beside its energy row: that leg leaves it out, so the figure of
+    # the newest card printing it is put back (``cohort._green_cost_beside``).
     renewables_in_energy: bool = False
     region_connection_fee: float = 0.0
     # True when the card is Walloon but prints no connection-fee row, so the

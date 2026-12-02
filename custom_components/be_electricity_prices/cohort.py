@@ -76,6 +76,7 @@ from .providers._resolve import card_residential_vat, without_welcome_credit
 from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
+    TaxOverlay,
 )
 from .quarter_indices import on_published_quarters, published_quarter_index
 from .signing_month import _parse_iso_date, _tariff_card_month
@@ -86,6 +87,7 @@ from .snapshot_months import (
     month_card_cached,
 )
 from .snapshot_resolve import meter_of_day, meter_segment
+from .snapshot_stand_ins import month_before
 from .spot_stats import spots_available
 from .vat_rates import residential_vat
 from .year_ahead import YEAR_AHEAD
@@ -159,6 +161,11 @@ class _CohortLegs(NamedTuple):
     # move (a leg read off the card of the month being billed, or a card
     # priced excluding VAT, which the engine grosses at the month's rate).
     vat_rate: float | None = None
+    # The green energy cost a signed leg pays beside it where the card it is
+    # spliced onto carries that cost in its energy row (``taxes_on``): the
+    # taxes of the newest card that still billed it beside, from
+    # :func:`_green_cost_beside`. None where there is none to pay.
+    green_cost: TaxOverlay | None = None
 
     def energy_on(
         self, snapshot: SupplierSnapshot, delivery_month: date
@@ -199,6 +206,22 @@ class _CohortLegs(NamedTuple):
         rate = card_residential_vat(snapshot, delivery_month)
         return rescale_vat(energy, (1.0 + rate) / (1.0 + self.vat_rate))
 
+    def taxes_on(self, snapshot: SupplierSnapshot) -> TaxOverlay:
+        """``snapshot``'s taxes beside the energy leg this cohort bills: with
+        the green energy cost the leg leaves out (``green_cost``) where the
+        card carries it in its energy row (``renewables_in_energy``) instead
+        of beside it."""
+        taxes, green = snapshot.taxes, self.green_cost
+        if green is None or not taxes.renewables_in_energy:
+            return taxes
+        return replace(
+            taxes,
+            flanders_renewables=green.flanders_renewables,
+            wallonia_renewables=green.wallonia_renewables,
+            brussels_renewables=green.brussels_renewables,
+            renewables_in_energy=False,
+        )
+
     def splice(
         self, snapshot: SupplierSnapshot, delivery_month: date | None = None
     ) -> SupplierSnapshot:
@@ -212,6 +235,7 @@ class _CohortLegs(NamedTuple):
         return replace(
             snapshot,
             energy=snapshot.energy if energy is None else energy,
+            taxes=snapshot.taxes if energy is None else self.taxes_on(snapshot),
             injection=snapshot.injection if self.injection is None else self.injection,
         )
 
@@ -550,7 +574,73 @@ async def _cohort_legs(
             None if billed_off_archive else unbilled,
         ),
         vat_rate=vat_rate,
+        green_cost=(
+            None
+            if manual is None and archived is None
+            else await _green_cost_beside(
+                hass,
+                session,
+                extractor,
+                contract,
+                region,
+                entry,
+                month_snapshot or current_snapshot,
+                year_month or this_month,
+                start,
+            )
+        ),
     )
+
+
+async def _green_cost_beside(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    entry: ConfigEntry,
+    delivery: SupplierSnapshot,
+    delivery_month: date,
+    start: date,
+) -> TaxOverlay | None:
+    """The taxes of the newest card of ``contract`` before ``delivery_month``
+    that bills the green energy cost beside its energy row, its renewables on
+    ``delivery``'s VAT, for a leg signed in ``start`` billed on ``delivery``.
+
+    None where ``delivery`` bills the cost beside its own energy row, so the
+    leg pays its own card's, or where no card from ``start`` on does, so the
+    leg was signed on prices that carry it.
+
+    Luminus folded the cost into the prices of contracts signed from November
+    2026 and bills it on top to the others, at one figure a quarter for every
+    customer whenever they signed: its cards printed it up to October. A
+    contract signed in 2024 on a card printing 1,63 c/kWh in Flanders pays
+    the 1,56 of 2026 like everyone else, and a rate typed with no card to read
+    leaves the cost out as much as one read off its card.
+    """
+    if not delivery.taxes.renewables_in_energy:
+        return None
+    today = dt_util.now().date()
+    month = delivery_month.replace(day=1)
+    while month > start:
+        month = month_before(month)
+        if not _month_card_retrievable(extractor, month, today, entry):
+            continue
+        card = await month_card(
+            hass, session, extractor, contract, region, month, entry
+        )
+        if card is None or card.taxes.renewables_in_energy:
+            continue
+        old, new = _leg_vat(card, month), _leg_vat(delivery, delivery_month)
+        ratio = 1.0 if old is None or new is None else (1.0 + new) / (1.0 + old)
+        taxes = card.taxes
+        return replace(
+            taxes,
+            flanders_renewables=taxes.flanders_renewables * ratio,
+            wallonia_renewables=taxes.wallonia_renewables * ratio,
+            brussels_renewables=taxes.brussels_renewables * ratio,
+        )
+    return None
 
 
 def _leg_vat(snapshot: SupplierSnapshot, month: date) -> float | None:
@@ -773,6 +863,7 @@ async def _effective_snapshot_for_month(
                 index_realised=getattr(snap_m.energy, "index_realised", None),
             )
         changes["energy"] = energy
+        changes["taxes"] = legs.taxes_on(snap_m)
     if legs.injection is not None:
         # The feed-in coefficients lock with the offtake ones, so the credit
         # for a past month is billed off the signing card too (issue #85).

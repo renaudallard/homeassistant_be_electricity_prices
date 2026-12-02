@@ -553,22 +553,62 @@ def test_a_2025_variable_card_reads_its_formulas_by_meter() -> None:
 
 
 def _serve_the_archive(
-    monkeypatch: pytest.MonkeyPatch, product: str, month: str, fixture: str
+    monkeypatch: pytest.MonkeyPatch,
+    product: str,
+    month: str,
+    fixture: str,
+    *also: tuple[str, str],
 ) -> None:
     """Luminus's archive listing ``product`` and serving ``fixture`` as its
-    card of ``month``, and no card for another month."""
+    card of ``month``, each ``(month, fixture)`` of ``also`` likewise, and no
+    card for another month."""
     from custom_components.be_electricity_prices.providers import luminus
+
+    cards = dict(((month, fixture), *also))
 
     async def _products(session: object, url: str, **kwargs: object) -> str:
         return _archive_products((product, "id-product"))
 
     async def _card(session: object, url: str, **kwargs: object) -> str:
-        if f"date={month}&" not in url:
-            raise ExtractorError(f"Luminus archive: no card for {url}")
-        return fixture_text(fixture)
+        for served, card in cards.items():
+            if f"date={served}&" in url:
+                return fixture_text(card)
+        raise ExtractorError(f"Luminus archive: no card for {url}")
 
     monkeypatch.setattr(luminus, "fetch_text", _products)
     monkeypatch.setattr(luminus, "fetch_pdf_text", _card)
+
+
+def _signed_entry(
+    contract: str,
+    region: str,
+    dso: str,
+    start: str,
+    *,
+    keyed: bool = False,
+    answers: dict[str, object] | None = None,
+) -> Any:
+    """An entry on ``contract`` that started on ``start``, with a day-ahead
+    source when ``keyed`` and the other ``answers`` given."""
+    from custom_components.be_electricity_prices.const import (
+        CONF_KEYLESS_SPOTS,
+        DOMAIN,
+    )
+    from tests.harness import MockConfigEntry
+
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "luminus",
+            "contract": contract,
+            "region": region,
+            "dso": dso,
+            "meter": "mono",
+            "contract_start_date": start,
+            **({CONF_KEYLESS_SPOTS: True} if keyed else {}),
+            **(answers or {}),
+        },
+    )
 
 
 async def _signed_legs(
@@ -578,22 +618,37 @@ async def _signed_legs(
     from unittest.mock import MagicMock
 
     from custom_components.be_electricity_prices.cohort import _cohort_legs
-    from custom_components.be_electricity_prices.const import DOMAIN
-    from tests.harness import MockConfigEntry
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={
-            "supplier": "luminus",
-            "contract": contract,
-            "region": region,
-            "dso": dso,
-            "meter": "mono",
-            "contract_start_date": start,
-        },
-    )
+    entry = _signed_entry(contract, region, dso, start)
     return await _cohort_legs(
         hass, MagicMock(), EXTRACTORS["luminus"], contract, region, entry, today
+    )
+
+
+async def _signed_month(
+    hass: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    entry: Any,
+    month: date,
+    card: SupplierSnapshot,
+) -> SupplierSnapshot:
+    """``entry``'s ``month`` as the year-to-date walk bills it, ``card``
+    being the card the month is held on."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.be_electricity_prices import cohort
+
+    monkeypatch.setattr(cohort, "_snapshot_for_month", AsyncMock(return_value=card))
+    data = entry.data
+    return await cohort._effective_snapshot_for_month(
+        hass,
+        MagicMock(),
+        EXTRACTORS["luminus"],
+        data["contract"],
+        data["region"],
+        month,
+        card,
+        entry,
     )
 
 
@@ -2813,6 +2868,152 @@ async def test_a_closed_november_is_billed_on_its_own_card(
     assert len(asked) == 2
     assert "signing=2026-11" in asked[0]
     assert "productId=id-dynamic&date=2026-11&" in asked[1]
+
+
+async def test_a_contract_signed_before_november_still_pays_the_green_cost(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Luminus folded the green energy cost into the prices of contracts
+    signed from November 2026 and bills it on top to those signed before. A
+    Dynamic contract signed in April keeps April's formula, which leaves the
+    cost out, so it pays the 1,17 + 0,39 the earlier cards print beside it
+    where the November card prints none: on the live price and on a closed
+    month alike."""
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus Dynamic Online Electricité",
+        "2026-04",
+        "luminus_dynamic_v.pdf",
+    )
+    april = parse_snapshot(
+        "luminus_dynamic", fixture_text("luminus_dynamic_v.pdf"), "flanders"
+    )
+    today = parse_snapshot(
+        "luminus_dynamic", fixture_text("luminus_dynamic_v_nov.pdf"), "flanders"
+    )
+    assert april.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert today.taxes.flanders_renewables == 0.0
+    legs = await _signed_legs(
+        hass, "luminus_dynamic", "flanders", "fluvius_antwerpen", "2026-04-15", today
+    )
+    live = legs.splice(today)
+    assert live.energy == april.energy
+    assert live.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert not live.taxes.renewables_in_energy
+    entry = _signed_entry(
+        "luminus_dynamic", "flanders", "fluvius_antwerpen", "2026-04-15"
+    )
+    november = await _signed_month(hass, monkeypatch, entry, date(2026, 11, 1), today)
+    assert november.energy == april.energy
+    assert november.taxes.flanders_renewables == pytest.approx(0.0156)
+
+
+async def test_the_green_cost_on_top_is_the_latest_card_figure_not_the_signed_one(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Luminus bills the green energy cost on top at one figure a quarter for
+    every customer, not at the figure of the card a contract was signed on.
+    A MaxxFix contract signed in June 2024, whose card printed 1,63 c/kWh,
+    pays 1,56 like everyone in October 2026, and from November the cost is
+    the newest card printing it beside its energy row: October's. So does a
+    contract whose signing rate was typed, with no signing card to read."""
+    from custom_components.be_electricity_prices.const import (
+        CONF_MANUAL_ENERGY_SINGLE,
+    )
+
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus MaxxFix Electricité",
+        "2024-06",
+        "luminus_maxxfix_v_2024-06.pdf",
+        ("2026-10", "luminus_maxxfix_v_oct.pdf"),
+    )
+    june = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_2024-06.pdf"), "flanders"
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_nov.pdf"), "flanders"
+    )
+    assert june.taxes.flanders_renewables == pytest.approx(0.0163)
+    assert today.taxes.renewables_in_energy
+    legs = await _signed_legs(
+        hass, "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15", today
+    )
+    live = legs.splice(today)
+    assert live.energy == june.energy
+    assert live.taxes.flanders_renewables == pytest.approx(0.0156)
+    entry = _signed_entry(
+        "luminus_maxxfix", "flanders", "fluvius_antwerpen", "2024-06-15"
+    )
+    november = await _signed_month(hass, monkeypatch, entry, date(2026, 11, 1), today)
+    assert november.taxes.flanders_renewables == pytest.approx(0.0156)
+
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus MaxxFix Electricité",
+        "2026-10",
+        "luminus_maxxfix_v_oct.pdf",
+    )
+    typed = _signed_entry(
+        "luminus_maxxfix",
+        "flanders",
+        "fluvius_antwerpen",
+        "2023-03-15",
+        answers={CONF_MANUAL_ENERGY_SINGLE: 0.1500},
+    )
+    november = await _signed_month(hass, monkeypatch, typed, date(2026, 11, 1), today)
+    assert isinstance(november.energy, FixedRates)
+    assert november.energy.single == pytest.approx(0.1500)
+    assert november.taxes.flanders_renewables == pytest.approx(0.0156)
+
+
+async def test_a_variable_contract_pays_the_green_cost_off_one_card_only(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A keyless MaxxFlex contract signed in October is billed the November
+    card's printed rate while November runs, which carries the cost, and its
+    own October formula once November settles, which does not. The cost is
+    billed beside the second only, at October's 3,03."""
+    from custom_components.be_electricity_prices.providers._rates import (
+        SpotMonthlyRates,
+    )
+    from custom_components.be_electricity_prices.providers._settle import (
+        settled_energy,
+    )
+
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus MaxxFlex Electricité",
+        "2026-10",
+        "luminus_maxxflex_w_oct.pdf",
+    )
+    october = parse_snapshot(
+        "luminus_maxxflex", fixture_text("luminus_maxxflex_w_oct.pdf"), "wallonia"
+    )
+    today = parse_snapshot(
+        "luminus_maxxflex", fixture_text("luminus_maxxflex_w_nov.pdf"), "wallonia"
+    )
+    assert october.taxes.wallonia_renewables == pytest.approx(0.0303)
+    legs = await _signed_legs(
+        hass, "luminus_maxxflex", "wallonia", "ores", "2026-10-15", today
+    )
+    live = legs.splice(today)
+    assert isinstance(live.energy, VariableRates)
+    assert isinstance(today.energy, VariableRates)
+    assert live.energy.current == today.energy.current
+    assert live.taxes.wallonia_renewables == 0.0
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    settled = replace(today, energy=settled_energy(today.energy, 0.23286))
+    entry = _signed_entry("luminus_maxxflex", "wallonia", "ores", "2026-10-15")
+    november = await _signed_month(hass, monkeypatch, entry, date(2026, 11, 1), settled)
+    assert isinstance(october.energy, VariableRates)
+    assert isinstance(november.energy, SpotMonthlyRates)
+    assert november.energy.factor == october.energy.formula_factor
+    assert november.energy.index_realised == pytest.approx(0.23286)
+    assert november.taxes.wallonia_renewables == pytest.approx(0.0303)
 
 
 def test_a_dynamic_formula_that_misses_its_estimate_is_refused() -> None:

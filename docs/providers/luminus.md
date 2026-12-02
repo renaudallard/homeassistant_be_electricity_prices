@@ -647,6 +647,19 @@ renewables figure is `0.0` and `TaxOverlay.renewables_in_energy` says why. No
 archived card is asked for it. Billed on top, the cost counted twice on the cards
 that still found an archived card printing it, and the others did not parse.
 
+Only new contracts got the folded prices. A contract signed before November 2026
+keeps its signing card's energy leg, which leaves the cost out, or a rate typed off
+its contract, and Luminus's table still bills the cost on top. That table gives one
+figure a quarter for every customer whenever they signed (Flanders 1,21 + 0,42 in
+2024, 1,17 + 0,39 in 2026), and the cards followed it month by month. So where the
+cohort splice puts such a leg on a card with `renewables_in_energy`, it bills beside
+it the figure of the newest card of the contract that still printed one, October
+2026's today (`_green_cost_beside`, `cohort.py`), on the live price and every past
+month: a contract signed in June 2024 pays 1,56 c/kWh, not its card's 1,63. A leg
+billed on the month's printed rate, a keyless variable cohort while its month runs,
+already carries the cost and takes none. No card prints the 2027 figures, so
+October's stands until Luminus prints them again.
+
 ## Injection
 
 `_extract_injection(text, kind)` (`_luminus_cards.py`) covers three of the
@@ -845,6 +858,8 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_maxxfix_w_oct.pdf` | MaxxFix (fixed), Wallonia, October 2026 | cashback valued at the printed rate |
 | `luminus_basicflex_w_oct.pdf` | BasicFlex (variable), Wallonia, October 2026 | formulas on the delivery month's Belpex RLP M |
 | `luminus_maxxfix_v_oct.pdf` | MaxxFix (fixed), Flanders, October 2026 | today's card beside a 2025 signing card; the feed-in registers alike |
+| `luminus_maxxfix_v_2024-06.pdf` | MaxxFix (fixed), Flanders, June 2024 | a signing card printing 1,63 c/kWh of green energy cost |
+| `luminus_maxxfix_v_nov.pdf` | MaxxFix (fixed), Flanders, November 2026 | green energy cost in the energy row, billed beside an older contract's leg at October's figure |
 | `luminus_maxxfix_v_2025-03.pdf` | MaxxFix (fixed), March 2025, one card for both regions | "Compensation pour l'énergie injectée" row, registers priced apart, a signing month of 2025 |
 | `luminus_maxxflex_v_2025-03.pdf` | MaxxFlex (variable), March 2025, one card for both regions | energy formulas named after the meter, "Jour (compteur de jour)" |
 | `luminus_comfyflex_w_2025-06.pdf` | ComfyFlex (variable), June 2025, one card for both regions | the Walloon network rows the June 2025 Dynamic card borrows |
