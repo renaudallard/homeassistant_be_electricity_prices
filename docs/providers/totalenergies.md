@@ -257,8 +257,8 @@ November 2026 cards:
   `federal_excise_bands`. The Flemish cards head the first tranche "entre
   3.000 et 20.000 kWh", the Walloon and Brussels ones "entre 0 et 20.000";
   either starts from 0. A card whose first tranche carries no figure is
-  refused: the Dutch proEssential card in Flanders of November 2026 left it
-  blank.
+  refused: the Dutch proEssential card in Flanders left it blank in November
+  and December 2026.
 - **The Flemish energy fund** is the low-voltage row, 10,07 EUR/month
   (`pro_energy_fund`).
 - **Brussels** prints the Sibelga row as mono, day, night, exclusive night,

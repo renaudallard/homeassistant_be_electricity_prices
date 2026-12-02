@@ -889,8 +889,8 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "registry flag",
         "parsed month_indexed=False, registry month_indexed_energy=True",
     ): (
-        date(2026, 12, 1),
-        "the October and November 2026 cards print no price formula in French "
+        date(2027, 1, 1),
+        "the October to December 2026 cards print no price formula in French "
         "or Dutch, where the Wallonia and Brussels cards do; billed on the "
         "printed rates",
     ),
@@ -899,8 +899,8 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "cards agree",
         "energy.single_under_impact: French True, Dutch False",
     ): (
-        date(2026, 12, 1),
-        "the October and November 2026 Dutch cards leave out the notice that "
+        date(2027, 1, 1),
+        "the October to December 2026 Dutch cards leave out the notice that "
         "their day/night rate does not apply under Tarif Impact, which the "
         "French card and every other Walloon card print; the French card is "
         "billed",
@@ -911,19 +911,9 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "the French card does not read: ExtractorError: TotalEnergies: yearly "
         "fee + renewables row not found; the Dutch card stands in",
     ): (
-        date(2026, 12, 1),
-        "the October and November 2026 French cards leave their green "
+        date(2027, 1, 1),
+        "the October to December 2026 French cards leave their green "
         "contribution blank; the Dutch card is billed",
-    ),
-    (
-        "totalenergies/totalenergies_mydynamic/brussels: French and Dutch cards agree",
-        "the French card does not read: ExtractorError: TotalEnergies: the card "
-        "is not myDynamic; the Dutch card stands in",
-    ): (
-        date(2026, 12, 1),
-        "the French Brussels address serves myDrive's November 2026 card "
-        "(B2C_myDrive_ELEC_FR_RBXL); the Dutch card is myDynamic's and is "
-        "billed",
     ),
     (
         "totalenergies/totalenergies_pro_proessential/flanders: French and Dutch "
@@ -931,10 +921,10 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "the Dutch card does not read: ExtractorError: TotalEnergies: the first "
         "excise tranche not found",
     ): (
-        date(2026, 12, 1),
-        "the November 2026 Dutch card leaves the figure of its first excise "
-        "tranche blank, which the French card prints (1,11); the French card is "
-        "billed",
+        date(2027, 1, 1),
+        "the November and December 2026 Dutch cards leave the figure of their "
+        "first excise tranche blank, which the French card prints (1,11); the "
+        "French card is billed",
     ),
 }
 

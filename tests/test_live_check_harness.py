@@ -3766,6 +3766,20 @@ def test_a_known_card_defect_lapses_with_the_month_of_its_card(
     as fresh until the 5th, so each would have filed about a card nobody had
     changed. They lapse with the month the card is for: a December card
     printing the defect is news again."""
+    lapses = (date(2026, 12, 1), "looked at")
+    for key in (
+        (
+            "totalenergies/totalenergies_electricite_fixe/wallonia: French and "
+            "Dutch cards agree",
+            "energy.single_under_impact: French True, Dutch False",
+        ),
+        (
+            "mega/mega_pro_smart_flex/flanders: month-indexed energy matches the "
+            "registry flag",
+            "parsed month_indexed=False, registry month_indexed_energy=True",
+        ),
+    ):
+        monkeypatch.setitem(lc._KNOWN_CARD_DEFECTS, key, lapses)
     freezer.move_to(f"{day} 08:00:00+01:00")
     _editions(
         _LabelledEdition({"single_under_impact": True}, label),
@@ -6400,29 +6414,6 @@ def test_a_known_card_defect_is_reported_apart_until_it_expires(
     lc._record(label, False, detail)
     (row,) = lc.CHECKS
     assert not row.expected
-    lc.CHECKS.clear()
-
-
-def test_te_s_french_mydynamic_brussels_card_is_a_known_defect(freezer: Any) -> None:
-    """Issue #153: in November 2026 the French myDynamic address in Brussels
-    serves myDrive's November card, which the extractor refuses, and the
-    Dutch card stands in. That failure, as the extractor and the edition
-    check word it, is reported apart until 1 December 2026."""
-    te = lc._load_providers()["totalenergies"]
-    with pytest.raises(te.ExtractorError) as refused:
-        te.parse_snapshot(
-            "totalenergies_mydynamic", "TotalEnergies myDrive", "brussels"
-        )
-    contract = te._CONTRACTS_BY_ID["totalenergies_mydynamic"]
-    dutch = _EditionCard(100.0, _EditionTaxes(0.0, 0.06), "nl")
-    for day, expected in (("2026-11-03", True), ("2026-12-01", False)):
-        freezer.move_to(f"{day} 08:00:00+01:00")
-        ((_label, ok, _detail),) = _editions(
-            refused.value, dutch, contract=contract, region="brussels"
-        )
-        (row,) = lc.CHECKS
-        assert not ok
-        assert row.expected is expected
     lc.CHECKS.clear()
 
 

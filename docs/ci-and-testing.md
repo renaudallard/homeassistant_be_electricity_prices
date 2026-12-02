@@ -710,8 +710,8 @@ served the Dutch card, the Brussels injection card and a card with no green ener
 The first went once the parser read Dutch cards, the other two once a French card that does not
 parse fell back to its Dutch edition. Mega's Flemish professional Smart Flex card printed no
 price formula in either language the same month, and again in November, where the Wallonia
-and Brussels cards do; it still parses, so its entries bill the rates it prints, and its entry
-now runs to the December card. The five October 2026 TotalEnergies
+and Brussels cards do; it still parses, so its entries bill the rates it prints. The December
+card is the same, and its entry now runs to 1 January 2027. The five October 2026 TotalEnergies
 cards whose Dutch edition disagreed with the French one (issues #115 and #117) were allowed the
 same way: three Dutch addresses served another document, one printed its formula with a stray
 comma and one its fee ex-VAT. TotalEnergies corrected the three addresses on 5 and 6 October.
@@ -725,10 +725,13 @@ entries were removed. The French myEssential card in Flanders still leaves its g
 contribution blank, so its Dutch edition, standing in since 1 October, is billed. The Dutch
 Électricité Fixe card in Wallonia (issue #129) still leaves out the notice that its day/night
 rate does not apply under Tarif Impact, which its French edition and every other Walloon card
-print, so the French card is billed. Both run to 1 December. In November the French myDynamic
-address in Brussels serves myDrive's November 2026 card (issue #153); the Dutch edition is
-myDynamic's and is billed, and the entry runs to 1 December too. The report gives these rows their
-own section.
+print, so the French card is billed. In November the French myDynamic address in Brussels
+served myDrive's November 2026 card (issue #153), while the Dutch edition, myDynamic's, was
+billed. The December cards of 1 December (issue #187) fixed the myDynamic address, and that
+entry was removed. The other two defects were still there, and so was the blank first excise
+tranche on the Dutch proEssential card in Flanders, first seen in November, where the French
+card prints 1,11 and is billed; those three entries now run to 1 January 2027. The report gives
+these rows their own section.
 
 An unreadable label is reported but does not fail: unknown is not evidence of staleness. The label
 parser is unicode-aware on purpose - a character class that forgets the `u` in `août` silently
