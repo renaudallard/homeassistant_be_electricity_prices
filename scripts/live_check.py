@@ -1148,12 +1148,19 @@ _MAX_LEVY = 0.10
 # carry, in EUR/kWh. Sized on the unit slip they catch: a distribution rate
 # read in c/kWh (4,98 for 0,0498) clears the ceiling by a factor ten, one read
 # in EUR/MWh falls a hundred below the floor. The energy registers run
-# 0,056 to 0,29 over the archive (SmartFlex off-peak, May 2026, is the
+# 0,056 to 0,38 over the archive (SmartFlex off-peak, May 2026, is the
 # cheapest) and the network rates 0,05 to 0,19; the floors sit close to
 # three times below the cheapest register, since a slipped figure lands a
-# hundred times away and a cheap month must not file.
-_ENERGY_RATE_BOUNDS = (0.02, 0.50)
+# hundred times away and a cheap month must not file. The energy ceiling
+# follows the market: after November 2026's day-ahead mean of 232,8 EUR/MWh
+# Engie's Empty House printed 0,5648 on its December card and Flextime's
+# peak 0,3824, so it sits at 1,00, still far under a figure read in c/kWh.
+_ENERGY_RATE_CEILING = 1.00
+_ENERGY_RATE_BOUNDS = (0.02, _ENERGY_RATE_CEILING)
 _NETWORK_RATE_BOUNDS = (0.02, 0.50)
+# The rate a fixed, variable, TOU or Impact card prints for its main
+# register or bands, held a little tighter at the floor than the registers.
+_PRINTED_RATE_BOUNDS = (0.05, _ENERGY_RATE_CEILING)
 # A month-indexed coefficient pair, factor and base, on the energy side: the
 # factor is dimensionless and the base is in EUR/kWh. The cards state both in
 # c/kWh per EUR/MWh, so a missing conversion moves the factor by ten (Trevion
@@ -1198,6 +1205,18 @@ def _expect_rate(
         f"{prefix}: {label} in [{lo:g}, {hi:g}]",
         isinstance(value, (int, float)) and lo <= value <= hi,
         detail=f"{label}={value}",
+    )
+
+
+def _expect_printed_rate(
+    prefix: str, label: str, field: str, rate: float | None
+) -> None:
+    """Bound a printed rate the card must carry; None fails."""
+    lo, hi = _PRINTED_RATE_BOUNDS
+    _expect(
+        f"{prefix}: {label} in [{lo:.2f}, {hi:.2f}] EUR/kWh",
+        rate is not None and lo <= rate <= hi,
+        detail=f"{field}={rate}",
     )
 
 
@@ -6082,19 +6101,13 @@ def _validate_energy(
             detail=f"yearly_fixed_fee_exclusive_night={night}",
         )
     if isinstance(energy, _RATE_FIXED):
-        rate = getattr(energy, "single", None)
-        _expect(
-            f"{prefix}: fixed rate in [0.05, 0.50] EUR/kWh",
-            rate is not None and 0.05 <= rate <= 0.50,
-            detail=f"single={rate}",
+        _expect_printed_rate(
+            prefix, "fixed rate", "single", getattr(energy, "single", None)
         )
         _expect_registers(prefix, energy)
     elif isinstance(energy, _RATE_VARIABLE):
-        current = getattr(energy, "current", None)
-        _expect(
-            f"{prefix}: variable rate in [0.05, 0.50] EUR/kWh",
-            current is not None and 0.05 <= current <= 0.50,
-            detail=f"current={current}",
+        _expect_printed_rate(
+            prefix, "variable rate", "current", getattr(energy, "current", None)
         )
         _expect_registers(prefix, energy)
         # The month coefficients a variable card re-prices on when the entry
@@ -6231,11 +6244,7 @@ def _validate_energy(
             ("transition", transition),
             ("offpeak", offpeak),
         ):
-            _expect(
-                f"{prefix}: TOU {label} in [0.05, 0.50] EUR/kWh",
-                rate is not None and 0.05 <= rate <= 0.50,
-                detail=f"{label}={rate}",
-            )
+            _expect_printed_rate(prefix, f"TOU {label}", label, rate)
         # peak should be the most expensive band, offpeak the cheapest.
         if peak is not None and transition is not None and offpeak is not None:
             _expect(
@@ -6262,11 +6271,7 @@ def _validate_energy(
             ("medium", medium),
             ("eco", eco),
         ):
-            _expect(
-                f"{prefix}: Impact {label} in [0.05, 0.50] EUR/kWh",
-                rate is not None and 0.05 <= rate <= 0.50,
-                detail=f"{label}={rate}",
-            )
+            _expect_printed_rate(prefix, f"Impact {label}", label, rate)
         # pic should be the most expensive band, eco the cheapest.
         if pic is not None and medium is not None and eco is not None:
             _expect(

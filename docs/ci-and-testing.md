@@ -839,7 +839,8 @@ runs these gates:
 
 - `_validate_energy` (`scripts/live_check.py`) dispatches on the energy dataclass type and
   bounds-checks the rate(s). Fixed/variable/TOU/Impact rates must sit in a loose plausibility band
-  (the source uses `[0.05, 0.50]` EUR/kWh as an illustrative sanity range); dynamic contracts
+  (`_PRINTED_RATE_BOUNDS`, `[0.05, 1.00]` EUR/kWh, its ceiling raised from 0,50 once November
+  2026's 232,8 EUR/MWh put Engie's Empty House at 0,5648); dynamic contracts
   check `factor` in `[0.5, 3.0]` and `base` in `[-0.10, 0.10]` (illustrative); TOU and Impact
   additionally assert band ordering (peak >= transition >= offpeak; pic >= medium >= eco). Every
   populated figure is bounded, not one per shape: the bi-hourly and exclusive-night registers

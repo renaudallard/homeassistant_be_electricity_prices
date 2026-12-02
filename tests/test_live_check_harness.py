@@ -2914,9 +2914,14 @@ def test_every_populated_rate_is_bounded_against_a_unit_slip(
         assert _failures(functools.partial(lc._validate_energy, "x", "c", leg)) == []
     assert _failures(lambda: lc._validate_injection("x", snap(spot_inj), "spot")) == []
     assert _failures(lambda: lc._validate_injection("x", snap(pair), "bihourly")) == []
-    # The December 2026 cards, after a November at 232,8 EUR/MWh: Belvus's
-    # SPP credit and Engie Flextime's peak slot pass, the credit read in
-    # c/kWh does not.
+    # The December 2026 cards, after a November at 232,8 EUR/MWh: Engie's
+    # Empty House rate, Belvus's SPP credit and Engie Flextime's peak slot
+    # pass, the same figures read in c/kWh do not.
+    empty_house = replace(variable, current=0.5648)
+    assert _failures(lambda: lc._validate_energy("x", "c", empty_house)) == []
+    assert _failures(
+        lambda: lc._validate_energy("x", "c", replace(variable, current=5.648))
+    ) == ["variable rate in [0.05, 1.00] EUR/kWh"]
     belvus = InjectionRates(current=0.2097, factor=1.0, base=-0.02, spp_indexed=True)
     assert _failures(lambda: lc._validate_injection("x", snap(belvus), "spp")) == []
     flextime = replace(pair, peak=0.21756)
@@ -2934,7 +2939,7 @@ def test_every_populated_rate_is_bounded_against_a_unit_slip(
     # Each slip trips exactly the bound written for it.
     assert _failures(
         lambda: lc._validate_energy("x", "c", replace(fixed, peak=2.0))
-    ) == ["peak rate EUR/kWh in [0.02, 0.5]"]
+    ) == ["peak rate EUR/kWh in [0.02, 1]"]
     assert _failures(
         lambda: lc._validate_energy("x", "c", replace(variable, formula_factor=0.113))
     ) == ["variable month factor in [0.25, 4]"]
