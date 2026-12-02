@@ -2835,6 +2835,84 @@ def test_ristourne_kind_follows_the_card() -> None:
     )
 
 
+def test_november_2026_flat_ristourne_is_read_and_paid_pro_rata() -> None:
+    """The November 2026 residential cards print the flat half as "ristourne
+    fixe (*) de 175 EUR" with no "sur la redevance fixe" after it, and Cosy
+    Fixed pays it from "la premiere facture d'acompte" in a footnote of its
+    own. Neither was read: the credit came out as none, paid at the
+    anniversary."""
+    from custom_components.be_electricity_prices.const import (
+        WELCOME_CREDIT_PRO_RATA,
+    )
+
+    text = (FIXTURES / "mega_cosy_fixed_w_2026-12.pypdf72.txt").read_text(
+        encoding="utf-8"
+    )
+    snap = parse_snapshot("mega_cosy_fixed", text, "wallonia")
+    assert snap.welcome_credit_eur == pytest.approx(175.0)
+    assert snap.welcome_credit_eur_per_kwh is None
+    assert snap.welcome_credit_direct_debit_eur is None
+    assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
+
+
+# Each as printed on the October to December 2026 residential cards.
+@pytest.mark.parametrize(
+    ("sentence", "flat"),
+    [
+        (
+            "vous bénéficiez d'une ristourne (*) de 275 € (TVA "
+            "de 6 % incluse) sur la redevance fixe mentionnée sur cette "
+            "carte tarifaire.",
+            275.0,
+        ),
+        (
+            "vous bénéficiez d'une ristourne fixe (*) de 144 € (TVA de 6 % incluse).",
+            144.0,
+        ),
+        (
+            "et d'une réduction fixe (*) de 21,2 € (TVA de 6 % incluse).",
+            21.2,
+        ),
+        (
+            "vous bénéficiez d'une réduction (*) fixe de 40 € (TVA de 6 % incluse).",
+            40.0,
+        ),
+    ],
+)
+def test_late_2026_flat_ristourne_wordings(sentence: str, flat: float) -> None:
+    from custom_components.be_electricity_prices.providers._mega_overlays import (
+        extract_ristourne,
+    )
+
+    got = extract_ristourne(sentence)
+    assert got["welcome_credit_eur"] == pytest.approx(flat)
+    assert got["welcome_credit_eur_per_kwh"] is None
+
+
+@pytest.mark.parametrize(
+    "footnote",
+    [
+        "(*) Cette ristourne est accordée durant la première année "
+        "du contrat à tout client qui choisit le produit Cosy Fixed. La "
+        "réduction sur la redevance fixe est octroyée dès la "
+        "première facture d'acompte au prorata des jours de fourniture "
+        "d'énergie.",
+        "(*) Cette ristourne est accordée une seule fois par contrat à "
+        "tout client qui choisit le produit Zen Fixed. La ristourne est "
+        "octroyée au pro rata à partir du premier acompte.",
+    ],
+)
+def test_late_2026_ristourne_footnotes_pay_pro_rata(footnote: str) -> None:
+    from custom_components.be_electricity_prices.const import (
+        WELCOME_CREDIT_PRO_RATA,
+    )
+    from custom_components.be_electricity_prices.providers._mega_overlays import (
+        ristourne_kind,
+    )
+
+    assert ristourne_kind(footnote) == WELCOME_CREDIT_PRO_RATA
+
+
 @pytest.mark.parametrize(
     ("contract", "fixture", "base", "supplement"),
     [

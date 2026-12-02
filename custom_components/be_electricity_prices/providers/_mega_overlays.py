@@ -300,9 +300,16 @@ _RISTOURNE_BASE_RE = re.compile(
 #
 # A and C carry the split and are read by _RISTOURNE_BASE_RE above; B does not,
 # and reading only the split dropped its whole flat half, 159 EUR on Cosy Flex.
+#
+# October 2026 Cosy Fixed says "ristourne (*) de 275 EUR (TVA de 6 % incluse)
+# sur la redevance fixe", and the November residential cards drop the clause
+# for "ristourne fixe (*) de 175 EUR", "reduction fixe (*) de 105 EUR" or
+# "reduction (*) fixe de 40 EUR", the second alternative.
 _RISTOURNE_FIXED_RE = re.compile(
-    r"r[ée]duction\s*(?:\(\*+\)\s*)?de\s+([\d.,]+)\s*€[^.]{0,120}?"
-    r"sur\s+la\s+redevance\s+fixe",
+    r"(?:r[ée]duction|ristourne)\s*(?:\(\*+\)\s*)?de\s+([\d.,]+)\s*€[^.]{0,120}?"
+    r"sur\s+la\s+redevance\s+fixe|"
+    r"(?:r[ée]duction|ristourne)\s*(?:\(\*+\)\s*)?fixe\s*(?:\(\*+\)\s*)?"
+    r"de\s+([\d.,]+)\s*€",
     re.IGNORECASE,
 )
 # Shape E, Dynamic and pro Dynamic: a flat total for the first year with the
@@ -349,9 +356,15 @@ _RISTOURNE_CONDITIONAL_RE = re.compile(
 # contrat ... La reduction sur la redevance fixe est octroyee au prorata des
 # jours de fourniture d'energie", or "La ristourne est octroyee, des la
 # premiere facture d'acompte, au prorata des jours de fourniture d'energie".
+# Cosy Fixed says "La reduction sur la redevance fixe est octroyee des la
+# premiere facture d'acompte" in October and "Elle est prise en compte a
+# partir de la premiere facture d'acompte" from November, Zen Fixed "La
+# ristourne est octroyee au pro rata a partir du premier acompte".
 _RISTOURNE_UPFRONT_RE = re.compile(
-    r"ristourne\s+est\s+(?:accord|octroy)[ée]+e?[^.]{0,80}?"
-    r"d[èe]s\s+la\s+premi[èe]re\s+facture\s+d.acompte",
+    r"\b(?:ristourne|r[ée]duction\s+sur\s+la\s+redevance\s+fixe|elle)\s+est\s+"
+    r"(?:accord[ée]+e?|octroy[ée]+e?|prise\s+en\s+compte)[^.]{0,80}?"
+    r"(?:d[èe]s|[àa]\s+partir\s+d[eu])\s+(?:la\s+)?"
+    r"premi(?:[èe]re\s+facture\s+d.|er\s+)acompte",
     re.IGNORECASE,
 )
 
@@ -407,7 +420,7 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
     if base:
         flat_eur = to_float(base.group(1))
     elif fixed:
-        flat_eur = to_float(fixed.group(1))
+        flat_eur = to_float(fixed.group(1) or fixed.group(2))
     elif total:
         flat_eur = to_float(total.group(1))
         # Shape E states what a direct-debit payer gets and what anyone else

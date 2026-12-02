@@ -734,6 +734,14 @@ payout together:
 `ristourne_kind` turns that footnote into `welcome_credit_kind` pro rata; a card without
 it keeps the anniversary. The professional cards kept the old wording and the old payout.
 
+October's Cosy Fixed writes the flat half *"ristourne (\*) de 275 € ... sur la redevance
+fixe"*, and from November the residential cards drop that clause: *"ristourne fixe (\*)
+de 175 €"*, *"reduction fixe (\*) de 105 €"* or *"reduction (\*) fixe de 40 €"*. Cosy
+Fixed's footnote says the ristourne *"est prise en compte a partir de la premiere facture
+d'acompte"* (October: *"La reduction sur la redevance fixe est octroyee des la premiere
+facture d'acompte"*) and Zen Fixed's *"est octroyee au pro rata a partir du premier
+acompte"*; both read as pro rata.
+
 The per-kWh half is measured over the first twelve months of the contract, *"Elle
 s'applique sur votre consommation lors des 12 premiers mois de contrat, telle que
 determinee par votre gestionnaire de reseau"*, and the October 2026 cards compute it *"sur
