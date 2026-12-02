@@ -658,7 +658,9 @@ def _check_card(text: str, title: str, place: str, region: str) -> None:
     # The professional cards spell their range apart in some titles: the
     # Flemish proComfort Fixe card of November 2026 reads "pro Comfort Fixe".
     words = re.sub(r"^pro(?=[A-Z])", r"pro\\s?", words)
-    if not re.search(rf"Total\s?Energies\s+{words}(?!\w)", text):
+    # The professional feed-in card's "Injection Variable Pro" begins with
+    # the residential title.
+    if not re.search(rf"Total\s?Energies\s+{words}(?!\w|\s+Pro(?!\w))", text):
         raise ExtractorError(f"TotalEnergies: the card is not {title}")
     if not re.search(place, text):
         raise ExtractorError(

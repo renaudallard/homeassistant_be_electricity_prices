@@ -271,7 +271,9 @@ November 2026 cards:
   TVA", "vrijgesteld van btw"), so `vat_applies` stays False; a professional
   feed-in card without them would be taxed. `parse_injection_card` asks a
   professional contract for "Injection Variable Pro" ("Injectie Variabel Pro")
-  and refuses the residential offer.
+  and refuses the residential offer. A household's contract refuses this card
+  in turn: its "Injection Variable" is how the professional title begins, so
+  `_check_card` refuses a title followed by "Pro".
 
 The variable products (proComfort, proDrive, proEssential) are month-indexed
 and settle like the residential ones; they print at the same index and join

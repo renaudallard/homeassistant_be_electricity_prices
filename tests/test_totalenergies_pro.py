@@ -311,6 +311,25 @@ def test_a_residential_feed_in_card_is_refused() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        "totalenergies_injection_pro_procomfort_v_2026-11.pdf",
+        "totalenergies_injection_pro_procomfort_v_2026-11_nl.pdf",
+    ],
+)
+def test_the_professional_feed_in_card_is_refused_to_a_household(
+    fixture: str,
+) -> None:
+    """ "Injection Variable Pro" begins with the residential "Injection
+    Variable", so a household's entry fed the professional card at its own
+    address would have credited 6,97 c/kWh for the professional offer."""
+    with pytest.raises(ExtractorError, match="is not"):
+        parse_injection_card(
+            "totalenergies_mycomfort", fixture_text(fixture, layout=True), "flanders"
+        )
+
+
 def test_an_entry_bills_the_card_with_vat_and_the_blended_excise() -> None:
     """At 30 000 kWh a year the excise is 20 000 kWh at 1,11 and 10 000 at
     0,90; with VAT the fee is 90 x 1,21 and the energy fund stays as printed."""
