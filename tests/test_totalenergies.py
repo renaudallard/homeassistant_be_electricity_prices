@@ -414,6 +414,47 @@ def test_a_formula_printed_without_the_contribution_keeps_it_out() -> None:
     assert min(indices) == pytest.approx(0.165, abs=0.001)
 
 
+def test_from_november_2026_the_formulas_tax_the_contribution() -> None:
+    """From November 2026 the formulas bill VAT on the green contribution
+    their bases hold, where October's left it out. The December Electricité
+    Variable cards print their monthly block at November's index in all three
+    regions, 237,8 EUR/MWh, only with the whole base grossed up: read as
+    October's, they solve to 238,5 to 239,7, each region apart by its own
+    contribution."""
+    indices = []
+    for letter, region in (("v", "flanders"), ("w", "wallonia"), ("b", "brussels")):
+        text = fixture_text(
+            f"totalenergies_electricite_variable_{letter}_2026-12.pdf", layout=True
+        )
+        snap = parse_snapshot("totalenergies_electricite_variable", text, region)
+        index = totalenergies._printed_energy_index(snap.energy)
+        assert index is not None
+        indices.append(index)
+    assert max(indices) - min(indices) <= 0.0002
+    assert indices == pytest.approx([0.2378] * 3, abs=0.0002)
+
+
+def test_from_november_2026_the_dynamic_formula_taxes_the_contribution() -> None:
+    """The December myDynamic card in Flanders prints "0.1024 * BELPEXH +
+    3.5" before VAT, its 28,99 block at November's 232,9 EUR/MWh and its
+    21,34 row at the 162,40 it states, both with VAT on the whole formula,
+    the 1,57 contribution included. Read as October's, every hour billed
+    0,09 c/kWh short."""
+    text = fixture_text("totalenergies_mydynamic_v_2026-12.pdf", layout=True)
+    assert "Compteur Simple : 28,99" in text
+    assert "21,34 21,34 21,34 Tarif mensuel" in text
+    assert "162,40 €/MWh en décembre 2026" in text
+    snap = parse_snapshot("totalenergies_mydynamic", text, "flanders")
+    energy = snap.energy
+    assert isinstance(energy, DynamicRates)
+    contribution = snap.taxes.flanders_renewables
+    assert contribution == pytest.approx(0.0157)
+    for index, printed in ((0.2329, 0.2899), (0.1624, 0.2134)):
+        assert energy.factor * index + energy.base + contribution == pytest.approx(
+            printed, abs=0.0001
+        )
+
+
 def test_an_unfilled_card_is_refused() -> None:
     """The Impact card TotalEnergies served on the morning of 1 October 2026
     was a template repeating its 94,34 yearly fee in all three rate columns,

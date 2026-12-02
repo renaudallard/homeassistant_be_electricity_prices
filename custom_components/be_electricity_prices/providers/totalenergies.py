@@ -564,11 +564,13 @@ def parse_snapshot(
         # An Impact connection on this product pays the single rate in every
         # band, which only the card says; see FixedRates.single_under_impact.
         energy = replace(energy, single_under_impact=True)
+    publication_label = _extract_publication_month(text)
     included = cev_included(text)
     if included is not None:
-        energy = _without_renewables(energy, included, _vat_multiplier(text))
+        energy = _without_renewables(
+            energy, included, _vat_multiplier(text), publication_label
+        )
     injection = _extract_injection(text, contract.kind)
-    publication_label = _extract_publication_month(text)
     federal_excise = _extract_federal_excise(text)
     energy_contribution = _extract_energy_contribution(text)
     if energy_contribution is None:

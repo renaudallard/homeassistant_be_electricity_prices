@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import fields, replace
+from datetime import date
 
 from ._parse import LINE_BREAK, SIGN_CHARS, parse_sign, to_float
 from ._pdf import vat_multiplier
@@ -63,6 +64,7 @@ from ._totalenergies_overlays import (
     cev_included,
     consumption_row,
 )
+from ._validity import label_month_end
 from .base import ExtractorError
 
 # ---- energy block -------------------------------------------------------------
@@ -482,8 +484,13 @@ def _formulas_hold_contribution(rates: VariableRates, included: float) -> bool:
     return not (spread(0.0) >= _INDEX_MISFIT and spread(included) <= _INDEX_FIT)
 
 
+# The first month whose cards bill VAT on the contribution their formulas
+# hold (_without_renewables).
+_CONTRIBUTION_TAXED_FROM = date(2026, 11, 1)
+
+
 def _without_renewables(
-    energy: EnergyRates, included: float, vat: float
+    energy: EnergyRates, included: float, vat: float, label: str
 ) -> EnergyRates:
     """``energy`` with the green energy contribution taken back out.
 
@@ -495,22 +502,29 @@ def _without_renewables(
     formula printed without it, against its own footnote, is left as
     printed (:func:`_formulas_hold_contribution`).
 
-    The contribution carries no VAT. A printed rate holds the footnote's
-    figure once, so that comes off it. A formula holds the same figure in
-    its base before VAT, and by now that base has been grossed up, so the
-    figure comes off grossed up too. Taking the bare figure off left every
-    formula of the October 2026 cards high by the contribution's VAT, 0,09
-    to 0,20 c/kWh by region: their printed monthly rates solved to 162,5 to
-    164,0 EUR/MWh by region, against 164,41 to 164,74 in all three when the
-    whole grossed figure comes off, September's index, myDrive and
-    myEssential in Wallonia being the low two. The dynamic card's
-    indicative price solves the same way to September's 156,41 Belpex.
+    A printed rate holds the footnote's figure once, so that comes off it.
+    A formula holds the same figure in its base before VAT, and by now that
+    base has been grossed up. The cards of October 2026, the first to fold
+    it in, bill it without VAT, so the figure comes off the base grossed up
+    too: taking the bare figure off left every formula high by the
+    contribution's VAT, 0,09 to 0,20 c/kWh by region, their monthly rates
+    solving to 162,5 to 164,0 EUR/MWh by region against 164,41 to 164,74 in
+    all three, September's index. From November 2026 (the card's title,
+    ``label``) the formula bills VAT on all of it, so only the bare figure
+    comes off and the formula keeps the contribution's VAT: the December
+    cards solve to 237,8 EUR/MWh in all three regions that way, as the
+    professional cards without a contribution do, and to 238,5 to 239,7 the
+    October way. Nothing in a card's text tells the two apart, nor can a
+    card with one column, such as myDynamic's, be fitted, so its month
+    decides; a card whose month cannot be read follows the current rule.
     """
+    month = label_month_end(label)
+    taxed = month is None or month >= _CONTRIBUTION_TAXED_FROM
     rates = dict.fromkeys(_RENEWABLES_CARRIERS, included)
     if not isinstance(energy, VariableRates) or _formulas_hold_contribution(
         energy, included
     ):
-        rates |= dict.fromkeys(_FORMULA_CARRIERS, included * vat)
+        rates |= dict.fromkeys(_FORMULA_CARRIERS, included if taxed else included * vat)
     return replace(
         energy,
         **{

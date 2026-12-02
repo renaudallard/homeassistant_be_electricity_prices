@@ -412,14 +412,25 @@ Contribution Énergie Verte (CEV), dont le montant est fixé à : 1,57 € cent/
 `_without_renewables` (`_totalenergies_cards.py`) takes the contribution back out of every
 printed rate and formula base, so it stays in `TaxOverlay` like every other card's
 and the card's 22,74 is billed once, as 21,17 of energy plus 1,57 of contribution.
-The contribution carries no VAT: a printed rate holds the footnote's figure once,
-while a formula holds it in its base before VAT, so the base, grossed up by then,
-loses it grossed up. Taking the bare figure off a base left every October 2026
-formula high by the contribution's VAT, 0,09 c/kWh in Flanders, 0,17 in Brussels and
-0,20 in Wallonia, on every myDynamic hour and on every month an entry with a key
-re-prices. Read that way the printed monthly rates solved to 162,5 to 164,0 EUR/MWh
-by region; read without VAT on the contribution they solve to 164,41 to 164,74 in all
-three, and the Wallonia myDynamic card's 22,62 is its formula at September's 156,41.
+A printed rate holds the footnote's figure once, while a formula holds it in its
+base before VAT, and the base is grossed up by then. How much comes off that base
+depends on the card's month, read from its title. The October 2026 cards bill the
+contribution without VAT, so the base loses it grossed up. Taking the bare figure
+off left every October formula high by the contribution's VAT, 0,09 c/kWh in
+Flanders, 0,17 in Brussels and 0,20 in Wallonia, on every myDynamic hour and on
+every month an entry with a key re-prices. Read that way the printed monthly rates
+solved to 162,5 to 164,0 EUR/MWh by region; read without VAT on the contribution
+they solve to 164,41 to 164,74 in all three, and the Wallonia myDynamic card's 22,62
+is its formula at September's 156,41. From November 2026 the formulas bill VAT on
+the whole base, the contribution included, so only the bare figure comes off and
+the energy leg keeps the contribution's VAT. The December Electricité Variable cards
+then solve to 237,8 EUR/MWh in all three regions, the index the professional cards,
+which carry no contribution, solve to; read the October way they gave 238,5 to
+239,7, a region apart. The December myDynamic card in Flanders prints 28,99 at
+November's 232,9 and 21,34 at the 162,40 it states, both only this way. Nothing in
+the text tells the two rules apart and a card with one column cannot be fitted, so
+the month decides (`_CONTRIBUTION_TAXED_FROM`); a card whose month cannot be read
+follows the November rule.
 Adding the footnote's figure on top of the printed rate would bill it twice. Keeping
 it in the tax leg is also what the card's footnote 4 asks for, since a change in the
 law reaches a fixed contract. The figure is the one the earlier cards printed in a
@@ -559,7 +570,8 @@ the cards solve to 135,11, columns gives 134,93 hourly and 135,11 by quarter,
 distinct 133,44), about 0,2 c/kWh on that month's rate. The October 2026 cards fold the green energy
 contribution into the formula base but print a monthly rate with the
 contribution outside the VAT, and solve to the September columns mean once it
-is taken out that way, which is how `_without_renewables` takes it out.
+is taken out that way, which is how `_without_renewables` takes it out of an
+October card. From November the contribution's VAT stays in the formula (above).
 
 A closed month settles on the next card (`settle_month`, `totalenergies.py`). The
 cards never name the index their rates are printed at, but the next card's rates are
@@ -807,7 +819,7 @@ The land mines a future maintainer must know, each traceable to a source comment
 
 ## Test fixtures
 
-The tests exercise six real April 2026 fixture PDFs and the October 2026 cards listed below under `tests/fixtures/`
+The tests exercise six real April 2026 fixture PDFs and the later cards listed below under `tests/fixtures/`
 (all read with `layout=True`, i.e. pdfplumber):
 
 | Fixture | Card variant |
@@ -830,6 +842,10 @@ The tests exercise six real April 2026 fixture PDFs and the October 2026 cards l
 | `totalenergies_mydynamic_v_2026-10.pdf` | myDynamic, Flanders, October 2026 (three meter columns, fee below, no feed-in block) |
 | `totalenergies_mydynamic_w_2026-10.pdf` | myDynamic, Wallonia, October 2026 (the same, base printed `5,40`) |
 | `totalenergies_myessential_b_2026-10.pdf` | myEssential, Brussels, October 2026 (formula bases printed without the contribution its footnote names) |
+| `totalenergies_electricite_variable_v_2026-12.pdf` | Electricité Variable, Flanders, December 2026 (VAT on the contribution in the formula, 237,8) |
+| `totalenergies_electricite_variable_w_2026-12.pdf` | the same, Wallonia |
+| `totalenergies_electricite_variable_b_2026-12.pdf` | the same, Brussels |
+| `totalenergies_mydynamic_v_2026-12.pdf` | myDynamic, Flanders, December 2026 (28,99 at 232,9, 21,34 at 162,40) |
 | `totalenergies_injection_mycomfort_v_2026-10.pdf` | myComfort feed-in card, Flanders, October 2026 ("Injection Variable", `0.02151 * BELPEXM -0.625`, 2,74 for the month) |
 | `totalenergies_injection_electricite_fixe_v_2026-09.pdf` | Electricité Fixe feed-in card, Flanders, as still served on 5 October 2026 (dated September) |
 | `totalenergies_injection_electricite_fixe_v_2026-10_nl.pdf` | its Dutch edition, dated October |
