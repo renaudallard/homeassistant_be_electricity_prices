@@ -1830,8 +1830,10 @@ window, as the meter readout that closes a bill settles it, whichever years
 the days fall in. Each hour is weighted on the load and solar profiles of its
 own year. A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
-year-to-date bills it, and listed in `months_on_stand_in_card`; a meter the
-recorder failed to read is listed in `meters_not_read`. The answer has the
+year-to-date bills it, and listed in `months_on_stand_in_card` (not the
+months after a withdrawn product's last card, which that card bills for
+good, with each month's own levies and network); a meter the recorder
+failed to read is listed in `meters_not_read`. The answer has the
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is

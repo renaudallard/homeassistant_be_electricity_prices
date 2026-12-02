@@ -95,6 +95,8 @@ from .pricing import (
     yearly_fixed_fee_for_meter,
 )
 from .providers import get as get_extractor
+from .providers import withdrawn_on
+from .providers._rates import last_card_month
 from .providers._resolve import card_residential_vat
 from .providers.base import ExtractorError, SupplierSnapshot
 from .snapshot_months import month_card
@@ -434,9 +436,14 @@ async def has_own_card(coordinator: BePricesCoordinator, month: date) -> bool:
     """Whether ``month`` is billed on a card of its own rather than on the
     current card standing in for it: the running month is the current
     card's, a closed one needs ``month_card`` to find its card. A custom
-    entry's card is the one typed, whatever the month."""
+    entry's card is the one typed, whatever the month, and a withdrawn
+    product's last card is the one every month after it is billed on, with
+    the month's own levies and network (``_proxy_for_month``)."""
     supplier, contract, region = coordinator._supplier_tuple
     if supplier == SUPPLIER_CUSTOM:
+        return True
+    withdrawn = withdrawn_on(supplier, contract)
+    if withdrawn is not None and month > last_card_month(withdrawn):
         return True
     running = dt_util.now().date().replace(day=1)
     return month == running or (

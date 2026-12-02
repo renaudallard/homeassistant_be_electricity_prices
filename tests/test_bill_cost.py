@@ -354,8 +354,8 @@ def test_the_hours_of_a_day_follow_the_clock() -> None:
 
 ORES = DsoOverlay(distribution_single=0.10, transport=0.0145)
 
-# 0,4 kWh every hour from December 2025 to June 2026.
-_METERED = bill_cost._hours(date(2025, 12, 1), date(2026, 6, 30))
+# 0,4 kWh every hour from December 2025 to November 2026.
+_METERED = bill_cost._hours(date(2025, 12, 1), date(2026, 11, 30))
 
 
 async def _deltas(
@@ -383,11 +383,12 @@ async def _priced(
     march: SupplierSnapshot | None = None,
     spots: dict[datetime, float] | None = None,
     own: Callable[[date], bool] = lambda _month: True,
+    window: tuple[str, str] = ("2026-01-01", "2026-05-31"),
     **extra: Any,
 ) -> dict[str, Any]:
-    """January to May 2026 on ``snapshot``, March on ``march`` when given,
-    with ``spots`` as the cached day-ahead; ``own`` says which months the
-    archive holds a card of their own for."""
+    """``window`` (January to May 2026) on ``snapshot``, March on ``march``
+    when given, with ``spots`` as the cached day-ahead; ``own`` says which
+    months the archive holds a card of their own for."""
     from custom_components.be_electricity_prices import async_setup
 
     assert await async_setup(hass, {})
@@ -420,7 +421,7 @@ async def _priced(
         patch.object(bill_cost, "_ensure_dynamic_spots", new=held),
         patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
     ):
-        return await _cost(hass, entry.entry_id, "2026-01-01", "2026-05-31", user)
+        return await _cost(hass, entry.entry_id, *window, user)
 
 
 async def test_a_month_left_off_the_bill_is_not_covered(
@@ -583,3 +584,32 @@ async def test_a_failed_recorder_read_is_not_covered(
     assert got["failed"]["covered"] is False
     assert got["ok"]["meters_not_read"] == []
     assert got["failed"]["meters_not_read"] == ["sensor.inj"]
+
+
+@pytest.mark.parametrize(
+    ("contract", "stand_in"), [("power_fix", []), ("power_flex", ["2026-11"])]
+)
+async def test_a_withdrawn_product_bills_on_its_last_card_for_good(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    contract: str,
+    stand_in: list[str],
+) -> None:
+    """Eneco withdrew Zon & Wind Vast on 30 October 2026: no card of its own
+    will ever be found for November, which is billed on the last card, as
+    every later month of the contract is. A product still sold is waiting
+    for its card instead."""
+    freezer.move_to("2026-12-02 12:00:00+01:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+    got = await _priced(
+        hass,
+        hass_admin_user.id,
+        snap,
+        own=lambda month: month <= date(2026, 10, 1),
+        window=("2026-11-01", "2026-11-30"),
+        contract=contract,
+    )
+    assert got["breakdown"]["days_priced"] == 30
+    assert got["covered"] is (not stand_in)
+    assert got["months_on_stand_in_card"] == stand_in
