@@ -675,7 +675,10 @@ add it to the typed rates only (`_typed_every_billed_rate`, `cohort_legs.py`). T
 same figure bills the months before November 2026 too, whose own cards print the
 cost beside the energy row: such a month drops the figure its card prints there
 (`_CohortLegs.green_in_rate`), or it would bill the cost twice. With every rate the
-meter bills typed, the cost goes beside them in every month. No card prints the 2027
+meter bills typed, the cost goes beside them in every month. On Dynamic that is the
+formula's base alone: the November cards put the cost in the base and left the
+factor, a multiplier of the index, at 1,08014, so a base typed with the factor
+left blank still leaves the cost out. No card prints the 2027
 figures, so October's stands until Luminus prints them again.
 
 The look-back reads each card from the month before the one billed. Past one it
@@ -899,6 +902,7 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_comfyflex_w_oct_reissue.pdf` | ComfyFlex (variable), Wallonia, October 2026 reissued on the 29th | quarterly formula with no Endex term, index line above the block |
 | `luminus_smartflex_v_oct_reissue.pdf` | SmartFlex (tou), Flanders, October 2026 reissued on the 29th | one-line Flemish label, four figures |
 | `luminus_dynamic_w_oct_reissue.pdf` | Dynamic, Wallonia, October 2026 reissued on the 29th | no green energy row, refused without the archive's figure |
+| `luminus_dynamic_v_oct.pdf` | Dynamic, Flanders, October 2026 | green energy cost printed beside a base of 1,9591 c/kWh excluding VAT |
 | `luminus_dynamic_v_nov.pdf` | Dynamic, Flanders, November 2026 | green energy cost in the energy row, base 3,4208 c/kWh excluding VAT |
 | `luminus_maxxflex_w_nov.pdf` | MaxxFlex (variable), Wallonia, November 2026 | green energy cost in the energy row, mono formula base 6,6115 |
 

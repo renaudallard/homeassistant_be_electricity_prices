@@ -223,10 +223,13 @@ def _manual_energy_leg(
 
 def _typed_every_billed_rate(entry: ConfigEntry, leg: EnergyRates) -> bool:
     """Whether every per-kWh figure ``leg``, a typed signing rate, bills on
-    ``entry``'s meter was typed rather than left blank and so filled from
-    the card it was laid onto.
+    ``entry``'s meter that would carry a green energy cost folded into the
+    card's prices was typed, rather than left blank and so filled from the
+    card it was laid onto.
 
-    A spot-priced leg bills its factor and base, and a spot-monthly one also
+    A spot-priced leg carries it in its base: Luminus folded the cost into
+    Dynamic's base from November 2026 and left its factor, a multiplier of
+    the index rather than an adder, as it was. A spot-monthly one also bills
     any band pair the card printed, which no box replaces. A fixed one bills
     the night circuit's rate, the day/night pair or the single rate, as
     ``pricing._routed_rate`` routes the meter.
@@ -237,10 +240,7 @@ def _typed_every_billed_rate(entry: ConfigEntry, leg: EnergyRates) -> bool:
             leg.factor_transition is not None or leg.factor_pic is not None
         ):
             return False
-        return (
-            data.get(CONF_MANUAL_ENERGY_FACTOR) is not None
-            and data.get(CONF_MANUAL_ENERGY_BASE) is not None
-        )
+        return data.get(CONF_MANUAL_ENERGY_BASE) is not None
     if not isinstance(leg, FixedRates):
         return False
     meter = data.get(CONF_METER, METER_MONO)

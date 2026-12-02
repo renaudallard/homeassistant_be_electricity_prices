@@ -3160,6 +3160,75 @@ async def test_a_month_before_the_fold_bills_a_rate_filled_from_a_folded_card_on
     assert typed.taxes.flanders_renewables == pytest.approx(0.0156)
 
 
+async def test_a_dynamic_base_typed_alone_leaves_the_green_cost_out(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Luminus folded the green energy cost into Dynamic's formula base, from
+    0,02076646 to 0,03626048 in Flanders, and left its factor at 1,08014. A
+    typed base with the factor left blank, no signing card read, leaves the
+    cost out, so November bills October's 1,56 c/kWh beside it and October
+    keeps the figure its card prints. With the base left blank, it is today's
+    and carries the cost: none beside, and October drops its own."""
+    from custom_components.be_electricity_prices.const import (
+        CONF_MANUAL_ENERGY_BASE,
+        CONF_MANUAL_YEARLY_FEE,
+    )
+
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus Dynamic Online Electricité",
+        "2026-10",
+        "luminus_dynamic_v_oct.pdf",
+    )
+    today = parse_snapshot(
+        "luminus_dynamic", fixture_text("luminus_dynamic_v_nov.pdf"), "flanders"
+    )
+    october = parse_snapshot(
+        "luminus_dynamic", fixture_text("luminus_dynamic_v_oct.pdf"), "flanders"
+    )
+    assert isinstance(today.energy, DynamicRates)
+    assert isinstance(october.energy, DynamicRates)
+    assert today.energy.factor == october.energy.factor
+    assert today.energy.base > october.energy.base
+
+    async def billed(answers: dict[str, object]) -> tuple[Any, Any]:
+        from unittest.mock import MagicMock
+
+        from custom_components.be_electricity_prices.cohort import _cohort_legs
+
+        entry = _signed_entry(
+            "luminus_dynamic",
+            "flanders",
+            "fluvius_antwerpen",
+            "2023-03-15",
+            answers=answers,
+        )
+        legs = await _cohort_legs(
+            hass,
+            MagicMock(),
+            EXTRACTORS["luminus"],
+            "luminus_dynamic",
+            "flanders",
+            entry,
+            today,
+        )
+        past = await _signed_month(
+            hass, monkeypatch, entry, date(2026, 10, 1), october, today
+        )
+        return legs.splice(today), past
+
+    live, past = await billed({CONF_MANUAL_ENERGY_BASE: 0.02})
+    assert isinstance(live.energy, DynamicRates)
+    assert live.energy.base == pytest.approx(0.02)
+    assert live.taxes.flanders_renewables == pytest.approx(0.0156)
+    assert past.taxes.flanders_renewables == pytest.approx(0.0156)
+
+    live, past = await billed({CONF_MANUAL_YEARLY_FEE: 80.0})
+    assert live.taxes.flanders_renewables == 0.0
+    assert past.taxes.flanders_renewables == 0.0
+
+
 async def test_a_green_cost_card_that_cannot_be_read_stops_the_look_back(
     hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
