@@ -333,6 +333,7 @@ async def _ytd_capacity(
             billed_peak_on(entry.data, billed_peak_kw, first),
             meter,
             snap_m.taxes.vat_rate,
+            first.year,
         )
         total += monthly * (days_in_ytd / days_in_full_month)
     return total

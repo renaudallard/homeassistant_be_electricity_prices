@@ -592,7 +592,9 @@ async def test_the_backfill_bills_a_contract_on_its_own_meters_peak(
     hass: HomeAssistant,
 ) -> None:
     """The backfill asks each contract's own settings too, so an analog one
-    accrues the flat charge whatever peak the coordinator measures."""
+    accrues the flat charge whatever peak the coordinator measures. The
+    walk bills each day of an analog meter that day's minimum, whatever
+    peak it is handed, so the live figure is the same at 5 kW."""
     from datetime import UTC, date, datetime, timedelta
     from unittest.mock import AsyncMock, patch
 
@@ -729,7 +731,7 @@ async def test_the_backfill_bills_a_contract_on_its_own_meters_peak(
         }
     assert captured, "the backfill imported nothing"
     assert live[2.5] is not None and live[5.0] is not None
-    assert live[5.0] - live[2.5] > 10.0
+    assert live[5.0] == pytest.approx(live[2.5])
     assert captured[-1]["sum"] == pytest.approx(live[2.5], abs=1e-3)
 
 
@@ -1067,3 +1069,208 @@ def test_a_social_entry_never_asked_takes_the_kept_contracts_answer() -> None:
     # Answered since, the answer stands.
     unticked = {**entry.data, "analog_meter": False}
     assert analog_meter(unticked) is False
+
+
+async def test_a_past_years_months_bill_that_years_minimum_peak(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Billed in 2029, an analog meter's 2028 months take 2028's minimum of
+    2,5 kW, not the 3 kW of 2029's sheet; and so does the floor under the
+    network ceiling."""
+    from collections.abc import AsyncIterator
+    from datetime import date
+    from unittest.mock import patch
+
+    from custom_components.be_electricity_prices import fluvius
+    from custom_components.be_electricity_prices.fees import (
+        _capped_capacity_annual,
+        billed_peak_for,
+    )
+    from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
+
+    freezer.move_to("2029-03-15 12:00:00+01:00")
+    fluvius._cache[2028] = fluvius.SheetTerms(0.3276168, 2.5)
+    fluvius._cache[2029] = fluvius.SheetTerms(0.3276168, 3.0)
+    rate = 52.37
+    snap = make_snapshot(
+        dsos={
+            "fluvius_antwerpen": DsoOverlay(
+                distribution_single=0.10,
+                transport=0.0145,
+                capacity_eur_per_kw_year=rate,
+            )
+        }
+    )
+    entry = _flemish("mono", analog_meter=True)
+    peak = billed_peak_for(entry.data, 0.0)
+    assert peak == 3.0
+
+    async def walk(*_a: Any, **_k: Any) -> AsyncIterator[Any]:
+        for month in range(1, 13):
+            first = date(2028, month, 1)
+            days = (date(2028 + month // 12, month % 12 + 1, 1) - first).days
+            yield snap, first, days, days
+
+    with patch(
+        "custom_components.be_electricity_prices.ytd_legs._walk_ytd_months",
+        new=walk,
+    ):
+        total = await _ytd_capacity(
+            hass,
+            None,  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            snap,
+            entry,
+            date(2028, 12, 31),
+            peak,
+            window_start=date(2028, 1, 1),
+        )
+    assert total == pytest.approx(2.5 * rate)
+
+    capped = DsoOverlay(
+        distribution_single=0.10,
+        transport=0.0145,
+        capacity_eur_per_kw_year=rate,
+        network_ceiling_eur_per_kwh=0.3472738,
+    )
+    # A tiny volume leaves the ceiling no headroom: the minimum is all.
+    assert _capped_capacity_annual(
+        capped, 5.0 * rate, 1.0, "mono", year=2028
+    ) == pytest.approx(2.5 * rate)
+    assert _capped_capacity_annual(capped, 5.0 * rate, 1.0, "mono") == pytest.approx(
+        3.0 * rate
+    )
+
+
+async def test_the_backfill_floors_the_ceiling_on_the_billed_years_minimum(
+    hass: HomeAssistant,
+) -> None:
+    """The cap under the network ceiling leaves the minimum of the year the
+    hour is billed in: January 2025 keeps 2025's 2,5 kW once the clock has
+    turned to 2026, whose sheet says 3 kW, as a backfill running across
+    midnight on 31 December would see it."""
+    from datetime import UTC, date, datetime, timedelta
+    from unittest.mock import AsyncMock, patch
+
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices import backfill as bf
+    from custom_components.be_electricity_prices import (
+        cohort,
+        energy_meters,
+        fees,
+        fluvius,
+        ytd_energy,
+    )
+    from custom_components.be_electricity_prices.const import DOMAIN
+    from custom_components.be_electricity_prices.providers._rates import FixedRates
+
+    fluvius._cache[2026] = fluvius.SheetTerms(0.3276168, 3.0)
+    floor = fluvius.capacity_floor_kw
+    # The ceiling a hair above the per-kWh network term: no headroom, so the
+    # minimum is all the capacity charge bills.
+    snap = make_snapshot(
+        energy=FixedRates(single=0.20),
+        dsos={
+            "fluvius_antwerpen": DsoOverlay(
+                distribution_single=0.10,
+                transport=0.0145,
+                capacity_eur_per_kw_year=52.37,
+                network_ceiling_eur_per_kwh=0.1146,
+            )
+        },
+        taxes=TaxOverlay(federal_excise=0.04876, energy_contribution=0.0),
+    )
+    entry = _flemish("mono", solar_regime="none", consumption_kwh="sensor.cons_total")
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_current_year_cost",
+        suggested_object_id="digital_current_year_cost",
+        config_entry=entry,
+    )
+    start = dt_util.start_of_local_day(date(2025, 1, 1)).astimezone(UTC)
+    stop = dt_util.start_of_local_day(date(2025, 2, 1)).astimezone(UTC)
+    hours: list[datetime] = []
+    when = start
+    while when < stop:
+        hours.append(when)
+        when += timedelta(hours=1)
+    per_hour = {h: 0.4 for h in hours}
+    per_day: dict[date, float] = {}
+    for h in hours:
+        local_day = dt_util.as_local(h).date()
+        per_day[local_day] = per_day.get(local_day, 0.0) + 0.4
+    coordinator = SimpleNamespace(
+        hass=hass,
+        _snapshot=snap,
+        _session=None,
+        _historical_spots={},
+        _historical_spot_quarters={},
+        _spp_weights={},
+        _rlp_weights={},
+        _ensure_historical_spots=AsyncMock(),
+        _ensure_spp_weights=AsyncMock(),
+        _ensure_rlp_weights=AsyncMock(),
+        _billed_peak_kw=lambda: 5.0,
+    )
+    entry.runtime_data = coordinator  # type: ignore[misc]
+
+    async def fake_hourly(
+        _h: Any, entity_id: str, _s: Any, _e: Any
+    ) -> dict[datetime, float]:
+        return dict(per_hour) if entity_id == "sensor.cons_total" else {}
+
+    async def fake_daily(
+        _h: Any, entity_id: str, _s: Any, _e: Any
+    ) -> dict[date, float]:
+        return dict(per_day) if entity_id == "sensor.cons_total" else {}
+
+    async def backfilled(running: int) -> float:
+        captured: list[dict[str, Any]] = []
+
+        def fake_import(_h: Any, _meta: Any, stats: Any) -> None:
+            captured.extend(stats)
+
+        def floor_kw(year: int | None = None) -> float:
+            return floor(running if year is None else year)
+
+        with (
+            patch.object(energy_meters, "_recorder_hourly_kwh", new=fake_hourly),
+            patch.object(energy_meters, "_recorder_daily_kwh", new=fake_daily),
+            patch.object(ytd_energy, "_top_up_today_hourly", new=AsyncMock()),
+            patch.object(
+                cohort, "_effective_snapshot_for_month", AsyncMock(return_value=snap)
+            ),
+            patch.object(fees, "capacity_floor_kw", new=floor_kw),
+            patch.object(bf, "BePricesCoordinator", SimpleNamespace),
+            patch(
+                "homeassistant.components.recorder.statistics.async_import_statistics",
+                new=fake_import,
+            ),
+            patch(
+                "homeassistant.components.recorder.get_instance",
+                return_value=make_recorder(),
+            ),
+            patch(
+                "homeassistant.util.dt.now",
+                lambda: (
+                    dt_util.start_of_local_day(date(2025, 1, 31))
+                    + timedelta(hours=23, minutes=59)
+                ),
+            ),
+        ):
+            await bf._backfill_cost_sensor(
+                hass,
+                entry,
+                coordinator,  # type: ignore[arg-type]
+                hours,
+                {},
+                {},
+            )
+        assert captured, "the backfill imported nothing"
+        return float(captured[-1]["sum"])
+
+    assert await backfilled(2026) == pytest.approx(await backfilled(2025), abs=1e-6)

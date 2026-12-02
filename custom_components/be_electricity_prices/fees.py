@@ -126,12 +126,14 @@ def billed_peak_for(data: Mapping[str, Any], peak_kw: float) -> float:
 
 def billed_peak_on(data: Mapping[str, Any], peak_kw: float, day: date) -> float:
     """``peak_kw``, what :func:`billed_peak_for` bills the meter the entry has
-    now on, as ``day`` was billed: the minimum on a day before a recorded
-    replacement of the analog meter (``analog_meter``), which the digital one
-    that measures ``peak_kw`` was not yet in place for. Unchanged on every
-    other day and every other entry, and on a connection billed none."""
-    if peak_kw and not analog_meter(data) and analog_meter(data, day):
-        return capacity_floor_kw()
+    now on, as ``day`` was billed: the minimum of ``day``'s year on a day the
+    meter was analog (``analog_meter``), which covers a day before a recorded
+    replacement, when the digital one that measures ``peak_kw`` was not yet
+    in place, and every day of a meter still analog, whose ``peak_kw`` is the
+    running year's minimum. Unchanged on every other day and every other
+    entry, and on a connection billed none."""
+    if peak_kw and analog_meter(data, day):
+        return capacity_floor_kw(day.year)
     return peak_kw
 
 
@@ -177,6 +179,7 @@ def _capped_capacity_monthly_eur(
     peak_kw: float,
     meter: MeterType | None = None,
     vat_rate: float = 0.0,
+    year: int | None = None,
 ) -> float:
     """One month of the Flemish capacity charge after the VREG ceiling.
 
@@ -193,6 +196,9 @@ def _capped_capacity_monthly_eur(
     meter the household need not have: the headroom is measured against the
     per-kWh network term, and that term follows the meter the rest of the
     quote is priced on.
+
+    ``year`` is the billed month's, whose minimum peak floors the cap; the
+    running year's by default.
     """
     monthly = _capacity_monthly_eur(overlay, peak_kw)
     if not monthly:
@@ -203,6 +209,7 @@ def _capped_capacity_monthly_eur(
         _annual_consumption_kwh(entry),
         meter or entry.data.get(CONF_METER, METER_MONO),
         vat_rate,
+        year,
     )
     return capped / 12.0
 
@@ -230,6 +237,7 @@ def _capped_capacity_annual(
     annual_kwh: float,
     meter: MeterType,
     vat_rate: float = 0.0,
+    year: int | None = None,
 ) -> float:
     """The Flemish capacity charge after the VREG ceiling, in EUR/year.
 
@@ -268,6 +276,9 @@ def _capped_capacity_annual(
     capacity charge they are measured against has already been grossed by
     ``apply_vat``, so the difference is put on that basis before the two are
     compared. On a residential card the factor is 1 and nothing moves.
+
+    The minimum is ``year``'s (the running year's by default), the year the
+    charge is billed for.
     """
     if overlay is None or overlay.network_ceiling_eur_per_kwh is None:
         return capacity_annual
@@ -283,7 +294,7 @@ def _capped_capacity_annual(
     # ``_billed_peak_kw`` already floors the PEAK at the regulated minimum, so
     # the charge arrives at or above it; the cap is the only thing that can
     # push it under, and the card forbids that.
-    minimum = capacity_floor_kw() * (overlay.capacity_eur_per_kw_year or 0.0)
+    minimum = capacity_floor_kw(year) * (overlay.capacity_eur_per_kw_year or 0.0)
     return max(capped, min(capacity_annual, minimum))
 
 

@@ -874,6 +874,7 @@ async def _accrue_cost(
                 entry,
                 billed_peak_on(entry.data, billed_peak_kw, local.date()),
                 vat_rate=snap_h.taxes.vat_rate,
+                year=local.year,
             )
             if monthly:
                 days_in_full_month = calendar.monthrange(
