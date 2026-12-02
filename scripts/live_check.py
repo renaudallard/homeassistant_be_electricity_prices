@@ -1197,7 +1197,7 @@ _INJECTION_BASE_BOUNDS = (-0.2, 0.05)
 # The ceiling follows the market: November 2026's day-ahead mean of 232,8
 # EUR/MWh put Engie's Flextime peak at 0,2176 and Belvus's SPP credit at
 # 0,2097 on the December cards. 0,50 leaves room for a month above 500
-# EUR/MWh and still catches a credit of 0,005 or more read in c/kWh (2,10
+# EUR/MWh and still catches a credit of more than 0,005 read in c/kWh (2,10
 # for 0,021). A smaller one read so lands under it: Mega's Smart and Online
 # cards print 0,002 to 0,005, which the 0,20 ceiling still caught.
 _INJECTION_RATE_BOUNDS = (-0.10, 0.50)
