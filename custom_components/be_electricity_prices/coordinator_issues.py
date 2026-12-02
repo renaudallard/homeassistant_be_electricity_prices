@@ -57,11 +57,13 @@ from .const import (
     CONF_DSO_TARIFF_MODE,
     CONF_METER,
     CONF_REGION,
+    CONF_SOLAR_REGIME,
     CONF_SUPPLIER,
     DOMAIN,
     DSO_MODE_IMPACT,
     METER_EXCLUSIVE_NIGHT,
     REGION_BRUSSELS,
+    SOLAR_REGIME_INJECTION,
 )
 from .fees import (
     _compensation_kva,
@@ -81,6 +83,7 @@ from .signing_month import _parse_iso_date
 from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )
+from .spot_stats import spots_available
 
 # Every Repairs issue this integration raises, by the kind its id opens with.
 # The ids embed the entry id and only a ticking coordinator resolves them, so
@@ -771,16 +774,32 @@ class _IssuesMixin:
         fetches is the last one published for the product, and it never
         moves again: without this card that looks exactly like a supplier
         that simply has not changed its prices.
+
+        Worded apart for a product indexed on the day-ahead market on an
+        entry with no day-ahead source: it bills the figures its last card
+        prints, an earlier month's index, for every month after it, and
+        credits nothing where the card prints no feed-in figure, so the card
+        asks for a key or the keyless setting rather than saying it stays
+        right.
         """
         extractor = self._entry_extractor()
         contract = self._entry_contract()
         if extractor is None or contract is None or contract.withdrawn is None:
             self._sync_issue("contract_withdrawn", False)
             return
+        indexed = contract.month_indexed_energy or (
+            contract.spot_indexed_injection
+            and self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
+        )
         self._sync_issue(
             "contract_withdrawn",
             True,
             extra={"since": contract.withdrawn.isoformat()},
+            translation_key=(
+                "contract_withdrawn_no_spots"
+                if indexed and not spots_available(self.entry.data)
+                else None
+            ),
         )
 
     def _sync_deprecated_supplier_issue(self) -> None:

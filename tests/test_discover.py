@@ -765,8 +765,9 @@ def test_readme_documents_every_repairs_issue() -> None:
     The three ``supplier_deprecated`` variants share one issue id and differ
     only in translation key, so only the base name is a card a user can see,
     ``register_pair_covered`` is the second wording of
-    ``register_pair_incomplete``, and ``federal_levies_unread`` that of
-    ``excise_law_unread``.
+    ``register_pair_incomplete``, ``federal_levies_unread`` that of
+    ``excise_law_unread``, and ``contract_withdrawn_no_spots`` that of
+    ``contract_withdrawn``.
     """
     import json
     import re
@@ -785,6 +786,7 @@ def test_readme_documents_every_repairs_issue() -> None:
         "register_pair_covered",
         "brussels_power_term_indicative",
         "federal_levies_unread",
+        "contract_withdrawn_no_spots",
     }
     raised = {key for key in strings["issues"] if key not in variants}
 

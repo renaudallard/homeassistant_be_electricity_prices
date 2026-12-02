@@ -2691,7 +2691,9 @@ async def test_sync_withdrawn_contract_issue_creates_and_clears(
     """An entry on a product its supplier stopped selling keeps pricing on the
     last card, which never moves again, so the Repairs card is the only thing
     that tells it apart from a supplier whose prices simply did not change."""
-    entry = make_entry(supplier="octaplus", contract="octaplus_flux", region="wallonia")
+    entry = make_entry(
+        supplier="octaplus", contract="octaplus_flux", region="wallonia", api_key="k"
+    )
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
     issue_id = f"contract_withdrawn_{entry.entry_id}"
@@ -2716,6 +2718,42 @@ async def test_sync_withdrawn_contract_issue_creates_and_clears(
     coord._sync_withdrawn_contract_issue()
     assert registry.async_get_issue(DOMAIN, issue_id) is None
     assert not coord._card_is_final()
+
+
+@pytest.mark.parametrize(
+    ("contract", "extra", "worded"),
+    [
+        # Energy on the month's mean: every solar regime.
+        ("octaplus_flux", {}, "contract_withdrawn_no_spots"),
+        ("octaplus_flux", {"api_key": "k"}, "contract_withdrawn"),
+        ("octaplus_flux", {"keyless_spots": True}, "contract_withdrawn"),
+        # A fixed card whose feed-in is index-linked: the injection regime only.
+        ("power_fix", {}, "contract_withdrawn"),
+        ("power_fix", {"solar_regime": "injection"}, "contract_withdrawn_no_spots"),
+        (
+            "power_fix",
+            {"solar_regime": "injection", "keyless_spots": True},
+            "contract_withdrawn",
+        ),
+    ],
+)
+async def test_a_withdrawn_indexed_contract_without_day_ahead_asks_for_a_source(
+    hass: HomeAssistant, contract: str, extra: dict[str, Any], worded: str
+) -> None:
+    """With no day-ahead source a withdrawn product indexed on the market
+    bills its last card's printed figure, an earlier month's index, for every
+    month after it, so the card must not say that stays right. Same issue id,
+    so a key added later rewords the card already raised."""
+    supplier = "octaplus" if contract == "octaplus_flux" else "eneco"
+    entry = make_entry(supplier=supplier, contract=contract, **extra)
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._sync_withdrawn_contract_issue()
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"contract_withdrawn_{entry.entry_id}"
+    )
+    assert issue is not None
+    assert issue.translation_key == worded
 
 
 @pytest.fixture
@@ -4870,8 +4908,9 @@ def test_repair_issue_kinds_match_the_declared_strings() -> None:
     # The three supplier_deprecated variants share ONE issue id and differ
     # only in translation_key, so only the base name is a removable kind, and
     # register_pair_covered is register_pair_incomplete's second wording, as
-    # brussels_power_term_indicative is brussels_power_term_missing's and
-    # federal_levies_unread excise_law_unread's.
+    # brussels_power_term_indicative is brussels_power_term_missing's,
+    # federal_levies_unread excise_law_unread's and contract_withdrawn_no_spots
+    # contract_withdrawn's.
     declared = set(strings["issues"]) - {
         "supplier_deprecated_no_successor",
         "supplier_deprecated_ended",
@@ -4879,6 +4918,7 @@ def test_repair_issue_kinds_match_the_declared_strings() -> None:
         "register_pair_covered",
         "brussels_power_term_indicative",
         "federal_levies_unread",
+        "contract_withdrawn_no_spots",
     }
     assert declared == set(_REPAIR_ISSUE_KINDS)
 
