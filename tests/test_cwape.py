@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from collections.abc import Iterator
 from datetime import date, timedelta
@@ -91,6 +92,7 @@ def _forget() -> Iterator[None]:
         cwape._failed_at.clear()
         cwape._locks.clear()
         cwape._listing = None
+        cwape._checked.clear()
 
     clear()
     yield
@@ -275,7 +277,7 @@ class _Session:
         return _Response(b"", 404) if body is None else _Response(body)
 
 
-async def test_a_year_is_read_once_off_one_listing() -> None:
+async def test_a_year_is_read_once_off_one_listing(freezer: Any) -> None:
     session: Any = _Session()
     await cwape.ensure_network(session, 2026, DSO_ORES)
     assert len(session.asked) == 3, session.asked
@@ -286,6 +288,14 @@ async def test_a_year_is_read_once_off_one_listing() -> None:
     session.asked.clear()
     await cwape.ensure_network(session, 2026, DSO_ORES)
     assert session.asked == [], "a year held was read again"
+    # A year covered asks the listing again once a day, for a grid published
+    # again, and reads nothing it holds.
+    freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
+    await cwape.ensure_network(session, 2026, DSO_ORES)
+    assert session.asked == []
+    freezer.tick(timedelta(days=1))
+    await cwape.ensure_network(session, 2026, DSO_ORES)
+    assert session.asked == [cwape._LISTING_URL]
 
 
 async def test_the_live_check_reads_a_year_as_it_is_now() -> None:
@@ -444,6 +454,10 @@ _AIESH_2027 = f"AIESH%20{_PERIODIC}2027.xlsx"
 _AIESH_2027_SUPERSEDED = f"AIESH%20-%20{_PERIODIC}2027.xlsx"
 _RESA_2027 = f"RESA%20ELEC%20{_PERIODIC}2027.xlsx"
 _RESA_2027_SUPERSEDED = f"RESA%20-%20{_PERIODIC}2027.xlsx"
+# The 2025 transport grid published on 29 November 2024, and the one from 1
+# March 2025 published on 18 February 2025.
+_TRANSPORT_2025 = "Tarifs%20de%20transport%202025%20-%20proposition%20de%20grille.xlsx"
+_TRANSPORT_2025_MARCH = "Tarifs%20de%20transport%202025%20-%20proposition%20de%20grille%20-%201er%20mars.xlsx"
 
 
 def _december_session() -> Any:
@@ -457,6 +471,8 @@ def _december_session() -> Any:
         "GRD%27s-Tarifs%20de%20refacturation%20du%20transport%202026.xlsx": (
             "cwape_transport_2026.xlsx"
         ),
+        _TRANSPORT_2025: "cwape_transport_2025.xlsx",
+        _TRANSPORT_2025_MARCH: "cwape_transport_2025_march.xlsx",
     }
     session = _Session(_LISTING_DECEMBER)
     for doc in cwape.parse_listing(_LISTING_DECEMBER):
@@ -474,14 +490,14 @@ async def test_a_grid_published_again_replaces_the_one_before(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """AIESH's 2027 grid of 30 November 2026 names its Impact bands red,
-    orange and green hours and raises the regulatory balances to 0,0085821:
-    it is read, and the July 2025 grid it replaces is not, which billed every
-    month of 2027 0,0053442 short."""
+    orange and green hours and raises the regulatory balances to 0,0085821.
+    It is listed beside the July 2025 grid it replaces, valid on the same
+    days: both are read and the one published last is billed. The July 2025
+    one, read first, billed every month of 2027 0,0053442 short."""
     session = _december_session()
     with caplog.at_level("WARNING", logger=cwape.__name__):
         await cwape.ensure_network(session, 2027, "aiesh")
     assert not [r for r in caplog.records if r.name == cwape.__name__]
-    assert _AIESH_2027_SUPERSEDED not in _files(session.asked)
     grid, _transport = cwape.cached_network(date(2027, 1, 1), "aiesh")
     assert grid is not None
     assert grid.single == pytest.approx(0.1396906, abs=1e-7)
@@ -494,19 +510,20 @@ async def test_a_grid_published_again_replaces_the_one_before(
         assert moved == pytest.approx(0.0085821 - 0.0032379, abs=1e-7), band
 
 
-async def test_a_grid_replaced_is_not_billed_while_its_successor_fails(
+async def test_a_grid_published_again_wins_the_days_both_cover(
     freezer: Any,
 ) -> None:
     """RESA's 2027 grid of 30 November 2026 fails its first download: the
-    year before's stands in rather than the July 2025 grid it replaces, and
-    once it reads it is billed from January."""
+    July 2025 grid it replaces, valid through January, stands in. Once the
+    new one reads it is billed from January, where both begin, which went to
+    the one read first."""
     session = _december_session()
     resa = next(url for url in session.pages if url.endswith(_RESA_2027))
     session.failing.add(resa)
     await cwape.ensure_network(session, 2027, DSO_RESA)
-    assert _RESA_2027_SUPERSEDED not in _files(session.asked)
     grid, _transport = cwape.cached_network(date(2027, 1, 1), DSO_RESA)
-    assert grid is not None and grid.valid_from == date(2026, 1, 1)
+    assert grid is not None
+    assert grid.single == pytest.approx(0.1077724, abs=1e-7)
     freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
     await cwape.ensure_network(session, 2027, DSO_RESA)
     grid, _transport = cwape.cached_network(date(2027, 1, 1), DSO_RESA)
@@ -514,22 +531,157 @@ async def test_a_grid_replaced_is_not_billed_while_its_successor_fails(
     assert grid.single == pytest.approx(0.1197949, abs=1e-7)
 
 
-def test_only_the_latest_publication_of_a_year_is_read() -> None:
-    """RESA's 2028 grid of 30 November 2026 is listed as a PDF alone, beside
-    a gas workbook titled as electricity and the July 2025 workbook it
-    replaces: the PDF is read. A year published once reads as it did."""
+def _published_again(session: Any, listing: list[Any], file: str, day: str) -> str:
+    """List ``file``'s record again as published on ``day``, served as AIEG's
+    2026 workbook to tell it apart, and give the new file's name."""
+    held = next(item for item in listing if item["field_file"].endswith(file))
+    again = {
+        **held,
+        "field_file": held["field_file"].replace(".xlsx", "%20bis.xlsx"),
+        "rendered_entity": (
+            f'<div class="field-created"><time datetime="{day}T10:00:00+01:00">'
+            "</time></div>"
+        ),
+    }
+    listing.append(again)
+    session.pages[cwape._LISTING_URL] = json.dumps(listing).encode()
+    session.pages[cwape._SITE + again["field_file"]] = (
+        _FIXTURES / "cwape_aieg_2026.xlsx"
+    ).read_bytes()
+    return str(again["field_file"]).rsplit("/", 1)[-1]
+
+
+async def test_a_covered_year_reads_a_grid_published_again(freezer: Any) -> None:
+    """RESA's and AIESH's 2026 grids and the 2026 transport grid are held,
+    so 2026 is covered for both, when AIESH's 2026 grid is approved again.
+    Within a day nothing is asked. The next day RESA's entry asks first, and
+    AIESH's, asking right after, still reads its own new grid, which the
+    listing asked for RESA's alone left unread. Each year of an operator
+    has its own day too: ORES's 2027 entry asking first does not hold back
+    its 2026 grid published again, which a backfill asks for."""
+    session = _december_session()
+    listing = json.loads(_LISTING_DECEMBER)
+    for doc in cwape.parse_listing(_LISTING_DECEMBER):
+        for year, fixture in ((2026, "_0"), (2027, "_1")):
+            if doc.url.endswith(f"ORES%20-%20{_PERIODIC}{year}{fixture}.xlsx"):
+                session.pages[doc.url] = (
+                    _FIXTURES / f"cwape_ores_{year}.xlsx"
+                ).read_bytes()
+    for year, dso in (
+        (2026, DSO_RESA),
+        (2026, "aiesh"),
+        (2026, DSO_ORES),
+        (2027, DSO_ORES),
+    ):
+        await cwape.ensure_network(session, year, dso)
+    for dso in (DSO_RESA, "aiesh", DSO_ORES):
+        assert cwape._covered(dso, 2026) == (True, True), dso
+    grid, _transport = cwape.cached_network(date(2026, 12, 1), "aiesh")
+    assert grid == _grid("aiesh")
+    aiesh = _published_again(
+        session, listing, f"AIESH%20-%20{_PERIODIC}2026.xlsx", "2026-12-05"
+    )
+    ores = _published_again(
+        session, listing, f"ORES%20-%20{_PERIODIC}2026_0.xlsx", "2026-12-05"
+    )
+    session.asked.clear()
+    freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
+    await cwape.ensure_network(session, 2026, DSO_RESA)
+    await cwape.ensure_network(session, 2026, "aiesh")
+    await cwape.ensure_network(session, 2026, DSO_ORES)
+    assert session.asked == [], "a covered year asked the listing within a day"
+    freezer.tick(timedelta(days=1))
+    for year, dso in (
+        (2026, DSO_RESA),
+        (2026, "aiesh"),
+        (2027, DSO_ORES),
+        (2026, DSO_ORES),
+    ):
+        await cwape.ensure_network(session, year, dso)
+    assert sorted(_files(session.asked)[1:]) == sorted([aiesh, ores])
+    for dso in ("aiesh", DSO_ORES):
+        grid, _transport = cwape.cached_network(date(2026, 12, 1), dso)
+        assert grid == _grid("aieg"), dso
+
+
+def _grid_files(
+    documents: list[Any], year: int, operator: tuple[str, str]
+) -> list[str]:
+    return _files([doc.url for doc in cwape._grid_documents(documents, year, operator)])
+
+
+def test_every_publication_of_a_year_is_read() -> None:
+    """Each day a year's grid was published gives its workbook, else its PDF:
+    RESA's 2028 grid of 30 November 2026 is listed as a PDF alone, beside a
+    gas workbook titled as electricity, which is left out, and the July 2025
+    workbook it replaces."""
     documents = cwape.parse_listing(_LISTING_DECEMBER)
 
     def grids(dso: str, year: int) -> list[str]:
-        return _files(
-            [
-                doc.url
-                for doc in cwape._grid_documents(documents, year, cwape._OPERATORS[dso])
-            ]
-        )
+        return _grid_files(documents, year, cwape._OPERATORS[dso])
 
-    assert grids(DSO_RESA, 2028) == [f"RESA%20ELEC%20{_PERIODIC}2028.pdf"]
-    assert grids("aiesh", 2027) == [_AIESH_2027]
-    assert grids(DSO_RESA, 2027) == [_RESA_2027]
+    assert grids(DSO_RESA, 2028) == [
+        f"RESA%20ELEC%20{_PERIODIC}2028.pdf",
+        f"RESA%20-%20{_PERIODIC}2028.xlsx",
+    ]
+    assert grids("aiesh", 2027) == [_AIESH_2027, _AIESH_2027_SUPERSEDED]
+    assert grids(DSO_RESA, 2027) == [_RESA_2027, _RESA_2027_SUPERSEDED]
     assert grids(DSO_ORES, 2027) == [f"ORES%20-%20{_PERIODIC}2027_1.xlsx"]
     assert grids(DSO_REW, 2027) == [f"REW%20-%20{_PERIODIC}2027.pdf"]
+
+
+async def test_a_year_split_in_two_grids_bills_each_part() -> None:
+    """The 2025 transport grid was published on 29 November 2024 and the one
+    from 1 March 2025 on 18 February 2025: both are read, so January bills
+    the first, which a read of the last publication alone left to 2024's."""
+    session = _december_session()
+    documents = cwape.parse_listing(_LISTING_DECEMBER)
+    held = await cwape.read_transports(session, documents, 2025)
+    assert len(held) == 2
+    january = cwape.valid_on(held, date(2025, 1, 15))
+    june = cwape.valid_on(held, date(2025, 6, 1))
+    assert january is not None and january.rate == pytest.approx(0.0301821)
+    assert june is not None and june.valid_from == date(2025, 3, 1)
+
+
+def test_a_grid_for_the_first_months_published_last_bills_only_those() -> None:
+    """AIEG published its grid from 1 March 2023 on 20 February 2023 and the
+    one for January and February the day after: both are read, and June
+    bills the one from March, where the last publication alone billed the
+    January grid all year as the latest begun."""
+    url = cwape._SITE + "/sites/default/files/cwape-documents/"
+    march_file = (
+        "AIEG-Tarifs%202023%20pr%C3%A9l%C3%A8vement%20-du%2001032023%20au%2031122023"
+    )
+    january_file = (
+        "AIEG-Tarifs%20p%C3%A9riodiques%20-%20Pr%C3%A9l%C3%A8vement%20-%20"
+        "01%2001%202023%20au%2028%2002%202023"
+    )
+    documents = [
+        cwape._Document(cwape._GRID_TYPE, "213", 2023, f"{url}{name}.{ext}", published)
+        for name, published in (
+            (march_file, date(2023, 2, 20)),
+            (january_file, date(2023, 2, 21)),
+        )
+        for ext in ("xlsx", "pdf")
+    ]
+    files = _grid_files(documents, 2023, cwape._OPERATORS["aieg"])
+    assert files == [f"{january_file}.xlsx", f"{march_file}.xlsx"]
+    from dataclasses import replace
+
+    year = _grid("aieg")
+    january = replace(
+        year,
+        valid_from=date(2023, 1, 1),
+        valid_to=date(2023, 2, 28),
+        published=date(2023, 2, 21),
+    )
+    march = replace(
+        year,
+        valid_from=date(2023, 3, 1),
+        valid_to=date(2023, 12, 31),
+        single=0.2,
+        published=date(2023, 2, 20),
+    )
+    assert cwape.valid_on([january, march], date(2023, 6, 1)) == march
+    assert cwape.valid_on([january, march], date(2023, 1, 1)) == january

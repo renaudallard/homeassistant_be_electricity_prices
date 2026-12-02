@@ -49,11 +49,13 @@ A grid states the days it is valid. The one valid on a delivery month is
 billed, else the latest that began before it, so from 1 January until the
 year's grid is read the year before's stands in. Nothing read is kept over a
 restart, so where a year's documents do not cover it the year before's are
-read too. A grid the CWaPE approves again is listed beside the one it
-replaces, as AIESH's and RESA's 2027 to 2029 grids were on 30 November 2026:
-only the documents of the last day a year's grids were published are read,
-so the one replaced is never billed, not even while its successor fails to
-read, when the year before's stands in and the failure is logged.
+read too. Every grid listed for a year is read: the CWaPE has published a
+year's grids on two days, AIEG's, AIESH's and REW's 2023 grids each for part
+of the year, and the 2025 transport grid for the whole year, then one from
+1 March. A grid it approves again is listed beside the one it replaces, as
+AIESH's and RESA's 2027 to 2029 grids were on 30 November 2026, so between
+grids beginning on the same day the one published last is billed, and each
+operator's year held asks the listing again once a day for such a grid.
 
 Never raises, for the reason ``brugel.py`` gives: the fetch runs inside the
 coordinator tick, and a failure leaves the entry on the figures it typed.
@@ -66,7 +68,7 @@ import json
 import logging
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, Final
 from urllib.parse import unquote
@@ -110,6 +112,9 @@ _OPERATORS: Final[Mapping[str, tuple[str, str]]] = {
 FIRST_YEAR: Final = 2026
 _TIMEOUT: Final = 30
 _FAILURE_RETRY_S: Final = 6 * 3600
+# How long a year whose grids are held goes without asking the listing for
+# one published again.
+_RELIST_S: Final = 24 * 3600
 # What reading a workbook may inflate, counted on the bytes read rather than
 # the sizes the zip states (synergrid's WorkbookZip). Measured on 6 November
 # 2026 over the 2026 and 2027 grids: RESA's workbook unpacks to 1,8 MB, of
@@ -170,6 +175,9 @@ class GridTerms:
     eco: float
     fixed_per_year: float
     prosumer_per_kva_year: float
+    # The day the listing says it was published, which only ranks grids
+    # beginning on the same day (:func:`valid_on`).
+    published: date = field(default=date.min, compare=False)
 
     def overlay_fields(self) -> dict[str, float | None]:
         """The DSO overlay fields this grid sets, excluding VAT: every
@@ -196,6 +204,7 @@ class TransportTerms:
     valid_from: date
     valid_to: date
     rate: float
+    published: date = field(default=date.min, compare=False)
 
     def overlay_fields(self) -> dict[str, float | None]:
         """The DSO overlay field this grid sets, excluding VAT."""
@@ -225,11 +234,14 @@ class _Row:
 
 # Each document read, by its address, for the life of the process; one that
 # did not read is asked again after the backoff. The listing is kept as long,
-# answered or not: it is only asked while a year is not covered.
+# answered or not, and asked again for an operator's year it covers once a
+# day (_checked), for a grid published again.
 _grids: dict[str, dict[str, GridTerms]] = {}
 _transport: dict[str, TransportTerms] = {}
 _failed_at: dict[str, datetime] = {}
 _listing: tuple[datetime, list[_Document]] | None = None
+# When each operator's year last went through the listing.
+_checked: dict[tuple[str, int], datetime] = {}
 # One read at a time: entries tick together, and the answer is the same.
 _locks: dict[str, asyncio.Lock] = {}
 
@@ -255,12 +267,13 @@ def cached_network(
 
 def valid_on[T: (GridTerms, TransportTerms)](held: Iterable[T], day: date) -> T | None:
     """The grid of ``held`` valid on ``day``, else the latest that began
-    before it, never one that begins after, or ``None``."""
+    before it, never one that begins after, or ``None``. Of grids beginning
+    on the same day, the one published last: a grid approved again."""
     started = [terms for terms in held if terms.valid_from <= day]
     valid = [terms for terms in started if day <= terms.valid_to]
     if not (valid or started):
         return None
-    return max(valid or started, key=lambda terms: terms.valid_from)
+    return max(valid or started, key=lambda terms: (terms.valid_from, terms.published))
 
 
 def _covers[T: (GridTerms, TransportTerms)](held: Iterable[T], year: int) -> bool:
@@ -273,24 +286,36 @@ def _covers[T: (GridTerms, TransportTerms)](held: Iterable[T], year: int) -> boo
 
 
 async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) -> None:
-    """Read ``dso``'s grid and the transport grid for ``year`` unless held,
-    and the year before's where those do not cover the year, never raising.
+    """Read ``dso``'s grids and the transport grids listed for ``year`` not
+    held yet, and the year before's where those do not cover the year, never
+    raising. A year they cover asks the listing again once a day, for a grid
+    published again.
 
     Only for a custom Walloon entry that takes its network from its operator's
     grid, and a withdrawn product past its last card's year. Nothing for
     another operator or a year before :data:`FIRST_YEAR`.
     """
     operator = _OPERATORS.get(dso)
-    if operator is None or _covered(dso, year) == (True, True):
+    if operator is None or year < FIRST_YEAR:
+        return
+    checked = _checked.get((dso, year))
+    if (
+        _covered(dso, year) == (True, True)
+        and checked is not None
+        and (dt_util.utcnow() - checked).total_seconds() < _RELIST_S
+    ):
         return
     async with _lock():
-        documents: list[_Document] | None = None
+        documents = await _listed(session)
+        _checked[(dso, year)] = dt_util.utcnow()
         for wanted in (year, year - 1):
-            grid, transport = _covered(dso, year)
+            # Every document of the year not held yet, and of the year
+            # before only the kinds the year's do not cover.
+            grid, transport = (False, False)
+            if wanted != year:
+                grid, transport = _covered(dso, year)
             if (grid and transport) or wanted < FIRST_YEAR:
                 return
-            if documents is None:
-                documents = await _listed(session)
             for doc in _wanted(documents, wanted, operator, grid, transport):
                 if not _held_or_backing_off(doc.url):
                     await _read(session, doc, dso)
@@ -330,38 +355,38 @@ def _wanted(
 def _grid_documents(
     documents: Sequence[_Document], year: int, operator: tuple[str, str]
 ) -> list[_Document]:
-    """The operator's grid for ``year`` as last published (:func:`_latest`),
-    off its workbook, else off its PDF."""
+    """The operator's grids for ``year``, the last published first, each day's
+    off its workbook, else off its PDF: RESA published its new 2028 grid as
+    a PDF alone beside the workbook of the one it replaces."""
     grd, name = operator
-    grids = _latest(
-        [
-            doc
-            for doc in documents
-            if doc.kind == _GRID_TYPE
-            and doc.operator == grd
-            and doc.year == year
-            and _names(doc.url, name)
-            and _GAS_RE.search(_file_name(doc.url)) is None
+    grids = [
+        doc
+        for doc in documents
+        if doc.kind == _GRID_TYPE
+        and doc.operator == grd
+        and doc.year == year
+        and _names(doc.url, name)
+        and _GAS_RE.search(_file_name(doc.url)) is None
+    ]
+    picked: list[_Document] = []
+    for day in sorted({doc.published for doc in grids}, reverse=True):
+        published = [doc for doc in grids if doc.published == day]
+        workbooks = [doc for doc in published if doc.url.lower().endswith(".xlsx")]
+        picked += workbooks or [
+            doc for doc in published if doc.url.lower().endswith(".pdf")
         ]
-    )
-    workbooks = [doc for doc in grids if doc.url.lower().endswith(".xlsx")]
-    return workbooks or [doc for doc in grids if doc.url.lower().endswith(".pdf")]
+    return picked
 
 
 def _transport_documents(documents: Sequence[_Document], year: int) -> list[_Document]:
-    """The transport grid for ``year`` as last published, off its workbook."""
-    transports = _latest(
-        [doc for doc in documents if doc.kind == _TRANSPORT_TYPE and doc.year == year]
-    )
-    return [doc for doc in transports if doc.url.lower().endswith(".xlsx")]
-
-
-def _latest(documents: Sequence[_Document]) -> list[_Document]:
-    """The documents of ``documents`` published on the last day any was: a
-    grid approved again is listed beside the one it replaces, with nothing
-    else to tell them apart."""
-    last = max((doc.published for doc in documents), default=date.min)
-    return [doc for doc in documents if doc.published == last]
+    """The transport grids for ``year``, off their workbooks."""
+    return [
+        doc
+        for doc in documents
+        if doc.kind == _TRANSPORT_TYPE
+        and doc.year == year
+        and doc.url.lower().endswith(".xlsx")
+    ]
 
 
 def _file_name(url: str) -> str:
@@ -473,14 +498,17 @@ async def _read(session: aiohttp.ClientSession, doc: _Document, dso: str) -> Non
 async def read_document(
     session: aiohttp.ClientSession, doc: _Document
 ) -> GridTerms | TransportTerms | None:
-    """What one listed document gives, or ``None`` where it does not read as
-    a household's network. Raises on a network error or a file that is no
-    workbook or PDF."""
+    """What one listed document gives, with the day it was published, or
+    ``None`` where it does not read as a household's network. Raises on a
+    network error or a file that is no workbook or PDF."""
     payload = await _download(session, doc.url)
+    terms: GridTerms | TransportTerms | None
     if doc.kind == _TRANSPORT_TYPE:
-        return await asyncio.to_thread(parse_transport, payload)
-    pdf = not doc.url.lower().endswith(".xlsx")
-    return await asyncio.to_thread(parse_grid, payload, pdf=pdf)
+        terms = await asyncio.to_thread(parse_transport, payload)
+    else:
+        pdf = not doc.url.lower().endswith(".xlsx")
+        terms = await asyncio.to_thread(parse_grid, payload, pdf=pdf)
+    return None if terms is None else replace(terms, published=doc.published)
 
 
 async def read_network(
@@ -503,7 +531,7 @@ async def read_grids(
     year: int,
     dso: str,
 ) -> list[GridTerms]:
-    """``dso``'s grids last published for ``year`` that read, read now.
+    """``dso``'s grids listed for ``year`` that read, read now.
     Raises on a network error, for the live check and the card archive to
     tell it from a grid that does not read; ``KeyError`` for a key that is
     not a Walloon operator."""
@@ -518,7 +546,7 @@ async def read_grids(
 async def read_transports(
     session: aiohttp.ClientSession, documents: Sequence[_Document], year: int
 ) -> list[TransportTerms]:
-    """The transport grids last published for ``year`` that read, read now;
+    """The transport grids listed for ``year`` that read, read now;
     raises as :func:`read_grids` does."""
     transports: list[TransportTerms] = []
     for doc in _transport_documents(documents, year):
@@ -594,9 +622,15 @@ def parse_grid(payload: bytes, *, pdf: bool = False) -> GridTerms | None:
     return GridTerms(
         valid_from=period[0],
         valid_to=period[1],
+        single=billed["single"],
+        peak=billed["peak"],
+        offpeak=billed["offpeak"],
+        exclusive_night=billed["exclusive_night"],
+        pic=billed["pic"],
+        medium=billed["medium"],
+        eco=billed["eco"],
         fixed_per_year=fixed,
         prosumer_per_kva_year=prosumer,
-        **billed,
     )
 
 

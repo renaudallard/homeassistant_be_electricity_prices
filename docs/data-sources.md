@@ -1774,13 +1774,22 @@ the same type, operator and years: on 30 November 2026 AIESH's and RESA's 2027
 to 2029 grids were published again, and AIESH's July 2025 grid for 2027 billed
 0,0053442 EUR/kWh short of the new one on every register and band. So each
 record also carries the day it was published, the date in the creation field
-of the teaser the listing renders (`rendered_entity`), and of an operator's
-grids for a year only those published on the last such day are read
-(`_latest`), the transport grid's likewise. The one replaced is never billed,
-not even while its successor fails to read: the year before's stands in, as
-for a year not published yet, and the failure is logged. RESA lists its 2028
-gas grid among these, titled as electricity, so a file named "GAZ" is left out;
-its new 2028 electricity grid is published as a PDF alone, which is read.
+of the teaser the listing renders (`rendered_entity`), and each grid read
+carries it too (`published`). Every grid listed for a year is still read,
+since a later publication may cover another part of the year: the 2016
+transport grid was published for January, then one for February to
+December a month later; 2017's for January and February, then March to
+December; 2025's for the whole year, then one from 1 March; and AIEG's,
+AIESH's and REW's 2023 grids for March to December, then January and
+February the day after, where ORES's and RESA's 2023 grids each cover the
+whole year. Between grids beginning on the same day the one published last is
+billed (`valid_on`), so the one replaced bills only while its successor has
+not read. A process that read the replaced grid holds a year it covers, so
+each operator's year asks the listing again once a day (`_RELIST_S`,
+`_checked`) for a grid published since. Each day's grid is read off its workbook, else its
+PDF: RESA's new 2028 electricity grid is published as a PDF alone, beside the
+workbook of the one it replaces. RESA lists its 2028 gas grid among these,
+titled as electricity, so a file named "GAZ" is left out.
 
 An operator's grid is read off its workbook (`parse_grid`), the sheet titled
 "Prélèvement basse tension": the first is the higher voltages', with the same
@@ -1863,5 +1872,6 @@ The parser is tested on the five operators' 2026 grids, ORES's and RESA's for
 2027 and the 2026 transport grid as the CWaPE served them on 2026-11-05
 (`tests/fixtures/cwape_*`), and on the listing of that day trimmed to the
 records of 2025 to 2027; and on AIESH's 2027 grids of July 2025 and of 30
-November 2026 and RESA's new 2027 grid as served on 2026-12-02, with the
-listing of that day trimmed to the records of 2025 to 2029.
+November 2026, RESA's new 2027 grid and the two 2025 transport grids as
+served on 2026-12-02, with the listing of that day trimmed to the records of
+2025 to 2029.

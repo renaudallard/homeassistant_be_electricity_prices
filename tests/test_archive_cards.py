@@ -399,11 +399,13 @@ async def test_each_sheet_gives_the_months_of_its_own_year() -> None:
     grid = SimpleNamespace(
         valid_from=date(2026, 1, 1),
         valid_to=date(2026, 12, 31),
+        published=date.min,
         overlay_fields=lambda: {"distribution_medium": 0.102191},
     )
     transport = SimpleNamespace(
         valid_from=date(2026, 1, 1),
         valid_to=date(2026, 12, 31),
+        published=date.min,
         overlay_fields=lambda: {"transport": 0.0258728},
     )
     asked: list[tuple[str, int]] = []
@@ -452,6 +454,7 @@ async def test_a_walloon_month_is_written_off_both_grids_or_kept(
     grid = SimpleNamespace(
         valid_from=date(2026, 1, 1),
         valid_to=date(2026, 12, 31),
+        published=date.min,
         overlay_fields=lambda: {
             "distribution_single": 0.1130255,
             "data_management_per_year": 13.3,
@@ -460,6 +463,7 @@ async def test_a_walloon_month_is_written_off_both_grids_or_kept(
     transport = SimpleNamespace(
         valid_from=date(2026, 1, 1),
         valid_to=date(2026, 12, 31),
+        published=date.min,
         overlay_fields=lambda: {"transport": 0.0258728},
     )
     reads = {"grids": True, "transports": True}
