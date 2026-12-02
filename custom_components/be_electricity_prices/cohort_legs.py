@@ -352,6 +352,31 @@ def _cohort_energy_from_archived(
     return None
 
 
+def _settled_index(
+    leg: SpotMonthlyRates, delivery: SupplierSnapshot | None, entry: ConfigEntry
+) -> float | None:
+    """The value ``leg``, a cohort's, bills on for the month ``delivery`` is
+    the card of: what the card says the month settled at, or None.
+
+    The card settles on its own leg's index, which need not be the cohort's.
+    Luminus BasicFlex priced on Belpex RLP M up to October 2026 and on plain
+    Belpex from November, so an October contract billed November's plain
+    value fell 0,55 c/kWh short. An entry with a day-ahead source resolves
+    the leg's own index instead. One without keeps the card's value as the
+    nearest it has: the card's printed rate, under another formula, was
+    2,16 c/kWh over.
+    """
+    if delivery is None:
+        return None
+    card = delivery.energy
+    if spots_available(entry.data) and (
+        getattr(card, "rlp_indexed", False) != leg.rlp_indexed
+        or getattr(card, "quarter_indexed", False) != leg.quarter_indexed
+    ):
+        return None
+    return getattr(card, "index_realised", None)
+
+
 def _forward_index(delivery: SupplierSnapshot) -> float | None:
     """The forward index the card of the month billed names for that month,
     or ``None`` where the card is not indexed on one or names no value."""

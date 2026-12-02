@@ -3016,6 +3016,54 @@ async def test_a_variable_contract_pays_the_green_cost_off_one_card_only(
     assert november.taxes.wallonia_renewables == pytest.approx(0.0303)
 
 
+async def test_a_contract_signed_on_belpex_rlp_m_resolves_its_own_index(
+    hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BasicFlex priced on "x Belpex RLP M" up to October 2026 and on plain
+    Belpex from November, which the next card settles on "Belpex = 232,86".
+    That value is not the index an October contract's formula names: with a
+    day-ahead source its leg resolves Belpex RLP M itself, where billing the
+    plain one left November 0,55 c/kWh short. Without one the plain value
+    stands in, closer than the November card's rate under its new formula."""
+    from custom_components.be_electricity_prices.providers._rates import (
+        SpotMonthlyRates,
+    )
+    from custom_components.be_electricity_prices.providers._settle import (
+        settled_energy,
+    )
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    _serve_the_archive(
+        monkeypatch,
+        "Luminus BasicFlex Online Electricité",
+        "2026-10",
+        "luminus_basicflex_w_oct.pdf",
+    )
+    october = parse_snapshot(
+        "luminus_basicflex", fixture_text("luminus_basicflex_w_oct.pdf"), "wallonia"
+    )
+    card = parse_snapshot(
+        "luminus_basicflex", fixture_text("luminus_basicflex_w_nov.pdf"), "wallonia"
+    )
+    assert isinstance(october.energy, VariableRates) and october.energy.rlp_indexed
+    assert isinstance(card.energy, VariableRates) and not card.energy.rlp_indexed
+    settled = replace(card, energy=settled_energy(card.energy, 0.23286))
+    factor = october.energy.formula_factor
+
+    async def november(keyed: bool) -> SpotMonthlyRates:
+        entry = _signed_entry(
+            "luminus_basicflex", "wallonia", "ores", "2026-10-15", keyed=keyed
+        )
+        snap = await _signed_month(hass, monkeypatch, entry, date(2026, 11, 1), settled)
+        leg = snap.energy
+        assert isinstance(leg, SpotMonthlyRates) and leg.rlp_indexed
+        assert leg.factor == factor
+        return leg
+
+    assert (await november(keyed=True)).index_realised is None
+    assert (await november(keyed=False)).index_realised == pytest.approx(0.23286)
+
+
 def test_a_dynamic_formula_that_misses_its_estimate_is_refused() -> None:
     """No formula block states the unit of its result, only "(HTVA)", so a
     formula restated on another scale would read clean. The card prints what

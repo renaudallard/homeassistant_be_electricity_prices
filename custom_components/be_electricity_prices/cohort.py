@@ -53,6 +53,7 @@ from .cohort_legs import (
     _manual_energy_leg,
     _month_indexed_leg,
     _on_settled_quarter,
+    _settled_index,
     _with_billed_impact_rule,
     _with_standing_charge,
 )
@@ -388,6 +389,10 @@ async def _cohort_legs(
                 settled = await published_quarter_index(
                     hass, session, extractor, month_snapshot, year_month
                 )
+            elif isinstance(cohort, SpotMonthlyRates):
+                # What the month settled at, unless the leg names another
+                # index it can resolve itself.
+                settled = _settled_index(cohort, month_snapshot, entry)
             # A SpotMonthlyRates leg bills at the current month's mean spot,
             # which needs an ENTSO-E key. Only the dynamic and spot-monthly
             # contract kinds are asked for one, so a variable cohort can reach
@@ -857,10 +862,9 @@ async def _effective_snapshot_for_month(
             # settled at (Eneco prints it on the next card). The cohort leg
             # holds the contract's coefficients; the month supplies the index,
             # unless the leg is on a quarter's the card does not carry, which
-            # _cohort_legs looked up.
+            # _cohort_legs looked up, or on another index than the card's.
             energy = replace(
-                energy,
-                index_realised=getattr(snap_m.energy, "index_realised", None),
+                energy, index_realised=_settled_index(energy, snap_m, entry)
             )
         changes["energy"] = energy
         changes["taxes"] = legs.taxes_on(snap_m)

@@ -74,7 +74,7 @@ solar regime.
 | `luminus_maxxfix` | Luminus MaxxFix | fixed | `maxxfix` | Fixed variant |
 | `luminus_maxxflex` | Luminus MaxxFlex | variable | `maxxflex` | Variable variant |
 | `luminus_basicfix` | Luminus BasicFix | fixed | `basicfix` | Fixed variant |
-| `luminus_basicflex` | Luminus BasicFlex | variable | `basicflex` | Monthly-indexed on the delivery month's Belpex RLP M |
+| `luminus_basicflex` | Luminus BasicFlex | variable | `basicflex` | Monthly-indexed on the delivery month's Belpex RLP M, plain Belpex from November 2026 |
 | `luminus_smartflex` | Luminus SmartFlex | tou | `smartflex` | Time-of-use (3 seasonal bands), needs SMR3 |
 | `luminus_dynamic` | Luminus Dynamic | dynamic | `dynamic` | `factor*Belpex H + base`, hourly billing |
 
@@ -88,6 +88,14 @@ profils de consommation RLP des differents gestionnaires", so its leg is
 published for January to September 2026 to 0,01 EUR/MWh. Its rows have a pattern
 of their own (`_rlp_band_formula_re`), so the bare-Belpex rows stay as narrow as
 they were.
+
+From November 2026 BasicFlex prints "x Belpex" and the next card settles the month
+on the plain value. A contract signed up to October keeps its RLP formula, so the
+month splice hands it that value only where the card's leg is on the same index
+(`cohort_legs._settled_index`): an entry with day-ahead prices resolves Belpex RLP M
+itself, which billed on the plain 232,86 left November 0,55 c/kWh short. One without
+keeps the plain value as the nearest it has, about 0,55 c/kWh under, where the
+November card's rate under its new formula was 2,16 over.
 
 ComfyFlex and ComfyFlex+ print the same per-meter rows with a second term,
 "Compteur mono-horaire = 0,1099 x Belpex + 0,0000 x Endex 1-0-3 + 4,5041", and index
@@ -857,6 +865,7 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_comfyflex_plus_w_oct.pdf` | ComfyFlex+ (variable), Wallonia, October 2026 | cashback valued at the annual estimate |
 | `luminus_maxxfix_w_oct.pdf` | MaxxFix (fixed), Wallonia, October 2026 | cashback valued at the printed rate |
 | `luminus_basicflex_w_oct.pdf` | BasicFlex (variable), Wallonia, October 2026 | formulas on the delivery month's Belpex RLP M |
+| `luminus_basicflex_w_nov.pdf` | BasicFlex (variable), Wallonia, November 2026 | formulas on plain Belpex; names October's plain Belpex only |
 | `luminus_maxxfix_v_oct.pdf` | MaxxFix (fixed), Flanders, October 2026 | today's card beside a 2025 signing card; the feed-in registers alike |
 | `luminus_maxxfix_v_2024-06.pdf` | MaxxFix (fixed), Flanders, June 2024 | a signing card printing 1,63 c/kWh of green energy cost |
 | `luminus_maxxfix_v_nov.pdf` | MaxxFix (fixed), Flanders, November 2026 | green energy cost in the energy row, billed beside an older contract's leg at October's figure |
