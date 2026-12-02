@@ -46,6 +46,7 @@ from custom_components.be_electricity_prices.providers import (
 from custom_components.be_electricity_prices.providers._ecopower_cards import (
     _extract_energy,
     _extract_injection,
+    _fixed_note_in_effect,
 )
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
@@ -472,6 +473,29 @@ def test_stale_fixed_injection_note_is_ignored_on_a_later_card() -> None:
     # July is past the note's 30 June expiry, so the variable-formula
     # value (0,0329) is credited instead of the stale fixed 0,020.
     assert snap.injection.current == pytest.approx(0.0329)
+
+
+@pytest.mark.parametrize(
+    ("card", "expiry", "in_effect"),
+    [
+        ("december 2026", "31 januari", True),
+        ("januari 2027", "31 december", False),
+        ("juni 2026", "30 juni", True),
+        ("juli 2026", "30 juni", False),
+    ],
+)
+def test_fixed_injection_note_expiry_crosses_the_year_end(
+    card: str, expiry: str, in_effect: bool
+) -> None:
+    """The note names no year. A December card's "t.e.m. 31 januari" runs
+    into the next January and a January card's "t.e.m. 31 december" is the
+    past one, so the expiry is read as the one nearest the card's month."""
+    text = (
+        f"Tariefkaart {card}\n"
+        f"OPGELET t.e.m. {expiry} is de terugleververgoeding 0,020 euro/kWh "
+        "en 100% vast\n"
+    )
+    assert _fixed_note_in_effect(text) is in_effect
 
 
 def test_may_card_injection_label_is_matched() -> None:

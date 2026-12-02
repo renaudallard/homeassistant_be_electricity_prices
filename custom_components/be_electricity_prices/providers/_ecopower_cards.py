@@ -449,14 +449,21 @@ def _fixed_note_in_effect(text: str) -> bool:
     which would otherwise credit users the wrong fixed rate. Returns True
     when staleness can't be established, so a card that doesn't print a
     parseable month still trusts the note it shows.
+
+    The note names no year, so its expiry is read as the one nearest the
+    card's month: the card's month or one of the next five is still in
+    effect, any other month is past. A December card's "t.e.m. 31 januari"
+    runs into the next January; a January card's "t.e.m. 31 december" is the
+    December gone.
     """
     note = _FIXED_NOTE_EXPIRY_RE.search(text)
     card = _CARD_MONTH_RE.search(text)
     if note is None or card is None:
         return True
-    return (
-        _NL_MONTH_INDEX[card.group(1).lower()] <= _NL_MONTH_INDEX[note.group(1).lower()]
-    )
+    ahead = (
+        _NL_MONTH_INDEX[note.group(1).lower()] - _NL_MONTH_INDEX[card.group(1).lower()]
+    ) % 12
+    return ahead < 6
 
 
 # The July 2026 generation split the feed-in credit 50/50 between a fixed half

@@ -523,9 +523,13 @@ Every non-obvious hazard the source comments flag:
 - **Stale carried-over note.** A later month's card can still carry the old note while already
   printing the variable formula. `_fixed_note_in_effect` (`_ecopower_cards.py`) compares the
   card's own month (`Tariefkaart <month> <year>`) against the note's declared expiry (`t.e.m. <n>
-  <month>`) and ignores a stale note, falling back to the variable value. It returns `True` when
-  staleness cannot be established (a card with no parseable month still trusts its note). Test:
-  `test_stale_fixed_injection_note_is_ignored_on_a_later_card` (`test_ecopower.py`).
+  <month>`) and ignores a stale note, falling back to the variable value. The note names no
+  year, so its expiry is read as the one nearest the card's month: the card's month or one of
+  the next five is in effect, any other is past, so a December card's `t.e.m. 31 januari` runs
+  into January and a January card's `t.e.m. 31 december` is the December gone. It returns `True`
+  when staleness cannot be established (a card with no parseable month still trusts its note).
+  Tests: `test_stale_fixed_injection_note_is_ignored_on_a_later_card` and
+  `test_fixed_injection_note_expiry_crosses_the_year_end` (`test_ecopower.py`).
 - **Injection sign / never-negative.** The card prints the credit in the cost column as negative;
   the parser takes `abs()` so a card that ever prints it positive is not flipped into a debit
   (`_ecopower_cards.py`).
