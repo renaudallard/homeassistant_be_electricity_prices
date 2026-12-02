@@ -37,6 +37,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -343,12 +344,36 @@ def test_a_price_the_period_may_still_move_is_provisional() -> None:
             current=0.12, formula_factor=1.1, formula_base=0.01, month_indexed=True
         ),
     )
-    assert not _provisional(fixed)
-    assert _provisional(indexed)
+    household = SimpleNamespace(regime="none", rolling_inj_kwh=0.0)
+    assert not _provisional(fixed, household)
+    assert _provisional(indexed, household)
     assert not _provisional(
-        replace(indexed, energy=replace(indexed.energy, index_realised=0.09))
+        replace(indexed, energy=replace(indexed.energy, index_realised=0.09)),
+        household,
     )
-    assert _provisional(_rlp_card())
+    assert _provisional(_rlp_card(), household)
+
+
+def test_a_feed_in_index_is_provisional_only_where_export_is_sold() -> None:
+    """A fixed card whose feed-in follows the running month moves only a
+    household that sells its export at that price. Without panels, or netted
+    under compensation, the row's figure is final and is not marked."""
+    from custom_components.be_electricity_prices.compare_engine import _provisional
+
+    card = replace(
+        _stub_snapshot("luminus", "luminus_basicfix", 0.18),
+        injection=InjectionRates(
+            current=0.04, factor=0.9, base=-0.01, month_indexed=True
+        ),
+    )
+    for regime, export, provisional in (
+        ("none", 0.0, False),
+        ("compensation", 3000.0, False),
+        ("injection", 0.0, False),
+        ("injection", 3000.0, True),
+    ):
+        household = SimpleNamespace(regime=regime, rolling_inj_kwh=export)
+        assert _provisional(card, household) is provisional, regime
 
 
 def test_the_ranking_marks_a_provisional_price() -> None:

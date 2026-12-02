@@ -622,7 +622,8 @@ class _SweepEngine(_HouseholdMixin):
             label=label,
             annual=annual,
             is_own=True,
-            provisional=hh.raw_snapshot is not None and _provisional(hh.raw_snapshot),
+            provisional=hh.raw_snapshot is not None
+            and _provisional(hh.raw_snapshot, hh),
             feed_in_uncredited=_feed_in_left_out(hh.current_snapshot, credit, hh),
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
@@ -770,7 +771,7 @@ class _SweepEngine(_HouseholdMixin):
             label=label,
             annual=annual,
             read_by_ocr=read_by_ocr,
-            provisional=_provisional(snap),
+            provisional=_provisional(snap, hh),
             feed_in_uncredited=_feed_in_left_out(resolved, credit, hh),
             # The target inherits the household's answer, which the entry
             # holds only where its own card asks the question.
@@ -781,12 +782,22 @@ class _SweepEngine(_HouseholdMixin):
         )
 
 
-def _provisional(snapshot: Any) -> bool:
+def _sells_export(hh: Any) -> bool:
+    """Whether the household sells its export at the card's feed-in price:
+    on the injection tariff and with some measured. Netted under
+    compensation, or with none, no feed-in figure moves its bill."""
+    return bool(hh.regime == SOLAR_REGIME_INJECTION and hh.rolling_inj_kwh > 0)
+
+
+def _provisional(snapshot: Any, hh: Any) -> bool:
     """Whether a row's figure is priced on a value its month or quarter may
     still move: an index the card names that has not settled yet, the
     printed rate standing in for it, or a month mean of the day-ahead price
     while the month runs. Asked of the card as fetched, since the cohort
-    splice turns a month-indexed leg into a month mean."""
+    splice turns a month-indexed leg into a month mean. A feed-in index
+    counts only for a household that sells its export."""
+    if not _sells_export(hh):
+        snapshot = replace(snapshot, injection=None)
     energy = snapshot.energy
     return has_unsettled_index(snapshot) or (
         isinstance(energy, SpotMonthlyRates) and energy.index_realised is None
@@ -804,8 +815,7 @@ def _feed_in_left_out(snapshot: Any, credit: float | None, hh: Any) -> bool:
     """
     return (
         credit is None
-        and hh.regime == SOLAR_REGIME_INJECTION
-        and hh.rolling_inj_kwh > 0
+        and _sells_export(hh)
         and getattr(snapshot, "injection", None) is not None
     )
 
