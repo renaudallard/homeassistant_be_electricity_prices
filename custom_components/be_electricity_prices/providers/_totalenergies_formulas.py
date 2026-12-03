@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import re
 
-from ._parse import LINE_BREAK, formula_gives, stated_unit, to_float
+from ._parse import LINE_BREAK, fold_accents, formula_gives, stated_unit, to_float
 
 # Every formula is a row of the card's price table, and the table heads its
 # column with the unit: "Prix de l'énergie" over "(c€/kWh)" on the product
@@ -140,14 +140,16 @@ def _estimate_refused(
     unit = _FIGURE_AND_BLANKS_RE.sub("", stated)
     if unit != _INDEX_UNIT:
         return f"index in {unit}, not {_INDEX_UNIT}"
-    # The statement stated_unit has just read.
+    # The statement stated_unit has just read. Its month is compared with
+    # the title's with the accents folded: the Flemish and Walloon feed-in
+    # cards of December 2026 state "en decembre 2026" under "décembre 2026".
     match = estimate.search(text, figure[1])
     card = _CARD_MONTH_RE.search(text)
     if (
         match is None
         or match.group(3) is None
         or card is None
-        or match.group(3).split() != card.group(1).split()
+        or fold_accents(match.group(3)).split() != fold_accents(card.group(1)).split()
     ):
         return None
     printed, factor, base = priced

@@ -387,7 +387,10 @@ must be the formula at that estimate, within 3% (`consumption_refused`,
 `injection_refused`): every card from April to November 2026 prints it within
 0,95%, so a formula restated tenfold under an unchanged heading is caught. The
 Brussels and Flemish cards of April 2026 state March's estimate under April's
-prices, which is why another month's sentence checks nothing. The November 2026
+prices, which is why another month's sentence checks nothing. The two months are
+compared with their accents folded: the Flemish and Walloon feed-in cards of
+December 2026 state "en decembre 2026" under a title reading "décembre 2026",
+and compared as printed their formula went unchecked. The November 2026
 Brussels card, on myDrive's layout, states no estimate; a card without the sentence
 reads on its heading alone, and one with a sentence this cannot read is refused.
 

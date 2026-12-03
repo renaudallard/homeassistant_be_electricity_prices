@@ -2432,6 +2432,28 @@ def test_an_estimate_of_another_month_checks_nothing() -> None:
         )
 
 
+def test_an_estimate_month_spelled_without_its_accent_is_still_checked() -> None:
+    """The Flemish and Walloon feed-in cards of December 2026 state "est de
+    135,13€/MWh en decembre 2026" under a title reading "décembre 2026". It
+    is the card's month all the same, so a formula restated tenfold under it
+    is refused, as it is where both spell it alike."""
+    text = fixture_text("totalenergies_injection_mydynamic_w_2026-10.pdf", layout=True)
+    assert text.count("octobre 2026") == 3
+    assert text.count("en octobre 2026") == 1
+    december = text.replace("octobre 2026", "décembre 2026").replace(
+        "en décembre 2026", "en decembre 2026"
+    )
+    leg, _month = parse_injection_card("totalenergies_mydynamic", december, "wallonia")
+    assert leg is not None
+    assert (leg.factor, leg.base) == pytest.approx((1.0, -0.013))
+    with pytest.raises(ExtractorError, match=r"formula gives 109\.20"):
+        parse_injection_card(
+            "totalenergies_mydynamic",
+            december.replace("0.1 * BELPEXH -1.3", "1 * BELPEXH -13"),
+            "wallonia",
+        )
+
+
 def test_a_card_stating_no_estimate_reads_but_an_unreadable_one_does_not() -> None:
     """The November 2026 card for Brussels, printed on myDrive's layout,
     states no estimate at all, so a card without the sentence reads on its
