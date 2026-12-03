@@ -493,7 +493,10 @@ section "4. KORTING", a one-off discount paid after a year:
 
 `_WELCOME_RE` reads the amount and requires the year and the settlement after it, with
 any blank run standing for a space, since the layout and the plain text break those lines
-in different places. The amount is carried as printed (`welcome_credit_eur`, on the
+in different places. It is matched once, from the first "KORTING" and within
+`_KORTING_SPAN` characters of it: searched from every heading, with a scan for every year
+inside each, 100.000 crafted characters took 3,3 s on the event loop
+(`test_a_crafted_korting_is_read_in_time_linear_in_its_length`). The amount is carried as printed (`welcome_credit_eur`, on the
 card's TVAC basis) with `welcome_credit_kind` anniversary and the default twelve-month
 wait, and no cap, since the card states none. The cards of April 2023 to July 2024 and of
 July and August 2025 print no section and grant nothing; so does a section that no longer

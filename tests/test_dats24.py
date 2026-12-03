@@ -648,6 +648,19 @@ def test_a_card_without_the_korting_grants_nothing() -> None:
     assert dats24._extract_welcome_credit(unpaid) is None
 
 
+def test_a_crafted_korting_is_read_in_time_linear_in_its_length() -> None:
+    """About 100,000 characters of KORTING headings, an amount and runs of
+    "een jaar onafgebroken", none of them followed by "na dat jaar": each
+    heading began a match, and each year in it a scan of its own."""
+    from custom_components.be_electricity_prices.providers import dats24
+
+    unit = "KORTING " * 40 + "eenmalig € 50 " + "een jaar onafgebroken " * 18 + "x" * 10
+    crafted = unit * (100_000 // len(unit) + 1)
+    started = time.perf_counter()
+    assert dats24._extract_welcome_credit(crafted) is None
+    assert time.perf_counter() - started < 2.0
+
+
 def test_a_crafted_indicative_is_read_in_time_linear_in_its_length() -> None:
     """100,000 blanks after the feed-in label, where the indicative's optional
     sign stood between two runs of blanks: the run was split between them in

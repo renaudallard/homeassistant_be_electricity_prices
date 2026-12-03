@@ -624,9 +624,15 @@ def _extract_injection(text: str, region: str) -> InjectionRates | None:
 # layout and the plain text break those lines in different places, so any
 # blank run stands for a space. Each gap holds no euro sign, which keeps the
 # amount the first one after the heading, and is held to a few times what the
-# cards print there, which bounds the work on any text.
+# cards print there.
+#
+# Matched once, from the first heading and within _KORTING_SPAN of it: a
+# search from every heading, with a scan for every year inside each, took
+# 3,3 s over 100.000 crafted characters on the event loop.
+_KORTING_HEADING_RE = re.compile(r"\bKORTING\b")
+_KORTING_SPAN = 2000
 _WELCOME_RE = re.compile(
-    r"\bKORTING\s+[^€]{0,400}?[eé]{2}nmalige?\s+(?:korting\s+van\s+)?€\s*"
+    r"\s+[^€]{0,400}?[eé]{2}nmalige?\s+(?:korting\s+van\s+)?€\s*"
     + NUM_NO_THOUSANDS
     + r"[^€]{0,400}?[eé]{2}n\s+jaar\s+onafgebroken[^€]{0,400}?\bna\s+dat\s+jaar\b"
 )
@@ -653,7 +659,10 @@ def _extract_welcome_credit(text: str) -> float | None:
     contract, so a lump whose anniversary falls after that is EnergyVision's
     to pay; it is credited as the card states it.
     """
-    m = _WELCOME_RE.search(text)
+    heading = _KORTING_HEADING_RE.search(text)
+    if heading is None:
+        return None
+    m = _WELCOME_RE.match(text, heading.end(), heading.end() + _KORTING_SPAN)
     return None if m is None else to_float(m.group(1))
 
 
