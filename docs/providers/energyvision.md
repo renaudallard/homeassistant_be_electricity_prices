@@ -83,8 +83,12 @@ uploaded again (the fixed card ships as `EV-0726-GS3JV-nl_0.pdf`), so the plain 
 be a draft. Since 30 October 2026 the tariefkaart listing
 (`_LISTING_URL = https://www.energyvision.be/nl-be/tariefkaart`,
 `providers/energyvision.py`) links no card: its script,
-`/sites/default/files/ftp/tariefkaarten.min.js`, builds the names for the month and
-shows the newest upload that answers. The fetch finds the current card the same way, by
+`/sites/default/files/ftp/tariefkaarten-new.min.js` since 25 November 2026
+(`tariefkaarten.min.js` before), builds the names for the month and shows the newest
+upload that answers. Its 25 November version also shows a later version of a card, filed
+as `-N` with an optional DDMM suffix for the day it applies from, off an index of the site's
+documents rather than by name; no electricity card had one on 3 December 2026, and the
+integration does not read them. The fetch finds the current card the same way, by
 name, and reads Brusol's cards off the pages that link them. Since the script's version
 of 2 November 2026 it asks Drupal's upload folders first, the delivery month's and then
 the month before's, and `inline-files` last, taking the first folder that holds an
@@ -165,7 +169,9 @@ is found by name as the listing's script finds it. `_current_upload` asks `_newe
 for this month's plain name in each folder `_archive_card_urls` names, in turn, until one
 holds an upload: the name, `_0` and `_1` with HEAD requests, keeping the newest that
 answers, then from `_1` on each next one while it answers, up to `_MAX_SUFFIX` (`_9`,
-the script's limit). With none for this month it takes last month's
+the script's limit). The script's 25 November version keeps that rule for group buys
+and walks a card up from its plain name while each next upload answers, which finds the
+same newest upload unless one between two others is missing. With none for this month it takes last month's
 card, which the listing shows until the new one is up, and with neither the fetch fails
 as the 404 every name answered, which reads as a card missing: the entry is told its card is
 not out, and one on a withdrawn product keeps its last card. The month is Home Assistant's, where the script takes Brussels'. A HEAD failing for another

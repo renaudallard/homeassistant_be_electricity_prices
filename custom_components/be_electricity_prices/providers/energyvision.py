@@ -32,8 +32,9 @@ month (``EV-0726-...`` = July 2026) and Drupal adds a dedup suffix to a
 card uploaded again (the fixed card ships as ``EV-0726-GS3JV-nl_0.pdf``),
 so the plain name can be a draft. Since 30 October 2026 the tariefkaart
 listing links no card: its script
-(``/sites/default/files/ftp/tariefkaarten.min.js``) builds the names for
-the month and shows the newest upload that answers, else last month's
+(``/sites/default/files/ftp/tariefkaarten-new.min.js`` since 25 November
+2026, ``tariefkaarten.min.js`` before) builds the names for the month and
+shows the newest upload that answers, else last month's
 card, and the fetch finds the current card the same way. From 2 November
 2026 it asks the month's upload folder and the month before's ahead of
 ``inline-files`` (``_archive_card_urls``).
@@ -621,9 +622,12 @@ async def _newest_upload(
     """The newest upload of the card filed at ``url`` and its
     Last-Modified, or None where none answers.
 
-    The listing's script takes the newest of the plain name, ``_0`` and
+    The listing's script took the newest of the plain name, ``_0`` and
     ``_1`` that answers and, past ``_1``, each next one for as long as it
-    answers; the same names are asked here in the same order. A failure
+    answers; the same names are asked here in the same order. Its version
+    of 25 November 2026 keeps that rule for group buys and walks a card up
+    from its plain name while each next upload answers, which finds the
+    same newest upload unless one between two others is missing. A failure
     other than a name that is not there raises, so a site that is down is
     not taken for a month without a card.
     """
