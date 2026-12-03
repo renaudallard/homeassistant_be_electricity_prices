@@ -795,8 +795,9 @@ it began (`switch_date_outside_year`, `switch_date_before_last`,
 (`flow_switch.py`) then appends `{"until": <date>, "data": <the settings as
 they stand>}` to `CONF_PREVIOUS_CONTRACTS`, dropping records of an earlier
 year, moves `CONF_CONTRACT_START_DATE` to the switch date and pops what
-belonged to the old contract: its tariff card month, a typed signing rate
-(`_MANUAL_RATE_KEYS`), its end date and `CONF_YTD_FROM_CONTRACT_START`, which
+belonged to the old contract: its tariff card month, the signing-day box
+(`CONF_SIGNED_ON_CARD_DATE`), a typed signing rate (`_MANUAL_RATE_KEYS`), its end
+date and `CONF_YTD_FROM_CONTRACT_START`, which
 would leave the earlier contract out of the year. The copy kept for the
 contract left still holds that box and its start date, and `previous_periods`
 (`contract_periods.py`) starts its days there, so a household whose first
@@ -832,7 +833,9 @@ contract picked again; README.md says so.
 
 `async_step_edit` seeds `self._data = {**config_entry.data, **config_entry.options}`
 (`config_flow.py`) so every downstream schema pre-fills from the live entry,
-then hands off to `async_step_contract`, joining the exact same shared chain as the
+then shows the same supplier/region form as the install flow's first step
+(`_async_entry_step`, `flow_wizard.py`, under the step id `edit`), whose submit
+hands off to `async_step_contract`, joining the exact same shared chain as the
 install flow. Because supplier/region/contract/DSO are all editable, the live
 choices are re-read on each render: `_supplier_options`, `_contracts_for`,
 `_region_dso_options` all query the registry and `DSO_CHOICES` fresh, so a supplier
