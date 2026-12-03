@@ -284,8 +284,8 @@ each month's card. Where the entry says its tariff card date is the day it signe
 Bolt), the card of that day is asked first (`signing_day_card`, `signing_card.py`):
 the supplier answers only for a month it issued more than one card in, and the
 month's card stands otherwise, on a read that failed too, which the backfill holds
-its window on and the bill_cost action reports as not covered (`signing_card_not_read`,
-`signing_card_failed`). Its row sits in the month cache under the
+its window on, the bill_cost action reports as not covered and an earlier
+contract's pricing tries again (`signing_card_not_read`, `signing_card_failed`). Its row sits in the month cache under the
 day's key, `YYYY-MM-DD` beside the months' `YYYY-MM`, so eviction drops it with
 them, and is never asked of the card archive, which holds one card a month. The
 first tick, which setup waits on, takes it off the cache alone
@@ -607,7 +607,9 @@ resolves its card (`_segment_for`), since the tick reads it for the entry's own
 meter only. A stand-in caused by the old supplier's site or an
 archive not answering (`period_card` tells it from cards no archive kept: a
 transient fetch error on the current card, or a month `month_card_failed`
-names) is `read_failed`; a stand-in for cards nobody kept is settled for the
+names) is `read_failed`, and so is a period whose signing card could not be
+read just now (`signing_card_not_read`), each month billed on its own card
+meanwhile; a stand-in for cards nobody kept is settled for the
 day, since they will not turn up within the hour. A row that did not price on
 its own cards (a stand-in, or none at all) gives way to the last pricing's row
 for the same periods that did (`keep_settled`), and a failed read to a settled

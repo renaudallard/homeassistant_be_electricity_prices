@@ -89,6 +89,7 @@ from .providers import effective_kind, settlement_answer
 from .providers.base import (
     ExtractorError,
 )
+from .signing_card import signing_card_not_read
 from .signing_month import signing_month_of
 from .snapshot_resolve import (
     analog_meter,
@@ -122,7 +123,9 @@ class PricedPeriod:
     ``read_failed`` says that stand-in, or an archived card standing in for the
     supplier's own, is there because a read failed just now, the old supplier's
     site or an archive not answering, rather than because no archive kept its
-    cards: only such a row may price on its own cards later in the day.
+    cards, or that the card the contract was signed on could not be read just
+    now and each month was billed on its own: only such a row may price on its
+    own cards later in the day.
     ``read_by_ocr`` says the old supplier's card carries no text layer and
     the period was priced on the archive's reading of its pixels.
     """
@@ -743,6 +746,11 @@ async def price_previous_periods(
                         window_end=period.end,
                         **inputs,
                     )
+                # Each month bills off the card the contract was signed on, or
+                # on its own card while that read fails: priced again then,
+                # as a card standing in for a failed read is.
+                if await signing_card_not_read(hass, session, extractor, proxy):
+                    read_failed = True
         except (ExtractorError, KeyError, ValueError) as err:
             # A supplier the registry no longer knows, or a card that cannot
             # price the household's DSO. Reported, not raised: the entry's own

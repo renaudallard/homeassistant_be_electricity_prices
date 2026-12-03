@@ -504,7 +504,8 @@ registry no longer knows or a card that does not cover the DSO, keeps the year
 unknown and logs a warning naming it each hour. A contract priced on the
 entry's current card because no archive kept its cards is settled for the day;
 only one priced so because a read failed just now is asked again the next
-hour. `last_reset` stays where the year began
+hour, as is one whose signing card could not be read just now, each month
+billed on its own card meanwhile. `last_reset` stays where the year began
 billing across a switch, and across removing one, so the year remains one
 statistics cycle.
 

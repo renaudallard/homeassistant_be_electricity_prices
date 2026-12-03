@@ -1866,6 +1866,68 @@ async def test_a_stand_in_says_whether_a_read_failed_or_the_cards_are_gone(
     assert await answer("HTTP 404 fetching the card") == (True, False)
 
 
+@pytest.mark.parametrize("fails", [False, True])
+async def test_an_earlier_contract_whose_signing_card_was_not_read_is_asked_again(
+    hass: HomeAssistant, freezer: Any, fails: bool
+) -> None:
+    """An earlier fixed contract signed on November 2025's card, held until
+    February. Where that card's read fails just now, the walk bills January
+    on its own card until it works: the row says the read failed, so it is
+    not kept for the day nor over a pricing on the signing card."""
+    freezer.move_to("2026-03-20 12:00:00+01:00")
+    card = make_snapshot(energy=FixedRates(single=0.30))
+
+    async def fetch_for_month(_s: Any, _c: str, _r: str, month: date) -> Any:
+        if month == date(2025, 11, 1):
+            if fails:
+                raise ExtractorError("network error fetching the card: timeout")
+            return dataclasses.replace(card, energy=FixedRates(single=0.20))
+        return card
+
+    extractor = dataclasses.replace(
+        make_stub_extractor(), fetch_for_month=fetch_for_month
+    )
+    held = _held(
+        "eneco",
+        "power_fix_one",
+        consumption_kwh="sensor.cons",
+        card_archive=False,
+        tariff_card_date="2025-11-15",
+    )
+    entry = make_entry(
+        contract="power_flex_one",
+        consumption_kwh="sensor.cons",
+        card_archive=False,
+        previous_contracts=[{"until": "2026-02-01", "data": held}],
+    )
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._set_snapshot(card)
+    periods = previous_periods(entry.data, date(2026, 1, 1), date(2026, 3, 20))
+
+    async def period_card(
+        _hass: Any, _session: Any, coordinator: Any, period: Any, _o: Any = None
+    ) -> Any:
+        proxy = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
+        return proxy, extractor, card, False, False, False, card
+
+    async def daily(_h: Any, _eid: str, start: date, end: date) -> dict[date, float]:
+        return {start + timedelta(days=n): 10.0 for n in range((end - start).days + 1)}
+
+    with (
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(contract_periods, "period_card", new=period_card),
+    ):
+        rows = await contract_periods.price_previous_periods(
+            hass,
+            None,  # type: ignore[arg-type]
+            coord,
+            periods,
+            month_start=date(2026, 3, 1),
+        )
+    assert [(row.read_failed, row.settled) for row in rows] == [(fails, not fails)]
+
+
 def _withdrawn_mega() -> tuple[Any, Any, Any]:
     """Mega Off-peak Fixed, withdrawn on 30 October 2026 with its address
     gone, the archive holding its October card and no later one, and a

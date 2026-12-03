@@ -734,15 +734,15 @@ class _CostsMixin:
         new one lands.
 
         A pricing that could not price one of the periods at all, or priced
-        it on the entry's current card because a read failed just now, is not
-        kept for the day: the year reads unknown, or bills those days on
-        another supplier's card, while it stands, so the next hourly tick asks
-        again rather than tomorrow's. A period no archive kept any card of is
-        settled on that stand-in and asked again the next day, as its cards
-        will not turn up within the hour. Not sooner: the pricing asks for a
-        refresh when it lands, and that refresh is a tick, so without the wait
-        a period that cannot be priced was fetched and walked again every few
-        seconds.
+        it on the entry's current card or off cards standing in for its
+        signing card because a read failed just now, is not kept for the day:
+        the year reads unknown, or bills those days on another card, while it
+        stands, so the next hourly tick asks again rather than tomorrow's. A
+        period no archive kept any card of is settled on that stand-in and
+        asked again the next day, as its cards will not turn up within the
+        hour. Not sooner: the pricing asks for a refresh when it lands, and
+        that refresh is a tick, so without the wait a period that cannot be
+        priced was fetched and walked again every few seconds.
         """
         key = periods_key(periods)
         peak = self._previous_peak_kw(periods)
