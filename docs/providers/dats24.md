@@ -67,7 +67,9 @@ index, as the fallback without a key.
 > supplier carries neither and its one product is withdrawn instead
 > (`Contract.withdrawn=date(2026, 8, 1)`, the month after its last card): the
 > contract picker lists it marked †, labelled "(transferred to EnergyVision)",
-> the compare pages leave it out, and an entry on it raises `contract_withdrawn`.
+> the compare pages list it only for an entry already on it (the one-off quote
+> for its own what-if, the ranking as its own row), and an entry on it raises
+> `contract_withdrawn`.
 > The successor products EnergyVision sells to new customers live in
 > [energyvision.md](./energyvision.md).
 >

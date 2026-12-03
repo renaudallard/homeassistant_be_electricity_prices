@@ -1525,8 +1525,9 @@ successful refresh:
   until the next is published; the energy price stays the card's. If your
   supplier moves you to another product, record it with **Record a
   supplier switch**, dated the first day of the new product. The product
-  is offered marked † when setting up an entry, and never as a comparison
-  target.
+  is offered marked † when setting up an entry, and as a comparison target
+  only on the entry already on it, for its own what-if on another meter or
+  solar regime.
   Not a failure: it clears when the entry points at a product still on sale.
 - **`extractor_unreadable_<entry>`** — the card downloaded fine but its
   pages carry no text layer, so no parser change here can read it (Ecofix
