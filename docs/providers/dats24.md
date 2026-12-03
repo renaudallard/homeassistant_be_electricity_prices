@@ -491,13 +491,17 @@ section "4. KORTING", a one-off discount paid after a year:
   als nieuwe of bestaande klant (met uitsluiting van contract hernieuwingen) ontvang je
   een eenmalige korting van € 50"*, then the same year and settlement.
 
-`_WELCOME_RE` reads the amount and requires the year and the settlement after it, with
-any blank run standing for a space, since the layout and the plain text break those lines
-in different places. It is matched once, from the first "KORTING" and within
-`_KORTING_SPAN` characters of it: searched from every heading, with a scan for every year
-inside each, 100.000 crafted characters took 3,3 s on the event loop
-(`test_a_crafted_korting_is_read_in_time_linear_in_its_length`). The amount is carried as printed (`welcome_credit_eur`, on the
-card's TVAC basis) with `welcome_credit_kind` anniversary and the default twelve-month
+The section is read off the first "KORTING" alone, the `_KORTING_SPAN` characters after
+it with every blank run made one space, since the layout and the plain text break those
+lines in different places. Three searches of fixed words follow, the amount
+(`_KORTING_AMOUNT_RE`), the year (`_KORTING_YEAR_RE`) and the settlement
+(`_KORTING_PAID_RE`), each within `_KORTING_GAP` characters of the one before with no euro
+sign between (`_korting_step`), so the work grows with the text and no faster. One pattern
+did all three before: tried from every heading it took 3,3 s over 100.000 crafted
+characters, and from the first heading alone still 28 s over 1.615, retrying every year for
+each split of a blank run and each length of the amount, on the event loop
+(`test_a_crafted_korting_is_read_in_time_linear_in_its_length`). The amount is carried as
+printed (`welcome_credit_eur`, on the card's TVAC basis) with `welcome_credit_kind` anniversary and the default twelve-month
 wait, and no cap, since the card states none. The cards of April 2023 to July 2024 and of
 July and August 2025 print no section and grant nothing; so does a section that no longer
 says when it is paid. Optional like the energy fund: a missing section is a card with no

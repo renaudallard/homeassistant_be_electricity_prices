@@ -653,14 +653,37 @@ def test_a_card_without_the_korting_grants_nothing() -> None:
     assert dats24._extract_welcome_credit(unpaid) is None
 
 
-def test_a_crafted_korting_is_read_in_time_linear_in_its_length() -> None:
-    """About 100,000 characters of KORTING headings, an amount and runs of
-    "een jaar onafgebroken", none of them followed by "na dat jaar": each
-    heading began a match, and each year in it a scan of its own."""
+def _korting_section(blanks: int, digits: int, tail: int) -> str:
+    """A heading, a run of blanks, an amount of ``digits`` digits and eighteen
+    years, with no "na dat jaar" after them."""
+    return (
+        "KORTING"
+        + " " * blanks
+        + "eenmalig € "
+        + "5" * digits
+        + " "
+        + "een jaar onafgebroken " * 18
+        + "x" * tail
+    )
+
+
+@pytest.mark.parametrize(
+    "crafted",
+    [
+        # About 100,000 characters of headings: each one began a match.
+        ("KORTING " * 40 + "eenmalig € 50 " + "een jaar onafgebroken " * 18 + "x" * 10)
+        * 136,
+        # 1.615 characters inside the section, which took 28 s: every split of
+        # the blanks and every length of the amount tried every year again.
+        _korting_section(400, 400, 400),
+        # The same filling the whole span read after the heading.
+        _korting_section(800, 800, 400),
+    ],
+    ids=["headings", "blanks_and_digits", "whole_span"],
+)
+def test_a_crafted_korting_is_read_in_time_linear_in_its_length(crafted: str) -> None:
     from custom_components.be_electricity_prices.providers import dats24
 
-    unit = "KORTING " * 40 + "eenmalig € 50 " + "een jaar onafgebroken " * 18 + "x" * 10
-    crafted = unit * (100_000 // len(unit) + 1)
     started = time.perf_counter()
     assert dats24._extract_welcome_credit(crafted) is None
     assert time.perf_counter() - started < 2.0

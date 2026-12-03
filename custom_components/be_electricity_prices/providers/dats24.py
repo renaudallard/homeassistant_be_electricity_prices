@@ -634,21 +634,40 @@ def _extract_injection(text: str, region: str) -> InjectionRates | None:
 # and when it is paid one way: "Om van deze korting te genieten, moet je één
 # jaar onafgebroken klant blijven (verbruik hebben, from March 2025) ... De
 # korting wordt verrekend op de eerste afrekeningsfactuur na dat jaar". The
-# layout and the plain text break those lines in different places, so any
-# blank run stands for a space. Each gap holds no euro sign, which keeps the
-# amount the first one after the heading, and is held to a few times what the
-# cards print there.
+# layout and the plain text break those lines in different places, so the
+# section is read with every blank run made one space.
 #
-# Matched once, from the first heading and within _KORTING_SPAN of it: a
-# search from every heading, with a scan for every year inside each, took
-# 3,3 s over 100.000 crafted characters on the event loop.
-_KORTING_HEADING_RE = re.compile(r"\bKORTING\b")
+# Read off the first heading alone, within _KORTING_SPAN characters of it, in
+# three searches of fixed words, each held to _KORTING_GAP characters after
+# the one before with no euro sign between, which keeps the amount the first
+# one after the heading. One pattern did all of it before: tried from every
+# heading it took 3,3 s over 100.000 crafted characters, and from the first
+# alone still 28 s over 1.615, retrying every year for each split of a blank
+# run and each length of the amount, on the event loop.
+_KORTING_HEADING_RE = re.compile(r"\bKORTING\s")
 _KORTING_SPAN = 2000
-_WELCOME_RE = re.compile(
-    r"\s+[^€]{0,400}?[eé]{2}nmalige?\s+(?:korting\s+van\s+)?€\s*"
-    + NUM_NO_THOUSANDS
-    + r"[^€]{0,400}?[eé]{2}n\s+jaar\s+onafgebroken[^€]{0,400}?\bna\s+dat\s+jaar\b"
+_KORTING_GAP = 400
+_KORTING_AMOUNT_RE = re.compile(
+    r"[eé]{2}nmalige? (?:korting van )?€ ?" + NUM_NO_THOUSANDS
 )
+_KORTING_YEAR_RE = re.compile(r"[eé]{2}n jaar onafgebroken")
+_KORTING_PAID_RE = re.compile(r"\bna dat jaar\b")
+
+
+def _korting_step(
+    pattern: re.Pattern[str], section: str, start: int
+) -> re.Match[str] | None:
+    """``pattern``'s first match in ``section`` from ``start``, or None where
+    it starts more than _KORTING_GAP characters after ``start`` or past a
+    euro sign."""
+    found = pattern.search(section, start)
+    if (
+        found is None
+        or found.start() - start > _KORTING_GAP
+        or "€" in section[start : found.start()]
+    ):
+        return None
+    return found
 
 
 def _extract_welcome_credit(text: str) -> float | None:
@@ -675,8 +694,16 @@ def _extract_welcome_credit(text: str) -> float | None:
     heading = _KORTING_HEADING_RE.search(text)
     if heading is None:
         return None
-    m = _WELCOME_RE.match(text, heading.end(), heading.end() + _KORTING_SPAN)
-    return None if m is None else to_float(m.group(1))
+    section = " ".join(text[heading.end() : heading.end() + _KORTING_SPAN].split())
+    amount = _korting_step(_KORTING_AMOUNT_RE, section, 0)
+    if amount is None:
+        return None
+    year = _korting_step(_KORTING_YEAR_RE, section, amount.end())
+    if year is None:
+        return None
+    if _korting_step(_KORTING_PAID_RE, section, year.end()) is None:
+        return None
+    return to_float(amount.group(1))
 
 
 # ---- publication label -------------------------------------------------------
