@@ -161,10 +161,12 @@ def error_text(err: BaseException) -> str:
     status alone: on an answer it could not parse, aiohttp quotes the
     offending status line, header or chunk, which is the server's to choose.
     A status of 0 is aiohttp's default, TooManyRedirects', and is left out.
+    A ServerDisconnectedError quotes a head cut short, so it is named alone.
     """
-    if isinstance(err, aiohttp.ClientResponseError):
-        name = type(err).__name__
-        return f"{name} {err.status}" if err.status else name
+    if isinstance(err, aiohttp.ClientResponseError) and err.status:
+        return f"{type(err).__name__} {err.status}"
+    if isinstance(err, aiohttp.ClientResponseError | aiohttp.ServerDisconnectedError):
+        return type(err).__name__
     return shown_text(str(err) or type(err).__name__)
 
 

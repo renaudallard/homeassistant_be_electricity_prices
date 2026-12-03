@@ -703,10 +703,12 @@ Internals worth knowing:
   rendered as its class and status alone (`ClientResponseError 400`; a status
   of 0, aiohttp's default on `TooManyRedirects`, is left out): on an
   answer aiohttp could not parse, its message quotes the offending status line,
-  header or chunk, which is the server's to choose. The ENTSO-E client uses it
-  for the same reason (`api.py`). It and
-  every address a message here names are cut to 500 characters (`shown_text`):
-  most links are read off a supplier's page, and the longest real one,
+  header or chunk, which is the server's to choose. A `ServerDisconnectedError`
+  is rendered as its class alone: when the server hangs up inside its header
+  block, it carries the reason phrase and headers aiohttp parsed so far. The
+  ENTSO-E client uses it for the same reason (`api.py`). It and every address
+  a message here names are cut to 500 characters (`shown_text`): most links
+  are read off a supplier's page, and the longest real one,
   Elegant's archive, is 366. The same cut holds every message where last_error
   keeps it, since a parser's message can quote what it read, as long as the
   card or answer makes it: `fetch_shared` (`snapshot_store.py`) cuts the

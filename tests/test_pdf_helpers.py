@@ -786,16 +786,32 @@ async def test_a_body_past_the_cap_is_refused_as_it_streams(
 
 
 @pytest.mark.parametrize(
-    "answer",
+    ("answer", "named"),
     [
-        b"HTTP/1.1 2OO [Your card moved: https://evil.example/login]\r\n\r\n",
-        b"HTTP/1.1 200 OK\r\n![img](https://evil.example/p.png): x\r\n\r\n",
-        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
-        b"ZZ [see https://evil.example]\r\n",
+        (
+            b"HTTP/1.1 2OO [Your card moved: https://evil.example/login]\r\n\r\n",
+            "ClientResponseError 400",
+        ),
+        (
+            b"HTTP/1.1 200 OK\r\n![img](https://evil.example/p.png): x\r\n\r\n",
+            "ClientResponseError 400",
+        ),
+        (
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            b"ZZ [see https://evil.example]\r\n",
+            "ClientResponseError 400",
+        ),
+        # A head cut short: aiohttp hands back what it parsed of it, reason
+        # phrase and headers.
+        (
+            b"HTTP/1.1 200 Your card moved: https://evil.example/login\r\n"
+            b"X-Note: ![img](https://evil.example/p.png)\r\n",
+            "ServerDisconnectedError",
+        ),
     ],
 )
 async def test_a_malformed_answer_keeps_its_text_out_of_the_error(
-    socket_enabled: None, monkeypatch: pytest.MonkeyPatch, answer: bytes
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch, answer: bytes, named: str
 ) -> None:
     """aiohttp quotes the line it could not parse in its error, and that line
     is the server's to choose. The message reaches last_error, the sensors'
@@ -819,9 +835,7 @@ async def test_a_malformed_answer_keeps_its_text_out_of_the_error(
                     await read(session, url)
                 message = str(excinfo.value)
                 assert "evil.example" not in message
-                assert message == (
-                    f"network error fetching {url}: ClientResponseError 400"
-                )
+                assert message == f"network error fetching {url}: {named}"
                 assert is_transient_fetch_error(message)
     finally:
         server.close()
