@@ -8094,6 +8094,7 @@ async def _compare_placeholders(
     api_key: str | None = None,
     solar_regime: str | None = None,
     direct_debit: bool = False,
+    fetch_error: Exception | None = None,
 ) -> dict[str, str]:
     """Drive the 1:1 compare branch to its result step and return every
     placeholder it produced.
@@ -8101,14 +8102,20 @@ async def _compare_placeholders(
     The whole dict, not a chosen field: this is the net under the split of
     _build_compare_placeholders, and a refactor that silently drops or
     reshapes a token is exactly what a per-field assertion misses.
+
+    ``fetch_error`` is raised by the target's fetch in place of returning
+    ``target_snapshot``.
     """
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
 
-    fake = replace(
-        EXTRACTORS[supplier], fetch=AsyncMock(return_value=target_snapshot), probe=None
+    fetch = (
+        AsyncMock(side_effect=fetch_error)
+        if fetch_error is not None
+        else AsyncMock(return_value=target_snapshot)
     )
+    fake = replace(EXTRACTORS[supplier], fetch=fetch, probe=None)
     with patch.dict(EXTRACTORS, {supplier: fake}):
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(

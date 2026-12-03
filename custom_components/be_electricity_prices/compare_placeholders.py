@@ -263,7 +263,18 @@ class _PlaceholdersMixin(OptionsFlow):
                 fetched,
             )
         )
-        if fetched.row is None and archived is None:
+        # The own contract's card is the one the coordinator holds, and keeps
+        # pricing when the supplier stops serving the file: a withdrawn
+        # product's address answers 404 once its last month is over, while
+        # the picker still offers it for this what-if. The own side and the
+        # ranking's own row price off that card, so the target falls back to
+        # it, as parsed, and is resolved below like a downloaded one.
+        held = (
+            hh.parsed_snapshot
+            if own_contract and fetched.row is None and archived is None
+            else None
+        )
+        if fetched.row is None and archived is None and held is None:
             # Includes the backoff arm, which carries a sibling's recent
             # failure and no exception of its own. The page is markdown, and
             # the message quotes what the supplier's server answered.
@@ -276,9 +287,13 @@ class _PlaceholdersMixin(OptionsFlow):
                 # that exists for this month, and the note below says so.
                 other_read_by_ocr = archived.read_by_ocr
                 fetched_snapshot = archived.snapshot
+            elif held is not None:
+                # An OCR reading too when that is what the coordinator holds.
+                other_read_by_ocr = coord.card_read_by_ocr
+                fetched_snapshot = held
             else:
                 # Not None here: the branch above covers the failed fetch, so
-                # one of the two always carries a card.
+                # one of the three always carries a card.
                 assert fetched.row is not None
                 other_read_by_ocr = False
                 fetched_snapshot = fetched.row.snapshot

@@ -1049,6 +1049,15 @@ coordinator, was fully resolved — a comparison biased against the alternative.
 Anything that turns a parsed card into a priced one belongs in that helper, not
 inlined at a call site.
 
+That fetch is forced, so it fails once a withdrawn product's file is gone (Eneco
+Zon & Wind Vast answers 404 from its November 2026 card), while the picker still
+offers that product for the entry's own what-if and the coordinator keeps pricing
+the card it holds. When the quoted contract is the entry's own and neither the
+fetch nor the page-image fallback gives a card, the coordinator's card as parsed
+(`parsed_snapshot`) stands in and is resolved the same way, so the page prices
+it as the own side and the ranking's own row do. With no card held the page
+names the failure.
+
 The compare-meter narrowing mirrors the install `_meter_schema` exactly (dynamic/
 tou/tou_impact all require a smart meter; `flow_schemas.py` comment). The
 compare result never mutates coordinator state: both places that borrow the

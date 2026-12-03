@@ -632,3 +632,101 @@ async def test_a_feed_in_left_out_on_both_sides_is_said_once(
             api_key=" ",
         )
     assert p["solar_note"].count("nothing is credited there") == 1
+
+
+# What Eneco's CDN answers for Zon & Wind Vast since its November issue: the
+# product was withdrawn on 30 October 2026 and its file is gone.
+_CARD_GONE = (
+    "HTTP 404 fetching https://cdn.eneco.be/downloads/nl/general/tk/"
+    "BC_032_012612_NL_ENECO_POWER_FIX.pdf"
+)
+
+
+@pytest.mark.parametrize(
+    ("supplier", "contract", "meter", "extra"),
+    [
+        ("eneco", "power_fix", "mono", {}),
+        # The what-if the picker keeps a withdrawn contract for.
+        ("eneco", "power_fix", "bi", {}),
+        # A professional card priced excluding VAT: the entry's basis, not
+        # the one the card prints on.
+        (
+            "totalenergies",
+            "totalenergies_pro_procomfort_fixed",
+            "bi",
+            {"include_vat": False},
+        ),
+    ],
+)
+async def test_the_own_contract_is_quoted_off_the_card_held(
+    hass: HomeAssistant,
+    freezer: Any,
+    supplier: str,
+    contract: str,
+    meter: str,
+    extra: dict[str, Any],
+) -> None:
+    """The picker offers a withdrawn contract to the entry on it, for its own
+    what-if, and the coordinator keeps pricing the card it holds once the
+    supplier takes the file down. The page forced a download and showed every
+    target figure as "-" with the 404. It now quotes the card held, resolved
+    as a downloaded one is: the page reads as if the fetch had returned it."""
+    from custom_components.be_electricity_prices.providers.base import (
+        ExtractorError,
+    )
+
+    freezer.move_to("2026-12-03 13:00:00+01:00")
+    entry = make_entry(supplier=supplier, contract=contract, **extra)
+    entry.add_to_hass(hass)
+    card = _stub_snapshot(supplier, contract, 0.18)
+    entry.runtime_data = _real_coordinator(hass, entry, card)
+    # The failing quote first: a fetch that succeeds seeds the shared cache.
+    held = await _compare_placeholders(
+        hass,
+        entry,
+        supplier=supplier,
+        contract=contract,
+        target_snapshot=None,
+        meter=meter,
+        fetch_error=ExtractorError(_CARD_GONE),
+    )
+    fetched = await _compare_placeholders(
+        hass,
+        entry,
+        supplier=supplier,
+        contract=contract,
+        target_snapshot=card,
+        meter=meter,
+    )
+    assert held["error"] == ""
+    assert held["compare_annual"] != "-"
+    assert held == fetched
+
+
+async def test_a_quote_with_no_card_held_names_the_failure(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """With no card in hand there is nothing to fall back on, and the page
+    says what the supplier answered."""
+    from custom_components.be_electricity_prices.markdown_text import (
+        escape_markdown,
+    )
+    from custom_components.be_electricity_prices.providers.base import (
+        ExtractorError,
+    )
+
+    freezer.move_to("2026-12-03 13:00:00+01:00")
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    entry.runtime_data = _real_coordinator(hass, entry, None)
+    p = await _compare_placeholders(
+        hass,
+        entry,
+        supplier="eneco",
+        contract="power_fix",
+        target_snapshot=None,
+        meter="bi",
+        fetch_error=ExtractorError(_CARD_GONE),
+    )
+    assert p["error"] == f"could not fetch quote: {escape_markdown(_CARD_GONE)}"
+    assert p["compare_annual"] == "-"
