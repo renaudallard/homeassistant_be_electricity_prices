@@ -90,7 +90,7 @@ from ._bolt_cards import (
     with_spp_registers,
     with_table_figures,
 )
-from ._bolt_days import card_on_day, card_on_last_day, fixed_suffix
+from ._bolt_days import card_days, card_on_day, card_on_last_day, fixed_suffix
 from ._bolt_overlays import (
     _FLANDERS_LABELS,
     _WALLONIA_LABELS,
@@ -671,7 +671,16 @@ async def _fixed_month_card(
     # valid_until, so cross-check the printed "<Month> <Year>" header
     # against the requested month and fall back to the proxy snapshot on
     # a mismatch rather than mis-billing a past month at current rates.
-    return archive_validity_check(snap, text, year_month, month_names=_FR_MONTH_NAMES)
+    checked = archive_validity_check(
+        snap, text, year_month, month_names=_FR_MONTH_NAMES
+    )
+    days = card_days(text)
+    if checked is None or checked.publication_label or days is None:
+        return checked
+    # A card naming its days prints no month header, so nothing told March
+    # 2026's two cards apart where a card is named. ISO days, which no
+    # reader of a label's month takes for one.
+    return replace(checked, publication_label=f"{days[0]} to {days[1]}")
 
 
 async def settle_month(

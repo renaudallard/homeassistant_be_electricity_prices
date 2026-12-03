@@ -62,6 +62,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 from custom_components.be_electricity_prices.providers._settlement_grid import (
     resolve_settlement_grid,
 )
+from custom_components.be_electricity_prices.providers._validity import label_month_end
 from custom_components.be_electricity_prices.providers.base import (
     CardNotReadableError,
     ExtractorError,
@@ -1007,20 +1008,21 @@ def _serve_march(monkeypatch: pytest.MonkeyPatch, cards: dict[str, str]) -> list
 
 
 @pytest.mark.parametrize(
-    ("day", "single"),
+    ("day", "single", "label"),
     [
-        (date(2026, 3, 1), 0.1298),
-        (date(2026, 3, 13), 0.1298),
-        (date(2026, 3, 14), 0.1561),
-        (date(2026, 3, 31), 0.1561),
+        (date(2026, 3, 1), 0.1298, "2026-03-01 to 2026-03-13"),
+        (date(2026, 3, 13), 0.1298, "2026-03-01 to 2026-03-13"),
+        (date(2026, 3, 14), 0.1561, "2026-03-14 to 2026-03-31"),
+        (date(2026, 3, 31), 0.1561, "2026-03-14 to 2026-03-31"),
     ],
 )
 async def test_a_fixed_card_reissued_in_its_month_is_read_by_the_day(
-    monkeypatch: pytest.MonkeyPatch, day: date, single: float
+    monkeypatch: pytest.MonkeyPatch, day: date, single: float, label: str
 ) -> None:
     """Bolt's fixed card of March 2026 is 12,98 c/kWh up to the 13th and its
     reissue 15,61 from the 14th, each naming its days in its title: the card
-    in force on the day signed is the one whose days hold it."""
+    in force on the day signed is the one whose days hold it, labelled with
+    those days, since neither prints a month header."""
     _serve_march(monkeypatch, _MARCH_CARDS)
     snap = await bolt_mod.fetch_on_day(
         None,  # type: ignore[arg-type]
@@ -1031,6 +1033,8 @@ async def test_a_fixed_card_reissued_in_its_month_is_read_by_the_day(
     assert snap is not None
     assert isinstance(snap.energy, FixedRates)
     assert snap.energy.single == pytest.approx(single)
+    assert snap.publication_label == label
+    assert label_month_end(snap.publication_label) is None
     assert EXTRACTORS["bolt"].fetch_on_day is bolt_mod.fetch_on_day
 
 
@@ -1155,11 +1159,11 @@ async def test_a_day_card_that_does_not_parse_raises(
 
 
 @pytest.mark.parametrize(
-    ("signed", "day", "single"),
+    ("signed", "day", "single", "card"),
     [
-        (False, "2026-03-20", 0.1298),
-        (True, "2026-03-05", 0.1298),
-        (True, "2026-03-20", 0.1561),
+        (False, "2026-03-20", 0.1298, "2026-03"),
+        (True, "2026-03-05", 0.1298, "2026-03-01 to 2026-03-13"),
+        (True, "2026-03-20", 0.1561, "2026-03-14 to 2026-03-31"),
     ],
     ids=["no day", "signed on the 5th", "signed on the 20th"],
 )
@@ -1170,11 +1174,13 @@ async def test_a_march_2026_signer_is_billed_the_card_of_their_day(
     signed: bool,
     day: str,
     single: float,
+    card: str,
 ) -> None:
     """With the card archive on, March 2026 is the first card, 12,98 c/kWh,
     whatever day of March a contract was signed: so it stays without the
     signing day. A household that says its tariff card date is the day it
-    signed is billed the card of that day, 15,61 from the 14th."""
+    signed is billed the card of that day, 15,61 from the 14th, and the
+    signing card it is shown names that card's days."""
     from unittest.mock import MagicMock
 
     from custom_components.be_electricity_prices import cohort
@@ -1213,6 +1219,7 @@ async def test_a_march_2026_signer_is_billed_the_card_of_their_day(
         )
     assert isinstance(legs.energy, FixedRates)
     assert legs.energy.single == pytest.approx(single)
+    assert legs.card == card
 
 
 def test_probe_keys_on_the_card_and_its_own_freshness() -> None:

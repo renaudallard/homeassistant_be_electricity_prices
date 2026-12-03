@@ -61,6 +61,9 @@ and answering None, an answer the store keeps. Any other failure raises (a web p
 place, a card that does not read, the card found failing to parse or naming another month), so the
 day is asked again on the failure marker (`_read_filed`). The card whose title names days that hold the day signed is the one billed,
 through the same parse, Dutch edition and month check as `fetch_for_month` (`_fixed_month_card`).
+A card that names its days prints no month header, so it is labelled with them in ISO form
+(`2026-03-14 to 2026-03-31`), which no reader of a label's month takes for one: the `signing_card`
+attribute then tells March's two cards apart.
 March 2026 is the only such month on file: 12,98 up to the 13th, 15,61 from the 14th, the archive on
 or off. The day's card is not settled in place as a month's row is, since the contract takes only
 its rates and its feed-in coefficients off it. Variable cards are not read by the day: Bolt put up
