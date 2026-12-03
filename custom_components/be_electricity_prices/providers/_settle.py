@@ -37,7 +37,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ._rates import (
@@ -49,29 +49,45 @@ from ._rates import (
 )
 from .base import SupplierSnapshot
 
-# The stored row of the month the card archive is replaying, if any.
-_HELD: ContextVar[SupplierSnapshot | None] = ContextVar("held_settlement", default=None)
+
+@dataclass
+class HeldSettlement:
+    """The stored row of the month the card archive is replaying, and
+    whether a parse took its settlement back."""
+
+    row: SupplierSnapshot
+    taken: bool = False
+
+
+_HELD: ContextVar[HeldSettlement | None] = ContextVar("held_settlement", default=None)
 
 
 @contextmanager
-def settling_as(settled: SupplierSnapshot) -> Iterator[None]:
+def settling_as(settled: SupplierSnapshot) -> Iterator[HeldSettlement]:
     """Inside this block, a month settled on a source apart from its cards
     takes back what ``settled``, its stored row, was settled at instead.
 
-    For the card archive's replay, which holds the cards a row read and no
-    copy of such a source: Elegant settles a month on its published index
-    series, which rows filed before 2 December 2026 never read.
+    For the card archive's replay, which does not ask such a source again:
+    Elegant settles a month on its published index series, and settled on
+    the next card before 2 December 2026. The replay keeps the sources the
+    row settled on when the parse took the settlement back (``taken``).
     """
-    token = _HELD.set(settled)
+    held = HeldSettlement(settled)
+    token = _HELD.set(held)
     try:
-        yield
+        yield held
     finally:
         _HELD.reset(token)
 
 
 def held_settlement() -> SupplierSnapshot | None:
-    """The stored row :func:`settling_as` holds, or None outside it."""
-    return _HELD.get()
+    """The stored row :func:`settling_as` holds, marked taken, or None
+    outside it."""
+    held = _HELD.get()
+    if held is None:
+        return None
+    held.taken = True
+    return held.row
 
 
 def settled_injection(inj: InjectionRates, index: float) -> InjectionRates:

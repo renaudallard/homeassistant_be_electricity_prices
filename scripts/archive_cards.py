@@ -76,8 +76,9 @@ which no archive addresses by month) keeps the row it holds and has only its
 month-indexed rates, or Bolt's a quarter at a time, re-priced on the index
 the next card names, written even while one leg still waits on its index; a
 replay puts that index back on the re-parsed card (``settled_as``). So does
-the replay of a month settled on a source apart from the cards, Elegant's
-index series, which the row may keep no copy of (``settling_as``).
+the replay of a month settled on a source apart from its own card, Elegant's
+index series, which it does not ask again (``settling_as``), keeping the
+sources the row settled on.
 
 Exits 0 when at least one card was stored or confirmed unchanged and 1 when
 none was: that is a runner-wide problem rather than a supplier's, so the
@@ -163,6 +164,7 @@ from custom_components.be_electricity_prices.providers._pdf_render import (  # n
     _MIN_TEXT_LAYER_CHARS,
 )
 from custom_components.be_electricity_prices.providers._settle import (  # noqa: E402
+    HeldSettlement,
     is_settled,
     settled_as,
     settling_as,
@@ -934,9 +936,12 @@ def _sources_of(
         }
         _mark_reading(entry, cards)
         sources.append(entry)
-    return sorted(
-        sources, key=lambda s: (s["variant"] != "text", s["variant"], s["url"])
-    )
+    return sorted(sources, key=_source_order)
+
+
+def _source_order(source: dict[str, str]) -> tuple[bool, str, str]:
+    """How a row lists its sources: the pages first, then the cards."""
+    return source["variant"] != "text", source["variant"], source["url"]
 
 
 def _write_text(out: Path, seen_month: str, text: str) -> str:
@@ -2126,6 +2131,7 @@ async def _replay_row(
         return
     first = date(int(path.stem[:4]), int(path.stem[5:]), 1)
     session: Any = replay
+    held: HeldSettlement | None = None
     with memoise_text_fetches(memo), render_through(cards.render):
         try:
             if row.get("_via") == "archive":
@@ -2133,15 +2139,16 @@ async def _replay_row(
                 if fetch_for_month is None:
                     summary.unreplayable.append(f"{label}: supplier has no archive now")
                     return
-                # A month settled on a source apart from the cards (Elegant's
-                # index series), which the row may hold no copy of, keeps
-                # what it settled at.
-                held = (
+                # A month settled on a source apart from its own card
+                # (Elegant's index series, or the next card before
+                # December 2026), which is not asked again, keeps what it
+                # settled at.
+                holding: AbstractContextManager[HeldSettlement | None] = (
                     settling_as(_snapshot_from_dict(row, min_schema_version=0))
                     if extractor.settles_on_next_card
                     else nullcontext()
                 )
-                with held:
+                with holding as held:
                     snap = await fetch_for_month(session, contract, region, first)
             else:
                 snap = await _published(extractor, session, contract, region)
@@ -2169,6 +2176,15 @@ async def _replay_row(
         return
     seen_month = _month_id(seen_on.year, seen_on.month)
     sources = _sources_of(memo, cards, out, seen_month)
+    if held is not None and held.taken:
+        # The settlement put back was read off sources this parse did not
+        # ask again, so the row keeps them: dropped, the archive held no
+        # copy of what the month settled at.
+        read = {(s["variant"], s["url"]) for s in sources}
+        sources = sorted(
+            [*sources, *(s for s in own if (s["variant"], s["url"]) not in read)],
+            key=_source_order,
+        )
     # A card the row had never named (OCTA+'s, before its archive path went
     # through the seam) is kept now, under this row's month.
     cards.file(path.stem, (s["pdf"] for s in sources if "pdf" in s))

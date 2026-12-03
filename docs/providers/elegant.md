@@ -236,10 +236,13 @@ the month. From 1 November 2026 the archive's copies name an index a month
 older than the live card's: the copies of 1 November name September for all
 three products, those of 1 December November for Flex but October for
 ComfortFlex and Zeker & Vast, so October and November never settled that way.
-The rows the card archive filed then hold the cards they read and no copy of
-the series, so its offline replay puts back the indices a row settled at
-(`settling_as`, `_settle.py`) instead of asking the series, as it does for the
-suppliers settling in place.
+The card archive's offline replay puts back the indices a row settled at
+(`settling_as`, `_settle.py`) instead of asking the series or the next card
+again, as it does for the suppliers settling in place, and the row keeps the
+sources it settled on though the replay does not read them: the series
+answers, or the next month's search and card for a row settled before 2
+December 2026. The replay of 3 December 2026 still dropped them, so none of
+the 39 settled rows held then keeps a copy of what its month settled at.
 
 ## Tests
 

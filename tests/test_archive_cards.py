@@ -5171,14 +5171,40 @@ def _settled(text: str) -> SupplierSnapshot:
     )
 
 
+def _elegant_source(out: Path, url: str, text: str, pdf: bool) -> dict[str, str]:
+    """A source of an Elegant row: a tRPC answer, or a card read by the
+    installed readers."""
+    if not pdf:
+        return {
+            "url": url,
+            "variant": "text",
+            "text": ac._write_text(out, "2026-10", text),
+        }
+    return {
+        "url": url,
+        "variant": "layout",
+        "text": ac._write_text(out, "2026-10", text),
+        "pdf": hashlib.sha256(url.encode()).hexdigest(),
+        "readers": "pypdf==1 render=a",
+    }
+
+
+def _trpc_url(url: str, query: dict[str, Any]) -> str:
+    """The memo's key for one tRPC call, as a row's source names it."""
+    params = {"batch": "1", "input": json.dumps({"0": query})}
+    return f"{url}?{sorted(params.items())}"
+
+
+@pytest.mark.parametrize("settled_on", ["next card", "series"])
 async def test_an_elegant_month_settled_before_replays_without_the_series(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settled_on: str
 ) -> None:
-    """Elegant settles a month on its published index series, which rows
-    filed before 2 December 2026 never read: they hold the month's search
-    and card, and settled on the next card. Offline, the replay puts back
-    what the row settled at rather than ask the series, and the row stays
-    as it was."""
+    """Elegant settles a month on its published index series. Rows filed
+    before 2 December 2026 settled on the next card instead, and hold its
+    search and card beside their own. Offline, the replay puts back what
+    the row settled at rather than ask either again, and the row stays as it
+    was, the sources it settled on kept though the replay does not read
+    them: dropped, the archive held no copy of what a month settled at."""
     out = tmp_path / "out"
     _readers(monkeypatch, "pypdf==1 render=a")
     search = "https://www.elegant.be/api/trpc/tariefArchief.search"
@@ -5187,7 +5213,6 @@ async def test_an_elegant_month_settled_before_replays_without_the_series(
         "energyType": "Electricity",
         "customerType": "Residential",
     }
-    params = {"batch": "1", "input": json.dumps({"0": query})}
     path = "/api/v1/tariff-charts?productOfferKey=FlexElectricity_20260901"
     offers = [{"productOfferKey": "FlexElectricity_20260901", "tariffChartUrl": path}]
     chart = (
@@ -5203,24 +5228,58 @@ async def test_an_elegant_month_settled_before_replays_without_the_series(
         energy=settled_energy(printed.energy, 0.15641),
         injection=settled_injection(printed.injection, 0.10053),
     )
+    listing = json.dumps([{"result": {"data": {"productOffers": offers}}}])
     sources = [
-        {
-            "url": f"{search}?{sorted(params.items())}",
-            "variant": "text",
-            "text": ac._write_text(
-                out,
-                "2026-10",
-                json.dumps([{"result": {"data": {"productOffers": offers}}}]),
-            ),
-        },
-        {
-            "url": chart,
-            "variant": "layout",
-            "text": ac._write_text(out, "2026-10", card),
-            "pdf": hashlib.sha256(chart.encode()).hexdigest(),
-            "readers": "pypdf==1 render=a",
-        },
+        _elegant_source(out, _trpc_url(search, query), listing, pdf=False),
+        _elegant_source(out, chart, card, pdf=True),
     ]
+    if settled_on == "next card":
+        october = path.replace("20260901", "20261001")
+        next_offers = [
+            {"productOfferKey": "FlexElectricity_20261001", "tariffChartUrl": october}
+        ]
+        sources += [
+            _elegant_source(
+                out,
+                _trpc_url(search, {**query, "date": "2026-10-01"}),
+                json.dumps([{"result": {"data": {"productOffers": next_offers}}}]),
+                pdf=False,
+            ),
+            _elegant_source(
+                out,
+                chart.replace("20260901", "20261001"),
+                fixture_text("elegant_flex_2026-10.pdf", layout=True),
+                pdf=True,
+            ),
+        ]
+    else:
+        fixtures = Path(__file__).resolve().parent / "fixtures"
+        rates = elegant._INDEX_RATES_URL
+        sources += [
+            _elegant_source(
+                out,
+                _trpc_url(elegant._INDEX_LIST_URL, {"energyType": "Electricity"}),
+                (fixtures / "elegant_index_list_2026-12-02.json").read_text(),
+                pdf=False,
+            ),
+            _elegant_source(
+                out,
+                _trpc_url(rates, {"exchangeId": 7}),
+                (
+                    fixtures / "elegant_index_rates_epexdamrek_2026-12-02.json"
+                ).read_text(),
+                pdf=False,
+            ),
+            _elegant_source(
+                out,
+                _trpc_url(rates, {"exchangeId": 13}),
+                (
+                    fixtures / "elegant_index_rates_epexdamspp_2026-12-02.json"
+                ).read_text(),
+                pdf=False,
+            ),
+        ]
+    sources.sort(key=lambda s: (s["variant"] != "text", s["variant"], s["url"]))
     ac._write_card(
         out,
         "elegant",
@@ -5245,10 +5304,9 @@ async def test_an_elegant_month_settled_before_replays_without_the_series(
         summary,
     )
     assert summary.unreplayable == []
+    assert (summary.replayed, summary.reparsed, summary.restamped) == (1, 0, 0)
     after = json.loads(row.read_text())
-    assert {k: v for k, v in after.items() if not k.startswith("_")} == {
-        k: v for k, v in before.items() if not k.startswith("_")
-    }
+    assert after == before
     assert after["energy"]["index_realised"] == pytest.approx(0.15641)
     assert after["injection"]["index_realised"] == pytest.approx(0.10053)
 
