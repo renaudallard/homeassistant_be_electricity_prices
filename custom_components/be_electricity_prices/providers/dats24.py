@@ -78,9 +78,11 @@ from ..const import (
     FLUVIUS_AREA_LABELS_UPPER,
     REGION_FLANDERS,
     REGION_WALLONIA,
+    WELCOME_CREDIT_ANNIVERSARY,
 )
 from ._parse import SIGN_CHARS, excise_tier_bands, numeric_row, parse_sign, to_float
 from ._pdf import (
+    NUM_NO_THOUSANDS,
     fetch_pdf_text_layout,
     is_missing_card_error,
 )
@@ -239,6 +241,8 @@ def parse_snapshot(text: str, source_url: str, region: str) -> SupplierSnapshot:
         publication_label=_extract_publication(text),
         valid_until=parse_valid_until(text),
         injection=_extract_injection(text, region),
+        welcome_credit_eur=_extract_welcome_credit(text),
+        welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY,
     )
 
 
@@ -600,6 +604,57 @@ def _extract_injection(text: str, region: str) -> InjectionRates | None:
         spp_indexed=factor is not None,
         formula=formula.group(0) if formula else "",
     )
+
+
+# ---- welcome credit ----------------------------------------------------------
+
+
+# Section "4. KORTING" of the cards of August 2024 to June 2025 and of
+# September 2025 to July 2026. It states the amount one of two ways:
+#
+#   "Je krijgt éénmalig € 50 korting als je als nieuwe klant elektriciteit
+#   afneemt" (August 2024, "als een nieuw contract" from September 2024)
+#   "Bij het afsluiten van een nieuwe afname elektriciteitscontract als
+#   nieuwe of bestaande klant (met uitsluiting van contract hernieuwingen)
+#   ontvang je een eenmalige korting van € 50" (from September 2025)
+#
+# and when it is paid one way: "Om van deze korting te genieten, moet je één
+# jaar onafgebroken klant blijven (verbruik hebben, from March 2025) ... De
+# korting wordt verrekend op de eerste afrekeningsfactuur na dat jaar". The
+# layout and the plain text break those lines in different places, so any
+# blank run stands for a space. Each gap holds no euro sign, which keeps the
+# amount the first one after the heading, and is held to a few times what the
+# cards print there, which bounds the work on any text.
+_WELCOME_RE = re.compile(
+    r"\bKORTING\s+[^€]{0,400}?[eé]{2}nmalige?\s+(?:korting\s+van\s+)?€\s*"
+    + NUM_NO_THOUSANDS
+    + r"[^€]{0,400}?[eé]{2}n\s+jaar\s+onafgebroken[^€]{0,400}?\bna\s+dat\s+jaar\b"
+)
+
+
+def _extract_welcome_credit(text: str) -> float | None:
+    """The one-off discount in EUR, paid on the settlement after a year of
+    uninterrupted supply, or ``None`` on a card that prints none: those of
+    April 2023 to July 2024 and of July and August 2025.
+
+    Optional, unlike the charges above: a card without the section grants
+    nothing, and a section that no longer says when it is paid is not read as
+    this lump.
+
+    The card attaches conditions nothing here can check, and all are assumed
+    to hold, as the other legs of the bill assume the ordinary case: a new
+    customer on the August 2024 card and a new contract on the later ones,
+    renewals excluded from September 2025, every invoice paid on time on the
+    cards up to February 2025, and DATS 24 may end the action early. It does
+    not apply on the social tariff, which the social tariff supplier prices,
+    never this card.
+
+    The households moved to EnergyVision on 1 September 2026 on the same
+    contract, so a lump whose anniversary falls after that is EnergyVision's
+    to pay; it is credited as the card states it.
+    """
+    m = _WELCOME_RE.search(text)
+    return None if m is None else to_float(m.group(1))
 
 
 # ---- publication label -------------------------------------------------------

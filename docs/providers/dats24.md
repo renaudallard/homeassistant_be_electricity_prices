@@ -225,7 +225,7 @@ November 2026 and are read from the CDN alone.
 
 `parse_snapshot` (`dats24.py`) is a pure function exposed for unit tests
 (the test harness feeds it fixture text directly, never the network). It builds a
-`SupplierSnapshot` from five sub-parsers plus two shared helpers:
+`SupplierSnapshot` from six sub-parsers plus two shared helpers:
 
 | Snapshot field | Parser | Source |
 |---|---|---|
@@ -233,6 +233,7 @@ November 2026 and are read from the CDN alone.
 | `dsos` | `_extract_dsos` (dispatches per region) | `dats24.py` |
 | `taxes` | `_extract_taxes` | `dats24.py` |
 | `injection` | `_extract_injection` | `dats24.py` |
+| `welcome_credit_eur` (`welcome_credit_kind` anniversary) | `_extract_welcome_credit` | `dats24.py` |
 | `publication_label` | `_extract_publication` | `dats24.py` |
 | `valid_until` | `parse_valid_until` (shared) | `_validity.py` |
 | `supplier` / `contract` | literals | `dats24.py` |
@@ -475,6 +476,43 @@ There is no supplier-side prosumer/PV forfait on DATS 24 (`supplier_prosumer_eur
 is left unset). The Walloon DSO prosumer term (`prosumer_eur_per_kva_year`) is the
 only prosumer charge, and it lives on the DSO overlay, not the supplier snapshot.
 
+### Welcome credit (`_extract_welcome_credit`, `dats24.py`)
+
+The cards of August 2024 to June 2025 and of September 2025 to July 2026 print a
+section "4. KORTING", a one-off discount paid after a year:
+
+- August 2024: *"Je krijgt éénmalig € 50 korting als je als nieuwe klant elektriciteit
+  afneemt. Om van deze korting te genieten, moet je één jaar onafgebroken klant blijven
+  en alle facturen tijdig betalen. De korting wordt verrekend op de eerste
+  afrekeningsfactuur na dat jaar."*
+- September 2024 to June 2025: the same with *"als een nieuw contract"*, and from March
+  2025 *"één jaar onafgebroken verbruik hebben"* in place of the invoices paid on time.
+- September 2025 on: *"Bij het afsluiten van een nieuwe afname elektriciteitscontract
+  als nieuwe of bestaande klant (met uitsluiting van contract hernieuwingen) ontvang je
+  een eenmalige korting van € 50"*, then the same year and settlement.
+
+`_WELCOME_RE` reads the amount and requires the year and the settlement after it, with
+any blank run standing for a space, since the layout and the plain text break those lines
+in different places. The amount is carried as printed (`welcome_credit_eur`, on the
+card's TVAC basis) with `welcome_credit_kind` anniversary and the default twelve-month
+wait, and no cap, since the card states none. The cards of April 2023 to July 2024 and of
+July and August 2025 print no section and grant nothing; so does a section that no longer
+says when it is paid. Optional like the energy fund: a missing section is a card with no
+discount, not a layout drift.
+
+The credit belongs to the card signed: the walks read it off the signing card
+(`signing_month_snapshot`, `cohort.py`), and it needs a contract start date to place the
+anniversary, as every welcome credit does. The conditions the card attaches (a new
+customer or new contract, renewals excluded from September 2025, invoices paid on time up
+to February 2025, an action DATS 24 may end early) are assumed to hold, and a household on
+the social tariff, which the card excludes, is priced by the social tariff supplier rather
+than this card.
+
+**The anniversary and the transfer.** A contract signed from September 2025 on reaches its
+anniversary after 1 September 2026, when EnergyVision supplies it. The welcome mail says
+contract, tariff and term stay the same, so that settlement is EnergyVision's to make on
+the same contract, and the integration credits the lump as the card states it.
+
 ### Publication label (`_extract_publication`, `dats24.py`)
 
 `TARIEFKAART\s+(\w+\s+20\d{2})` case-insensitive, lowercased. Illustrative:
@@ -524,9 +562,10 @@ comment or test:
    (`dats24.py`).
 10. **Fatal-vs-nullable asymmetry.** Afname row, yearly fee, federal excise/contribution,
     Flanders GSC+WKC, Wallonia CV+connection fee, and the injection indicative all
-    raise on miss. The Flemish Energiefonds `Hoofdverblijf (domicilie)` row and the
-    publication label are nullable (default 0 / empty). This split is deliberate:
-    mandatory charges must fail loud rather than silently under-bill.
+    raise on miss. The Flemish Energiefonds `Hoofdverblijf (domicilie)` row, the
+    KORTING section and the publication label are nullable (default 0 / None / empty).
+    This split is deliberate: mandatory charges must fail loud rather than silently
+    under-bill.
 11. **No current card.** Never ask for the running month: `fetch` reads the July
     2026 card and `fetch_for_month` answers `None` after it without a request.
 12. **May fixture excise artifact.** The hand-built dot-decimal May fixture left the
@@ -545,14 +584,17 @@ Under `tests/fixtures/`, exercised by `tests/test_dats24.py`:
 | `dats24_groen_variabel_apr.pdf` | April 2026 card, comma decimals | the default fixture (`test_dats24.py`); all value asserts (energy, taxes, both region DSO blocks, injection, publication metadata) and every fatal-miss test |
 | `dats24_groen_variabel_may.pdf` | May 2026 card, dot decimals | dot-decimal tolerance across energy + DSO parsing (`test_dats24.py`); taxes deliberately not asserted (fixture artifact) |
 | `dats24_groen_variabel_2023-03.pdf` | March 2023 card | the last card before the window, failing on its tax block (`test_dats24.py`) |
-| `dats24_groen_variabel_2023-04.pdf` | April 2023 card | the first signing card, its formulas read in both regions (`test_dats24.py`) |
-| `dats24_groen_variabel_2025-12.pdf` | December 2025 card | the issue #169 example, signed on (BE_spotRLP x 0,1141 + 0,511) + 6% and BE_spotSPP x 0,068 - 1,11 (`test_dats24_transferred.py`) |
+| `dats24_groen_variabel_2023-04.pdf` | April 2023 card | the first signing card, its formulas read in both regions; no KORTING section (`test_dats24.py`) |
+| `dats24_groen_variabel_2024-08.pdf` | August 2024 card | the first KORTING section, in its "Je krijgt éénmalig € 50 korting" wording (`test_dats24.py`) |
+| `dats24_groen_variabel_2025-12.pdf` | December 2025 card | the issue #169 example, signed on (BE_spotRLP x 0,1141 + 0,511) + 6% and BE_spotSPP x 0,068 - 1,11, and its KORTING paid at the anniversary (`test_dats24_transferred.py`) |
 | `dats24_groen_variabel_2026-07.pdf` | July 2026 card, the last | what `fetch` reads and an entry with no signing month is priced on (`test_dats24.py`, `test_dats24_transferred.py`) |
 
 The tests read fixtures via `fixture_text(name, layout=True)`, matching the
 production `fetch_pdf_text_layout` path, and call `parse_snapshot` directly (no
 network). `parse_snapshot` and `_extract_injection` are imported directly, so the
-pure parsers are the unit under test.
+pure parsers are the unit under test. The KORTING test also reads the plain text
+(`fixture_text(name)`) through `_extract_welcome_credit`, which breaks the section's
+lines elsewhere.
 
 ## When the card changes, look here
 

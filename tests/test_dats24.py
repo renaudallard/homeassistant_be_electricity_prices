@@ -613,6 +613,41 @@ async def test_fetch_for_month_asks_nothing_after_the_last_card() -> None:
     assert seen == []
 
 
+@pytest.mark.parametrize("card", ["2024-08", "2025-12", "apr", "2026-07"])
+def test_the_korting_is_a_lump_paid_after_a_year(card: str) -> None:
+    """Section 4 of the cards of August 2024 to June 2025 and of September
+    2025 to July 2026: "Je krijgt éénmalig € 50 korting als je als nieuwe
+    klant elektriciteit afneemt" in August 2024, "ontvang je een eenmalige
+    korting van € 50" from September 2025, each "verrekend op de eerste
+    afrekeningsfactuur na dat jaar" of uninterrupted supply. The plain text
+    breaks and pads those lines elsewhere than the layout the parser reads."""
+    from custom_components.be_electricity_prices.const import (
+        WELCOME_CREDIT_ANNIVERSARY,
+    )
+    from custom_components.be_electricity_prices.providers import dats24
+
+    name = f"dats24_groen_variabel_{card}.pdf"
+    for region in ("flanders", "wallonia"):
+        snap = parse_snapshot(fixture_text(name, layout=True), "test://", region)
+        assert snap.welcome_credit_eur == pytest.approx(50.0)
+        assert snap.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY
+        assert snap.welcome_credit_after_months == 12
+        assert not snap.welcome_credit_lump_capped
+    assert dats24._extract_welcome_credit(fixture_text(name)) == pytest.approx(50.0)
+
+
+def test_a_card_without_the_korting_grants_nothing() -> None:
+    """The cards before August 2024, April 2023's among them, print no
+    section 4, and a section that no longer says when it is paid is not read
+    as that lump."""
+    from custom_components.be_electricity_prices.providers import dats24
+
+    april_2023 = fixture_text("dats24_groen_variabel_2023-04.pdf", layout=True)
+    assert parse_snapshot(april_2023, "test://", "flanders").welcome_credit_eur is None
+    unpaid = _text().replace("na dat jaar", "na de actie")
+    assert dats24._extract_welcome_credit(unpaid) is None
+
+
 def test_a_crafted_indicative_is_read_in_time_linear_in_its_length() -> None:
     """100,000 blanks after the feed-in label, where the indicative's optional
     sign stood between two runs of blanks: the run was split between them in

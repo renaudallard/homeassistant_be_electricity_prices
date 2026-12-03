@@ -40,7 +40,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.be_electricity_prices import const
-from custom_components.be_electricity_prices.cohort import _cohort_legs
+from custom_components.be_electricity_prices.cohort import (
+    _cohort_legs,
+    signing_month_snapshot,
+)
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.providers import EXTRACTORS, dats24
 from custom_components.be_electricity_prices.providers._rates import SpotMonthlyRates
@@ -49,6 +52,7 @@ from custom_components.be_electricity_prices.snapshot_months import (
     _monthly_snapshots,
 )
 from custom_components.be_electricity_prices.snapshot_resolve import past_last_card
+from custom_components.be_electricity_prices.ytd_cost import window_welcome_credit
 from tests import fixture_text, make_entry
 
 _CONTRACT = "dats24_groen_variabel"
@@ -348,6 +352,50 @@ async def test_the_contract_bills_the_formulas_of_the_card_it_signed(
     assert legs.energy.base == pytest.approx(0.511 / 100 * 1.06)
     assert legs.energy.rlp_indexed
     assert dats24._card_url(2026, 8) not in seen
+
+
+async def test_the_signing_card_pays_its_korting_on_the_anniversary(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Signed on the December 2025 card and supplied from 1 December 2025:
+    its "eenmalige korting van € 50" is settled on the first invoice after a
+    year of supply, which EnergyVision sends for the same contract. The card
+    the credit is read off is the one signed, as every bill reads it, and it
+    lands in the window holding 1 December 2026 and no earlier one."""
+    freezer.move_to("2026-12-02 12:00:00+01:00")
+    entry = make_entry(
+        supplier="dats24",
+        contract=_CONTRACT,
+        region=const.REGION_FLANDERS,
+        dso=const.DSO_FLUVIUS_ANTWERPEN,
+        card_archive=False,
+        tariff_card_date="2025-12-01",
+        contract_start_date="2025-12-01",
+    )
+    seen: list[str] = []
+    _monthly_snapshots(hass).clear()
+    with patch.object(
+        dats24,
+        "fetch_pdf_text_layout",
+        _serving(_texts("2025-12", "2026-07"), seen),
+    ):
+        current = await dats24.fetch(MagicMock(), _CONTRACT, const.REGION_FLANDERS)
+        signing = await signing_month_snapshot(
+            hass,
+            MagicMock(),
+            EXTRACTORS["dats24"],
+            _CONTRACT,
+            const.REGION_FLANDERS,
+            entry,
+            current,
+        )
+    assert signing.publication_label == "december 2025"
+    assert dats24._card_url(2025, 12) in seen
+    year = date(2026, 1, 1)
+    assert window_welcome_credit(
+        signing, entry, year, date(2026, 12, 2), 0.0, {}
+    ) == pytest.approx(50.0)
+    assert window_welcome_credit(signing, entry, year, date(2026, 11, 30), 0.0, {}) == 0
 
 
 def test_the_years_after_the_last_card_take_the_regulators_network() -> None:
