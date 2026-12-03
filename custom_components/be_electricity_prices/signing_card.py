@@ -30,8 +30,9 @@ A supplier that issued more than one card within a month
 in that month: Bolt's fixed card of March 2026 is 12,98 c/kWh up to the 13th
 and 15,61 from the 14th. A household that says its tariff card date is the
 day it signed (``CONF_SIGNED_ON_CARD_DATE``) is priced on the card in force
-that day. Every other entry, and every month with one card, takes the month's
-card exactly as before (``month_card``).
+that day once that month has closed; while it runs, the month's card is the
+current one, a reissue included. Every other entry, and every month with one
+card, takes the month's card exactly as before (``month_card``).
 
 The day's row lives in the month cache under the day's key, "YYYY-MM-DD"
 beside the months' "YYYY-MM", so eviction drops it with them, and the entry's

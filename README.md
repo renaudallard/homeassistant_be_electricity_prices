@@ -596,7 +596,8 @@ dropped rather than billed on the new card.
    on it: it bills on the last card published for it, or with a start date on
    the card of the month signed. On Bolt the step also offers **The "Tariff
    card month" field holds the day I signed**: ticked, with the day you signed
-   in that field, the contract is priced on the card in force that day,
+   in that field, the contract is priced on the card in force that day
+   once that month is over (while it runs, on the month's current card),
    which differs only in a month Bolt reissued its card in. Its fixed cards of
    March 2026 are 12,98 c/kWh up to the 13th and 15,61 from the 14th; unticked,
    a March signer gets one card for the whole month, the first with the card
