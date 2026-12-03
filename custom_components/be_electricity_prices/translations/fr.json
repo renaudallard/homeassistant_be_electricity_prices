@@ -118,7 +118,7 @@
       },
       "api_key": {
         "title": "Clé API ENTSO-E",
-        "description": "Le prix de l'énergie de ce contrat est fixé par le marché day-ahead belge: par créneau pour un contrat dynamique, ou sur la moyenne du mois de fourniture pour un contrat indexé mensuellement. Collez une clé ENTSO-E gratuite de transparency.entsoe.eu, ou cochez la case pour récupérer les prix day-ahead sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez: energy-charts et SMARD sont des services publics gratuits que chaque installation partage comme secours, ne cochez donc la case que si vous ne pouvez pas en obtenir une.",
+        "description": "Le prix de l'énergie de ce contrat est fixé par le marché day-ahead belge : par créneau pour un contrat dynamique, ou sur la moyenne du mois de fourniture pour un contrat indexé mensuellement. Collez une clé ENTSO-E gratuite de transparency.entsoe.eu, ou cochez la case pour récupérer les prix day-ahead sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez : energy-charts et SMARD sont des services publics gratuits que chaque installation partage comme secours, ne cochez donc la case que si vous ne pouvez pas en obtenir une.",
         "data": {
           "api_key": "Clé API ENTSO-E",
           "keyless_spots": "Utiliser les prix day-ahead sans clé (energy-charts, SMARD)"
@@ -126,7 +126,7 @@
       },
       "injection_api_key": {
         "title": "Clé API ENTSO-E (facultative)",
-        "description": "Facultatif. Ce contrat indexe son prix de l'énergie sur la moyenne day-ahead du mois (ou du trimestre) de fourniture, ou son injection sur le marché day-ahead, ou les deux, et nécessite les prix day-ahead: une clé ENTSO-E gratuite sur transparency.entsoe.eu, ou la case ci-dessous pour les récupérer sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez: ces deux services publics gratuits sont le secours que partagent toutes les installations. Laissez les deux vides pour ignorer; sans l'un ni l'autre, une fiche qui imprime un montant mensuel est facturée sur celui-ci, celui d'un mois antérieur (ou du trimestre précédent), jusqu'à ce qu'une fiche ultérieure règle le mois (ou le trimestre) écoulé, lorsque le fournisseur imprime l'indice sur lequel il s'est clôturé, tandis qu'une formule d'injection sans montant imprimé (réglée par créneau, ou celle saisie pour Expert: custom formula) n'est pas créditée et son prix reste indisponible.",
+        "description": "Facultatif. Ce contrat indexe son prix de l'énergie sur la moyenne day-ahead du mois (ou du trimestre) de fourniture, ou son injection sur le marché day-ahead, ou les deux, et nécessite les prix day-ahead : une clé ENTSO-E gratuite sur transparency.entsoe.eu, ou la case ci-dessous pour les récupérer sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez : ces deux services publics gratuits sont le secours que partagent toutes les installations. Laissez les deux vides pour ignorer ; sans l'un ni l'autre, une fiche qui imprime un montant mensuel est facturée sur celui-ci, celui d'un mois antérieur (ou du trimestre précédent), jusqu'à ce qu'une fiche ultérieure règle le mois (ou le trimestre) écoulé, lorsque le fournisseur imprime l'indice sur lequel il s'est clôturé, tandis qu'une formule d'injection sans montant imprimé (réglée par créneau, ou celle saisie pour Expert: custom formula) n'est pas créditée et son prix reste indisponible.",
         "data": {
           "api_key": "Clé API ENTSO-E",
           "keyless_spots": "Utiliser les prix day-ahead sans clé (energy-charts, SMARD)"
@@ -151,7 +151,7 @@
       },
       "solar": {
         "title": "Panneaux solaires",
-        "description": "Puissance de l'onduleur en kVA et régime applicable à votre installation. Le régime de compensation wallon n'est valable que pour les installations certifiées avant le 2024-01-01 et reste applicable jusqu'au 2030-12-31; les nouvelles installations et les compteurs intelligents flamands sont au tarif d'injection.",
+        "description": "Puissance de l'onduleur en kVA et régime applicable à votre installation. Le régime de compensation wallon n'est valable que pour les installations certifiées avant le 2024-01-01 et reste applicable jusqu'au 2030-12-31 ; les nouvelles installations et les compteurs intelligents flamands sont au tarif d'injection.",
         "data": {
           "solar_kva": "Puissance onduleur (kVA)",
           "solar_regime": "Régime",
@@ -163,7 +163,7 @@
       },
       "meters": {
         "title": "Compteurs (coût de l'année)",
-        "description": "Facultatif. Sélectionnez soit les quatre registres jour/nuit du compteur (recommandé - exact dès le départ), soit des capteurs cumulatifs uniques de consommation / injection (l'intégration lit les kWh depuis le recorder de HA et répartit chaque journée passée en jour/nuit via l'horaire bi-horaire au besoin). Chaque côté - consommation, injection - est résolu indépendamment; vous pouvez mélanger un côté en registres et l'autre en capteur unique. Quand les deux câblages sont remplis pour le même côté, les registres jour/nuit l'emportent tant qu'ils rapportent entiers ; le total prend le relais d'une paire dont une moitié est morte, figée ou démarrée tard, ou dont les moitiés rapportent des périodes différentes. Si le tableau de bord Énergie de HA est déjà configuré quand vous ajoutez l'intégration, les champs cumulatifs - et les registres jour/nuit lorsque un helper utility_meter divise la source en tarifs jour/nuit (ou peak/offpeak, dag/nacht, piek/dal) - sont pré-sélectionnés. Si le tableau de bord liste plusieurs compteurs de prélèvement (ou d'injection), comme tarif 1 et tarif 2, le total de ce côté reste vide, car un seul registre n'est pas le total. Les valeurs pré-remplies restent modifiables. Modifier l'entrée par la suite ne remplit plus rien, un champ vidé reste vide.",
+        "description": "Facultatif. Sélectionnez soit les quatre registres jour/nuit du compteur (recommandé - exact dès le départ), soit des capteurs cumulatifs uniques de consommation / injection (l'intégration lit les kWh depuis le recorder de HA et répartit chaque journée passée en jour/nuit via l'horaire bi-horaire au besoin). Chaque côté - consommation, injection - est résolu indépendamment ; vous pouvez mélanger un côté en registres et l'autre en capteur unique. Quand les deux câblages sont remplis pour le même côté, les registres jour/nuit l'emportent tant qu'ils rapportent entiers ; le total prend le relais d'une paire dont une moitié est morte, figée ou démarrée tard, ou dont les moitiés rapportent des périodes différentes. Si le tableau de bord Énergie de HA est déjà configuré quand vous ajoutez l'intégration, les champs cumulatifs - et les registres jour/nuit lorsque un helper utility_meter divise la source en tarifs jour/nuit (ou peak/offpeak, dag/nacht, piek/dal) - sont pré-sélectionnés. Si le tableau de bord liste plusieurs compteurs de prélèvement (ou d'injection), comme tarif 1 et tarif 2, le total de ce côté reste vide, car un seul registre n'est pas le total. Les valeurs pré-remplies restent modifiables. Modifier l'entrée par la suite ne remplit plus rien, un champ vidé reste vide.",
         "data": {
           "day_consumption_kwh": "Consommation jour (kWh)",
           "night_consumption_kwh": "Consommation nuit (kWh)",
@@ -316,7 +316,7 @@
       "compensation_kva_missing": "Le tarif prosumer wallon du régime de compensation est calculé sur la puissance de l'onduleur : indiquez-la en kVA.",
       "invalid_number": "Saisissez un nombre avec une virgule ou un point décimal, par exemple 0,25, dans les limites de ce champ. Un prix en EUR/kWh saisi en c€/kWh est cent fois trop élevé.",
       "supplier_region_unavailable": "Ce fournisseur ne vend pas d'électricité résidentielle dans la région sélectionnée. Choisissez un autre fournisseur ou une autre région.",
-      "whatif_volumes_required": "Chiffrer un autre régime demande vos volumes annuels prélevés et injectés en kWh: aucun compteur d'injection n'est associé à cette entrée, ils ne peuvent donc pas être lus.",
+      "whatif_volumes_required": "Chiffrer un autre régime demande vos volumes annuels prélevés et injectés en kWh : aucun compteur d'injection n'est associé à cette entrée, ils ne peuvent donc pas être lus.",
       "switch_date_outside_year": "La date du changement doit se situer entre le 2 janvier et aujourd'hui.",
       "switch_date_before_last": "La date du changement doit suivre le dernier changement enregistré cette année.",
       "switch_date_before_start": "La date du changement doit suivre la date de début du contrat que vous quittez.",
@@ -365,7 +365,7 @@
       },
       "compare": {
         "title": "Comparer un autre fournisseur",
-        "description": "Choisissez un fournisseur à comparer. La région, le GRD et le pic restent identiques à votre entrée actuelle; le type de compteur (sauf si le contrat exige un compteur intelligent) et, sur une entrée avec panneaux solaires, le régime solaire peuvent être modifiés à une étape suivante pour un calcul hypothétique. Les fournisseurs statiques et dynamiques sont listés, vous pouvez donc comparer entre types de contrat.",
+        "description": "Choisissez un fournisseur à comparer. La région, le GRD et le pic restent identiques à votre entrée actuelle ; le type de compteur (sauf si le contrat exige un compteur intelligent) et, sur une entrée avec panneaux solaires, le régime solaire peuvent être modifiés à une étape suivante pour un calcul hypothétique. Les fournisseurs statiques et dynamiques sont listés, vous pouvez donc comparer entre types de contrat.",
         "data": {
           "supplier": "Fournisseur"
         }
@@ -379,14 +379,14 @@
       },
       "compare_meter": {
         "title": "Comparer un autre fournisseur",
-        "description": "Type de compteur pour la comparaison. Par défaut le réglage de votre entrée actuelle; modifiez pour voir la facture sous un autre mode (mono = tarif unique, bi = jour / nuit).",
+        "description": "Type de compteur pour la comparaison. Par défaut le réglage de votre entrée actuelle ; modifiez pour voir la facture sous un autre mode (mono = tarif unique, bi = jour / nuit).",
         "data": {
           "meter": "Type de compteur"
         }
       },
       "compare_solar": {
         "title": "Comparer un autre fournisseur",
-        "description": "Régime solaire pour ce devis. Choisissez-en un autre pour voir ce que vous paieriez sous un autre mode de comptage; le régime de votre entrée est présélectionné. Contrairement au type de compteur, cela s'applique aux deux côtés, car le régime dépend de votre raccordement et non du fournisseur. Rien n'est enregistré. Les deux champs de volume apparaissent lorsque aucun compteur d'injection n'est associé à cette entrée: un compteur qui tourne à l'envers rapporte une consommation déjà compensée par l'injection, ce qui n'est pas ce que facture le tarif d'injection. Encodez alors vos volumes annuels bruts, relevés dans l'application de votre onduleur ou sur votre index annuel.",
+        "description": "Régime solaire pour ce devis. Choisissez-en un autre pour voir ce que vous paieriez sous un autre mode de comptage ; le régime de votre entrée est présélectionné. Contrairement au type de compteur, cela s'applique aux deux côtés, car le régime dépend de votre raccordement et non du fournisseur. Rien n'est enregistré. Les deux champs de volume apparaissent lorsque aucun compteur d'injection n'est associé à cette entrée : un compteur qui tourne à l'envers rapporte une consommation déjà compensée par l'injection, ce qui n'est pas ce que facture le tarif d'injection. Encodez alors vos volumes annuels bruts, relevés dans l'application de votre onduleur ou sur votre index annuel.",
         "data": {
           "solar_regime": "Régime",
           "whatif_consumption_kwh": "Prélevé du réseau (kWh/an)",
@@ -523,7 +523,7 @@
       },
       "api_key": {
         "title": "Clé API ENTSO-E",
-        "description": "Le prix de l'énergie de ce contrat est fixé par le marché day-ahead belge: par créneau pour un contrat dynamique, ou sur la moyenne du mois de fourniture pour un contrat indexé mensuellement. Collez une clé ENTSO-E gratuite de transparency.entsoe.eu, ou cochez la case pour récupérer les prix day-ahead sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez: energy-charts et SMARD sont des services publics gratuits que chaque installation partage comme secours, ne cochez donc la case que si vous ne pouvez pas en obtenir une.",
+        "description": "Le prix de l'énergie de ce contrat est fixé par le marché day-ahead belge : par créneau pour un contrat dynamique, ou sur la moyenne du mois de fourniture pour un contrat indexé mensuellement. Collez une clé ENTSO-E gratuite de transparency.entsoe.eu, ou cochez la case pour récupérer les prix day-ahead sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez : energy-charts et SMARD sont des services publics gratuits que chaque installation partage comme secours, ne cochez donc la case que si vous ne pouvez pas en obtenir une.",
         "data": {
           "api_key": "Clé API ENTSO-E",
           "keyless_spots": "Utiliser les prix day-ahead sans clé (energy-charts, SMARD)"
@@ -531,7 +531,7 @@
       },
       "injection_api_key": {
         "title": "Clé API ENTSO-E (facultative)",
-        "description": "Facultatif. Ce contrat indexe son prix de l'énergie sur la moyenne day-ahead du mois (ou du trimestre) de fourniture, ou son injection sur le marché day-ahead, ou les deux, et nécessite les prix day-ahead: une clé ENTSO-E gratuite sur transparency.entsoe.eu, ou la case ci-dessous pour les récupérer sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez: ces deux services publics gratuits sont le secours que partagent toutes les installations. Laissez les deux vides pour ignorer; sans l'un ni l'autre, une fiche qui imprime un montant mensuel est facturée sur celui-ci, celui d'un mois antérieur (ou du trimestre précédent), jusqu'à ce qu'une fiche ultérieure règle le mois (ou le trimestre) écoulé, lorsque le fournisseur imprime l'indice sur lequel il s'est clôturé, tandis qu'une formule d'injection sans montant imprimé (réglée par créneau, ou celle saisie pour Expert: custom formula) n'est pas créditée et son prix reste indisponible.",
+        "description": "Facultatif. Ce contrat indexe son prix de l'énergie sur la moyenne day-ahead du mois (ou du trimestre) de fourniture, ou son injection sur le marché day-ahead, ou les deux, et nécessite les prix day-ahead : une clé ENTSO-E gratuite sur transparency.entsoe.eu, ou la case ci-dessous pour les récupérer sans clé chez energy-charts.info et SMARD. Utilisez une clé si vous le pouvez : ces deux services publics gratuits sont le secours que partagent toutes les installations. Laissez les deux vides pour ignorer ; sans l'un ni l'autre, une fiche qui imprime un montant mensuel est facturée sur celui-ci, celui d'un mois antérieur (ou du trimestre précédent), jusqu'à ce qu'une fiche ultérieure règle le mois (ou le trimestre) écoulé, lorsque le fournisseur imprime l'indice sur lequel il s'est clôturé, tandis qu'une formule d'injection sans montant imprimé (réglée par créneau, ou celle saisie pour Expert: custom formula) n'est pas créditée et son prix reste indisponible.",
         "data": {
           "api_key": "Clé API ENTSO-E",
           "keyless_spots": "Utiliser les prix day-ahead sans clé (energy-charts, SMARD)"
@@ -556,7 +556,7 @@
       },
       "solar": {
         "title": "Panneaux solaires",
-        "description": "Puissance de l'onduleur en kVA et régime applicable à votre installation. Le régime de compensation wallon n'est valable que pour les installations certifiées avant le 2024-01-01 et reste applicable jusqu'au 2030-12-31; les nouvelles installations et les compteurs intelligents flamands sont au tarif d'injection.",
+        "description": "Puissance de l'onduleur en kVA et régime applicable à votre installation. Le régime de compensation wallon n'est valable que pour les installations certifiées avant le 2024-01-01 et reste applicable jusqu'au 2030-12-31 ; les nouvelles installations et les compteurs intelligents flamands sont au tarif d'injection.",
         "data": {
           "solar_kva": "Puissance onduleur (kVA)",
           "solar_regime": "Régime",
@@ -568,7 +568,7 @@
       },
       "meters": {
         "title": "Compteurs (coût de l'année)",
-        "description": "Facultatif. Sélectionnez soit les quatre registres jour/nuit du compteur (recommandé - exact dès le départ), soit des capteurs cumulatifs uniques de consommation / injection (l'intégration lit les kWh depuis le recorder de HA et répartit chaque journée passée en jour/nuit via l'horaire bi-horaire au besoin). Chaque côté - consommation, injection - est résolu indépendamment; vous pouvez mélanger un côté en registres et l'autre en capteur unique. Quand les deux câblages sont remplis pour le même côté, les registres jour/nuit l'emportent tant qu'ils rapportent entiers ; le total prend le relais d'une paire dont une moitié est morte, figée ou démarrée tard, ou dont les moitiés rapportent des périodes différentes. Si le tableau de bord Énergie de HA est déjà configuré quand vous ajoutez l'intégration, les champs cumulatifs - et les registres jour/nuit lorsque un helper utility_meter divise la source en tarifs jour/nuit (ou peak/offpeak, dag/nacht, piek/dal) - sont pré-sélectionnés. Si le tableau de bord liste plusieurs compteurs de prélèvement (ou d'injection), comme tarif 1 et tarif 2, le total de ce côté reste vide, car un seul registre n'est pas le total. Les valeurs pré-remplies restent modifiables. Modifier l'entrée par la suite ne remplit plus rien, un champ vidé reste vide.",
+        "description": "Facultatif. Sélectionnez soit les quatre registres jour/nuit du compteur (recommandé - exact dès le départ), soit des capteurs cumulatifs uniques de consommation / injection (l'intégration lit les kWh depuis le recorder de HA et répartit chaque journée passée en jour/nuit via l'horaire bi-horaire au besoin). Chaque côté - consommation, injection - est résolu indépendamment ; vous pouvez mélanger un côté en registres et l'autre en capteur unique. Quand les deux câblages sont remplis pour le même côté, les registres jour/nuit l'emportent tant qu'ils rapportent entiers ; le total prend le relais d'une paire dont une moitié est morte, figée ou démarrée tard, ou dont les moitiés rapportent des périodes différentes. Si le tableau de bord Énergie de HA est déjà configuré quand vous ajoutez l'intégration, les champs cumulatifs - et les registres jour/nuit lorsque un helper utility_meter divise la source en tarifs jour/nuit (ou peak/offpeak, dag/nacht, piek/dal) - sont pré-sélectionnés. Si le tableau de bord liste plusieurs compteurs de prélèvement (ou d'injection), comme tarif 1 et tarif 2, le total de ce côté reste vide, car un seul registre n'est pas le total. Les valeurs pré-remplies restent modifiables. Modifier l'entrée par la suite ne remplit plus rien, un champ vidé reste vide.",
         "data": {
           "day_consumption_kwh": "Consommation jour (kWh)",
           "night_consumption_kwh": "Consommation nuit (kWh)",
@@ -802,11 +802,11 @@
         },
         "earliest_start": {
           "name": "Début au plus tôt",
-          "description": "Optionnel. Tronqué au début de son créneau de prix (l'heure, ou le quart d'heure sur un contrat au quart d'heure), donc 14:30 considère encore le créneau de 14:00. Par défaut: maintenant."
+          "description": "Optionnel. Tronqué au début de son créneau de prix (l'heure, ou le quart d'heure sur un contrat au quart d'heure), donc 14:30 considère encore le créneau de 14:00. Par défaut : maintenant."
         },
         "latest_end": {
           "name": "Fin au plus tard",
-          "description": "Optionnel. Par défaut: fin de la table en cache."
+          "description": "Optionnel. Par défaut : fin de la table en cache."
         }
       }
     },
@@ -824,11 +824,11 @@
         },
         "earliest_start": {
           "name": "Début au plus tôt",
-          "description": "Optionnel. Tronqué au début de son créneau de prix (l'heure, ou le quart d'heure sur un contrat au quart d'heure), donc 14:30 considère encore le créneau de 14:00. Par défaut: maintenant."
+          "description": "Optionnel. Tronqué au début de son créneau de prix (l'heure, ou le quart d'heure sur un contrat au quart d'heure), donc 14:30 considère encore le créneau de 14:00. Par défaut : maintenant."
         },
         "latest_end": {
           "name": "Fin au plus tard",
-          "description": "Optionnel. Par défaut: fin de la table en cache."
+          "description": "Optionnel. Par défaut : fin de la table en cache."
         }
       }
     },
@@ -842,15 +842,15 @@
         },
         "start": {
           "name": "Début",
-          "description": "Première heure à reconstituer. Par défaut: le début de la fenêtre du coût de l'année, soit le 1er janvier 00:00 de l'année locale en cours, soit la date de début du contrat si l'entrée, ou un contrat conservé lors d'un changement de fournisseur enregistré, facture à partir de celle-ci. Pas avant le 1er février 2022, le mois le plus ancien d'une carte que cette intégration lit."
+          "description": "Première heure à reconstituer. Par défaut : le début de la fenêtre du coût de l'année, soit le 1er janvier 00:00 de l'année locale en cours, soit la date de début du contrat si l'entrée, ou un contrat conservé lors d'un changement de fournisseur enregistré, facture à partir de celle-ci. Pas avant le 1er février 2022, le mois le plus ancien d'une carte que cette intégration lit."
         },
         "end": {
           "name": "Fin",
-          "description": "Première heure NON reconstituée (exclusif). Par défaut: heure courante ; la reconstitution ne va jamais au-delà de la dernière heure dont le recorder a calculé les statistiques. Au plus tard au début de la fenêtre du coût de l'année, seuls les capteurs de prix sont reconstitués."
+          "description": "Première heure NON reconstituée (exclusif). Par défaut : heure courante ; la reconstitution ne va jamais au-delà de la dernière heure dont le recorder a calculé les statistiques. Au plus tard au début de la fenêtre du coût de l'année, seuls les capteurs de prix sont reconstitués."
         },
         "clear": {
           "name": "Effacer TOUTE la série avant import",
-          "description": "Destructif: supprime toutes les lignes existantes de la série cible (pas seulement la plage demandée), puis le re-import ne repeuple que la plage demandée. À utiliser UNIQUEMENT pour re-exécuter toute la fenêtre du coût de l'année ; une fenêtre qui commence après le début de la fenêtre du coût de l'année pour l'année de fin (le 1er janvier, ou la date de début du contrat si l'entrée, ou un contrat conservé lors d'un changement de fournisseur enregistré, facture à partir de celle-ci) est refusée avec clear actif, sauf si la fenêtre se termine au plus tard au début de la fenêtre du coût de l'année (la série de coût est alors exclue de l'effacement comme du re-import). Pour des fenêtres plus étroites, laissez cette option inactive: l'import effectue un upsert sur (statistic_id, hour) et écrase déjà les heures demandées sans toucher au reste."
+          "description": "Destructif : supprime toutes les lignes existantes de la série cible (pas seulement la plage demandée), puis le re-import ne repeuple que la plage demandée. À utiliser UNIQUEMENT pour re-exécuter toute la fenêtre du coût de l'année ; une fenêtre qui commence après le début de la fenêtre du coût de l'année pour l'année de fin (le 1er janvier, ou la date de début du contrat si l'entrée, ou un contrat conservé lors d'un changement de fournisseur enregistré, facture à partir de celle-ci) est refusée avec clear actif, sauf si la fenêtre se termine au plus tard au début de la fenêtre du coût de l'année (la série de coût est alors exclue de l'effacement comme du re-import). Pour des fenêtres plus étroites, laissez cette option inactive : l'import effectue un upsert sur (statistic_id, hour) et écrase déjà les heures demandées sans toucher au reste."
         }
       }
     },
@@ -875,10 +875,10 @@
   },
   "exceptions": {
     "not_enough_hours": {
-      "message": "Seulement {available} créneaux sont disponibles dans la fenêtre demandée; il en faut {needed}."
+      "message": "Seulement {available} créneaux sont disponibles dans la fenêtre demandée ; il en faut {needed}."
     },
     "not_enough_contiguous_hours": {
-      "message": "La fenêtre demandée compte au plus {available} créneaux consécutifs; il en faut {needed}."
+      "message": "La fenêtre demandée compte au plus {available} créneaux consécutifs ; il en faut {needed}."
     },
     "duration_too_small": {
       "message": "duration_hours doit valoir au moins 1."
@@ -893,13 +893,13 @@
       "message": "Aucune entrée Belgian Electricity Prices chargée avec l'id {entry_id}."
     },
     "entry_reloading": {
-      "message": "L'entrée est en cours de rechargement; réessayez dans un instant."
+      "message": "L'entrée est en cours de rechargement ; réessayez dans un instant."
     },
     "price_table_empty": {
-      "message": "Le tableau de prix est vide; rafraîchissez l'entrée d'abord."
+      "message": "Le tableau de prix est vide ; rafraîchissez l'entrée d'abord."
     },
     "snapshot_not_loaded": {
-      "message": "L'instantané du fournisseur n'est pas encore chargé; rafraîchissez l'entrée d'abord."
+      "message": "L'instantané du fournisseur n'est pas encore chargé ; rafraîchissez l'entrée d'abord."
     },
     "backfill_start_too_early": {
       "message": "Le backfill ne peut pas commencer avant le {earliest} : aucune carte que cette intégration lit ne remonte plus loin, de sorte qu'un jour antérieur ne pourrait être tarifé que sur la carte d'aujourd'hui."
@@ -943,7 +943,7 @@
     },
     "extractor_unreachable": {
       "title": "Impossible de joindre le fournisseur pour {supplier} ({contract})",
-      "description": "L'intégration n'a pas pu télécharger la carte tarifaire après plusieurs tentatives : {error}. Si une carte a déjà été lue, elle continue de servir ses prix ; sinon, la carte la plus récente de l'archive du projet prend le relais, et les capteurs de cette entrée ne restent indisponibles jusqu'à ce qu'un téléchargement réussisse que si l'archive est désactivée ou vide. Il s'agit généralement d'un problème réseau ou CDN temporaire qui se résout au prochain rafraîchissement; utilisez le service be_electricity_prices.refresh ou vérifiez votre réseau si cela persiste."
+      "description": "L'intégration n'a pas pu télécharger la carte tarifaire après plusieurs tentatives : {error}. Si une carte a déjà été lue, elle continue de servir ses prix ; sinon, la carte la plus récente de l'archive du projet prend le relais, et les capteurs de cette entrée ne restent indisponibles jusqu'à ce qu'un téléchargement réussisse que si l'archive est désactivée ou vide. Il s'agit généralement d'un problème réseau ou CDN temporaire qui se résout au prochain rafraîchissement ; utilisez le service be_electricity_prices.refresh ou vérifiez votre réseau si cela persiste."
     },
     "extractor_card_missing": {
       "title": "La carte tarifaire de {supplier} ({contract}) n'est pas disponible",
