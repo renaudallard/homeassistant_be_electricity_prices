@@ -2,8 +2,9 @@
 
 This document covers the read-side of the integration: the sensor and
 binary_sensor entities that surface `coordinator.data` to Home
-Assistant, the diagnostics dump a bug reporter downloads, the four services
-(`refresh`, `cheapest_window`, `most_expensive_window`, `backfill_statistics`),
+Assistant, the diagnostics dump a bug reporter downloads, the five services
+(`refresh`, `cheapest_window`, `most_expensive_window`, `backfill_statistics`,
+`bill_cost`),
 and the `strings.json` translation catalog that names all of them. Their icons
 are in `icons.json`: every entity has one, except the cost and saving sensors,
 the monthly peak and the contract end date, which keep their device class's
@@ -660,6 +661,7 @@ any entry finishes loading. Names and field descriptions are declared in
 | `cheapest_window` | `_async_cheapest_window_service` (`services.py`) | `ONLY` | optional `entry_id` |
 | `most_expensive_window` | `_async_most_expensive_window_service` (`services.py`) | `ONLY` | optional `entry_id` |
 | `backfill_statistics` | `_async_backfill_service` (`services.py`) | `OPTIONAL` | optional `entry_id` |
+| `bill_cost` | `_async_bill_cost_service` (`services.py`) | `ONLY` | required `entry_id` |
 
 ### `refresh`
 
@@ -808,6 +810,17 @@ wipe and the re-import and there is nothing to protect)
 when `clear` is on. Use it only for a full-year re-run after a tariff card
 changed; for a narrower window leave `clear` off and rely on the upsert.
 
+### `bill_cost`
+
+What the entry prices the meters' days from `start` to `end` (both required,
+dates, both days billed) at, for a supplier's bill to be held against
+(`window_cost`, `bill_cost.py`). Registered with
+`async_register_admin_service` and response-only, so it is reached from
+Developer tools > Actions and from another integration (eneco_be reads its
+`cost` and `covered`), never from the UI. The window is refused by
+`check_window` (the `window_*` errors below). The answer's keys are described
+in the README's bill_cost section.
+
 ### Service exceptions
 
 All handlers raise localized `ServiceValidationError`s keyed under
@@ -823,6 +836,13 @@ All handlers raise localized `ServiceValidationError`s keyed under
 | `entry_reloading` | target entry is mid-reload (`runtime_data` not a coordinator) |
 | `price_table_empty` | `data.hourly` is empty |
 | `snapshot_not_loaded` | backfill called before the first snapshot loaded |
+| `datetime_out_of_range` | a window service's datetime too far in the past or the future to convert (`services.py`) |
+| `backfill_start_too_early` | a backfill `start` before the first month any card read reaches (`backfill_window.py`) |
+| `window_reversed` | `bill_cost` end before its start (`check_window`, `bill_cost.py`) |
+| `window_not_closed` | `bill_cost` end not before today |
+| `window_too_early` | `bill_cost` start before the first month any card read reaches |
+| `window_too_long` | `bill_cost` window longer than `MAX_DAYS` |
+| `window_before_switch` | `bill_cost` start before the last recorded supplier switch |
 
 ## Diagnostics (`diagnostics.py`)
 
@@ -927,7 +947,7 @@ Top-level keys in `strings.json`:
 | `config` | config-flow steps, `abort`, `error` (see [config-flow.md](config-flow.md)) |
 | `options` | options/compare flow steps |
 | `selector` | option labels for `region`, `capacity_mode`, `meter`, `dso_tariff_mode`, `connection_kva_tier`, `solar_regime`, `custom_injection_mode`, `day_hours` |
-| `services` | names and field descriptions for the four services |
+| `services` | names and field descriptions for the five services |
 | `exceptions` | `ServiceValidationError` messages |
 | `issues` | Repairs cards: `snapshot_stale`, `extractor_failed`, `extractor_unreachable`, `extractor_card_missing`, `extractor_unreadable`, `extractor_unreadable_no_prices`, `card_read_by_ocr`, `entsoe_auth_failed`, `supplier_deprecated`, `supplier_deprecated_no_successor`, `supplier_deprecated_ended`, `supplier_deprecated_ended_no_successor`, `contract_withdrawn`, `contract_withdrawn_no_spots`, `exclusive_night_rate_missing`, `impact_rates_missing`, `prosumer_tariff_missing`, `feed_in_uncredited`, `compensation_kva_missing`, `connection_fee_missing`, `brussels_power_term_missing`, `excise_law_unread`, `recorder_missing`, `direct_debit_unanswered`, `register_pair_incomplete`, `register_pair_covered`, `brussels_power_term_indicative`, `federal_levies_unread`, `bill_check_off` |
 | `entity` | entity names under `sensor.*` and `binary_sensor.*` |
