@@ -1477,7 +1477,9 @@ pages it was found on, whose stored texts `_retry_unparsed` reads it from beside
 a parser fix that reads the card from the same pages makes it a row though the supplier serves
 neither any more. The backfill's is marked `"via": "archive"`, like a card `_name_refused` names
 below: the backfill asks the supplier's archive for it again while the month has no row, so it
-becomes a row only while that archive still serves it.
+becomes a row only while that archive still serves it, and only while the month lies within the
+daily run's `--backfill 12` (a withdrawn product's signing cards further, `_backfill_depth`); an
+older month only a dispatched backfill asking that far reaches.
 `_write_unparsed` keeps that list in `unparsed.json`, by the row the card would have become,
 merged with what earlier runs saw so a run over one supplier does not forget the others, and an
 entry whose month has a row is dropped, so a month that starts parsing leaves by itself, as is one

@@ -648,7 +648,8 @@ holds the row it writes to the same bounds (`_write_card`, `scripts/archive_card
 misread card is that walk's failure rather than a row every installation then refuses. The card
 is named in `unparsed.json` like one that would not parse: a live card with the pages it was found
 on, so a parser fix reading the card from them makes it a row from the kept copies, and a past
-month's as the supplier's archive's, which the backfill asks again while that archive serves it.
+month's as the supplier's archive's, which the daily backfill asks again while the month is one of
+its last twelve and that archive serves it; an older month only a dispatched backfill reaches.
 A month's card whose network table lacks the entry's area while printing
 others (`_short_of`) keeps its own energy, taxes and fees and takes that one
 area's overlay from the nearest card of the same calendar year that prints it

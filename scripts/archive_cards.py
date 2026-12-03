@@ -1371,8 +1371,9 @@ def _name_misread(
 
     A past month's card the backfill read off the supplier's archive is
     marked so instead, as ``_name_refused`` marks one: the backfill asks that
-    archive again while the month has no row, and the retry, which reads the
-    live card, leaves it alone."""
+    archive again while the month has no row and lies within its depth
+    (``_backfill_depth``), and the retry, which reads the live card, leaves
+    it alone."""
     read = {
         s["url"]: digest_of(s["pdf"]) for s in sources if s.get("url") and s.get("pdf")
     }
