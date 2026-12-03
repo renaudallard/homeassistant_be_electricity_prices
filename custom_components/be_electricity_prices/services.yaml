@@ -209,8 +209,9 @@ bill_cost:
     for, the months whose green energy cost could not be read just now,
     the months of the running year whose network tariff sheet could not
     be read just now,
-    the month the contract was signed in when its card could not be read
-    just now, the years whose own load or solar profile could not be read
+    the month the contract was signed in when the days asked reach the
+    months billed on its card and that card could not be read just now,
+    the years whose own load or solar profile could not be read
     just now, weighted on another year's or on none, the meters the
     recorder could not read, and the walk's breakdown.
     Changes nothing.

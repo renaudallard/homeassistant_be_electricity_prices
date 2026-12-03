@@ -1846,7 +1846,7 @@ own year (`load_profile` says whether the load profile was used at all); a
 year whose own Synergrid file could not be read just now is weighted on the
 curve held for another year, which follows another calendar's weekdays, and
 listed in `profiles_not_read` (`load 2025`, `solar 2025`), as is a year with no
-curve held at all, the window then priced as metered. A month no card of its own is found for, from the supplier or the
+curve held at all, the window then weighted on no profile. A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
 year-to-date bills it, and listed in `months_on_stand_in_card` (not the
 months after a withdrawn product's last card, which that card bills for
@@ -1866,8 +1866,8 @@ cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is
 on a stand-in card or left with a card or a network sheet not read, the card
-signed on was read, no year was weighted on another year's profile and no
-read failed (false when a month's card lacks the
+signed on was read where the window reaches its months, every year had its own
+profile where one was asked for and no read failed (false when a month's card lacks the
 entry's network, an hour has no day-ahead for its energy, or an exported
 hour had no feed-in credit), and the walk's `breakdown`: the kWh billed
 (`consumption_ytd_kwh`, `injection_ytd_kwh`), the supplier's energy component
