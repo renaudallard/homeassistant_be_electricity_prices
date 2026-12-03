@@ -249,6 +249,40 @@ def test_the_parser_digest_covers_the_codec_the_rows_are_written_with() -> None:
     assert "REGIONAL_LEVY_CEILINGS" in hashed
 
 
+def test_the_parser_digest_covers_every_module_a_provider_imports() -> None:
+    """A parse reads more of the package than providers/: the social tariff
+    bakes into a closed month's row the protected excise excise_law.py
+    types, and Wase Wind its network as fluvius.py reads Fluvius's sheets,
+    so an edit there alone left the stored rows parsed the old way. Found
+    from the imports, directly or through another module, so the next one
+    is caught too."""
+    import ast
+
+    from custom_components.be_electricity_prices import const
+
+    package = Path(const.__file__).parent
+    hashed = {path for pattern in ac._PARSER_SOURCES for path in package.glob(pattern)}
+    todo = sorted((package / "providers").glob("*.py"))
+    seen: set[Path] = set()
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        here = path.parent.relative_to(package).parts
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.ImportFrom) or not node.level:
+                continue
+            base = here[: len(here) - node.level + 1]
+            names = [node.module] if node.module else [a.name for a in node.names]
+            for name in names:
+                target = package.joinpath(*base, *name.split(".")).with_suffix(".py")
+                if target.exists():
+                    todo.append(target)
+    assert "excise_law.py" in {path.name for path in seen}
+    assert sorted(path.name for path in seen - hashed) == []
+
+
 def _readers(monkeypatch: pytest.MonkeyPatch, line: str) -> None:
     """Install text readers and render code that read ``line``."""
     monkeypatch.setattr(card_texts, "readers_line", lambda: line)

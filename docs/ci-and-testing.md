@@ -1322,8 +1322,13 @@ sheet still names: an unchanged card is uploaded once, under the month it was fi
 and every later month's row names that copy (`test_prune_keeps_a_pdf_a_kept_row_still_names`).
 
 A parser fix reaches the stored months on its own. After the live walk the script compares a
-digest of the parser sources (`providers/*.py`, `const.py`, the codec in `snapshot_codec.py` and
-the bounds `_write_card` holds a row to in `snapshot_figures.py`, plus the installed `pypdf` and `pdfplumber` versions with a digest of the render code in
+digest of the parser sources (`providers/*.py`, `const.py`, the codec in `snapshot_codec.py`,
+the bounds `_write_card` holds a row to in `snapshot_figures.py`, and every module the providers
+import from the package, directly or not: `excise_law.py`, whose typed protected excise the social
+tariff bakes into its rows, `fluvius.py` and `synergrid.py`, which read Wase Wind's network off
+Fluvius's sheets, and `law_archive.py`, `archive_table.py` and `vat_rates.py` beneath them,
+`test_the_parser_digest_covers_every_module_a_provider_imports`; plus the installed `pypdf` and
+`pdfplumber` versions with a digest of the render code in
 `providers/_pdf_render.py` and the decode bound in `providers/_pdf_bound.py` and
 `providers/_pdf_bound_pdfminer.py`, and the OCR engine's
 version, with the git commit it was installed from and

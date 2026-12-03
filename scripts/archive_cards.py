@@ -243,14 +243,23 @@ _LEGEND = (
 )
 # What a parse depends on: the extractors, the shared readers and rate
 # dataclasses beside them, the constants they key on, the codec the rows
-# are written with, which the module split moved to snapshot_codec.py, and
-# the bounds _write_card holds a row to, which left the codec for
-# snapshot_figures.py.
+# are written with, which the module split moved to snapshot_codec.py, the
+# bounds _write_card holds a row to, which left the codec for
+# snapshot_figures.py, and every module the extractors import from the
+# package, directly or not: the social tariff bakes the excise
+# excise_law.py types into its rows, Wase Wind its network as fluvius.py
+# reads it off Fluvius's sheets through synergrid.py's workbook reader.
 _PARSER_SOURCES = (
     "providers/*.py",
     "const.py",
     "snapshot_codec.py",
     "snapshot_figures.py",
+    "archive_table.py",
+    "excise_law.py",
+    "fluvius.py",
+    "law_archive.py",
+    "synergrid.py",
+    "vat_rates.py",
 )
 
 
