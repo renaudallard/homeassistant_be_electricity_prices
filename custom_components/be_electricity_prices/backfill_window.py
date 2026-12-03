@@ -799,7 +799,7 @@ async def _months_not_read(
     region = entry.data.get(CONF_REGION, "")
     this_month = dt_util.now().date().replace(day=1)
 
-    if signing := await signing_card_not_read(hass, session, extractor, entry):
+    if signing := await signing_card_not_read(hass, session, extractor, entry, last):
         return [
             (
                 first,

@@ -1857,9 +1857,9 @@ a month of an entry taking its network off its region's sheet (a custom
 entry asking for it, or a withdrawn product past its last card's year) whose
 sheet could not be read just now, billed on the figures typed or the card's
 own table until the read works, is listed in `network_months_not_read`;
-the month the contract was signed in, when the card signed on could not be
-read just now and each month was billed on its own card until the read works,
-is `signing_month_not_read` (`null` otherwise); a
+the month the contract was signed in, when the window reaches the months that
+card prices and it could not be read just now, each month then billed on its
+own card until the read works, is `signing_month_not_read` (`null` otherwise); a
 meter the recorder failed to read is listed in `meters_not_read`. The answer has the
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have

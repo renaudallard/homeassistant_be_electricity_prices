@@ -84,7 +84,7 @@ from .providers.base import (
 )
 from .quarter_indices import on_published_quarters, published_quarter_index
 from .signing_card import signing_card_cached, signing_day_card
-from .signing_month import _parse_iso_date, _tariff_card_month
+from .signing_month import _cohort_first_month, _parse_iso_date, _tariff_card_month
 from .snapshot_months import (
     _month_card_retrievable,
     _snapshot_for_month,
@@ -103,20 +103,6 @@ _LOGGER = logging.getLogger(__name__)
 # prices, about forty times a tick on a year to date, and the line is only
 # news when its answer changes.
 _LOGGED_SOURCE: dict[tuple[str, date | None, bool], str] = {}
-
-
-def _cohort_first_month(entry: ConfigEntry, card_month: date) -> date:
-    """First-of-month the signed formula bills from: the later of
-    ``card_month`` and the contract start date's month.
-
-    Neither alone will do. A switcher signs on the card of the month before
-    supply begins, so on June's card supplied from August, July was not on the
-    contract yet. A renewal re-signs a supply that began years ago onto this
-    month's card, so on August's card supplied since 2020, July was on the
-    terms it renewed, not a card published after it.
-    """
-    d = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
-    return card_month if d is None else max(card_month, date(d.year, d.month, 1))
 
 
 def ytd_window_start(entry: ConfigEntry, today: date) -> date:

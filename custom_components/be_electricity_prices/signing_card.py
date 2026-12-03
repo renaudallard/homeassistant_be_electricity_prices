@@ -50,10 +50,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER
+from .const import (
+    CONF_CONTRACT,
+    CONF_REGION,
+    CONF_SUPPLIER,
+    SUPPLIER_CUSTOM,
+    SUPPLIER_SOCIAL,
+)
 from .providers import EXTRACTORS
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_month import _tariff_card_month, signing_day_of
+from .signing_month import _cohort_first_month, _tariff_card_month, signing_day_of
 from .snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_from_dict,
@@ -212,9 +218,13 @@ async def signing_card_not_read(
     session: aiohttp.ClientSession,
     extractor: SupplierExtractor,
     entry: ConfigEntry,
+    until: date,
 ) -> date | None:
     """The month ``entry``'s contract was signed in, where reading its card
-    failed just now (``signing_card_failed``), or None.
+    failed just now (``signing_card_failed``), or None, also where nothing
+    up to ``until`` bills off that card: a month before the signed formula
+    bills from (``_cohort_first_month``), or a supplier ``_cohort_legs``
+    reads no signing card for.
 
     Read as ``_cohort_legs`` reads it, for its energy and credit, the day's
     card where the entry names one and else the month's, with no search for
@@ -223,7 +233,12 @@ async def signing_card_not_read(
     card, or off the card standing in for it until the read works, so a
     caller that keeps what it priced asks again later instead."""
     signing = _tariff_card_month(entry)
-    if signing is None or signing >= dt_util.now().date().replace(day=1):
+    if (
+        signing is None
+        or signing >= dt_util.now().date().replace(day=1)
+        or until < _cohort_first_month(entry, signing)
+        or entry.data.get(CONF_SUPPLIER) in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL)
+    ):
         return None
     contract = entry.data[CONF_CONTRACT]
     region = entry.data.get(CONF_REGION, "")

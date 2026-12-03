@@ -660,24 +660,36 @@ def _signed_on_november(fails: bool) -> Any:
     return replace(make_stub_extractor(), fetch_for_month=fetch_for_month)
 
 
-@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize(
+    ("fails", "start", "held"),
+    [(False, None, False), (True, None, True), (True, "2026-02-01", False)],
+    ids=["read", "failed", "failed, supplied from February"],
+)
 async def test_a_signing_card_not_read_is_not_covered(
-    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, fails: bool
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    fails: bool,
+    start: str | None,
+    held: bool,
 ) -> None:
     """A fixed contract signed on November 2025's card: January bills at the
     rate it locked. Where that card's read fails just now, the walk bills
     January on its own card until it works, so the answer names the month
-    signed and is not covered."""
+    signed and is not covered. Supplied from February, January bills on its
+    own card whatever became of the signing card's read, and is covered."""
     from custom_components.be_electricity_prices import async_setup
 
     freezer.move_to("2026-03-20 12:00:00+01:00")
     assert await async_setup(hass, {})
+    extra: dict[str, Any] = {} if start is None else {"contract_start_date": start}
     entry = make_entry(
         contract="power_fix_one",
         solar_regime="none",
         consumption_kwh="sensor.cons",
         card_archive=False,
         tariff_card_date="2025-11-15",
+        **extra,
     )
     entry.add_to_hass(hass)
     coordinator = BePricesCoordinator(hass, entry)
@@ -698,8 +710,8 @@ async def test_a_signing_card_not_read_is_not_covered(
         got = await _cost(
             hass, entry.entry_id, "2026-01-01", "2026-01-31", hass_admin_user.id
         )
-    assert got["covered"] is not fails
-    assert got["signing_month_not_read"] == ("2025-11" if fails else None)
+    assert got["covered"] is not held
+    assert got["signing_month_not_read"] == ("2025-11" if held else None)
     assert got["months_on_stand_in_card"] == got["months_not_read"] == []
 
 

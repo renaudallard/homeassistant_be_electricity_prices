@@ -85,6 +85,20 @@ def _tariff_card_month(entry: ConfigEntry) -> date | None:
     return signing_month_of(entry.data)
 
 
+def _cohort_first_month(entry: ConfigEntry, card_month: date) -> date:
+    """First-of-month the signed formula bills from: the later of
+    ``card_month`` and the contract start date's month.
+
+    Neither alone will do. A switcher signs on the card of the month before
+    supply begins, so on June's card supplied from August, July was not on the
+    contract yet. A renewal re-signs a supply that began years ago onto this
+    month's card, so on August's card supplied since 2020, July was on the
+    terms it renewed, not a card published after it.
+    """
+    d = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    return card_month if d is None else max(card_month, date(d.year, d.month, 1))
+
+
 def signing_month_of(data: Mapping[str, Any]) -> date | None:
     """:func:`_tariff_card_month` of an entry's settings, for a caller that
     holds them rather than the entry: the config flow's answers."""

@@ -749,7 +749,9 @@ async def price_previous_periods(
                 # Each month bills off the card the contract was signed on, or
                 # on its own card while that read fails: priced again then,
                 # as a card standing in for a failed read is.
-                if await signing_card_not_read(hass, session, extractor, proxy):
+                if await signing_card_not_read(
+                    hass, session, extractor, proxy, period.end
+                ):
                     read_failed = True
         except (ExtractorError, KeyError, ValueError) as err:
             # A supplier the registry no longer knows, or a card that cannot

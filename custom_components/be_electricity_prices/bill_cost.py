@@ -343,7 +343,7 @@ async def window_cost(
     # off, where its read failed just now: the walk billed each month on its
     # own card meanwhile, which the backfill leaves out for a later run.
     signing = await signing_card_not_read(
-        coordinator.hass, coordinator._session, extractor, entry
+        coordinator.hass, coordinator._session, extractor, entry, end
     )
     unread: list[JsonValueType] = [*sorted(failed)]
     return {
