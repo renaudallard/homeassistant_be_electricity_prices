@@ -17,12 +17,13 @@ _MAX_LINES = 1000
 
 
 def test_every_integration_module_stays_under_a_thousand_lines() -> None:
-    """Lines are counted as newlines, the way an editor and ``wc -l`` count
-    them: three provider modules carry a U+2028 that ``str.splitlines`` would
-    take for a line break."""
+    """Under, so a module of exactly a thousand fails too. Lines are counted
+    as newlines, the way an editor and ``wc -l`` count them: three provider
+    modules carry a U+2028 that ``str.splitlines`` would take for a line
+    break."""
     too_long: dict[str, int] = {}
     for path in sorted(_PACKAGE.rglob("*.py")):
         lines = path.read_text(encoding="utf-8").count("\n")
-        if lines > _MAX_LINES:
+        if lines >= _MAX_LINES:
             too_long[str(path.relative_to(_PACKAGE))] = lines
     assert not too_long, too_long

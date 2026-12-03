@@ -160,8 +160,7 @@ class EntsoeClient:
             # aiohttp.ClientTimeout fires asyncio.TimeoutError, which is
             # NOT an aiohttp.ClientError on 3.11+; without the second
             # alternative, a slow ENTSO-E response would bubble a bare
-            # TimeoutError through the wizard and the coordinator
-            # categorisation paths.
+            # TimeoutError through the wizard and the coordinator's paths.
             raise EntsoeError(self._redact(error_text(err))) from err
 
         # ENTSO-E's A44 doc is small today (~100 KB hourly, larger if

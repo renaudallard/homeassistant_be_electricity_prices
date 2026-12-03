@@ -130,8 +130,7 @@ def archived_months_present(
     except after a withdrawn product's last card (``after_last_card``), which
     bills every later month for good: no card is ever held for one, and
     counting it out took the year-to-date figure off every candidate the
-    comparison holds to that contract's months.
-    """
+    comparison holds to that contract's months."""
     cache = _monthly_snapshots(hass)
     out: set[tuple[int, int]] = set()
     for month in months:
