@@ -1211,20 +1211,24 @@ def _named_sources(out: Path) -> list[dict[str, Any]] | None:
 
 
 def _drop_unnamed_texts(out: Path) -> int:
-    """Remove every stored text that no row names; count them.
+    """Remove every stored text that no row or unparsed entry names; count
+    them.
 
-    Everything that reads a text reaches it through a row's sources, so one
-    no row names is dead weight. Two things leave them behind: a listing page
-    that carries a nonce is stored under a new digest every day while the
-    unchanged row keeps naming the first one, and a row rewritten on a new
-    text leaves its old one. On 22 September 2026 they were 84 of the 1732
-    texts, 10,2 MB of 29,3, and every shallow clone of the store carried them.
+    Everything that reads a text reaches it through a row's sources, or the
+    unparsed sheet's for a misread card's pages (``_name_misread``), so one
+    neither names is dead weight. Two things leave them behind: a listing
+    page that carries a nonce is stored under a new digest every day while
+    the unchanged row keeps naming the first one, and a row rewritten on a
+    new text leaves its old one. On 22 September 2026 they were 84 of the
+    1732 texts, 10,2 MB of 29,3, and every shallow clone of the store carried
+    them.
 
     A row that cannot be read could be naming anything, so then nothing goes.
     """
     sources = _named_sources(out)
     if sources is None:
         return 0
+    sources += (s for value in _read_unparsed(out).values() for s in _as_sources(value))
     named = {s["text"] for s in sources if isinstance(s.get("text"), str)}
     removed = 0
     for text in out.glob("texts/????-??/*.txt"):
@@ -1345,18 +1349,36 @@ def _name_misread(
     unreadable: dict[str, list[dict[str, str]]],
     key: str,
     sources: list[dict[str, str]],
+    *,
+    archive: bool = False,
 ) -> None:
-    """Name under ``key`` the cards a row ``_stored`` refused was read from,
-    as a card whose parse raised is named, so a parser fix still reaches a
-    misread card. Taken from the row's sources rather than the downloads: a
-    card two products share is downloaded for the first one alone."""
+    """Name under ``key`` what a row ``_stored`` refused was read from, as a
+    card whose parse raised is named, so a parser fix still reaches a
+    misread card. The cards are taken from the row's sources rather than the
+    downloads, since a card two products share is downloaded for the first
+    one alone, and the pages the row found them on are named with their
+    stored texts, which the retry reads them from (``_retry_unparsed``).
+
+    A past month's card the backfill read off the supplier's archive is
+    marked so instead, as ``_name_refused`` marks one: the backfill asks that
+    archive again while the month has no row, and the retry, which reads the
+    live card, leaves it alone."""
     read = {
         s["url"]: digest_of(s["pdf"]) for s in sources if s.get("url") and s.get("pdf")
     }
-    if read:
-        unreadable[key] = [
-            {"url": url, "pdf": pdf} for url, pdf in sorted(read.items())
+    named: list[dict[str, str]] = [
+        {"url": url, "pdf": pdf} for url, pdf in sorted(read.items())
+    ]
+    if archive:
+        named = [{**source, "via": "archive"} for source in named]
+    else:
+        named += [
+            {"url": s["url"], "variant": "text", "text": s["text"]}
+            for s in sources
+            if s.get("variant") == "text" and s.get("url") and s.get("text")
         ]
+    if named:
+        unreadable[key] = named
 
 
 def _name_refused(
@@ -1456,7 +1478,10 @@ def _write_unparsed(
             continue
         sources = _as_sources(digests)
         read = {d for row in rows.values() if row.via == "live" for d in row.digests}
-        if sources and all(digest_of(s.get("pdf", "")) in read for s in sources):
+        # By its cards: the pages a misread card was found on are another
+        # month's too.
+        pdfs = [s for s in sources if s.get("pdf")]
+        if pdfs and all(digest_of(s["pdf"]) in read for s in pdfs):
             continue
         entries[key] = sorted(sources, key=lambda s: s.get("url", ""))
     path = out / _UNPARSED
@@ -2272,7 +2297,14 @@ async def _retry_unparsed(
         if extractor is None:
             continue
         pdfs = {s["url"]: s["pdf"] for s in sources if s.get("url") and s.get("pdf")}
-        if not pdfs:
+        # The pages a misread card was found on (_name_misread), which the
+        # supplier no longer serves either, read as they were stored.
+        pages = [
+            s
+            for s in sources
+            if s.get("variant") == "text" and s.get("url") and s.get("text")
+        ]
+        if not pdfs and not pages:
             summary.unreplayable.append(f"{label}: kept bytes name no url to replay")
             continue
         replay.pdfs = pdfs
@@ -2281,6 +2313,11 @@ async def _retry_unparsed(
         cards.calls.clear()
         cards.seen.clear()
         memo = _RecordingMemo()
+        for page in pages:
+            path = out / page["text"]
+            stored = read_text(path) if path.exists() else ""
+            if stored and not _CARD_REF.search(stored):
+                dict.__setitem__(memo, _memo_key(page), stored)
         session: Any = replay
         with (
             freeze_time(f"{month}-15T12:00:00+02:00", tick=True),
@@ -2733,6 +2770,7 @@ async def archive(
                             unreadable,
                             _unparsed_key(ex.id, contract, region, month_id),
                             sources,
+                            archive=True,
                         )
                         continue
                     if held is None:

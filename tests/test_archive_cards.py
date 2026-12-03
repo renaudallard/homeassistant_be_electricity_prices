@@ -2081,14 +2081,19 @@ async def test_a_card_refused_for_a_figure_out_of_bounds_is_read_again(
     """A card read with a figure out of its bounds is a misread, which is not
     archived. It is named on the sheet like one whose parse raised, under
     every product read off it, though a card two products share is
-    downloaded for the first alone, so once the parser is fixed the retry
-    makes their rows from the kept copy, after the supplier has stopped
-    serving it."""
+    downloaded for the first alone, with the page it was found on, so once
+    the parser is fixed the retry makes their rows from the kept copy and
+    that page's stored text, after the supplier has stopped serving both."""
     out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    listing = "https://acme.test/tarieven"
+    pages = _Session({listing: PDF_URL})
     session = _PdfSession({PDF_URL: b"%PDF v1"})
     levy = [0.0817]
 
     async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        replaying = isinstance(_session, ac._ReplaySession)
+        url = await fetch_text(_session if replaying else pages, listing)  # type: ignore[arg-type]
+        assert url == PDF_URL
         snap = await _pdf_fetch(session, [])(_session, contract, region)
         return replace(snap, taxes=replace(snap.taxes, wallonia_renewables=levy[0]))
 
@@ -2102,13 +2107,19 @@ async def test_a_card_refused_for_a_figure_out_of_bounds_is_read_again(
         out / f"cards/acme/{c}/wallonia/2026-09.json" for c in ("acme_fix", "acme_var")
     ]
     assert not any(row.exists() for row in rows)
-    card = [{"url": PDF_URL, "pdf": hashlib.sha256(b"%PDF v1").hexdigest()}]
+    page = hashlib.sha256(PDF_URL.encode()).hexdigest()
+    read = [
+        {"url": PDF_URL, "pdf": hashlib.sha256(b"%PDF v1").hexdigest()},
+        {"url": listing, "variant": "text", "text": f"texts/2026-09/{page}.txt"},
+    ]
     assert json.loads((out / "unparsed.json").read_text()) == {
-        "acme/acme_fix/wallonia/2026-09": card,
-        "acme/acme_var/wallonia/2026-09": card,
+        "acme/acme_fix/wallonia/2026-09": read,
+        "acme/acme_var/wallonia/2026-09": read,
     }
+    assert (out / f"texts/2026-09/{page}.txt").exists()
 
     levy[0] = 0.0256
+    pages.pages.clear()
     session.pdfs.clear()
     summary = await ac.archive(
         out,
@@ -2127,8 +2138,10 @@ async def test_a_card_refused_for_a_figure_out_of_bounds_is_read_again(
 async def test_a_past_card_refused_for_a_figure_out_of_bounds_is_named(
     tmp_path: Path,
 ) -> None:
-    """The backfill names a card it refuses the same way, under the month
-    asked, as it names one whose parse raised."""
+    """The backfill names a card it refuses under the month asked, marked as
+    the supplier's archive's like a past card its reader refused: the
+    backfill asks that archive again while the month has no row, and the
+    retry, which reads the live card, leaves it alone."""
     out = tmp_path / "out"
     old_url = "https://acme.test/2026-08.pdf"
     session = _PdfSession({PDF_URL: b"%PDF v1", old_url: b"%PDF august"})
@@ -2169,9 +2182,22 @@ async def test_a_past_card_refused_for_a_figure_out_of_bounds_is_named(
     assert (summary.stored, summary.backfilled) == (1, 0)
     assert "wallonia_renewables" in summary.failed[0]
     digest = hashlib.sha256(b"%PDF august").hexdigest()
-    assert json.loads((out / "unparsed.json").read_text()) == {
-        "acme/acme_fix/wallonia/2026-08": [{"url": old_url, "pdf": digest}]
+    named = {
+        "acme/acme_fix/wallonia/2026-08": [
+            {"url": old_url, "pdf": digest, "via": "archive"}
+        ]
     }
+    assert json.loads((out / "unparsed.json").read_text()) == named
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=tmp_path / "pdfs",
+        reparse=True,
+        now=NOW,
+        sleep=_no_sleep,
+    )
+    assert summary.unreplayable == []
+    assert json.loads((out / "unparsed.json").read_text()) == named
 
 
 def _text_fetch(session: _Session, parser: dict[str, str], seen: list[date]) -> Fetch:

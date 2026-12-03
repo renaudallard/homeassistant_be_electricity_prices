@@ -641,8 +641,9 @@ jobs:
             "  and shared between the cards that read it. A card handed over inside another" \
             "  document is a \`{{card:<sha256>}}\` reference rather than a second copy of it." \
             "- \`pdfs.json\`: which release holds each card, by SHA-256." \
-            "- \`unparsed.json\`: the cards kept that no reader could read, by the row they" \
-            "  would have become." \
+            "- \`unparsed.json\`: the cards kept that no reader could read, or that were read" \
+            "  with a figure out of its bounds, by the row they would have become; a live" \
+            "  card read that way is listed with the pages it was found on." \
             "- \`vat.json\`: per month, the VAT rate the cards agree on (three suppliers or" \
             "  more stating one rate and none another), residential and professional; a" \
             "  month they disagree on is listed as disputed and read by no installation." \

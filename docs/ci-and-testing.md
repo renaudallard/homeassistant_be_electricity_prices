@@ -1288,12 +1288,14 @@ Three design points:
   so the archive gains a commit only when a card changed. Months older than `--keep-months`
   (36) are removed on every run (`_prune`, `scripts/archive_cards.py`), except a product's
   newest row, which a withdrawn product's households are still billed on, and so is every text no
-  row names (`_drop_unnamed_texts`): the day's copy of a listing page that carries a nonce, the
-  text a rewritten row no longer reads, or the texts of a row pruned. Texts never go by the
-  month they were stored in: a card published ahead of its month is stored the month before
-  (EBEM's October 2026 rows read texts kept under September), and pruning those directories on
-  the rows' cutoff took texts a kept row still named, so the row could not be replayed. Nothing reaches a text except through a row, and on
-  22 September 2026 such copies were 84 of the store's 1732 texts, 10,2 MB of 29,3.
+  row and no `unparsed.json` entry names (`_drop_unnamed_texts`): the day's copy of a listing
+  page that carries a nonce, the text a rewritten row no longer reads, or the texts of a row
+  pruned. Texts never go by the month they were stored in: a card published ahead of its month
+  is stored the month before (EBEM's October 2026 rows read texts kept under September), and
+  pruning those directories on the rows' cutoff took texts a kept row still named, so the row
+  could not be replayed. Nothing reaches a text except through a row or the pages a misread card
+  was found on, and on 22 September 2026 such copies were 84 of the store's 1732 texts, 10,2 MB
+  of 29,3.
 
 The cards themselves are kept too, and the same mechanism is what keeps the daily walk cheap.
 The readers in `providers/_pdf.py` expose one seam, `render_through` (`_pdf.py`): inside that
@@ -1459,7 +1461,12 @@ off it". A card that downloaded and would not parse gets a cell too, `pdf` and `
 with no `json`: some months a supplier publishes its card as page images that no reader can
 read, and those bytes are uploaded like any other card, so something has to say which card they
 are. A card whose row the walk or the backfill refused to write (`_stored`), a figure out of its
-unit's bounds being a misread, is named too (`_name_misread`), so a parser fix still reaches it.
+unit's bounds being a misread, is named too (`_name_misread`). The walk's is named with the
+pages it was found on, whose stored texts `_retry_unparsed` reads it from beside the kept card, so
+a parser fix that reads the card from the same pages makes it a row though the supplier serves
+neither any more. The backfill's is marked `"via": "archive"`, like a card `_name_refused` names
+below: the backfill asks the supplier's archive for it again while the month has no row, so it
+becomes a row only while that archive still serves it.
 `_write_unparsed` keeps that list in `unparsed.json`, by the row the card would have become,
 merged with what earlier runs saw so a run over one supplier does not forget the others, and an
 entry whose month has a row is dropped, so a month that starts parsing leaves by itself, as is one
