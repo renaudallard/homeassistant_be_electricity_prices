@@ -107,6 +107,7 @@ _ISSUE_KINDS: Final = (
     "impact_rates_missing",
     "connection_fee_missing",
     "prosumer_tariff_missing",
+    "feed_in_uncredited",
     "compensation_kva_missing",
     "register_pair_incomplete",
     "direct_debit_unanswered",
@@ -446,6 +447,30 @@ class _IssuesMixin:
             and overlay is not None
             and overlay.prosumer_eur_per_kva_year is None,
             extra={"dso": str(self.entry.data.get(CONF_DSO, ""))},
+        )
+
+    def _sync_feed_in_uncredited_issue(self) -> None:
+        """Flag a feed-in credit nothing can price.
+
+        A feed-in formula on the day-ahead market with no figure printed to
+        fall back on credits nothing without day-ahead prices: the custom
+        fixed mode's formula is the case (the shape of discussion #157). The
+        live feed-in price is unknown and every cost leaves the credit out,
+        silently. The flow asks such an entry for a key or the keyless box,
+        but the step is optional and an entry set up before 2026.12.0 never
+        saw it. A withdrawn product's own card says this already
+        (``contract_withdrawn_no_spots``).
+        """
+        inj = None if self._snapshot is None else self._snapshot.injection
+        self._sync_issue(
+            "feed_in_uncredited",
+            self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
+            and inj is not None
+            and inj.factor is not None
+            and inj.current is None
+            and inj.peak is None
+            and not self._card_is_final()
+            and not spots_available(self.entry.data),
         )
 
     def _sync_compensation_kva_issue(self) -> None:

@@ -1397,7 +1397,7 @@ attributes on `sensor.<...>_current_price`. `last_error` always names the
 failing exception, so a CDN timeout reads `network error fetching <url>:
 TimeoutError` rather than trailing off after the colon. Where a Repairs card
 or the compare page quotes that error, it is shown as plain text: whatever a
-supplier's server answered cannot turn into a link or an image there. Twenty-one repair issues surface
+supplier's server answered cannot turn into a link or an image there. Twenty-two repair issues surface
 under **Settings → System → Repairs** so problems are visible without
 inspecting attributes; the fetch-related ones auto-clear on the next
 successful refresh:
@@ -1561,6 +1561,12 @@ successful refresh:
   compensation install but its card omits the DSO prosumer tariff, so only
   the supplier's own PV forfait is billed and the network half is left out
   rather than borrowed from another supplier's card.
+- **`feed_in_uncredited_<entry>`** — the entry is on the injection tariff
+  and its feed-in credit is a formula on the day-ahead market with no figure
+  printed to fall back on (the custom supplier's fixed mode with a feed-in
+  formula), and it has neither an ENTSO-E key nor the keyless setting, so no
+  feed-in is credited. It clears once either is set. A withdrawn product says
+  so on its own card instead.
 - **`compensation_kva_missing_<entry>`** — the entry is on the Walloon
   compensation regime with an inverter capacity of 0, so no prosumer fee
   is billed at all. The solar step refuses that now; an entry saved before

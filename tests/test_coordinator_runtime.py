@@ -2804,6 +2804,72 @@ async def test_a_withdrawn_indexed_contract_without_day_ahead_asks_for_a_source(
     assert issue.translation_key == worded
 
 
+_FORMULA_ONLY = InjectionRates(factor=1.0, base=-0.01, month_indexed=True)
+
+
+@pytest.mark.parametrize(
+    ("contract", "extra", "injection", "raised"),
+    [
+        ("power_flex", {"solar_regime": "injection"}, _FORMULA_ONLY, True),
+        (
+            "power_flex",
+            {"solar_regime": "injection", "api_key": "k"},
+            _FORMULA_ONLY,
+            False,
+        ),
+        (
+            "power_flex",
+            {"solar_regime": "injection", "keyless_spots": True},
+            _FORMULA_ONLY,
+            False,
+        ),
+        ("power_flex", {"solar_regime": "none"}, _FORMULA_ONLY, False),
+        (
+            "power_flex",
+            {"solar_regime": "injection"},
+            replace(_FORMULA_ONLY, current=0.05),
+            False,
+        ),
+        # A withdrawn product says so on its own card.
+        ("power_fix", {"solar_regime": "injection"}, _FORMULA_ONLY, False),
+    ],
+    ids=["no source", "key", "keyless", "no solar", "printed figure", "withdrawn"],
+)
+async def test_a_feed_in_formula_nothing_can_price_raises_a_card(
+    hass: HomeAssistant,
+    contract: str,
+    extra: dict[str, Any],
+    injection: InjectionRates,
+    raised: bool,
+) -> None:
+    """A feed-in formula on the day-ahead market with no printed figure
+    credits nothing without day-ahead prices, the custom fixed mode's formula
+    on an entry that never gave a source being the case: the card says so
+    rather than leave the credit out silently."""
+    entry = make_entry(contract=contract, **extra)
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot(injection=injection)
+    coord._sync_feed_in_uncredited_issue()
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"feed_in_uncredited_{entry.entry_id}"
+    )
+    assert (issue is not None) is raised
+    if raised:
+        assert issue is not None
+        assert issue.translation_key == "feed_in_uncredited"
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "keyless_spots": True}
+        )
+        coord._sync_feed_in_uncredited_issue()
+        assert (
+            ir.async_get(hass).async_get_issue(
+                DOMAIN, f"feed_in_uncredited_{entry.entry_id}"
+            )
+            is None
+        )
+
+
 @pytest.fixture
 def _dats24_leaving() -> Iterator[None]:
     """DATS 24 as it was declared until issue #169, the supplier these tests
@@ -4163,6 +4229,7 @@ _REPAIR_ISSUE_KINDS = (
     "impact_rates_missing",
     "connection_fee_missing",
     "prosumer_tariff_missing",
+    "feed_in_uncredited",
     "register_pair_incomplete",
     "direct_debit_unanswered",
     "brussels_power_term_missing",

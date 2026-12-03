@@ -813,6 +813,7 @@ def test_readme_documents_every_repairs_issue() -> None:
         19: "Nineteen",
         20: "Twenty",
         21: "Twenty-one",
+        22: "Twenty-two",
     }
     stated = re.search(r"([\w-]+) repair issues surface", readme)
     assert stated is not None, "the README sentence counting the issues is gone"
