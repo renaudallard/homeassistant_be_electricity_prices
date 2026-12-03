@@ -40,6 +40,7 @@ the month was not billed in.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
@@ -59,12 +60,22 @@ from .providers._resolve import on_card_basis
 from .providers._validity import card_valid_until
 from .providers.base import DsoOverlay, SupplierSnapshot
 
+# Ecopower labels a card "2026-11", the month its index settled, which is not
+# a month the card is used in, so ``card_valid_until`` does not take it. Its
+# year is the card's, and the card is held into January every year, since
+# Ecopower publishes a month's card after it.
+_ISO_MONTH_RE = re.compile(r"(20\d{2})-(?:0[1-9]|1[0-2])")
+
 
 def card_year(snap: SupplierSnapshot) -> int | None:
-    """The year a card prices, by the last day it states or else the month
-    its title names, or None when it names neither."""
+    """The year a card prices, by the last day it states, the month its
+    title names, or else the year of a "YYYY-MM" label, or None when it
+    names none of them."""
     end = card_valid_until(snap.valid_until, snap.publication_label)
-    return None if end is None else end.year
+    if end is not None:
+        return end.year
+    iso = _ISO_MONTH_RE.fullmatch(snap.publication_label)
+    return None if iso is None else int(iso.group(1))
 
 
 def billed_outside_its_year(snap: SupplierSnapshot, month: date) -> bool:

@@ -314,6 +314,19 @@ def test_card_year_reads_the_date_or_else_the_title() -> None:
     titled = replace(card, valid_until=None, publication_label="Septembre 2026")
     assert network_year.card_year(titled) == 2026
     assert network_year.card_year(replace(titled, publication_label="")) is None
+    assert network_year.card_year(replace(titled, publication_label="2026-11")) == 2026
+    assert network_year.card_year(replace(titled, publication_label="Q4 2026")) is None
+
+
+@pytest.mark.usefixtures("_fluvius_held")
+def test_an_ecopower_card_held_into_january_bills_the_new_year_s_sheet() -> None:
+    """Ecopower publishes a month's card after it, labelled "2026-12" by the
+    month its index settled, so every January bills on December's card: its
+    area takes the new year's sheet once read, as a dated card's does."""
+    fluvius._area[(2027, _ZENNE_DIJLE)] = _zenne_dijle(2027)
+    card = replace(_flex(), valid_until=None, publication_label="2026-12")
+    billed = _resolve_snapshot(_flex_entry(), card, delivery_month=date(2027, 1, 1))
+    assert billed.dsos[_ZENNE_DIJLE].distribution_single == pytest.approx(0.0611 * 1.06)
 
 
 async def test_an_earlier_contract_reads_the_sheet_of_a_year_its_card_does_not_price(

@@ -1606,8 +1606,9 @@ for a month of that year, once the regulator's sheet of the month's own year
 is read (`network_year.py`): a supplier's December card still pricing in
 January prints the year before's table, while the operators' tariffs change
 on 1 January, and a card standing in for a month of an earlier year, as a
-backfill bills a month no archive holds, prints its own year's. The card's year is the last day it states, or else the month its
-title names (`card_year`), and a card naming neither is left alone. Only the
+backfill bills a month no archive holds, prints its own year's. The card's year is the last day it states, the month its
+title names, or else the year of an Ecopower label such as `2026-11`, whose month is the one its
+index settled but whose year is the card's (`card_year`), and a card naming none of them is left alone. Only the
 delivery year's own sheet counts here: Fluvius's area sheet of that year
 (`held_area_terms`), Brugel's final sheet (`own_network_terms`), or a CWaPE
 grid that began in that year, the transport grid on its own. The sheet of
