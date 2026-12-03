@@ -1320,8 +1320,8 @@ sheet still names: an unchanged card is uploaded once, under the month it was fi
 and every later month's row names that copy (`test_prune_keeps_a_pdf_a_kept_row_still_names`).
 
 A parser fix reaches the stored months on its own. After the live walk the script compares a
-digest of the parser sources (`providers/*.py`, `const.py` and the codec in `snapshot_codec.py`,
-plus the installed `pypdf` and `pdfplumber` versions with a digest of the render code in
+digest of the parser sources (`providers/*.py`, `const.py`, the codec in `snapshot_codec.py` and
+the bounds `_write_card` holds a row to in `snapshot_figures.py`, plus the installed `pypdf` and `pdfplumber` versions with a digest of the render code in
 `providers/_pdf_render.py` and the decode bound in `providers/_pdf_bound.py` and
 `providers/_pdf_bound_pdfminer.py`, and the OCR engine's
 version, with the git commit it was installed from and

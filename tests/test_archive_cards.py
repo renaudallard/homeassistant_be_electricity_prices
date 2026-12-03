@@ -230,7 +230,8 @@ def test_the_parser_digest_covers_the_codec_the_rows_are_written_with() -> None:
     written, or a schema bump on its own, stopped starting the replay that
     rewrites them, and an edit to the runtime cache replayed every row for
     nothing. Held to the definitions rather than to a file name, so the next
-    move is caught too."""
+    move is caught too, as the figure bounds' move to snapshot_figures.py
+    was not."""
     from custom_components.be_electricity_prices import snapshot_codec
 
     package = Path(snapshot_codec.__file__).parent
@@ -241,6 +242,11 @@ def test_the_parser_digest_covers_the_codec_the_rows_are_written_with() -> None:
     )
     assert "_SNAPSHOT_SCHEMA_VERSION = " in hashed
     assert "def _snapshot_to_dict(" in hashed
+    # The bounds _write_card holds a row to decide which rows are written, and
+    # a card refused for one waits on unparsed.json for the replay's retry: a
+    # ceiling raised on its own started neither once they left the codec.
+    assert "def _check_figures(" in hashed
+    assert "REGIONAL_LEVY_CEILINGS" in hashed
 
 
 def _readers(monkeypatch: pytest.MonkeyPatch, line: str) -> None:

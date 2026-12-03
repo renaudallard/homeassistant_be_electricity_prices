@@ -242,9 +242,16 @@ _LEGEND = (
     "month the archive does not hold.",
 )
 # What a parse depends on: the extractors, the shared readers and rate
-# dataclasses beside them, the constants they key on, and the codec the
-# rows are written with, which the module split moved to snapshot_codec.py.
-_PARSER_SOURCES = ("providers/*.py", "const.py", "snapshot_codec.py")
+# dataclasses beside them, the constants they key on, the codec the rows
+# are written with, which the module split moved to snapshot_codec.py, and
+# the bounds _write_card holds a row to, which left the codec for
+# snapshot_figures.py.
+_PARSER_SOURCES = (
+    "providers/*.py",
+    "const.py",
+    "snapshot_codec.py",
+    "snapshot_figures.py",
+)
 
 
 class _RecordingMemo(dict[str, str]):
