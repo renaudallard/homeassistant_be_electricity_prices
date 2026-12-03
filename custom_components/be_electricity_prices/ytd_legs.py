@@ -85,6 +85,7 @@ async def _walk_ytd_months(
     window_start: date,
     contract: str | None = None,
     cached_only: bool = False,
+    snapshot_raw: SupplierSnapshot | None = None,
 ) -> AsyncIterator[tuple[SupplierSnapshot, date, int, int]]:
     """Yield ``(snap_m, month_first, days_in_full_month, days_in_ytd)``
     for each month from the year-to-date window start up through today.
@@ -120,6 +121,12 @@ async def _walk_ytd_months(
     month the cache does not already hold falls back to the current card. The
     first coordinator tick uses it to stay off the network while it is running
     inside config-entry setup.
+
+    ``snapshot_raw`` is the card ``snapshot`` was resolved from. With it, a
+    month no archive holds bills the network and the federal levies of its
+    own year on the current card (``_proxy_for_month``), as the energy walk
+    bills its kWh: without it, December of a card held into January billed
+    its capacity term on the new year's sheet and its kWh on the card's table.
     """
     region = entry.data.get(CONF_REGION, "")
     contract = contract or entry.data[CONF_CONTRACT]
@@ -137,6 +144,7 @@ async def _walk_ytd_months(
             snapshot,
             entry,
             cached_only=cached_only,
+            current_raw=snapshot_raw,
         )
         if cur.month == 12:
             next_first = date(cur.year + 1, 1, 1)
@@ -170,6 +178,7 @@ async def _ytd_static_fees(
     contract: str | None = None,
     meter: MeterType | None = None,
     cached_only: bool = False,
+    snapshot_raw: SupplierSnapshot | None = None,
 ) -> _StaticFees:
     """Pro-rated YTD total of yearly_fixed_fee + 12*energy_fund using each
     month's archived snapshot.
@@ -204,6 +213,7 @@ async def _ytd_static_fees(
         window_start=window_start,
         contract=contract,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     ):
         share = days_in_ytd / (366 if calendar.isleap(month_first.year) else 365)
         total += _annual_static_fees(snap_m, for_meter, entry, day=month_first) * share
@@ -224,6 +234,7 @@ async def _ytd_prosumer(
     window_start: date,
     contract: str | None = None,
     cached_only: bool = False,
+    snapshot_raw: SupplierSnapshot | None = None,
 ) -> float:
     """Sum the monthly prosumer fee across YTD using each month's archived
     snapshot's DSO overlay, so a CWaPE indexation that lands mid-year is
@@ -244,6 +255,7 @@ async def _ytd_prosumer(
         window_start=window_start,
         contract=contract,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     ):
         monthly_fee = _prosumer_monthly_fee(snap_m.dsos.get(dso), snap_m, kva)
         if monthly_fee == 0.0:
@@ -281,6 +293,7 @@ async def _ytd_capacity(
     contract: str | None = None,
     meter: MeterType | None = None,
     cached_only: bool = False,
+    snapshot_raw: SupplierSnapshot | None = None,
 ) -> float:
     """Sum the monthly Flemish capacity charge across YTD, reading each
     month's archived DSO overlay so a VREG indexation landing mid-year is
@@ -326,6 +339,7 @@ async def _ytd_capacity(
         window_start=window_start,
         contract=contract,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     ):
         monthly = _capped_capacity_monthly_eur(
             snap_m.dsos.get(dso),

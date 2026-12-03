@@ -451,6 +451,7 @@ async def _compute_current_year_cost(
         contract=contract,
         meter=meter,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     )
     prosumer_ytd = await _ytd_prosumer(
         hass,
@@ -462,6 +463,7 @@ async def _compute_current_year_cost(
         window_start=window_start,
         contract=contract,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     )
     capacity_ytd = await _ytd_capacity(
         hass,
@@ -475,6 +477,7 @@ async def _compute_current_year_cost(
         contract=contract,
         meter=meter,
         cached_only=cached_only,
+        snapshot_raw=snapshot_raw,
     )
     fees = static_fees.total + prosumer_ytd + capacity_ytd
     # The breakdown when the caller asked for one, a throwaway otherwise. Every

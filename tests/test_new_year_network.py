@@ -17,6 +17,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
     brugel,
@@ -24,9 +25,10 @@ from custom_components.be_electricity_prices import (
     fluvius,
     network_year,
     snapshot_resolve,
+    ytd_cost,
 )
 from custom_components.be_electricity_prices.const import DOMAIN
-from custom_components.be_electricity_prices.providers import mega, trevion
+from custom_components.be_electricity_prices.providers import EXTRACTORS, mega, trevion
 from custom_components.be_electricity_prices.providers._pdf_render import (
     extract_pdf_text,
 )
@@ -34,6 +36,10 @@ from custom_components.be_electricity_prices.providers.base import SupplierSnaps
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _proxy_for_month,
     _resolve_snapshot,
+)
+from custom_components.be_electricity_prices.snapshot_store import (
+    _monthly_fetched_at,
+    _monthly_snapshots,
 )
 from tests.harness import MockConfigEntry
 
@@ -306,6 +312,47 @@ def test_a_walk_bills_a_month_of_the_card_s_year_on_its_table(freezer: Any) -> N
     )
     march = _proxy_for_month(entry, current, raw, date(2027, 3, 1))
     assert march.dsos == current.dsos
+
+
+@pytest.mark.usefixtures("_fluvius_held")
+async def test_a_walk_bills_the_fees_of_the_card_s_year_on_its_table(
+    hass: Any, freezer: Any
+) -> None:
+    """In January 2027 a walk over December 2026, which no card of its own
+    is held for, bills that month's capacity term and data management on the
+    card's own table, as it bills its kWh, whatever the 2027 sheet the held
+    card is resolved on says."""
+    freezer.move_to("2027-01-15 12:00:00+01:00")
+    raw = _flex()
+    entry = _flex_entry()
+    entry.add_to_hass(hass)
+    key = ("trevion", "groene_stroom_flex", "flanders", "2026-12")
+    _monthly_snapshots(hass)[key] = None
+    _monthly_fetched_at(hass)[key] = dt_util.utcnow()
+
+    async def december() -> tuple[float, float]:
+        breakdown: dict[str, float] = {}
+        await ytd_cost._compute_current_year_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            EXTRACTORS["trevion"],
+            _resolve_snapshot(entry, raw),
+            entry,
+            breakdown=breakdown,
+            billed_peak_kw=4.0,
+            window_start_override=date(2026, 12, 1),
+            window_end=date(2026, 12, 31),
+            snapshot_raw=raw,
+        )
+        return breakdown["capacity_ytd_eur"], breakdown["standing_charges_ytd_eur"]
+
+    table = await december()
+    fluvius._area[(2027, _ZENNE_DIJLE)] = replace(
+        _zenne_dijle(2026), capacity_per_kw_year=70.0, data_management_per_year=25.0
+    )
+    sheet = _resolve_snapshot(entry, raw).dsos[_ZENNE_DIJLE]
+    assert sheet.capacity_eur_per_kw_year == pytest.approx(70.0 * 1.06)
+    assert await december() == pytest.approx(table)
 
 
 def test_card_year_reads_the_date_or_else_the_title() -> None:

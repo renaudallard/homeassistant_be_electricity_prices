@@ -6839,9 +6839,9 @@ async def test_compare_resolves_the_quote_through_the_shared_resolver(
     seen: list[Any] = []
     real = snapshot_resolve._resolve_snapshot
 
-    def _spy(cfg_entry: Any, snap: Any) -> Any:
+    def _spy(cfg_entry: Any, snap: Any, *args: Any, **kwargs: Any) -> Any:
         seen.append((cfg_entry, snap))
-        return real(cfg_entry, snap)
+        return real(cfg_entry, snap, *args, **kwargs)
 
     with (
         patch.dict(EXTRACTORS, {"cociter": fake}),
@@ -6863,10 +6863,12 @@ async def test_compare_resolves_the_quote_through_the_shared_resolver(
         )
         assert result["step_id"] == "compare_result"
 
-    assert seen, "compare did not resolve the quote through _resolve_snapshot"
-    used_entry, used_snap = seen[-1]
-    assert used_entry is entry
-    assert used_snap is other_snap
+    # The household's own year resolves its card too, for a month no archive
+    # holds (_proxy_for_month), so the quote's is looked for among the calls.
+    assert any(
+        used_entry is entry and used_snap is other_snap
+        for used_entry, used_snap in seen
+    ), "compare did not resolve the quote through _resolve_snapshot"
 
 
 def test_region_mismatch_is_a_form_error_not_an_abort() -> None:
