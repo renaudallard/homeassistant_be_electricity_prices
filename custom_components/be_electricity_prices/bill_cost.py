@@ -170,18 +170,22 @@ async def _profile(
 ) -> Curve | None:
     """``window_curve`` on ``curve_of``, naming in ``stood_in`` each year the
     curve held for another year stood in for, its own not had just now: its
-    hours were weighted on another calendar's weekdays."""
+    hours were weighted on another calendar's weekdays. With no curve at all
+    for a year the window is not weighted, and the years without one are
+    named instead: what the walk needed it for was priced as metered."""
     years: list[int] = []
+    missing: list[int] = []
 
     async def curve_for(year: int) -> Curve | None:
         curve, own = await curve_of(year)
-        if not own:
+        if curve is None:
+            missing.append(year)
+        elif not own:
             years.append(year)
         return curve
 
     out = await window_curve(curve_for, start, end, key_of)
-    if out is not None:
-        stood_in.extend(f"{name} {year}" for year in years)
+    stood_in.extend(f"{name} {year}" for year in (missing if out is None else years))
     return out
 
 

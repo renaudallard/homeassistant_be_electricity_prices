@@ -170,7 +170,9 @@ async def test_a_bill_across_new_year_nets_once(
 ) -> None:
     """The surplus December banked pays for January, as the readout closing
     the bill settles it: one window, not a year each, and the day-ahead the
-    walk reads is held from the prune while it runs."""
+    walk reads is held from the prune while it runs. Offline, no load curve
+    is held for either year, so the net is spread as metered and the answer
+    names both years and is not covered."""
     freezer.move_to("2026-03-20 12:00:00+01:00")
     entry = await _entry(hass)
     with _offline({}) as (holds, sheets):
@@ -186,7 +188,8 @@ async def test_a_bill_across_new_year_nets_once(
     assert got["cost"] == round(whole, 2)
     # 155 kWh banked in December, worth 0,30 EUR/kWh of energy at least.
     assert split - whole > 40.0
-    assert got["covered"] is True
+    assert got["covered"] is False
+    assert got["profiles_not_read"] == ["load 2025", "load 2026"]
     assert got["days"] == 62
     assert got["load_profile"] is False
     assert holds == [1]
@@ -588,6 +591,10 @@ async def test_a_failed_recorder_read_is_not_covered(
     answers: dict[str, Any] = {}
     # Read through the recorder, under the stand-in _offline puts on it.
     daily = energy_meters._recorder_daily_kwh
+    # The year's own load curve held, so only the meter read is in question.
+    flat = {
+        (m, d, h): 1.0 for m in range(1, 13) for d in range(1, 32) for h in range(24)
+    }
 
     async def query(
         _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
@@ -597,7 +604,7 @@ async def test_a_failed_recorder_read_is_not_covered(
         return _rows(entity_id, start, end, period)
 
     with (
-        _offline({}),
+        _offline({2026: flat}),
         patch.object(energy_meters, "_query_rows", new=query),
         patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
         patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),

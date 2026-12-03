@@ -1845,7 +1845,8 @@ the days fall in. Each hour is weighted on the load and solar profiles of its
 own year (`load_profile` says whether the load profile was used at all); a
 year whose own Synergrid file could not be read just now is weighted on the
 curve held for another year, which follows another calendar's weekdays, and
-listed in `profiles_not_read` (`load 2025`, `solar 2025`). A month no card of its own is found for, from the supplier or the
+listed in `profiles_not_read` (`load 2025`, `solar 2025`), as is a year with no
+curve held at all, the window then priced as metered. A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
 year-to-date bills it, and listed in `months_on_stand_in_card` (not the
 months after a withdrawn product's last card, which that card bills for
