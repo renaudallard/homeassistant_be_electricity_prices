@@ -715,9 +715,9 @@ dropped rather than billed on the new card.
    day/night meter under Tarif Impact pays the night rate in the ECO band and
    the day rate in PIC and MEDIUM, and a single-rate one its single rate,
    unless the card says how an Impact connection is billed. Eneco's cards
-   since January 2026 and Engie's Walloon cards since April 2026 say it is
-   that day/night rule, so there it holds whatever meter you picked, a
-   single-rate one included. TotalEnergies' Walloon cards say their day/night
+   since January 2026, Engie's Walloon cards since April 2026 and Mega's
+   Walloon fixed and variable cards since mid 2025 say it is that day/night rule, so there
+   it holds whatever meter you picked, a single-rate one included. TotalEnergies' Walloon cards say their day/night
    split does not apply under Impact and bill the single rate in every band.
 9. **ENTSO-E API key or keyless day-ahead prices** *(dynamic and monthly-indexed contracts, both of
    which price the commodity off spot; also offered, skippable, right after

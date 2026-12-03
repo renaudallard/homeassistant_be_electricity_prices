@@ -625,6 +625,7 @@ def test_green_levy_is_found_run_into_its_label() -> None:
         ("mega_cosy_flex", "mega_cosy_flex_v_2026-10", "flanders"),
         ("mega_offpeak_impact_var", "mega_offpeak_impact_w", "wallonia"),
         ("mega_smart_fixed", "mega_smart_fixed_b", "brussels"),
+        ("mega_smart_flex", "mega_smart_flex_w", "wallonia"),
     ],
 )
 def test_a_card_reads_alike_from_either_pypdf_layout(
@@ -642,6 +643,70 @@ def test_a_card_reads_alike_from_either_pypdf_layout(
     snap = parse_snapshot(contract, fixture_text(f"{name}.pdf"), region)
     assert parse_snapshot(contract, old, region) == snap
     assert parse_snapshot(contract, new, region) == snap
+
+
+def test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_meter() -> None:
+    """Every Walloon fixed and variable card says "Si vous optez pour la
+    structure tarifaire incitative ... vos consommations seront facturees
+    comme suit : - plages "medium" et "pic": tarif bi-horaire heures pleines ;
+    - plage "eco" : tarif bi-horaire heures creuses." A mono entry on Tarif
+    Impact was billed the single rate in every band, 19,95 EUR a year short
+    on Cosy Fixed's December 2026 card at a flat 3500 kWh."""
+    from datetime import datetime
+
+    from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
+
+    cosy = (FIXTURES / "mega_cosy_fixed_w_2026-12.pypdf72.txt").read_text(
+        encoding="utf-8"
+    )
+    flex6 = (FIXTURES / "mega_smart_flex_w.pypdf6.txt").read_text(encoding="utf-8")
+    for contract, text, region, stated in (
+        ("mega_cosy_fixed", cosy, "wallonia", True),
+        ("mega_smart_flex", flex6, "wallonia", True),
+        # A page footer splits the sentence ahead of the rule on this one.
+        ("mega_smart_fixed", fixture_text("mega_smart_fixed_w.pdf"), "wallonia", True),
+        (
+            "mega_pro_smart_fixed",
+            fixture_text("mega_pro_smart_fixed_w.pdf"),
+            "wallonia",
+            True,
+        ),
+        ("mega_smart_fixed", fixture_text("mega_smart_fixed_b.pdf"), "brussels", False),
+        (
+            "mega_cosy_flex",
+            fixture_text("mega_cosy_flex_v_2026-10.pdf"),
+            "flanders",
+            False,
+        ),
+    ):
+        energy = parse_snapshot(contract, text, region).energy
+        assert isinstance(energy, (FixedRates, VariableRates)), contract
+        assert energy.day_night_under_impact is stated, (contract, region)
+    # Straight quotes and a line break between every word read the same.
+    sentence = cosy.index("plages “medium”")
+    end = cosy.index("heures creuses.", sentence)
+    respaced = (
+        cosy[:sentence]
+        + cosy[sentence:end].replace("“", '"').replace("”", '"').replace(" ", "\n")
+        + cosy[end:]
+    )
+    assert respaced != cosy
+    energy = parse_snapshot("mega_cosy_fixed", respaced, "wallonia").energy
+    assert isinstance(energy, FixedRates)
+    assert energy.day_night_under_impact
+
+    energy = parse_snapshot("mega_cosy_fixed", cosy, "wallonia").energy
+    brussels = ZoneInfo("Europe/Brussels")
+    for hour, rate in ((3, 0.2125), (9, 0.2677), (13, 0.2125), (19, 0.2677)):
+        when = datetime(2026, 12, 7, hour, tzinfo=brussels)
+        assert energy_eur_per_kwh(
+            energy, when, None, "mono", "wallonia", "impact"
+        ) == pytest.approx(rate), hour
+    # Off Impact the mono meter keeps the single rate.
+    when = datetime(2026, 12, 7, 19, tzinfo=brussels)
+    assert energy_eur_per_kwh(
+        energy, when, None, "mono", "wallonia", "bi_horaire"
+    ) == pytest.approx(0.2344)
 
 
 def test_wrong_region_card_is_rejected() -> None:
@@ -3176,6 +3241,11 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
             lambda text: cards_mod._extract_meter_value(text, "Compteur mono-horaire"),
             "Compteur mono-horaire" + "\n" * 100_000,
             id="meter",
+        ),
+        pytest.param(
+            lambda text: cards_mod._IMPACT_PAIR_RE.search(text),
+            "plages" + "\n" * 100_000,
+            id="impact pair",
         ),
         pytest.param(
             lambda text: cards_mod._extract_impact_tier(text, "PIC"),

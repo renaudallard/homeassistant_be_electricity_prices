@@ -191,8 +191,8 @@ def _bills_pair(
     A bi-hourly or digital meter (``bi_capable``) registers the pair and a
     mono one the single rate. Under Impact comptage a card that says how it
     bills an Impact connection decides instead, whatever the meter answer:
-    its pair by band (``day_night_under_impact``, Eneco and Engie) or its
-    single rate in every band (``single_under_impact``, TotalEnergies). A
+    its pair by band (``day_night_under_impact``, Eneco, Engie and Mega) or
+    its single rate in every band (``single_under_impact``, TotalEnergies). A
     night circuit is never banded.
     """
     if dso_tariff_mode != "impact":

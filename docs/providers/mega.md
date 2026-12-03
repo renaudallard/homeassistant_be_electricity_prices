@@ -426,6 +426,24 @@ card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it.
   inserts inside `Compteur bi-horaire`. A missing mono rate raises. `fixed` builds
   `FixedRates`, everything else builds `VariableRates`.
 
+Every Walloon fixed and variable card since mid 2025 says how an Impact connection
+is billed: *"Si vous optez pour la structure tarifaire incitative à trois niveaux
+(éco / medium / pic) ... et qu'aucun prix d'énergie spécifique n'est prévu dans
+votre contrat pour ces tranches horaires, vos consommations seront facturées comme
+suit : - plages “medium” et “pic”: tarif bi-horaire heures pleines ; - plage “éco” :
+tarif bi-horaire heures creuses."* The rule names no meter, so `_extract_energy`
+reads it (`_IMPACT_PAIR_RE`, `_mega_cards.py`) into `day_night_under_impact` on the
+fixed and variable legs, as Eneco's and Engie's cards are read, and an entry on
+Tarif Impact is billed the night rate in ECO and the day rate in PIC and MEDIUM
+whatever its meter answer, the mono one included (`_bills_pair`, `pricing.py`). The
+mono answer used to keep the single rate in every band: 19,95 EUR a year short on
+the December 2026 Cosy Fixed card at a flat 3500 kWh. The pattern reads the words
+alone, since the quotes, colons and dashes between them vary and a page footer
+splits the sentence ahead of the rule on some cards (Smart Fixed, April 2026).
+Off-peak Impact prints its own band prices and words its sentence otherwise, the
+Dynamic cards print none, and the Dutch edition, which the parser does not read,
+says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_meter`).
+
 > [!IMPORTANT]
 > **On a `variable` or `tou_impact` card, that table is not the billed rate.** The
 > card states it outright: *"Les prix affiches dans le tableau ci-dessus et utilises

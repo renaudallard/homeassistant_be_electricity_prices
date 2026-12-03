@@ -1130,11 +1130,14 @@ Fixed and Variable share the meter-routing helper `_routed_rate`
      circuit, the mono answer included: Eneco footnotes its consumption prices
      with "zullen de “ECO”-uren overeenkomen met de nachturen. De “MEDIUM”- en
      “PIC”-uren worden beschouwd als daguren" on every card since January 2026,
-     and Engie's Walloon cards head the pair "Bihoraire / IMPACT" over "Heures
-     pleines / PIC-MEDIUM" and "Heures creuses / ECO" since April 2026. A card
-     whose `single_under_impact` is set bills its single rate in every band
-     instead: TotalEnergies' Walloon cards say "Le tarif bihoraire n'est pas
-     compatible avec la structure tarifaire incitative (Tarif IMPACT)". A card
+     Engie's Walloon cards head the pair "Bihoraire / IMPACT" over "Heures
+     pleines / PIC-MEDIUM" and "Heures creuses / ECO" since April 2026, and
+     Mega's Walloon fixed and variable cards say "plages “medium” et “pic”:
+     tarif bi-horaire heures pleines ; plage “éco” : tarif bi-horaire heures
+     creuses". A card whose `single_under_impact` is set bills its single
+     rate in every band instead: TotalEnergies' Walloon cards say "Le tarif
+     bihoraire n'est pas compatible avec la structure tarifaire incitative
+     (Tarif IMPACT)". A card
      stating neither keeps the meter's routing, the pair by band on a `bi` or
      `dynamic` meter and the single rate on a mono one. The monthly leg a
      variable card re-prices through (`SpotMonthlyRates`) carries both flags

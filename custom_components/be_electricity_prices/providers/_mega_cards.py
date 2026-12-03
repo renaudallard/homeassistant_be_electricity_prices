@@ -439,6 +439,7 @@ def _extract_energy(
     excl_night = _extract_meter_value(text, "Exclusif nuit")
     if mono is None:
         raise ExtractorError(f"could not parse Mega {kind} energy block")
+    impact_pair = bool(_IMPACT_PAIR_RE.search(text))
     if kind == "fixed":
         return FixedRates(
             single=mono,
@@ -446,6 +447,7 @@ def _extract_energy(
             offpeak=offpeak,
             exclusive_night=excl_night,
             yearly_fixed_fee=yearly_fee,
+            day_night_under_impact=impact_pair,
         )
     f_factor, f_base = _variable_cohort_coefficients(text, professional=professional)
     bands = _variable_band_coefficients(text, professional=professional)
@@ -476,7 +478,25 @@ def _extract_energy(
         ceiling_peak=ceiling.get("peak"),
         ceiling_offpeak=ceiling.get("offpeak"),
         ceiling_exclusive_night=ceiling.get("exclusive_night"),
+        day_night_under_impact=impact_pair,
     )
+
+
+# Every Walloon fixed and variable card since mid 2025 says how an Impact
+# connection is billed: "Si vous optez pour la structure tarifaire incitative
+# a trois niveaux (eco / medium / pic) ... et qu'aucun prix d'energie
+# specifique n'est prevu dans votre contrat pour ces tranches horaires, vos
+# consommations seront facturees comme suit : - plages "medium" et "pic":
+# tarif bi-horaire heures pleines ; - plage "eco" : tarif bi-horaire heures
+# creuses." See FixedRates.day_night_under_impact. Read on the words alone,
+# since quotes, colons and dashes sit between them and a page footer can
+# split the sentence ahead of the rule. Off-peak Impact prints its own band
+# prices and words its sentence otherwise.
+_IMPACT_PAIR_RE = re.compile(
+    r"plages\W+medium\W+et\W+pic\W+tarif\W+bi\W*horaire\W+heures\W+pleines"
+    r"\W+plage\W+[ée]co\W+tarif\W+bi\W*horaire\W+heures\W+creuses",
+    re.IGNORECASE,
+)
 
 
 # The word holding "limit" is read from its own start and taken whole, and

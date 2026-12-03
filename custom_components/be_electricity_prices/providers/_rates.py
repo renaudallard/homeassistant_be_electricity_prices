@@ -231,9 +231,11 @@ class FixedRates:
     # that day/night rule whatever its meter, a mono one included. Eneco
     # footnotes its consumption prices with it since January 2026 ("zullen de
     # “ECO”-uren overeenkomen met de nachturen. De “MEDIUM”- en “PIC”-uren
-    # worden beschouwd als daguren"), and Engie's Walloon cards head the pair
+    # worden beschouwd als daguren"), Engie's Walloon cards head the pair
     # "Bihoraire / IMPACT" over "Heures pleines / PIC-MEDIUM" and "Heures
-    # creuses / ECO", beside the "Normal" column.
+    # creuses / ECO", beside the "Normal" column, and Mega's Walloon fixed and
+    # variable cards say "plages medium et pic: tarif bi-horaire heures
+    # pleines ; plage eco : tarif bi-horaire heures creuses".
     day_night_under_impact: bool = False
 
 
