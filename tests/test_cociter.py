@@ -619,6 +619,50 @@ def test_a_month_waits_for_its_next_card_and_ignores_one_naming_another() -> Non
     assert unsettled.energy.index_realised is None
 
 
+def _january_from(december: str) -> str:
+    """The December 2026 trihoraire card relabelled as January 2027's,
+    printing a December BELIX of 150,00 and the rates its formulas give at
+    it, under the cap."""
+    rows = {
+        "232,86 28,0900": "150,00 21,2000",
+        "232,86 25,0465": "150,00 18,0200",
+        "232,86 20,1099": "150,00 14,8400",
+    }
+    january = (
+        december.replace("décembre 2026", "janvier 2027")
+        .replace("novembre 2026", "décembre 2026")
+        .replace("31/12/26", "31/01/27")
+    )
+    for printed, restated in rows.items():
+        january = january.replace(printed, restated)
+    assert "232,86" not in january
+    return january
+
+
+def test_a_month_its_card_prints_capped_settles_on_the_next_card() -> None:
+    """The December 2026 trihoraire card prints PIC at its cap, "(0,1 x BELIX
+    + 5) + 6% TVA 232,86 28,0900 c€/kWh 26,5 c€/kWh", where the formula
+    gives 29,98. The PIC pair was dropped as a misread one is, and with it
+    the indexing of all three bands, so December was never settled and
+    stayed on November's BELIX. Each band now settles on the BELIX the next
+    card prints for December."""
+    december = fixture_text("cociter_vai_2612.pdf")
+    snap = _settle(
+        "cociter_variable_impact",
+        "RCVaI_YMR",
+        {"2612": december, "2701": _january_from(december)},
+        date(2026, 12, 1),
+    )
+    assert snap is not None
+    energy = snap.energy
+    assert isinstance(energy, ImpactRates)
+    assert energy.index_realised == pytest.approx(0.15)
+    assert energy.pic == pytest.approx(0.212, abs=1e-6)
+    assert energy.medium == pytest.approx(0.1802, abs=1e-6)
+    assert energy.eco == pytest.approx(0.1484, abs=1e-6)
+    assert snap.provisional is False
+
+
 def test_injection_formula_survives_a_meter_label_rewording() -> None:
     """Cociter rewords the meter-type label in front of the injection
     formula: "Tout compteur", "Compteur SMR3", and from the August 2026
@@ -1083,6 +1127,83 @@ def test_trihoraire_with_a_band_formula_unreadable_keeps_its_printed_bands() -> 
         data={"contract": "cociter_variable_impact", "api_key": "k"}
     )
     assert _month_indexed_leg(snap, entry) is None  # type: ignore[arg-type]
+
+
+def test_a_row_printed_at_its_cap_keeps_its_formula() -> None:
+    """Note (8) bills the cap once the formula passes it, and a row past it
+    prints the cap. The December 2026 trihoraire card prints PIC so: "(0,1 x
+    BELIX + 5) + 6% TVA 232,86 28,0900 c€/kWh 26,5 c€/kWh", the formula
+    giving 29,98 and 28,09 being 26,5 x 1,06. The pair was dropped as a
+    misread one is, and with it the month indexing of all three bands. The
+    variable card's rows are read the same way."""
+    from custom_components.be_electricity_prices.cohort_legs import _month_indexed_leg
+
+    snap = parse_snapshot(
+        fixture_text("cociter_vai_2612.pdf"),
+        "cociter_variable_impact",
+        "test://vai",
+        "2026-12",
+    )
+    energy = snap.energy
+    assert isinstance(energy, ImpactRates)
+    assert energy.pic == pytest.approx(0.2809)
+    assert energy.ceiling_pic == pytest.approx(0.265)
+    assert (energy.pic_factor, energy.pic_base) == pytest.approx((1.06, 0.053))
+    assert (energy.medium_factor, energy.medium_base) == pytest.approx((0.848, 0.053))
+    assert (energy.eco_factor, energy.eco_base) == pytest.approx((0.636, 0.053))
+    assert energy.month_indexed is True
+    entry = SimpleNamespace(
+        data={"contract": "cociter_variable_impact", "api_key": "k"}
+    )
+    assert _month_indexed_leg(snap, entry) is not None  # type: ignore[arg-type]
+
+    # The September variable card at a BELIX of 300: its mono and peak rows
+    # pass the cap, the off-peak and night ones do not.
+    text = fixture_text("cociter_var_2609.pdf")
+    rows = {
+        "129,32 15,5809": ("300,00 28,0900", 1),
+        "129,32 16,9517": ("300,00 28,0900", 1),
+        "129,32 14,2101": ("300,00 25,9700", 2),
+    }
+    for printed, (restated, count) in rows.items():
+        assert text.count(printed) == count
+        text = text.replace(printed, restated)
+    variable = _variable(text)
+    assert _formulas(variable) == pytest.approx([0.795, 0.901, 0.689, 0.689])
+    assert variable.month_indexed
+    assert _printed(variable) == pytest.approx([0.2809, 0.2809, 0.2597, 0.2597])
+
+
+@pytest.mark.parametrize(
+    ("formula", "printed", "read"),
+    [
+        ("(0,1 x BELIX + 5)", "28,0900", True),
+        ("(0,1 x BELIX + 5)", "26,5000", True),
+        ("(0,1 x BELIX + 5)", "28,5000", False),
+        ("(0,09 x BELIX + 5)", "28,0900", False),
+    ],
+)
+def test_a_row_is_read_at_its_cap_only_past_it(
+    formula: str, printed: str, read: bool
+) -> None:
+    """A row's price is the cap, as the column prints it or grossed by the
+    row's VAT, only where its formula passes that cap. A price that is
+    neither the formula's nor the cap, or a formula under the cap it would
+    be held to, drops the pair as before: (0,09 x 232,86 + 5) x 1,06 is
+    27,51, above 26,5 and under 28,09."""
+    text = fixture_text("cociter_vai_2612.pdf")
+    row = "(0,1 x BELIX + 5) + 6% TVA 232,86 28,0900 c€/kWh 26,5 c€/kWh"
+    assert text.count(row) == 1
+    changed = text.replace(
+        row, f"{formula} + 6% TVA 232,86 {printed} c€/kWh 26,5 c€/kWh"
+    )
+    energy = parse_snapshot(
+        changed, "cociter_variable_impact", "test://vai", "2026-12"
+    ).energy
+    assert isinstance(energy, ImpactRates)
+    assert (energy.pic_factor is not None) is read
+    assert energy.month_indexed is read
+    assert energy.pic == pytest.approx(float(printed.replace(",", ".")) / 100)
 
 
 _BOX = "(en c€/kWh)"

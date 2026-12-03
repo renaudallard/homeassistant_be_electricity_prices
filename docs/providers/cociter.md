@@ -162,7 +162,8 @@ matching listing URL returning a parsed snapshot with the right
 returning `None`. The listing fixture `_LISTING_HTML` (`test_cociter.py`)
 is inline HTML with three `RCVar_YMR_Coop-YYMM-fr.pdf` links. The settlement
 is pinned by `test_a_closed_month_settles_on_the_belix_the_next_card_prints`,
-`test_a_trihoraire_month_settles_each_band_on_the_next_card` and
+`test_a_trihoraire_month_settles_each_band_on_the_next_card`,
+`test_a_month_its_card_prints_capped_settles_on_the_next_card` and
 `test_a_month_waits_for_its_next_card_and_ignores_one_naming_another`.
 
 ### Product discovery: `discover`
@@ -270,6 +271,17 @@ BELIX the cap sits 7 to 11 c€/kWh above the billed rate, so it binds only in a
 price spike: above a BELIX monthly mean of about 267 EUR/MWh on the mono row
 and about 200 on the Impact PIC band.
 
+The December 2026 trihoraire card is the first whose cap binds, and it
+contradicts itself on the cap's VAT basis. Its PIC row reads `Heures PIC (0,1 x
+BELIX + 5) + 6% TVA 232,86 28,0900 c€/kWh 26,5 c€/kWh`, under the column
+headed `Prix maximum (8) TVAC`. The formula gives 29,98 c€/kWh at that BELIX,
+and the 28,09 printed is 26,5 x 1,06: the column says the cap includes VAT,
+the row's own price applies it before VAT. Read the first way the PIC cap binds
+above a BELIX of 200 EUR/MWh, the second way above 215. The engine caps at
+26,5 c€/kWh TVAC, as the column says: a price shown to a consumer is the total
+with VAT (Code of Economic Law, art. VI.4), so the row's 28,09 is the card's own
+slip, and its band bills the formula up to that cap.
+
 For `cociter_dynamic` (`cociter.py`) the SMR3 formula
 `(factor x QUARTER HOURLY BELPEX sign base) + N% TVA` is parsed. Note the
 regex tolerates the pypdf-split spelling `QUARTER HOURL Y` (the space inside
@@ -333,6 +345,16 @@ formula gives the printed rate within 4,7e-6 of it, the rate being rounded to
 four decimals, and `_PRICE_TOLERANCE` keeps four times that, with
 `_PRICE_FLOOR` for a rate near zero. A formula ten times out misses by far
 more.
+
+A row past its cap prints the cap, not the formula's value, so its formula is
+also kept where it gives more than the row's own `Prix maximum` and the row
+prints that cap, as the column prints it or times the row's VAT
+(`_held_to_cap`, `_cociter_rows.py`), within the same tolerance. The December
+2026 PIC row above is one: its pair used to be dropped as a misread one is,
+and since `month_indexed` on the trihoraire card needs all three pairs, MEDIUM
+and ECO lost their month indexing with it and December was never settled on
+the next card. Any other mismatch still drops the formula, a formula under the
+cap it would be held to included, and the unit statements still have to hold.
 
 ### DSO overlay: `_extract_dsos`
 
@@ -652,6 +674,7 @@ Under `tests/fixtures/`:
 | `cociter_var_2604.pdf` | Variable card, April 2026. Ground truth for indicative rates, DSO overlay, taxes, injection, and the supplier PV forfait. |
 | `cociter_dyn_2604.pdf` | Dynamic SMR3 card, April 2026. Ground truth for the factor/base conversion, `quarter_hourly`, absence of the prosumer forfait, and the SMR3 injection formula. |
 | `cociter_vai_2609.pdf` | Trihoraire card, September 2026 -- the first one published. Ground truth for the three Impact bands and their coefficients, the five-column DSO row, and the title-driven layout choice. |
+| `cociter_vai_2612.pdf` | Trihoraire card, December 2026, the first whose PIC row prints the cap (28,0900 c€/kWh, 26,5 x 1,06) rather than its formula's 29,98. Ground truth for a capped row keeping its formula and for the month settling on the next card. |
 | `cociter_var_2512.pdf` | Variable card, December 2025. Used by `test_fetch_for_month_returns_snapshot_when_listing_has_url` to prove archive fetch parses a non-current month and sets `publication_label == "2025-12"`. |
 
 The `_LISTING_HTML` fixture is inline in the test module
@@ -672,7 +695,10 @@ BELIX footnote in another unit or gone
 rate in another unit (`test_a_rate_printed_in_another_unit_is_not_billed_as_the_cap`),
 a formula ten times out under the same box
 (`test_a_formula_restated_under_the_same_box_is_not_read`), a rate nudged
-across the tolerance (`test_a_rate_is_given_back_within_its_rounding`), the
+across the tolerance (`test_a_rate_is_given_back_within_its_rounding`), rows
+printed at their cap, on the December trihoraire card and the September
+variable one at a BELIX of 300 (`test_a_row_printed_at_its_cap_keeps_its_formula`,
+`test_a_row_is_read_at_its_cap_only_past_it`), the
 BELIX restated with every factor
 (`test_a_belix_restated_with_its_factors_is_not_read`) and the BELPEX note in
 another unit or gone, alone or with the dynamic factor

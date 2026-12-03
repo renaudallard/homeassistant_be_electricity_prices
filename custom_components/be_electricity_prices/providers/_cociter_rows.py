@@ -34,6 +34,7 @@ and ``_impact_energy`` call.
 
 from __future__ import annotations
 
+import math
 import re
 
 from ._cociter_settle import belix_in_eur_per_mwh, belix_sized
@@ -101,9 +102,16 @@ _PRICE_UNIT_REACH = 12
 # the price (the exclusive night row of September 2024), so a share four
 # times that is kept, and below 7,5 c€/kWh a floor of three times the half
 # of that last decimal, clear of the rounding tie. A formula read ten times
-# out misses by far more.
+# out misses by far more. A price held to the row's cap is held to it within
+# the same.
 _PRICE_TOLERANCE = 2e-5
 _PRICE_FLOOR = 1.5e-4
+# The "Prix maximum" column, printed on the same row as the indicative and
+# in the same unit. Both figures end in "c€/kWh", so the ceiling is the
+# SECOND one on the row.
+_CEILING_TAIL = r"(?<!\d)\d+,\d+\s*c€/kWh[^\n]*?(?<!\d)(\d+,\d+)\s*c€/kWh"
+# The same two figures from the price a row's formula is checked against.
+_ROW_CEILING_RE = re.compile(_CEILING_TAIL)
 
 
 def _formula_unit(text: str, formula: re.Match[str]) -> str | None:
@@ -156,19 +164,45 @@ def _indicative(text: str, label: str, reader: str) -> float:
     return price / 100.0
 
 
+def _held_to_cap(
+    text: str, price: re.Match[str], value: float, vat_mult: float
+) -> bool:
+    """Whether the price ``price`` holds in group 2 is its formula's
+    ``value`` held to the row's own "Prix maximum": ``value`` above the cap,
+    and the price the cap as the column prints it or grossed by the row's
+    VAT.
+
+    Note (8) bills the cap once the formula passes it, and a row past it
+    prints the cap: the December 2026 trihoraire card's "Heures PIC (0,1 x
+    BELIX + 5) + 6% TVA 232,86 28,0900 c€/kWh 26,5 c€/kWh", whose formula
+    gives 29,98 and whose 28,09 is 26,5 x 1,06, under a column headed TVAC.
+    Its formula is still the one the month is billed on.
+    """
+    cap = _ROW_CEILING_RE.match(text, price.start(2))
+    if cap is None:
+        return False
+    printed, ceiling = to_float(price.group(2)), to_float(cap.group(1))
+    return any(
+        value > bound
+        and math.isclose(printed, bound, rel_tol=_PRICE_TOLERANCE, abs_tol=_PRICE_FLOOR)
+        for bound in (ceiling, ceiling * vat_mult)
+    )
+
+
 def _coefficients(text: str, row: re.Match[str]) -> tuple[float, float] | None:
     """The ``(factor, base)`` of the BELIX formula ``row`` holds in groups 1
     to 4, onto a spot in EUR/kWh, or None where the card no longer states the
-    units that scale is for, or the formula does not give the price its row
-    prints.
+    units that scale is for, or the formula gives neither the price its row
+    prints nor that price held to the row's cap.
 
     The coefficients give c€/kWh on a BELIX in EUR/MWh, so the factor takes a
     x10 and the base a /100, and the "+ N% TVA" printed outside the parens
     lands on both. That holds while the box above the table and the price the
     row gives are in c€/kWh and the BELIX in €/MWh, as on every card so far.
     A formula restated with those statements left as they were still has to
-    give back the price at the BELIX beside it, and that BELIX has to be the
-    size of one in €/MWh, since a row restating it along with its factor
+    give back the price at the BELIX beside it, or pass the row's cap where
+    the row prints the cap (:func:`_held_to_cap`), and that BELIX has to be
+    the size of one in €/MWh, since a row restating it along with its factor
     gives its price back too. A row failing any of these is dropped as an
     unreadable one is and its printed price bills: read on this scale it
     would bill ten or a hundred times out.
@@ -186,8 +220,11 @@ def _coefficients(text: str, row: re.Match[str]) -> tuple[float, float] | None:
     vat_mult = 1.0 + to_float(row.group(4)) / 100.0
     factor = to_float(row.group(1)) * vat_mult
     base = parse_sign(row.group(2)) * to_float(row.group(3)) * vat_mult
-    if unit != _CENTS or not formula_gives(
-        printed, factor, belix, base, tolerance=_PRICE_TOLERANCE, floor=_PRICE_FLOOR
+    if unit != _CENTS or not (
+        formula_gives(
+            printed, factor, belix, base, tolerance=_PRICE_TOLERANCE, floor=_PRICE_FLOOR
+        )
+        or _held_to_cap(text, price, factor * belix + base, vat_mult)
     ):
         return None
     return factor * 10.0, base / 100.0
@@ -204,11 +241,6 @@ def _belix_band_coefficients(text: str) -> dict[str, tuple[float, float]]:
             out[key] = coefficients
     return out
 
-
-# The "Prix maximum" column, printed on the same row as the indicative and
-# in the same unit. Both figures end in "c€/kWh", so the ceiling is the
-# SECOND one on the row.
-_CEILING_TAIL = r"(?<!\d)\d+,\d+\s*c€/kWh[^\n]*?(?<!\d)(\d+,\d+)\s*c€/kWh"
 
 _VARIABLE_CEILING_ROWS: tuple[tuple[str, str], ...] = (
     ("single", r"Compteur monohoraire"),
