@@ -282,7 +282,9 @@ site is annotated with `# type: ignore[arg-type]` to keep the non-strict mypy pa
 call site with `# type: ignore[arg-type]`, never to relax the production function signature to
 accept the stub. `pyproject.toml` sets `explicit_package_bases = true` (`pyproject.toml`) so
 mypy treats `custom_components/be_electricity_prices` and `tests/` as separate package roots
-(neither carries a root `__init__.py`), matching how pytest collects them, and it silences
+(neither carries a root `__init__.py`), matching how pytest collects them, and
+`python_version = "3.13"`, the Python `test.yml` checks on, so a mypy run on a 3.14 interpreter
+(the gate's venv) does not take 3.14's standard library for granted; it also silences
 missing stubs for `pypdf`, `pdfplumber`, `pyxlsb`, `pytest_homeassistant_custom_component` and
 `pytest_homeassistant` (`pyproject.toml`).
 

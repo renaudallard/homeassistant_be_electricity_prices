@@ -18,6 +18,10 @@ timeout = 60
 # to treat each directory as its own package root, which matches how
 # pytest collects them.
 explicit_package_bases = true
+# The Python test.yml checks on, whatever interpreter runs mypy: the gate's
+# venv and the runner's are on 3.14 and took its standard library for
+# granted.
+python_version = "3.13"
 
 [[tool.mypy.overrides]]
 module = [
