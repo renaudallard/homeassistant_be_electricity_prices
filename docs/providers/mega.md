@@ -780,7 +780,7 @@ export, one added inside them leaves the bonus on its estimate while the draw ha
 on the meter, and only under compensation, where the export nets the draw, does the draw
 half need both.
 
-### First-year feed-in bonus
+### Feed-in bonus
 
 Every card with a feed-in formula prints a bonus on the first year's export beside the
 ristourne: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
@@ -801,6 +801,22 @@ October 2026 residential cards) and outside the ristourne's ceiling. The Smart c
 raccordement inferieure ou egale a 10 kVA" is not checked: the flow asks no connection
 power on the injection regime. How the five cost paths credit it is in
 [../pricing-model.md](../pricing-model.md).
+
+The first year is the rule, not the whole story. The residential Online Fixed cards from
+October 2026 and the Zen Fixed cards from November grant it *"(\*\*) Le bonus est accordé,
+pendant toute la durée contractuelle, dès la première facture d'acompte"*, where Zen
+Fixed's October card said *"durant la première année du contrat"*, and the contract term is the one the card opens on: *"Votre
+contrat de fourniture d'électricité 100% verte à durée déterminée de 3 ans"*.
+`injection_bonus_years` (`_mega_overlays.py`) reads that term into
+`welcome_credit_injection_years` when the footnote says so, and one year otherwise, or
+when the card states no term. Zen Fixed runs three years and Online Fixed one, three on
+the Brussels card of December 2026, which still guarantees its price for a year only;
+the Walloon Zen Fixed card opens *"à durée indéterminée"*, a contract with no end, so
+its bonus is credited for as long as the contract runs (`None`). The professional Zen
+Fixed card keeps the first year and the anniversary. The Dutch editions, which the
+parser does not read, say the same (*"tijdens de volledige looptijd van het
+contract"*). Credited on the first year alone, a December 2026 Zen Fixed signer
+exporting 3000 kWh a year went 15,90 EUR a year short from the second year.
 
 ### Supplier-side PV forfait
 

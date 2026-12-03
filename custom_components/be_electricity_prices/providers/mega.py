@@ -114,6 +114,7 @@ from ._mega_overlays import (
     _extract_wallonia_dsos,
     extract_injection_bonus,
     extract_ristourne,
+    injection_bonus_years,
     ristourne_kind,
     ristourne_requires_direct_debit,
     ristourne_wait_months,
@@ -865,6 +866,7 @@ def parse_snapshot(
             welcome_credit_eur=ristourne["welcome_credit_eur"],
             welcome_credit_eur_per_kwh=ristourne["welcome_credit_eur_per_kwh"],
             welcome_credit_injection_eur_per_kwh=extract_injection_bonus(text),
+            welcome_credit_injection_years=injection_bonus_years(text),
             welcome_credit_cap_eur=ristourne["welcome_credit_cap_eur"],
             welcome_credit_direct_debit_eur=ristourne[
                 "welcome_credit_direct_debit_eur"

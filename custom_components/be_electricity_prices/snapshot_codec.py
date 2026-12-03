@@ -748,6 +748,7 @@ def _snapshot_to_dict(
         "welcome_credit_injection_eur_per_kwh": (
             snap.welcome_credit_injection_eur_per_kwh
         ),
+        "welcome_credit_injection_years": snap.welcome_credit_injection_years,
         "welcome_credit_cap_eur": snap.welcome_credit_cap_eur,
         "welcome_credit_direct_debit_eur": snap.welcome_credit_direct_debit_eur,
         "welcome_credit_requires_direct_debit": (
@@ -856,6 +857,9 @@ def _snapshot_from_dict(
         welcome_credit_injection_eur_per_kwh=data.get(
             "welcome_credit_injection_eur_per_kwh"
         ),
+        # A row from before the term was read holds a first-year bonus, and
+        # a null one a contract with no end.
+        welcome_credit_injection_years=data.get("welcome_credit_injection_years", 1),
         welcome_credit_cap_eur=data.get("welcome_credit_cap_eur"),
         welcome_credit_direct_debit_eur=data.get("welcome_credit_direct_debit_eur"),
         welcome_credit_requires_direct_debit=bool(

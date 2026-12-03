@@ -655,7 +655,9 @@ class _IssuesMixin:
                         and grants_a_welcome_credit(signing)
                     )
                 )
-                and last_credited_day(signing, start)
+                # The feed-in bonus asks nothing of the payer, so a term it
+                # runs past the rest of the credit moves no answer.
+                and last_credited_day(signing, start, bonus=False)
                 >= ytd_window_start(self.entry, dt_util.now().date())
             )
         self._sync_issue("direct_debit_unanswered", raise_it)

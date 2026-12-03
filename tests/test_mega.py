@@ -2739,6 +2739,142 @@ def test_the_first_year_injection_bonus_is_read() -> None:
     assert extract_injection_bonus(fixture_text("mega_dynamic_w.pdf")) is None
 
 
+def test_zen_fixed_credits_its_feed_in_bonus_for_the_whole_contract() -> None:
+    """From November 2026 the residential Zen Fixed card says "(**) Le bonus
+    est accorde, pendant toute la duree contractuelle, des la premiere facture
+    d'acompte" on a contract "a duree determinee de 3 ans", where October's
+    said "durant la premiere annee du contrat". The bonus stopped with the
+    first year, 15,90 EUR a year short in years two and three at 3000 kWh
+    exported."""
+    from datetime import timedelta
+
+    from custom_components.be_electricity_prices.coordinator_costs import (
+        credit_accrued_before,
+    )
+    from custom_components.be_electricity_prices.fees import (
+        _welcome_credit_eur,
+        last_credited_day,
+    )
+
+    text = (FIXTURES / "mega_zen_fixed_v_2026-12.pypdf72.txt").read_text(
+        encoding="utf-8"
+    )
+    snap = parse_snapshot("mega_zen_fixed", text, "flanders")
+    assert snap.welcome_credit_eur == pytest.approx(144.0)
+    assert snap.welcome_credit_injection_eur_per_kwh == pytest.approx(0.0053)
+    start = date(2026, 12, 1)
+
+    def year(card: SupplierSnapshot, n: int) -> float:
+        first = start + timedelta(days=365 * n)
+        return _welcome_credit_eur(
+            card,
+            start,
+            first,
+            first + timedelta(days=364),
+            10_000.0,
+            first_year_injection_kwh=3000.0,
+        )
+
+    assert year(snap, 0) == pytest.approx(144.0 + 15.9)
+    assert year(snap, 1) == pytest.approx(15.9)
+    assert year(snap, 2) == pytest.approx(15.9)
+    assert year(snap, 3) == 0.0
+    # A calendar year straddling the second and third contract years.
+    assert _welcome_credit_eur(
+        snap,
+        start,
+        date(2028, 1, 1),
+        date(2028, 12, 31),
+        10_000.0,
+        first_year_injection_kwh=3000.0,
+    ) == pytest.approx(15.9 * 366 / 365)
+    # Every gate reaches the term's end, but the direct-debit question, which
+    # the bonus does not depend on.
+    assert last_credited_day(snap, start) == date(2029, 11, 29)
+    assert last_credited_day(snap, start, bonus=False) == date(2027, 11, 30)
+    assert credit_accrued_before(snap, start, date(2028, 1, 1), date(2028, 3, 1))
+    # The Walloon card's contract has no end, nor has the bonus.
+    endless = replace(snap, welcome_credit_injection_years=None)
+    assert last_credited_day(endless, start) == date.max
+    assert year(endless, 5) == pytest.approx(15.9)
+    # Without a bonus the term reaches nothing past the first year.
+    plain = replace(snap, welcome_credit_injection_eur_per_kwh=None)
+    assert last_credited_day(plain, start) == date(2027, 11, 30)
+    assert year(plain, 1) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("opening", "footnote", "years"),
+    [
+        # Zen Fixed, Flanders and Brussels, from November 2026.
+        (
+            "Votre contrat de fourniture d'électricité 100% verte à durée "
+            "déterminée de 3 ans comprend les présentes conditions tarifaires",
+            "(**) Le bonus est accordé, pendant toute la durée contractuelle, "
+            "dès la première facture d'acompte, à tout client qui choisit le "
+            "produit Zen Fixed.",
+            3,
+        ),
+        # Zen Fixed, Wallonia: a contract with no end.
+        (
+            "Votre contrat de fourniture d’électricité 100% verte à durée "
+            "indéterminée comprend les présentes conditions tarifaires",
+            "(**) Le bonus est accordé, pendant toute la durée contractuelle, "
+            "dès la première facture d'acompte, à tout client qui choisit le "
+            "produit Zen Fixed.",
+            None,
+        ),
+        # Online Fixed: the whole contract is a year.
+        (
+            "Votre contrat de fourniture d'électricité 100% verte à durée "
+            "déterminée de 1 an comprend les présentes conditions tarifaires",
+            "(**) Le bonus est accordé, pendant toute la durée contractuelle, "
+            "dès la première facture d'acompte, à tout client qui choisit le "
+            "produit Online Fixed.",
+            1,
+        ),
+        # Zen Fixed, October 2026.
+        (
+            "Votre contrat de fourniture d'électricité 100% verte à durée "
+            "déterminée de 3 ans comprend les présentes conditions tarifaires",
+            "(**) Le bonus est accordé, durant la première année du contrat, "
+            "dès la première facture d'acompte, à tout client qui choisit le "
+            "produit Zen Fixed.",
+            1,
+        ),
+        # The professional Zen Fixed card.
+        (
+            "Votre contrat de fourniture d'électricité 100% verte à durée "
+            "déterminée de 3 ans comprend les présentes conditions tarifaires",
+            "(**) Le bonus vous est uniquement accordé après douze mois "
+            "ininterrompus d'injection au tarif Zen Fixed de Mega et est "
+            "octroyé sur la première facture de régularisation après cette "
+            "période.",
+            1,
+        ),
+        # The whole contract, on a card stating no term.
+        (
+            "",
+            "(**) Le bonus est accordé, pendant toute la durée contractuelle, "
+            "dès la première facture d'acompte.",
+            1,
+        ),
+    ],
+    ids=["zen", "zen wallonia", "online", "october", "pro", "no term"],
+)
+def test_the_feed_in_bonus_term_is_read_off_the_card(
+    opening: str, footnote: str, years: int | None
+) -> None:
+    from custom_components.be_electricity_prices.providers._mega_overlays import (
+        injection_bonus_years,
+    )
+
+    text = f"{opening}\nle formulaire\n{footnote}"
+    assert injection_bonus_years(text) == years
+    # A line break anywhere in either sentence reads the same.
+    assert injection_bonus_years(text.replace(" ", "\n")) == years
+
+
 def test_the_ristourne_wait_is_read_off_the_card() -> None:
     """ "apres QUATORZE mois ininterrompus" on four of the cards.
 

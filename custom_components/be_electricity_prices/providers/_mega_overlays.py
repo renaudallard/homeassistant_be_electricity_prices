@@ -483,6 +483,36 @@ def extract_injection_bonus(text: str) -> float | None:
     return to_float(match.group(1)) / 100.0
 
 
+# How long the bonus runs. Its footnote said "(**) Le bonus est accorde,
+# durant la premiere annee du contrat, des la premiere facture d'acompte" on
+# Zen Fixed's October 2026 card and "pendant toute la duree contractuelle"
+# from November, as Online Fixed's has from October. That term is the
+# one the card opens on: "Votre contrat de fourniture d'electricite 100%
+# verte a duree determinee de 3 ans", or "a duree indeterminee".
+_BONUS_WHOLE_TERM_RE = re.compile(
+    r"bonus\s+(?:vous\s+)?est\s+accord[ée]+,?\s+pendant\s+toute\s+la\s+"
+    r"dur[ée]e\s+contractuelle",
+    re.IGNORECASE,
+)
+_CONTRACT_TERM_RE = re.compile(
+    r"Votre\s+contrat\s+de\s+fourniture\b[^.]{0,60}?\s[àa]\s+dur[ée]e\s+"
+    r"(?:d[ée]termin[ée]e\s+de\s+(\d+)\s+ans?\b|(ind[ée]termin[ée]e))",
+    re.IGNORECASE,
+)
+
+
+def injection_bonus_years(text: str) -> int | None:
+    """How many contract years the feed-in bonus is credited over: the term
+    the card states where its footnote grants it for the whole contract,
+    None for a contract with no end, and one otherwise, or where the card
+    states no term."""
+    flat = re.sub(r"\s+", " ", text)
+    term = _CONTRACT_TERM_RE.search(flat)
+    if term is None or not _BONUS_WHOLE_TERM_RE.search(flat):
+        return 1
+    return int(term.group(1)) if term.group(1) else None
+
+
 # How long the card makes the household wait. The footnote is "La ristourne
 # vous est uniquement accordee apres DOUZE mois ininterrompus de consommation
 # ... et octroyee sur la premiere facture de regularisation apres cette

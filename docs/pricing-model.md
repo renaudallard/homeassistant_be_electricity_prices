@@ -931,6 +931,21 @@ The Smart cards add "et disposez d'une puissance de raccordement inferieure ou e
 10 kVA", which the entry cannot answer: the flow asks no connection power on the
 injection regime, so the bonus is credited as printed.
 
+The residential Online Fixed cards from October 2026 and the Zen Fixed cards from
+November grant the bonus *"pendant toute la durée contractuelle, dès la première facture
+d'acompte"*, where Zen Fixed's October card said *"durant la première année du
+contrat"*. `welcome_credit_injection_years`
+holds the term the card opens on (*"à durée déterminée de 3 ans"*), `None` for one
+*"à durée indéterminée"*, which the Walloon Zen Fixed card states, and one year on every
+other card. `_welcome_credit_eur` accrues the bonus by the day over that term while the
+rest of the credit stops at the first year, and `last_credited_day` reaches the term's
+end, so the year to date and the month's share of it, the backfill, the compare page and
+the projection all keep crediting it; the direct-debit question, which the bonus does not
+depend on, still stops at the first year (`bonus=False`). Each later year is priced on
+the same yearly export as the first, what the first year metered once it has closed.
+Crediting the first year alone left a Zen Fixed signer exporting 3000 kWh 15,90 EUR a
+year short from the second year.
+
 Nineteen products therefore depend on how the household pays, and the flow asks only
 where `direct_debit_discount` is set in the registry (`_DIRECT_DEBIT_RISTOURNE`,
 `_mega_contracts.py`). A product whose card states either dependence and which is missing from that

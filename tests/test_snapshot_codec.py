@@ -468,6 +468,7 @@ def test_every_snapshot_field_survives_the_round_trip() -> None:
         "welcome_credit_excludes_night_meter": True,
         "welcome_credit_after_months": 14,
         "welcome_credit_injection_eur_per_kwh": 0.0106,
+        "welcome_credit_injection_years": 3,
         "welcome_credit_signing_month": date(2026, 10, 1),
         "network_year": 2025,
     }
@@ -506,6 +507,25 @@ async def _served(row: dict[str, Any]) -> ArchivedCard | None:
         return await _archived_card_from_github(
             MagicMock(), "trevion", "groene_stroom_flex", "flanders", date(2026, 9, 1)
         )
+
+
+async def test_a_feed_in_bonus_term_reads_back_and_defaults_to_a_year() -> None:
+    """A row written before the term was read holds a first-year bonus, a
+    null one a contract with no end, and a term in years is no figure per
+    kWh: the bound on a rate refused every Zen Fixed row stating three."""
+    row = _snapshot_to_dict(make_snapshot(), NOW)
+    del row["welcome_credit_injection_years"]
+    assert _snapshot_from_dict(row).welcome_credit_injection_years == 1
+    endless = replace(make_snapshot(), welcome_credit_injection_years=None)
+    back = _snapshot_from_dict(_snapshot_to_dict(endless, NOW))
+    assert back.welcome_credit_injection_years is None
+    for years in (3, None):
+        card = await _served({**_ARCHIVED_ROW, "welcome_credit_injection_years": years})
+        assert card is not None
+        assert card.snapshot.welcome_credit_injection_years == years
+    card = await _served(_ARCHIVED_ROW)
+    assert card is not None
+    assert card.snapshot.welcome_credit_injection_years == 1
 
 
 async def test_an_archive_row_naming_its_network_year_still_reads() -> None:

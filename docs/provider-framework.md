@@ -521,7 +521,7 @@ class SupplierSnapshot:
 
 The `welcome_credit_*` fields carry a first-year credit the card grants a new
 customer (its amount and kind, a per-kWh or percentage leg, a cap, the wait, a
-feed-in bonus and the conditions on it); they
+feed-in bonus, its term and the conditions on it); they
 are described with the credit itself in
 [pricing-model.md](pricing-model.md#welcome-credits).
 

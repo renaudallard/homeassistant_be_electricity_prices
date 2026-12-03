@@ -520,9 +520,9 @@ def _compute_prosumer(snapshot: SupplierSnapshot, entry: ConfigEntry) -> float:
 # so the span and the daily rate agree: a full year then accrues exactly the
 # amount the card printed, whatever leap day it happened to span.
 #
-# The span a PRO-RATA credit accrues over, and nothing else. When an
-# ANNIVERSARY card pays out is its own stated wait, which is not always a
-# year: see ``welcome_credit_after_months``.
+# The span a PRO-RATA credit accrues over, a feed-in bonus granted for a
+# longer term whole multiples of it. When an ANNIVERSARY card pays out is its
+# own stated wait, which is not always a year: see welcome_credit_after_months.
 _WELCOME_YEAR_DAYS = 365
 
 
@@ -543,18 +543,11 @@ def _months_after(start: date, months: int) -> date:
     return date(year, month, day)
 
 
-def first_year_last_day(start: date) -> date:
-    """The last day of the first twelve months from ``start``, which a card
-    measures a welcome credit's per-kWh half over: "Elle s'applique sur votre
-    consommation lors des 12 premiers mois de contrat"."""
-    return _months_after(start, 12) - timedelta(days=1)
-
-
 @dataclass(frozen=True)
 class FirstYearVolume:
     """What the first contract year metered once it has closed: the volume a
     per-kWh welcome credit multiplies, net where the meter nets it
-    (:func:`first_year_net_kwh`), and the export a first-year feed-in bonus
+    (:func:`first_year_net_kwh`), and the yearly export a feed-in bonus
     multiplies, zero where it is not sold. ``None`` for a side the recorder
     holds no full year of, which keeps that side on the estimate."""
 
@@ -651,16 +644,25 @@ def in_first_contract_year(start: date | None, day: date) -> bool:
     return start <= day < start + timedelta(days=_WELCOME_YEAR_DAYS)
 
 
-def last_credited_day(snapshot: SupplierSnapshot, start: date) -> date:
+def last_credited_day(
+    snapshot: SupplierSnapshot, start: date, *, bonus: bool = True
+) -> date:
     """The last day a welcome credit signed on ``start`` reaches.
 
     The day the wait the card states completes for a card that pays a lump at
     the anniversary, which is the one day it is credited on, and the last day
-    of the first year for one that accrues pro rata over it.
+    of the first year for one that accrues pro rata over it, or of a feed-in
+    bonus's own term where it is longer (``welcome_credit_injection_years``),
+    ``date.max`` for a term with no end. ``bonus`` False leaves the bonus out.
     """
     if snapshot.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:
         return _months_after(start, snapshot.welcome_credit_after_months)
-    return start + timedelta(days=_WELCOME_YEAR_DAYS - 1)
+    years: int | None = 1
+    if bonus and getattr(snapshot, "welcome_credit_injection_eur_per_kwh", None):
+        years = getattr(snapshot, "welcome_credit_injection_years", 1)
+    if years is None:
+        return date.max
+    return start + timedelta(days=_WELCOME_YEAR_DAYS * max(years, 1) - 1)
 
 
 async def lump_held_to_first_year(
@@ -824,13 +826,13 @@ def _welcome_credit_eur(
     running figure, because it caps the whole credit rather than this window's
     share of it.
 
-    A card may add a bonus on the FEED-IN of the first year: Mega's *"bonus de
-    1,06 c EUR/kWh ... pour votre injection sur le reseau de distribution pour
-    votre premiere annee de souscription"*. ``first_year_injection_kwh`` is
-    that year's export, zero unless the household's feed-in is sold (the
-    injection regime) and a year of it has been measured. It joins the amount
-    after the ceiling, which the card states for the ristourne alone, and is
-    paid when and how the rest is.
+    A card may add a bonus on the FEED-IN: Mega's *"bonus de 1,06 c EUR/kWh
+    ... pour votre injection sur le reseau de distribution pour votre premiere
+    annee de souscription"*. ``first_year_injection_kwh`` is a year's export,
+    zero unless the household's feed-in is sold (the injection regime) and a
+    year of it has been measured. It joins the amount after the ceiling, which
+    the card states for the ristourne alone, and is paid when and how the rest
+    is, pro rata over the whole contract where the card grants it for that.
 
     Returns a POSITIVE number; the caller subtracts it.
     """
@@ -896,14 +898,14 @@ def _welcome_credit_eur(
     ceiling = snapshot.welcome_credit_cap_eur
     if ceiling is not None:
         amount = min(amount, ceiling)
+    bonus = 0.0
     injection_bonus = getattr(snapshot, "welcome_credit_injection_eur_per_kwh", None)
     if injection_bonus and first_year_injection_kwh > 0.0:
-        amount += injection_bonus * first_year_injection_kwh
-    if amount <= 0.0:
-        return 0.0
-    if start is None:
+        bonus = injection_bonus * first_year_injection_kwh
+    if amount + bonus <= 0.0 or start is None:
         return 0.0
     if snapshot.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:
+        amount += bonus
         # Credited in whichever window contains the anniversary and in no
         # other, which is what stops a figure that resets every 1 January from
         # granting the same lump a second time.
@@ -919,16 +921,18 @@ def _welcome_credit_eur(
                 amount, max(eligible_eur, 0.0) * _WELCOME_YEAR_DAYS / window_days
             )
         return amount
+    # The rest over the first year and the bonus over its own term, each a
+    # year's worth for every 365 of its days in the window.
     first = max(start, window_start)
-    last = min(today, last_credited_day(snapshot, start))
-    days = (last - first).days + 1
-    if days <= 0:
+    days, bonus_days = (
+        (min(today, last_credited_day(snapshot, start, bonus=b)) - first).days + 1
+        for b in (False, True)
+    )
+    credited = max(days, bonus_days) if bonus else days
+    if credited <= 0:
         return 0.0
-    accrued = amount * days / _WELCOME_YEAR_DAYS
-    window_days = (today - window_start).days + 1
-    if window_days <= 0:
-        return 0.0
-    cap = max(eligible_eur, 0.0) * days / window_days
+    accrued = (amount * max(days, 0) + bonus * bonus_days) / _WELCOME_YEAR_DAYS
+    cap = max(eligible_eur, 0.0) * credited / ((today - window_start).days + 1)
     return min(accrued, cap)
 
 

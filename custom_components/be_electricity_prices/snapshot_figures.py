@@ -95,6 +95,7 @@ _FIGURE_BOUNDS = {
             "tier_kwh",
             "welcome_credit_kwh",
             "welcome_credit_after_months",
+            "welcome_credit_injection_years",
             "network_year",
         ),
         _MAX_QUANTITY,

@@ -56,7 +56,7 @@ from .const import (
 from .energy_meters import _bills_injection, _kwh_sensor_ids, noting_failed_reads
 from .fees import (
     FirstYearVolume,
-    first_year_last_day,
+    _months_after,
     first_year_net_kwh,
     grants_a_welcome_credit,
     last_credited_day,
@@ -66,6 +66,13 @@ from .providers.base import SupplierExtractor, SupplierSnapshot
 from .signing_card import held_signing_day
 from .signing_month import _parse_iso_date, _tariff_card_month
 from .snapshot_store import cached_month_card
+
+
+def first_year_last_day(start: date) -> date:
+    """The last day of the first twelve months from ``start``, which a card
+    measures a welcome credit's per-kWh half over: "Elle s'applique sur votre
+    consommation lors des 12 premiers mois de contrat"."""
+    return _months_after(start, 12) - timedelta(days=1)
 
 
 async def first_year_charges(
