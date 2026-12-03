@@ -773,9 +773,9 @@ def memoise_text_fetches(store: dict[str, str]) -> Iterator[None]:
     four variable cards on both settlements, so a Flanders sweep was spending
     four of those parses on text it already held, against a 120 s budget.
 
-    What is memoised is the EXTRACTED TEXT, not the bytes. It is the parse
-    that is worth skipping, and a card's text is a few kB against a couple of
-    MB of payload, so a whole sweep's worth stays small enough to hold.
+    A card is memoised as its EXTRACTED TEXT, the parse being what is worth
+    skipping, a few kB against a couple of MB of bytes; only Fluvius's 25 kB
+    workbooks are held whole, in base64 (fluvius.py), for the card archive.
 
     ``store`` is passed in rather than created here so a caller can share one
     memo across several tasks - an ``asyncio.Task`` copies the context at

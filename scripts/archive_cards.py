@@ -33,16 +33,18 @@ cheap: a card whose bytes have not changed is served the text the archive
 already holds for it instead of being rendered again.
 
 A parser fix reaches the stored months on its own. Every row carries the
-texts its parse read, so the run replays each row through the current
-extractor with those texts served from the archive, the clock pinned to
-the day the row was captured and no supplier contacted, and rewrites the
-row when the parse came out differently. That replay costs a regex pass
-per row and nothing else, and it happens only when the parser sources
-changed since the archive was last replayed (a digest of them is stamped in
-``parser.txt``), so a day without a code change replays nothing;
-``--reparse`` forces it. A parser that now reads a card in the other
-reader mode (plain against layout) finds no stored text for that reading
-and gets the kept PDF back from the cards releases instead. Each PDF
+texts its parse read, in base64 for the Fluvius workbooks Wase Wind's
+network comes off, and a card reads them all again whatever an earlier card
+of the run read (``_forget_earlier_reads``). So the run replays each
+row through the current extractor with those texts served from the
+archive, the clock pinned to the day the row was captured and no supplier
+contacted, and rewrites the row when the parse came out differently. That
+replay costs a regex pass per row and nothing else, and it happens only when
+the parser sources changed since the archive was last replayed (a digest of
+them is stamped in ``parser.txt``), so a day without a code change replays
+nothing; ``--reparse`` forces it. A parser that now reads a card in the
+other reader mode (plain against layout) finds no stored text for that
+reading and gets the kept PDF back from the cards releases instead. Each PDF
 source names the readers and render code, or the OCR engine, that made its
 text, which is served again only to the same, so after a reader upgrade or
 a render fix the replay renders those cards afresh the same way;
@@ -1840,14 +1842,28 @@ async def _settle_held(
     return await settle(session, contract, region, first, snap)
 
 
-def _forget_named_fees() -> None:
-    """Forget the subscriptions Frank's waived-fee cards were read for
-    (``frank._NAMED_FEES``). The cache saves an installation a render of the
-    card a waiver names; here a row read after that card in the same run
-    would name neither its query nor the card, and every run that replayed
-    the rows rewrote Frank's JN cards of November 2026 with two sources of
-    their four."""
+def _forget_earlier_reads() -> None:
+    """Forget what a provider keeps of a read made earlier in the run, so
+    each card reads again, and its row names, every source it is priced on.
+
+    Frank's subscriptions of the cards a waiver names (``frank._NAMED_FEES``):
+    a row read after that card would name neither its query nor the card,
+    and every run that replayed the rows rewrote Frank's JN cards of
+    November 2026 with two sources of their four.
+
+    Fluvius's area sheets, which Wase Wind's network is read off, and the
+    listing they are found from (``fluvius._area``, ``fluvius._listing``):
+    only the first Wase Wind card of a run named the listing and the area
+    pages, a replay after the walk named none, and Vol dynamisch's row of
+    November 2026 went from eleven sources to two and back on alternate
+    runs. The memo keeps the workbooks as well (``fluvius._fetch_workbook``),
+    so each card reads them again with no download and a replay reads the
+    row's own. A failure is forgotten too: kept under one row's capture day,
+    it stood for a later read on another."""
     frank._NAMED_FEES.clear()
+    fluvius._area.clear()
+    fluvius._area_failed_at.clear()
+    fluvius._listing = None
 
 
 async def _fetch_card[T](
@@ -2177,7 +2193,7 @@ async def _replay_row(
     }
     cards.digests.update(replay.pdfs)
     cards.calls.clear()
-    _forget_named_fees()
+    _forget_earlier_reads()
     try:
         seen_on = date.fromisoformat(row["_seen_on"])
     except (KeyError, ValueError):
@@ -2333,7 +2349,7 @@ async def _retry_unparsed(
         replay.related = {}
         cards.digests.update(pdfs)
         cards.calls.clear()
-        _forget_named_fees()
+        _forget_earlier_reads()
         cards.seen.clear()
         memo = _RecordingMemo()
         for page in pages:
@@ -2557,7 +2573,7 @@ async def archive(
                 label = f"{ex.id}/{contract}/{region}"
                 memo.touched.clear()
                 cards.calls.clear()
-                _forget_named_fees()
+                _forget_earlier_reads()
                 cards.seen.clear()
                 try:
                     snap = await _fetch_card(
@@ -2705,7 +2721,7 @@ async def archive(
                     label = f"{ex.id}/{contract}/{region}/{month_id}"
                     memo.touched.clear()
                     cards.calls.clear()
-                    _forget_named_fees()
+                    _forget_earlier_reads()
                     cards.seen.clear()
                     try:
                         past = await _fetch_card(fetch, sleep)

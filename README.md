@@ -2431,7 +2431,10 @@ three ids the integration uses, which are the directory names under
    JSON's `_sources` is the same key.
 3. **The text the parser read** is under `texts/<YYYY-MM>/`, named by the
    digest of the text itself and listed in the JSON's `_sources`, for
-   checking a figure against the card without opening the PDF. A card is filed under the month its
+   checking a figure against the card without opening the PDF. A workbook
+   the parse read, Fluvius's area sheet a Wase Wind card takes its network
+   from, is kept there whole in base64: `base64 -d` on the file gives the
+   `.xlsx` back. A card is filed under the month its
 own label names, which is what a supplier publishing in arrears (Ecopower's
 definitive card) or ahead needs; a month is rewritten only when the parse
 changed, and months more than 36 before the running one are dropped.

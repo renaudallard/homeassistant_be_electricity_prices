@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import functools
 import hashlib
 import io
@@ -13,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import types
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -28,12 +29,21 @@ import aiohttp
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import excise_law, network_archive
+from custom_components.be_electricity_prices import (
+    excise_law,
+    fluvius,
+    network_archive,
+)
 from custom_components.be_electricity_prices.const import (
     SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
 )
-from custom_components.be_electricity_prices.providers import _pdf, elegant, frank
+from custom_components.be_electricity_prices.providers import (
+    _pdf,
+    elegant,
+    frank,
+    wasewind,
+)
 from custom_components.be_electricity_prices.providers._parse import require_every_area
 from custom_components.be_electricity_prices.providers._pdf import fetch_text
 from custom_components.be_electricity_prices.providers._rates import (
@@ -52,7 +62,7 @@ from custom_components.be_electricity_prices.providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
 )
-from tests import FakeBody, fixture_text, make_snapshot
+from tests import FIXTURES, FakeBody, fixture_text, fluvius_network, make_snapshot
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -73,8 +83,11 @@ class _Response:
     charset = None
     history = ()
 
-    def __init__(self, body: str) -> None:
-        self.content = FakeBody(body.encode("utf-8"))
+    def __init__(self, body: str | bytes) -> None:
+        self.content = FakeBody(body if isinstance(body, bytes) else body.encode())
+
+    def raise_for_status(self) -> None:
+        return None
 
     async def __aenter__(self) -> _Response:
         return self
@@ -84,10 +97,11 @@ class _Response:
 
 
 class _Session:
-    """Just enough of aiohttp for fetch_text: one canned body per URL."""
+    """Just enough of aiohttp for fetch_text, and for a workbook read whole:
+    one canned body per URL."""
 
-    def __init__(self, pages: dict[str, str]) -> None:
-        self.pages = pages
+    def __init__(self, pages: Mapping[str, str | bytes]) -> None:
+        self.pages = dict(pages)
         self.hits = 0
 
     def get(self, url: str, **_kw: Any) -> _Response:
@@ -5456,6 +5470,130 @@ async def test_a_replay_names_the_card_a_waiver_takes_its_fee_off(
         s["url"] for s in before["_sources"]
     ]
     assert after["energy"]["yearly_fixed_fee"] == pytest.approx(27.96)
+
+
+# Vol dynamisch's row of November 2026 as the run of 29 November wrote it,
+# with the eleven texts it names: Wase Wind's listing and card, and Fluvius's
+# listing and eight area pages, which the network is read off.
+_WASEWIND = FIXTURES / "archive_replay" / "wasewind_vol_dynamisch"
+_WASEWIND_ROW = Path("cards/wasewind/wasewind_vol_dynamisch/flanders/2026-11.json")
+_AREA_PAGE_RE = re.compile(r"/fluvius-([a-z-]+)-distributienettarief-")
+
+
+def _fluvius_sheets(out: Path, sources: list[dict[str, str]]) -> dict[str, bytes]:
+    """The workbook each Fluvius area page among ``sources`` links, by its
+    address, as ``tests/fixtures/fluvius_<area>_2026.xlsx`` keeps it."""
+    sheets: dict[str, bytes] = {}
+    for source in sources:
+        area = _AREA_PAGE_RE.search(source["url"])
+        if area is None:
+            continue
+        link = fluvius._SHEET_RE.search(ac.read_text(out / source["text"]))
+        assert link is not None
+        name = f"fluvius_{area.group(1).replace('-', '_')}_2026.xlsx"
+        sheets[fluvius._SITE + link.group(1)] = (FIXTURES / name).read_bytes()
+    return sheets
+
+
+async def test_every_card_of_a_run_names_the_network_sheets_it_read(
+    tmp_path: Path,
+) -> None:
+    """Wase Wind's network is read off Fluvius's area sheets, which
+    fluvius.py keeps once read. The first of its cards in a run named the
+    listing and the area pages, every card after it was served what the
+    first read and named none, and none named the workbooks the figures come
+    off. Each card now reads them all again, from the run's memo."""
+    held = json.loads((_WASEWIND / _WASEWIND_ROW).read_text())["_sources"]
+    pages = {
+        s["url"]: ac.read_text(_WASEWIND / s["text"])
+        for s in held
+        if s["url"].startswith(fluvius._SITE)
+    }
+    sheets = _fluvius_sheets(_WASEWIND, held)
+    assert (len(pages), len(sheets)) == (9, 8)
+    site = _Session({**pages, **sheets})
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        network, _year = await wasewind._network(site, 2026)  # type: ignore[arg-type]
+        assert network == fluvius_network(2026)
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=0.2),
+            publication_label="september 2026",
+            source_url=CARD_URL,
+        )
+
+    contracts = ("acme_fix", "acme_var")
+    summary = await ac.archive(
+        tmp_path,
+        extractors=[_extractor(fetch, contracts=contracts)],
+        now=NOW,
+        sleep=_no_sleep,
+    )
+    assert (summary.stored, summary.failed) == (2, [])
+    for contract in contracts:
+        row = tmp_path / f"cards/acme/{contract}/wallonia/2026-09.json"
+        named = {s["url"] for s in json.loads(row.read_text())["_sources"]}
+        assert named == {*pages, *sheets}, contract
+    # The sheets were downloaded once, and served from the memo after.
+    assert site.hits == len(pages) + len(sheets)
+
+
+@pytest.mark.parametrize("read_earlier", [True, False])
+async def test_a_replay_reads_the_network_sheets_its_row_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read_earlier: bool
+) -> None:
+    """Vol dynamisch's row of November 2026 went from eleven sources to two
+    and back on alternate runs: replayed after the walk of the same run had
+    read Fluvius's sheets, it read none of their pages and was rewritten
+    without them, and the next walk put them back. With nothing read before
+    it, the replay could not read the network at all, since the row kept
+    the pages and not the workbooks they link. The row keeps the workbooks
+    now, as the walk names them, so it replays offline on its own sheets
+    and names the same sources, whatever the run read before it."""
+    from freezegun import freeze_time
+
+    out = tmp_path / "out"
+    shutil.copytree(_WASEWIND, out)
+    path = out / _WASEWIND_ROW
+    row = json.loads(path.read_text())
+    sheets = _fluvius_sheets(out, row["_sources"])
+    kept = (
+        {
+            "url": url,
+            "variant": "text",
+            "text": ac._write_text(
+                out, "2026-11", base64.b64encode(payload).decode("ascii")
+            ),
+        }
+        for url, payload in sheets.items()
+    )
+    row["_sources"] = sorted([*row["_sources"], *kept], key=ac._source_order)
+    path.write_text(json.dumps(row, indent=1, sort_keys=True) + "\n")
+    _readers(monkeypatch, next(s["readers"] for s in row["_sources"] if "readers" in s))
+    if read_earlier:
+        # What the walk left: every area's sheet of the year and the listing,
+        # read an instant ago.
+        for dso, terms in fluvius_network(2026).items():
+            fluvius._area[(2026, dso)] = terms
+        listing = next(s for s in row["_sources"] if "netkosten" in s["url"])
+        fluvius._listing = (dt_util.utcnow(), ac.read_text(out / listing["text"]))
+    summary = ac._Summary()
+    with freeze_time("2026-11-29T12:00:00+01:00", tick=True):
+        await ac._replay_row(
+            path,
+            {"wasewind": wasewind.EXTRACTOR},
+            ac._Cards(out, None, "2026-11"),
+            ac._ReplaySession(None, None, None),  # type: ignore[arg-type]
+            NOW,
+            summary,
+        )
+    assert summary.unreplayable == []
+    assert (summary.replayed, summary.reparsed) == (1, 0)
+    after = json.loads(path.read_text())
+    assert [s["url"] for s in after["_sources"]] == [s["url"] for s in row["_sources"]]
+    assert after["dsos"] == row["dsos"]
 
 
 async def test_a_replay_settles_on_the_next_card_it_probes_for(

@@ -132,6 +132,10 @@ exclusief netkosten, heffingen en toeslagen". So:
   the contracts carry `earlier_network_cards`, so a month of 2027 is billed
   its own sheet once read (`past_last_card`, `snapshot_resolve.py`). The VREG
   ceiling and an analog meter's surcharge come off the sheets as on every card.
+  The card archive reads the sheets again for every card and names them in
+  its row, Fluvius's listing, the eight area pages and the eight workbooks,
+  kept in base64, so a replay reads the row's own sheets with no network
+  (`_forget_earlier_reads`, `scripts/archive_cards.py`).
 - **Federal levies.** The excise and the energy contribution are left at 0
   with `TaxOverlay.federal_levies_unread`, and the resolver bills the delivery
   month's from the law: the archived wording's schedule and contribution up to
@@ -171,4 +175,8 @@ than c€/kWh or a period of more than a year), the listing of
 Vast-dynamisch's 2026 and 2027 pages and Vast's 2027 one, the month `fetch`
 and `fetch_for_month` read, Vast's first card read before its year, the
 year-before network, `discover` on the 2026 and 2027 household tariffs pages,
-and the time of every pattern on crafted text.
+and the time of every pattern on crafted text. `tests/test_archive_cards.py`
+replays the archive's Vol dynamisch row of November 2026
+(`tests/fixtures/archive_replay/wasewind_vol_dynamisch`) on its own sheets,
+with or without the sheets read earlier in the run, and holds every card of
+a run to naming them.
