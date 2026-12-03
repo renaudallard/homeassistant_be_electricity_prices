@@ -1850,6 +1850,10 @@ good, with each month's own levies and network); a month of a Luminus
 contract signed before November 2026 whose green energy cost look-back passed
 a card that could not be read just now, billed without that cost or on the
 card held behind it until the read works, is listed in `months_not_read`;
+a month of an entry taking its network off its region's sheet (a custom
+entry asking for it, or a withdrawn product past its last card's year) whose
+sheet could not be read just now, billed on the figures typed or the card's
+own table until the read works, is listed in `network_months_not_read`;
 the month the contract was signed in, when the card signed on could not be
 read just now and each month was billed on its own card until the read works,
 is `signing_month_not_read` (`null` otherwise); a
@@ -1857,8 +1861,8 @@ meter the recorder failed to read is listed in `meters_not_read`. The answer has
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is
-on a stand-in card or left with a card not read, the card signed on was read
-and no read failed (false when a month's card lacks the
+on a stand-in card or left with a card or a network sheet not read, the card
+signed on was read and no read failed (false when a month's card lacks the
 entry's network, an hour has no day-ahead for its energy, or an exported
 hour had no feed-in credit), and the walk's `breakdown` (the kWh, the
 energy, network, tax and fee legs, and the days or hours it saw and

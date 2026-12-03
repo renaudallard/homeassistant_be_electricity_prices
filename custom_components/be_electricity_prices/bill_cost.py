@@ -30,10 +30,11 @@ are one window of the year-to-date bill (``_compute_current_year_cost``), so
 each month bills on its own card and a compensation net is settled over the
 whole window, as the meter readout that closes a bill settles it. A month no
 card of its own is found for bills on the current card, as the walk has it,
-and is named in the answer, which is then not covered, as is a card the
-walk could not read just now and billed on another meanwhile, which the
-statistics backfill leaves out for a later run. A cut at 1 January, as the
-first contract year's walk makes, would net each side on its own.
+and is named in the answer, which is then not covered, as is a card or a
+network sheet the walk could not read just now and billed on another
+meanwhile, which the statistics backfill leaves out for a later run. A cut
+at 1 January, as the first contract year's walk makes, would net each side
+on its own.
 
 What the walk is handed is what the live tick hands it, for the days asked:
 the day-ahead those days need, held from the tick's prune while it runs, the
@@ -56,7 +57,11 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
 
 from .backfill import _ensure_dynamic_spots
-from .backfill_window import _BACKFILL_FIRST_MONTH, ensure_year_sheets
+from .backfill_window import (
+    _BACKFILL_FIRST_MONTH,
+    ensure_year_sheets,
+    network_months_not_read,
+)
 from .bill_check import _months, has_own_card
 from .cohort import _cohort_legs
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
@@ -295,6 +300,14 @@ async def window_cost(
         for month in _months(start, end)
         if await _figures_not_read(coordinator, month)
     ]
+    # And those whose network sheet could not be read just now, billed on the
+    # figures typed or the card's own table meanwhile.
+    network: list[JsonValueType] = [
+        f"{month:%Y-%m}"
+        for month in await network_months_not_read(
+            coordinator._session, entry, start, end
+        )
+    ]
     # And the month the contract was signed in, whose card every month bills
     # off, where its read failed just now: the walk billed each month on its
     # own card meanwhile, which the backfill leaves out for a later run.
@@ -310,12 +323,14 @@ async def window_cost(
             _covered(breakdown)
             and not stand_in
             and not not_read
+            and not network
             and signing is None
             and not failed
         ),
         "days": (end - start).days + 1,
         "months_on_stand_in_card": stand_in,
         "months_not_read": not_read,
+        "network_months_not_read": network,
         "signing_month_not_read": None if signing is None else f"{signing:%Y-%m}",
         "meters_not_read": unread,
         # Whether a compensation net was spread on the load profile, or an

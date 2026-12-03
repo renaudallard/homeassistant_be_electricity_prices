@@ -856,7 +856,7 @@
     },
     "bill_cost": {
       "name": "Kosten van een factuur",
-      "description": "Berekent wat de meters over een reeks afgesloten dagen registreerden zoals de kosten sinds het begin van het jaar, om de factuur van een leverancier ermee te vergelijken: elke maand op haar eigen tariefkaart, en een compensatie verrekend over de hele periode. Geeft de kosten volgens de btw-regeling van de invoer, of elke dag gelezen en volledig berekend werd, de maanden waarvoor geen eigen tariefkaart gevonden werd, de maanden waarvan de kost van de groene energie zonet niet gelezen kon worden, de ondertekeningsmaand van het contract als de tariefkaart van die maand zonet niet gelezen kon worden, de meters die de recorder niet kon lezen, en de opbouw van de berekening terug. Wijzigt niets.",
+      "description": "Berekent wat de meters over een reeks afgesloten dagen registreerden zoals de kosten sinds het begin van het jaar, om de factuur van een leverancier ermee te vergelijken: elke maand op haar eigen tariefkaart, en een compensatie verrekend over de hele periode. Geeft de kosten volgens de btw-regeling van de invoer, of elke dag gelezen en volledig berekend werd, de maanden waarvoor geen eigen tariefkaart gevonden werd, de maanden waarvan de kost van de groene energie zonet niet gelezen kon worden, de maanden waarvan de tarieflijst van het net zonet niet gelezen kon worden, de ondertekeningsmaand van het contract als de tariefkaart van die maand zonet niet gelezen kon worden, de meters die de recorder niet kon lezen, en de opbouw van de berekening terug. Wijzigt niets.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",

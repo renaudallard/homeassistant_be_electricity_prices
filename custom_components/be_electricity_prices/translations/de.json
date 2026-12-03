@@ -856,7 +856,7 @@
     },
     "bill_cost": {
       "name": "Rechnungskosten",
-      "description": "Berechnet, was die Zähler über eine Reihe abgeschlossener Tage erfasst haben, wie die Kosten seit Jahresbeginn, um die Rechnung eines Lieferanten damit zu vergleichen: jeden Monat auf seiner eigenen Tarifkarte und eine Kompensation über den ganzen Zeitraum verrechnet. Gibt die Kosten nach der MwSt.-Regelung des Eintrags zurück, ob jeder Tag gelesen und vollständig berechnet wurde, die Monate, für die keine eigene Tarifkarte gefunden wurde, die Monate, deren Kosten für grüne Energie gerade nicht gelesen werden konnten, den Monat, in dem der Vertrag unterzeichnet wurde, wenn dessen Tarifkarte gerade nicht gelesen werden konnte, die Zähler, die der Recorder nicht lesen konnte, und die Aufschlüsselung der Berechnung. Ändert nichts.",
+      "description": "Berechnet, was die Zähler über eine Reihe abgeschlossener Tage erfasst haben, wie die Kosten seit Jahresbeginn, um die Rechnung eines Lieferanten damit zu vergleichen: jeden Monat auf seiner eigenen Tarifkarte und eine Kompensation über den ganzen Zeitraum verrechnet. Gibt die Kosten nach der MwSt.-Regelung des Eintrags zurück, ob jeder Tag gelesen und vollständig berechnet wurde, die Monate, für die keine eigene Tarifkarte gefunden wurde, die Monate, deren Kosten für grüne Energie gerade nicht gelesen werden konnten, die Monate, deren Netz-Tarifblatt gerade nicht gelesen werden konnte, den Monat, in dem der Vertrag unterzeichnet wurde, wenn dessen Tarifkarte gerade nicht gelesen werden konnte, die Zähler, die der Recorder nicht lesen konnte, und die Aufschlüsselung der Berechnung. Ändert nichts.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",

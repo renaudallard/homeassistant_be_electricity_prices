@@ -32,6 +32,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -44,9 +45,11 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
+    backfill_window,
     bill_check,
     bill_cost,
     cohort,
+    cwape,
     energy_meters,
     ytd_cost,
 )
@@ -356,8 +359,8 @@ def test_the_hours_of_a_day_follow_the_clock() -> None:
 
 ORES = DsoOverlay(distribution_single=0.10, transport=0.0145)
 
-# 0,4 kWh every hour from December 2025 to November 2026.
-_METERED = bill_cost._hours(date(2025, 12, 1), date(2026, 11, 30))
+# 0,4 kWh every hour from December 2025 to January 2027.
+_METERED = bill_cost._hours(date(2025, 12, 1), date(2027, 1, 31))
 
 
 async def _deltas(
@@ -696,4 +699,41 @@ async def test_a_signing_card_not_read_is_not_covered(
         )
     assert got["covered"] is not fails
     assert got["signing_month_not_read"] == ("2025-11" if fails else None)
+    assert got["months_on_stand_in_card"] == got["months_not_read"] == []
+
+
+@pytest.fixture
+def _cwape_held() -> Iterator[None]:
+    yield
+    cwape._grids.clear()
+    cwape._transport.clear()
+
+
+@pytest.mark.usefixtures("_cwape_held")
+@pytest.mark.parametrize("read", [True, False])
+async def test_a_month_whose_network_sheet_was_not_read_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, read: bool
+) -> None:
+    """Eneco Zon & Wind Vast, withdrawn in 2026, takes its 2027 network off
+    the CWaPE's grids. Until ORES's 2027 grid is read its days are billed on
+    the card's 2026 table, which the backfill leaves out for a later run: the
+    answer names the month and is not covered."""
+    freezer.move_to("2027-01-20 12:00:00+01:00")
+    if read:
+        fixtures = Path(__file__).parent / "fixtures"
+        grid = cwape.parse_grid((fixtures / "cwape_ores_2027.xlsx").read_bytes())
+        transport = cwape.parse_transport(
+            (fixtures / "cwape_transport_2026.xlsx").read_bytes()
+        )
+        assert grid is not None and transport is not None
+        cwape._grids["ores"] = {"2027": grid}
+        cwape._transport["2026"] = transport
+    snap = make_snapshot(energy=FixedRates(single=0.30), dsos={"ores": ORES})
+    with patch.object(backfill_window, "ensure_custom_network", AsyncMock()):
+        got = await _priced(
+            hass, hass_admin_user.id, snap, window=("2027-01-01", "2027-01-19")
+        )
+    assert got["breakdown"]["days_priced"] == 19
+    assert got["covered"] is read
+    assert got["network_months_not_read"] == ([] if read else ["2027-01"])
     assert got["months_on_stand_in_card"] == got["months_not_read"] == []

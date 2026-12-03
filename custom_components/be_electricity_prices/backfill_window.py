@@ -856,26 +856,39 @@ async def _months_not_read(
                 )
             )
         month = following
-    # A custom entry taking its network off its region's sheet, and a withdrawn
-    # product past its last card's year, the running month included: a month
-    # of this year none of it was read for is priced on the figures typed or
-    # the card's own table, which a read that failed just now replaces once it
-    # works, so it is left out for a later run, as a card that failed is.
+    # Left out for a later run, as a card that failed is.
+    for month in await network_months_not_read(session, entry, first, last):
+        following = (month + timedelta(days=31)).replace(day=1)
+        spans.append(
+            (
+                max(first, month),
+                min(last, following - timedelta(days=1)),
+                f"the network sheet of {month.year} could not be read",
+                True,
+            )
+        )
+    return spans
+
+
+async def network_months_not_read(
+    session: aiohttp.ClientSession, entry: ConfigEntry, first: date, last: date
+) -> list[date]:
+    """The months of ``[first, last]`` whose network sheet could not be read
+    (``network_sheet_unread``), each year's asked first.
+
+    A custom entry taking its network off its region's sheet, and a withdrawn
+    product past its last card's year, the running month included: a month
+    of this year none of it was read for is priced on the figures typed or
+    the card's own table, which a read that failed just now replaces once it
+    works."""
+    months: list[date] = []
     month = first.replace(day=1)
     while month <= last:
-        following = (month + timedelta(days=31)).replace(day=1)
         await ensure_custom_network(session, entry.data, month.year)
         if network_sheet_unread(entry.data, month):
-            spans.append(
-                (
-                    max(first, month),
-                    min(last, following - timedelta(days=1)),
-                    f"the network sheet of {month.year} could not be read",
-                    True,
-                )
-            )
-        month = following
-    return spans
+            months.append(month)
+        month = (month + timedelta(days=31)).replace(day=1)
+    return months
 
 
 _COST_SENSOR_KEY = "current_year_cost"

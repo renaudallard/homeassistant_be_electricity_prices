@@ -804,7 +804,8 @@ cost. Two rules enforce this:
   or a withdrawn product past its last card's year, has none of it for,
   neither a sheet of that year or an earlier one nor the card archive's copy,
   the running month included (`network_sheet_unread`,
-  `snapshot_resolve.py`; an earlier year keeps the figures typed, since a
+  `snapshot_resolve.py`, asked by `network_months_not_read`, which the
+  bill_cost action asks too; an earlier year keeps the figures typed, since a
   regulator may never have published it). An
   earlier contract no archive kept is priced on the stand-in the live walk
   uses, imported at once so the anchor probe finds its
