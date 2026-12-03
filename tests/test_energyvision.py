@@ -1520,6 +1520,55 @@ async def test_an_upload_made_after_the_month_ended_is_not_its_card(
     ]
 
 
+async def test_a_card_the_listing_names_otherwise_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """For a month before October 2026 the listing's script names the file
+    it shows, and GSVI3's January 2026 card has a name of its own there,
+    "EV-0126-GSVI3-nl%20PDF_2.pdf", where the month's own name answers 404.
+    Its uploads are walked like any card's: the 1st, twice the 5th, and the
+    one the listing links, made on 2 February and so left out, which holds
+    the same file as the last one made in January."""
+    from custom_components.be_electricity_prices.providers import energyvision as ev
+
+    stamps = {
+        "EV-0126-GSVI3-nl%20PDF_0.pdf": "Mon, 05 Jan 2026 10:42:25 GMT",
+        "EV-0126-GSVI3-nl%20PDF_1.pdf": "Mon, 05 Jan 2026 10:55:25 GMT",
+        "EV-0126-GSVI3-nl%20PDF_2.pdf": "Mon, 02 Feb 2026 09:35:19 GMT",
+    }
+    served = {"EV-0126-GSVI3-nl%20PDF.pdf", *stamps}
+    read: list[str] = []
+
+    async def head(_session: Any, url: str, **_kw: Any) -> str:
+        name = url.removeprefix(_EV_FILES)
+        if name not in stamps:
+            raise ExtractorError(f"HTTP 404 fetching {url}")
+        return stamps[name]
+
+    async def text(_session: Any, url: str) -> str:
+        name = url.removeprefix(_EV_FILES)
+        read.append(name)
+        if name not in served:
+            raise ExtractorError(f"HTTP 404 fetching {url}")
+        return fixture_text("energyvision_fixed_injection_3y_jan.pdf", layout=True)
+
+    monkeypatch.setattr(ev, "head_or_raise", head)
+    monkeypatch.setattr(ev, "fetch_pdf_text_layout", text)
+    snap = await ev.fetch_for_month(
+        None,  # type: ignore[arg-type]
+        _TIERED_VI3,
+        "flanders",
+        date(2026, 1, 1),
+    )
+    assert read == ["EV-0126-GSVI3-nl.pdf", "EV-0126-GSVI3-nl%20PDF_1.pdf"]
+    assert snap is not None
+    assert snap.source_url == f"{_EV_FILES}EV-0126-GSVI3-nl%20PDF_1.pdf"
+    assert snap.valid_until == date(2026, 1, 31)
+    assert snap.welcome_credit_eur == 100.0
+    assert isinstance(snap.energy, SpotMonthlyRates)
+    assert snap.energy.tier_rate == pytest.approx(0.0954)
+
+
 async def test_a_transient_probe_failure_is_raised(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

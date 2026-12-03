@@ -744,6 +744,20 @@ against each upload's `Last-Modified` (`head_or_raise` returns it); an upload th
 dates with no header is kept. A transient HEAD failure is raised like a failed download,
 so the month is asked again rather than settled on a draft.
 
+For a month before October 2026 the listing's script names the file it shows. Where that
+file is not an upload of the month's own name, `_archive_card_urls` names it after the
+month's own (`_LISTED`) and its uploads are walked the same way. GSVI3's January 2026 card
+answers only as `EV-0126-GSVI3-nl PDF.pdf`, put up on 1 January, and its uploads of 5
+January (twice) and 2 February; the last is the one the listing links and holds the same
+file as the last of January. The month's own name answers 404. Without it January was
+billed on the current card standing in, and a household that signed then read its signing
+card off the current one, which prints no welcome credit where January's prints 100 EUR.
+The script's May 2026 GSVI3 file, `EV-0526-GSVI&GSG-nl.pdf`, prints the month's own card
+and then the gas card, and the version of 8 May it lists beside the May GS1800V card
+("V0805", 300 EUR of welcome credit where the month's card prints 200) is one for
+households signing from that day, which this module does not tell apart: neither is asked.
+Nor are its names for 2025, which are not checked to read.
+
 Rows the card archive filed `via archive` before this came from the plain file, and a
 replay of the archive's stored texts reproduces them (its offline session answers 404 for
 the reissues), so they move only when the month is fetched again. A row that read a
@@ -901,6 +915,7 @@ The fixtures live under `tests/fixtures/`:
 | `energyvision_groene_stroom_bxl_jan.pdf` | the same card for January 2026, the archive's copy: the degressive excise table on a Brussels card |
 | `energyvision_tiered_1800_wal_sep.pdf` | the GS1800V card for Wallonia, same month: the French publication of the tiered shape |
 | `energyvision_laadpunt_nov.pdf` | the GSLP card for November 2026: the levy row spelled "GSC en WKK" |
+| `energyvision_fixed_injection_3y_jan.pdf` | the GSVI3 card for January 2026, filed as `EV-0126-GSVI3-nl PDF_1.pdf` where the month's own name answers 404: a 100 EUR welcome credit |
 | `energyvision_goedkope_groene_stroom_nov.pdf` | the GGS card for November 2026 as reissued (`_0`): 11,66 c EUR/kWh for the first 1.000 kWh |
 | `energyvision_tiered_1800_wal_nov.pdf` | the Walloon GS1800V card for November 2026: the tranche bound grouped with a space, "<1 800 kWh" |
 | `energyvision_tiered_1800_nov.pdf` | the Flemish GS1800V card for November 2026 as corrected on 2 November, filed in `2026-11` only: 12,72 c EUR/kWh for the first 1.800 kWh, a 35 EUR welcome credit |
