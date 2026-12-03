@@ -1716,7 +1716,8 @@ beside them or the providers import (`const.py`, `api.py`, `archive_table.py`, `
 `snapshot_figures.py`, `synergrid.py`, `vat_rates.py`, a list
 `test_the_loader_binds_what_the_providers_use` holds to what `_load_providers` loads),
 `scripts/live_check.py`, `scripts/card_finder.py` and `scripts/card_texts.py` (which it imports),
-or the workflow itself
+what picks the readers and the Home Assistant it reads with (`requirements-dev.txt`, the
+manifest and `scripts/install_requirements.sh`), or the workflow itself
 (`.github/workflows/live_check.yml`). It runs as two jobs. `check` runs the extractors and the
 card readers, third-party code, on what the suppliers serve, with a read-only `github.token` and
 `persist-credentials: false`. `file` holds the `issues: write` token, runs no Python and files the

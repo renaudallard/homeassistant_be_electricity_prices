@@ -43,6 +43,12 @@ on:
       - "scripts/card_finder.py"
       - "scripts/card_texts.py"
       - ".github/workflows/live_check.yml"
+      # What picks the readers and the Home Assistant the check reads every
+      # card with: the pins, the manifest's requirements and the script that
+      # installs them under Home Assistant's constraints.
+      - "requirements-dev.txt"
+      - "custom_components/be_electricity_prices/manifest.json"
+      - "scripts/install_requirements.sh"
 
 # Read only, unless a job says otherwise: only the job that files the
 # issues writes them.
