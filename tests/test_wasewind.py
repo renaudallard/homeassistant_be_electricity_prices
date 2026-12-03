@@ -517,7 +517,7 @@ async def test_vast_prices_on_its_first_card_before_its_year(freezer: Any) -> No
     assert pdf.call_args.args[1].endswith(
         "Tarieven%202027/Tariefkaart%20WW-V-HH-2700.pdf"
     )
-    assert probed == pdf.call_args.args[1]
+    assert probed == f"{pdf.call_args.args[1]} 2027-01"
     assert snap.publication_label == "januari 2027"
     assert snap.network_year == 2026
     assert before is None
@@ -534,6 +534,45 @@ async def test_vast_reads_its_one_card_as_the_running_month(freezer: Any) -> Non
     assert snap is not None
     assert snap.valid_until == date(2027, 2, 28)
     assert snap.publication_label == "februari 2027"
+
+
+async def test_vast_s_one_card_is_read_again_in_a_new_month(
+    hass: Any, freezer: Any
+) -> None:
+    """``fetch`` reads Vast's one card as the running month's, but a probe
+    keyed on the card's address alone kept January's row into February: the
+    shared fetch fetches only when the key changes, and the entry went stale
+    from the 8th. The key carries the month the card is read as."""
+    from custom_components.be_electricity_prices.snapshot_store import fetch_shared
+
+    _hold_network(2026)
+    pdf = AsyncMock(return_value=_card(_VAST, "2027-00"))
+    with (
+        patch.object(
+            wasewind, "fetch_text", AsyncMock(return_value=_listing(2027, "vast"))
+        ),
+        patch.object(wasewind, "fetch_pdf_text_layout", pdf),
+        patch.object(wasewind, "ensure_area_terms", AsyncMock()),
+    ):
+        read: list[tuple[str, str]] = []
+        for day in ("2027-01-15", "2027-01-31", "2027-02-01"):
+            freezer.move_to(f"{day} 12:00:00+01:00")
+            got = await fetch_shared(
+                hass,
+                None,  # type: ignore[arg-type]
+                EXTRACTORS["wasewind"],
+                _VAST,
+                REGION_FLANDERS,
+                supplier="wasewind",
+            )
+            assert got.row is not None
+            read.append((got.source, got.row.snapshot.publication_label))
+    assert read == [
+        ("fetch", "januari 2027"),
+        ("shared", "januari 2027"),
+        ("fetch", "februari 2027"),
+    ]
+    assert pdf.await_count == 2
 
 
 async def test_vast_fetch_for_month() -> None:

@@ -395,16 +395,19 @@ async def probe(
     session: aiohttp.ClientSession, contract_id: str, region: str
 ) -> str | None:
     """The address of the card ``fetch`` reads, which a new month's card
-    changes. None on a failed read, so the TTL takes over."""
+    changes, and for a fixed product the month ``fetch`` reads it as: its
+    one card a year is the running month's, so a new month fetches it again.
+    None on a failed read, so the TTL takes over."""
     product = _BY_ID.get(contract_id)
     if product is None or region != REGION_FLANDERS:
         return None
     month = _fetched_month(product)
     try:
         cards = await _listed(session, product, month.year)
-        return cards[_running(cards, product, month)]
+        url = cards[_running(cards, product, month)]
     except ExtractorError:
         return None
+    return f"{url} {month:%Y-%m}" if product.kind == "fixed" else url
 
 
 async def discover(session: aiohttp.ClientSession) -> set[str]:

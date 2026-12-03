@@ -25,7 +25,7 @@ alongside the framework and pricing references:
 | Text-layer floor | 480 characters, its own (`MIN_TEXT_CHARS`): the one-page 2027 Vast card gives 979, under twice the readers' default of 600 | `_read` |
 | Listing | `https://www.wasewind.be/tariefkaarten-<year>-incl.-btw-<product>`, one page per product and year | `_listing_url` |
 | Archive | Every card of the year the listing links | `fetch_for_month` |
-| Probe | The address of the card `fetch` reads | `probe` |
+| Probe | The address of the card `fetch` reads, and on Vast the month it reads it as | `probe` |
 | Discovery | The product pages `/klant-worden/gezin/tarieven/tarieven-<year>-gezin` links, for the running year and the next one once its page is up | `discover` |
 
 The listing links each month's card as
@@ -101,8 +101,10 @@ VAN 01/01/27 TOT 01/01/28"), so it prices the month the listing gives it,
 which has to fall in that year (`listed_month`). `fetch` reads the newest one
 as the running month's, since it holds until a later card is listed: with
 `2700` the only card of 2027, February reads it as February's and the entry is
-not stale from the 8th. `fetch_for_month` still gives a month only its own
-card.
+not stale from the 8th. The probe carries that month beside the card's address
+(`.../Tariefkaart%20WW-V-HH-2700.pdf 2027-02`): keyed on the address alone, the
+shared fetch kept January's row into February, since it fetches only when the
+key changes. `fetch_for_month` still gives a month only its own card.
 
 The month a card prices is the one its offtake estimate names ("in november
 2026", or "in november," with no year on Vast-variabel's), in the year of the
