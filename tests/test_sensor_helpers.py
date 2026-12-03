@@ -356,6 +356,26 @@ def test_the_recorded_attributes_stay_under_the_recorder_cap() -> None:
     assert len(json.dumps(recorded).encode()) < MAX_STATE_ATTRS_BYTES
 
 
+def test_no_spot_source_without_a_day_ahead_curve() -> None:
+    """An entry that fetches no day-ahead curve, a fixed card with no key,
+    published spot_source "entsoe": the value the coordinator started at."""
+    from types import SimpleNamespace
+
+    from custom_components.be_electricity_prices.sensor import SENSORS, BePriceSensor
+
+    sensor = BePriceSensor(
+        SimpleNamespace(  # type: ignore[arg-type]
+            data=_today_data([0.1] * 24),
+            entry=SimpleNamespace(entry_id="x", data={}, title="t"),
+            last_update_success=True,
+        ),
+        next(d for d in SENSORS if d.key == "current_price"),
+    )
+    attrs = sensor.extra_state_attributes
+    assert "spot_source" not in attrs
+    assert "attribution" not in attrs
+
+
 @pytest.mark.parametrize(
     ("source", "credit"),
     [

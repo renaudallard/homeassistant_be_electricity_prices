@@ -30,6 +30,7 @@ key. An entry with neither keeps the printed figures."""
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -190,6 +191,37 @@ async def test_a_keyless_entry_prices_its_live_curve(
     assert len(prices) == 24
     assert coord._spot_source == "energy-charts"
     assert coord._last_error == ""
+
+
+async def test_a_keyless_start_logs_no_source_change(
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The source started at "entsoe" on every coordinator, so a keyless
+    entry warned "day-ahead source changed from entsoe to energy-charts" at
+    every start, ENTSO-E never having been asked. A real change still
+    warns."""
+    freezer.move_to("2026-07-01 09:00:00+02:00")
+    entry = _keyless_entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    answers = iter(("energy-charts", "smard"))
+
+    async def _day_ahead(
+        _key: Any, _session: Any, start: datetime, end: datetime, **_kw: Any
+    ) -> tuple[dict[datetime, float], str]:
+        return _hours(start, end, 0.08), next(answers)
+
+    with (
+        patch(_SPOTS + ".fetch_day_ahead_or_fallback", _day_ahead),
+        caplog.at_level(logging.WARNING),
+    ):
+        await coord._fetch_spot_prices()
+        assert coord._spot_source == "energy-charts"
+        assert "source changed" not in caplog.text
+        freezer.move_to("2026-07-02 09:00:00+02:00")
+        await coord._fetch_spot_prices()
+    assert coord._spot_source == "smard"
+    assert "day-ahead source changed from energy-charts to smard" in caplog.text
 
 
 async def test_an_entry_with_neither_still_refuses(hass: HomeAssistant) -> None:

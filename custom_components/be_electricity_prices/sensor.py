@@ -634,7 +634,9 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
                 # read off a picture of the card has to say so wherever it is
                 # shown, and every other entry should carry nothing extra.
                 **({"card_read_by_ocr": True} if data.card_read_by_ocr else {}),
-                "spot_source": data.spot_source,
+                # Only once a day-ahead curve was fetched: an entry that
+                # fetches none has no source to name.
+                **({"spot_source": data.spot_source} if data.spot_source else {}),
                 # Only on a leg priced on the month's index, once the month
                 # has a price: a card prints its figure on an estimate of it.
                 **(

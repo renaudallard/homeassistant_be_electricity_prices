@@ -344,7 +344,9 @@ class BePricesCoordinator(
         # "entsoe+energy-charts" when it filled a day ENTSO-E left out.
         # Surfaced on current_price so a user can tell a fallback price from
         # a source-of-record one rather than having to trust it blindly.
-        self._spot_source: str = "entsoe"
+        # Empty until a curve is fetched: an entry that fetches none has no
+        # source to name.
+        self._spot_source = ""
         self._spot_cache_day: date | None = None
         self._spot_cache_includes_tomorrow = False
         # UTC-hour -> EUR/kWh spot prices for past hours, used to

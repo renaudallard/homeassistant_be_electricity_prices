@@ -103,10 +103,10 @@ class CoordinatorData:
     # Which source supplied the day-ahead curve behind these prices:
     # "entsoe" (source of record), "energy-charts" (the keyless fallback,
     # used while ENTSO-E is unreachable) or "entsoe+energy-charts" (the
-    # fallback filled a day ENTSO-E had not published). Not an error, so
-    # deliberately kept out of last_error, which drives the staleness Repairs
-    # card.
-    spot_source: str = "entsoe"
+    # fallback filled a day ENTSO-E had not published). Empty while no curve
+    # was fetched. Not an error, so deliberately kept out of last_error,
+    # which drives the staleness Repairs card.
+    spot_source: str = ""
     # The index a month-priced energy leg bills the running month on so far,
     # in EUR/kWh: the mean of the day-ahead prices from the 1st through today,
     # weighted by the load profile where the card names it. A card prints its

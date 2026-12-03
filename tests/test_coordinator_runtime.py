@@ -8904,19 +8904,21 @@ async def test_fallback_spots_refuses_a_curve_that_cannot_price_today(
 
 
 async def test_spot_source_records_which_source_answered(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The coordinator must carry the provenance of the curve it priced with.
 
     A fallback price is still a real price, but a user has to be able to tell
     it from a source-of-record one without reading the log, so it rides out to
     the current_price sensor as spot_source rather than being folded into
-    last_error (which drives the staleness Repairs card)."""
+    last_error (which drives the staleness Repairs card). No source before a
+    curve is fetched, but an entry with a key that starts on the fallback is
+    told it is off ENTSO-E."""
     freezer.move_to("2026-08-31 09:00:00+02:00")
     entry = _dynamic_entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    assert coord._spot_source == "entsoe", "defaults to the source of record"
+    assert coord._spot_source == "", "no source before a curve is fetched"
 
     slot = datetime(2026, 8, 31, 6, 0, tzinfo=UTC)
 
@@ -8930,15 +8932,19 @@ async def test_spot_source_records_which_source_answered(
     ) -> tuple[dict[datetime, float], str]:
         return {slot: 0.12}, "energy-charts"
 
-    with patch(
-        "custom_components.be_electricity_prices.coordinator_spots"
-        ".fetch_day_ahead_or_fallback",
-        _fallback_answered,
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_spots"
+            ".fetch_day_ahead_or_fallback",
+            _fallback_answered,
+        ),
+        caplog.at_level(logging.WARNING),
     ):
         prices = await coord._fetch_spot_prices()
 
     assert prices == {slot: 0.12}
     assert coord._spot_source == "energy-charts"
+    assert "day-ahead source changed from entsoe to energy-charts" in caplog.text
 
 
 async def test_backfill_falling_back_does_not_relabel_the_live_price(

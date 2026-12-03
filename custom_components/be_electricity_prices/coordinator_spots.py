@@ -777,11 +777,14 @@ class _SpotsMixin(_ProfilesMixin):
         end = dt_util.start_of_local_day(local_today + timedelta(days=days)).astimezone(
             UTC
         )
-        previous_source = self._spot_source
+        # Before the first answer an entry with a key expects ENTSO-E, and
+        # one without has nothing to compare: measured against "entsoe", a
+        # keyless entry warned of a change at every start.
+        previous_source = self._spot_source or ("entsoe" if api_key else "")
         prices, self._spot_source = await fetch_day_ahead_or_fallback(
             api_key or None, self._session, start, end, quarter_hourly=quarter_hourly
         )
-        if self._spot_source != previous_source:
+        if previous_source and self._spot_source != previous_source:
             # Log the TRANSITION, not the state. A fallback that answers
             # raises no error and blanks nothing, so without this the entry
             # silently changes where its prices come from and the only trace
