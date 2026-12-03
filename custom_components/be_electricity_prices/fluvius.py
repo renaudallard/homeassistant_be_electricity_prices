@@ -140,7 +140,9 @@ _LISTING_TTL_S: Final = 300
 # What reading a sheet may inflate, counted on the bytes read rather than
 # the sizes the zip states (synergrid's WorkbookZip). Measured on 6 November
 # 2026 over the sheets held from 2023 to 2026: about 25 KB zipped, of which
-# the read inflates 39 to 43 KB.
+# the read inflates 39 to 43 KB. A sheet that may not inflate past it is no
+# bigger zipped, so its download is held to it too: a text memo keeps the
+# workbook whole, whether or not it parses.
 _MAX_UNPACKED_BYTES: Final = 1024 * 1024
 # Sized on the slip it catches, a factor of ten or a column read as a rate,
 # not on what the tariff ought to be.
@@ -722,7 +724,7 @@ async def _fetch_workbook(
         session, url, timeout=_TIMEOUT, headers={"User-Agent": USER_AGENT}
     ) as resp:
         resp.raise_for_status()
-        payload = await read_capped(resp, url)
+        payload = await read_capped(resp, url, _MAX_UNPACKED_BYTES)
     if memo is not None:
         memo[url] = base64.b64encode(payload).decode("ascii")
     return payload

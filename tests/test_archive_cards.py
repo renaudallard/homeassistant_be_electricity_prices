@@ -45,7 +45,10 @@ from custom_components.be_electricity_prices.providers import (
     wasewind,
 )
 from custom_components.be_electricity_prices.providers._parse import require_every_area
-from custom_components.be_electricity_prices.providers._pdf import fetch_text
+from custom_components.be_electricity_prices.providers._pdf import (
+    fetch_text,
+    memoise_text_fetches,
+)
 from custom_components.be_electricity_prices.providers._rates import (
     Contract,
     FixedRates,
@@ -5493,6 +5496,26 @@ def _fluvius_sheets(out: Path, sources: list[dict[str, str]]) -> dict[str, bytes
         name = f"fluvius_{area.group(1).replace('-', '_')}_2026.xlsx"
         sheets[fluvius._SITE + link.group(1)] = (FIXTURES / name).read_bytes()
     return sheets
+
+
+async def test_a_workbook_past_its_cap_is_not_kept_in_the_memo() -> None:
+    """A text memo keeps each workbook it reads, whether or not it parses,
+    so the download is held to what a sheet may inflate to: a server
+    answering a sheet's link with 8 MiB is refused before it is kept."""
+    held = json.loads((_WASEWIND / _WASEWIND_ROW).read_text())["_sources"]
+    pages = {
+        s["url"]: ac.read_text(_WASEWIND / s["text"])
+        for s in held
+        if s["url"].startswith(fluvius._SITE)
+    }
+    sheets = _fluvius_sheets(_WASEWIND, held)
+    big = b"PK" + b"\0" * (8 * 1024 * 1024)
+    site = _Session({**pages, **{url: big for url in sheets}})
+    memo: dict[str, str] = {}
+    with memoise_text_fetches(memo):
+        got = await fluvius.ensure_area_terms(site, 2026, "fluvius_west")  # type: ignore[arg-type]
+    assert got is None
+    assert not [url for url in memo if url.endswith(".xlsx")]
 
 
 async def test_every_card_of_a_run_names_the_network_sheets_it_read(
