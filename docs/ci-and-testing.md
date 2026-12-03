@@ -1455,7 +1455,9 @@ in the archive, and `json` the row itself; a month copied from the supplier's ar
 off it". A card that downloaded and would not parse gets a cell too, `pdf` and `(not parsed)`
 with no `json`: some months a supplier publishes its card as page images that no reader can
 read, and those bytes are uploaded like any other card, so something has to say which card they
-are. `_write_unparsed` keeps that list in `unparsed.json`, by the row the card would have become,
+are. A card whose row the walk or the backfill refused to write (`_stored`), a figure out of its
+unit's bounds being a misread, is named too (`_name_misread`), so a parser fix still reaches it.
+`_write_unparsed` keeps that list in `unparsed.json`, by the row the card would have become,
 merged with what earlier runs saw so a run over one supplier does not forget the others, and an
 entry whose month has a row is dropped, so a month that starts parsing leaves by itself, as is one
 whose cards a row the walk filed for the same contract and region already reads: a card filed

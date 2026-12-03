@@ -2069,6 +2069,105 @@ def test_a_row_holding_a_figure_out_of_its_bounds_is_not_written(
     assert row.read_bytes() == held
 
 
+async def test_a_card_refused_for_a_figure_out_of_bounds_is_read_again(
+    tmp_path: Path,
+) -> None:
+    """A card read with a figure out of its bounds is a misread, which is not
+    archived. It is named on the sheet like one whose parse raised, under
+    every product read off it, though a card two products share is
+    downloaded for the first alone, so once the parser is fixed the retry
+    makes their rows from the kept copy, after the supplier has stopped
+    serving it."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF v1"})
+    levy = [0.0817]
+
+    async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        snap = await _pdf_fetch(session, [])(_session, contract, region)
+        return replace(snap, taxes=replace(snap.taxes, wallonia_renewables=levy[0]))
+
+    extractor = _extractor(fetch, contracts=("acme_fix", "acme_var"))
+    first = await ac.archive(
+        out, extractors=[extractor], pdf_dir=pdfs, now=NOW, sleep=_no_sleep
+    )
+    assert len(first.failed) == 2
+    assert all("wallonia_renewables" in line for line in first.failed)
+    rows = [
+        out / f"cards/acme/{c}/wallonia/2026-09.json" for c in ("acme_fix", "acme_var")
+    ]
+    assert not any(row.exists() for row in rows)
+    card = [{"url": PDF_URL, "pdf": hashlib.sha256(b"%PDF v1").hexdigest()}]
+    assert json.loads((out / "unparsed.json").read_text()) == {
+        "acme/acme_fix/wallonia/2026-09": card,
+        "acme/acme_var/wallonia/2026-09": card,
+    }
+
+    levy[0] = 0.0256
+    session.pdfs.clear()
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        reparse=True,
+        now=NOW.replace(day=12),
+        sleep=_no_sleep,
+    )
+    assert summary.reparsed == 2
+    for row in rows:
+        assert json.loads(row.read_text())["taxes"]["wallonia_renewables"] == 0.0256
+    assert not (out / "unparsed.json").exists()
+
+
+async def test_a_past_card_refused_for_a_figure_out_of_bounds_is_named(
+    tmp_path: Path,
+) -> None:
+    """The backfill names a card it refuses the same way, under the month
+    asked, as it names one whose parse raised."""
+    out = tmp_path / "out"
+    old_url = "https://acme.test/2026-08.pdf"
+    session = _PdfSession({PDF_URL: b"%PDF v1", old_url: b"%PDF august"})
+
+    def render(payload: bytes) -> str:
+        return payload.decode()
+
+    async def fetch_for_month(
+        _session: Any, contract: str, region: str, month: date
+    ) -> SupplierSnapshot:
+        await _pdf._pdf_text(
+            session,  # type: ignore[arg-type]
+            old_url,
+            variant="plain",
+            timeout=5,
+            render=render,
+        )
+        snap = make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=0.25),
+            publication_label="augustus 2026",
+            source_url=old_url,
+        )
+        return replace(snap, taxes=replace(snap.taxes, wallonia_renewables=0.0817))
+
+    extractor = replace(
+        _extractor(_pdf_fetch(session, [])), fetch_for_month=fetch_for_month
+    )
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=tmp_path / "pdfs",
+        backfill_months=1,
+        now=NOW,
+        sleep=_no_sleep,
+    )
+    assert (summary.stored, summary.backfilled) == (1, 0)
+    assert "wallonia_renewables" in summary.failed[0]
+    digest = hashlib.sha256(b"%PDF august").hexdigest()
+    assert json.loads((out / "unparsed.json").read_text()) == {
+        "acme/acme_fix/wallonia/2026-08": [{"url": old_url, "pdf": digest}]
+    }
+
+
 def _text_fetch(session: _Session, parser: dict[str, str], seen: list[date]) -> Fetch:
     """A fetch whose parse depends on a knob the test turns, reading its
     page through the memo like a real extractor and noting today's date.

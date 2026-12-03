@@ -1056,7 +1056,9 @@ def _write_card(
 # refused by Home Assistant's encoder in a parsed field and by UTF-8 in a
 # source, and an installation reads the row as UTF-8. A figure out of its
 # unit's bounds (snapshot_figures.py) raises ValueError, since an
-# installation refuses the row whole: a misread card is not archived.
+# installation refuses the row whole: a misread card is not archived. The
+# walk and the backfill name its card in unparsed.json (_name_misread) as
+# they name one whose parse raised, so a parser fix still reaches it.
 _UNWRITABLE = (TypeError, UnicodeEncodeError, ValueError)
 
 
@@ -1325,6 +1327,24 @@ def _unparsed_sources(cards: _Cards) -> list[dict[str, str]]:
     """
     seen: dict[str, str] = dict(cards.seen)
     return [{"url": url, "pdf": digest} for url, digest in sorted(seen.items())]
+
+
+def _name_misread(
+    unreadable: dict[str, list[dict[str, str]]],
+    key: str,
+    sources: list[dict[str, str]],
+) -> None:
+    """Name under ``key`` the cards a row ``_stored`` refused was read from,
+    as a card whose parse raised is named, so a parser fix still reaches a
+    misread card. Taken from the row's sources rather than the downloads: a
+    card two products share is downloaded for the first one alone."""
+    read = {
+        s["url"]: digest_of(s["pdf"]) for s in sources if s.get("url") and s.get("pdf")
+    }
+    if read:
+        unreadable[key] = [
+            {"url": url, "pdf": pdf} for url, pdf in sorted(read.items())
+        ]
 
 
 def _name_refused(
@@ -2509,6 +2529,11 @@ async def archive(
                     ),
                 )
                 if changed is None:
+                    _name_misread(
+                        unreadable,
+                        _unparsed_key(ex.id, contract, region, seen_month),
+                        sources,
+                    )
                     continue
                 if changed:
                     summary.stored += 1
@@ -2681,6 +2706,11 @@ async def archive(
                         ),
                     )
                     if written is None:
+                        _name_misread(
+                            unreadable,
+                            _unparsed_key(ex.id, contract, region, month_id),
+                            sources,
+                        )
                         continue
                     if held is None:
                         summary.backfilled += 1
