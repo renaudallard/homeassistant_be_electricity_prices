@@ -3072,6 +3072,43 @@ async def test_a_retried_card_is_filed_under_the_month_it_names(
     }
 
 
+def test_a_misread_card_another_month_s_row_reads_leaves_the_sheet(
+    tmp_path: Path,
+) -> None:
+    """A misread card is named with the page it was found on, which holds no
+    PDF. Judged by every source, the page counted as a card no row reads,
+    and an entry whose card the walk filed under the month it names stayed
+    on the sheet as not parsed. It is judged by its cards."""
+    digest = hashlib.sha256(b"%PDF v1").hexdigest()
+    page = {
+        "url": "https://acme.test/tarieven",
+        "variant": "text",
+        "text": "texts/a.txt",
+    }
+    ac._write_card(
+        tmp_path,
+        "acme",
+        "acme_fix",
+        "wallonia",
+        "2026-09",
+        make_snapshot(supplier="acme", contract="acme_fix"),
+        [{"url": PDF_URL, "variant": "plain", "text": "texts/b.txt", "pdf": digest}],
+        NOW,
+        "live",
+    )
+    misread = {
+        "acme/acme_fix/wallonia/2026-10": [{"url": PDF_URL, "pdf": digest}, page]
+    }
+    ac._write_unparsed(tmp_path, misread, 12, NOW.date())
+    assert not (tmp_path / "unparsed.json").exists()
+    # A card no row reads keeps its entry, page and all.
+    misread = {
+        "acme/acme_fix/wallonia/2026-10": [{"url": PDF_URL, "pdf": "0" * 64}, page]
+    }
+    ac._write_unparsed(tmp_path, misread, 12, NOW.date())
+    assert json.loads((tmp_path / "unparsed.json").read_text()) == misread
+
+
 def test_replay_session_refuses_what_it_does_not_hold(tmp_path: Path) -> None:
     replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
 
