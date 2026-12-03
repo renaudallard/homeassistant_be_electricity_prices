@@ -398,6 +398,58 @@ async def test_the_signing_card_pays_its_korting_on_the_anniversary(
     assert window_welcome_credit(signing, entry, year, date(2026, 11, 30), 0.0, {}) == 0
 
 
+@pytest.mark.parametrize(
+    ("start", "credit"),
+    [
+        # The takeover day, typed as the start date the README warns about:
+        # no card was published for it.
+        ("2026-09-01", 0.0),
+        # A signing month whose card does not answer.
+        ("2025-07-15", 0.0),
+        # The last card's own month, which grants it.
+        ("2026-07-10", 50.0),
+    ],
+)
+async def test_the_last_card_standing_in_grants_no_korting(
+    hass: HomeAssistant, freezer: Any, start: str, credit: float
+) -> None:
+    """The July 2026 card stands in for a signing month with no card, and its
+    korting is the offer of the month it is valid for, so it goes to a
+    contract signed in July 2026 and to no other."""
+    freezer.move_to("2027-09-05 12:00:00+02:00")
+    entry = make_entry(
+        supplier="dats24",
+        contract=_CONTRACT,
+        region=const.REGION_FLANDERS,
+        dso=const.DSO_FLUVIUS_ANTWERPEN,
+        card_archive=False,
+        contract_start_date=start,
+    )
+    seen: list[str] = []
+    _monthly_snapshots(hass).clear()
+    with patch.object(
+        dats24, "fetch_pdf_text_layout", _serving(_texts("2026-07"), seen)
+    ):
+        current = await dats24.fetch(MagicMock(), _CONTRACT, const.REGION_FLANDERS)
+        signing = await signing_month_snapshot(
+            hass,
+            MagicMock(),
+            EXTRACTORS["dats24"],
+            _CONTRACT,
+            const.REGION_FLANDERS,
+            entry,
+            current,
+        )
+    assert signing.publication_label == "juli 2026"
+    assert current.welcome_credit_eur == pytest.approx(50.0)
+    for year in (2026, 2027):
+        window = (date(year, 1, 1), date(year, 12, 31))
+        expected = credit if year == 2027 else 0.0
+        assert window_welcome_credit(signing, entry, *window, 0.0, {}) == pytest.approx(
+            expected
+        )
+
+
 def test_the_years_after_the_last_card_take_the_regulators_network() -> None:
     """The July 2026 card prints 2026's network tariffs and no card follows
     it, so a month of 2027 on takes its area's figures off that year's

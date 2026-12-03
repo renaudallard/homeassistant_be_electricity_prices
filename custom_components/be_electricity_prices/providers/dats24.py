@@ -231,6 +231,8 @@ async def fetch_for_month(
 
 def parse_snapshot(text: str, source_url: str, region: str) -> SupplierSnapshot:
     """Pure parser exposed for unit tests."""
+    valid_until = parse_valid_until(text)
+    welcome = _extract_welcome_credit(text)
     return SupplierSnapshot(
         supplier="dats24",
         contract=_CONTRACT_ID,
@@ -239,10 +241,21 @@ def parse_snapshot(text: str, source_url: str, region: str) -> SupplierSnapshot:
         taxes=_extract_taxes(text, region),
         source_url=source_url,
         publication_label=_extract_publication(text),
-        valid_until=parse_valid_until(text),
+        valid_until=valid_until,
         injection=_extract_injection(text, region),
-        welcome_credit_eur=_extract_welcome_credit(text),
+        welcome_credit_eur=welcome,
         welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY,
+        # The korting is the offer of the month the card is valid for ("GELDIG
+        # VAN 1 JULI 2026 T.E.M 31 JULI 2026"), and it "geldt niet op aankopen
+        # gedaan vóór het begin van deze actie", so a card standing in for
+        # another signing month grants it to nobody (``cohort._signed_in``):
+        # the last card for a month after it, or for one whose card did not
+        # answer. Luminus's campaign is held to its card's month the same way.
+        welcome_credit_signing_month=(
+            valid_until.replace(day=1)
+            if welcome is not None and valid_until is not None
+            else None
+        ),
     )
 
 

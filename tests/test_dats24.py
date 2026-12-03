@@ -627,12 +627,15 @@ def test_the_korting_is_a_lump_paid_after_a_year(card: str) -> None:
     from custom_components.be_electricity_prices.providers import dats24
 
     name = f"dats24_groen_variabel_{card}.pdf"
+    # The offer of the month the card is valid for, and of no other.
+    month = date(2026, 4, 1) if card == "apr" else date(int(card[:4]), int(card[5:]), 1)
     for region in ("flanders", "wallonia"):
         snap = parse_snapshot(fixture_text(name, layout=True), "test://", region)
         assert snap.welcome_credit_eur == pytest.approx(50.0)
         assert snap.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY
         assert snap.welcome_credit_after_months == 12
         assert not snap.welcome_credit_lump_capped
+        assert snap.welcome_credit_signing_month == month
     assert dats24._extract_welcome_credit(fixture_text(name)) == pytest.approx(50.0)
 
 
@@ -643,7 +646,9 @@ def test_a_card_without_the_korting_grants_nothing() -> None:
     from custom_components.be_electricity_prices.providers import dats24
 
     april_2023 = fixture_text("dats24_groen_variabel_2023-04.pdf", layout=True)
-    assert parse_snapshot(april_2023, "test://", "flanders").welcome_credit_eur is None
+    snap = parse_snapshot(april_2023, "test://", "flanders")
+    assert snap.welcome_credit_eur is None
+    assert snap.welcome_credit_signing_month is None
     unpaid = _text().replace("na dat jaar", "na de actie")
     assert dats24._extract_welcome_credit(unpaid) is None
 
