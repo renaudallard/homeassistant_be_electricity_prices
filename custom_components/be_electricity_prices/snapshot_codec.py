@@ -530,7 +530,12 @@ class _MigratingStore(Store[dict[str, Any]]):
 # v96: energie.be's December 2026 cards, whose price row the layout reading
 # splits over two lines: a v95 row took the dynamic card's feed-in figure for
 # the WKK levy and the fixed card's levies for its rate and standing charge.
-_SNAPSHOT_SCHEMA_VERSION = 96
+# v97: Cociter's December 2026 trihoraire card, whose PIC row prints the cap,
+# Mega's Walloon cards billing their day/night pair by Impact band, Mega's
+# feed-in bonus over the term its card grants and DATS 24's one-off korting:
+# a v96 row dropped the capped row's formula and with it the month indexing of
+# all three bands, and read none of the other three.
+_SNAPSHOT_SCHEMA_VERSION = 97
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
