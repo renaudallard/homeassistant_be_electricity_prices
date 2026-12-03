@@ -71,9 +71,8 @@ def parse_index_document(text: str) -> dict[date, tuple[float, float]]:
 
     Only a row with a figure in every column is read: the figures carry no
     position, so in a shorter row nothing says which one is missing, and the
-    running quarter's months are such rows until it is over. A quarter's
-    other months give its value where one of them lacks a figure. Raises
-    ExtractorError when the document names neither column.
+    running quarter's months are such rows until it is over. Raises
+    ExtractorError when its heading does not name each column once.
     """
     header = _HEADER_RE.search(text)
     columns = _COLUMN_RE.findall(header.group(0)) if header else []

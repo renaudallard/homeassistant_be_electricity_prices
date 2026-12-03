@@ -550,7 +550,7 @@ VAT-exempt), so `vat_rate=0.0` is set explicitly (`test_taxes_vat_rate_zero`).
 | overlay field | card row | regex | required |
 | --- | --- | --- | --- |
 | `federal_excise` | Bijzondere accijns op Energie (c€/kWh) | `_EXCISE_RE` | yes; its footnote said "Degressiviteit van toepassing voor verbruik > 20,000 kWh" until July 2026 without printing the other rates, so no bands are read |
-| `energy_contribution` | Bijdrage op de Energie (c€/kWh) | `_CONTRIB_RE` | yes |
+| `energy_contribution` | Bijdrage op de Energie (c€/kWh) | `_CONTRIB_RE` | no (0.0 default: the levy was abolished on 2026-08-01 and the row may go with it) |
 | `flanders_renewables` | GSC + WKK (c€/kWh) | `_GSC_RE`, `_WKK_RE`, or the November 2026 price row (`price_row`) | yes (both) |
 | `energy_fund_eur_per_month` | Bijdrage Energiefonds Residentieel (EUR/maand) | `_FUND_RE` | no (0.0 default) |
 
@@ -736,7 +736,7 @@ contribution 0), so the pair covers both sides of that change.
 | Solar credit wrong or "injection formula row not found" | `_INJECTION_RE` | the "Terugleveringsvergoeding" section header reworded, or the sign dropped |
 | Solar credit roughly double on the variable contract | `spp_indexed` / `_spp_weighting_enabled` | the flag was dropped, or the Synergrid profile silently stopped being fetched, so the formula resolves against the energy leg's Belpex_RLP mean instead of Belpex_SPP |
 | Solar credit slightly off (a few tenths of a cent) on the variable contract | expected while the Synergrid profile is unavailable | the card's printed indicative is a VNR forecast; it is the deliberate fallback, and the credit firms up once the profile loads |
-| Tax under/over-billing or "tax block"/"GSC/WKK" errors | `_extract_taxes` regexes (-221) | a levy row label or unit changed; energy fund is the only optional one |
+| Tax under/over-billing or "tax block"/"GSC/WKK" errors | `_extract_taxes` regexes | a levy row label or unit changed; the energy contribution and the energy fund are the optional ones, 0.0 when absent |
 | Professional rows leaking into the snapshot | `_PROF_HEADER_RE` / `_residential` | the professional section header wording changed |
 | Empty publication label, live check flags the month | `_LABEL_RE`, `_TITLE_RE` | the residential card title was reworded again |
 | "energie.be: card read without its plain text" | `fetch` / `_plain` | a caller parsed a November 2026 card from its layout text alone |
