@@ -56,8 +56,10 @@ month is billed 12,98 c€/kWh whatever its day, and with it off the reissue's 1
 
 A household that ticks 'The "Tariff card month" field holds the day I signed' has its signing card read by that
 day instead (`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
-card Bolt reissued has an answer: its `_2` card is read first, a 404 meaning the month has one card
-and answering None, and the card whose title names days that hold the day signed is the one billed,
+card Bolt reissued has an answer: its `_2` card is read first, a 404 or 410 meaning the month has one card
+and answering None, an answer the store keeps. Any other failure raises (a web page served in a card's
+place, a card that does not read, the card found failing to parse or naming another month), so the
+day is asked again on the failure marker (`_read_filed`). The card whose title names days that hold the day signed is the one billed,
 through the same parse, Dutch edition and month check as `fetch_for_month` (`_fixed_month_card`).
 March 2026 is the only such month on file: 12,98 up to the 13th, 15,61 from the 14th, the archive on
 or off. The day's card is not settled in place as a month's row is, since the contract takes only

@@ -1080,6 +1080,81 @@ async def test_a_day_read_that_fails_in_transit_raises(
 
 
 @pytest.mark.parametrize(
+    "failing",
+    ["fix_res_el_fr_202603_2.pdf", "fix_res_el_fr_202603.pdf"],
+    ids=["reissue", "first card"],
+)
+@pytest.mark.parametrize(
+    "error",
+    ["expected a PDF, got a web page at {url}", "Bolt: the card at {url} is empty"],
+    ids=["web page", "unreadable"],
+)
+async def test_a_day_card_read_wrong_raises_rather_than_reads_one_card(
+    monkeypatch: pytest.MonkeyPatch, failing: str, error: str
+) -> None:
+    """Only Bolt's 404 says the month had one card, an answer kept for
+    good: a web page served in either card's place, or a card that would not
+    read, raises, so the day is asked again."""
+    _serve_march(monkeypatch, _MARCH_CARDS)
+    served = bolt_mod.fetch_pdf_text_layout
+
+    async def text(session: Any, url: str, **kw: Any) -> str:
+        if url.endswith("/" + failing):
+            raise ExtractorError(error.format(url=url))
+        return await served(session, url, **kw)
+
+    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
+    with pytest.raises(ExtractorError):
+        await bolt_mod.fetch_on_day(
+            None,  # type: ignore[arg-type]
+            "bolt_fix",
+            "flanders",
+            date(2026, 3, 20),
+        )
+
+
+async def test_a_reissue_bolt_says_is_gone_reads_one_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 410 is Bolt saying it files no such card, as its 404 is."""
+
+    async def text(_session: object, url: str, **_kw: object) -> str:
+        raise ExtractorError(f"HTTP 410 fetching {url}")
+
+    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
+    got = await bolt_mod.fetch_on_day(
+        None,  # type: ignore[arg-type]
+        "bolt_fix",
+        "flanders",
+        date(2026, 3, 20),
+    )
+    assert got is None
+
+
+async def test_a_day_card_that_does_not_parse_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A reissue on file whose card does not parse is no month with one
+    card either: the day is asked again."""
+    _serve_march(monkeypatch, {"fix_res_el_fr_202603.pdf": "bolt_fix_2026-03.pdf"})
+    served = bolt_mod.fetch_pdf_text_layout
+
+    async def text(session: Any, url: str, **kw: Any) -> str:
+        if url.endswith("_2.pdf"):
+            return "Bolt Fixe\n14/03/2026 - 31/03/2026 - résidentiel"
+        return await served(session, url, **kw)
+
+    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
+    with pytest.raises(ExtractorError, match="did not read"):
+        await bolt_mod.fetch_on_day(
+            None,  # type: ignore[arg-type]
+            "bolt_fix",
+            "flanders",
+            date(2026, 3, 20),
+        )
+
+
+@pytest.mark.parametrize(
     ("signed", "day", "single"),
     [
         (False, "2026-03-20", 0.1298),

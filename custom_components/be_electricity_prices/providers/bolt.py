@@ -628,7 +628,9 @@ async def fetch_on_day(
 ) -> SupplierSnapshot | None:
     """The fixed card in force on ``day``, for a month Bolt reissued its card
     in, or None for a month with one card or a variable product
-    (``_bolt_days.card_on_day``). A transient failure raises."""
+    (``_bolt_days.card_on_day``). Any failure raises, a card found that does
+    not parse or is not that month's included: None is kept for good as a
+    month with one card, a failure is asked again."""
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None or contract.folder != "fix":
         return None
@@ -639,7 +641,10 @@ async def fetch_on_day(
     )
     if found is None:
         return None
-    return await _fixed_month_card(session, contract, region, day.replace(day=1), found)
+    snap = await _fixed_month_card(session, contract, region, day.replace(day=1), found)
+    if snap is None:
+        raise ExtractorError(f"Bolt: the card in force on {day} did not read")
+    return snap
 
 
 async def _fixed_month_card(

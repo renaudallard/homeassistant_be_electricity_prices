@@ -41,7 +41,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import date, timedelta
 
-from ._pdf import is_transient_fetch_error
+from ._pdf import is_missing_card_error, is_transient_fetch_error
 from .base import ExtractorError
 
 # Reads a card's text off its address.
@@ -104,6 +104,21 @@ async def _read(read: TextReader, url: str) -> str | None:
         return None
 
 
+async def _read_filed(read: TextReader, url: str) -> str | None:
+    """The card's text, or None where Bolt files no card at ``url``: its
+    CDN answers a reissue it never made with a 404 (checked 3 December
+    2026). Any other failure raises, a web page served in the card's place
+    or a card that would not read included, since an answer of None is
+    kept for good as a month with one card."""
+    try:
+        return await read(url)
+    except ExtractorError as err:
+        message = str(err)
+        if message.startswith("HTTP ") and is_missing_card_error(message):
+            return None
+        raise
+
+
 async def card_on_last_day(
     read: TextReader, url_of: CardUrl, year_month: date
 ) -> tuple[str, str] | None:
@@ -137,14 +152,14 @@ async def card_on_day(
     Bolt reissued its card in, or None for a month with one card: the one
     whose title names days that hold ``day``. A month whose reissue does not
     say which days each card is for has no answer either, and its month's
-    card stands."""
+    card stands. A read that fails other than on Bolt's 404 raises."""
     month = f"{day:%Y%m}"
     reissue_url = url_of(f"{month}_2")
-    reissue = await _read(read, reissue_url)
+    reissue = await _read_filed(read, reissue_url)
     if reissue is None:
         return None
     first_url = url_of(month)
-    first = await _read(read, first_url)
+    first = await _read_filed(read, first_url)
     for url, text in ((first_url, first), (reissue_url, reissue)):
         days = None if text is None else card_days(text)
         if text is not None and days is not None and days[0] <= day <= days[1]:
