@@ -1868,12 +1868,23 @@ on a stand-in card or left with a card or a network sheet not read, the card
 signed on was read, no year was weighted on another year's profile and no
 read failed (false when a month's card lacks the
 entry's network, an hour has no day-ahead for its energy, or an exported
-hour had no feed-in credit), and the walk's `breakdown` (the kWh, the
-energy, network, tax and fee legs, and the days or hours it saw and
-priced). A start before 1 February 2022 or before the last recorded change
-of contract is refused, and so is a window of more than two years: past a
-year, a day of the profile weights both of its dates on the later one's
-curve.
+hour had no feed-in credit), and the walk's `breakdown`: the kWh billed
+(`consumption_ytd_kwh`, `injection_ytd_kwh`), the supplier's energy component
+and the region's green electricity contribution of those kWh
+(`energy_component_ytd_eur`, `green_component_ytd_eur`), what the kWh cost
+all in, network and taxes included and net of the feed-in credit, before a
+compensation net is held at zero (`energy_ytd_raw_eur`, on the per-day walk
+and on a compensation entry), the fees (`fees_ytd_eur`, made of
+`standing_charges_ytd_eur`, `prosumer_ytd_eur` and `capacity_ytd_eur` on
+`billed_peak_kw`), the welcome credit (`welcome_credit_eur`), on a Walloon
+double-flow meter the network its net and gross draws pay and the rebate
+that caps it (`net_network_ytd_eur`, `gross_network_ytd_eur`,
+`network_cap_rebate_eur`), and the days or hours it saw and priced
+(`days_seen`, `days_priced`, `days_elapsed`, or the `hours_` ones). The
+network and the taxes of the kWh are not split out. A start before
+1 February 2022 or before the last recorded change of contract is refused,
+and so is a window of more than two years: past a year, a day of the
+profile weights both of its dates on the later one's curve.
 
 ### Diagnostics
 
