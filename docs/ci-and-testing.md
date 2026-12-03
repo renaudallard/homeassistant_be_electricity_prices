@@ -358,7 +358,8 @@ validation (`scripts/live_check.py`), taking them from the one `providers/_rates
 `base` and every provider import, so class identity matches. The VREG ceiling reader comes from
 `providers/_parse.py` the same way. `test_the_loader_binds_what_the_providers_use` runs the real
 loader, because a module split that moves one of these names otherwise surfaces only as a
-nightly run dying before its first card.
+nightly run dying before its first card. It also holds every package module the loader pulled in
+to the workflow's pull-request paths, so a pull request touching one runs the check on real cards.
 
 ### Structure and main functions
 
@@ -1712,8 +1713,10 @@ Runs on the daily `cron: "17 6 * * *"` (06:17 UTC, after suppliers' overnight pu
 manual dispatch, and on pull requests that touch `providers/**`, the package modules it loads
 beside them or the providers import (`const.py`, `api.py`, `archive_table.py`, `brugel.py`,
 `cwape.py`, `day_night.py`, `excise_law.py`, `fluvius.py`, `law_archive.py`, `pricing.py`,
-`synergrid.py`, `vat_rates.py`), `scripts/live_check.py`, `scripts/card_finder.py` and
-`scripts/card_texts.py` (which it imports), or the workflow itself
+`snapshot_figures.py`, `synergrid.py`, `vat_rates.py`, a list
+`test_the_loader_binds_what_the_providers_use` holds to what `_load_providers` loads),
+`scripts/live_check.py`, `scripts/card_finder.py` and `scripts/card_texts.py` (which it imports),
+or the workflow itself
 (`.github/workflows/live_check.yml`). It runs as two jobs. `check` runs the extractors and the
 card readers, third-party code, on what the suppliers serve, with a read-only `github.token` and
 `persist-credentials: false`. `file` holds the `issues: write` token, runs no Python and files the

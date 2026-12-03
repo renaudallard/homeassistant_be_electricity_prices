@@ -23,7 +23,8 @@ on:
     paths:
       - "custom_components/be_electricity_prices/providers/**"
       # What live_check loads beside providers/, and what the providers
-      # import from the package.
+      # import from the package, which
+      # test_the_loader_binds_what_the_providers_use holds this list to.
       - "custom_components/be_electricity_prices/const.py"
       - "custom_components/be_electricity_prices/api.py"
       - "custom_components/be_electricity_prices/archive_table.py"
@@ -34,6 +35,7 @@ on:
       - "custom_components/be_electricity_prices/fluvius.py"
       - "custom_components/be_electricity_prices/law_archive.py"
       - "custom_components/be_electricity_prices/pricing.py"
+      - "custom_components/be_electricity_prices/snapshot_figures.py"
       - "custom_components/be_electricity_prices/synergrid.py"
       - "custom_components/be_electricity_prices/vat_rates.py"
       - "scripts/live_check.py"

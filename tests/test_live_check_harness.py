@@ -2032,6 +2032,24 @@ def test_the_loader_binds_what_the_providers_use(
         fluvius = sys.modules["be_pkg.fluvius"]
         assert lc._READ_ANALOG_SURCHARGE is fluvius.read_analog_surcharge
         assert len(lc._FLUVIUS_AREAS) == 8
+        # A pull request touching any package module the loader pulled in,
+        # its own or one a provider imports, runs the check on real cards.
+        import yaml  # type: ignore[import-untyped]
+
+        workflow = yaml.safe_load(
+            (
+                Path(__file__).resolve().parents[1] / ".github/workflows/live_check.yml"
+            ).read_text()
+        )
+        # YAML 1.1 reads the key "on" as true.
+        paths = set(workflow[True]["pull_request"]["paths"])
+        pulled = {
+            f"custom_components/be_electricity_prices/{name.removeprefix('be_pkg.')}.py"
+            for name in sys.modules
+            if name.startswith("be_pkg.") and not name.startswith("be_pkg.providers")
+        }
+        assert "custom_components/be_electricity_prices/const.py" in pulled
+        assert pulled - paths == set()
     finally:
         for name in set(sys.modules) - before:
             if name == "be_pkg" or name.startswith("be_pkg."):
