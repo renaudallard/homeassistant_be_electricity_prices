@@ -1854,9 +1854,9 @@ good, with each month's own levies and network); a month of a Luminus
 contract signed before November 2026 whose green energy cost look-back passed
 a card that could not be read just now, billed without that cost or on the
 card held behind it until the read works, is listed in `months_not_read`;
-a month of an entry taking its network off its region's sheet (a custom
-entry asking for it, or a withdrawn product past its last card's year) whose
-sheet could not be read just now, billed on the figures typed or the card's
+a month of the running year of an entry taking its network off its region's
+sheet (a custom entry asking for it, or a withdrawn product past its last
+card's year) whose sheet could not be read just now, billed on the figures typed or the card's
 own table until the read works, is listed in `network_months_not_read`;
 the month the contract was signed in, when the window reaches the months that
 card prices and it could not be read just now, each month then billed on its
