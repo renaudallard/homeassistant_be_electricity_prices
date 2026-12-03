@@ -429,13 +429,22 @@ _PLAIN_HEADS = "Energieprijs Vaste vergoeding GSC WKK\n"
         pytest.param(_PLAIN_HEADS + "1 c€/kWh " * 20_000, id="values"),
         pytest.param("GSC" + " " * 100_000, id="blanks after a head"),
         pytest.param("GSC WKK\n" * 20_000, id="head lines"),
+        pytest.param(
+            _PLAIN_HEADS
+            + "18,59\nc€/kWh\n15\n€/jaar\n1,17\nc€/kWh\n0,39\nc€/kWh\n"
+            + "Terugleveringsvergoeding\n"
+            + " " * 100_000,
+            id="blanks before the feed-in",
+        ),
     ],
 )
 def test_a_crafted_plain_row_is_read_in_time_linear_in_its_length(
     crafted: str,
 ) -> None:
     """The plain reading's price row on runs of blank lines, digits, values
-    or heads where its parts are expected, each about 100,000 characters."""
+    or heads where its parts are expected, each about 100,000 characters. The
+    blanks ahead of the feed-in's optional sign were split between the runs
+    either side of it in every way."""
     from custom_components.be_electricity_prices.providers import _energiebe_row
 
     started = time.perf_counter()

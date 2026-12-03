@@ -260,7 +260,10 @@ formula follows "formule vervullen van onze verplichtingen ...", and the variabl
   own with its unit, then "Terugleveringsvergoeding" and the feed-in with its. Each value
   is paired with its head by that order, never by its place on the layout reading, and
   GSC plus WKK go to the shared tax reader as one levy (`levy=` of
-  `regional_tax_overlay`); `_WKK_RE` would read the energy price there.
+  `regional_tax_overlay`); `_WKK_RE` would read the energy price there. The blanks ahead
+  of the feed-in's optional sign are taken whole: split between the runs either side of
+  it, a run of them with no figure after it cost its square
+  (`test_a_crafted_plain_row_is_read_in_time_linear_in_its_length`).
 
 The December 2026 cards, put up on 2 December at 14:38 UTC, keep the layout reading's
 heading line but print one value of the row on the line under the others: the dynamic

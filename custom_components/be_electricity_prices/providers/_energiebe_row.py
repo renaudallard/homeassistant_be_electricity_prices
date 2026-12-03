@@ -51,14 +51,17 @@ from .base import ExtractorError
 # the dynamic card's feed-in figure was taken for the WKK levy. Each value is
 # paired with its head here, by order, and held to its unit; the standing
 # charge's is held to "/jaar" alone, so a render dropping its € leaves the
-# card read. The feed-in value is signed, as energiebe.py's Zonnestroom one.
+# card read. The feed-in value is signed, as energiebe.py's Zonnestroom one,
+# and the blanks before its sign are taken whole: split between the runs
+# either side of a sign the card does not print, a long run of them with no
+# figure after it took time in its square.
 _ROW_VALUE = r"\d+(?:[.,]\d+)?"
 _ROW_HEAD = r"Energieprijs|Vaste[ \t]+vergoeding|GSC|WKK"
 _ROW_PAIR = rf"({_ROW_VALUE})[ \t\n]*(c€/kWh|[^\s\d/]*/jaar)"
 _PLAIN_ROW_RE = re.compile(
     rf"^((?:[ \t]*(?:{_ROW_HEAD})){{4}})[ \t]*\n"
     rf"((?:[ \t\n]*(?>{_ROW_VALUE})[ \t\n]*(?:c€/kWh|[^\s\d/]*/jaar)){{4}})[ \t]*\n"
-    rf"[ \t]*Terugleveringsvergoeding[ \t]*\n[ \t]*([{SIGN_CHARS}]?)[ \t]*"
+    rf"[ \t]*Terugleveringsvergoeding[ \t]*\n[ \t]*+([{SIGN_CHARS}]?)[ \t]*"
     rf"({_ROW_VALUE})[ \t]*\n[ \t]*(\S*)",
     re.MULTILINE,
 )
