@@ -561,6 +561,16 @@ async def test_an_earlier_year_is_weighted_on_its_own_curve(
     assert [call.args[1] for call in mock.await_args_list] == [2026, 2025, 2024, 2023]
     kept = {year for _kind, year, _blend in _profile_cache(hass)}
     assert kept == {2025, 2026}
+    # And says which year's curve it is, for the bill_cost action to name a
+    # year weighted on another's.
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_rlp_blends",
+        new=AsyncMock(side_effect=fetch),
+    ):
+        assert await coord.rlp_year_curve(2026, "flanders") == (held, True)
+        assert await coord.rlp_year_curve(2027, "flanders") == (held, False)
+        assert await coord.rlp_year_curve(2025, "flanders") == (earlier, True)
+        assert await coord.rlp_year_curve(2024, "flanders") == (held, False)
 
 
 class _Page:

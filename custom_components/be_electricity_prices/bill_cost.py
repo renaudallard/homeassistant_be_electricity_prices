@@ -40,7 +40,9 @@ What the walk is handed is what the live tick hands it, for the days asked:
 the day-ahead those days need, held from the tick's prune while it runs, the
 sheets of each year they fall in, and the load and solar profiles. Those are
 keyed by (month, day, hour) without the year, so the window's are put
-together hour by hour, each from the curve of the year the hour falls in.
+together hour by hour, each from the curve of the year the hour falls in. A
+year whose own curve could not be had just now is weighted on the one held
+for another year, and named, not covered.
 
 Only the current contract is priced: days before the last recorded switch
 are refused rather than billed on the wrong supplier.
@@ -88,6 +90,8 @@ if TYPE_CHECKING:
 MAX_DAYS = 731
 
 type Curve = dict[tuple[int, int, int], float]
+# A year's curve, and whether it is that year's own (``rlp_year_curve``).
+type YearCurve = Callable[[int], Awaitable[tuple[Curve | None, bool]]]
 
 
 def _invalid(key: str, **placeholders: str) -> ServiceValidationError:
@@ -153,6 +157,31 @@ async def window_curve(
         key = key_of(hour)
         if curve is not None and key in curve:
             out[key] = curve[key]
+    return out
+
+
+async def _profile(
+    curve_of: YearCurve,
+    start: date,
+    end: date,
+    key_of: Callable[[datetime], tuple[int, int, int]],
+    name: str,
+    stood_in: list[JsonValueType],
+) -> Curve | None:
+    """``window_curve`` on ``curve_of``, naming in ``stood_in`` each year the
+    curve held for another year stood in for, its own not had just now: its
+    hours were weighted on another calendar's weekdays."""
+    years: list[int] = []
+
+    async def curve_for(year: int) -> Curve | None:
+        curve, own = await curve_of(year)
+        if not own:
+            years.append(year)
+        return curve
+
+    out = await window_curve(curve_for, start, end, key_of)
+    if out is not None:
+        stood_in.extend(f"{name} {year}" for year in years)
     return out
 
 
@@ -234,6 +263,8 @@ async def window_cost(
     extractor = get_extractor(entry.data[CONF_SUPPLIER])
     # The day-ahead of whole months, for a month mean the days are priced on.
     fetched_to = min(_month_end(end), today)
+    # The years another year's profile curve stood in for (``_profile``).
+    profiles: list[JsonValueType] = []
     coordinator._spot_prune_holds += 1
     try:
         spots, quarters = await _ensure_dynamic_spots(
@@ -247,15 +278,15 @@ async def window_cost(
             blend = _rlp_blend_for(priced.energy)
             await coordinator._ensure_rlp_weights(blend)
 
-            async def rlp_of(year: int) -> Curve | None:
-                return await coordinator.rlp_weights_for_year(year, blend)
+            async def rlp_of(year: int) -> tuple[Curve | None, bool]:
+                return await coordinator.rlp_year_curve(year, blend)
 
-            rlp = await window_curve(rlp_of, start, end, _local_key)
+            rlp = await _profile(rlp_of, start, end, _local_key, "load", profiles)
         spp = None
         if _spp_weighting_enabled(entry, priced):
             await coordinator._ensure_spp_weights()
-            spp = await window_curve(
-                coordinator.spp_weights_for_year, start, end, _utc_key
+            spp = await _profile(
+                coordinator.spp_year_curve, start, end, _utc_key, "solar", profiles
             )
         raw = coordinator._snapshot_raw
         await ensure_year_sheets(
@@ -325,6 +356,7 @@ async def window_cost(
             and not not_read
             and not network
             and signing is None
+            and not profiles
             and not failed
         ),
         "days": (end - start).days + 1,
@@ -336,5 +368,6 @@ async def window_cost(
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
         "load_profile": rlp is not None,
+        "profiles_not_read": profiles,
         "breakdown": {key: round(value, 4) for key, value in sorted(breakdown.items())},
     }

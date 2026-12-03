@@ -729,6 +729,14 @@ async def test_an_earlier_year_is_credited_on_its_own_solar_curve(
     assert earlier == {(6, 15, 10): 2025.0}
     assert [call.args[1] for call in mock.await_args_list] == [2026, 2025, 2024]
     assert {year for _kind, year, _blend in _profile_cache(hass)} == {2025, 2026}
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_spp_weights",
+        new=AsyncMock(side_effect=fetch),
+    ):
+        assert await coord.spp_year_curve(2026) == (held, True)
+        assert await coord.spp_year_curve(2027) == (held, False)
+        assert await coord.spp_year_curve(2025) == (earlier, True)
+        assert await coord.spp_year_curve(2024) == (held, False)
 
 
 async def test_the_shared_store_keeps_this_year_and_the_last(

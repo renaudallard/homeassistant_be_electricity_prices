@@ -1842,7 +1842,10 @@ The days are one window of the year-to-date bill: each month on its own
 card, fees over the days held, and a compensation net settled over the whole
 window, as the meter readout that closes a bill settles it, whichever years
 the days fall in. Each hour is weighted on the load and solar profiles of its
-own year. A month no card of its own is found for, from the supplier or the
+own year (`load_profile` says whether the load profile was used at all); a
+year whose own Synergrid file could not be read just now is weighted on the
+curve held for another year, which follows another calendar's weekdays, and
+listed in `profiles_not_read` (`load 2025`, `solar 2025`). A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
 year-to-date bills it, and listed in `months_on_stand_in_card` (not the
 months after a withdrawn product's last card, which that card bills for
@@ -1862,7 +1865,8 @@ cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is
 on a stand-in card or left with a card or a network sheet not read, the card
-signed on was read and no read failed (false when a month's card lacks the
+signed on was read, no year was weighted on another year's profile and no
+read failed (false when a month's card lacks the
 entry's network, an hour has no day-ahead for its energy, or an exported
 hour had no feed-in credit), and the walk's `breakdown` (the kWh, the
 energy, network, tax and fee legs, and the days or hours it saw and

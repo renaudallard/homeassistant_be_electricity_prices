@@ -49,6 +49,7 @@ from custom_components.be_electricity_prices import (
     bill_check,
     bill_cost,
     cohort,
+    coordinator_profiles,
     cwape,
     energy_meters,
     ytd_cost,
@@ -123,7 +124,7 @@ def _offline(
         return {}, {}
 
     async def curve(_self: Any, year: int, _blend: str) -> Any:
-        return curves.get(year)
+        return curves.get(year), year in curves
 
     sheets = AsyncMock()
     with (
@@ -133,7 +134,7 @@ def _offline(
         patch.object(bill_cost, "ensure_year_sheets", new=sheets),
         patch.object(bill_check, "month_card", AsyncMock(return_value=SNAP)),
         patch.object(BePricesCoordinator, "_ensure_rlp_weights", AsyncMock()),
-        patch.object(BePricesCoordinator, "rlp_weights_for_year", new=curve),
+        patch.object(BePricesCoordinator, "rlp_year_curve", new=curve),
     ):
         yield holds, sheets
 
@@ -737,3 +738,43 @@ async def test_a_month_whose_network_sheet_was_not_read_is_not_covered(
     assert got["covered"] is read
     assert got["network_months_not_read"] == ([] if read else ["2027-01"])
     assert got["months_on_stand_in_card"] == got["months_not_read"] == []
+
+
+@pytest.mark.parametrize("own", [True, False])
+async def test_a_year_weighted_on_another_year_s_curve_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, own: bool
+) -> None:
+    """A compensation net over December 2025 is spread on 2025's load curve,
+    fetched for it. Where that file cannot be had the curve held for 2026
+    stands in, on another year's weekdays: the answer names the year and is
+    not covered, though a load profile was used."""
+    freezer.move_to("2026-03-20 12:00:00+01:00")
+    entry = await _entry(hass)
+    coordinator = entry.runtime_data
+    flat = {
+        (m, d, h): 1.0 for m in range(1, 13) for d in range(1, 32) for h in range(24)
+    }
+    coordinator._rlp_weights = {key: 2.0 for key in flat}
+    coordinator._rlp_weights_year = 2026
+    coordinator._rlp_blend = "distinct"
+
+    async def fetch(_session: Any, year: int, blends: Any) -> dict[str, Any]:
+        return {blend: flat for blend in blends} if own and year == 2025 else {}
+
+    with (
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
+        patch.object(bill_cost, "get_extractor", return_value=make_stub_extractor()),
+        patch.object(
+            bill_cost, "_ensure_dynamic_spots", AsyncMock(return_value=({}, {}))
+        ),
+        patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=SNAP)),
+        patch.object(BePricesCoordinator, "_ensure_rlp_weights", AsyncMock()),
+        patch.object(coordinator_profiles, "fetch_rlp_blends", new=fetch),
+    ):
+        got = await _cost(
+            hass, entry.entry_id, "2025-12-01", "2025-12-31", hass_admin_user.id
+        )
+    assert got["load_profile"] is True
+    assert got["covered"] is own
+    assert got["profiles_not_read"] == ([] if own else ["load 2025"])

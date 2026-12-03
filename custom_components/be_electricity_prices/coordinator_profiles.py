@@ -295,11 +295,21 @@ class _ProfilesMixin:
         (``_stored_year``), and stands in for a later year and for an earlier
         one whose file cannot be had.
         """
+        curve, _own = await self.rlp_year_curve(year, blend)
+        return curve
+
+    async def rlp_year_curve(
+        self, year: int, blend: str
+    ) -> tuple[RlpWeights | None, bool]:
+        """:meth:`rlp_weights_for_year`'s curve, and whether it is ``year``'s
+        own rather than the held one standing in, for a caller that says
+        which years were weighted on another year's weekdays."""
         held: RlpWeights | None = self._rlp_weights or None
         if self._rlp_weights_year is None or year >= self._rlp_weights_year:
-            return held
+            return held, held is not None and year == self._rlp_weights_year
         curves, _stamps = await self._shared_rlp_blends(year)
-        return curves.get(blend) or held
+        own = curves.get(blend)
+        return (own, True) if own else (held, False)
 
     def rlp_weights_held_for_year(self, year: int) -> RlpWeights | None:
         """The entry's blend of ``year``'s load curve as the installation
@@ -327,13 +337,19 @@ class _ProfilesMixin:
         2025's own reproduces to 0,004. The held curve stands in for a later
         year and for an earlier one whose file cannot be had or read.
         """
+        curve, _own = await self.spp_year_curve(year)
+        return curve
+
+    async def spp_year_curve(self, year: int) -> tuple[SppWeights | None, bool]:
+        """:meth:`spp_weights_for_year`'s curve, and whether it is ``year``'s
+        own rather than the held one standing in."""
         held: SppWeights | None = self._spp_weights or None
         if self._spp_weights_year is None or year >= self._spp_weights_year:
-            return held
+            return held, held is not None and year == self._spp_weights_year
         weights, _stamp = await self._shared_profile(
             "spp", year, "", _SPP_REFRESH_DAYS, fetch_spp_weights, year
         )
-        return weights or held
+        return (weights, True) if weights else (held, False)
 
     def quoted_rlp_weights(self, blend: str) -> RlpWeights | None:
         """The RLP curve a comparison weights a card's index by, or ``None``.

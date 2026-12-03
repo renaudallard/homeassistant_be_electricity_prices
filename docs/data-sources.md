@@ -1086,7 +1086,9 @@ cuts its hours at 1 January (`_contract_segments`, `backfill_window.py`) and
 weights the RLP index of each earlier year's on that year's own file
 (`rlp_weights_for_year`, `coordinator_profiles.py`), fetched as a past year's
 Brugel or Fluvius sheet is; a year whose file cannot be had falls back to the
-curve held. Nothing else reads it there: a compensation net is spread over the
+curve held, which the bill_cost action names in `profiles_not_read`
+(`rlp_year_curve` and `spp_year_curve` say whether a curve is the year's
+own). Nothing else reads it there: a compensation net is spread over the
 curve held, since the cost series never reaches into an earlier year, so a card
 that is not RLP-indexed fetches no earlier year. Only the year before the
 running one is kept beside it (`_kept_year`), so an older year's curve lives
