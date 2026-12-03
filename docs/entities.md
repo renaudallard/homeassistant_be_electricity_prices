@@ -591,11 +591,18 @@ only when both gates hold:
    (`any(as_local(h).date() == tomorrow for h in data.hourly)`). For dynamic
    contracts this happens only after ENTSO-E publishes the next-day curve; for
    fixed / variable / TOU contracts the coordinator forward-fills 48 hours so
-   this is normally already true. "Normally" because those 48 hours are
-   anchored at the local midnight of the tick that built them: crossing
-   midnight used to fail this gate, and the `tomorrow_*` scalar sensors along
-   with it, until the next tick landed. A local-midnight refresh now re-anchors
-   the table on the new day (see coordinator.md 5.1.1).
+   this is already true. Those 48 hours are anchored at the local midnight of
+   the tick that built them, so from midnight until the rebuild re-anchors the
+   table on the new day (see coordinator.md 5.1.1) they hold yesterday and
+   today. Read off the clock, the gate failed in that gap every night, and
+   the `tomorrow_*` scalar sensors with it, so a forward-filled table built the
+   day before answers for the tomorrow it was built for until the rebuild
+   (`_tomorrow_date`). A table on the day-ahead curve is read off the clock:
+   the new tomorrow's curve is not out before midday, and the rebuild finds
+   none either. Only the gate and the scalars are held: the `today` and
+   `tomorrow` arrays on `current_price` and `injection_price` split the table
+   by the clock, so in that gap `tomorrow` is empty for the seconds until the
+   rebuild, rather than listing today's slots under tomorrow.
 2. The card still covers tomorrow (`_card_covers_tomorrow`): its validity end,
    or when it states none the end of the month its title names
    (`card_valid_until`, `providers/_validity.py`), is not before tomorrow.
@@ -607,7 +614,7 @@ only when both gates hold:
 ```python
 if not data.hourly or not _card_covers_tomorrow(data, data.energy_follows_spot):
     return False
-tomorrow = dt_util.now().date() + timedelta(days=1)
+tomorrow = _tomorrow_date(data)
 return any(dt_util.as_local(h).date() == tomorrow for h in data.hourly)
 ```
 

@@ -27,7 +27,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
@@ -72,8 +72,29 @@ def _has_tomorrow(data: CoordinatorData) -> bool:
     """
     if not data.hourly or not _card_covers_tomorrow(data, data.energy_follows_spot):
         return False
-    tomorrow = dt_util.now().date() + timedelta(days=1)
+    tomorrow = _tomorrow_date(data)
     return any(dt_util.as_local(h).date() == tomorrow for h in data.hourly)
+
+
+def _tomorrow_date(data: CoordinatorData) -> date:
+    """Tomorrow's local date, as the price table can answer for it.
+
+    A table forward-filled off the card starts at the local midnight of the
+    tick that built it and covers that day and the next. The slot push at
+    00:00:00 reads it before the midnight rebuild, which lands 15 to 59
+    seconds later and after the recorder, and in between it holds yesterday
+    and today: read off the clock, tomorrow_prices_available went off and
+    the tomorrow sensors unknown every night until the rebuild turned them
+    back on. Until then such a table answers for the tomorrow it was built
+    for. A table on the day-ahead curve is read off the clock: the new
+    tomorrow's curve is not out before midday, and the rebuild finds none.
+    """
+    today = dt_util.now().date()
+    if data.hourly and not data.energy_follows_spot:
+        built = dt_util.as_local(min(data.hourly)).date()
+        if built == today - timedelta(days=1):
+            return today
+    return today + timedelta(days=1)
 
 
 def _card_covers_tomorrow(data: CoordinatorData, follows_spot: bool) -> bool:

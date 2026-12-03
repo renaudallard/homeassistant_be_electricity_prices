@@ -40,7 +40,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .binary_sensor import _card_covers_tomorrow, _has_tomorrow
+from .binary_sensor import _card_covers_tomorrow, _has_tomorrow, _tomorrow_date
 from .const import RESOLUTION_HOURLY
 from .coordinator_data import CoordinatorData
 from .pricing import PriceBreakdown, breakdown_row, slot_start
@@ -199,7 +199,7 @@ def _tomorrow_bucket(
     """
     if not _has_tomorrow(data):
         return None
-    return _bucket(data, dt_util.now().date() + timedelta(days=1), reducer)
+    return _bucket(data, _tomorrow_date(data), reducer)
 
 
 def _tomorrow_avg(data: CoordinatorData) -> float | None:

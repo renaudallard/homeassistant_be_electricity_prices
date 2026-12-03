@@ -445,6 +445,120 @@ async def test_setup_keeps_the_hourly_slot_boundary_push(hass: HomeAssistant) ->
     assert refresh.await_count == 0
 
 
+async def _tomorrow_through_midnight(
+    hass: HomeAssistant, freezer: Any, entry: Any, patches: Any
+) -> tuple[tuple[str, str], list[tuple[str, str]]]:
+    """tomorrow_prices_available and tomorrow_average at 23:30 on 2 December,
+    then at every second of the next day's first minute, through the real
+    slot push and the real midnight rebuild."""
+    from contextlib import ExitStack
+
+    from tests.harness import async_fire_time_changed
+
+    freezer.move_to("2026-12-02 23:30:00+01:00")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    with ExitStack() as stack:
+        for p in patches:
+            stack.enter_context(p)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        flag = registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry.entry_id}_tomorrow_prices_available"
+        )
+        average = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_tomorrow_average"
+        )
+        assert flag is not None and average is not None
+
+        def _states() -> tuple[str, str]:
+            on, avg = hass.states.get(flag), hass.states.get(average)
+            assert on is not None and avg is not None
+            return on.state, avg.state
+
+        before = _states()
+        seen = []
+        midnight = datetime(
+            2026, 12, 3, tzinfo=dt_util.get_time_zone("Europe/Brussels")
+        )
+        for second in range(61):
+            freezer.move_to(midnight + timedelta(seconds=second))
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done()
+            seen.append(_states())
+        # The rebuild did land in that minute: the table is the new day's.
+        hourly = entry.runtime_data.data.hourly
+        assert dt_util.as_local(min(hourly)).date() == midnight.date()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+    return before, seen
+
+
+async def test_a_fixed_cards_tomorrow_holds_until_the_midnight_rebuild(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The slot push at 00:00:00 re-read the table built the day before, which
+    holds yesterday and today, so a fixed card's tomorrow_prices_available
+    went off and tomorrow_average unknown every night until the rebuild, 15
+    to 59 seconds in, turned them back on: an automation on the flag turning
+    on ran every night."""
+    entry = make_entry(contract="power_fix_one")
+    before, seen = await _tomorrow_through_midnight(
+        hass, freezer, entry, await _setup_with_ev_box(hass, entry)
+    )
+    assert before[0] == "on" and before[1] != "unknown"
+    assert seen == [before] * len(seen)
+
+
+async def test_a_dynamic_contracts_tomorrow_goes_at_midnight(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The new tomorrow's day-ahead curve is out around 13:00, so a dynamic
+    contract has no tomorrow from midnight on, before the rebuild as after
+    it: the table built the day before does not hold the tomorrow it had."""
+    from tests.harness import MockConfigEntry
+
+    async def _day_ahead(
+        _key: Any, _session: Any, start: Any, end: Any, *, quarter_hourly: bool = False
+    ) -> Any:
+        return {
+            start + timedelta(hours=h): 0.1
+            for h in range(int((end - start).total_seconds()) // 3600)
+        }, "entsoe"
+
+    spots = "custom_components.be_electricity_prices.coordinator_spots"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Expert dynamic",
+        data={
+            "supplier": "custom",
+            "contract": "custom_dynamic",
+            "region": "wallonia",
+            "dso": "ores",
+            "meter": "dynamic",
+            "api_key": "test-token",
+            "custom_energy_factor": 1.0,
+            "custom_energy_base": 0.01,
+        },
+    )
+    before, seen = await _tomorrow_through_midnight(
+        hass,
+        freezer,
+        entry,
+        (
+            patch(spots + ".fetch_day_ahead_or_fallback", _day_ahead),
+            patch(spots + ".EntsoeClient.fetch_day_ahead", AsyncMock(return_value={})),
+            patch(spots + ".fill_missing_days", AsyncMock(return_value=({}, {}, []))),
+            patch(
+                "custom_components.be_electricity_prices.backfill_if_missing",
+                AsyncMock(return_value=None),
+            ),
+        ),
+    )
+    assert before[0] == "on" and before[1] != "unknown"
+    assert seen == [("off", "unknown")] * len(seen)
+
+
 # ---- the retired Bolt dynamic contracts ------------------------------------------
 
 
