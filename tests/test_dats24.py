@@ -651,6 +651,17 @@ def test_a_card_without_the_korting_grants_nothing() -> None:
     assert snap.welcome_credit_signing_month is None
     unpaid = _text().replace("na dat jaar", "na de actie")
     assert dats24._extract_welcome_credit(unpaid) is None
+    # The amount is the first one after the heading, and each phrase follows
+    # the one before within _KORTING_GAP characters: a section that prices
+    # something else first, or runs on past the gap, reads none.
+    section = "4. KORTING Je krijgt eenmalig € 50 korting, één jaar onafgebroken klant, na dat jaar."
+    assert dats24._extract_welcome_credit(section) == pytest.approx(50.0)
+    priced_first = section.replace(
+        "Je krijgt", "Zie § 3 voor € 12 per maand. Je krijgt"
+    )
+    assert dats24._extract_welcome_credit(priced_first) is None
+    far = section.replace("korting,", "korting," + " x" * dats24._KORTING_GAP + ",")
+    assert dats24._extract_welcome_credit(far) is None
 
 
 def _korting_section(blanks: int, digits: int, tail: int) -> str:
