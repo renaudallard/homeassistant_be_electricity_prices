@@ -120,6 +120,28 @@ async def test_diagnostics_redacts_the_household_sensors(hass: HomeAssistant) ->
     assert dump["entry"]["data"]["previous_contracts"][0]["supplier"] == "bolt"
 
 
+async def test_diagnostics_redacts_a_typed_title(hass: HomeAssistant) -> None:
+    """The title is free text the user can type, a name or an address, and
+    was dumped verbatim beside meters redacted as too identifying. The one
+    the integration gave the entry names only its supplier, contract and
+    region, which the data shows anyway, so it stays: support can still tell
+    the two apart."""
+    generated = "Eneco - Eneco Zon & Wind Dynamisch (Wallonia)"
+    for title, shown in (
+        ("Jan Peeters, Kerkstraat 12 Gent", "**REDACTED**"),
+        (generated, generated),
+    ):
+        entry = make_entry(contract="power_dynamic", meter="dynamic", title=title)
+        entry.add_to_hass(hass)
+        entry.runtime_data = SimpleNamespace(
+            _historical_spots={}, _historical_spot_quarters={}, data=_coordinator_data()
+        )
+        dump = await async_get_config_entry_diagnostics(hass, entry)
+        assert dump["entry"]["title"] == shown
+        if shown != title:
+            assert "Peeters" not in str(dump)
+
+
 async def test_diagnostics_keeps_contract_dates(hass: HomeAssistant) -> None:
     """Contract start/end dates are not secrets and must survive redaction."""
     entry = _entry_with_data()

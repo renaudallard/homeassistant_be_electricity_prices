@@ -867,7 +867,7 @@ Top-level dump keys:
 
 | Key | Contents |
 | --- | --- |
-| `entry.title` | entry title |
+| `entry.title` | the title the integration gave the entry (supplier, contract and region), or `**REDACTED**` for one the user typed (`_shown_title`) |
 | `entry.data` / `entry.options` | config, with `CONF_API_KEY` and the sensor settings redacted via `async_redact_data(..., TO_REDACT)` |
 | `coordinator` | live snapshot metadata and the full hourly price table (see below) |
 | `consumption.rolling_year_kwh` / `.ytd_kwh` | raw recorder-summed consumption of every wired sensor over the rolling-year sensor's 365 days (today and the 364 before it) and year-to-date, the latter from the day `current_year_cost` counts from (`ytd_window_start`: 1 January, or the contract start when the entry bills from it) |
@@ -906,7 +906,10 @@ settings (`METER_SENSOR_KEYS`) and `CONF_CAPACITY_PEAK_SENSOR` (together
 `METER_SETTINGS`): the entity ids
 the household reads are not needed to debug a price and should not travel with
 an issue report. `async_redact_data` recurses, so a recorded switch's earlier
-contract under `previous_contracts` is masked too. Where the dump names the
+contract under `previous_contracts` is masked too. So is a title the user
+typed, which can be a name or an address: `_shown_title` keeps the entry's
+title only when it is the one `_entry_title` (`config_flow.py`) makes of the
+entry's data, which names nothing the data does not. Where the dump names the
 sensors a bill read (`billed_from`, `silent_meter`) it gives the setting that
 holds each sensor instead of its entity id (`**REDACTED**` for one no setting
 holds). The keys are `METER_SETTINGS` (`energy_meters.py`), and the log names a

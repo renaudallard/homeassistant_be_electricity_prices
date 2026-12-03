@@ -158,7 +158,7 @@ relative to that package directory.
 | `icons.json` | The icons of the entities and services; an entity with a device class keeps the icon Home Assistant gives it. |
 | `markdown_text.py` | `escape_markdown`: text from outside the integration, such as what a supplier's server answered, made safe to place in a Repairs card, a fix flow, an options-flow page or an abort reason, which Home Assistant renders as markdown. |
 | `repairs.py` | The fix flow of the `snapshot_stale` Repairs card (`RetryFetchFlow`): fetches the entry's card again now and closes the card only when that cleared it. |
-| `diagnostics.py` | The HA download-diagnostics payload for an entry (config, snapshot metadata, last error), redacting the ENTSO-E key and the household's sensor entity ids. |
+| `diagnostics.py` | The HA download-diagnostics payload for an entry (config, snapshot metadata, last error), redacting the ENTSO-E key, the household's sensor entity ids and a typed entry title. |
 | `providers/base.py` | The extractor protocol and what a parsed card amounts to: `SupplierExtractor`, `SupplierSnapshot`, `DsoOverlay`, `TaxOverlay`, and the fetch / probe / archive callable types. |
 | `providers/_rates.py` | The shapes a card can print: `Contract`, the six `EnergyRates` shapes and `InjectionRates`. Data only, so an extractor can build one without reaching into the pricing engine. |
 | `providers/_resolve.py` | Turning a published card into the one a given household is billed on: VAT, the excise band, the direct-debit discount, the VREG ceiling, the Brussels power term and the volume tier. |

@@ -30,7 +30,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -56,6 +56,7 @@ from .energy_meters import (
 from .meter_daily import _resolve_daily_kwh
 from .meter_hourly import _metered_sides
 from .pricing import breakdown_row
+from .providers.base import ExtractorError
 from .sensor_values import _current_injection
 from .snapshot_resolve import entry_annual_kwh
 from .snapshot_store import (
@@ -68,6 +69,24 @@ from .snapshot_store import (
 # sensor by the setting that holds it instead, as the log does. The Eneco
 # bill sensor's id is named after the meter's EAN.
 TO_REDACT = {CONF_API_KEY, CONF_ENECO_BILL, *METER_SETTINGS}
+
+
+def _shown_title(entry: ConfigEntry) -> str:
+    """The entry's title, unless the user typed one.
+
+    The title the integration gives an entry names its supplier, contract
+    and region, which the data shows anyway, and keeping it tells support
+    the title was not typed. A typed one is free text, a name or an address,
+    and goes the way of the meters. Imported inside the function, as in
+    ``__init__``: config_flow is a leaf HA loads on its own.
+    """
+    from .config_flow import _entry_title
+
+    try:
+        generated = _entry_title(dict(entry.data))
+    except (KeyError, ExtractorError):
+        return REDACTED
+    return entry.title if entry.title == generated else REDACTED
 
 
 def _scrub_secret(text: str, secret: str | None) -> str:
@@ -274,7 +293,7 @@ async def async_get_config_entry_diagnostics(
     rolling = data.rolling_volume_diagnostics or {}
     return {
         "entry": {
-            "title": entry.title,
+            "title": _shown_title(entry),
             "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
