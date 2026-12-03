@@ -152,6 +152,7 @@ from custom_components.be_electricity_prices.const import (  # noqa: E402
 )
 from custom_components.be_electricity_prices.providers import (  # noqa: E402
     all_extractors,
+    frank,
     is_professional,
 )
 from custom_components.be_electricity_prices.providers._pdf import (  # noqa: E402
@@ -1838,6 +1839,16 @@ async def _settle_held(
     return await settle(session, contract, region, first, snap)
 
 
+def _forget_named_fees() -> None:
+    """Forget the subscriptions Frank's waived-fee cards were read for
+    (``frank._NAMED_FEES``). The cache saves an installation a render of the
+    card a waiver names; here a row read after that card in the same run
+    would name neither its query nor the card, and every run that replayed
+    the rows rewrote Frank's JN cards of November 2026 with two sources of
+    their four."""
+    frank._NAMED_FEES.clear()
+
+
 async def _fetch_card[T](
     fetch: Callable[[], Awaitable[T]],
     sleep: Callable[[float], Any] = asyncio.sleep,
@@ -2165,6 +2176,7 @@ async def _replay_row(
     }
     cards.digests.update(replay.pdfs)
     cards.calls.clear()
+    _forget_named_fees()
     try:
         seen_on = date.fromisoformat(row["_seen_on"])
     except (KeyError, ValueError):
@@ -2320,6 +2332,7 @@ async def _retry_unparsed(
         replay.related = {}
         cards.digests.update(pdfs)
         cards.calls.clear()
+        _forget_named_fees()
         cards.seen.clear()
         memo = _RecordingMemo()
         for page in pages:
@@ -2543,6 +2556,7 @@ async def archive(
                 label = f"{ex.id}/{contract}/{region}"
                 memo.touched.clear()
                 cards.calls.clear()
+                _forget_named_fees()
                 cards.seen.clear()
                 try:
                     snap = await _fetch_card(
@@ -2690,6 +2704,7 @@ async def archive(
                     label = f"{ex.id}/{contract}/{region}/{month_id}"
                     memo.touched.clear()
                     cards.calls.clear()
+                    _forget_named_fees()
                     cards.seen.clear()
                     try:
                         past = await _fetch_card(fetch, sleep)

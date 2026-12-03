@@ -1360,7 +1360,13 @@ card's text. A follower or sibling card the row's own listing links under anothe
 the same file name is seeded under that address too (`_relisted`): Cociter files a card under the
 folder of the month it uploaded it, so the listing the August 2026 row read links September's card
 under `uploads/2026/09/` while the September row holds the later upload under `uploads/`, and the
-two months it hit never settled. The clock is pinned with freezegun to the row's
+two months it hit never settled. A row names only what its parse read, so a provider's own cache
+of a card it read before would leave that card out: Frank's subscription of the card a waiver
+names (`frank._NAMED_FEES`) is forgotten before every fetch of the walk, the backfill and the
+retry and before every replayed row (`_forget_named_fees`), since every run that replayed the
+rows rewrote Frank's JN cards of November 2026 with two sources of their four, and the next walk
+put the four back (`test_a_replay_names_the_card_a_waiver_takes_its_fee_off`). The clock is
+pinned with freezegun to the row's
 `_seen_on` at noon Brussels (ticking, so the
 loop's timers and the render threads keep working; some extractors choose a card by today's
 date), and the row is re-run through `fetch`, or `fetch_for_month` for a backfilled row, with a

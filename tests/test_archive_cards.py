@@ -33,7 +33,7 @@ from custom_components.be_electricity_prices.const import (
     SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
 )
-from custom_components.be_electricity_prices.providers import _pdf, elegant
+from custom_components.be_electricity_prices.providers import _pdf, elegant, frank
 from custom_components.be_electricity_prices.providers._parse import require_every_area
 from custom_components.be_electricity_prices.providers._pdf import fetch_text
 from custom_components.be_electricity_prices.providers._rates import (
@@ -5375,6 +5375,50 @@ async def test_an_elegant_month_settled_before_replays_without_the_series(
     assert after == before
     assert after["energy"]["index_realised"] == pytest.approx(0.15641)
     assert after["injection"]["index_realised"] == pytest.approx(0.10053)
+
+
+_FRANK_JN = Path(__file__).parent / "fixtures" / "archive_replay" / "frank_jn"
+_FRANK_JN_ROW = Path("cards/frank/frank_variable_jn/flanders/2026-11.json")
+
+
+async def test_a_replay_names_the_card_a_waiver_takes_its_fee_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Frank's JN card of November 2026 waives its subscription and bills the
+    fee of October's card, which its row names with October's query among
+    its four sources. Frank keeps that fee in a cache, which the live walk
+    had filled by the time the rows were replayed in the same run: every
+    replay rewrote the row with two sources, and the next walk put the four
+    back."""
+    from freezegun import freeze_time
+
+    out = tmp_path / "out"
+    shutil.copytree(_FRANK_JN, out)
+    path = out / _FRANK_JN_ROW
+    before = json.loads(path.read_text())
+    _readers(
+        monkeypatch, next(s["readers"] for s in before["_sources"] if "readers" in s)
+    )
+    monkeypatch.setattr(
+        frank, "_NAMED_FEES", {("frank_variable_jn", date(2026, 10, 1)): 27.96}
+    )
+    summary = ac._Summary()
+    # The clock pinned to the row's capture day, as the replay pins it.
+    with freeze_time("2026-11-29T12:00:00+01:00", tick=True):
+        await ac._replay_row(
+            path,
+            {"frank": frank.EXTRACTOR},
+            ac._Cards(out, None, "2026-11"),
+            ac._ReplaySession(None, None, None),  # type: ignore[arg-type]
+            NOW,
+            summary,
+        )
+    assert summary.unreplayable == []
+    after = json.loads(path.read_text())
+    assert [s["url"] for s in after["_sources"]] == [
+        s["url"] for s in before["_sources"]
+    ]
+    assert after["energy"]["yearly_fixed_fee"] == pytest.approx(27.96)
 
 
 async def test_a_replay_settles_on_the_next_card_it_probes_for(
