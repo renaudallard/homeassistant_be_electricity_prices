@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
@@ -60,6 +61,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
+    ExtractorError,
     SupplierSnapshot,
 )
 from tests import make_entry, make_snapshot, make_stub_extractor
@@ -636,3 +638,62 @@ async def test_a_withdrawn_product_bills_on_its_last_card_for_good(
     assert got["breakdown"]["days_priced"] == 30
     assert got["covered"] is (not stand_in)
     assert got["months_on_stand_in_card"] == stand_in
+
+
+def _signed_on_november(fails: bool) -> Any:
+    """A supplier whose November 2025 card prices 0,20 EUR/kWh, every other
+    month 0,30, and whose November read times out when ``fails``."""
+
+    async def fetch_for_month(
+        _s: Any, _c: str, _r: str, month: date
+    ) -> SupplierSnapshot:
+        if month == date(2025, 11, 1):
+            if fails:
+                raise ExtractorError("network error fetching the card: timeout")
+            return replace(SNAP, energy=FixedRates(single=0.20))
+        return SNAP
+
+    return replace(make_stub_extractor(), fetch_for_month=fetch_for_month)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_signing_card_not_read_is_not_covered(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, fails: bool
+) -> None:
+    """A fixed contract signed on November 2025's card: January bills at the
+    rate it locked. Where that card's read fails just now, the walk bills
+    January on its own card until it works, so the answer names the month
+    signed and is not covered."""
+    from custom_components.be_electricity_prices import async_setup
+
+    freezer.move_to("2026-03-20 12:00:00+01:00")
+    assert await async_setup(hass, {})
+    entry = make_entry(
+        contract="power_fix_one",
+        solar_regime="none",
+        consumption_kwh="sensor.cons",
+        card_archive=False,
+        tariff_card_date="2025-11-15",
+    )
+    entry.add_to_hass(hass)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._set_snapshot(SNAP)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    entry.runtime_data = coordinator
+    with (
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
+        patch.object(
+            bill_cost, "get_extractor", return_value=_signed_on_november(fails)
+        ),
+        patch.object(
+            bill_cost, "_ensure_dynamic_spots", AsyncMock(return_value=({}, {}))
+        ),
+        patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=SNAP)),
+    ):
+        got = await _cost(
+            hass, entry.entry_id, "2026-01-01", "2026-01-31", hass_admin_user.id
+        )
+    assert got["covered"] is not fails
+    assert got["signing_month_not_read"] == ("2025-11" if fails else None)
+    assert got["months_on_stand_in_card"] == got["months_not_read"] == []

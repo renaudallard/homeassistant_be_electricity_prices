@@ -88,11 +88,9 @@ from .pricing import DsoTariffMode, MeterType
 from .providers import get as get_extractor
 from .providers._rates import InjectionRates
 from .providers.base import SupplierSnapshot
-from .signing_card import signing_card_failed, signing_day_card
-from .signing_month import _tariff_card_month
+from .signing_card import signing_card_not_read
 from .snapshot_months import (
     _snapshot_for_month,
-    month_card,
     month_card_failed,
     nearer_card_not_read,
 )
@@ -789,39 +787,28 @@ async def _months_not_read(
     area while a nearer card of its year could not be (``_with_nearest_area``),
     for one contract, as ``_stand_in_spans`` lists them.
 
-    All of them when the contract's signing month is one: its card is what
-    every month's energy is re-priced from (``_cohort_legs``) and the welcome
-    credit read off. The running month is never one, since the current card
-    is that month's card. And a month whose signed leg takes its green energy
-    cost off a card that could not be read (``_CohortLegs.green_unread``).
+    All of them when the contract's signing month is one
+    (``signing_card_not_read``): its card is what every month's energy is
+    re-priced from (``_cohort_legs``) and the welcome credit read off. The
+    running month is never one, since the current card is that month's card.
+    And a month whose signed leg takes its green energy cost off a card that
+    could not be read (``_CohortLegs.green_unread``).
     """
     extractor = get_extractor(entry.data[CONF_SUPPLIER])
     contract = entry.data[CONF_CONTRACT]
     region = entry.data.get(CONF_REGION, "")
     this_month = dt_util.now().date().replace(day=1)
 
-    signing = _tariff_card_month(entry)
-    if signing is not None and signing < this_month:
-        # Read as _cohort_legs reads it, for its energy and credit: a network
-        # area it lacks bills nothing, and looking for it fetched its year.
-        # The day it was signed picks the card where the entry names it.
-        if (
-            await signing_day_card(
-                hass, session, extractor, contract, region, signing, entry
+    if signing := await signing_card_not_read(hass, session, extractor, entry):
+        return [
+            (
+                first,
+                last,
+                f"the {extractor.id} card of {signing:%Y-%m}, the month the"
+                " contract was signed, could not be read",
+                True,
             )
-            is None
-        ):
-            await month_card(hass, session, extractor, contract, region, signing, entry)
-        if signing_card_failed(hass, extractor, contract, region, signing, entry):
-            return [
-                (
-                    first,
-                    last,
-                    f"the {extractor.id} card of {signing:%Y-%m}, the month the"
-                    " contract was signed, could not be read",
-                    True,
-                )
-            ]
+        ]
     dso = str(entry.data.get(CONF_DSO, ""))
     spans: list[tuple[date, date, str, bool]] = []
     month = first.replace(day=1)

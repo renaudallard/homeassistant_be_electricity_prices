@@ -50,16 +50,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_CONTRACT, CONF_SUPPLIER
+from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER
 from .providers import EXTRACTORS
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_month import signing_day_of
+from .signing_month import _tariff_card_month, signing_day_of
 from .snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
-from .snapshot_months import month_card_failed
+from .snapshot_months import month_card, month_card_failed
 from .snapshot_resolve import _resolve_snapshot
 from .snapshot_store import (
     _MONTHLY_FAILURE_TTL,
@@ -205,6 +205,38 @@ def signing_card_failed(
         if key not in cache and _failed_lately(hass, key):
             return True
     return month_card_failed(hass, extractor.id, contract, region, start)
+
+
+async def signing_card_not_read(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    entry: ConfigEntry,
+) -> date | None:
+    """The month ``entry``'s contract was signed in, where reading its card
+    failed just now (``signing_card_failed``), or None.
+
+    Read as ``_cohort_legs`` reads it, for its energy and credit, the day's
+    card where the entry names one and else the month's, with no search for
+    a network area it lacks, which bills nothing: after a walk it is a cache
+    hit or the failure marker. Every month of the contract is billed off that
+    card, or off the card standing in for it until the read works, so a
+    caller that keeps what it priced asks again later instead."""
+    signing = _tariff_card_month(entry)
+    if signing is None or signing >= dt_util.now().date().replace(day=1):
+        return None
+    contract = entry.data[CONF_CONTRACT]
+    region = entry.data.get(CONF_REGION, "")
+    if (
+        await signing_day_card(
+            hass, session, extractor, contract, region, signing, entry
+        )
+        is None
+    ):
+        await month_card(hass, session, extractor, contract, region, signing, entry)
+    if signing_card_failed(hass, extractor, contract, region, signing, entry):
+        return signing
+    return None
 
 
 def signing_card_cached(

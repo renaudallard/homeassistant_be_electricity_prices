@@ -258,7 +258,7 @@ async def test_a_failed_day_read_holds_the_backfill_window(
     """The signing card prices every month of the window, so a day that could
     not be read just now leaves the whole window for a later run, as a month
     card that could not be read does."""
-    from custom_components.be_electricity_prices import backfill_window
+    from custom_components.be_electricity_prices import backfill_window, signing_card
 
     freezer.move_to("2026-12-10 12:00:00+01:00")
     on_day = AsyncMock(side_effect=ExtractorError("network error fetching x: timeout"))
@@ -269,7 +269,7 @@ async def test_a_failed_day_read_holds_the_backfill_window(
     )
     with (
         patch.object(backfill_window, "get_extractor", return_value=extractor),
-        patch.object(backfill_window, "month_card", AsyncMock(return_value=FIRST)),
+        patch.object(signing_card, "month_card", AsyncMock(return_value=FIRST)),
         patch.object(
             backfill_window, "_snapshot_for_month", AsyncMock(return_value=FIRST)
         ),

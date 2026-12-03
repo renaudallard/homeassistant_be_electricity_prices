@@ -30,9 +30,10 @@ are one window of the year-to-date bill (``_compute_current_year_cost``), so
 each month bills on its own card and a compensation net is settled over the
 whole window, as the meter readout that closes a bill settles it. A month no
 card of its own is found for bills on the current card, as the walk has it,
-and is named in the answer, which is then not covered. A cut at
-1 January, as the first contract year's walk makes, would net each side on
-its own.
+and is named in the answer, which is then not covered, as is a card the
+walk could not read just now and billed on another meanwhile, which the
+statistics backfill leaves out for a later run. A cut at 1 January, as the
+first contract year's walk makes, would net each side on its own.
 
 What the walk is handed is what the live tick hands it, for the days asked:
 the day-ahead those days need, held from the tick's prune while it runs, the
@@ -63,6 +64,7 @@ from .contract_periods import recorded_contracts
 from .energy_meters import noting_failed_reads
 from .fees import bills_capacity
 from .providers import get as get_extractor
+from .signing_card import signing_card_not_read
 from .snapshot_months import month_card
 from .spot_stats import (
     _energy_is_rlp_indexed,
@@ -224,6 +226,7 @@ async def window_cost(
     # card, which is what it decided the profiles on.
     priced = coordinator._priced or snapshot
     allocating = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_COMPENSATION
+    extractor = get_extractor(entry.data[CONF_SUPPLIER])
     # The day-ahead of whole months, for a month mean the days are priced on.
     fetched_to = min(_month_end(end), today)
     coordinator._spot_prune_holds += 1
@@ -260,7 +263,7 @@ async def window_cost(
             cost = await _compute_current_year_cost(
                 coordinator.hass,
                 coordinator._session,
-                get_extractor(entry.data[CONF_SUPPLIER]),
+                extractor,
                 snapshot,
                 entry,
                 historical_spots=own_day_ahead(entry.data, spots),
@@ -292,17 +295,28 @@ async def window_cost(
         for month in _months(start, end)
         if await _figures_not_read(coordinator, month)
     ]
+    # And the month the contract was signed in, whose card every month bills
+    # off, where its read failed just now: the walk billed each month on its
+    # own card meanwhile, which the backfill leaves out for a later run.
+    signing = await signing_card_not_read(
+        coordinator.hass, coordinator._session, extractor, entry
+    )
     unread: list[JsonValueType] = [*sorted(failed)]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "cost": None if cost is None else round(cost, 2),
         "covered": (
-            _covered(breakdown) and not stand_in and not not_read and not failed
+            _covered(breakdown)
+            and not stand_in
+            and not not_read
+            and signing is None
+            and not failed
         ),
         "days": (end - start).days + 1,
         "months_on_stand_in_card": stand_in,
         "months_not_read": not_read,
+        "signing_month_not_read": None if signing is None else f"{signing:%Y-%m}",
         "meters_not_read": unread,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.

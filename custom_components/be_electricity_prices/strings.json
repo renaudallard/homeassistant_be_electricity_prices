@@ -856,7 +856,7 @@
     },
     "bill_cost": {
       "name": "Bill cost",
-      "description": "Price what the meters recorded over a closed run of days as the year-to-date cost prices it, to hold a supplier's bill against: each month on its own card, and a compensation net settled over the whole run. Returns the cost on the entry's VAT basis, whether every day was read and priced in full, the months no card of their own was found for, the months whose green energy cost could not be read just now, the meters the recorder could not read, and the walk's breakdown. Changes nothing.",
+      "description": "Price what the meters recorded over a closed run of days as the year-to-date cost prices it, to hold a supplier's bill against: each month on its own card, and a compensation net settled over the whole run. Returns the cost on the entry's VAT basis, whether every day was read and priced in full, the months no card of their own was found for, the months whose green energy cost could not be read just now, the month the contract was signed in when its card could not be read just now, the meters the recorder could not read, and the walk's breakdown. Changes nothing.",
       "fields": {
         "entry_id": {
           "name": "Entry ID",
