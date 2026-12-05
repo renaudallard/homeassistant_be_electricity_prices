@@ -537,7 +537,10 @@ class _MigratingStore(Store[dict[str, Any]]):
 # all three bands, and read none of the other three.
 # v98: Mega's PV forfait printed as a whole euro on its May to August 2025
 # cards ("7 0"): a v97 row took the energy-sharing forfait on the next row,
-# 1089 EUR/kVA a year where the card prints 84.
+# 1089 EUR/kVA a year where the card prints 84. It also carries Mega's Brussels
+# OSP tiers on its January and February 2024 Smart cards, printed per month
+# under the "(€/mois)" heading the later cards keep over yearly figures: a v97
+# row billed a twelfth of the yearly fee.
 _SNAPSHOT_SCHEMA_VERSION = 98
 
 # The oldest stored schema a rejected blob may still be replayed from when no

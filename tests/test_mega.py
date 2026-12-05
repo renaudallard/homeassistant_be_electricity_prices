@@ -401,6 +401,39 @@ def test_smart_fixed_brussels_extracts_sibelga_row() -> None:
     }
 
 
+def test_brussels_osp_printed_per_month_read_as_yearly() -> None:
+    # The January 2024 Smart card prints the OSP tiers per month under its
+    # "(€/mois)" heading (1,05 for 1,44 to 6 kVA); the March card prints the
+    # yearly fees under the same heading (12,59, as Engie did). Both read as
+    # the yearly fee the field holds.
+    january = parse_snapshot(
+        "mega_smart_flex", fixture_text("mega_smart_flex_b_2024-01.pdf"), "brussels"
+    )
+    assert january.dsos["sibelga"].brussels_osp_by_tier == {
+        "le1_44": 0.0,
+        "le6": 12.6,
+        "le9_6": 20.28,
+        "le13": 25.2,
+        "le18": 37.92,
+        "le36": 50.52,
+        "le56": 101.04,
+        "gt56": 164.04,
+    }
+    march = parse_snapshot(
+        "mega_smart_flex", fixture_text("mega_smart_flex_b_2024-03.pdf"), "brussels"
+    )
+    assert march.dsos["sibelga"].brussels_osp_by_tier == {
+        "le1_44": 0.0,
+        "le6": 12.59,
+        "le9_6": 20.22,
+        "le13": 25.19,
+        "le18": 37.91,
+        "le36": 50.5,
+        "le56": 101.0,
+        "gt56": 164.09,
+    }
+
+
 def test_wallonia_dso_carries_prosumer_rate_from_separate_table() -> None:
     # Mega lists prosumer rates in their own small table further down
     # the PDF, separate from the main DSO row. The parser cross-references
