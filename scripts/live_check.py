@@ -4470,10 +4470,15 @@ def _check_month_jumps(archive: Path | None, today: date | None = None) -> None:
         if before.stem != _month_before(newest.stem):
             continue
         supplier, contract, region = folder.parts[-3:]
-        moved = month_jump.jumps(
-            json.loads(before.read_text(encoding="utf-8")),
-            json.loads(newest.read_text(encoding="utf-8")),
-        )
+        # A row that does not read as a card is left out, as the network
+        # check leaves it, rather than ending the check for every folder.
+        try:
+            moved = month_jump.jumps(
+                json.loads(before.read_text(encoding="utf-8")),
+                json.loads(newest.read_text(encoding="utf-8")),
+            )
+        except (OSError, ValueError, AttributeError):
+            continue
         for jump in moved:
             name = jump.field.rsplit(".", 1)[-1]
             if (contract, region, name) in _NETWORK_STRUCTURAL or (

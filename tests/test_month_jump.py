@@ -175,6 +175,29 @@ def test_rows_with_nothing_to_compare_are_left_out(
     assert lc.CHECKS == [], why
 
 
+@pytest.mark.parametrize(
+    "broken", ["{not json", "[1.0, 2.0]", b"\xff\xfe"], ids=["json", "list", "bytes"]
+)
+def test_a_row_that_is_no_card_leaves_the_others_judged(
+    tmp_path: Path, broken: str | bytes
+) -> None:
+    archive = _archive(
+        tmp_path,
+        {
+            "a/bad/flanders/2026-11": _fee(10.0),
+            "s/c/flanders/2026-11": _fee(10.0),
+            "s/c/flanders/2026-12": _fee(100.0),
+        },
+    )
+    newest = archive / "cards" / "a" / "bad" / "flanders" / "2026-12.json"
+    if isinstance(broken, bytes):
+        newest.write_bytes(broken)
+    else:
+        newest.write_text(broken, encoding="utf-8")
+    lc._check_month_jumps(archive, date(2026, 12, 5))
+    assert [c.label.split(":")[0] for c in lc.CHECKS] == ["s/c/flanders"]
+
+
 def test_a_card_of_the_month_before_or_after_is_judged(tmp_path: Path) -> None:
     archive = _archive(
         tmp_path,

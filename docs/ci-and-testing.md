@@ -172,7 +172,7 @@ machinery.
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
-| `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse |
+| `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse, a row that is no card skipped |
 | `tests/test_moved.py` | `providers/_moved.py`, the registry reading a moved card where its supplier lists it, on the same moves, a search that fails leaving the usual answer, and a listing of thousands of names compared on its first hundred |
 | `tests/test_card_texts.py` | `scripts/card_texts.py`, the card archive's texts as a render cache |
 | `tests/test_file_ci_issue.py` | `scripts/file_ci_issue.sh`: one issue per problem, one comment per cooldown |
@@ -537,7 +537,8 @@ compares every number the two rows hold: a figure jumped when it changed by at l
 own unit and changed sign or moved by more than three times, a figure going to or from zero
 included. Left out are the figures that follow an index or a campaign month by month (the printed
 feed-in estimates, the index a month settled at, the welcome credits), the two federal levies,
-which the federal checks hold to the law, and the figures `_NETWORK_STRUCTURAL` names. Over every
+which the federal checks hold to the law, and the figures `_NETWORK_STRUCTURAL` names. A row that
+does not read as a card is skipped, as the network check skips it. Over every
 pair of consecutive months the archive held in December 2026, that leaves none in most months and
 about a dozen distinct figures at most. A jump
 already read on both cards goes in `_KNOWN_JUMPS`, keyed on both figures and expiring once the
