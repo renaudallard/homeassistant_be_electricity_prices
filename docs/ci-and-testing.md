@@ -538,9 +538,11 @@ own unit and changed sign or moved by more than three times, a figure going to o
 included. Left out are the figures that follow an index or a campaign month by month (the printed
 feed-in estimates, the index a month settled at, the welcome credits), the two federal levies,
 which the federal checks hold to the law, and the figures `_NETWORK_STRUCTURAL` names. A row that
-does not read as a card is skipped, as the network check skips it. Over every
-pair of consecutive months the archive held in December 2026, that leaves none in most months and
-about a dozen distinct figures at most. A jump
+does not read as a card is skipped, as the network check skips it. Over the 36 pairs of
+consecutive months the archive held in December 2026 that compare any card, read at schema 98, that
+leaves nothing in 19 months and at most 7 figures in a month, each counted once per supplier, which
+an issue lists as one row per contract and region: 34 rows in November 2026, 17 in October, 13 or
+fewer in any other month. A jump
 already read on both cards goes in `_KNOWN_JUMPS`, keyed on both figures and expiring once the
 card is no longer the newest compared. The rows go to `jump_report.md` and file their own issue.
 
