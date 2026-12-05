@@ -49,8 +49,8 @@ from typing import Any
 FACTOR = 3.0
 
 # And it has to move by at least this much, in its own unit. Formula bases a
-# few hundredths of a cent wide halve and double when a supplier reprices:
-# Eneco Flex's went 0,0155 to 0,0039 EUR/kWh in October 2026.
+# few tenths of a cent wide halve and double when a supplier reprices:
+# OCTA+'s went 0,0012 to 0,0045 EUR/kWh in August 2026.
 MIN_CHANGE = 0.01
 
 # Figures that follow an index or a campaign month by month, so moving far is
