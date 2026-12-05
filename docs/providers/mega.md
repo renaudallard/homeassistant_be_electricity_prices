@@ -825,11 +825,13 @@ exporting 3000 kWh a year went 15,90 EUR a year short from the second year.
 `supplier_prosumer_eur_per_kva_year`. This forfait is TVA 6% incl, so it must NOT be
 VAT-scaled: `fees._compute_prosumer` sums it raw on top of the DSO
 `Tarif prosumer` column, exactly like the Cociter Variable forfait (`_mega_overlays.py`).
-Because pypdf splits the label and value three ways across the card family (value
-after, before, or with the label line-wrapped), the parser anchors on the
-`Forfait panneaux` lead-in and takes the first decimal in the following 200-char
-window rather than a fixed layout. Illustrative: 7.63 EUR/kVA/month annualises to
-91.56 EUR/kVA/yr (`test_mega.py`).
+pypdf wraps the label and its unit differently across the card family, so the label,
+the unit and the figure are matched across any blanks, and the figure is the number
+right after the unit, decimals or not. The May to August 2025 cards print a whole euro
+(`(€/kVA par mois) 7 0`) above the energy-sharing forfait `(€/an) 90,75 0`, and a read
+of the first decimal after the label took 90,75: 1089 EUR/kVA/yr for 84
+(`test_supplier_pv_forfait_read_when_printed_as_a_whole_number`). Illustrative: 7.63
+EUR/kVA/month annualises to 91.56 EUR/kVA/yr (`test_mega.py`).
 
 Absence is legitimate only on Brussels cards and on the Flanders Dynamic card up to
 June 2026; from July 2026 that card prints the forfait too (76,92 EUR/kVA/yr in July,

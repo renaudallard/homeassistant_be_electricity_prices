@@ -453,6 +453,16 @@ def test_supplier_pv_forfait_extracted_where_card_prints_it() -> None:
         assert snap.supplier_prosumer_eur_per_kva_year == pytest.approx(91.56)
 
 
+def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:
+    # The May 2025 Cosy Flex card prints "(€/kVA par mois) 7 0", and the
+    # energy-sharing forfait "(€/an) 90,75 0" on the next row: a read of the
+    # first decimal after the label took 90,75, 1089 EUR/kVA/an for 84.
+    snap = parse_snapshot(
+        "mega_cosy_flex", fixture_text("mega_cosy_flex_v_2025-05.pdf"), "flanders"
+    )
+    assert snap.supplier_prosumer_eur_per_kva_year == pytest.approx(84.0)
+
+
 def test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic() -> None:
     # Brussels cards, and the Flanders Dynamic card up to June 2026 (this
     # fixture), omit the forfait line; that absence is legitimate, not a

@@ -35,7 +35,7 @@ rather than a regulated rate: it is read from the same DSO table as its
 neighbours, and moving it alone would buy a third cross-module import for
 nothing.
 
-No behaviour change: every function here is byte-identical to the one it
+When split out, every function here was byte-identical to the one it
 replaced.
 """
 
@@ -101,6 +101,16 @@ def _extract_energy_fund(text: str, region: str, *, professional: bool) -> float
     return to_float(base.group(1)) if base else 0.0
 
 
+# The forfait's own row: its label and unit, wrapped anywhere, then the
+# figure. A whole euro prints without decimals ("(€/kVA par mois) 7 0" on the
+# May to August 2025 cards), and the next row is the energy-sharing forfait
+# "(€/an) 90,75 0", so the figure is the number right after the unit.
+_PV_FORFAIT_RE = re.compile(
+    rf"Forfait{GAP}panneaux{GAP}solaires{GAP}\(€/kVA{GAP}par{GAP}mois\)"
+    rf"{GAP}(\d+(?:[.,]\d+)?)(?![\d.,])"
+)
+
+
 def _extract_supplier_prosumer(text: str, region: str, kind: str) -> float | None:
     """Mega's supplier-side compensation-regime PV forfait.
 
@@ -111,10 +121,8 @@ def _extract_supplier_prosumer(text: str, region: str, kind: str) -> float | Non
     DSO "Tarif prosumer" column by _compute_prosumer, exactly like the
     Cociter Variable forfait).
 
-    pypdf splits the label and value three ways across the card family
-    (value after the label, before it, or with the label line-wrapped),
-    so anchor on the "Forfait panneaux" lead-in and take the first
-    decimal in the row rather than matching a fixed layout.
+    pypdf wraps the label and its unit differently across the card family,
+    so the label, the unit and the figure are matched across any blanks.
 
     Brussels cards carry no compensation regime and omit the line, and so
     did the Flanders Dynamic card up to June 2026, so a miss there is
@@ -123,12 +131,9 @@ def _extract_supplier_prosumer(text: str, region: str, kind: str) -> float | Non
     mandatory, so a miss is a layout drift; raise rather than silently
     drop it, the same way the injection and tax parsers do.
     """
-    anchor = re.search(r"Forfait\s+panneaux", text)
-    if anchor is not None:
-        window = text[anchor.start() : anchor.start() + 200]
-        value = re.search(r"(\d+[.,]\d+)", window)
-        if value is not None:
-            return to_float(value.group(1)) * 12.0
+    value = _PV_FORFAIT_RE.search(text)
+    if value is not None:
+        return to_float(value.group(1)) * 12.0
     if region == REGION_BRUSSELS or (region == REGION_FLANDERS and kind == "dynamic"):
         return None
     raise ExtractorError("could not parse Mega PV compensation-regime forfait")
