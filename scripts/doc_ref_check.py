@@ -86,6 +86,8 @@ NOT_OURS = frozenset(
         "edition_failures.txt",
         "edition_report.md",
         "extractor_failures.txt",
+        "jump_failures.txt",
+        "jump_report.md",
         "law.json",
         "network.json",
         "network_failures.txt",

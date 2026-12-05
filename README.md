@@ -2359,7 +2359,10 @@ changed since the morning's archive walk is rendered again:
   a Fluvius or ORES page whose published day/night or Impact hours stop
   matching the ones the integration bills by. A TotalEnergies card
   whose Dutch edition reads differently from the French one, or stands in for
-  a French card that does not read, files one too.
+  a French card that does not read, files one too, and so does a card holding
+  a figure more than three times off its contract's card of the month before
+  in the archive (`[live-check] a card's figure moved far from its month
+  before`), the shape a value read off the wrong row takes.
 
 ### The card archive
 

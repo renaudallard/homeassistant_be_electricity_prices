@@ -2209,6 +2209,7 @@ def _stub_run(
         "_check_federal_tax_consensus": _sync_no_op,
         "_check_vat_consensus": _sync_no_op,
         "_check_network_consensus": _sync_no_op,
+        "_check_month_jumps": _sync_no_op,
         "_network_sheets": _async_no_sheets,
         "_check_network_sheets": _sync_no_op,
         "_check_card_freshness": _async_no_op,
@@ -2494,6 +2495,7 @@ _POSTED_REPORTS = [
         "edition_report.md",
         "edition_issue_body.md",
     ),
+    ("Open or update figure-jumps issue", "jump_report.md", "jump_issue_body.md"),
 ]
 
 
@@ -2521,7 +2523,7 @@ def _posted_body(
     (tmp_path / "scripts" / "file_ci_issue.sh").write_text("exit 0\n")
     handed = tmp_path / "tmp" / "report"
     handed.mkdir(parents=True)
-    for name in ("persistent", "catalog", "tax", "network", "edition"):
+    for name in ("persistent", "catalog", "tax", "network", "edition", "jump"):
         (handed / f"{name}_failures.txt").write_bytes(persistent.encode())
     (handed / report_name).write_bytes(report.encode())
     subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, check=True)
@@ -2824,7 +2826,7 @@ def test_the_issues_are_filed_by_a_job_that_runs_no_check() -> None:
     assert filer["permissions"] == {"contents": "read", "issues": "write"}
     assert filer["needs"] == "check"
     assert not any(s.get("name", "").startswith("Open or") for s in check["steps"])
-    assert sum(s.get("name", "").startswith("Open or") for s in filer["steps"]) == 6
+    assert sum(s.get("name", "").startswith("Open or") for s in filer["steps"]) == 7
     for step in filer["steps"]:
         assert "setup-python" not in step.get("uses", "")
         assert not re.search(r"\b(python|pip)\b", step.get("run", ""))
@@ -4707,6 +4709,37 @@ def test_a_card_edition_disagreement_files_apart(
     run = steps["Open or update card-editions issue"]["run"]
     assert "--fingerprint tmp/report/edition_failures.txt" in run
     assert "--label 'live-check-editions'" in run
+
+
+def test_a_figure_jump_files_apart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A figure far from its contract's card of the month before may be a
+    misread or the supplier's change, which only a person reading both cards
+    tells apart: its own report, fingerprint and label, and no extractor bit."""
+    import yaml  # type: ignore[import-untyped]
+
+    label = (
+        "eneco/power_dynamic/flanders: energy.yearly_fixed_fee moved from 15.0 to 100.0"
+    )
+
+    def _jumps(*_args: Any) -> None:
+        lc._record(label, False, "energy.yearly_fixed_fee", kind="jump")
+
+    rc = _drive_run(monkeypatch, tmp_path, _check_month_jumps=_jumps)
+    assert rc & 2 and not rc & 1
+    assert "## Failures" in (tmp_path / "jump_report.md").read_text()
+    assert "## Failures" not in (tmp_path / "network_report.md").read_text()
+    assert (tmp_path / "jump_failures.txt").read_text() == f"{label}\n"
+    workflow = yaml.safe_load(
+        (
+            Path(__file__).resolve().parents[1] / ".github/workflows/live_check.yml"
+        ).read_text()
+    )
+    steps = {s.get("name", ""): s for s in workflow["jobs"]["file"]["steps"]}
+    run = steps["Open or update figure-jumps issue"]["run"]
+    assert "--fingerprint tmp/report/jump_failures.txt" in run
+    assert "--label 'live-check-jumps'" in run
 
 
 @dataclass

@@ -42,6 +42,7 @@ on:
       # live_check imports them.
       - "scripts/card_finder.py"
       - "scripts/card_texts.py"
+      - "scripts/month_jump.py"
       - ".github/workflows/live_check.yml"
       # What picks the readers and the Home Assistant the check reads every
       # card with: the pins, the manifest's requirements and the script that
@@ -331,6 +332,8 @@ jobs:
             network_failures.txt
             edition_report.md
             edition_failures.txt
+            jump_report.md
+            jump_failures.txt
           if-no-files-found: error
           retention-days: 3
 
@@ -751,4 +754,40 @@ jobs:
             --title "[live-check] a supplier's French and Dutch cards disagree" \
             --body edition_issue_body.md \
             --fingerprint tmp/report/edition_failures.txt \
+            --workflow .github/workflows/live_check.yml
+
+      - name: Open or update figure-jumps issue
+        # The fifth half of rc bit 1: a card holds a figure far from the same
+        # contract's card of the month before. A misread or the supplier's own
+        # change; a person reads both cards and fixes the parser or allows it.
+        if: always() && (
+            needs.check.outputs.rc == '2'
+            || needs.check.outputs.rc == '3'
+            || needs.check.outputs.rc == '6'
+            || needs.check.outputs.rc == '7'
+          )
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! grep -q '^## Failures' tmp/report/jump_report.md; then
+            echo "no card moved a figure far from its month before" >&2
+            exit 0
+          fi
+          run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          {
+            echo "## Run"
+            echo
+            echo "$run_url"
+            echo
+            echo "## Figure jumps"
+            echo
+            # Fenced as the extractor issue's report is, for its reason.
+            bash scripts/code_block.sh tmp/report/jump_report.md
+          } > jump_issue_body.md
+
+          bash scripts/file_ci_issue.sh \
+            --label 'live-check-jumps' \
+            --title "[live-check] a card's figure moved far from its month before" \
+            --body jump_issue_body.md \
+            --fingerprint tmp/report/jump_failures.txt \
             --workflow .github/workflows/live_check.yml

@@ -172,6 +172,7 @@ machinery.
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
+| `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse |
 | `tests/test_moved.py` | `providers/_moved.py`, the registry reading a moved card where its supplier lists it, on the same moves, a search that fails leaving the usual answer, and a listing of thousands of names compared on its first hundred |
 | `tests/test_card_texts.py` | `scripts/card_texts.py`, the card archive's texts as a render cache |
 | `tests/test_file_ci_issue.py` | `scripts/file_ci_issue.sh`: one issue per problem, one comment per cooldown |
@@ -524,6 +525,23 @@ already looked at go in `_KNOWN_NETWORK_FIGURES`, keyed on the exact figure and 
 (January's set) and its Medium column, Bolt's residential ORES Medium rate, EBEM Dynamic's
 Antwerpen distribution rate and Mega's Halle-Vilvoorde prosumer tariff. The rows go to
 `network_report.md` and file their own issue.
+
+`_check_month_jumps` (`scripts/live_check.py`) holds each card to its own contract's card of the
+month before, read from the same archive. A misread seldom lands near the figure it stands for:
+energie.be's December 2026 Dynamisch card read 7,78 for its WKK levy where it prints 0,39 (#188),
+and Mega's May to August 2025 cards read the next row's 90,75 for a PV forfait of 7, both parsing
+and passing every bound. Each contract and region is judged on its newest row against the row of
+the month before, when the newest is of the running month, the one before (a card published in
+arrears or late) or the next; an older newest row is a withdrawn product's. `scripts/month_jump.py`
+compares every number the two rows hold: a figure jumped when it changed by at least 0,01 in its
+own unit and changed sign or moved by more than three times, a figure going to or from zero
+included. Left out are the figures that follow an index or a campaign month by month (the printed
+feed-in estimates, the index a month settled at, the welcome credits), the two federal levies,
+which the federal checks hold to the law, and the figures `_NETWORK_STRUCTURAL` names. Over every
+pair of consecutive months the archive held in December 2026, that leaves none in most months and
+about a dozen distinct figures at most. A jump
+already read on both cards goes in `_KNOWN_JUMPS`, keyed on both figures and expiring once the
+card is no longer the newest compared. The rows go to `jump_report.md` and file their own issue.
 
 `_check_network_sheets` (`scripts/live_check.py`) holds the sheets a custom entry can take its
 whole network from to the same cards: every Fluvius area's sheet, Brugel's, and each Walloon
@@ -1085,23 +1103,23 @@ listing showing it again is not new either
 ### Exit codes and the two report side-channels
 
 `_run()` (`scripts/live_check.py`) splits checks into `extractor`, `catalog`, `tax`,
-`network` and `edition` kinds. The extractor report (with the metrics block) is printed to stdout, which the
+`network`, `edition` and `jump` kinds. The extractor report (with the metrics block) is printed to stdout, which the
 workflow captures. The catalog diff is written to `catalog_report.md`, the tax rows to
 `tax_report.md`, the network rows to `network_report.md`, the French-against-Dutch card rows to
-`edition_report.md` and the drift
+`edition_report.md`, the figures that jumped to `jump_report.md` and the drift
 warnings to `drift_report.md` at the repo root (`scripts/live_check.py`), each a side-channel the
 workflow reads to file a separate issue so the failure modes never conflate in one thread. Beside
 the drift report goes `drift_fingerprint.txt`, one `<supplier> latency` or `<supplier> bytes`
-line per blown budget with no measurement in it, and beside the other four go
-`catalog_failures.txt`, `tax_failures.txt`, `network_failures.txt` and `edition_failures.txt`,
-their failing labels; those five files are what the issues are fingerprinted on.
+line per blown budget with no measurement in it, and beside the other five go
+`catalog_failures.txt`, `tax_failures.txt`, `network_failures.txt`, `edition_failures.txt` and
+`jump_failures.txt`, their failing labels; those six files are what the issues are fingerprinted on.
 
 The exit code is bit-encoded (`scripts/live_check.py`):
 
 | Bit | Value | Meaning | Retried by workflow? |
 | --- | --- | --- | --- |
 | 0 | 1 | extractor **regression** (fetch or parse, the spot fallback included) or a phase of the run that crashed, excluding unreadable cards; also a row left unjudged because its page did not read, with nothing failing | yes |
-| 1 | 2 | catalog signal: a new product appeared at a supplier or its discovery failed, a supplier's federal tax block or network figure disagrees with the month's consensus, or a card's French and Dutch editions disagree. One bit for four kinds of news, because none is a regression in what this repository bills and none should fail a pull request; `catalog_report.md`, `tax_report.md`, `network_report.md` and `edition_report.md` carry one kind each, and the workflow files whichever has failures under its own title | no |
+| 1 | 2 | catalog signal: a new product appeared at a supplier or its discovery failed, a supplier's federal tax block or network figure disagrees with the month's consensus, a card's French and Dutch editions disagree, or a card's figure jumped from its month before. One bit for five kinds of news, because none is a regression in what this repository bills that the run can tell apart (a jump may be a misread, but only a person reading both cards knows) and none should fail a pull request; `catalog_report.md`, `tax_report.md`, `network_report.md`, `edition_report.md` and `jump_report.md` carry one kind each, and the workflow files whichever has failures under its own title | no |
 | 2 | 4 | drift alert (latency or byte budget blown) | no |
 | - | 8 | harness crash: a top-level Python exception in the script, or, set by the workflow's loop itself, any exit above 7 and any odd exit with no `extractor_failures.txt` written (a module-level ImportError exits 1, an OOM kill 137, a runner SIGTERM 143) | no |
 
@@ -1750,13 +1768,13 @@ beside them or the providers import (`const.py`, `api.py`, `archive_table.py`, `
 `cwape.py`, `day_night.py`, `excise_law.py`, `fluvius.py`, `law_archive.py`, `pricing.py`,
 `snapshot_figures.py`, `synergrid.py`, `vat_rates.py`, a list
 `test_the_loader_binds_what_the_providers_use` holds to what `_load_providers` loads),
-`scripts/live_check.py`, `scripts/card_finder.py` and `scripts/card_texts.py` (which it imports),
+`scripts/live_check.py`, `scripts/card_finder.py`, `scripts/card_texts.py` and `scripts/month_jump.py` (which it imports),
 what picks the readers and the Home Assistant it reads with (`requirements-dev.txt`, the
 manifest and `scripts/install_requirements.sh`), or the workflow itself
 (`.github/workflows/live_check.yml`). It runs as two jobs. `check` runs the extractors and the
 card readers, third-party code, on what the suppliers serve, with a read-only `github.token` and
 `persist-credentials: false`. `file` holds the `issues: write` token, runs no Python and files the
-extractor, drift, catalog, tax, network and card-edition issues from the reports `check` hands
+extractor, drift, catalog, tax, network, card-edition and figure-jump issues from the reports `check` hands
 over as an artifact, downloaded under `tmp/report` so nothing in it lands on the issue script
 (`test_the_issues_are_filed_by_a_job_that_runs_no_check`). A process the check leaves behind ends
 with its runner and never shares one with the token that writes issues.
@@ -1835,9 +1853,9 @@ The `file` job then branches on the `rc` the check hands it to open or update si
 `scripts/file_ci_issue.sh`, which finds the one open issue by its label (never by a title substring,
 so a manually opened issue cannot catch these comments) and posts a comment only when the failure
 changed or the last post is older than a week. Each body ends in a hidden fingerprint marker: for
-the extractor issue it is a hash of `persistent_failures.txt`, for the catalog, tax, network and
-edition issues a hash of `catalog_failures.txt`, `tax_failures.txt`, `network_failures.txt` and
-`edition_failures.txt` (each report also lists every passing row
+the extractor issue it is a hash of `persistent_failures.txt`, for the catalog, tax, network,
+edition and jump issues a hash of `catalog_failures.txt`, `tax_failures.txt`,
+`network_failures.txt`, `edition_failures.txt` and `jump_failures.txt` (each report also lists every passing row
 under its pass count, and a tax row's detail counts the other suppliers, so hashing the report
 posted the same open failure again whenever an unrelated row changed), for the drift issue a hash
 of `drift_fingerprint.txt` (the report itself carries the measured seconds and bytes, so hashing it
@@ -1865,6 +1883,7 @@ the script through a fake `gh`.
 | bit 1 (rc 2/3/6/7) | Open or update network-figure issue | `live-check-network` | `[live-check] a supplier's network figure disagrees` |
 | bit 1 (rc 2/3/6/7) | Open or update network-figure issue | `live-check-network-sheet` | `[live-check] a regulator's network sheet is unreadable or disagrees`, when every failure is a sheet row |
 | bit 1 (rc 2/3/6/7) | Open or update card-editions issue | `live-check-editions` | `[live-check] a supplier's French and Dutch cards disagree` |
+| bit 1 (rc 2/3/6/7) | Open or update figure-jumps issue | `live-check-jumps` | `[live-check] a card's figure moved far from its month before` |
 
 A TotalEnergies variable card's "A titre indicatif" block, which a keyless entry bills as
 printed, is held to the card's own formula at the index it names, last month's BELPEX_M_RLP. That
@@ -2320,7 +2339,7 @@ Notes:
   `pytest tests/test_bolt.py -q`.
 - The full live check is network-bound and can be run locally with
   `python scripts/live_check.py`; it writes `catalog_report.md`, `tax_report.md`,
-  `network_report.md`, `edition_report.md`, `drift_report.md` and their fingerprint and
+  `network_report.md`, `edition_report.md`, `jump_report.md`, `drift_report.md` and their fingerprint and
   failure-label files to the repo root and prints the
   extractor report to stdout. It is not part of the pre-commit gate.
 - `python scripts/archive_cards.py --out tmp/archive` stores today's cards under `tmp/archive`

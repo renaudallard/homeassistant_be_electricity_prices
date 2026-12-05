@@ -70,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # scripts/ is not a package, so it is put on sys.path above rather than
 # imported by dotted path; mypy cannot follow that.
 import card_finder  # type: ignore[import-not-found]
+import month_jump  # type: ignore[import-not-found]
 from card_texts import StoredTexts  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -299,6 +300,9 @@ class Check:
     #                the month's consensus for its DSO. Same bit as "tax",
     #                own report and own issue, because it is billed as
     #                printed where a tax block is billed from the law.
+    # "jump"      -> a card's figure moved far from its contract's card of
+    #                the month before. Same bit, own report and own issue:
+    #                a misread or the supplier's change, read on both cards.
     kind: str = "extractor"
     # A failure that is real but KNOWN and unactionable: the supplier
     # publishes its card as page images, so no parser change can read it.
@@ -829,6 +833,36 @@ _KNOWN_VAT_GAPS: dict[tuple[str, str], tuple[date, str]] = {
     ),
 }
 
+# A figure that moved far from the same contract's card of the month before,
+# already read on both cards: the supplier changed it.
+_ALLOWED_JUMP_MARKER = "KnownJump"
+# (contract, region, field, before, after) -> (expires, why). Keyed on both
+# figures, so another move of the same figure files again. Each expires with
+# the month after the card's, when the card is no longer the newest compared.
+_KNOWN_JUMPS: dict[tuple[str, str, str, float, float], tuple[date, str]] = {
+    **{
+        ("power_dynamic", region, "energy.yearly_fixed_fee", 15.0, 100.0): (
+            date(2027, 1, 1),
+            "the December 2026 card prints a fixed fee of 100,00 EUR a year",
+        )
+        for region in ("flanders", "wallonia")
+    },
+    **{
+        ("power_flex_one", region, "energy.formula_base", 0.0039326, 0.0181154): (
+            date(2027, 1, 1),
+            "the December 2026 card prints (0,102 X BELPEX-RLP-M + 1,709) X 1,06",
+        )
+        for region in ("flanders", "wallonia")
+    },
+    **{
+        ("octaplus_basiconline", region, "energy.yearly_fixed_fee", 40.0, 10.0): (
+            date(2027, 1, 1),
+            "the December 2026 card prints a fixed fee of 10,00 EUR a year",
+        )
+        for region in ("flanders", "wallonia")
+    },
+}
+
 
 def _allowed(until: date, month: str) -> bool:
     """Whether an allowance lapsing on ``until`` covers a card of ``month``
@@ -1037,6 +1071,16 @@ _EXPECTED_SECTIONS: tuple[tuple[str, str, str, str], ...] = (
         "or on what the card prints when it still parses. Each allowance "
         "is keyed on the exact failure, so another failure on the same "
         "card files, and each expires when the supplier's next card is due.",
+    ),
+    (
+        _ALLOWED_JUMP_MARKER,
+        "known jumps",
+        "## Known jumps (expected, not a regression)",
+        "These cards hold a figure far from the same contract's card of the "
+        "month before, and both cards have been read: the supplier changed "
+        "it. Each allowance is keyed on both figures, so another move of the "
+        "same figure files again, and each expires once the card is no "
+        "longer the newest compared.",
     ),
     (
         _UNREADABLE_MARKER,
@@ -4389,6 +4433,74 @@ def _check_network_consensus(archive: Path | None) -> None:
                 )
 
 
+def _month_before(month: str) -> str:
+    """The ``YYYY-MM`` before ``month``."""
+    year, number = int(month[:4]), int(month[5:7])
+    return f"{year - 1}-12" if number == 1 else f"{year}-{number - 1:02d}"
+
+
+def _month_after(month: str) -> str:
+    """The ``YYYY-MM`` after ``month``."""
+    year, number = int(month[:4]), int(month[5:7])
+    return f"{year + 1}-01" if number == 12 else f"{year}-{number + 1:02d}"
+
+
+def _check_month_jumps(archive: Path | None, today: date | None = None) -> None:
+    """Assert no card holds a figure far from its contract's card of the
+    month before (:mod:`month_jump`).
+
+    Each contract and region is judged on its newest row against the row of
+    the month before, when the newest is of the running month, the one
+    before it (a card published in arrears or late) or the next (one
+    published ahead). An older newest row is a withdrawn product, which
+    would repeat its last move for good. A figure the network check reads
+    as the card's structure is left out here too.
+    """
+    if archive is None:
+        return
+    if today is None:
+        today = datetime.now(ZoneInfo("Europe/Brussels")).date()
+    running = f"{today:%Y-%m}"
+    recent = {_month_before(running), running, _month_after(running)}
+    for folder in sorted(p for p in archive.glob("cards/*/*/*") if p.is_dir()):
+        rows = sorted(folder.glob("????-??.json"))
+        if len(rows) < 2 or rows[-1].stem not in recent:
+            continue
+        before, newest = rows[-2], rows[-1]
+        if before.stem != _month_before(newest.stem):
+            continue
+        supplier, contract, region = folder.parts[-3:]
+        moved = month_jump.jumps(
+            json.loads(before.read_text(encoding="utf-8")),
+            json.loads(newest.read_text(encoding="utf-8")),
+        )
+        for jump in moved:
+            name = jump.field.rsplit(".", 1)[-1]
+            if (contract, region, name) in _NETWORK_STRUCTURAL or (
+                supplier,
+                region,
+                name,
+            ) in _NETWORK_STRUCTURAL:
+                continue
+            # Seven decimals, as _KNOWN_JUMPS keys them, so an allowance can
+            # be written from the report.
+            was, now = round(jump.before, 7), round(jump.after, 7)
+            detail = (
+                f"{jump.field} {was!r} on the {before.stem} card, "
+                f"{now!r} on the {newest.stem} card"
+            )
+            known = _KNOWN_JUMPS.get((contract, region, jump.field, was, now))
+            if known is not None and _allowed(known[0], newest.stem):
+                detail = f"{_ALLOWED_JUMP_MARKER}: {detail}; {known[1]}"
+            _record(
+                f"{supplier}/{contract}/{region}: {jump.field} moved from "
+                f"{was!r} to {now!r} in {newest.stem}",
+                False,
+                detail,
+                kind="jump",
+            )
+
+
 # Each regulator a custom entry can take its whole network from, by region,
 # and the module that reads its sheet, for the row to send the triager to.
 _NETWORK_SHEETS: dict[str, tuple[str, str]] = {
@@ -6722,6 +6834,14 @@ async def _run(texts: Path | None = None) -> int:
                     False,
                     f"{type(err).__name__}: {err}",
                 )
+            try:
+                _check_month_jumps(texts)
+            except Exception as err:
+                _record(
+                    "_jump: month check crashed",
+                    False,
+                    f"{type(err).__name__}: {err}",
+                )
             # The sheets a custom entry takes its network from, held to the
             # same cards.
             try:
@@ -6787,6 +6907,7 @@ async def _run(texts: Path | None = None) -> int:
     tax_checks = [c for c in CHECKS if c.kind == "tax"]
     network_checks = [c for c in CHECKS if c.kind == "network"]
     edition_checks = [c for c in CHECKS if c.kind == "edition"]
+    jump_checks = [c for c in CHECKS if c.kind == "jump"]
     # Stdout = extractor report (existing workflow consumes this).
     # Metrics piggyback on the extractor report so silent slowdowns and
     # PDF-size jumps surface daily without a separate pipeline.
@@ -6819,6 +6940,9 @@ async def _run(texts: Path | None = None) -> int:
     # And a card whose two editions disagree, which is neither: the French one
     # is billed, and the Dutch one only stands in when the French one breaks.
     _hand_over(ROOT / "edition_report.md", _render_report(edition_checks))
+    # And a figure far from its contract's card of the month before, which
+    # may be a misread or the supplier's own change: a person reads both.
+    _hand_over(ROOT / "jump_report.md", _render_report(jump_checks))
     # What the workflow fingerprints those issues on: the failing labels.
     # Each report also carries its pass count and every passing row, so a
     # fingerprint over it changed with any unrelated row and the same open
@@ -6832,6 +6956,9 @@ async def _run(texts: Path | None = None) -> int:
     )
     _write_failure_labels(
         ROOT / "edition_failures.txt", _extractor_regressions(edition_checks)
+    )
+    _write_failure_labels(
+        ROOT / "jump_failures.txt", _extractor_regressions(jump_checks)
     )
     failed_suppliers = _failed_suppliers(extractor_checks)
     drift_warnings = _drift_warnings(METRICS, failed_suppliers)
@@ -6855,14 +6982,15 @@ async def _run(texts: Path | None = None) -> int:
     # One bit for both: neither fails a pull request, and the workflow tells
     # them apart by which report carries failures.
     catalog_failed = _catalog_gates_ci(
-        [*catalog_checks, *tax_checks, *network_checks, *edition_checks]
+        [*catalog_checks, *tax_checks, *network_checks, *edition_checks, *jump_checks]
     )
     drift_alert = bool(drift_warnings)
     # Bit-encoded exit codes:
     #   bit 0 (1) = extractor failure, or a check this attempt left unjudged
     #   bit 1 (2) = catalog signal (a new product or a failed discovery,
     #               a tax block, a network figure or a card's two editions
-    #               that disagree; the four reports say which)
+    #               that disagree, or a figure that jumped; the five
+    #               reports say which)
     #   bit 2 (4) = drift alert
     return (
         (1 if extractor_failed else 0)
