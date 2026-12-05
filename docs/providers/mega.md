@@ -651,7 +651,8 @@ Mega heads that table "(€/mois)" on every card, but only the January and Febru
 Smart cards print monthly figures under it (1,05 for 1,44 to 6 kVA); from March 2024 the
 same heading tops the yearly fees (12,59, as Engie printed). `_yearly_osp`
 (`_mega_overlays.py`) tells them apart by size: a 1,44 to 6 kVA figure under 6 EUR is
-monthly, and every tier is taken twelve times, rounded to the cent. That tier has been
+monthly, and every tier is taken twelve times, rounded to the cent. A zero there is no
+monthly card and is left as read. That tier has been
 11,88 to 13,36 a year on every Brussels card since 2023
 (`test_brussels_osp_printed_per_month_read_as_yearly`, `test_mega.py`).
 

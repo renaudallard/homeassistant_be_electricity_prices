@@ -916,11 +916,13 @@ def _yearly_osp(tiers: dict[str, float] | None) -> dict[str, float] | None:
     (12,59, as Engie printed that month). The heading cannot tell them apart,
     the size can: that tier has been 11,88 to 13,36 a year on every Brussels
     card since 2023, and about 1 a month, so a figure under the floor is
-    monthly and every tier is taken twelve times.
+    monthly and every tier is taken twelve times. A zero is no monthly fee:
+    no card has printed one there, and read as one it would take every
+    other tier twelve times.
     """
     if tiers is None:
         return None
     le6 = tiers.get(CONNECTION_KVA_TIER_LE6)
-    if le6 is None or le6 >= _OSP_MONTHLY_FLOOR:
+    if le6 is None or not 0.0 < le6 < _OSP_MONTHLY_FLOOR:
         return tiers
     return {tier: round(value * 12.0, 2) for tier, value in tiers.items()}

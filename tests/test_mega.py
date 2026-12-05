@@ -434,6 +434,19 @@ def test_brussels_osp_printed_per_month_read_as_yearly() -> None:
     }
 
 
+def test_brussels_osp_zero_for_the_lowest_paid_tier_is_not_monthly() -> None:
+    # The January 2024 card's monthly tiers with 1,44 to 6 kVA at zero, as a
+    # misread would leave it: no monthly card, so no tier taken twelve times.
+    tiers = {"le1_44": 0.0, "le6": 0.0, "le9_6": 1.69, "gt56": 13.67}
+    assert overlays_mod._yearly_osp(tiers) == tiers
+    assert overlays_mod._yearly_osp({**tiers, "le6": 1.05}) == {
+        "le1_44": 0.0,
+        "le6": 12.6,
+        "le9_6": 20.28,
+        "gt56": 164.04,
+    }
+
+
 def test_wallonia_dso_carries_prosumer_rate_from_separate_table() -> None:
     # Mega lists prosumer rates in their own small table further down
     # the PDF, separate from the main DSO row. The parser cross-references
