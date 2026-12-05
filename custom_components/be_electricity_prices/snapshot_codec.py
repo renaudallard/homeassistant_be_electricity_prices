@@ -535,7 +535,10 @@ class _MigratingStore(Store[dict[str, Any]]):
 # feed-in bonus over the term its card grants and DATS 24's one-off korting:
 # a v96 row dropped the capped row's formula and with it the month indexing of
 # all three bands, and read none of the other three.
-_SNAPSHOT_SCHEMA_VERSION = 97
+# v98: Mega's PV forfait printed as a whole euro on its May to August 2025
+# cards ("7 0"): a v97 row took the energy-sharing forfait on the next row,
+# 1089 EUR/kVA a year where the card prints 84.
+_SNAPSHOT_SCHEMA_VERSION = 98
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
