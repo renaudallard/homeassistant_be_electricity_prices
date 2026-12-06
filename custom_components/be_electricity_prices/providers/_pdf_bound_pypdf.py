@@ -163,6 +163,30 @@ class _FileSearch:
         return re.search(pattern, string, *args, **kwargs)
 
 
+class _CountedTokens:
+    """The pattern by which pypdf from 7.3.0 matches the numbers, names and
+    operators of a content stream, outside its ``read_object``: while a
+    card is read each token it matches counts as one object parsed. pypdf
+    holds a content stream to 2 million tokens, but not a read: a form of
+    1,9 million drawn ten times took 85 s on a Raspberry Pi, held only by
+    the decode bound."""
+
+    def __init__(self, pattern: re.Pattern[bytes]) -> None:
+        self._pattern = pattern
+        setattr(self, _MARK, True)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._pattern, name)
+
+    def match(self, *args: Any, **kwargs: Any) -> re.Match[bytes] | None:
+        found = self._pattern.match(*args, **kwargs)
+        if found is not None:
+            reading = _READING.get()
+            if reading is not None:
+                reading.parse()
+        return found
+
+
 class _Shown(dict[Any, Any]):
     """A font's encoding or character map as pypdf shows a card's codes
     through it: while a card is read, each value it hands out counts the
@@ -289,6 +313,19 @@ def _count_pypdf_reader() -> None:
     setattr(reader["skip_over_whitespace"], _MARK, True)
 
 
+def _count_pypdf_content() -> None:
+    """Have pypdf count as parsed, while a card is read, each token of a
+    content stream it matches through its ``generic`` module's
+    ``_CONTENT_STREAM_SIMPLE_TOKEN``, which it has from 7.3.0. Done once
+    whatever the copy of this module, over the other wrappers too where a
+    release of either integration from before put them in place without
+    this one."""
+    structures = vars(pypdf_structures)
+    pattern = structures.get("_CONTENT_STREAM_SIMPLE_TOKEN")
+    if pattern is not None and not hasattr(pattern, _MARK):
+        structures["_CONTENT_STREAM_SIMPLE_TOKEN"] = _CountedTokens(pattern)
+
+
 def _hold_pypdf_to_the_bound() -> None:
     """Have pypdf held to the bound while a card is read, and left as it is
     otherwise. Every stream it reads goes through ``get_data``, every one it
@@ -296,7 +333,8 @@ def _hold_pypdf_to_the_bound() -> None:
     through ``Font.from_font_resource``, every page it lists through
     ``PageObject``, every operand, operator, and element of an array or
     dictionary it parses through its ``generic`` module's ``read_object``
-    and ``read_until_regex``, every line it reads backwards from the end of
+    and ``read_until_regex``, or as :func:`_count_pypdf_content` says,
+    every line it reads backwards from the end of
     the file through its reader module's ``read_previous_line``, every font
     map it builds through ``_parse_to_unicode`` and every loop building a
     font through its font modules' ``range``, every character of text it
@@ -305,6 +343,7 @@ def _hold_pypdf_to_the_bound() -> None:
     of this module."""
     _count_pypdf_text()
     _count_pypdf_reader()
+    _count_pypdf_content()
     if hasattr(EncodedStreamObject.get_data, _MARK):
         return
     decompress = pypdf_filters.decompress

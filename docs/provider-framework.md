@@ -902,7 +902,10 @@ Internals worth knowing:
   resolve that for good) and each line it reads backwards from the end of
   the file (2 MB of line ends there took 4,7 s); under pypdf each operand
   and operator of a content stream each time it is interpreted, which
-  from 7.0.1 it does only to one that can show text, each
+  from 7.0.1 it does only to one that can show text, those pypdf 7.3.0
+  matches outside its `read_object` included (it holds a stream to 2
+  million tokens but not a read, and a form of 1,9 million drawn ten
+  times took 85 s on a Raspberry Pi), each
   element of an array or dictionary, each byte its reader module passes
   over one at a time, the blanks and comments ahead of an object's
   header or of an object an object stream lists (a table pointing 10 000

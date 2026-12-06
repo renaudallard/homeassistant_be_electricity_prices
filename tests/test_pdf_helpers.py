@@ -3021,6 +3021,37 @@ def test_the_reader_count_is_put_over_wrappers_that_lack_it(
     assert counting() == first
 
 
+def test_the_content_count_is_put_over_wrappers_that_lack_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The count of the tokens pypdf matches outside its ``read_object``
+    from 7.3.0 goes in over the wrappers a release from before put in
+    place without it, once, counts each token matched while a card is
+    read, and is left out where pypdf has no such pattern."""
+    import re
+
+    structures = vars(_pdf_bound_pypdf.pypdf_structures)
+    name = "_CONTENT_STREAM_SIMPLE_TOKEN"
+    bare = re.compile(rb" *(\d+)")
+    monkeypatch.setitem(structures, name, bare)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    first = structures[name]
+    assert first is not bare
+    assert hasattr(first, _pdf_bound._MARK)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert structures[name] is first
+    assert first.groups == 1
+    assert first.match(b"x") is None
+    with _pdf_bound._held_to_the_bound() as reading:
+        assert first.match(b"12 3").group(1) == b"12"
+        assert first.match(b"12 3", 2).group(1) == b"3"
+        assert first.match(b"x") is None
+    assert reading.parsed == 2
+    monkeypatch.delitem(structures, name)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert name not in structures
+
+
 def test_the_hold_on_every_parser_is_put_over_wrappers_that_lack_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
