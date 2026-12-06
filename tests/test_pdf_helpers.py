@@ -49,6 +49,7 @@ from custom_components.be_electricity_prices.providers import (
     _pdf,
     _pdf_bound,
     _pdf_bound_pdfminer,
+    _pdf_bound_pypdf,
     _pdf_payload,
     _render_thread,
 )
@@ -1282,7 +1283,7 @@ def test_a_font_counts_each_time_pypdf_loads_it(
     the same dictionary is read to a font once."""
     import zlib
 
-    _font = _pdf_bound.pypdf_font
+    _font = _pdf_bound_pypdf.pypdf_font
     monkeypatch.setattr(_pdf_bound, "_MAX_DECODED_STREAM_BYTES", 1 << 20)
     form = zlib.compress(b" ")
     with pytest.raises(ExtractorError, match=r"^PDF streams decode to more than"):
@@ -2800,7 +2801,7 @@ def test_pypdf_checks_a_move_against_the_page_s_last_character(
 
     from tests import FIXTURES
 
-    extractor = vars(_pdf_bound.pypdf_extractor)
+    extractor = vars(_pdf_bound_pypdf.pypdf_extractor)
     assert extractor["crlf_space_check"].__qualname__.startswith("_tail_only.")
     payload = (FIXTURES / name).read_bytes()
     # Outside a read the check is handed the whole page, as pypdf does.
@@ -2813,7 +2814,9 @@ def test_pypdf_checks_a_move_against_the_page_s_last_character(
         handed.append(len(args[6]))
         return _text_extraction.crlf_space_check(*args)
 
-    monkeypatch.setitem(extractor, "crlf_space_check", _pdf_bound._tail_only(check))
+    monkeypatch.setitem(
+        extractor, "crlf_space_check", _pdf_bound_pypdf._tail_only(check)
+    )
     assert extract_pdf_text(payload) == whole
     assert handed and max(handed) <= 1
 
@@ -2847,8 +2850,8 @@ def test_the_character_count_is_put_over_wrappers_that_lack_it(
 
     _pdf_bound_pdfminer._hold_pdfminer_to_the_bound()
     others = (EncodedStreamObject.get_data, PDFStream.get_data)
-    font = _pdf_bound.pypdf_font.Font
-    extractor = vars(_pdf_bound.pypdf_extractor)
+    font = _pdf_bound_pypdf.pypdf_font.Font
+    extractor = vars(_pdf_bound_pypdf.pypdf_extractor)
 
     def unmarked(method: Any) -> Any:
         def bare(*args: Any, **kwargs: Any) -> Any:
@@ -2866,7 +2869,7 @@ def test_the_character_count_is_put_over_wrappers_that_lack_it(
     monkeypatch.setitem(extractor, "crlf_space_check", pypdf_check)
 
     def counting() -> tuple[Any, ...]:
-        _pdf_bound._hold_pypdf_to_the_bound()
+        _pdf_bound_pypdf._hold_pypdf_to_the_bound()
         _pdf_bound_pdfminer._hold_pdfminer_to_the_bound()
         assert (EncodedStreamObject.get_data, PDFStream.get_data) == others
         return (font.__init__, LTChar.__init__, extractor["crlf_space_check"])
@@ -2992,7 +2995,7 @@ def test_the_reader_count_is_put_over_wrappers_that_lack_it(
     are."""
     from pypdf.generic import EncodedStreamObject
 
-    reader = vars(_pdf_bound.pypdf_reader)
+    reader = vars(_pdf_bound_pypdf.pypdf_reader)
     others = EncodedStreamObject.get_data
     names = (
         "read_non_whitespace",
@@ -3008,7 +3011,7 @@ def test_the_reader_count_is_put_over_wrappers_that_lack_it(
     bare = {name: reader[name] for name in names}
 
     def counting() -> dict[str, Any]:
-        _pdf_bound._hold_pypdf_to_the_bound()
+        _pdf_bound_pypdf._hold_pypdf_to_the_bound()
         assert EncodedStreamObject.get_data is others
         return {name: reader[name] for name in bare}
 
@@ -3236,11 +3239,12 @@ def test_a_second_copy_of_the_bound_reads_through_the_same_wrappers(
         return copy
 
     copy = load(_pdf_bound)
-    # The copy of pdfminer's wrappers imports the copy of the bound, as in
-    # a package loaded again.
+    # The copies of the readers' wrappers import the copy of the bound, as
+    # in a package loaded again.
     with monkeypatch.context() as patch:
         patch.setitem(sys.modules, _pdf_bound.__name__, copy)
         miner = load(_pdf_bound_pdfminer)
+        reader = load(_pdf_bound_pypdf)
     miner._hold_pdfminer_to_the_bound()
     assert (PDFStream.get_data, EncodedStreamObject.get_data) == wrapped
     assert type(PSLiteralTable.dict) is _pdf_bound_pdfminer._Symbols
@@ -3249,7 +3253,7 @@ def test_a_second_copy_of_the_bound_reads_through_the_same_wrappers(
     monkeypatch.setattr(copy, "_MAX_DECODED_STREAM_BYTES", 1 << 20)
     payload = _inflating_pdf(2 << 20)
     refused = r"^PDF streams decode to more than 1048576 bytes"
-    with pytest.raises(ExtractorError, match=refused), copy.bounded_pypdf():
+    with pytest.raises(ExtractorError, match=refused), reader.bounded_pypdf():
         pypdf.PdfReader(io.BytesIO(payload)).pages[0].extract_text()
     with (
         pytest.raises(ExtractorError, match=refused),

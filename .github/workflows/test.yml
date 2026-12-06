@@ -92,7 +92,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/fixture_text
-          key: fixture-text-${{ matrix.requirements }}-${{ steps.install.outputs.packages }}-${{ hashFiles('tests/fixtures/*.pdf', 'custom_components/be_electricity_prices/providers/_pdf_render.py', 'custom_components/be_electricity_prices/providers/_pdf_bound.py', 'custom_components/be_electricity_prices/providers/_pdf_bound_pdfminer.py', 'requirements-dev.txt') }}
+          key: fixture-text-${{ matrix.requirements }}-${{ steps.install.outputs.packages }}-${{ hashFiles('tests/fixtures/*.pdf', 'custom_components/be_electricity_prices/providers/_pdf_render.py', 'custom_components/be_electricity_prices/providers/_pdf_bound.py', 'custom_components/be_electricity_prices/providers/_pdf_bound_pdfminer.py', 'custom_components/be_electricity_prices/providers/_pdf_bound_pypdf.py', 'requirements-dev.txt') }}
           restore-keys: fixture-text-${{ matrix.requirements }}-
       - name: Tests
         # Split across the runner's cores by file, so a file's fixtures are

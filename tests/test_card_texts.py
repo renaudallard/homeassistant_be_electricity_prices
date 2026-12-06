@@ -130,13 +130,16 @@ def test_helpers_keep_bytes_and_digests_intact(tmp_path: Path) -> None:
     assert digest_of("abc") == "abc"
 
 
-@pytest.mark.parametrize("module", ["_pdf_bound.py", "_pdf_bound_pdfminer.py"])
+@pytest.mark.parametrize(
+    "module", ["_pdf_bound.py", "_pdf_bound_pdfminer.py", "_pdf_bound_pypdf.py"]
+)
 def test_the_render_stamp_moves_with_the_decode_bound(
     monkeypatch: pytest.MonkeyPatch, module: str
 ) -> None:
     """The decode bound moved out of providers/_pdf.py into _pdf_bound.py,
-    and pdfminer's part of it on into _pdf_bound_pdfminer.py, and a change
-    to it kept serving the texts it would now refuse."""
+    and pdfminer's and pypdf's wrappers on into _pdf_bound_pdfminer.py and
+    _pdf_bound_pypdf.py, and a change to it kept serving the texts it would
+    now refuse."""
     before = readers_line()
     read = Path.read_bytes
 

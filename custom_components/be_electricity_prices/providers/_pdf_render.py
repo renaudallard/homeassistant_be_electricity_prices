@@ -41,8 +41,8 @@ from typing import Any
 
 import pypdf
 
-from ._pdf_bound import bounded_pypdf
 from ._pdf_bound_pdfminer import bounded_pdfminer
+from ._pdf_bound_pypdf import bounded_pypdf
 from .base import CardNotReadableError, ExtractorError
 
 _LOGGER = logging.getLogger(__name__)
