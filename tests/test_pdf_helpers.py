@@ -2940,11 +2940,21 @@ def test_a_search_of_the_whole_file_counts_its_length(
     the whole file and searching it, and kept no note that it found none
     up to 6.21.1, so the read cost its references times its size with each
     counting as one object parsed: 2000 of them took 60 s in a file of
-    2 MB. Each search counts the file's length, and each copy."""
+    2 MB. Each search counts the file's length, and each copy. From 7.3.0
+    pypdf copies the file once a read and scans it for every object at
+    once, so only that copy counts."""
+    import pypdf
+
     monkeypatch.setattr(_pdf_bound, "_MAX_DECODED_STREAM_BYTES", 1 << 20)
     refused = r"^PDF streams decode to more than 1048576"
     with pytest.raises(ExtractorError, match=refused):
-        extract_pdf_text(_undefined_pdf(40, 50_000))
+        extract_pdf_text(_undefined_pdf(1, 1_100_000))
+    if hasattr(pypdf.PdfReader, "_get_object_recovery_offset"):
+        with pytest.raises(CardNotReadableError, match="no text layer"):
+            extract_pdf_text(_undefined_pdf(40, 50_000))
+    else:
+        with pytest.raises(ExtractorError, match=refused):
+            extract_pdf_text(_undefined_pdf(40, 50_000))
     with pytest.raises(CardNotReadableError, match="no text layer"):
         extract_pdf_text(_undefined_pdf(5, 50_000))
 

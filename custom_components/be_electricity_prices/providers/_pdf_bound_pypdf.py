@@ -150,7 +150,10 @@ class _FileSearch:
     card is read each search counts the file's length as bytes decoded.
     2000 references to an object not defined took 60 s in a file of 2 MB,
     each counting as one object parsed. No shipped fixture, nor any of
-    the 4879 cards the archive held on 2026-11-19, has pypdf make one."""
+    the 4879 cards the archive held on 2026-11-19, has pypdf make one.
+    From 7.3.0 pypdf no longer searches with it: it copies the file once a
+    read and scans it for every object at once, and only that copy
+    counts."""
 
     def __getattr__(self, name: str) -> Any:
         return getattr(re, name)
@@ -491,8 +494,9 @@ def bounded_pypdf() -> Iterator[None]:
     as pdfminer's does, its length too; a stream counts what its decoding
     hands back past its last inflate; a search of the whole file, which
     pypdf makes for each reference to an object its table lacks or
-    misplaces, counts the file's length, and so does the copy it makes of
-    the file for each, and for a line of a table it cannot read; and a
+    misplaces up to 7.2.0, counts the file's length, and so does the copy
+    it makes of the file for each, once a read from 7.3.0, and for a line
+    of a table it cannot read; and a
     font load counts
     :data:`_FONT_LOAD_BYTES`, pypdf loading the same dictionary to the same
     font once a read. LZW, run length, CCITT fax and JBIG2 are refused,
