@@ -2205,7 +2205,7 @@ async def _replay_row(
     with memoise_text_fetches(memo), render_through(cards.render):
         try:
             if row.get("_via") == "archive":
-                fetch_for_month = extractor.fetch_for_month
+                fetch_for_month = extractor.month_fetcher(contract, region, first)
                 if fetch_for_month is None:
                     summary.unreplayable.append(f"{label}: supplier has no archive now")
                     return
@@ -2644,8 +2644,7 @@ async def archive(
             # (_reparsed): the kept cards, as the replay has them.
             reparse_session = _ReplaySession(session, pdf_dir, pdf_base_url, cards.kept)
             for ex, contract, region in targets:
-                fetch_for_month = ex.fetch_for_month
-                if fetch_for_month is None and ex.settle_month is None:
+                if ex.fetch_for_month is None and ex.settle_month is None:
                     continue
                 if ex.id in patience.given_up:
                     continue
@@ -2679,6 +2678,7 @@ async def archive(
                     else:
                         reoffer = []
                     first = date(int(month_id[:4]), int(month_id[5:]), 1)
+                    fetch_for_month = ex.month_fetcher(contract, region, first)
                     fetch: Callable[[], Awaitable[SupplierSnapshot | None]]
                     if settle is not None and (
                         fetch_for_month is not None or (held is not None and back == 1)

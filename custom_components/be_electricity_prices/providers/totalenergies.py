@@ -62,7 +62,6 @@ import logging
 import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from statistics import median
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -84,7 +83,6 @@ from ._pdf import (
 from ._rates import (
     ALL_REGIONS,
     Contract,
-    EnergyRates,
     FixedRates,
     InjectionRates,
     TariffKind,
@@ -99,6 +97,8 @@ from ._totalenergies_cards import (
     _extract_energy,
     _extract_injection,
     _extract_publication_month,
+    _printed_energy_index,
+    _printed_injection_index,
     _vat_multiplier,
     _without_renewables,
     in_french,
@@ -132,6 +132,10 @@ _LOGGER = logging.getLogger(__name__)
 _BASE_URL = "https://totalenergies.be/static/marketing-documents/b2c/tariff-card/latest"
 _PRO_BASE_URL = (
     "https://totalenergies.be/static/marketing-documents/b2b/tariff-card/latest"
+)
+_DATED_CARD_BASE_URL = (
+    "https://frontend.beproductcatalogprod.alzp.tgscloud.net"
+    "/assets/documents/b2c/tariff-card"
 )
 
 _REGION_TO_CODE: dict[str, str] = {
@@ -383,6 +387,47 @@ async def fetch(
         session, contract, region, snapshot.publication_label
     )
     return snapshot if injection is None else replace(snapshot, injection=injection)
+
+
+async def fetch_for_month(
+    session: aiohttp.ClientSession, contract_id: str, region: str, year_month: date
+) -> SupplierSnapshot | None:
+    """Read the dated Flemish myComfort cards predating the project's archive."""
+    if not _has_dated_card(contract_id, region, year_month):
+        return None
+    card = await _fetch_dated_card(session, year_month)
+    return None if card is None else card[0]
+
+
+def _has_dated_card(contract_id: str, region: str, year_month: date) -> bool:
+    return (
+        contract_id == "totalenergies_mycomfort"
+        and region == REGION_FLANDERS
+        and year_month.year == 2026
+        and year_month.month <= 8
+    )
+
+
+async def _fetch_dated_card(
+    session: aiohttp.ClientSession, year_month: date
+) -> tuple[SupplierSnapshot, str] | None:
+    """Validate the product, region and publication month before using the card."""
+    url = (
+        f"{_DATED_CARD_BASE_URL}/{year_month.year}_{year_month.month}"
+        "_MYCOMFORT_ELECTRICITY_VL_FR.pdf"
+    )
+    try:
+        text = await fetch_pdf_text_layout(session, url)
+    except ExtractorError as err:
+        if is_missing_card_error(str(err)):
+            return None
+        raise
+    snap = parse_snapshot("totalenergies_mycomfort", text, REGION_FLANDERS, url)
+    if card_valid_until(None, snap.publication_label) != end_of_month(
+        year_month.year, year_month.month
+    ):
+        return None
+    return snap, text
 
 
 def _contract_in(contract_id: str, region: str) -> _ContractDef:
@@ -706,48 +751,6 @@ _MONTH_INDEXED_ENERGY: frozenset[str] = frozenset(
 )
 
 
-def _printed_energy_index(energy: EnergyRates) -> float | None:
-    """The index a card's month-indexed rates are printed at, solved off
-    their own formulas, or ``None`` for a leg without one.
-
-    The median of the columns, Impact having one: on some cards they solve a
-    few tenths of a EUR/MWh apart, far more than the hundredth of a cent each
-    rate is rounded to (myDrive and myEssential in Wallonia, October 2026:
-    164,26 to 164,72 across the columns), so no single one sets the month.
-    """
-    if not (isinstance(energy, VariableRates) and energy.month_indexed):
-        return None
-    indices = [
-        (rate - base) / factor
-        for rate, factor, base in (
-            (energy.current, energy.formula_factor, energy.formula_base),
-            (energy.peak, energy.formula_factor_peak, energy.formula_base_peak),
-            (
-                energy.offpeak,
-                energy.formula_factor_offpeak,
-                energy.formula_base_offpeak,
-            ),
-            (
-                energy.exclusive_night,
-                energy.formula_factor_exclusive_night,
-                energy.formula_base_exclusive_night,
-            ),
-        )
-        if rate is not None and factor and base is not None
-    ]
-    return median(indices) if indices else None
-
-
-def _printed_injection_index(injection: InjectionRates | None) -> float | None:
-    """The Belpex_M a card's feed-in rate is printed at, or ``None``."""
-    if injection is None or not injection.month_indexed:
-        return None
-    factor, base, rate = injection.factor, injection.base, injection.current
-    if not factor or base is None or rate is None:
-        return None
-    return (rate - base) / factor
-
-
 # What each variable card said when last read for a settlement: when, the
 # month it is titled for, and the index its monthly block is printed at, or
 # None where the block is unread or the card is not served. A card takes 10 to
@@ -871,8 +874,9 @@ async def settle_month(
     one before it.
 
     In place: the held card keeps every field and only its month-indexed
-    legs move. TotalEnergies keeps no archive, so the next card is only ever
-    the live one. Not out yet, or a live card titled for another month, and
+    legs move. For the dated Flemish myComfort cards, read the dated next
+    card. Elsewhere the next card is the live one. Not out yet, or a live card
+    titled for another month, and
     the month is ``provisional`` so it is asked again; once the live card is
     a later one, the card archive's row settled while it ran is what holds
     the month, and ``held`` comes back as it is: a month still unsettled
@@ -891,6 +895,8 @@ async def settle_month(
     running = dt_util.now().date().replace(day=1)
     if following > running:
         return replace(held, provisional=True)
+    if _has_dated_card(contract_id, region, first):
+        return await _settle_dated_card(session, following, held)
     if following < running:
         _LOGGER.warning(
             "TotalEnergies %s in %s, %04d-%02d, was not settled while the next "
@@ -940,6 +946,30 @@ async def settle_month(
     )
 
 
+async def _settle_dated_card(
+    session: aiohttp.ClientSession, following: date, held: SupplierSnapshot
+) -> SupplierSnapshot:
+    """Use the next dated card's monthly indices with the held card's formulas."""
+    card = await _fetch_dated_card(session, following)
+    if card is None:
+        return replace(held, provisional=True)
+
+    next_card, text = card
+    energy_printed, injection_printed = monthly_rates_printed(text)
+    energy_index = _printed_energy_index(next_card.energy) if energy_printed else None
+    injection_index = (
+        _printed_injection_index(next_card.injection) if injection_printed else None
+    )
+    if energy_index is None or injection_index is None or held.injection is None:
+        return replace(held, provisional=True)
+
+    return replace(
+        held,
+        energy=settled_energy(held.energy, energy_index),
+        injection=settled_injection(held.injection, injection_index),
+    )
+
+
 EXTRACTOR = SupplierExtractor(
     sweep_cost_s=12.8,
     id="totalenergies",
@@ -961,6 +991,8 @@ EXTRACTOR = SupplierExtractor(
         for c in _CONTRACTS
     ),
     fetch=fetch,
+    fetch_for_month=fetch_for_month,
+    archive_covers=_has_dated_card,
     probe=probe,
     settles_on_next_card=True,
     settle_month=settle_month,

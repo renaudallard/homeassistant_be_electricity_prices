@@ -193,27 +193,17 @@ not serve; the coordinator then falls back to its time based TTL.
 
 ### Historical fetch (archive)
 
-There is **no** `fetch_for_month` on the extractor (`EXTRACTOR`,
-`totalenergies.py`, sets `fetch`, `probe`, `settle_month` and
-`settles_on_next_card`). TotalEnergies is an
-overwrite-in-place supplier: the `/latest/` URL exposes only the current month
-and no dated archive is reachable (`providers/base.py`). Since September
-2026 the repository's own card archive (`.github/workflows/archive_cards.yml`)
-stores each month's card as it was live, and the month cache reads it before
-proxying the current snapshot, so past months from then on bill at their own
-rate here too; earlier months still take the current snapshot as a proxy.
-
-That proxy is permanent for January to August 2026, and the archive can only
-grow forward. Checked on 15 September 2026, against
-`ELECTRICITE-FIXE_ELECTRICITY_WAL_FR.pdf`: `latest/` is the only path that
-exists. Every dated shape tried in its place (`2026-08/`, `202608/`,
-`08-2026/`, `2026/`, plus `archive/` and `previous/`) came back with the
-site's 205 KB HTML 404 page, which it serves under **HTTP 200** rather than a
-404 status. Read the content type, never the status, when probing this host
-by hand; the extractor is safe either way, since both PDF readers reject that
-page outright (`invalid pdf header`, `No /Root object!`). The one avenue not
-yet ruled out is a web.archive.org capture of the `latest/` URL, which could
-not be checked because the Internet Archive was offline that day.
+The `/latest/` URL exposes the current month. Since September 2026
+the repository's card archive stores each month's live card. For Flemish
+myComfort Variable, `fetch_for_month` can also read the January through
+August 2026 cards from the public product catalogue used by the customer
+portal, at `2026_<month>_MYCOMFORT_ELECTRICITY_VL_FR.pdf` under
+`https://frontend.beproductcatalogprod.alzp.tgscloud.net/assets/documents/b2c/tariff-card/`.
+It verifies the product, region and publication month. Settlement uses the
+next dated card's monthly block, including September's card to settle
+August. The archive workflow can mirror these months through the same
+extractor. Other products and regions continue to use the project's live
+captures and the existing fallback.
 
 ### Discovery (CI only)
 
@@ -603,8 +593,9 @@ Belpex_M the injection card prints its rate at (2,74 c/kWh at
 `0.2151 * BELPEXM -0.625` is 156,4). The card held for the month keeps every field;
 only its month-indexed legs move, each rebuilt on its own formula with
 `index_realised` recorded (`providers/_settle.py`), so a keyed entry bills the
-settled figure too. TotalEnergies keeps no archive, so the next card is only ever
-the live one: while it is not out, or the live card is titled for another month, the
+settled figure too. The next card is normally the live one, or the next
+dated catalogue card for Flemish myComfort from January through August 2026.
+On the live path, while the next card is not out or is titled for another month, the
 month stays provisional and is asked again. Home Assistant does not download it to
 learn that while the live card it already holds is dated before the next month
 (`next_card_not_out`, `snapshot_store.py`): the layout read costs 10 to 13 s of CPU
@@ -643,8 +634,8 @@ bases solves to 161,9 EUR/MWh. Such a card's energy settles on the index the res
 of the range agrees on, and its feed-in waits for a feed-in card whose block is
 read. Once the live card has moved past the next one, the card
 archive's row, which the daily run settled while the next card was served, holds the
-month; there are no rows before September 2026, and those months keep the hourly
-estimate. A row no run settled while the next card was served (no two cards of the
+month. Before September 2026 only the recovered Flemish myComfort months have
+their own cards through the dated catalogue. A row no run settled while the next card was served (no two cards of the
 range agreed for the whole month, or the feed-in card never carried the month)
 stays as it is for good: a
 keyless entry bills the index its own card printed, the month before's, and a keyed

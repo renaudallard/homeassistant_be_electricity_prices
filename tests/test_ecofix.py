@@ -569,8 +569,12 @@ def test_the_archive_is_asked_for_the_may_2026_cards() -> None:
 
     ecofix_ex = EXTRACTORS["ecofix"]
     today = date(2026, 10, 5)
-    assert _card_archive_may_hold(ecofix_ex, date(2026, 5, 1), today, None)
-    assert not _card_archive_may_hold(ecofix_ex, date(2026, 4, 1), today, None)
+    assert _card_archive_may_hold(
+        ecofix_ex, "ecofix_flexy", "flanders", date(2026, 5, 1), today, None
+    )
+    assert not _card_archive_may_hold(
+        ecofix_ex, "ecofix_flexy", "flanders", date(2026, 4, 1), today, None
+    )
 
 
 def test_publication_scan_skips_colliding_version_token() -> None:

@@ -592,6 +592,8 @@ class SupplierExtractor:
     # repository's card archive and falls back to the current snapshot as
     # a proxy.
     fetch_for_month: ArchivedSnapshotFetcher | None = None
+    # Optional scope of a supplier archive limited to specific products or months.
+    archive_covers: Callable[[str, str, date], bool] | None = None
     # The card in force on one day, for a supplier that issued more than one
     # card within a month: the signing card of a household that names the day
     # it signed (``signing_card.py``). None for a month with one card, which
@@ -615,8 +617,8 @@ class SupplierExtractor:
     # card names, or at TotalEnergies the one the next card's rates solve to.
     # Luminus's archive serves a month without its campaign and kept serving
     # a first edition after the live card was corrected, so its answer must
-    # never replace a captured card. TotalEnergies keeps no archive at all,
-    # nor does Bolt's variable folder, whose months settle a quarter at a time.
+    # never replace a captured card. Bolt's variable folder has no archive
+    # and its months settle a quarter at a time.
     settle_month: MonthSettler | None = None
     # Set where a month no archive holds, billed on the current card standing
     # in for it, can still be credited its own period's feed-in figures off
@@ -659,6 +661,16 @@ class SupplierExtractor:
     # The default is a middling value rather than zero, so a provider added
     # without one is scheduled somewhere sane instead of first.
     sweep_cost_s: float = 5.0
+
+    def month_fetcher(
+        self, contract: str, region: str, month: date
+    ) -> ArchivedSnapshotFetcher | None:
+        """The supplier fetcher where its catalogue may hold this card."""
+        if self.archive_covers is not None and not self.archive_covers(
+            contract, region, month
+        ):
+            return None
+        return self.fetch_for_month
 
     def regions(self) -> frozenset[str]:
         """Union of regions across this supplier's contracts."""
