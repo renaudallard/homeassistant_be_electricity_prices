@@ -126,24 +126,16 @@ async def test_dated_mycomfort_refuses_another_month_and_leaves_newer_months_alo
     )
     monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", read)
     contract = "totalenergies_mycomfort"
-    assert (
-        await totalenergies.fetch_for_month(
-            None, contract, "flanders", date(2026, 1, 1)
+    session: Any = None
+    for region, month in (
+        ("flanders", date(2026, 1, 1)),
+        ("flanders", date(2026, 9, 1)),
+        ("wallonia", date(2026, 1, 1)),
+    ):
+        assert (
+            await totalenergies.fetch_for_month(session, contract, region, month)
+            is None
         )
-        is None
-    )  # type: ignore[arg-type]
-    assert (
-        await totalenergies.fetch_for_month(
-            None, contract, "flanders", date(2026, 9, 1)
-        )
-        is None
-    )  # type: ignore[arg-type]
-    assert (
-        await totalenergies.fetch_for_month(
-            None, contract, "wallonia", date(2026, 1, 1)
-        )
-        is None
-    )  # type: ignore[arg-type]
     assert read.await_count == 1
 
     fetcher = EXTRACTORS["totalenergies"].month_fetcher
