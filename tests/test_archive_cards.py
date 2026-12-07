@@ -917,6 +917,59 @@ async def test_backfill_mirrors_the_supplier_archive_for_months_not_held(
     assert (summary.backfilled, summary.absent) == (0, 2)
 
 
+async def test_backfill_asks_a_supplier_archive_only_for_the_months_it_covers(
+    tmp_path: Path,
+) -> None:
+    """A supplier archive covering a contract from some month on only
+    (``archive_covers``: TotalEnergies keeps each product's cards from its
+    own first month) is asked for those months alone, and a row it filed for
+    a month it no longer covers is not replayed off it."""
+    asked: list[date] = []
+    covered = [date(2026, 7, 1)]
+
+    async def fetch_for_month(
+        _session: Any, contract: str, region: str, month: date
+    ) -> SupplierSnapshot | None:
+        asked.append(month)
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=0.2),
+            publication_label=f"{month:%Y-%m}",
+        )
+
+    extractor = SupplierExtractor(
+        id="acme",
+        label="Acme",
+        contracts=(
+            Contract(
+                id="acme_fix",
+                label="Fix",
+                kind="fixed",
+                regions=frozenset({"wallonia"}),
+            ),
+        ),
+        fetch=_card_fetch("september 2026"),
+        fetch_for_month=fetch_for_month,
+        archive_covers=lambda _contract, _region, month: month >= covered[0],
+    )
+    summary = await ac.archive(
+        tmp_path, extractors=[extractor], backfill_months=4, now=NOW, sleep=_no_sleep
+    )
+    assert asked == [date(2026, 8, 1), date(2026, 7, 1)]
+    assert (summary.backfilled, summary.absent) == (2, 0)
+
+    covered[0] = date(2026, 8, 1)
+    asked.clear()
+    summary = await ac.archive(
+        tmp_path, extractors=[extractor], now=NOW, sleep=_no_sleep, reparse=True
+    )
+    assert asked == [date(2026, 8, 1)]
+    assert [line.split(": ")[:2] for line in summary.unreplayable] == [
+        ["acme/acme_fix/wallonia/2026-07", "supplier has no archive now"]
+    ]
+
+
 def _indexed_card(contract: str, label: str, price: float) -> SupplierSnapshot:
     return make_snapshot(
         supplier="acme",

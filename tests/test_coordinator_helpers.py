@@ -5690,6 +5690,74 @@ async def test_an_archive_row_needing_no_settlement_does_not_ask_the_supplier(
     assert asked == 0
 
 
+async def test_a_month_no_archive_covers_is_asked_of_neither(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A supplier archive that covers some contracts from some month on only
+    (``archive_covers``: TotalEnergies keeps each product's cards from its
+    own first month) is asked for those, and the repository's archive, which
+    before its first month holds only what was mirrored from there, is not
+    asked for the rest: either would answer nothing, every day."""
+    freezer.move_to("2026-10-01 10:00:00+02:00")
+    asked: list[tuple[str, date]] = []
+    mirrored: list[tuple[str, date]] = []
+
+    async def fetch_for_month(
+        _session: Any, contract: str, _region: str, month: date
+    ) -> SupplierSnapshot | None:
+        asked.append((contract, month))
+        return None
+
+    async def archive(
+        _session: Any, _supplier: str, contract: str, _region: str, month: date
+    ) -> None:
+        mirrored.append((contract, month))
+
+    extractor = replace(
+        make_stub_extractor(),
+        fetch_for_month=fetch_for_month,
+        archive_covers=lambda contract, _region, month: (
+            contract == "kept" and month >= date(2026, 2, 1)
+        ),
+    )
+    entry = make_entry(card_archive=True)
+    with patch.object(snapshot_months, "_archived_card_from_github", new=archive):
+        for contract, month in (
+            ("kept", date(2026, 1, 1)),
+            ("other", date(2026, 3, 1)),
+            ("kept", date(2026, 3, 1)),
+        ):
+            await snapshot_months.month_row(
+                hass,
+                None,  # type: ignore[arg-type]
+                extractor,
+                contract,
+                "flanders",
+                month,
+                entry,
+            )
+    assert asked == [("kept", date(2026, 3, 1))]
+    assert mirrored == [("kept", date(2026, 3, 1))]
+    today = date(2026, 10, 1)
+    for contract, month, may in (
+        ("kept", date(2026, 1, 1), False),
+        ("other", date(2026, 3, 1), False),
+        ("kept", date(2026, 3, 1), True),
+    ):
+        assert (
+            snapshot_months._card_archive_may_hold(
+                extractor, contract, "flanders", month, today, None
+            )
+            is may
+        )
+        assert (
+            snapshot_months._month_card_retrievable(
+                extractor, contract, "flanders", month, today, None
+            )
+            is may
+        )
+
+
 async def test_a_mirrored_row_from_an_older_parser_is_settled_by_the_supplier(
     hass: HomeAssistant, freezer: Any
 ) -> None:
