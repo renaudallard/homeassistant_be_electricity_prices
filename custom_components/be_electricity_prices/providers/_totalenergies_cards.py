@@ -290,7 +290,7 @@ def _read_energy(
 #   0.1099 * 0.1212 * 0.1 * BELPEXM_RLP + 0.1056 * Formule tarifaire
 #   BELPEXM_RLP + 2.26 BELPEXM_RLP + 2.26 2.26 BELPEXM_RLP + 2.16
 #
-# Every number in the formula block, in the order printed. Not a
+# Every dot-decimal number in the formula block, in the order printed. Not a
 # formula pattern despite where it is used, which is what the name used to
 # claim, and energyvision.py has a real one under that name.
 #
@@ -301,6 +301,10 @@ def _read_energy(
 # Read from the start of the digits: tried from each digit of a long run, the
 # run was read again from every one.
 _DOT_DECIMAL_RE = re.compile(r"(?<!\d)\d+\.\d+")
+# Every number in it, a decimal comma or none at all included, for the cards
+# no dot-decimal reading pairs: February 2026's printed "0,1099 *" and
+# "+ 1,98", May's and July's a base of "+ 2". Read from the start of the
+# digits, as above.
 _MONTH_FORMULA_NUMBER_RE = re.compile(r"(?<![\d.,])\d+(?:[.,]\d+)?")
 
 
