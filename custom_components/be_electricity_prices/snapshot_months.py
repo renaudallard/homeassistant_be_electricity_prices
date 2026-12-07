@@ -346,6 +346,9 @@ async def _archived_card_from_github(
 
 
 def _archive_allowed(entry: ConfigEntry | None) -> bool:
+    """Whether the entry lets the integration read the repository's card
+    archive. The box exists so a household can keep it from contacting
+    GitHub at all; a caller with no entry in hand keeps the default."""
     return entry is None or bool(
         entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
     )
@@ -359,9 +362,19 @@ def _card_archive_may_hold(
     today: date,
     entry: ConfigEntry | None,
 ) -> bool:
-    """Ask the project's archive only for closed months the entry allows.
+    """Whether the repository's card archive may be asked for this month.
 
-    Before its first capture the project only mirrors supplier archives.
+    Not when the entry has switched the archive off: that box exists so a
+    household can keep the integration from contacting GitHub, and a caller
+    with no entry in hand (the shared cache's own bookkeeping) keeps the
+    default. Only a closed month: the running month's card is the one being
+    served live, which is what the current snapshot holds, and the
+    repository's copy of it is a day behind at best. And before
+    ``CARD_ARCHIVE_FIRST_MONTH`` the project's archive holds only what a
+    backfill mirrored from a supplier's own archive, so an earlier month is
+    asked only where that archive covers the contract and the month
+    (``SupplierExtractor.month_fetcher``): any other is a 404 a day for
+    nothing.
     """
     if not _archive_allowed(entry):
         return False
@@ -380,7 +393,11 @@ def _month_card_retrievable(
     today: date,
     entry: ConfigEntry | None,
 ) -> bool:
-    """Whether either archive may hold the requested card."""
+    """Whether ``_snapshot_for_month`` may find the month's own card rather
+    than hand back the current one as its proxy: from the supplier's archive
+    where it covers the contract and the month, or from the repository's,
+    which holds every supplier's cards from ``CARD_ARCHIVE_FIRST_MONTH``
+    whether or not the supplier keeps one."""
     return extractor.month_fetcher(
         contract, region, year_month
     ) is not None or _card_archive_may_hold(

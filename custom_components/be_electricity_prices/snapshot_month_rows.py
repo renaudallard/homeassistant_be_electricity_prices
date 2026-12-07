@@ -155,9 +155,17 @@ def restore_monthly_rows(
     """Seed the per-month archive cache from a stored blob, returning the
     number of months restored.
 
-    Keep rows fetched by this process. Skip expired or stale-schema rows
-    and any row for the running month.
-    Restore provisional rows and valid missing-card markers with their timestamps.
+    A row already in the cache is left alone: this process fetched it, which
+    outranks what the last one wrote. A row that no longer parses, or that was
+    written under an older snapshot schema, is dropped rather than migrated,
+    the same healing gate the live snapshot uses, so a parser fix reaches
+    these months as soon as ``_SNAPSHOT_SCHEMA_VERSION`` moves, and so is a
+    marker for a month that had no card, which such a fix can find. And a
+    row for what is now the running month is dropped too: the file may be
+    older than the clock is, and the running month's card must be re-asked
+    whatever the disk says. A row written as provisional comes back
+    provisional, with the time it was cached, so the month cache asks for it
+    again on its TTL.
     """
     today = dt_util.now().date()
     cache = _monthly_snapshots(hass)
