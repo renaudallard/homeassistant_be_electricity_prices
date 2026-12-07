@@ -31,7 +31,9 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Callable
+from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -73,6 +75,90 @@ def test_totalenergies_is_registered() -> None:
     assert "totalenergies_mycomfort_fixed" in contract_ids
     assert "totalenergies_pro_procomfort" in contract_ids
     assert len(contract_ids) == 14
+
+
+async def test_dated_mycomfort_card_keeps_its_formula_at_settlement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = AsyncMock(
+        side_effect=[
+            fixture_text("totalenergies_mycomfort_v_2026-01.pdf", layout=True),
+            fixture_text("totalenergies_mycomfort_v_2026-02.pdf", layout=True),
+        ]
+    )
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", read)
+    monkeypatch.setattr(
+        totalenergies.dt_util, "now", lambda: totalenergies.datetime(2026, 12, 1)
+    )
+    contract = "totalenergies_mycomfort"
+    month = date(2026, 1, 1)
+    card = await totalenergies.fetch_for_month(None, contract, "flanders", month)  # type: ignore[arg-type]
+    assert card is not None
+    assert card.publication_label == "janvier 2026"
+    assert isinstance(card.energy, VariableRates)
+    assert card.energy.formula_factor_peak == pytest.approx(1.272)
+    assert card.energy.formula_factor_offpeak == pytest.approx(1.06636)
+    assert card.energy.formula_base_peak == pytest.approx(0.020988)
+    assert card.energy.yearly_fixed_fee == 90.0
+    assert card.injection is not None
+    assert card.injection.factor == pytest.approx(0.2132)
+    assert card.injection.base == pytest.approx(-0.00625)
+
+    settled = await totalenergies.settle_month(None, contract, "flanders", month, card)  # type: ignore[arg-type]
+    assert not settled.provisional
+    assert isinstance(settled.energy, VariableRates)
+    assert settled.energy.index_realised == pytest.approx(0.11102, abs=1e-5)
+    assert settled.energy.formula_factor_peak == card.energy.formula_factor_peak
+    assert settled.energy.peak == pytest.approx(0.16221, abs=1e-5)
+    assert settled.injection is not None
+    assert settled.injection.index_realised == pytest.approx(0.10858, abs=1e-5)
+    assert [args[1].rsplit("/", 1)[1] for args, _ in read.await_args_list] == [
+        "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+        "2026_2_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+    ]
+
+
+async def test_dated_mycomfort_refuses_another_month_and_leaves_newer_months_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = AsyncMock(
+        return_value=fixture_text("totalenergies_mycomfort_v_2026-02.pdf", layout=True)
+    )
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", read)
+    contract = "totalenergies_mycomfort"
+    assert (
+        await totalenergies.fetch_for_month(
+            None, contract, "flanders", date(2026, 1, 1)
+        )
+        is None
+    )  # type: ignore[arg-type]
+    assert (
+        await totalenergies.fetch_for_month(
+            None, contract, "flanders", date(2026, 9, 1)
+        )
+        is None
+    )  # type: ignore[arg-type]
+    assert (
+        await totalenergies.fetch_for_month(
+            None, contract, "wallonia", date(2026, 1, 1)
+        )
+        is None
+    )  # type: ignore[arg-type]
+    assert read.await_count == 1
+
+
+def test_month_formula_accepts_a_whole_cent_base() -> None:
+    text = (
+        "90,00 1,57\n"
+        "0.1101 * 0.1215 * 0.1003 * 0.1013 * Formule tarifaire\n"
+        "BELPEXM_RLP + 2.1 BELPEXM_RLP + 2.1 BELPEXM_RLP + 2.1 BELPEXM_RLP + 2\n"
+    )
+    assert _totalenergies_cards._consumption_month_formula(text) == [
+        (0.1101, 2.1),
+        (0.1215, 2.1),
+        (0.1003, 2.1),
+        (0.1013, 2.0),
+    ]
 
 
 def test_dynamic_wallonia_extracts_consumption_formula() -> None:

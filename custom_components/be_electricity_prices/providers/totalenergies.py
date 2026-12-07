@@ -133,6 +133,10 @@ _BASE_URL = "https://totalenergies.be/static/marketing-documents/b2c/tariff-card
 _PRO_BASE_URL = (
     "https://totalenergies.be/static/marketing-documents/b2b/tariff-card/latest"
 )
+_DATED_CARD_BASE_URL = (
+    "https://frontend.beproductcatalogprod.alzp.tgscloud.net"
+    "/assets/documents/b2c/tariff-card"
+)
 
 _REGION_TO_CODE: dict[str, str] = {
     REGION_FLANDERS: "VL",
@@ -383,6 +387,47 @@ async def fetch(
         session, contract, region, snapshot.publication_label
     )
     return snapshot if injection is None else replace(snapshot, injection=injection)
+
+
+async def fetch_for_month(
+    session: aiohttp.ClientSession, contract_id: str, region: str, year_month: date
+) -> SupplierSnapshot | None:
+    """Read the dated Flemish myComfort cards predating the project's archive."""
+    if not _has_dated_card(contract_id, region, year_month):
+        return None
+    card = await _fetch_dated_card(session, year_month)
+    return None if card is None else card[0]
+
+
+def _has_dated_card(contract_id: str, region: str, year_month: date) -> bool:
+    return (
+        contract_id == "totalenergies_mycomfort"
+        and region == REGION_FLANDERS
+        and year_month.year == 2026
+        and year_month.month <= 8
+    )
+
+
+async def _fetch_dated_card(
+    session: aiohttp.ClientSession, year_month: date
+) -> tuple[SupplierSnapshot, str] | None:
+    """Validate the product, region and publication month before using the card."""
+    url = (
+        f"{_DATED_CARD_BASE_URL}/{year_month.year}_{year_month.month}"
+        "_MYCOMFORT_ELECTRICITY_VL_FR.pdf"
+    )
+    try:
+        text = await fetch_pdf_text_layout(session, url)
+    except ExtractorError as err:
+        if is_missing_card_error(str(err)):
+            return None
+        raise
+    snap = parse_snapshot("totalenergies_mycomfort", text, REGION_FLANDERS, url)
+    if card_valid_until(None, snap.publication_label) != end_of_month(
+        year_month.year, year_month.month
+    ):
+        return None
+    return snap, text
 
 
 def _contract_in(contract_id: str, region: str) -> _ContractDef:
@@ -871,8 +916,9 @@ async def settle_month(
     one before it.
 
     In place: the held card keeps every field and only its month-indexed
-    legs move. TotalEnergies keeps no archive, so the next card is only ever
-    the live one. Not out yet, or a live card titled for another month, and
+    legs move. For the dated Flemish myComfort cards, read the dated next
+    card. Elsewhere the next card is the live one. Not out yet, or a live card
+    titled for another month, and
     the month is ``provisional`` so it is asked again; once the live card is
     a later one, the card archive's row settled while it ran is what holds
     the month, and ``held`` comes back as it is: a month still unsettled
@@ -891,6 +937,8 @@ async def settle_month(
     running = dt_util.now().date().replace(day=1)
     if following > running:
         return replace(held, provisional=True)
+    if _has_dated_card(contract_id, region, first):
+        return await _settle_dated_card(session, following, held)
     if following < running:
         _LOGGER.warning(
             "TotalEnergies %s in %s, %04d-%02d, was not settled while the next "
@@ -940,6 +988,30 @@ async def settle_month(
     )
 
 
+async def _settle_dated_card(
+    session: aiohttp.ClientSession, following: date, held: SupplierSnapshot
+) -> SupplierSnapshot:
+    """Use the next dated card's monthly indices with the held card's formulas."""
+    card = await _fetch_dated_card(session, following)
+    if card is None:
+        return replace(held, provisional=True)
+
+    next_card, text = card
+    energy_printed, injection_printed = monthly_rates_printed(text)
+    energy_index = _printed_energy_index(next_card.energy) if energy_printed else None
+    injection_index = (
+        _printed_injection_index(next_card.injection) if injection_printed else None
+    )
+    if energy_index is None or injection_index is None or held.injection is None:
+        return replace(held, provisional=True)
+
+    return replace(
+        held,
+        energy=settled_energy(held.energy, energy_index),
+        injection=settled_injection(held.injection, injection_index),
+    )
+
+
 EXTRACTOR = SupplierExtractor(
     sweep_cost_s=12.8,
     id="totalenergies",
@@ -961,6 +1033,7 @@ EXTRACTOR = SupplierExtractor(
         for c in _CONTRACTS
     ),
     fetch=fetch,
+    fetch_for_month=fetch_for_month,
     probe=probe,
     settles_on_next_card=True,
     settle_month=settle_month,
