@@ -237,15 +237,9 @@ def restore_monthly_rows(
     """Seed the per-month archive cache from a stored blob, returning the
     number of months restored.
 
-    A row already in the cache is left alone: this process fetched it, which
-    outranks what the last one wrote. A row that no longer parses, or that was
-    written under an older snapshot schema, is dropped rather than migrated,
-    the same healing gate the live snapshot uses, so a parser fix reaches
-    these months as soon as ``_SNAPSHOT_SCHEMA_VERSION`` moves. And a row for
-    what is now the running month is dropped too: the file may be older than
-    the clock is, and the running month's card must be re-asked whatever the
-    disk says. A row written as provisional comes back provisional, with the
-    time it was cached, so the month cache asks for it again on its TTL.
+    Keep rows fetched by this process. Skip expired or stale-schema rows
+    and any row for the running month.
+    Restore provisional rows and valid missing-card markers with their timestamps.
     """
     today = dt_util.now().date()
     cache = _monthly_snapshots(hass)
@@ -514,9 +508,6 @@ async def _archived_card_from_github(
 
 
 def _archive_allowed(entry: ConfigEntry | None) -> bool:
-    """Whether the entry lets the integration read the repository's card
-    archive. The box exists so a household can keep it from contacting
-    GitHub at all; a caller with no entry in hand keeps the default."""
     return entry is None or bool(
         entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
     )
@@ -524,42 +515,38 @@ def _archive_allowed(entry: ConfigEntry | None) -> bool:
 
 def _card_archive_may_hold(
     extractor: SupplierExtractor,
+    contract: str,
+    region: str,
     year_month: date,
     today: date,
     entry: ConfigEntry | None,
 ) -> bool:
-    """Whether the repository's card archive may be asked for this month.
+    """Ask the project's archive only for closed months the entry allows.
 
-    Not when the entry has switched the archive off: that box exists so a
-    household can keep the integration from contacting GitHub, and a caller
-    with no entry in hand (the shared cache's own bookkeeping) keeps the
-    default. Only a closed month: the running month's card is the one being
-    served live, which is what the current snapshot holds, and the
-    repository's copy of it is a day behind at best. And a supplier with no
-    archive of its own has nothing in the project's archive from before
-    ``CARD_ARCHIVE_FIRST_MONTH``: a backfill only mirrors a supplier's own
-    archive, so asking for an earlier month is a 404 a day for nothing.
+    Before its first capture the project only mirrors supplier archives.
     """
     if not _archive_allowed(entry):
         return False
     month = (year_month.year, year_month.month)
-    if month >= (today.year, today.month):
-        return False
-    return extractor.fetch_for_month is not None or month >= CARD_ARCHIVE_FIRST_MONTH
+    return month < (today.year, today.month) and (
+        month >= CARD_ARCHIVE_FIRST_MONTH
+        or extractor.month_fetcher(contract, region, year_month) is not None
+    )
 
 
 def _month_card_retrievable(
     extractor: SupplierExtractor,
+    contract: str,
+    region: str,
     year_month: date,
     today: date,
     entry: ConfigEntry | None,
 ) -> bool:
-    """Whether ``_snapshot_for_month`` may find the month's own card rather
-    than hand back the current one as its proxy: from the supplier's archive,
-    or from the repository's, which holds every supplier's cards from
-    ``CARD_ARCHIVE_FIRST_MONTH`` whether or not the supplier keeps one."""
-    return extractor.fetch_for_month is not None or _card_archive_may_hold(
-        extractor, year_month, today, entry
+    """Whether either archive may hold the requested card."""
+    return extractor.month_fetcher(
+        contract, region, year_month
+    ) is not None or _card_archive_may_hold(
+        extractor, contract, region, year_month, today, entry
     )
 
 
@@ -824,7 +811,10 @@ async def _month_row(
     fetched_at = _monthly_fetched_at(hass)
     skipped = _monthly_archive_skipped(hass)
     today = dt_util.now().date()
-    may_ask_archive = _card_archive_may_hold(extractor, year_month, today, entry)
+    fetch_for_month = extractor.month_fetcher(contract, region, year_month)
+    may_ask_archive = _card_archive_may_hold(
+        extractor, contract, region, year_month, today, entry
+    )
 
     def unasked(row: SupplierSnapshot | None) -> bool:
         """A "no card" another entry cached without asking the archive this
@@ -937,24 +927,22 @@ async def _month_row(
         if archived is not None:
             snap = archived.snapshot
             if (
-                extractor.fetch_for_month is not None
+                fetch_for_month is not None
                 and extractor.settles_on_next_card
                 and extractor.settle_month is None
                 and _awaits_settlement(archived)
             ):
                 snap = await _settled_by_supplier(
                     session,
-                    extractor.fetch_for_month,
+                    fetch_for_month,
                     contract,
                     region,
                     year_month,
                     snap,
                 )
-        if snap is None and extractor.fetch_for_month is not None:
+        if snap is None and fetch_for_month is not None:
             try:
-                snap = await extractor.fetch_for_month(
-                    session, contract, region, year_month
-                )
+                snap = await fetch_for_month(session, contract, region, year_month)
             except Exception as err:  # per-month fetch must never break the year loop
                 _LOGGER.debug(
                     "fetch_for_month failed for %s/%s/%s/%s: %s",
@@ -998,7 +986,9 @@ async def _month_row(
             if (
                 snap is None
                 and not may_ask_archive
-                and _card_archive_may_hold(extractor, year_month, today, None)
+                and _card_archive_may_hold(
+                    extractor, contract, region, year_month, today, None
+                )
             ):
                 skipped.add(cache_key)
             else:

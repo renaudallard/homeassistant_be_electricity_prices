@@ -377,7 +377,7 @@ async def _cohort_legs(
         else getattr(month_snapshot.energy, "index_realised", None)
     )
     if start < this_month and _month_card_retrievable(
-        extractor, start, now.date(), entry
+        extractor, contract, region, start, now.date(), entry
     ):
         # The card of the day signed, where the entry names it and the month
         # had more than one; the month's own otherwise.
@@ -697,7 +697,9 @@ async def signing_month_snapshot(
     if start >= date(now.year, now.month, 1):
         # The current card IS the signing-month card.
         return _signed_in(current_snapshot, start)
-    if not _month_card_retrievable(extractor, start, now.date(), entry):
+    if not _month_card_retrievable(
+        extractor, contract, region, start, now.date(), entry
+    ):
         return _signed_in(current_snapshot, start)
     resolved = await signing_day_card(
         hass,

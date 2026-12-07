@@ -146,6 +146,16 @@ async def test_dated_mycomfort_refuses_another_month_and_leaves_newer_months_alo
     )  # type: ignore[arg-type]
     assert read.await_count == 1
 
+    fetcher = EXTRACTORS["totalenergies"].month_fetcher
+    assert (
+        fetcher(contract, "flanders", date(2026, 8, 1)) is totalenergies.fetch_for_month
+    )
+    assert fetcher(contract, "flanders", date(2026, 9, 1)) is None
+    assert fetcher(contract, "wallonia", date(2026, 1, 1)) is None
+    assert (
+        fetcher("totalenergies_mycomfort_fixed", "flanders", date(2026, 1, 1)) is None
+    )
+
 
 def test_month_formula_accepts_a_whole_cent_base() -> None:
     text = (

@@ -42,6 +42,7 @@ from __future__ import annotations
 import re
 from dataclasses import fields, replace
 from datetime import date
+from statistics import median
 
 from ._parse import LINE_BREAK, SIGN_CHARS, parse_sign, to_float
 from ._pdf import vat_multiplier
@@ -926,3 +927,45 @@ def in_french(text: str) -> str:
     for pattern, french in _DUTCH_LABELS:
         text = re.sub(pattern, french, text)
     return _DUTCH_MONTH_RE.sub(lambda m: _DUTCH_MONTHS[m.group(1)], text)
+
+
+def _printed_energy_index(energy: EnergyRates) -> float | None:
+    """The index a card's month-indexed rates are printed at, solved off
+    their own formulas, or ``None`` for a leg without one.
+
+    The median of the columns, Impact having one: on some cards they solve a
+    few tenths of a EUR/MWh apart, far more than the hundredth of a cent each
+    rate is rounded to (myDrive and myEssential in Wallonia, October 2026:
+    164,26 to 164,72 across the columns), so no single one sets the month.
+    """
+    if not (isinstance(energy, VariableRates) and energy.month_indexed):
+        return None
+    indices = [
+        (rate - base) / factor
+        for rate, factor, base in (
+            (energy.current, energy.formula_factor, energy.formula_base),
+            (energy.peak, energy.formula_factor_peak, energy.formula_base_peak),
+            (
+                energy.offpeak,
+                energy.formula_factor_offpeak,
+                energy.formula_base_offpeak,
+            ),
+            (
+                energy.exclusive_night,
+                energy.formula_factor_exclusive_night,
+                energy.formula_base_exclusive_night,
+            ),
+        )
+        if rate is not None and factor and base is not None
+    ]
+    return median(indices) if indices else None
+
+
+def _printed_injection_index(injection: InjectionRates | None) -> float | None:
+    """The Belpex_M a card's feed-in rate is printed at, or ``None``."""
+    if injection is None or not injection.month_indexed:
+        return None
+    factor, base, rate = injection.factor, injection.base, injection.current
+    if not factor or base is None or rate is None:
+        return None
+    return (rate - base) / factor

@@ -16628,7 +16628,9 @@ async def test_signing_month_is_resolved_for_the_entrys_own_contract_only(
         return None
 
     entry = _entry(contract="mine", contract_start_date="2026-03-01")
-    extractor = SimpleNamespace(fetch_for_month=object(), id="x")
+    extractor = replace(
+        make_stub_extractor(), fetch_for_month=AsyncMock(return_value=None), id="x"
+    )
     snap = _snapshot(prosumer=None, capacity=None)
 
     with patch.object(cohort, "month_card", new=_fake_for_month):
@@ -16684,7 +16686,9 @@ async def test_a_credit_tied_to_a_signing_month_reaches_that_cohort_alone(
     async def _no_month_card(*_args: Any, **_kw: Any) -> Any:
         return None
 
-    extractor = SimpleNamespace(fetch_for_month=object(), id="x")
+    extractor = replace(
+        make_stub_extractor(), fetch_for_month=AsyncMock(return_value=None), id="x"
+    )
 
     async def _signed(contract: str, start: str) -> SupplierSnapshot:
         return await cohort.signing_month_snapshot(
@@ -16897,7 +16901,11 @@ async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
         return None
 
     entry = _entry(contract="mine", contract_start_date="2026-03-01")
-    extractor = SimpleNamespace(fetch_for_month=object(), id="luminus")
+    extractor = replace(
+        make_stub_extractor(),
+        fetch_for_month=AsyncMock(return_value=None),
+        id="luminus",
+    )
     card = make_snapshot(
         welcome_credit_pct_of_energy=0.33,
         welcome_credit_kind=WELCOME_CREDIT_PRO_RATA,
@@ -16951,7 +16959,9 @@ async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(
 
     freezer.move_to("2026-10-05 12:00:00+02:00")
     entry = _entry(contract="frank_dynamic_jn", contract_start_date="2026-03-10")
-    extractor = SimpleNamespace(fetch_for_month=object(), id="frank")
+    extractor = replace(
+        make_stub_extractor(), fetch_for_month=AsyncMock(return_value=None), id="frank"
+    )
     card = make_snapshot(
         welcome_credit_eur=35.0, welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY
     )

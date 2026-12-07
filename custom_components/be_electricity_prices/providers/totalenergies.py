@@ -62,7 +62,6 @@ import logging
 import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from statistics import median
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -84,7 +83,6 @@ from ._pdf import (
 from ._rates import (
     ALL_REGIONS,
     Contract,
-    EnergyRates,
     FixedRates,
     InjectionRates,
     TariffKind,
@@ -99,6 +97,8 @@ from ._totalenergies_cards import (
     _extract_energy,
     _extract_injection,
     _extract_publication_month,
+    _printed_energy_index,
+    _printed_injection_index,
     _vat_multiplier,
     _without_renewables,
     in_french,
@@ -751,48 +751,6 @@ _MONTH_INDEXED_ENERGY: frozenset[str] = frozenset(
 )
 
 
-def _printed_energy_index(energy: EnergyRates) -> float | None:
-    """The index a card's month-indexed rates are printed at, solved off
-    their own formulas, or ``None`` for a leg without one.
-
-    The median of the columns, Impact having one: on some cards they solve a
-    few tenths of a EUR/MWh apart, far more than the hundredth of a cent each
-    rate is rounded to (myDrive and myEssential in Wallonia, October 2026:
-    164,26 to 164,72 across the columns), so no single one sets the month.
-    """
-    if not (isinstance(energy, VariableRates) and energy.month_indexed):
-        return None
-    indices = [
-        (rate - base) / factor
-        for rate, factor, base in (
-            (energy.current, energy.formula_factor, energy.formula_base),
-            (energy.peak, energy.formula_factor_peak, energy.formula_base_peak),
-            (
-                energy.offpeak,
-                energy.formula_factor_offpeak,
-                energy.formula_base_offpeak,
-            ),
-            (
-                energy.exclusive_night,
-                energy.formula_factor_exclusive_night,
-                energy.formula_base_exclusive_night,
-            ),
-        )
-        if rate is not None and factor and base is not None
-    ]
-    return median(indices) if indices else None
-
-
-def _printed_injection_index(injection: InjectionRates | None) -> float | None:
-    """The Belpex_M a card's feed-in rate is printed at, or ``None``."""
-    if injection is None or not injection.month_indexed:
-        return None
-    factor, base, rate = injection.factor, injection.base, injection.current
-    if not factor or base is None or rate is None:
-        return None
-    return (rate - base) / factor
-
-
 # What each variable card said when last read for a settlement: when, the
 # month it is titled for, and the index its monthly block is printed at, or
 # None where the block is unread or the card is not served. A card takes 10 to
@@ -1034,6 +992,7 @@ EXTRACTOR = SupplierExtractor(
     ),
     fetch=fetch,
     fetch_for_month=fetch_for_month,
+    archive_covers=_has_dated_card,
     probe=probe,
     settles_on_next_card=True,
     settle_month=settle_month,

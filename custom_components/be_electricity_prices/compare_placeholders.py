@@ -726,8 +726,12 @@ class _PlaceholdersMixin(OptionsFlow):
             or other_kind in SPOT_PRICED_CONTRACT_KINDS
         )
         archive_capable = (
-            current_extractor.fetch_for_month is not None
-            and other_extractor.fetch_for_month is not None
+            current_extractor.month_fetcher(current[CONF_CONTRACT], region, ytd_from)
+            is not None
+            and other_extractor.month_fetcher(
+                self._compare[CONF_CONTRACT], region, ytd_from
+            )
+            is not None
         )
         if archive_capable and other_snap is not None and current_snapshot is not None:
             # Replay the coordinator's historical spot cache so a
