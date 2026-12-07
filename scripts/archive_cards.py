@@ -73,10 +73,11 @@ supplier's answer, filed as ``archive``; the live walk does not write a card
 it still serves for such a month back over it. Any other supplier answers
 with the card the row already holds, so it is not asked. A supplier that
 settles in place (``settle_month``, Luminus, whose archive drops the
-campaign a live card carries, and TotalEnergies and Bolt's variable cards,
-which no archive addresses by month) keeps the row it holds and has only its
-month-indexed rates, or Bolt's a quarter at a time, re-priced on the index
-the next card names, written even while one leg still waits on its index; a
+campaign a live card carries, TotalEnergies, whose next card names no
+index, and Bolt's variable cards, which no archive addresses by month)
+keeps the row it holds and has only its month-indexed rates, or Bolt's a
+quarter at a time, re-priced on the index the next card names, written
+even while one leg still waits on its index; a
 replay puts that index back on the re-parsed card (``settled_as``). So does
 the replay of a month settled on a source apart from its own card, Elegant's
 index series, which it does not ask again (``settling_as``), keeping the
@@ -2711,12 +2712,12 @@ async def archive(
                             fetch_for_month, session, contract, region, first
                         )
                     else:
-                        # A supplier without an archive of its own
-                        # (TotalEnergies) has no month to fetch, only a held
-                        # row to settle in place on the live next card, which
-                        # is the next card of last month alone: an older month
-                        # it did not settle then never will be, and asked
-                        # again it would only log so on every run.
+                        # A month the supplier's archive does not cover has
+                        # no card to fetch, only a held row to settle in
+                        # place on the live next card, which is the next
+                        # card of last month alone: an older month it did
+                        # not settle then never will be, and asking it again
+                        # every run is for nothing.
                         continue
                     label = f"{ex.id}/{contract}/{region}/{month_id}"
                     memo.touched.clear()

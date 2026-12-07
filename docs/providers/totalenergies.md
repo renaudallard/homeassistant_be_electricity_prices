@@ -193,17 +193,42 @@ not serve; the coordinator then falls back to its time based TTL.
 
 ### Historical fetch (archive)
 
-The `/latest/` URL exposes the current month. Since September 2026
-the repository's card archive stores each month's live card. For Flemish
-myComfort Variable, `fetch_for_month` can also read the January through
-August 2026 cards from the public product catalogue used by the customer
-portal, at `2026_<month>_MYCOMFORT_ELECTRICITY_VL_FR.pdf` under
-`https://frontend.beproductcatalogprod.alzp.tgscloud.net/assets/documents/b2c/tariff-card/`.
-It verifies the product, region and publication month. Settlement uses the
-next dated card's monthly block, including September's card to settle
-August. The archive workflow can mirror these months through the same
-extractor. Other products and regions continue to use the project's live
-captures and the existing fallback.
+TotalEnergies keeps every month's card beside the live one, the running
+month's included: the same folder, with `<YYYY>_<M>_` in place of `latest/`
+and the month not zero-padded, `<YYYY>_<M>_<SLUG>_ELECTRICITY_<REGION>_<FR|NL>.pdf`,
+the `INJECTION_<SLUG>` cards the same from October 2026 and the professional
+range under `b2b/` (`_card_url`). `fetch_for_month` reads a closed month off
+that copy as `fetch` reads the live card, the Dutch edition when the French one
+does not parse and the month's feed-in card where the card prints none, and
+leaves the running month to `fetch`. A card not kept (the site's HTML page
+under 200), one that does not read or one titled for another month is a
+month with no card; a transient failure raises.
+
+The copies go back to October 2025, to March 2026 for Electricité Fixe and
+Variable and to April 2026 for Impact (`kept_from` on each contract, checked
+on 7 December 2026). The Walloon cards of 2025 print their levies in a layout
+the parser does not read ("federal energy contribution not found"), so
+Wallonia counts from January 2026 (`_WALLONIA_READ_FROM`), which also covers
+myDynamic there, kept from December 2025 only. `archive_covers` (`_card_kept`)
+gives the shared code those months, so no earlier one is asked of
+TotalEnergies or of the repository's archive, and the range read while
+settling skips the cards it leaves out. On 7 December 2026 the copies of September to
+December were byte for byte the cards the archive caught live, and so was
+February's against a capture of the live card. A copy can be issued again
+after its month: every January 2026 card was re-uploaded on 6 March 2026
+with its monthly block at January's own index (110,37 EUR/MWh on myComfort
+in Flanders) where the live card printed December's (87,21), its formulas
+unchanged. A month settles on the card after it, never on its own block, and
+on no card issued again like these (`_REISSUED`): December 2025 keeps its
+estimate. The other copies print the month before's index: October 2025 to
+August 2026 on myComfort in Flanders within 0,2 EUR/MWh of the BELPEX_M_RLP
+Mega's archived cards settled at, and their feed-in within the rounding of
+the printed rate of the energy-charts monthly mean.
+
+The same files are mirrored on TotalEnergies' product catalogue host,
+`frontend.beproductcatalogprod.alzp.tgscloud.net/assets/documents/`, where
+PR #193 found them. Until then this page said TotalEnergies keeps no archive:
+the probe of 15 September 2026 tried dated folders only.
 
 ### Discovery (CI only)
 
@@ -220,7 +245,7 @@ which the `_ELECTRICITY_` part of the pattern leaves out.
 ### The professional cards
 
 The professional range sits under `b2b/` instead of `b2c/`
-(`_PRO_BASE_URL`, `_card_url`), with the same file names, and every product is
+(`_PRO_CARDS`, `_card_url`), with the same file names, and every product is
 published in all three regions, in French and Dutch. Its feed-in card is
 `INJECTION_<SLUG>`, the fixed products' included, and all five serve the same
 offer, "Injection Variable Pro".
@@ -593,10 +618,9 @@ Belpex_M the injection card prints its rate at (2,74 c/kWh at
 `0.2151 * BELPEXM -0.625` is 156,4). The card held for the month keeps every field;
 only its month-indexed legs move, each rebuilt on its own formula with
 `index_realised` recorded (`providers/_settle.py`), so a keyed entry bills the
-settled figure too. The next card is normally the live one, or the next
-dated catalogue card for Flemish myComfort from January through August 2026.
-On the live path, while the next card is not out or is titled for another month, the
-month stays provisional and is asked again. Home Assistant does not download it to
+settled figure too. The next card is the live one while its month runs and the
+copy kept beside it after (`_card_url`); while it is not out or is titled for
+another month, the month stays provisional and is asked again. Home Assistant does not download it to
 learn that while the live card it already holds is dated before the next month
 (`next_card_not_out`, `snapshot_store.py`): the layout read costs 10 to 13 s of CPU
 on a Raspberry Pi. The feed-in card is uploaded on its own and can lag (Electricité
@@ -622,7 +646,8 @@ for the month agreeing, the rest of the range still carrying last month's title 
 its block unread, the energy waits and the month stays provisional, so a
 misprinted card heard first never settles alone. Settling reads at least one card
 more for that, 10 to 13 s of CPU each on a Raspberry Pi, and up to 12 while the
-range still carries last month's title, so what each card said is kept for an hour (`_RANGE_HEARD`), the
+range still carries last month's title, so what each card said is kept for an hour (`_RANGE_HEARD`,
+keyed on the month of the copy read, the live cards apart), the
 card a settlement reads for itself included: the contracts and regions settling in
 one refresh read each card once, the cards already heard asked first, and a month
 still provisional the next day reads them afresh.
@@ -632,16 +657,13 @@ the parser bills the table row, the regulator's annual estimate, which on the
 October 2026 Electricité Variable edition in Flanders that printed its block as the
 bases solves to 161,9 EUR/MWh. Such a card's energy settles on the index the rest
 of the range agrees on, and its feed-in waits for a feed-in card whose block is
-read. Once the live card has moved past the next one, the card
-archive's row, which the daily run settled while the next card was served, holds the
-month. Before September 2026 only the recovered Flemish myComfort months have
-their own cards through the dated catalogue. A row no run settled while the next card was served (no two cards of the
-range agreed for the whole month, or the feed-in card never carried the month)
-stays as it is for good: a
-keyless entry bills the index its own card printed, the month before's, and a keyed
-one the engine's hourly mean, and a warning in the log names the month
-(`settle_month`). The daily archive run asks only last month's row, so it does not
-log that warning again every day.
+read. Once the live card has moved past the next one, the month settles on the
+copies kept of the next month's cards, so a row no run settled while the next card
+was served (no two cards of the range agreed, or the feed-in card never carried
+the month) still settles. Until the copies agree, or while no copy is kept, the
+month stays provisional: a keyless entry bills the index its own card printed, the
+month before's, and a keyed one the engine's hourly mean, and the archive's daily
+run asks the row again.
 
 The four carry the registry twin `month_indexed_energy` (`_MONTH_INDEXED_ENERGY`,
 `totalenergies.py`), without which the config flow never offers the optional
@@ -828,7 +850,7 @@ The land mines a future maintainer must know, each traceable to a source comment
 
 ## Test fixtures
 
-The tests exercise six real April 2026 fixture PDFs and the later cards listed below under `tests/fixtures/`
+The tests exercise six real April 2026 fixture PDFs and the other cards listed below under `tests/fixtures/`
 (all read with `layout=True`, i.e. pdfplumber):
 
 | Fixture | Card variant |
@@ -839,6 +861,9 @@ The tests exercise six real April 2026 fixture PDFs and the later cards listed b
 | `totalenergies_impact_w.pdf` | Impact, Wallonia (flat supplier energy, CWaPE DSO bands) |
 | `totalenergies_mycomfort_fixed_w.pdf` | myComfort Fixe, Wallonia (bi-hourly fixed rates) |
 | `totalenergies_mycomfort_v.pdf` | myComfort, Flanders (realized monthly indicative vs annual estimate) |
+| `totalenergies_mycomfort_v_2026-01.pdf` | myComfort, Flanders, January 2026, the copy kept beside the live card (re-uploaded on 6 March 2026, its block at January's own index) |
+| `totalenergies_mycomfort_v_2026-02.pdf` | the same, February 2026 (formula in decimal commas, block at January's index) |
+| `totalenergies_mydrive_v_2026-02.pdf` | myDrive, Flanders, February 2026 (bases `1,5`, `2,6`, `1` and `1,92`) |
 | `totalenergies_electricite_fixe_v_2026-10.pdf` | Electricité Fixe, Flanders, October 2026 (fee on the consumption row, CEV in the price) |
 | `totalenergies_myessential_fixed_w_2026-10.pdf` | myEssential Fixe, Wallonia, October 2026 (the same layout, no feed-in block) |
 | `totalenergies_electricite_variable_v_2026-10.pdf` | Electricité Variable, Flanders, October 2026 (fee on the row, indicative block at a zero index) |
@@ -876,9 +901,10 @@ The tests exercise six real April 2026 fixture PDFs and the later cards listed b
 
 Ordered by how likely a card change is to break them:
 
-1. **URL pattern**: `_BASE_URL` / `_document_url` (`totalenergies.py`)
+1. **URL pattern**: `_BASE_URL` / `_card_url` / `_document_url` (`totalenergies.py`)
    and `_REGION_TO_CODE`. If TotalEnergies renames the `/latest/` path, a product
-   slug, or an FR suffix, every fetch and probe 404s.
+   slug, or an FR suffix, every fetch and probe 404s; if it renames the
+   `<YYYY>_<M>_` copies, every past month is a month with no card.
 2. **Consumption table regex**: `_extract_energy` (`_totalenergies_cards.py`). New
    asterisk counts, a new intervening label, or a changed column count breaks fixed
    and variable parsing.

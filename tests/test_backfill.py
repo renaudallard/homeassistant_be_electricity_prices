@@ -3869,9 +3869,7 @@ async def test_a_restart_during_the_wait_still_runs_the_retry(
     also wrote the running cost only from that day, so a card changed since
     the first run stepped the total there by everything the change moved."""
     freezer.move_to("2026-11-20 12:00:00+01:00")
-    entry = make_entry(
-        supplier="totalenergies", contract="totalenergies_pixel", solar_regime="none"
-    )
+    entry = make_entry(supplier="dots", contract="dots_pixel", solar_regime="none")
     entry.add_to_hass(hass)
     ids = _register_sensors(hass, entry, ["current_price", "current_year_cost"])
     coordinator = SimpleNamespace(
@@ -3903,9 +3901,9 @@ async def test_a_restart_during_the_wait_still_runs_the_retry(
         rows = store.get(sid, {})
         return {sid: [row for hour, row in rows.items() if start <= hour < end]}
 
-    # The archive fails for this month and every later one. TotalEnergies
-    # keeps no archive of its own, so the first month asked of it is the
-    # first one the repository's can hold.
+    # The archive fails for this month and every later one. Dots keeps no
+    # archive of its own, so the first month asked of it is the first one
+    # the repository's can hold.
     down_from: date | None = date(2026, 1, 1)
     first_held = date(*CARD_ARCHIVE_FIRST_MONTH, 1)
 
@@ -3931,7 +3929,7 @@ async def test_a_restart_during_the_wait_still_runs_the_retry(
         patch.object(
             backfill_window,
             "get_extractor",
-            lambda _id: EXTRACTORS["totalenergies"],
+            lambda _id: EXTRACTORS["dots"],
         ),
         patch.object(snapshot_months, "_archived_card_from_github", new=archive),
         patch.object(bf.asyncio, "sleep", stopped),

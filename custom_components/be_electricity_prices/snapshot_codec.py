@@ -541,8 +541,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # OSP tiers on its January and February 2024 Smart cards, printed per month
 # under the "(€/mois)" heading the later cards keep over yearly figures: a v97
 # row billed a twelfth of the yearly fee.
-# v99: dated Flemish myComfort cards and TotalEnergies monthly coefficients
-# written with decimal commas or a whole-cent base.
+# v99: TotalEnergies' cards of past months, kept beside the live ones, and
+# its monthly coefficients written with decimal commas or a whole-number base.
 _SNAPSHOT_SCHEMA_VERSION = 99
 
 # The oldest stored schema a rejected blob may still be replayed from when no

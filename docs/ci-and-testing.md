@@ -1651,10 +1651,11 @@ they left the archive no copy of what the month settled at
 (`test_an_elegant_month_settled_before_replays_without_the_series`). Such a row stays `live`, so the live walk also leaves a closed
 month alone once any leg of its row is settled (`_settled_row`), should the supplier's address
 serve that month's card again.
-TotalEnergies keeps no archive of its own, so it is walked for its held rows alone: nothing is
-backfilled or offered again, and a row settles only while the next card is the live one, so only
-last month's row is asked. An older row it did not settle then never will be, and asking it again
-would only repeat the warning `settle_month` logs for it on every run. A row the supplier hands
+A month a supplier settling in place has no archive for (`month_fetcher` answers None) is walked
+for its held row alone: nothing is backfilled or offered again, and a row settles only while the
+next card is the live one, so only last month's row is asked; an older one never will settle, and
+asking it again every run is for nothing. TotalEnergies' archive covers each product from the first
+card it kept (`archive_covers`), so its older rows settle on the copies of the next cards. A row the supplier hands
 back as it was (Luminus on a next card naming another month) is left alone and counted
 `unchanged`, not `settled`.
 September 2026 was the first month the archive held live

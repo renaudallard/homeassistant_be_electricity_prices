@@ -33,13 +33,13 @@ import time
 from collections.abc import Callable
 from datetime import date
 from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 
 from custom_components.be_electricity_prices.providers import (
     EXTRACTORS,
     _totalenergies_cards,
+    _totalenergies_range,
     totalenergies,
 )
 from custom_components.be_electricity_prices.providers import (
@@ -77,24 +77,69 @@ def test_totalenergies_is_registered() -> None:
     assert len(contract_ids) == 14
 
 
-async def test_dated_mycomfort_card_keeps_its_formula_at_settlement(
-    monkeypatch: pytest.MonkeyPatch,
+_KEPT = "https://totalenergies.be/static/marketing-documents/b2c/tariff-card/"
+
+
+def test_a_kept_card_is_named_by_its_month_beside_the_live_one() -> None:
+    """Each month's card stays beside the live one, the month not
+    zero-padded, the professional range under b2b/ as its live cards are."""
+    mycomfort = totalenergies._CONTRACTS_BY_ID["totalenergies_mycomfort"]
+    pro = totalenergies._CONTRACTS_BY_ID["totalenergies_pro_procomfort"]
+    october = date(2026, 10, 1)
+    assert totalenergies._document_url(mycomfort, "wallonia") == (
+        _KEPT + "latest/MYCOMFORT_ELECTRICITY_WAL_FR.pdf"
+    )
+    assert totalenergies._document_url(mycomfort, "wallonia", "NL", october) == (
+        _KEPT + "2026_10_MYCOMFORT_ELECTRICITY_WAL_NL.pdf"
+    )
+    assert totalenergies._injection_url(
+        pro, "brussels", dated=date(2026, 3, 1)
+    ) == _KEPT.replace("/b2c/", "/b2b/") + (
+        "2026_3_INJECTION_PROCOMFORT_ELECTRICITY_BXL_FR.pdf"
+    )
+
+
+async def test_a_closed_month_reads_the_card_kept_beside_the_live_one(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    read = AsyncMock(
-        side_effect=[
-            fixture_text("totalenergies_mycomfort_v_2026-01.pdf", layout=True),
-            fixture_text("totalenergies_mycomfort_v_2026-02.pdf", layout=True),
-        ]
+    """The live address serves the running month's card alone, so a contract
+    signed on the January 2026 card took a later card's formulas. That card
+    is kept beside it, and the month settles on the copy of February's, which
+    prints its rates at January's index in decimal commas, myDrive's copy
+    agreeing: 111,02 EUR/MWh, and its feed-in at a Belpex_M of 108,58."""
+    from custom_components.be_electricity_prices.providers._settle import (
+        is_settled,
     )
-    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", read)
-    monkeypatch.setattr(
-        totalenergies.dt_util, "now", lambda: totalenergies.datetime(2026, 12, 1)
+
+    serve = _serve(
+        {
+            "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mycomfort_v_2026-01.pdf"
+            ),
+            "2026_2_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mycomfort_v_2026-02.pdf"
+            ),
+            "2026_2_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mydrive_v_2026-02.pdf"
+            ),
+        }
     )
+    read: list[str] = []
+
+    async def counted(session: object, url: str) -> str:
+        read.append(url)
+        text: str = await serve(session, url)  # type: ignore[operator]
+        return text
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", counted)
+    freezer.move_to("2026-12-07 12:00:00+01:00")
+    session: Any = None
     contract = "totalenergies_mycomfort"
     month = date(2026, 1, 1)
-    card = await totalenergies.fetch_for_month(None, contract, "flanders", month)  # type: ignore[arg-type]
+    card = await totalenergies.fetch_for_month(session, contract, "flanders", month)
     assert card is not None
     assert card.publication_label == "janvier 2026"
+    assert card.source_url == _KEPT + "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf"
     assert isinstance(card.energy, VariableRates)
     assert card.energy.formula_factor_peak == pytest.approx(1.272)
     assert card.energy.formula_factor_offpeak == pytest.approx(1.06636)
@@ -104,48 +149,198 @@ async def test_dated_mycomfort_card_keeps_its_formula_at_settlement(
     assert card.injection.factor == pytest.approx(0.2132)
     assert card.injection.base == pytest.approx(-0.00625)
 
-    settled = await totalenergies.settle_month(None, contract, "flanders", month, card)  # type: ignore[arg-type]
-    assert not settled.provisional
+    settled = await totalenergies.settle_month(
+        session, contract, "flanders", month, card
+    )
+    assert is_settled(settled) and not settled.provisional
     assert isinstance(settled.energy, VariableRates)
     assert settled.energy.index_realised == pytest.approx(0.11102, abs=1e-5)
     assert settled.energy.formula_factor_peak == card.energy.formula_factor_peak
     assert settled.energy.peak == pytest.approx(0.16221, abs=1e-5)
     assert settled.injection is not None
     assert settled.injection.index_realised == pytest.approx(0.10858, abs=1e-5)
-    assert [args[1].rsplit("/", 1)[1] for args, _ in read.await_args_list] == [
+    # Electricité Variable kept no card before March 2026, so it is not asked,
+    # and nor is a feed-in card before October 2026.
+    assert [url.removeprefix(_KEPT) for url in read] == [
         "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
         "2026_2_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+        "2026_2_MYDRIVE_ELECTRICITY_VL_FR.pdf",
     ]
 
 
-async def test_dated_mycomfort_refuses_another_month_and_leaves_newer_months_alone(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_only_a_closed_month_s_own_kept_card_is_read(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    read = AsyncMock(
-        return_value=fixture_text("totalenergies_mycomfort_v_2026-02.pdf", layout=True)
+    """The running month is the live card's, and nothing before October 2025
+    was kept: neither is asked. A card not kept, another product's or one
+    titled for another month is a month with no card, and a blip raises, so
+    the month is asked again."""
+    serve = _serve(
+        {
+            # January's address serving February's card.
+            "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mycomfort_v_2026-02.pdf"
+            ),
+            # myComfort's addresses serving myDrive's card.
+            "2026_2_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mydrive_v_2026-02.pdf"
+            ),
+            "2026_2_MYCOMFORT_ELECTRICITY_VL_NL.pdf": (
+                "totalenergies_mydrive_v_2026-02.pdf"
+            ),
+        }
     )
-    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", read)
-    contract = "totalenergies_mycomfort"
+    read: list[str] = []
+
+    async def counted(session: object, url: str) -> str:
+        read.append(url.removeprefix(_KEPT))
+        if "/2026_3_" in url:
+            raise ExtractorError(f"HTTP 503 fetching {url}")
+        text: str = await serve(session, url)  # type: ignore[operator]
+        return text
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", counted)
+    freezer.move_to("2026-12-07 12:00:00+01:00")
     session: Any = None
-    for region, month in (
-        ("flanders", date(2026, 1, 1)),
-        ("flanders", date(2026, 9, 1)),
-        ("wallonia", date(2026, 1, 1)),
+    for contract, region, month in (
+        ("totalenergies_mycomfort", "flanders", date(2026, 12, 1)),
+        ("totalenergies_mycomfort", "flanders", date(2027, 1, 1)),
+        ("totalenergies_mycomfort", "flanders", date(2025, 9, 1)),
+        ("totalenergies_impact", "flanders", date(2026, 6, 1)),
+        ("totalenergies_unknown", "flanders", date(2026, 6, 1)),
     ):
         assert (
             await totalenergies.fetch_for_month(session, contract, region, month)
             is None
         )
-    assert read.await_count == 1
+    assert read == []
+    for month in (date(2026, 1, 1), date(2026, 2, 1), date(2026, 4, 1)):
+        assert (
+            await totalenergies.fetch_for_month(
+                session, "totalenergies_mycomfort", "flanders", month
+            )
+            is None
+        )
+    assert read == [
+        "2026_1_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+        "2026_2_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+        "2026_2_MYCOMFORT_ELECTRICITY_VL_NL.pdf",
+        "2026_4_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+    ]
+    with pytest.raises(ExtractorError, match="HTTP 503"):
+        await totalenergies.fetch_for_month(
+            session, "totalenergies_mycomfort", "flanders", date(2026, 3, 1)
+        )
 
+
+def test_the_archive_covers_each_product_from_its_first_kept_month() -> None:
+    """TotalEnergies keeps every product's cards from October 2025, but for
+    Electricité Fixe and Variable, kept from March 2026, and Impact, from
+    April 2026, and the Walloon cards before 2026 print their levies in a
+    layout not read: a month before is neither asked of TotalEnergies nor of
+    the repository's archive, and nor is a region the product is not sold
+    in."""
     fetcher = EXTRACTORS["totalenergies"].month_fetcher
-    assert (
-        fetcher(contract, "flanders", date(2026, 8, 1)) is totalenergies.fetch_for_month
+    covered = totalenergies.fetch_for_month
+    for contract, region, month, kept in (
+        ("totalenergies_mycomfort", "flanders", date(2025, 10, 1), True),
+        ("totalenergies_mycomfort", "flanders", date(2025, 9, 1), False),
+        ("totalenergies_mycomfort", "wallonia", date(2025, 12, 1), False),
+        ("totalenergies_mycomfort", "wallonia", date(2026, 1, 1), True),
+        ("totalenergies_pro_procomfort", "brussels", date(2025, 10, 1), True),
+        ("totalenergies_electricite_fixe", "brussels", date(2026, 2, 1), False),
+        ("totalenergies_electricite_fixe", "brussels", date(2026, 3, 1), True),
+        ("totalenergies_electricite_variable", "flanders", date(2026, 3, 1), True),
+        ("totalenergies_impact", "wallonia", date(2026, 3, 1), False),
+        ("totalenergies_impact", "wallonia", date(2026, 4, 1), True),
+        ("totalenergies_impact", "flanders", date(2026, 6, 1), False),
+        ("totalenergies_unknown", "flanders", date(2026, 6, 1), False),
+    ):
+        assert (fetcher(contract, region, month) is covered) is kept, contract
+
+
+async def test_no_feed_in_card_is_asked_for_before_october_2026(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The feed-in offer became a card of its own in October 2026: before it
+    the residential cards printed it and the professional ones did not, and
+    no feed-in card is kept for those months, so none is asked for."""
+
+    async def unread(*_a: Any) -> str:
+        raise AssertionError("no card is read")
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", unread)
+    pro = totalenergies._CONTRACTS_BY_ID["totalenergies_pro_procomfort"]
+    session: Any = None
+    assert await totalenergies._fetch_injection(
+        session, pro, "flanders", "septembre 2026", dated=date(2026, 9, 1)
+    ) == (None, "")
+
+
+async def test_a_card_issued_again_after_its_month_settles_nothing(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Every card of January 2026 was uploaded again on 6 March 2026, its
+    block printed at January's own index, 110,37 EUR/MWh on myComfort in
+    Flanders, where the card served in January printed December's 87,21.
+    Settled on it, December 2025 would bill January's index: it keeps its
+    estimate, and no card is read for it."""
+    from dataclasses import replace
+
+    january = parse_snapshot(
+        "totalenergies_mycomfort",
+        fixture_text("totalenergies_mycomfort_v_2026-01.pdf", layout=True),
+        "flanders",
     )
-    assert fetcher(contract, "flanders", date(2026, 9, 1)) is None
-    assert fetcher(contract, "wallonia", date(2026, 1, 1)) is None
-    assert (
-        fetcher("totalenergies_mycomfort_fixed", "flanders", date(2026, 1, 1)) is None
+    assert _totalenergies_cards._printed_energy_index(january.energy) == (
+        pytest.approx(0.11037, abs=0.00001)
+    )
+
+    async def unread(*_a: Any) -> str:
+        raise AssertionError("no card is read")
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", unread)
+    freezer.move_to("2026-12-07 12:00:00+01:00")
+    december = replace(january, publication_label="décembre 2025")
+    out = await totalenergies.settle_month(
+        None,  # type: ignore[arg-type]
+        "totalenergies_mycomfort",
+        "flanders",
+        date(2025, 12, 1),
+        december,
+    )
+    assert out == december
+
+
+async def test_a_kept_card_without_a_feed_in_block_reads_the_feed_in_card_kept(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """From October 2026 the feed-in offer is a card of its own, and it is
+    kept beside the live one under the same month: Electricité Fixe in
+    Flanders, read off its Dutch edition there, as the live card was."""
+    monkeypatch.setattr(
+        totalenergies,
+        "fetch_pdf_text_layout",
+        _serve(
+            {
+                "2026_10_ELECTRICITE-FIXE_ELECTRICITY_VL_FR.pdf": _FIXE_V,
+                "2026_10_INJECTION_ELECTRICITE-FIXE_ELECTRICITY_VL_NL.pdf": (
+                    "totalenergies_injection_electricite_fixe_v_2026-10_nl.pdf"
+                ),
+            }
+        ),
+    )
+    freezer.move_to("2026-12-07 12:00:00+01:00")
+    session: Any = None
+    card = await totalenergies.fetch_for_month(
+        session, "totalenergies_electricite_fixe", "flanders", date(2026, 10, 1)
+    )
+    assert card is not None and card.publication_label == "octobre 2026"
+    assert card.injection is not None
+    assert card.injection == _feed_in(
+        "totalenergies_injection_electricite_fixe_v_2026-10_nl.pdf",
+        "totalenergies_electricite_fixe",
+        "flanders",
     )
 
 
@@ -562,7 +757,7 @@ def test_from_november_2026_the_formulas_tax_the_contribution() -> None:
             f"totalenergies_electricite_variable_{letter}_2026-12.pdf", layout=True
         )
         snap = parse_snapshot("totalenergies_electricite_variable", text, region)
-        index = totalenergies._printed_energy_index(snap.energy)
+        index = _totalenergies_cards._printed_energy_index(snap.energy)
         assert index is not None
         indices.append(index)
     assert max(indices) - min(indices) <= 0.0002
@@ -1693,13 +1888,17 @@ async def test_a_closed_month_settles_on_the_rates_the_next_card_prints(
         "totalenergies_mycomfort",
         "flanders",
     )
-    asked: list[str] = []
+    asked: list[tuple[str, date | None]] = []
 
-    async def live(_session: object, contract: Any, region: str) -> Any:
-        asked.append(contract.contract_id)
+    async def live(
+        _session: object, contract: Any, region: str, *, dated: date | None = None
+    ) -> Any:
+        asked.append((contract.contract_id, dated))
         return october, text
 
-    async def beside(*_a: Any, of_month: bool = False) -> Any:
+    async def beside(
+        *_a: Any, of_month: bool = False, dated: date | None = None
+    ) -> Any:
         assert of_month
         return (feed_in, feed_in_text) if feed_in is not None else (None, "")
 
@@ -1745,7 +1944,7 @@ async def test_a_closed_month_settles_on_the_rates_the_next_card_prints(
     monkeypatch.setattr(
         totalenergies,
         "_fetch_card",
-        lambda *_a: _ready(
+        lambda *_a, **_k: _ready(
             (replace(october, publication_label="septembre 2026"), text)
         ),
     )
@@ -1760,67 +1959,110 @@ async def test_a_closed_month_settles_on_the_rates_the_next_card_prints(
     assert waiting == replace(held, provisional=True)
 
     # The running month has no next card yet, and once the live card has
-    # moved past the next one the archive's settled row holds the month.
+    # moved past the next one the copy of it kept beside the live one
+    # settles the month.
     asked.clear()
     monkeypatch.setattr(totalenergies, "_fetch_card", live)
-    for month, today in (
-        (date(2026, 10, 1), "2026-10-20 12:00:00+02:00"),
-        (date(2026, 9, 1), "2026-11-20 12:00:00+01:00"),
-    ):
-        freezer.move_to(today)
-        kept = await totalenergies.settle_month(
-            None,  # type: ignore[arg-type]
-            "totalenergies_mycomfort",
-            "flanders",
-            month,
-            held,
-        )
-        assert kept.energy == energy0 and kept.injection == inj0
-    assert asked == []
-    assert EXTRACTORS["totalenergies"].settle_month is totalenergies.settle_month
-
-
-async def test_a_month_left_unsettled_is_logged_when_nothing_can_settle_it(
-    monkeypatch: pytest.MonkeyPatch, freezer: Any, caplog: pytest.LogCaptureFixture
-) -> None:
-    """No two cards of the range agreed on September's index while October's
-    card was served (the rest of the range unread all month, say). From
-    November no card settles
-    it, and the archive's row comes back final at its estimate, which is
-    logged rather than kept silently."""
-    from datetime import date
-
-    from custom_components.be_electricity_prices.providers import totalenergies
-    from custom_components.be_electricity_prices.providers._settle import (
-        is_settled,
-    )
-    from custom_components.be_electricity_prices.snapshot_months import (
-        _settled_in_place,
-    )
-
-    held = parse_snapshot(
+    freezer.move_to("2026-10-20 12:00:00+02:00")
+    kept = await totalenergies.settle_month(
+        None,  # type: ignore[arg-type]
         "totalenergies_mycomfort",
-        fixture_text("totalenergies_mycomfort_v.pdf", layout=True),
+        "flanders",
+        date(2026, 10, 1),
+        held,
+    )
+    assert kept == replace(held, provisional=True)
+    assert asked == []
+    feed_in = _feed_in(
+        "totalenergies_injection_mycomfort_v_2026-10.pdf",
+        "totalenergies_mycomfort",
         "flanders",
     )
-
-    async def unread(*_a: Any) -> Any:
-        raise AssertionError("no card is read")
-
-    monkeypatch.setattr(totalenergies, "_fetch_card", unread)
-    freezer.move_to("2026-11-02 12:00:00+01:00")
-    out = await _settled_in_place(
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    later = await totalenergies.settle_month(
         None,  # type: ignore[arg-type]
-        totalenergies.settle_month,
         "totalenergies_mycomfort",
         "flanders",
         date(2026, 9, 1),
         held,
     )
-    assert out == held and not out.provisional and not is_settled(out)
-    assert "totalenergies_mycomfort in flanders, 2026-09, was not settled" in (
-        caplog.text
+    assert later == out
+    assert asked[0] == ("totalenergies_mycomfort", date(2026, 10, 1))
+    assert {dated for _contract, dated in asked} == {date(2026, 10, 1)}
+    assert EXTRACTORS["totalenergies"].settle_month is totalenergies.settle_month
+
+
+async def test_a_month_past_its_next_card_settles_on_the_copy_kept(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """A month settled only while the next card was the live one, so a month
+    the daily run did not settle then stayed at its estimate for good. The
+    next card is kept beside the live one, and September 2026 still settles
+    in December on October's copies, the range read off the same copies even
+    where the live cards of the same products were heard within the hour.
+    With no copy kept, the month waits, as it does for a next card not out."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers._settle import (
+        is_settled,
+        settled_energy,
     )
+
+    cards = {
+        "2026_10_MYESSENTIAL_ELECTRICITY_BXL_FR.pdf": (
+            "totalenergies_myessential_b_2026-10.pdf"
+        ),
+        # The morning's card, its block unread.
+        "2026_10_MYCOMFORT_ELECTRICITY_BXL_FR.pdf": (
+            "totalenergies_mycomfort_b_2026-10.pdf"
+        ),
+        "2026_10_MYCOMFORT_ELECTRICITY_WAL_FR.pdf": (
+            "totalenergies_mycomfort_w_2026-10_nl.pdf"
+        ),
+    }
+    serve = _serve(cards)
+    read: list[str] = []
+
+    async def counted(session: object, url: str) -> str:
+        read.append(url)
+        text: str = await serve(session, url)  # type: ignore[operator]
+        return text
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", counted)
+    freezer.move_to("2026-12-07 12:00:00+01:00")
+    held = parse_snapshot(
+        "totalenergies_myessential",
+        fixture_text(cards["2026_10_MYESSENTIAL_ELECTRICITY_BXL_FR.pdf"], layout=True),
+        "brussels",
+    )
+    index = _totalenergies_cards._printed_energy_index(held.energy)
+    assert index is not None
+    # December's live cards, heard for the same products within the hour.
+    live = fixture_text("totalenergies_electricite_variable_w_2026-12.pdf", layout=True)
+    december = parse_snapshot("totalenergies_electricite_variable", live, "wallonia")
+    for region in ("brussels", "wallonia"):
+        _totalenergies_range._heard("totalenergies_mycomfort", region, december, live)
+    out = await totalenergies.settle_month(
+        None,  # type: ignore[arg-type]
+        "totalenergies_myessential",
+        "brussels",
+        date(2026, 9, 1),
+        held,
+    )
+    assert out == replace(held, energy=settled_energy(held.energy, index))
+    assert is_settled(out) and not out.provisional
+    assert read and all("/tariff-card/2026_10_" in url for url in read)
+
+    cards.clear()
+    _totalenergies_range._RANGE_HEARD.clear()
+    waiting = await totalenergies.settle_month(
+        None,  # type: ignore[arg-type]
+        "totalenergies_myessential",
+        "brussels",
+        date(2026, 9, 1),
+        held,
+    )
+    assert waiting == replace(held, provisional=True)
 
 
 @pytest.mark.parametrize(
@@ -2073,7 +2315,7 @@ async def test_a_card_the_range_is_not_printed_like_settles_on_the_ranges_index(
         fixture_text(cards["ELECTRICITE-VARIABLE_ELECTRICITY_BXL_FR.pdf"], layout=True),
         "brussels",
     )
-    index = totalenergies._printed_energy_index(misprinted.energy)
+    index = _totalenergies_cards._printed_energy_index(misprinted.energy)
     assert index == pytest.approx(0.15994, abs=0.00001)
     out = await totalenergies.settle_month(
         None,  # type: ignore[arg-type]
@@ -2094,7 +2336,7 @@ async def test_a_card_the_range_is_not_printed_like_settles_on_the_ranges_index(
         fixture_text(cards["MYESSENTIAL_ELECTRICITY_BXL_FR.pdf"], layout=True),
         "brussels",
     )
-    index = totalenergies._printed_energy_index(held.energy)
+    index = _totalenergies_cards._printed_energy_index(held.energy)
     assert index is not None
     assert index == pytest.approx(0.16471, abs=0.00001)
     out = await totalenergies.settle_month(
@@ -2227,7 +2469,7 @@ def test_the_printed_index_is_the_median_of_the_columns() -> None:
     that one."""
     from dataclasses import replace
 
-    from custom_components.be_electricity_prices.providers.totalenergies import (
+    from custom_components.be_electricity_prices.providers._totalenergies_cards import (
         _printed_energy_index,
     )
 

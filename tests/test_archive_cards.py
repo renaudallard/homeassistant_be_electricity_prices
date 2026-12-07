@@ -1093,8 +1093,8 @@ async def test_a_supplier_settling_in_place_keeps_the_card_it_caught(
     the row it holds: only the month-indexed rates move, to the index the
     next card names, and the campaign, the sources and the capture day stay.
     A settled row is not asked again, and a replay after a parser change puts
-    the index back on the re-parsed card. TotalEnergies keeps no archive of
-    its own and settles the rows the walk caught the same way."""
+    the index back on the re-parsed card. TotalEnergies settles the rows the
+    walk caught the same way."""
     from homeassistant.util import dt as dt_util
 
     from custom_components.be_electricity_prices.providers._settle import (
@@ -1665,11 +1665,12 @@ async def test_a_month_the_supplier_settles_nothing_for_is_not_counted_settled(
 async def test_only_last_month_settles_on_a_live_next_card(
     tmp_path: Path, own_archive: bool
 ) -> None:
-    """TotalEnergies keeps no archive, so only the live card settles a month,
-    and it is the next card of last month alone. Asked about an older row it
-    hands it back and logs that it never will settle, which the daily run
-    printed again every day. A supplier with an archive of its own (Luminus)
-    can still settle an older month and is still asked."""
+    """A supplier settling in place whose archive does not cover the month
+    (TotalEnergies, before its kept cards were read) settles it on the live
+    card alone, the next card of last month alone. Asked about an older row it
+    handed it back and logged that it never would settle, which the daily run
+    printed again every day. A supplier with an archive of its own (Luminus,
+    TotalEnergies now) can still settle an older month and is still asked."""
     asked: list[str] = []
     serving = ["juli 2026"]
 

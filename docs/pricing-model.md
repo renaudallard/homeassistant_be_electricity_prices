@@ -525,8 +525,9 @@ it ("Belpex = 156,41 EUR/MWh (valeur de l'indice de septembre 2026)"), and
 replacing the card instead would lose the new-customer campaign the archive
 strips. TotalEnergies names neither index, so its next card's printed rates are
 solved through their own formulas for the BELPEXM_RLP and Belpex_M they were
-printed at; it keeps no archive, so that card is only ever the live one, and the
-daily card archive run settles the rows it caught while it is served. Until the
+printed at; that card is the live one while its month runs and the copy
+TotalEnergies keeps beside it after, so a month the daily card archive run
+did not settle while it was served still settles. Until the
 next card is out the month stays `provisional`, and at TotalEnergies also while
 its feed-in card still names the month before or its monthly block is not
 read, or no two cards of the range are printed at one index (`_range_index`),

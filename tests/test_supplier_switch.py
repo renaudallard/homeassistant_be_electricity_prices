@@ -2371,8 +2371,10 @@ async def test_an_earlier_contracts_months_bill_their_own_federal_levies(
     )
 
     freezer.move_to("2026-10-14 23:30:00+02:00")
-    # TotalEnergies keeps no archive, and the project's starts in August.
+    # No archive holds these months: TotalEnergies without the cards it keeps,
+    # and the project's starts in August.
     supplier = "totalenergies"
+    no_archive = dataclasses.replace(EXTRACTORS[supplier], fetch_for_month=None)
     old_raw = make_snapshot(supplier=supplier, energy=FixedRates(single=0.16))
     new_raw = make_snapshot(supplier=supplier, energy=FixedRates(single=0.14))
     held = _held(
@@ -2443,6 +2445,7 @@ async def test_an_earlier_contracts_months_bill_their_own_federal_levies(
     )
     periods = previous_periods(entry.data, date(2026, 1, 1), date(2026, 10, 14))
     with (
+        patch.dict(EXTRACTORS, {supplier: no_archive}),
         patch.object(energy_meters, "_read_deltas", new=fake_deltas),
         patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
         patch.object(period_cards, "fetch_shared", AsyncMock(return_value=fetched)),

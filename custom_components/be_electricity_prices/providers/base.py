@@ -592,7 +592,11 @@ class SupplierExtractor:
     # repository's card archive and falls back to the current snapshot as
     # a proxy.
     fetch_for_month: ArchivedSnapshotFetcher | None = None
-    # Optional scope of a supplier archive limited to specific products or months.
+    # The (contract, region, month) ``fetch_for_month`` can answer for, where
+    # the supplier's archive does not cover every one: TotalEnergies keeps the
+    # cards of each product from its own first month. None covers them all.
+    # The month cache, the signing cohort, the comparison and the card
+    # archive's walk ask the archive for nothing it does not cover.
     archive_covers: Callable[[str, str, date], bool] | None = None
     # The card in force on one day, for a supplier that issued more than one
     # card within a month: the signing card of a household that names the day
@@ -665,7 +669,8 @@ class SupplierExtractor:
     def month_fetcher(
         self, contract: str, region: str, month: date
     ) -> ArchivedSnapshotFetcher | None:
-        """The supplier fetcher where its catalogue may hold this card."""
+        """``fetch_for_month`` where the supplier's archive covers the
+        contract in the region for ``month`` (``archive_covers``), else None."""
         if self.archive_covers is not None and not self.archive_covers(
             contract, region, month
         ):

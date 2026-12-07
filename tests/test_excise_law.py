@@ -991,8 +991,8 @@ async def test_a_schedule_whose_law_cannot_be_read_is_not_held(
 async def test_a_card_standing_in_bills_the_levies_the_law_then_set(
     hass: HomeAssistant, archive: str, amending: str, annual_kwh: float
 ) -> None:
-    """TotalEnergies keeps no archive and the project's starts in August
-    2026, so its January to July months bill on October's card, which prints
+    """A month no archive holds bills on a later card: TotalEnergies' January
+    to July, before its kept cards were read, on October's card, which prints
     0,0488 and a stale 0,002. Those months owed the household schedule and
     the energy contribution the law then set; the month's own card, where
     there is one, is billed as printed, and so is a month of April to June
@@ -1026,7 +1026,8 @@ async def test_a_card_standing_in_bills_the_levies_the_law_then_set(
         got = await _snapshot_for_month(
             hass,
             None,  # type: ignore[arg-type]
-            get_extractor("totalenergies"),
+            # No archive of its own, as before its kept cards were read.
+            replace(get_extractor("totalenergies"), fetch_for_month=None),
             "totalenergies_myessential",
             "wallonia",
             month,

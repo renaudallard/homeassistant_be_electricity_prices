@@ -31,7 +31,11 @@ from dataclasses import asdict
 import pytest
 
 from custom_components.be_electricity_prices.const import DSO_SIBELGA
-from custom_components.be_electricity_prices.providers import EXTRACTORS, totalenergies
+from custom_components.be_electricity_prices.providers import (
+    EXTRACTORS,
+    _totalenergies_cards,
+    totalenergies,
+)
 from custom_components.be_electricity_prices.providers._rates import (
     FixedRates,
     VariableRates,
@@ -146,7 +150,7 @@ def test_the_rates_solve_to_the_index_the_residential_cards_print_at() -> None:
         "totalenergies_pro_procomfort",
         "flanders",
     )
-    index = totalenergies._printed_energy_index(snap.energy)
+    index = _totalenergies_cards._printed_energy_index(snap.energy)
     assert index == pytest.approx(0.18184, abs=5e-5)
 
 
