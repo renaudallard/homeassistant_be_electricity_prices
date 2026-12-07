@@ -53,6 +53,7 @@ from .const import CONF_QUARTER_HOURLY, CONF_SOLAR_REGIME, SOLAR_REGIME_INJECTIO
 from .providers import EXTRACTORS
 from .providers._settle import settled_stand_in
 from .providers.base import SupplierExtractor, SupplierSnapshot
+from .snapshot_month_rows import monthly_rows_to_store, restore_monthly_rows
 from .snapshot_resolve import _proxy_for_month, _resolve_snapshot
 from .spot_stats import spots_available
 
@@ -196,8 +197,6 @@ def reference_rows_to_store(
     5 MB of PDF apiece with the card archive box off. Only rows the month
     cache holds are written.
     """
-    from . import snapshot_months
-
     extractor = EXTRACTORS.get(supplier)
     if extractor is None:
         return {}
@@ -208,7 +207,7 @@ def reference_rows_to_store(
             wanted.setdefault(ref[0], set()).add(ref[1])
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for ref_contract, ref_months in wanted.items():
-        rows = snapshot_months.monthly_rows_to_store(
+        rows = monthly_rows_to_store(
             hass, supplier, ref_contract, region, sorted(ref_months)
         )
         if rows:
@@ -221,12 +220,8 @@ def restore_reference_rows(
 ) -> int:
     """Seed the month cache with the rows :func:`reference_rows_to_store`
     wrote, returning the number restored (``restore_monthly_rows``)."""
-    from . import snapshot_months
-
     restored = 0
     for contract, rows in stored.items():
         if isinstance(contract, str) and isinstance(rows, dict):
-            restored += snapshot_months.restore_monthly_rows(
-                hass, supplier, contract, region, rows
-            )
+            restored += restore_monthly_rows(hass, supplier, contract, region, rows)
     return restored

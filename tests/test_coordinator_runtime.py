@@ -11303,6 +11303,7 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
     box off caches "no card" for a month only the archive holds; one with it
     on must still ask the archive rather than bill that month on its current
     card, and the marker it writes to its store says the same."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
     from custom_components.be_electricity_prices import snapshot_months as sm
 
     off = make_entry(
@@ -11337,7 +11338,7 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
             is None
         )
         assert archive.await_count == 0
-        blob = sm.monthly_rows_to_store(
+        blob = rows.monthly_rows_to_store(
             hass, "bolt", "bolt_variable", "flanders", [august]
         )
         assert blob["2026-08"]["_archive_skipped"] is True
@@ -11352,7 +11353,7 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
     sm._monthly_snapshots(hass).clear()
     sm._monthly_fetched_at(hass).clear()
     sm._monthly_archive_skipped(hass).clear()
-    sm.restore_monthly_rows(hass, "bolt", "bolt_variable", "flanders", blob)
+    rows.restore_monthly_rows(hass, "bolt", "bolt_variable", "flanders", blob)
     archive.reset_mock()
     with patch.object(sm, "_archived_card_from_github", archive):
         got = await sm.month_card(

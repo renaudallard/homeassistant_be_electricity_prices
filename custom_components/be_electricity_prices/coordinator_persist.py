@@ -69,7 +69,7 @@ from .signing_card import restore_signing_rows, signing_rows_to_store
 from .signing_month import _tariff_card_month
 from .snapshot_codec import _MigratingStore, _snapshot_from_dict, _snapshot_to_dict
 from .snapshot_feed_in import reference_rows_to_store, restore_reference_rows
-from .snapshot_months import monthly_rows_to_store, restore_monthly_rows
+from .snapshot_month_rows import monthly_rows_to_store, restore_monthly_rows
 from .snapshot_resolve import reads_network_sheet
 from .spot_stats import spots_available
 from .vat_rates import held_table as held_vat_table
