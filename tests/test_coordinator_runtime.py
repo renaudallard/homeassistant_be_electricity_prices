@@ -8543,6 +8543,22 @@ async def test_a_month_with_no_card_is_not_re_asked_every_restart(
         await fresh.async_load_persistent()
     assert _monthly_snapshots(hass)[(*tuple_key, "2026-03")] is None
 
+    # An extractor update may make the card retrievable before the TTL ends.
+    marker = saved["monthly_cards"]["2026-03"]
+    schema_version = marker["_schema_version"]
+    for previous_version in (None, schema_version - 1):
+        if previous_version is None:
+            marker.pop("_schema_version")
+        else:
+            marker["_schema_version"] = previous_version
+        _monthly_snapshots(hass).clear()
+        _monthly_fetched_at(hass).clear()
+        upgraded = BePricesCoordinator(hass, entry)
+        with patch.object(upgraded._store, "async_load", AsyncMock(return_value=saved)):
+            await upgraded.async_load_persistent()
+        assert (*tuple_key, "2026-03") not in _monthly_snapshots(hass)
+    marker["_schema_version"] = schema_version
+
     # A day later the marker has expired and the month is asked again, in case
     # the card was published in the meantime.
     freezer.move_to("2026-09-01 12:00:00+02:00")

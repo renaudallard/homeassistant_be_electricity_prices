@@ -203,7 +203,11 @@ def monthly_rows_to_store(
                 or _asked_while_it_ran(stamp, month, today)
             ):
                 continue
-            out[month_id] = {"_cached_at": stamp.isoformat(), "_absent": True}
+            out[month_id] = {
+                "_cached_at": stamp.isoformat(),
+                "_absent": True,
+                "_schema_version": _SNAPSHOT_SCHEMA_VERSION,
+            }
             if cache_key in _monthly_archive_skipped(hass):
                 # Established without asking the archive, which an entry
                 # restoring this marker may be allowed to ask.
@@ -258,6 +262,9 @@ def restore_monthly_rows(
         if cache_key in cache:
             continue
         if data.get("_absent"):
+            # An updated extractor may be able to find a previously missing card.
+            if data.get("_schema_version") != _SNAPSHOT_SCHEMA_VERSION:
+                continue
             # "The archive had nothing when asked", and asking again is what
             # it costs to find out. Honour it only while the in-memory rule
             # would have, so a card published in arrears is still picked up a

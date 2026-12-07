@@ -5971,7 +5971,13 @@ async def test_a_row_asked_while_its_month_ran_is_asked_again_once_it_closed(
         stamp = datetime(2026, 9, 30, 20, 30, tzinfo=UTC).isoformat()
         _monthly_snapshots(hass).clear()
         _monthly_fetched_at(hass).clear()
-        marker = {"2026-09": {"_cached_at": stamp, "_absent": True}}
+        marker = {
+            "2026-09": {
+                "_cached_at": stamp,
+                "_absent": True,
+                "_schema_version": _SNAPSHOT_SCHEMA_VERSION,
+            }
+        }
         assert restore_monthly_rows(hass, "test", "test", "flanders", marker) == 0
         _monthly_snapshots(hass)[("test", "test", "flanders", "2026-09")] = None
         _monthly_fetched_at(hass)[("test", "test", "flanders", "2026-09")] = (
