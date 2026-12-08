@@ -254,13 +254,27 @@ def listed_cards(page: str) -> dict[str, dict[date, str]]:
 
 async def _listed(session: aiohttp.ClientSession) -> dict[str, dict[date, str]]:
     """The cards both pages link, the current cards page winning a month
-    both list. A current cards page that cannot be read leaves the history
-    page's."""
-    cards = listed_cards(await fetch_text(session, _LISTING_URL))
+    both list. A page that cannot be read leaves the other's: the current
+    cards page alone links every product's current card, and a month no page
+    links is read at its path. Both unread raise the history page's error,
+    or the current page's where only that one is transient, so a month is
+    still asked again where a retry can help."""
+    history: ExtractorError | None = None
+    try:
+        cards = listed_cards(await fetch_text(session, _LISTING_URL))
+    except ExtractorError as err:
+        history, cards = err, {}
     try:
         current = listed_cards(await fetch_text(session, _CURRENT_URL))
-    except ExtractorError:
-        current = {}
+    except ExtractorError as err:
+        if history is None:
+            current = {}
+        elif is_transient_fetch_error(str(err)) and not is_transient_fetch_error(
+            str(history)
+        ):
+            raise err from history
+        else:
+            raise history from err
     for name, months in current.items():
         cards.setdefault(name, {}).update(months)
     return cards

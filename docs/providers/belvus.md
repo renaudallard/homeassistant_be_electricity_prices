@@ -37,6 +37,14 @@ card is fetched at the link the page carries, and only at its bare path
 where no page links the month. Only the path and the hash are taken from a
 link (`_LINK_RE`), so a card is always fetched from www.belvus.be.
 
+A page that cannot be read leaves the other's (`_listed`). With the history
+page down the live fetch and the probe still find every current card on
+`/diensten`, at its link, and a closed month is read at its bare path; before,
+any history page failure failed the live fetch. With both pages down the
+history page's error is raised, or the current page's where only that one is
+transient, so `fetch_for_month` raises for the month cache to ask again where
+a retry can help and answers `None` only where both pages are gone.
+
 ## Contracts
 
 | Contract id | Label | File | Kind | Injection shape |
@@ -205,6 +213,6 @@ professional card, another index, unit or basis, a price check that does not
 hold, a second energy formula, a card in neither layout), the settlement of a
 closed month on the next card, between two older cards and from the older
 layout to the later one, the provisional month, January's network billed on
-Fluvius's 2026 sheet, the links the pages carry and the time of every pattern
-on crafted text. `discover` is read against the saved card links of
+Fluvius's 2026 sheet, the links the pages carry, either page or both not
+answering, and the time of every pattern on crafted text. `discover` is read against the saved card links of
 `/diensten` (`tests/fixtures/discover/belvus.html`).

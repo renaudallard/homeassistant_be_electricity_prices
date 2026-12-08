@@ -700,6 +700,76 @@ async def test_a_current_cards_page_that_does_not_answer_leaves_the_history(
     )
 
 
+@pytest.mark.parametrize("status", ["HTTP 404", "HTTP 503"])
+async def test_a_history_page_that_does_not_answer_leaves_the_current_cards(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    """/diensten links every product's current card, so the live fetch and
+    the probe need nothing of the history page, and a closed month it would
+    have linked is read at its path."""
+
+    async def fetch_text(_session: object, url: str, **_kwargs: object) -> str:
+        if url.endswith("/historische-tariefkaarten"):
+            raise ExtractorError(f"{status} for {url}")
+        return _current_page()
+
+    monkeypatch.setattr(belvus, "fetch_text", AsyncMock(side_effect=fetch_text))
+    render = _cards_served(
+        {
+            "2026-10/Tariefkaart_FlexOnline_EL.pdf": _card(_FLEX, "2026-10"),
+            "2026-11/Tariefkaart_FlexOnline_EL.pdf?v=ed661fc33269": _card(_FLEX),
+        }
+    )
+    monkeypatch.setattr(belvus, "fetch_pdf_text", render)
+    session = make_text_session("")
+    url = f"{_HOST}/public/tariefkaarten/2026-11/Tariefkaart_FlexOnline_EL.pdf?v=ed661fc33269"
+    snap = await belvus.fetch(session, _FLEX, REGION_FLANDERS)
+    assert snap.source_url == url
+    assert await belvus.probe(session, _FLEX, REGION_FLANDERS) == url
+    october = await belvus.fetch_for_month(
+        session, _FLEX, REGION_FLANDERS, date(2026, 10, 1)
+    )
+    assert october is not None and not october.provisional
+    assert october.source_url == (
+        f"{_HOST}/public/tariefkaarten/2026-10/Tariefkaart_FlexOnline_EL.pdf"
+    )
+
+
+@pytest.mark.parametrize(
+    ("history", "current", "raised"),
+    [
+        pytest.param("HTTP 503", "HTTP 404", "HTTP 503", id="history-transient"),
+        pytest.param("HTTP 404", "HTTP 503", "HTTP 503", id="current-transient"),
+        pytest.param("HTTP 404", "HTTP 410", "HTTP 404", id="both-missing"),
+    ],
+)
+async def test_both_pages_unread_raise_transient_where_either_was(
+    monkeypatch: pytest.MonkeyPatch, history: str, current: str, raised: str
+) -> None:
+    """With neither page there is nothing to read; a month is asked again
+    where a retry can bring either page back, and taken as unpublished only
+    where both are gone."""
+    errors = {"/historische-tariefkaarten": history, "/diensten": current}
+
+    async def fetch_text(_session: object, url: str, **_kwargs: object) -> str:
+        raise ExtractorError(
+            next(f"{e} for {url}" for p, e in errors.items() if url.endswith(p))
+        )
+
+    monkeypatch.setattr(belvus, "fetch_text", AsyncMock(side_effect=fetch_text))
+    monkeypatch.setattr(belvus, "fetch_pdf_text", _cards_served({}))
+    session = make_text_session("")
+    with pytest.raises(ExtractorError, match=rf"^{raised} "):
+        await belvus.fetch(session, _FLEX, REGION_FLANDERS)
+    assert await belvus.probe(session, _FLEX, REGION_FLANDERS) is None
+    month = belvus.fetch_for_month(session, _FLEX, REGION_FLANDERS, date(2026, 10, 1))
+    if raised == "HTTP 503":
+        with pytest.raises(ExtractorError, match=r"^HTTP 503 "):
+            await month
+    else:
+        assert await month is None
+
+
 def test_listed_cards_reads_only_the_path_and_a_month() -> None:
     """A link to another host is read on Belvus's own, and a folder whose
     name is no month is skipped."""
