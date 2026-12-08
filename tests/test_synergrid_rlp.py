@@ -987,8 +987,8 @@ async def test_a_binary_workbook_listed_for_an_earlier_year_is_read_as_one() -> 
 
 
 async def test_the_profiles_are_not_in_the_hourly_blob(hass: HomeAssistant) -> None:
-    """The per-entry cache is rewritten whole on every tick, and the Synergrid
-    curves change once a month, so they do not belong in it. At 193 KB a curve
+    """The per-entry cache is rebuilt on every tick, and the Synergrid curves
+    change once a month, so they do not belong in it. At 193 KB a curve
     and three RLP blends, carrying them cost 771 KB a tick, 18 MB a day per
     entry, on hardware that is usually a Raspberry Pi writing to an SD card."""
     entry = _entry()

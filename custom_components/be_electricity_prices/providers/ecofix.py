@@ -43,9 +43,10 @@ energy formula and yearly fixed fee differ between them.
 The PDF text layout requires pdfplumber's row reconstruction
 (``fetch_pdf_text_layout``); pypdf returns the Wallonia DSO block in
 column-major order which can't be matched by row-anchored regex.
-Filenames are overwrite-in-place: there is no public archive of past
-months, so ``fetch_for_month`` is omitted and the coordinator's
-proxy-forward fallback handles past consumption windows.
+Filenames are overwrite-in-place: Ecofix keeps no public archive of past
+months, so ``fetch_for_month`` is omitted. The repository's card archive
+holds its cards from May 2026; a month before it, or one it misses, is
+billed by the coordinator's proxy-forward fallback.
 """
 
 from __future__ import annotations

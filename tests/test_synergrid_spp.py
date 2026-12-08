@@ -635,7 +635,7 @@ async def test_the_spp_profile_survives_a_restart_through_the_shared_store(
 ) -> None:
     """The curve is national and changes monthly, so it lives in the store
     shared by the whole installation rather than in the per-entry blob, which is
-    rewritten on every hourly tick. A restart must find it there and not
+    rebuilt on every hourly tick. A restart must find it there and not
     download the 52 MB workbook again."""
     freezer.move_to("2026-07-15 12:00:00+02:00")
     entry = _entry()

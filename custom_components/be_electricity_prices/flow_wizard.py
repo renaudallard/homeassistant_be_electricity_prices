@@ -341,8 +341,9 @@ class _WizardStepsMixin(_CardAnswersMixin):
         return settlement_answer(self._data)
 
     def _needs_manual_rate(self) -> bool:
-        """Offer the signing-rate override for a start date on a fixed /
-        dynamic contract of a real (non-custom) supplier.
+        """Offer the signing-rate override for a start date or a tariff card
+        month on a fixed, dynamic or spot-monthly contract
+        (``takes_signing_rate``) of a real (non-custom) supplier.
 
         Offered whether or not the supplier keeps an archive: the archive only
         ever knew the published card, so a promotional, brokered or negotiated
