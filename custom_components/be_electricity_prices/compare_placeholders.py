@@ -64,6 +64,7 @@ from .compare_quote import (
 )
 from .compare_table import (
     _card_caveats,
+    _day_ahead_note,
     _no_day_ahead,
     _populate_charts,
     _solar_note,
@@ -140,6 +141,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     settlement_answer(self._compare),
                 )
             ],
+            year_basis=True,
         )
         region = hh.region
         day_start = hh.day_start
@@ -415,6 +417,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     inj_hour_weights,
                     raw_snapshot=raw_snapshot,
                     credit_year=hh.own_credit_year,
+                    year_basis=hh.year_spot is not None,
                 )
                 if current_inj_price is None and rolling_inj_kwh > 0:
                     uncredited.append(
@@ -439,6 +442,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     # changes nothing reads a saving: an entry with no source
                     # holds only the year a contract it left fetched.
                     credit_year=hh.own_credit_year if own_contract else hh.credit_year,
+                    year_basis=hh.year_spot is not None,
                 )
                 if compare_inj_price is None and rolling_inj_kwh > 0:
                     uncredited.append(
@@ -501,6 +505,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     inj_hour_weights,
                     raw_snapshot=raw_snapshot,
                     credit_year=hh.own_credit_year,
+                    year_basis=hh.year_spot is not None,
                 )
                 if stored_regime == SOLAR_REGIME_INJECTION
                 else None
@@ -568,9 +573,23 @@ class _PlaceholdersMixin(OptionsFlow):
                 read_by_ocr=other_read_by_ocr,
                 gaps=other_gaps,
             )
+        # What a side priced off the day-ahead price holds for its year, said
+        # only of a side the page priced.
+        for snap, supplier, per_kwh in (
+            (current_snapshot, current[CONF_SUPPLIER], current_per_kwh),
+            (other_snap, self._compare[CONF_SUPPLIER], other_per_kwh),
+        ):
+            if per_kwh is not None:
+                caveats.append(
+                    _day_ahead_note(
+                        snap,
+                        _label_for_supplier(supplier),
+                        year=hh.year_spot is not None,
+                    )
+                )
         # Once each: the own contract quoted against itself is one card on
         # both sides, and its every caveat read twice in a row.
-        caveats = list(dict.fromkeys(caveats))
+        caveats = [note for note in dict.fromkeys(caveats) if note]
         if own_gaps.day_ahead or other_gaps.day_ahead:
             caveats.append(_no_day_ahead(own_gaps.day_ahead, other_gaps.day_ahead))
         rewired = _meters_rewired(self.config_entry, today_local)

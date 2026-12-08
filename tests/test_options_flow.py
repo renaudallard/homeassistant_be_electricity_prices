@@ -7836,6 +7836,147 @@ def test_vintage_note_names_the_older_card_only_when_they_differ() -> None:
     assert _vintage_note(None, "Bolt", april, "Engie") == ""
 
 
+def test_a_side_priced_off_the_day_ahead_says_what_its_year_holds() -> None:
+    """A dynamic card's year is quoted on the past year of day-ahead held, or
+    short of one on the day or two the page holds, and a month-indexed one on
+    the month so far, so the note says which; a card with a price of its own
+    says nothing."""
+    from custom_components.be_electricity_prices.compare_table import (
+        _day_ahead_note,
+    )
+    from custom_components.be_electricity_prices.providers._rates import (
+        DynamicRates,
+        FixedRates,
+        SpotMonthlyRates,
+    )
+    from tests import make_snapshot
+
+    def card(energy: Any) -> Any:
+        return make_snapshot(energy=energy)
+
+    dynamic = _day_ahead_note(card(DynamicRates(factor=1.1, base=0.01)), "Engie")
+    assert dynamic.startswith("Engie's yearly figure prices the whole year")
+    assert "today and, once published, tomorrow" in dynamic
+    assert "full year" in dynamic
+    held = _day_ahead_note(
+        card(DynamicRates(factor=1.1, base=0.01)), "Engie", year=True
+    )
+    assert "past year's day-ahead prices" in held and "moves" not in held
+    monthly = _day_ahead_note(card(SpotMonthlyRates(factor=1.0, base=0.01)), "Frank")
+    assert "this month's day-ahead index so far" in monthly
+    quarter = SpotMonthlyRates(factor=1.0, base=0.01, quarter_indexed=True)
+    assert "this quarter's" in _day_ahead_note(card(quarter), "Bolt")
+    assert _day_ahead_note(card(FixedRates(single=0.2)), "Eneco") == ""
+    assert _day_ahead_note(None, "Bolt") == ""
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_dynamic_quote_says_its_year_holds_the_day_ahead_in_front_of_it(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Engie Dynamic quoted against a fixed card: its yearly bill holds the
+    day-ahead the page has for twelve months, 72 EUR over the fixed card on a
+    day at November 2026's level and 521 under it on one at April's, and the
+    page printed it as the year's bill with nothing beside it. The fixed side
+    says nothing."""
+    from custom_components.be_electricity_prices.providers import engie
+    from tests import fixture_text
+
+    freezer.move_to("2026-12-01 13:00:00+01:00")
+    target = engie.parse_snapshot(
+        "engie_dynamic", {"wallonia": fixture_text("engie_dynamic_w.pdf")}
+    )
+    entry = make_entry(solar_regime="none", api_key="k")
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    start = dt_util.start_of_local_day().astimezone(UTC)
+    coord._spot_cache = {start + timedelta(hours=h): 0.2329 for h in range(48)}
+    entry.runtime_data = coord
+    p = await _compare_placeholders(
+        hass,
+        entry,
+        supplier="engie",
+        contract="engie_dynamic",
+        target_snapshot=target,
+        meter="dynamic",
+    )
+    assert p["compare_annual"] != "-"
+    note = p["card_note"]
+    assert note.startswith("Note: ")
+    assert "Engie's yearly figure prices the whole year at the day-ahead" in note
+    assert "Eneco's yearly figure" not in note
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_dynamic_quote_prices_its_year_on_the_past_year_held(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """With a full year of day-ahead and of hourly consumption held, the
+    one-off quote prices a dynamic card on that year, so its yearly figure is
+    the same on a day at November 2026's level as on one at April's, where it
+    was 593 EUR apart; the note says so. The ranking keeps the window, the
+    period its month-indexed rows are priced on."""
+    import json
+
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.providers import engie
+    from tests import FIXTURES, fixture_text
+
+    freezer.move_to("2026-12-01 13:00:00+01:00")
+    blob = json.loads(
+        (FIXTURES / "elegant_index_rates_epexdamrek_2026-12-02.json").read_text()
+    )
+    means = {
+        (int(r["startDate"][:4]), int(r["startDate"][5:7])): r["price"] / 1000.0
+        for r in blob[0]["result"]["data"]["rates"]
+    }
+    target = engie.parse_snapshot(
+        "engie_dynamic", {"wallonia": fixture_text("engie_dynamic_w.pdf")}
+    )
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    history = {}
+    for h in range(1, 367 * 24):
+        local = dt_util.as_local(now - timedelta(hours=h))
+        # This morning's hours at November's level, as the window's first.
+        history[now - timedelta(hours=h)] = means.get(
+            (local.year, local.month), means[(2026, 11)]
+        )
+
+    async def drawn(_hass: Any, _entry: Any, start: Any, end: Any, **kw: Any) -> Any:
+        if kw.get("side", "consumption") != "consumption":
+            return None
+        return {when: 0.4 for when in history}
+
+    figures = []
+    for level in (means[(2026, 11)], means[(2026, 4)]):
+        entry = make_entry(solar_regime="none", api_key="k")
+        entry.add_to_hass(hass)
+        coord = _real_coordinator(
+            hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
+        )
+        coord._historical_spots = dict(history)
+        start = dt_util.start_of_local_day().astimezone(UTC)
+        coord._spot_cache = {start + timedelta(hours=h): level for h in range(48)}
+        entry.runtime_data = coord
+        with patch.object(compare_household, "_measured_hourly", drawn):
+            p = await _compare_placeholders(
+                hass,
+                entry,
+                supplier="engie",
+                contract="engie_dynamic",
+                target_snapshot=target,
+                meter="dynamic",
+            )
+            ranking = await _SweepEngine(hass, entry, {})._resolve_household(
+                coord, candidates=[("engie", "engie_dynamic", False)]
+            )
+        assert ranking.year_spot is None
+        figures.append((p["compare_annual"], p["card_note"]))
+        await hass.config_entries.async_remove(entry.entry_id)
+    assert figures[0][0] == figures[1][0] != "-"
+    assert all("past year's day-ahead prices" in note for _, note in figures)
+
+
 def test_vintage_note_prints_no_stamp_when_the_older_card_has_no_label() -> None:
     """publication_label is free text off the card ('Avril 2026', 'augustus
     2026', '04/2026') and does not sort, so it is only ever printed. Four of

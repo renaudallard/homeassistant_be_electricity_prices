@@ -543,6 +543,7 @@ class CreditYear:
     """The past year's day-ahead, and the household's export in each hour of it.
 
     ``export`` holds only hours ``spots`` prices, so the two are one window.
+    :func:`_draw_year_spot` builds one on the household's draw instead.
     """
 
     spots: dict[datetime, float]
@@ -581,6 +582,43 @@ def _credit_year(
     if not _covers_a_year(len(export_days)) or sum(kwh.values()) <= 0:
         return None
     return CreditYear(spots, kwh)
+
+
+def _spots_cover_a_year(history: Mapping[datetime, float], today: date) -> bool:
+    """Whether ``history`` holds a full year of the closed days before
+    ``today``, the first half of what :func:`_credit_year` asks."""
+    from .compare_quote import _covers_a_year
+
+    first = today - timedelta(days=MEASURED_FULL_YEAR_DAYS)
+    days = {dt_util.as_local(when).date() for when in history}
+    return _covers_a_year(sum(1 for day in days if first <= day < today))
+
+
+def _draw_year_spot(
+    history: Mapping[datetime, float],
+    drawn: Mapping[datetime, float] | None,
+    today: date,
+) -> float | None:
+    """The day-ahead a per-slot energy leg's year is quoted at, or ``None``.
+
+    Linear in the spot, such a leg bills each hour's kWh at that hour's
+    price, so its year is the price of the year weighted by what was drawn in
+    each hour. On the closed days of the year before ``today`` and only once a
+    full year of both is held, the rule :func:`_credit_year` sets for export:
+    the day or two of the live table moved a year's figure by hundreds of euro
+    from one day to the next, and part of a year prices it on that part's
+    season.
+    """
+    year = _credit_year(history, drawn, today)
+    if year is None:
+        return None
+    total = 0.0
+    priced = 0.0
+    for when, kwh in year.export.items():
+        if kwh > 0.0:
+            priced += kwh * year.spots[when]
+            total += kwh
+    return priced / total if total > 0.0 else None
 
 
 def _kva(data: Mapping[str, Any]) -> float:
@@ -664,6 +702,11 @@ class _HouseholdQuote:
     # for an entry with no source, whose cache can only be a year an earlier
     # contract fetched.
     own_credit_year: CreditYear | None = None
+    # The past year's day-ahead weighted by the household's draw, on which the
+    # one-off quote prices a per-slot energy leg (``_draw_year_spot``); None
+    # on the ranking, and short of a full year of either, where the window
+    # stands and the page says so.
+    year_spot: float | None = None
     # The entry's card as parsed, which ``raw_snapshot`` was resolved from:
     # the own row's walk bills a month no archive holds on it, with that
     # month's federal levies (``_snapshot_for_month``).

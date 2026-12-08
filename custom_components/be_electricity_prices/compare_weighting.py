@@ -352,8 +352,11 @@ def _consumption_weighted_spot(
     """The spot to price a per-slot ENERGY leg at over the fetched window.
 
     A dynamic contract's bill is the sum over slots of ``kWh * (factor*spot +
-    base)``, so the one spot that stands for the year is the mean weighted by
-    when the household actually draws, not by the clock. The two differ
+    base)``, so the one spot that stands for a stretch of slots is their mean
+    weighted by when the household actually draws, not by the clock. The
+    one-off quote takes the year's over the past year held
+    (``compare_inputs._draw_year_spot``); this one over the window stands in
+    short of a full year and on the ranking. The two differ
     because consumption is evening-heavy while the day-ahead curve troughs at
     midday: measured over Jan to Aug 2026 the clock mean was 100,24 EUR/MWh
     against 101,81 on a residential shape.
@@ -442,6 +445,7 @@ def _compare_injection_credit(
     raw_snapshot: Any = None,
     meter: str | None = None,
     credit_year: CreditYear | None = None,
+    year_basis: bool = False,
 ) -> float | None:
     """Injection credit (EUR/kWh) for the compare flow's annual estimate.
 
@@ -481,7 +485,9 @@ def _compare_injection_credit(
     no full year is held, as the projection leaves it out. ``spot_dict`` is
     the day or two the page fetched, which moved a year of export by hundreds
     of euro a day. A dynamic card keeps ``spot_dict``, the window its energy
-    leg is priced on.
+    leg is priced on, unless ``year_basis`` says that leg is priced on the
+    past year (the one-off quote), where the credit follows it onto
+    ``credit_year`` once a full year of export is held.
 
     A MONTH-INDEXED credit resolves against ``month_spot``, the delivery
     month's mean: the solar-weighted one for a card that names Belpex_SPP
@@ -624,6 +630,8 @@ def _compare_injection_credit(
             # from one day to the next and set the page against the projection.
             if credit_year is None:
                 return None
+            return _year_weighted_credit(inj, credit_year)
+        if not bakes and year_basis and credit_year is not None:
             return _year_weighted_credit(inj, credit_year)
         if avg_spot is None:
             return None
@@ -792,10 +800,12 @@ def _tou_weighted_per_kwh(
     only honest fallback.
 
     For Fixed / Variable the breakdown is spot-independent. For Dynamic
-    the breakdown is linear in ``spot``, so the caller passes the MEAN
-    spot over the fetched day window (not the instantaneous one) to get a
-    time-averaged annual figure. For TOU contracts (Luminus SmartFlex, Engie
-    Empower Flextime) and Impact contracts (Mega Off-peak Impact)
+    the breakdown is linear in ``spot``, so the caller passes one mean spot
+    rather than the instantaneous one: the past year's weighted by the
+    household's draw on the one-off quote where a full year is held, else the
+    fetched window's weighted by its shape, and the page says which
+    (``compare_table._day_ahead_note``). For TOU contracts (Luminus
+    SmartFlex, Engie Empower Flextime) and Impact contracts (Mega Off-peak Impact)
     ``compute_breakdown`` returns one of three slot rates depending on
     the hour the user opens the dialog: biased. So the coming year is
     walked and priced per kind of day (``_year_avg_all_in``), which is the

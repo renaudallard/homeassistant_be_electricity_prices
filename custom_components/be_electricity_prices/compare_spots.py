@@ -90,11 +90,14 @@ def _household_spots(
     hour_weights: Any,
     inj_hour_weights: Any,
     rolling_inj_kwh: float,
+    year_spot: float | None = None,
 ) -> _HouseholdSpots:
     """The spot readers of one household (``_resolve_household``).
 
     ``spot_dict`` is the day-ahead window the page holds and ``avg_spot``
-    its mean, ``spot_key`` and ``spot_keyless`` how a month is fetched,
+    its mean, ``year_spot`` the past year's weighted by the household's draw
+    where the caller prices a per-slot leg on it, ``spot_key`` and
+    ``spot_keyless`` how a month is fetched,
     ``hour_weights`` and ``inj_hour_weights`` when the household draws and
     exports, and ``rolling_inj_kwh`` the year's export a feed-in is credited
     on. ``regime`` is the one quoted, ``stored_regime`` the entry's own.
@@ -229,7 +232,8 @@ def _household_spots(
         A per-slot leg takes the mean weighted by when the household draws,
         because its bill is the sum over slots of kWh times that slot's
         rate, and consumption is evening-heavy while the day-ahead curve
-        troughs at midday. A month-mean leg takes its delivery month's own
+        troughs at midday: over the past year where the one-off quote holds
+        it (``year_spot``), over the window otherwise. A month-mean leg takes its delivery month's own
         index, which is a published number and not a shape question.
         """
         if (
@@ -283,6 +287,8 @@ def _household_spots(
                 if weighted is not None:
                     return weighted
             return month
+        if year_spot is not None:
+            return year_spot
         return _consumption_weighted_spot(spot_dict, hour_weights) or avg_spot
 
     def _index_gaps(

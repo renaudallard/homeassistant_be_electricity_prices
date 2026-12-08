@@ -1077,9 +1077,14 @@ on an Eneco entry:
   bill is an indication of the order of magnitude and will not match
   your settlement: it holds today's tariffs for twelve months and
   assumes your past consumption repeats, neither of which is a
-  forecast. It is meant for ranking one supplier against another, and
-  both sides are quoted on the same volume so the comparison stays
-  fair even where the absolute figure is off. Solar
+  forecast. A dynamic contract is priced on the past year of day-ahead
+  prices your entry holds, each hour weighted by what you drew in it, once
+  a full year of those prices and of your hourly consumption is held, and
+  on today's and tomorrow's prices until then; one indexed on the month on
+  this month's index so far. The page's note says which, since a figure on
+  today's prices moves from day to day. It is meant for ranking one supplier
+  against another, and both sides are quoted on the same volume so the
+  comparison stays fair even where the absolute figure is off. Solar
   regimes are honoured: compensation nets consumption against
   injection, injection regime credits each supplier's own injection
   price against the bill. A solar step lets you quote the whole thing

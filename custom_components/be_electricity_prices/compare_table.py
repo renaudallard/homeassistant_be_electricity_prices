@@ -540,6 +540,44 @@ def _vintage_note(
     )
 
 
+def _day_ahead_note(snapshot: Any, label: str, *, year: bool = False) -> str:
+    """What the yearly figure of a side priced off the day-ahead price holds,
+    said on the one-off quote, or "" for a side that is not.
+
+    Linear in the spot, a dynamic card's year bills the year's prices weighted
+    by when the household draws, and a month-indexed one each month's index.
+    ``year`` says the page priced a dynamic side on the past year held
+    (``compare_inputs._draw_year_spot``). Short of a full year of day-ahead
+    and of hourly consumption it holds today's prices, and tomorrow's once
+    published, for twelve months: Engie Dynamic against a fixed card was 72
+    EUR a year dearer on a day at November 2026's level and 521 cheaper on one
+    at April's. A month-indexed side holds the month so far, the period its
+    card bills. Its "per kWh now" figure is the one the year is priced at.
+    """
+    from .providers._rates import DynamicRates, SpotMonthlyRates
+
+    energy = getattr(snapshot, "energy", None)
+    if isinstance(energy, DynamicRates) and year:
+        return (
+            f"{label}'s yearly figure prices the whole year at the past year's "
+            "day-ahead prices, each hour weighted by what you drew in it"
+        )
+    if isinstance(energy, DynamicRates):
+        return (
+            f"{label}'s yearly figure prices the whole year at the day-ahead "
+            "prices of today and, once published, tomorrow, since a full year "
+            "of day-ahead prices and of your hourly consumption is not held "
+            "yet, so it moves from one day to the next"
+        )
+    if isinstance(energy, SpotMonthlyRates):
+        period = "quarter" if getattr(energy, "quarter_indexed", False) else "month"
+        return (
+            f"{label}'s yearly figure prices the whole year at this {period}'s "
+            f"day-ahead index so far, so it moves with the {period}"
+        )
+    return ""
+
+
 def _card_caveats(
     snapshot: Any,
     label: str,
