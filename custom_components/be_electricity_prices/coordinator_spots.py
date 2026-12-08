@@ -26,11 +26,7 @@
 """ENTSO-E day-ahead fetching and the historical spot cache.
 
 Split out of coordinator.py. Calls nothing it does not own, so it needs no
-cross-mixin stubs.
-
-Note the deliberate name shadow: the module-level _spp_weighted_month_mean in
-spot_stats and the method of the same name here. It is imported plainly rather
-than aliased so the call sites read unchanged."""
+cross-mixin stubs."""
 
 from __future__ import annotations
 
@@ -101,8 +97,6 @@ _SHORT_SPOT_DAY_TTL = timedelta(hours=12)
 # to some 2500 requests that could not have succeeded.
 _SPOT_OUTAGE_TTL = timedelta(hours=3)
 
-# The Synergrid ex-ante SPP profile is revised within the year, so re-fetch the
-# 52 MB workbook at most this often (weights survive restarts via the Store).
 # A day-ahead price that could not have come from ENTSO-E, in EUR/kWh. The
 # harmonised EU clearing limits are -500 to +4000 EUR/MWh, so anything outside
 # this band did not come off the wire as published: the usual cause is a value

@@ -30,6 +30,11 @@ names the same blend and persisted so a restart does not re-download tens of
 megabytes. What they buy is a weighted monthly mean: a household on an
 RLP-indexed card is not billed the plain average of the month's spots but
 the average weighted by when a Belgian home actually draws power.
+
+Note the deliberate name shadows: the module-level _rlp_weighted_month_mean
+and _spp_weighted_month_mean in spot_stats and the methods of the same names
+here. They are imported plainly rather than aliased so the call sites read
+unchanged.
 """
 
 from __future__ import annotations
@@ -555,8 +560,8 @@ def _profile_store(hass: HomeAssistant) -> Store[dict[str, Any]]:
     """The one file both Synergrid profiles are kept in.
 
     Per HASS, not per entry, because the curves are national: every entry that
-    wants one wants the same bytes. They used to ride the per-entry cache, which
-    is rewritten whole on every hourly tick, so a 193 KB curve that changes once
+    wants one wants the same bytes. They used to ride the per-entry cache, then
+    rewritten whole on every hourly tick, so a 193 KB curve that changes once
     a month was written 24 times a day, once per entry that held it. With three
     RLP blends kept for the compare page that had reached 771 KB a tick and 18 MB
     a day on hardware that is usually a Raspberry Pi writing to an SD card.
@@ -709,6 +714,8 @@ def _seed_profile_cache(hass: HomeAssistant, kind: str, blob: dict[str, Any]) ->
     return seeded
 
 
+# The Synergrid ex-ante SPP profile is revised within the year, so re-fetch the
+# 52 MB workbook at most this often (weights survive restarts in _profile_store).
 _SPP_REFRESH_DAYS = 30
 # Back off this long after a failed SPP fetch so a persistent problem (e.g. the
 # new-year file not yet published) doesn't re-download 52 MB every hourly tick.

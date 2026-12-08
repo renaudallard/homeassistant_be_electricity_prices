@@ -1153,8 +1153,8 @@ compare page, is not cut.
 
 Both curves live in one store shared by the whole installation
 (`{DOMAIN}_profiles`, `_profile_store`), not in the per-entry cache. They are
-national: every entry that wants one wants the same bytes. The per-entry cache is
-rewritten whole on every hourly tick, so carrying a 193 KB curve there wrote it
+national: every entry that wants one wants the same bytes. The per-entry cache was still
+rewritten whole on every hourly tick when they rode it, so carrying a 193 KB curve there wrote it
 24 times a day, once per entry holding it, for something that changes monthly.
 With the three RLP blends kept for the compare page that had reached 771 KB a
 tick and 18 MB a day per entry, on hardware that is usually a Raspberry Pi
