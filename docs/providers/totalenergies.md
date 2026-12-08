@@ -224,12 +224,14 @@ TotalEnergies or of the repository's archive, and the range read while
 settling skips the cards it leaves out. On 7 December 2026 the copies of September to
 December were byte for byte the cards the archive caught live, and so was
 February's against a capture of the live card. A copy can be issued again
-after its month: every January 2026 card was re-uploaded on 6 March 2026
-with its monthly block at January's own index (110,37 EUR/MWh on myComfort
-in Flanders) where the live card printed December's (87,21), its formulas
-unchanged. A month settles on the card after it, never on its own block, and
-on no card issued again like these (`_REISSUED`): December 2025 keeps its
-estimate. The other copies print the month before's index: October 2025 to
+after its month: every January 2026 card was re-uploaded on 6 March 2026, its
+formulas unchanged, the Flemish and Brussels ones and myEssential's in Wallonia
+with their monthly block at January's own index (110,37 EUR/MWh on myComfort
+in Flanders) where the live card printed December's (87,21). The other Walloon
+copies still print December's, 87,19 to 87,25, but no Walloon card before 2026
+is read, so they have no December to settle. A month settles on the card after
+it, never on its own block, and on no card issued again like these
+(`_REISSUED`): December 2025 keeps its estimate. The other copies print the month before's index: October 2025 to
 August 2026 on myComfort in Flanders within 0,2 EUR/MWh of the BELPEX_M_RLP
 Mega's archived cards settled at, and their feed-in within the rounding of
 the printed rate of the energy-charts monthly mean.

@@ -284,9 +284,10 @@ async def test_no_feed_in_card_is_asked_for_before_october_2026(
 async def test_a_card_issued_again_after_its_month_settles_nothing(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    """Every card of January 2026 was uploaded again on 6 March 2026, its
-    block printed at January's own index, 110,37 EUR/MWh on myComfort in
-    Flanders, where the card served in January printed December's 87,21.
+    """Every card of January 2026 was uploaded again on 6 March 2026, the
+    Flemish and Brussels ones with their block printed at January's own
+    index, 110,37 EUR/MWh on myComfort in Flanders, where the card served in
+    January printed December's 87,21.
     Settled on it, December 2025 would bill January's index: it keeps its
     estimate, and no card is read for it."""
     from dataclasses import replace

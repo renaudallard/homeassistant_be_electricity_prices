@@ -134,9 +134,12 @@ _PRO_CARDS = "https://totalenergies.be/static/marketing-documents/b2b/tariff-car
 _BASE_URL = f"{_CARDS}/latest"
 # Months whose kept cards TotalEnergies issued again after the month, with
 # the monthly block printed at another index than the month before's: every
-# card of January 2026 was uploaded again on 6 March 2026, myComfort's in
-# Flanders printed at 110,37 EUR/MWh where the card served in January printed
-# December's 87,21. Such a card settles nothing.
+# card of January 2026 was uploaded again on 6 March 2026, the Flemish and
+# Brussels ones and myEssential's in Wallonia at January's own index,
+# myComfort's in Flanders at 110,37 EUR/MWh where the card served in January
+# printed December's 87,21. The other Walloon copies still print December's
+# 87,2, but no Walloon month before 2026 is read (_WALLONIA_READ_FROM), so
+# there is no December to settle on them. Such a card settles nothing.
 _REISSUED: frozenset[date] = frozenset({date(2026, 1, 1)})
 # The first month a feed-in card was published beside each product card, and
 # so kept: before it every product card printed the offer itself, the
