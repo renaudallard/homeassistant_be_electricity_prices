@@ -293,7 +293,9 @@ professional cards, excluding VAT when the VAT rate you typed is 0 and
 including it otherwise. At 0 the figures read from the regulators, the
 Flemish network ceiling, Brugel's power term and the network sheet the
 network step takes, are billed excluding VAT too, like the ones you typed.
-Coefficients
+Without the box a 0 rate stands for figures typed with VAT, and the comparisons
+quote a card printed without it, such as Ecopower's, with the VAT a household
+pays. Coefficients
 are entered excluding VAT and the VAT rate grosses them up; its box starts at
 the month's residential rate. The spot and the base
 are both in EUR/kWh, so a formula printed in c€/kWh on a Belpex in EUR/MWh has to

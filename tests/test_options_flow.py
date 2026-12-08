@@ -7693,6 +7693,76 @@ def test_a_custom_business_entry_sees_a_professional_card_on_its_vat_basis(
     assert own.taxes.vat_rate == vat
 
 
+@pytest.mark.parametrize("vat", [0.0, 0.06])
+def test_a_custom_household_sees_ecopower_with_the_vat_it_pays(vat: float) -> None:
+    """Ecopower prints a household's prices excluding the VAT it pays. A
+    custom household that typed VAT-inclusive figures enters 0 on the tax
+    step, as the step tells it to, and had Ecopower's card quoted without VAT
+    on both compare pages: only a business that deducts VAT, Business contract
+    ticked, is quoted net. The household's own card bills as it did, since a 0
+    rate is VAT-inclusive whatever the answer."""
+    from custom_components.be_electricity_prices.pricing import compute_breakdown
+    from custom_components.be_electricity_prices.providers import ecopower
+    from custom_components.be_electricity_prices.providers.custom import (
+        build_snapshot,
+    )
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+    from tests import fixture_text
+
+    card = ecopower.parse_snapshot(
+        fixture_text("ecopower_burgerstroom_nov.pdf", layout=True),
+        "test://ecopower-nov",
+        "2026-11",
+    )
+    assert card.taxes.vat_rate == pytest.approx(0.06)
+    november = date(2026, 11, 1)
+    when = datetime(2026, 11, 18, 12, tzinfo=dt_util.get_time_zone("Europe/Brussels"))
+    dso = "fluvius_antwerpen"
+    site: dict[str, Any] = {"region": "flanders", "dso": dso, "solar_regime": "none"}
+
+    def quoted(entry: MockConfigEntry) -> tuple[float, float, float]:
+        resolved = _resolve_snapshot(
+            entry, card, annual_kwh=3500.0, delivery_month=november
+        )
+        price = compute_breakdown(resolved, dso, "flanders", when, None, "mono")
+        fee = resolved.dsos[dso].data_management_per_year
+        return price.all_in, fee, resolved.taxes.vat_rate
+
+    ecopower_entry = make_entry(
+        supplier="ecopower", contract="ecopower_burgerstroom", **site
+    )
+    billed = quoted(ecopower_entry)
+    assert billed[1] == pytest.approx(card.dsos[dso].data_management_per_year * 1.06)
+    household = make_entry(
+        supplier="custom",
+        contract="custom_fixed",
+        custom_vat_rate=vat,
+        custom_energy_single=0.30,
+        **site,
+    )
+    assert quoted(household) == pytest.approx(billed)
+    business = make_entry(
+        supplier="custom",
+        contract="custom_fixed",
+        custom_vat_rate=0.0,
+        custom_professional=True,
+        custom_energy_single=0.30,
+        **site,
+    )
+    assert quoted(business) == pytest.approx(
+        (billed[0] / 1.06, card.dsos[dso].data_management_per_year, 0.0)
+    )
+
+    # The household's own card, resolved as it was when a rate above 0 alone
+    # answered the question.
+    own = build_snapshot(household.data, "flanders", dso)
+    with patch.object(snapshot_resolve, "_include_vat", return_value=vat > 0.0):
+        before = _resolve_snapshot(household, own, delivery_month=november)
+    assert _resolve_snapshot(household, own, delivery_month=november) == before
+
+
 def test_compare_supplier_list_drops_a_segment_only_supplier() -> None:
     """A supplier whose only in-region cards are professional must not reach
     the contract picker either, or it renders an empty list."""

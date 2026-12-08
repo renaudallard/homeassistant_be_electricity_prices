@@ -58,20 +58,25 @@ from .providers.base import SupplierSnapshot
 def _include_vat(entry: ConfigEntry) -> bool:
     """Whether this entry wants its prices VAT-inclusive.
 
-    Inert on a residential card, which prints VAT-inclusive already; it
-    only bites on a card published excluding VAT.
+    Inert on a card printed VAT-inclusive, as residential cards are; it only
+    bites on one published excluding VAT, a professional card or Ecopower's.
 
-    The expert custom supplier never asks: the VAT rate typed on its tax step
-    answers instead, 0 for a business that deducts it. Its own card bills the
-    same either way, since apply_vat leaves a 0 rate alone and grosses a
-    positive one as the default did, but a professional card quoted for it on
-    the compare page is put onto the basis the entry bills on.
+    The expert custom supplier never asks: its tax step answers instead. Only
+    a business that deducts VAT, which ticks Business contract and types a 0
+    rate, bills excluding it. A household types 0 too when its figures are
+    VAT-inclusive, and still pays VAT on a card printed without it. Its own
+    card bills the same either way, since apply_vat leaves a 0 rate alone and
+    grosses a positive one as the default did, but a card printed excluding
+    VAT quoted for it on the compare page is put onto the basis the entry
+    bills on.
     """
     data = entry.data
     if CONF_INCLUDE_VAT not in data and data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
         # Unset, the rate is the month's residential one, never zero.
         rate = data.get(CONF_CUSTOM_VAT_RATE)
-        return rate is None or float(rate) > 0.0
+        if rate is None or float(rate) > 0.0:
+            return True
+        return not data.get(CONF_CUSTOM_PROFESSIONAL, False)
     return bool(data.get(CONF_INCLUDE_VAT, DEFAULT_INCLUDE_VAT))
 
 
