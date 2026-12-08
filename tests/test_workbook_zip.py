@@ -42,7 +42,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from custom_components.be_electricity_prices import cwape, fluvius, synergrid
+from custom_components.be_electricity_prices import (
+    cwape,
+    fluvius,
+    synergrid,
+    synergrid_rlp,
+)
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _MIB = 1024 * 1024
@@ -146,12 +151,13 @@ def _rlp_parts() -> dict[str, str | bytes]:
     }
 
 
-def _spp_parts() -> dict[str, str | bytes]:
+def _xml_parts(sheet: str = "SPP_ex-ante_2026") -> dict[str, str | bytes]:
+    """The parts an XML workbook holds besides its sheet, named ``sheet``."""
     return {
         "xl/workbook.xml": (
             f'<workbook {_MAIN} xmlns:r="http://schemas.openxmlformats.org/'
             'officeDocument/2006/relationships"><sheets><sheet name='
-            '"SPP_ex-ante_2026" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            f'"{sheet}" sheetId="1" r:id="rId1"/></sheets></workbook>'
         ),
         "xl/_rels/workbook.xml.rels": _RELS.format("xml"),
         "xl/sharedStrings.xml": (
@@ -169,7 +175,13 @@ def _spp(payload: bytes, tmp_path: Path) -> object:
 def _rlp(payload: bytes, tmp_path: Path) -> object:
     path = tmp_path / "rlp.xlsb"
     path.write_bytes(payload)
-    return synergrid._parse_rlp_blends(path, ["distinct"])
+    return synergrid_rlp._parse_rlp_blends(path, ["distinct"])
+
+
+def _rlp_xml(payload: bytes, tmp_path: Path) -> object:
+    path = tmp_path / "rlp.xlsx"
+    path.write_bytes(payload)
+    return synergrid_rlp._parse_rlp_blends(path, ["distinct"])
 
 
 # Each reader, a member it reads, and the parts it reads before that one. The
@@ -180,7 +192,7 @@ _READERS: dict[
     "fluvius": (lambda p, _t: fluvius.parse_sheet(p, 2026), "xl/workbook.xml", {}),
     "cwape": (lambda p, _t: cwape.parse_grid(p), "xl/workbook.xml", {}),
     "spp": (_spp, "xl/workbook.xml", {}),
-    "spp sheet": (_spp, "xl/worksheets/sheet1.xml", _spp_parts()),
+    "spp sheet": (_spp, "xl/worksheets/sheet1.xml", _xml_parts()),
     # pyxlsb streams the relationships and reads the workbook part whole.
     "rlp": (
         _rlp,
@@ -188,6 +200,12 @@ _READERS: dict[
         {"xl/_rels/workbook.bin.rels": _RELS.format("bin")},
     ),
     "rlp sheet": (_rlp, "xl/worksheets/sheet1.bin", _rlp_parts()),
+    "rlp xml": (_rlp_xml, "xl/workbook.xml", {}),
+    "rlp xml sheet": (
+        _rlp_xml,
+        "xl/worksheets/sheet1.xml",
+        _xml_parts(synergrid_rlp._RLP_SHEET),
+    ),
 }
 
 
@@ -211,7 +229,8 @@ def small_budgets() -> object:
         patch.object(fluvius, "_MAX_UNPACKED_BYTES", _MIB),
         patch.object(cwape, "_MAX_UNPACKED_BYTES", _MIB),
         patch.object(synergrid, "_SPP_MAX_UNPACKED_BYTES", _MIB, create=True),
-        patch.object(synergrid, "_RLP_MAX_UNPACKED_BYTES", _MIB, create=True),
+        patch.object(synergrid_rlp, "_RLP_MAX_UNPACKED_BYTES", _MIB),
+        patch.object(synergrid_rlp, "_RLP_XML_MAX_UNPACKED_BYTES", _MIB),
     ):
         yield
 
@@ -301,17 +320,18 @@ def _bad_stream(raw: bytearray, member: str) -> None:
         "stream that does not inflate",
     ],
 )
-@pytest.mark.parametrize("fetch", ["spp", "rlp"])
+@pytest.mark.parametrize("fetch", ["spp", "rlp", "rlp xml"])
 async def test_a_workbook_zipfile_refuses_otherwise_still_leaves_the_fetch_empty(
     fetch: str, damage: Callable[[bytearray, str], None], tmp_path: Path
 ) -> None:
     """ZipFile refuses these with RuntimeError, NotImplementedError or zlib's
     own error, none of which the two fetches, promised never to raise,
-    catch: the reader refuses them as a workbook that does not read."""
+    catch: the reader refuses them as a workbook that does not read. The
+    binary RLP workbook is named as one, so pyxlsb's reader meets it."""
     member = "xl/workbook.bin" if fetch == "rlp" else "xl/workbook.xml"
     raw = bytearray(_zip(member, 1024, others=_READERS[fetch][2]))
     damage(raw, member)
-    path = tmp_path / f"{fetch}.xlsx"
+    path = tmp_path / ("rlp.xlsb" if fetch == "rlp" else "book.xlsx")
     path.write_bytes(raw)
 
     async def _download(*_a: object, **_k: object) -> Path:
@@ -321,9 +341,10 @@ async def test_a_workbook_zipfile_refuses_otherwise_still_leaves_the_fetch_empty
         if fetch == "spp":
             assert await synergrid.fetch_spp_weights(MagicMock(), 2026) == {}
         else:
-            assert (
-                await synergrid.fetch_rlp_blends(MagicMock(), 2026, ["distinct"]) == {}
+            fetched = await synergrid_rlp.fetch_rlp_blends(
+                MagicMock(), 2026, ["distinct"]
             )
+            assert fetched == {}
 
 
 @pytest.mark.parametrize(
@@ -344,18 +365,23 @@ def test_a_real_workbook_reads_inside_a_tenth_of_its_budget(fixture: str) -> Non
         assert parse(payload) is not None
 
 
-def _ex_ante(body: str) -> bytes:
-    """An SPP workbook whose ex-ante sheet is a header row, then ``body``."""
-    header = '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+def _xml_book(body: str, sheet: str = "SPP_ex-ante_2026") -> bytes:
+    """An XML workbook whose one sheet, named ``sheet``, holds ``body``."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, text in _spp_parts().items():
+        for name, text in _xml_parts(sheet).items():
             z.writestr(name, text)
         z.writestr(
             "xl/worksheets/sheet1.xml",
-            f"<worksheet {_MAIN}><sheetData>{header}{body}</sheetData></worksheet>",
+            f"<worksheet {_MAIN}><sheetData>{body}</sheetData></worksheet>",
         )
     return buf.getvalue()
+
+
+def _ex_ante(body: str) -> bytes:
+    """An SPP workbook whose ex-ante sheet is a header row, then ``body``."""
+    header = '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+    return _xml_book(header + body)
 
 
 # One quarter-hour, 1 July 2026 00:00 UTC, and its weight.
@@ -471,7 +497,7 @@ def test_an_rlp_sheet_of_more_records_than_the_rlp_s_is_refused(tmp_path: Path) 
     assert sheet.startswith(begin)
     sheet = begin + other * 2000 + sheet[len(begin) :]
     with (
-        patch.object(synergrid, "_RLP_MAX_RECORDS", 1000, create=True),
+        patch.object(synergrid_rlp, "_RLP_MAX_RECORDS", 1000),
         pytest.raises(ValueError, match="more than 1000 records"),
     ):
         _rlp(_xlsb(sheet), tmp_path)
@@ -484,3 +510,121 @@ def test_an_rlp_sheet_whose_last_record_runs_past_its_end_is_refused(
     sheet = _rlp_sheet((0, 6, 0, 31), rows) + _record(0x0005, b"\0" * 16)[:-4]
     with pytest.raises(ValueError, match="running past its end"):
         _rlp(_xlsb(sheet), tmp_path)
+
+
+def _rlp_xml_sheet(body: str) -> bytes:
+    """An RLP workbook in XML: a names row over columns A to I, then ``body``."""
+    names = '<row r="1"><c r="G1" t="s"><v>0</v></c><c r="I1" t="s"><v>1</v></c></row>'
+    return _xml_book(names + body, synergrid_rlp._RLP_SHEET)
+
+
+def _rlp_xml_quarter(row: int, minute: int, extra: str = "") -> str:
+    """A quarter of 1 July 2027's first hour, local time, in the XML sheet's
+    layout: CET, Year, Month, Day, h, Min, Date, then two curves."""
+    figures = (46569, 2027, 7, 1, 0, minute, 46569, 0.25, 0.25)
+    cells = "".join(
+        f'<c r="{"ABCDEFGHI"[i]}{row}"><v>{figure}</v></c>'
+        for i, figure in enumerate(figures)
+    )
+    return f'<row r="{row}">{cells}{extra}</row>'
+
+
+_RLP_XML_HOUR = "".join(_rlp_xml_quarter(r, 15 * (r - 2)) for r in range(2, 6))
+
+
+def test_an_rlp_xml_sheet_of_the_real_layout_reads(tmp_path: Path) -> None:
+    """2027's all-DSOs workbook is XML: the names row, then a quarter-hour a
+    row, the curves from column H."""
+    sheet = _rlp_xml_sheet(_RLP_XML_HOUR)
+    assert _rlp_xml(sheet, tmp_path) == {"distinct": {(7, 1, 0): 1.0}}
+
+
+@pytest.mark.parametrize(
+    ("body", "refusal"),
+    [
+        ("<row/>" * 40_000, "more than a year"),
+        ("<x>" * 65 + "</x>" * 65, "nests too deep"),
+        (_rlp_xml_quarter(2, 0, '<c r="J2"><v>0.25</v></c>'), "past its 9 columns"),
+        (_rlp_xml_quarter(2, 0, '<c r="2"><v>0.25</v></c>'), "names no column"),
+        (_rlp_xml_quarter(2, 0, '<c r="j2"><v>0.25</v></c>'), "names no column"),
+    ],
+    ids=[
+        "rows past a year",
+        "nesting",
+        "a cell past the names",
+        "a cell with no column",
+        "a column in lower case",
+    ],
+)
+def test_an_rlp_xml_sheet_past_its_shape_is_refused(
+    body: str, refusal: str, tmp_path: Path
+) -> None:
+    """The XML sheet is held to the binary one's shape: a year's quarters
+    under the names, five deep, no figure outside the columns named."""
+    with pytest.raises(ValueError, match=refusal):
+        _rlp_xml(_rlp_xml_sheet(body), tmp_path)
+
+
+def test_an_rlp_xml_sheet_naming_more_columns_is_refused_unbuilt(
+    tmp_path: Path,
+) -> None:
+    """Every row is built as wide as the names row, so that width is held
+    first, as the width the binary sheet declares is."""
+    names = '<row r="1"><c r="BM1"><v>0</v></c></row>'
+    sheet = _xml_book(names + _RLP_XML_HOUR, synergrid_rlp._RLP_SHEET)
+    with pytest.raises(ValueError, match="names 65 columns"):
+        _rlp_xml(sheet, tmp_path)
+
+
+def test_the_rlp_xml_parse_holds_nothing_behind_it(tmp_path: Path) -> None:
+    """The XML sheet streams as the ex-ante one does: 2 MiB of elements
+    between the names and the figures are dropped as they are read."""
+    body = "<x/>" * (2 * _MIB // 4) + _RLP_XML_HOUR
+    raised, peak = _held(lambda: _rlp_xml(_rlp_xml_sheet(body), tmp_path))
+    assert raised is None, raised
+    assert peak < 8 * _MIB, f"held {peak / _MIB:.0f} MiB"
+
+
+def test_the_rlp_xml_sheet_is_read_on_its_own_budget(tmp_path: Path) -> None:
+    """The XML sheet takes more than twice the binary one's bytes, so it has
+    a budget of its own: a sheet past it is refused there, whatever the
+    binary sheet's."""
+    body = "<x/>" * (2 * _MIB // 4) + _RLP_XML_HOUR
+    with (
+        patch.object(synergrid_rlp, "_RLP_XML_MAX_UNPACKED_BYTES", _MIB),
+        pytest.raises(ValueError, match="unpacks past the size cap"),
+    ):
+        _rlp_xml(_rlp_xml_sheet(body), tmp_path)
+
+
+def _wide_row(cells: int) -> str:
+    """Row 2 holding ``cells`` cells, each under a column of its own."""
+    refs = (
+        "".join(chr(ord("A") + (i // 26**k) % 26) for k in (3, 2, 1, 0))
+        for i in range(cells)
+    )
+    return '<row r="2">' + "".join(f'<c r="{r}2"><v>1</v></c>' for r in refs) + "</row>"
+
+
+@pytest.mark.parametrize(
+    ("book", "read", "refusal"),
+    [
+        (_ex_ante, _spp, "over 128 cells"),
+        (_rlp_xml_sheet, _rlp_xml, "over 64 cells"),
+    ],
+    ids=["spp", "rlp xml"],
+)
+def test_a_row_wider_than_a_sheet_s_is_refused_as_it_streams(
+    book: Callable[[str], bytes],
+    read: Callable[[bytes, Path], object],
+    refusal: str,
+    tmp_path: Path,
+) -> None:
+    """A row's cells are held until the row ends, so a row of 200.000 cells
+    each under a column of its own, inside the budget, is refused at the
+    sheet's width rather than held: the widest real rows take 32 cells."""
+    payload = book(_wide_row(200_000))
+    raised, peak = _held(lambda: read(payload, tmp_path))
+    assert isinstance(raised, ValueError), raised
+    assert refusal in str(raised)
+    assert peak < 8 * _MIB, f"held {peak / _MIB:.0f} MiB"

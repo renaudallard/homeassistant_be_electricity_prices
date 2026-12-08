@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import tempfile
+import zipfile
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from xml.sax.saxutils import escape
 
 import aiohttp
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import const, synergrid
+from custom_components.be_electricity_prices import const, synergrid, synergrid_rlp
 from custom_components.be_electricity_prices.coordinator import (
     BePricesCoordinator,
 )
@@ -35,7 +38,9 @@ from tests.harness import MockConfigEntry
 
 def _rlp_weights_from_rows(rows: Iterable[list[Any]], blend: str = "distinct") -> Any:
     """One blend straight from sheet rows: the two halves the reader runs."""
-    return synergrid._weights_for_blend(synergrid._rlp_groups_from_rows(rows), blend)
+    return synergrid_rlp._weights_for_blend(
+        synergrid_rlp._rlp_groups_from_rows(rows), blend
+    )
 
 
 def _sheet(
@@ -177,7 +182,7 @@ async def test_fetch_rlp_returns_empty_on_download_error() -> None:
     with patch.object(
         synergrid, "_download", new=AsyncMock(side_effect=aiohttp.ClientError("boom"))
     ):
-        assert await synergrid.fetch_rlp_blends(session, 2026, RLP_BLENDS) == {}
+        assert await synergrid_rlp.fetch_rlp_blends(session, 2026, RLP_BLENDS) == {}
 
 
 async def test_fetch_rlp_returns_empty_on_a_bad_workbook_and_cleans_up() -> None:
@@ -187,7 +192,7 @@ async def test_fetch_rlp_returns_empty_on_a_bad_workbook_and_cleans_up() -> None
     with patch.object(
         synergrid, "_download", new=AsyncMock(return_value=Path(garbage.name))
     ):
-        assert await synergrid.fetch_rlp_blends(session, 2026, RLP_BLENDS) == {}
+        assert await synergrid_rlp.fetch_rlp_blends(session, 2026, RLP_BLENDS) == {}
     assert not Path(garbage.name).exists()
 
 
@@ -200,15 +205,14 @@ async def test_fetch_rlp_asks_the_parser_for_exactly_the_blends_wanted() -> None
 
     with (
         patch.object(synergrid, "_download", new=AsyncMock(return_value=Path("x"))),
-        patch.object(synergrid, "_parse_rlp_blends", new=fake_parse),
+        patch.object(synergrid_rlp, "_parse_rlp_blends", new=fake_parse),
         patch.object(
-            synergrid.asyncio,
+            synergrid_rlp.asyncio,
             "to_thread",
             new=AsyncMock(side_effect=lambda f, *a: f(*a)),
         ),
-        patch.object(synergrid, "Path"),
     ):
-        await synergrid.fetch_rlp_blends(MagicMock(), 2026, ("flanders",))
+        await synergrid_rlp.fetch_rlp_blends(MagicMock(), 2026, ("flanders",))
     assert seen["blends"] == ["flanders"]
 
 
@@ -228,15 +232,14 @@ async def test_fetch_rlp_blends_reads_the_workbook_once_for_every_blend() -> Non
 
     with (
         patch.object(synergrid, "_download", new=fake_download),
-        patch.object(synergrid, "_parse_rlp_blends", new=fake_parse),
+        patch.object(synergrid_rlp, "_parse_rlp_blends", new=fake_parse),
         patch.object(
-            synergrid.asyncio,
+            synergrid_rlp.asyncio,
             "to_thread",
             new=AsyncMock(side_effect=lambda f, *a: f(*a)),
         ),
-        patch.object(synergrid, "Path"),
     ):
-        out = await synergrid.fetch_rlp_blends(
+        out = await synergrid_rlp.fetch_rlp_blends(
             MagicMock(), 2026, ("distinct", "columns", "flanders")
         )
     assert len(downloads) == 1
@@ -248,30 +251,31 @@ def test_one_grouping_serves_every_blend_and_a_failing_one_stands_alone() -> Non
     which is what makes three blends one read. Only the flanders blend can fail
     on its own, when the sheet carries no Fluvius column, and it must not take
     the other two with it."""
-    groups = synergrid._rlp_groups_from_rows(iter(_BLEND_ROWS))
+    groups = synergrid_rlp._rlp_groups_from_rows(iter(_BLEND_ROWS))
     for blend in synergrid.RLP_BLENDS:
-        assert synergrid._weights_for_blend(groups, blend) == _rlp_weights_from_rows(
-            iter(_BLEND_ROWS), blend
-        )
-    no_fluvius = synergrid._rlp_groups_from_rows(
+        assert synergrid_rlp._weights_for_blend(
+            groups, blend
+        ) == _rlp_weights_from_rows(iter(_BLEND_ROWS), blend)
+    no_fluvius = synergrid_rlp._rlp_groups_from_rows(
         iter(_sheet([_WALLONIA, _SIBELGA], 2, ["ORES (Namur)", "SIBELGA"]))
     )
-    assert synergrid._weights_for_blend(no_fluvius, "distinct")
+    assert synergrid_rlp._weights_for_blend(no_fluvius, "distinct")
     with pytest.raises(ValueError):
-        synergrid._weights_for_blend(no_fluvius, "flanders")
+        synergrid_rlp._weights_for_blend(no_fluvius, "flanders")
 
 
-async def test_fetch_rlp_asks_for_the_all_dso_workbook_with_an_xlsb_suffix() -> None:
-    seen: dict[str, Any] = {}
+async def test_fetch_rlp_asks_for_the_newest_all_dso_address_first() -> None:
+    """2027's all-DSOs workbook is the XML one in the year's RLP folder; any
+    other year is read off the download page."""
+    seen: list[str] = []
 
-    async def fake_download(_session: Any, url: str, *, suffix: str = ".xlsx") -> Path:
-        seen["url"], seen["suffix"] = url, suffix
+    async def fake_download(_session: Any, url: str) -> Path:
+        seen.append(url)
         raise aiohttp.ClientError("stop here")
 
     with patch.object(synergrid, "_download", new=fake_download):
-        assert await synergrid.fetch_rlp_blends(MagicMock(), 2026, RLP_BLENDS) == {}
-    assert seen["suffix"] == ".xlsb"
-    assert seen["url"].endswith("/2026/RLP0N%202026%20Electricity%20all%20DSOs.xlsb")
+        assert await synergrid_rlp.fetch_rlp_blends(MagicMock(), 2027, RLP_BLENDS) == {}
+    assert seen == [f"{synergrid._BASE_URL}/2027/RLP/Curves%20RLPU.xlsx"]
 
 
 # ---- the energy leg's month spot -----------------------------------------------
@@ -615,17 +619,223 @@ async def test_a_closed_years_curve_stands_whatever_its_age(
 
 
 class _Page:
-    def __init__(self, status: int, body: str) -> None:
+    def __init__(self, status: int, body: str | bytes) -> None:
         self.status = status
         self.content_length = None
         self.charset = None
-        self.content = FakeBody(body.encode("utf-8"))
+        self.headers: dict[str, str] = {}
+        self.history = ()
+        self.request_info = MagicMock()
+        self.content = FakeBody(body.encode("utf-8") if isinstance(body, str) else body)
 
     async def __aenter__(self) -> _Page:
         return self
 
     async def __aexit__(self, *_: object) -> bool:
         return False
+
+
+def _site(pages: dict[str, bytes]) -> MagicMock:
+    """A session serving ``pages`` by address, and a 404 for any other."""
+    session = MagicMock()
+    session.get = MagicMock(
+        side_effect=lambda url, **_kw: (
+            _Page(200, pages[str(url)]) if str(url) in pages else _Page(404, b"")
+        )
+    )
+    return session
+
+
+# Synergrid's download page as served on 8 December 2026, its two session
+# values blanked.
+_PAGE = Path(__file__).parent / "fixtures" / "synergrid_profiles_page.html"
+
+# 2027's all-DSOs sheet as Synergrid lays it out: over the curve columns H to
+# AC the DSO names, their DGO labels and their EAN codes, the third row also
+# heading the local time columns A to G.
+_RLPU_NAMES = [
+    "FLUVIUS ANTWERPEN",
+    "Fluvius Limburg",
+    "Fluvius West",
+    "Fluvius Zenne-Dijle",
+    "Fluvius Halle-Vilvoorde",
+    "Fluvius Imewo",
+    "Fluvius Midden-Vlaanderen",
+    "Fluvius Kempen",
+    "ORES (Brabant Wallon)",
+    "ORES (Est)",
+    "ORES (Hainaut)",
+    "ORES (Hainaut)",
+    "ORES (Luxembourg)",
+    "ORES (Mouscron)",
+    "ORES (Namur)",
+    "ORES (Verviers)",
+    "RESA",
+    "SIBELGA",
+    "SIBELGA",
+    "SMALL",
+    "SMALL",
+    "SMALL",
+]
+_RLPU_DGOS = [
+    "Fluvius Antwerpen",
+    *_RLPU_NAMES[1:10],
+    "ORES (Hainaut Élec2)",
+    "ORES (Hainaut Élec1)",
+    *_RLPU_NAMES[12:17],
+    "SIBELGA-IE",
+    "SIBELGA-SE",
+    "Régie de Wavre",
+    "AIEG",
+    "AIESH",
+]
+_RLPU_EANS = [
+    "5414488001704",
+    "5414492999998",
+    "5414488002008",
+    "5414488002107",
+    "5414488001902",
+    "5414488000707",
+    "5414488000806",
+    "5414488001803",
+    "5414490000504",
+    "5414490001105",
+    "5414490000207",
+    "5414490000603",
+    "5414490001006",
+    "5414490000801",
+    "5414490000900",
+    "5414490000108",
+    "5414567999991",
+    "5414489000102",
+    "5414489000409",
+    "5414557999994",
+    "5499842496501",
+    "5499982193704",
+]
+# The curve each column carries, as the model's RLP_CLcoef assigns them:
+# Fluvius 1, the Walloon DSOs with the small ones 2, Sibelga 3.
+_RLPU_CLUSTERS = [0] * 8 + [1] * 9 + [2] * 2 + [1] * 3
+# The quarters of both changeover nights, 01:00 to 03:45 local time, as the
+# sheet prints them: CET serial, month, day, hour, minute, then the Fluvius,
+# Walloon and Sibelga figures. The spring night has no 02:00, the autumn one
+# has it twice.
+_RLPU_QUARTERS = [
+    (46474.041666666664, 3, 28, 1, 0, 2.84138e-05, 2.80073e-05, 2.39758e-05),
+    (46474.05208333333, 3, 28, 1, 15, 2.73461e-05, 2.7195e-05, 2.32336e-05),
+    (46474.0625, 3, 28, 1, 30, 2.65298e-05, 2.642e-05, 2.25645e-05),
+    (46474.072916666664, 3, 28, 1, 45, 2.57232e-05, 2.57386e-05, 2.19599e-05),
+    (46474.083333333336, 3, 28, 3, 0, 2.33291e-05, 2.34544e-05, 1.98617e-05),
+    (46474.09375, 3, 28, 3, 15, 2.30452e-05, 2.31374e-05, 1.95985e-05),
+    (46474.10416666667, 3, 28, 3, 30, 2.28241e-05, 2.28682e-05, 1.94069e-05),
+    (46474.114583333336, 3, 28, 3, 45, 2.26952e-05, 2.26647e-05, 1.92913e-05),
+    (46691.0, 10, 31, 1, 0, 2.73097e-05, 2.62563e-05, 2.30627e-05),
+    (46691.010416666664, 10, 31, 1, 15, 2.62844e-05, 2.5471e-05, 2.23365e-05),
+    (46691.020833333336, 10, 31, 1, 30, 2.54733e-05, 2.47367e-05, 2.16943e-05),
+    (46691.03125, 10, 31, 1, 45, 2.46718e-05, 2.40962e-05, 2.11103e-05),
+    (46691.041666666664, 10, 31, 2, 0, 2.41309e-05, 2.37033e-05, 2.06022e-05),
+    (46691.05208333333, 10, 31, 2, 15, 2.3577e-05, 2.31826e-05, 2.01356e-05),
+    (46691.0625, 10, 31, 2, 30, 2.31492e-05, 2.27281e-05, 1.9723e-05),
+    (46691.072916666664, 10, 31, 2, 45, 2.27329e-05, 2.23266e-05, 1.93748e-05),
+    (46691.083333333336, 10, 31, 2, 0, 2.41599e-05, 2.37033e-05, 2.06022e-05),
+    (46691.09375, 10, 31, 2, 15, 2.36053e-05, 2.31826e-05, 2.01356e-05),
+    (46691.10416666667, 10, 31, 2, 30, 2.31757e-05, 2.27281e-05, 1.9723e-05),
+    (46691.114583333336, 10, 31, 2, 45, 2.27582e-05, 2.23266e-05, 1.93748e-05),
+    (46691.125, 10, 31, 3, 0, 2.25842e-05, 2.2123e-05, 1.91742e-05),
+    (46691.135416666664, 10, 31, 3, 15, 2.22955e-05, 2.18334e-05, 1.89118e-05),
+    (46691.145833333336, 10, 31, 3, 30, 2.20588e-05, 2.15792e-05, 1.86939e-05),
+    (46691.15625, 10, 31, 3, 45, 2.19042e-05, 2.13852e-05, 1.85207e-05),
+]
+
+
+def _rlpu_rows() -> list[list[Any]]:
+    """The sheet's rows as the binary reader yields them, each curve scaled
+    to sum one over the quarters held, as a year's does over its own."""
+    totals = [sum(q[5 + c] for q in _RLPU_QUARTERS) for c in range(3)]
+    rows: list[list[Any]] = [
+        [None] * 6 + ["RLP", *_RLPU_NAMES],
+        [None] * 6 + ["DGO", *_RLPU_DGOS],
+        ["CET", "Year", "Month", "Day", "h", "Min", "Date", *_RLPU_EANS],
+    ]
+    for cet, month, day, hour, minute, *figures in _RLPU_QUARTERS:
+        curves = [figure / total for figure, total in zip(figures, totals, strict=True)]
+        rows.append(
+            [cet, 2027.0, float(month), float(day), float(hour), float(minute)]
+            + [float(int(cet))]
+            + [curves[c] for c in _RLPU_CLUSTERS]
+        )
+    return rows
+
+
+def _letters(index: int) -> str:
+    """0 -> 'A', 28 -> 'AC'."""
+    letters = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(ord("A") + rest) + letters
+    return letters
+
+
+def _rlpu_workbook(rows: list[list[Any]]) -> bytes:
+    """``rows`` written as Synergrid's Curves RLPU.xlsx is: one sheet,
+    RLP96UbyDGO, the text in shared strings, a blank left out, the cells
+    styled and every row spanning A to AC."""
+    main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    strings: dict[str, int] = {}
+    body = []
+    for number, row in enumerate(rows, 1):
+        cells = []
+        for index, value in enumerate(row):
+            ref = f"{_letters(index)}{number}"
+            if value is None:
+                continue
+            if isinstance(value, str):
+                at = strings.setdefault(value, len(strings))
+                cells.append(f'<c r="{ref}" s="1" t="s"><v>{at}</v></c>')
+            else:
+                text = str(int(value)) if value.is_integer() else repr(value)
+                cells.append(f'<c r="{ref}" s="1"><v>{text}</v></c>')
+        body.append(f'<row r="{number}" spans="1:29">{"".join(cells)}</row>')
+    sheet = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<worksheet {main}'
+        ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<dimension ref="A1:AC{len(rows)}"/><sheetViews><sheetView tabSelected="1"'
+        ' workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="12.95"/>'
+        '<cols><col min="1" max="1" width="16.7109375" customWidth="1"/></cols>'
+        f"<sheetData>{''.join(body)}</sheetData>"
+        '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3"'
+        ' footer="0.3"/></worksheet>'
+    )
+    table = "".join(
+        f"<si><t>{escape(text)}</t></si>"
+        for text in sorted(strings, key=strings.__getitem__)
+    )
+    parts = {
+        "xl/workbook.xml": (
+            f'<workbook {main} xmlns:r="http://schemas.openxmlformats.org/'
+            'officeDocument/2006/relationships"><sheets><sheet name="RLP96UbyDGO"'
+            ' sheetId="1" r:id="rId1"/></sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": (
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+            'relationships"><Relationship Id="rId1" Type="http://schemas.openxml'
+            'formats.org/officeDocument/2006/relationships/worksheet" Target='
+            '"worksheets/sheet1.xml"/><Relationship Id="rId5" Type="http://schemas.'
+            'openxmlformats.org/officeDocument/2006/relationships/sharedStrings" '
+            'Target="sharedStrings.xml"/></Relationships>'
+        ),
+        "xl/sharedStrings.xml": (
+            f'<sst {main} count="{len(strings)}" uniqueCount="{len(strings)}">'
+            f"{table}</sst>"
+        ),
+        "xl/worksheets/sheet1.xml": sheet,
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in parts.items():
+            z.writestr(name, text)
+    return buf.getvalue()
 
 
 async def test_a_moved_workbook_is_found_on_the_download_page() -> None:
@@ -651,22 +861,129 @@ async def test_a_moved_workbook_is_found_on_the_download_page() -> None:
     with (
         patch.object(synergrid, "_download", new=fake_download),
         patch.object(
-            synergrid,
+            synergrid_rlp,
             "_parse_rlp_blends",
             new=lambda _p, b: {x: {(1, 1, 0): 1.0} for x in b},
         ),
         patch.object(
-            synergrid.asyncio,
+            synergrid_rlp.asyncio,
             "to_thread",
             new=AsyncMock(side_effect=lambda f, *a: f(*a)),
         ),
-        patch.object(synergrid, "Path"),
     ):
-        out = await synergrid.fetch_rlp_blends(session, 2027, ("distinct",))
+        out = await synergrid_rlp.fetch_rlp_blends(session, 2027, ("distinct",))
     assert out == {"distinct": {(1, 1, 0): 1.0}}
     assert asked[1] == (
         "https://www.synergrid.be/images/downloads/rlp0n2027-electricity-all-dsos.xlsb"
     )
+
+
+@pytest.mark.parametrize(
+    ("year", "listed"),
+    [
+        (2027, "SLP-RLP-SPP/2027/RLP/Curves%20RLPU.xlsx"),
+        (2026, "SLP-RLP-SPP/2026/RLP0N%202026%20Electricity%20all%20DSOs.xlsb"),
+        (2025, "RLP0N%202025%20Electricity%20all%20DSOs.xlsb"),
+        (2024, "profielen_website/rlp0n2024_elec_all_DSOs.xlsb"),
+        (2023, "rlp0n2023-electricity-all-dsos.xlsb"),
+        (2022, "rlp0n2022-electricity-all-dsos.xlsb"),
+        (2028, None),
+    ],
+)
+async def test_each_years_all_dso_workbook_is_found_on_the_download_page(
+    year: int, listed: str | None
+) -> None:
+    """On the page as served on 8 December 2026. 2027's link carries the year
+    in its folder alone and the tokens in its text alone, "RLP0N 2027
+    Electricity all DSOs" over Curves RLPU.xlsx, where every earlier year's
+    carries both in its file name."""
+    session = _site({synergrid._PAGE_URL: _PAGE.read_bytes()})
+    found = await synergrid._listed_url(
+        session, year, synergrid_rlp._RLP_TOKENS, synergrid_rlp._RLP_SUFFIXES
+    )
+    downloads = "https://www.synergrid.be/images/downloads/"
+    assert found == (None if listed is None else downloads + listed)
+
+
+async def test_the_solar_profiles_are_found_on_the_download_page_as_before() -> None:
+    """A link's text now counts beside its file name, and the year may sit in
+    its folder: the solar profile's links still resolve to the same files,
+    the last revision of a year listed twice included."""
+    session = _site({synergrid._PAGE_URL: _PAGE.read_bytes()})
+    downloads = "https://www.synergrid.be/images/downloads/"
+    for year, name in (
+        (2027, "SLP-RLP-SPP/2027/SPP_ex-ante_2027.xlsx"),
+        (2026, "SLP-RLP-SPP/2026/SPP_ex-ante_and_ex-post_2026.xlsx"),
+        (2025, "SLP-RLP-SPP/2025/spp-2025-ex-ante-and-ex-post_v3.0.xlsx"),
+        (2023, "spp-2023-ex-ante-and-ex-post-v1.1.xlsx"),
+    ):
+        found = await synergrid._listed_url(
+            session, year, synergrid._SPP_TOKENS, ".xlsx"
+        )
+        assert found == downloads + name
+
+
+async def test_the_2027_load_profile_is_read_off_its_xml_workbook() -> None:
+    """Synergrid published 2027's all-DSOs profile on 9 November 2026 as
+    RLP/Curves RLPU.xlsx in the year's folder. The address built for 2027
+    asked for a binary workbook that is not there, the page's link was passed
+    over for naming its year in the folder and its tokens in its text, and
+    pyxlsb could not have read it, so every 2027 month stood on 2026's
+    curve. The coordinator's fetch reads it now."""
+    from custom_components.be_electricity_prices import coordinator_profiles
+
+    workbook = _rlpu_workbook(_rlpu_rows())
+    session = _site(
+        {
+            synergrid._PAGE_URL: _PAGE.read_bytes(),
+            f"{synergrid._BASE_URL}/2027/RLP/Curves%20RLPU.xlsx": workbook,
+        }
+    )
+    got = await coordinator_profiles.fetch_rlp_blends(session, 2027, RLP_BLENDS)
+    assert set(got) == set(RLP_BLENDS)
+    for weights in got.values():
+        assert sum(weights.values()) == pytest.approx(1.0)
+
+
+def test_the_2027_xml_workbook_reads_as_the_binary_one_would(tmp_path: Path) -> None:
+    """The XML workbook is laid out as the binary ones were, and is streamed
+    into the rows pyxlsb yields, so the same grouping and blends come out:
+    three distinct curves under 8, 12 and 2 columns, keyed by local clock
+    hour across both changeovers, the autumn 02:00 holding both instants."""
+    rows = _rlpu_rows()
+    path = tmp_path / "Curves RLPU.xlsx"
+    path.write_bytes(_rlpu_workbook(rows))
+    got = synergrid_rlp._parse_rlp_blends(path, RLP_BLENDS)
+    groups = synergrid_rlp._rlp_groups_from_rows(rows)
+    assert groups.counts == [8, 12, 2]
+    assert got == {b: synergrid_rlp._weights_for_blend(groups, b) for b in RLP_BLENDS}
+    hours = {(3, 28, 1), (3, 28, 3), (10, 31, 1), (10, 31, 2), (10, 31, 3)}
+    assert all(set(weights) == hours for weights in got.values())
+    fluvius = [row[7] for row in rows[3:]]
+    walloon = [row[15] for row in rows[3:]]
+    assert got["flanders"][(10, 31, 2)] == pytest.approx(sum(fluvius[12:20]))
+    assert got["wallonia"][(3, 28, 3)] == pytest.approx(sum(walloon[4:8]))
+
+
+async def test_a_binary_workbook_listed_for_an_earlier_year_is_read_as_one() -> None:
+    """2026 and earlier are binary workbooks, found on the page when the
+    newest address is not served. The file is named for its address, which
+    is what hands it to pyxlsb rather than to the XML reader."""
+    guess = f"{synergrid._BASE_URL}/2026/RLP/Curves%20RLPU.xlsx"
+    listed = f"{synergrid._BASE_URL}/2026/RLP0N%202026%20Electricity%20all%20DSOs.xlsb"
+    session = _site({synergrid._PAGE_URL: _PAGE.read_bytes(), listed: b"binary"})
+    read: list[tuple[str, bytes]] = []
+
+    def fake_xlsb(path: Path) -> Any:
+        read.append((path.suffix, path.read_bytes()))
+        return synergrid_rlp._rlp_groups_from_rows(iter(_BLEND_ROWS))
+
+    with patch.object(synergrid_rlp, "_xlsb_groups", new=fake_xlsb):
+        got = await synergrid_rlp.fetch_rlp_blends(session, 2026, ("distinct",))
+    asked = [call.args[0] for call in session.get.call_args_list]
+    assert asked == [guess, synergrid._PAGE_URL, listed]
+    assert read == [(".xlsb", b"binary")]
+    assert got == {"distinct": _rlp_weights_from_rows(_BLEND_ROWS)}
 
 
 async def test_the_profiles_are_not_in_the_hourly_blob(hass: HomeAssistant) -> None:

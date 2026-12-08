@@ -52,6 +52,10 @@ disagrees it is over resolution, not profile vintage: see
 ``(month, day, hour)`` so they line up with the coordinator's hourly spot cache.
 Any failure (download, format drift, 404 for a not-yet-published year) returns an
 empty mapping so the caller degrades to the plain arithmetic mean.
+
+The download, the page's fallback and the workbook reader serve the residential
+load profile too (``synergrid_rlp.py``), and the reader the Fluvius and CWaPE
+sheets.
 """
 
 from __future__ import annotations
@@ -65,12 +69,12 @@ import struct
 import tempfile
 import zipfile
 import zlib
-from collections.abc import Callable, Collection, Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
-from pathlib import Path
+from html import unescape
+from pathlib import Path, PurePosixPath
 from typing import IO, Any, Final, get_args
-from urllib.parse import unquote, urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
 import aiohttp
 
@@ -93,12 +97,17 @@ _LOGGER = logging.getLogger(__name__)
 
 _BASE_URL = "https://www.synergrid.be/images/downloads/SLP-RLP-SPP"
 # The download page lists every edition. The folder and the file name changed
-# every year from 2022 to 2026, so the address built from _BASE_URL is only a
+# every year from 2022 to 2027, so the address built from _BASE_URL is only a
 # guess for the next year; the page is read when that guess is not served.
 _SITE = "https://www.synergrid.be/"
 _PAGE_URL = f"{_SITE}nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp"
 _HREF_RE = re.compile(r'href="([^"]+)"', re.IGNORECASE)
-_RLP_TOKENS = ("rlp", "elec", "all", "dso")
+# How far past a link's address its tag may close, and how much of the text
+# after it is read. The page's tags close within 43 characters of the address
+# and its link texts run to 52 (8 December 2026); each search stops there, so
+# a page of tags that never close is still read in one pass.
+_LINK_TAG_TAIL: Final = 512
+_LINK_TEXT_MAX: Final = 256
 _SPP_TOKENS = ("spp", "ex-ante")
 # The ex-ante sheet's name and the national curve's column header, resolved by
 # prefix and text rather than position so a layout change fails rather than
@@ -112,9 +121,13 @@ _VALUE_HEADERS = ("SPPExanteBE", "ModelBE")
 # row, nested five deep (worksheet, sheetData, row, c, v): measured on 6
 # November 2026, 35.041 rows in 2025 and 2026 and 35.137 in 2024, a leap
 # year. Past these the sheet is not the year's curve, and the work a sheet
-# of empty rows asks for stays bounded with the memory.
+# of empty rows asks for stays bounded with the memory. The load profile's
+# XML sheet nests as deep. A row's cells are held until it ends, so they are
+# counted too: 32 at most in 2025's ex-ante sheet, 7 in 2026's and 2027's
+# (8 December 2026), four times the most.
 _SPP_MAX_ROWS: Final = 40_000
-_SPP_MAX_DEPTH: Final = 64
+_SPP_MAX_CELLS: Final = 128
+_SHEET_MAX_DEPTH: Final = 64
 # The workbook's first column is the true UTC instant (an Excel date serial);
 # its Year/Month/Day/Hour columns are LOCAL Belgian wall-clock, so we key on
 # this column to line up with the coordinator's UTC-keyed spot cache.
@@ -129,14 +142,13 @@ _TIMEOUT = 120
 # What a workbook's members may inflate to, counted on the bytes read
 # (``WorkbookZip``), measured on 6 November 2026. The parts read before the
 # sheet, the workbook, its relationships and shared strings, take 9 KB in
-# every RLP file from 2024 to 2026 and 23 KB in the SPP ones; they are parsed
-# whole, at some twenty times their size, so they get a budget of their own.
-# Then the sheet: the SPP parse streams 9,5 MB of the 2026 file and 40,6 MB of
-# the 2025 one, whose ex-ante sheet carries a curve per grid area, and the
-# RLP parse reads a 20,8 MB sheet in every file. Four and three times those.
+# every RLP file from 2024 to 2026 (6 KB in 2027's) and 23 KB in the SPP
+# ones; they are parsed whole, at some twenty times their size, so they get a
+# budget of their own. Then the sheet: the SPP parse streams 9,5 MB of the
+# 2026 file and 40,6 MB of the 2025 one, whose ex-ante sheet carries a curve
+# per grid area, four times that. The RLP sheets' are in synergrid_rlp.py.
 _PARTS_MAX_UNPACKED_BYTES: Final = 1024 * 1024
 _SPP_MAX_UNPACKED_BYTES: Final = 160 * 1024 * 1024
-_RLP_MAX_UNPACKED_BYTES: Final = 64 * 1024 * 1024
 # What a workbook's central directory may take. Every real one measured, 2024
 # to 2026, runs 0,8 to 2,8 KB, and the largest workbook read here, RESA's
 # grid, 13 KB for its 157 entries.
@@ -158,70 +170,6 @@ RlpWeights = dict[tuple[int, int, int], float]
 # Every reduction of the sheet a shipped card names. One download yields
 # all of them, so the compare page can price each card on its own index.
 RLP_BLENDS: Final[tuple[str, ...]] = get_args(RlpBlend)
-
-
-@dataclass(frozen=True)
-class _RlpGroups:
-    """The RLP sheet reduced to its distinct DSO curves, before any blend.
-
-    Held between the read and the blends because the read is the expensive
-    half: one workbook pass yields this, and every blend is a combination of
-    ``curves`` that costs a fraction of it.
-    """
-
-    # One (month, day, hour) per sheet row, in row order; the sheet is
-    # quarter-hourly, so several rows share a key and their weights add.
-    keys: list[tuple[int, int, int]]
-    curves: list[list[float]]
-    # How many columns carried each curve, and under which sub-area names.
-    counts: list[int]
-    names: list[list[str]]
-
-
-async def fetch_rlp_blends(
-    session: aiohttp.ClientSession, year: int, blends: Collection[str]
-) -> dict[str, RlpWeights]:
-    """Every requested blend of the year's RLP profile, from one download.
-
-    The blends are reductions of the same sheet, so asking for several is one
-    download and one workbook read with a cheap reduction apiece: measured on a
-    Raspberry Pi 5 over the 2026 file, 16 s to read the 35.043 rows and 2 s to
-    reduce them to one curve. That is what lets the compare page price each
-    card on the index its own card names without a download per blend.
-
-    A blend whose reduction fails is left out rather than failing the others,
-    since only the flanders one can fail on its own (no Fluvius column). Never
-    raises: a download or parse failure logs and returns what it has, and the
-    caller keeps the plain arithmetic mean for whatever is missing.
-    """
-    wanted = list(dict.fromkeys(blends))
-    if not wanted:
-        return {}
-    url = f"{_BASE_URL}/{year}/RLP0N%20{year}%20Electricity%20all%20DSOs.xlsb"
-    try:
-        path, url = await _download_edition(
-            session, url, year, _RLP_TOKENS, suffix=".xlsb"
-        )
-    except (aiohttp.ClientError, TimeoutError, OSError, ValueError) as err:
-        _LOGGER.warning("Synergrid RLP download failed (%s): %s", url, err)
-        return {}
-    try:
-        return await asyncio.to_thread(_parse_rlp_blends, path, wanted)
-    except (
-        ImportError,  # pyxlsb missing: the manifest requirement was not installed
-        zipfile.BadZipFile,  # an xlsb is a zip container; a non-workbook fails here
-        struct.error,  # pyxlsb unpacks the binary records with struct
-        LookupError,
-        ValueError,
-        TypeError,
-        AttributeError,
-        ArithmeticError,
-        OSError,
-    ) as err:
-        _LOGGER.warning("Synergrid RLP parse failed (%s): %s", url, err)
-        return {}
-    finally:
-        await asyncio.to_thread(path.unlink, True)
 
 
 async def fetch_spp_weights(session: aiohttp.ClientSession, year: int) -> SppWeights:
@@ -263,32 +211,41 @@ async def _download_edition(
     url: str,
     year: int,
     tokens: tuple[str, ...],
-    **kwargs: str,
+    suffix: str | tuple[str, ...] = ".xlsx",
 ) -> tuple[Path, str]:
     """Download the year's workbook from ``url``, or from where the page lists it.
 
     Only an HTTP error sends it to the page: a timeout or a reset says nothing
     about the address. Returns the file and the address it came from, so a
-    later log line names the one that was read.
+    later log line names the one that was read. The file is named with that
+    address's extension (``_download``), ``suffix`` being the ones a listed
+    link may end in.
     """
     try:
-        return await _download(session, url, **kwargs), url
+        return await _download(session, url), url
     except aiohttp.ClientResponseError:
-        listed = await _listed_url(session, year, tokens, kwargs.get("suffix", ".xlsx"))
+        listed = await _listed_url(session, year, tokens, suffix)
         if listed is None or listed == url:
             raise
-    return await _download(session, listed, **kwargs), listed
+    return await _download(session, listed), listed
 
 
 async def _listed_url(
-    session: aiohttp.ClientSession, year: int, tokens: tuple[str, ...], suffix: str
+    session: aiohttp.ClientSession,
+    year: int,
+    tokens: tuple[str, ...],
+    suffix: str | tuple[str, ...],
 ) -> str | None:
     """The download page's link to the year's workbook, or None.
 
-    A link qualifies when it stays on Synergrid's site and its file name,
-    lower-cased, carries the year, every token and the suffix. The page lists
-    a year's revisions oldest first (spp-2023-...-v1.0, then v1.1), so the
-    last match is the current one.
+    A link qualifies when it stays on Synergrid's site, its file name ends in
+    the suffix, its path carries the year, in the folder or the file name, and
+    its file name or the text it is shown under, lower-cased, carries every
+    token. The year moved from the file name to the folder in 2027
+    (``2027/RLP/Curves RLPU.xlsx``), and the file name lost the tokens its
+    link text kept: "RLP0N 2027 Electricity all DSOs", as every year's since
+    2022. The page lists a year's revisions oldest first (spp-2023-...-v1.0,
+    then v1.1), so the last match is the current one.
     """
     try:
         async with checked_request(
@@ -301,17 +258,32 @@ async def _listed_url(
         _LOGGER.debug("Synergrid download page unavailable: %s", err)
         return None
     found: str | None = None
-    for href in _HREF_RE.findall(html):
-        url = urljoin(_PAGE_URL, href)
-        name = unquote(url.rsplit("/", 1)[-1]).lower()
+    for href in _HREF_RE.finditer(html):
+        url = urljoin(_PAGE_URL, href.group(1))
+        path = unquote(urlsplit(url).path).lower()
+        name = path.rsplit("/", 1)[-1]
+        text = _link_text(html, href.end())
         if (
             url.startswith(_SITE)
             and name.endswith(suffix)
-            and str(year) in name
-            and all(token in name for token in tokens)
+            and str(year) in path
+            and any(all(token in shown for token in tokens) for shown in (name, text))
         ):
             found = url
     return found
+
+
+def _link_text(html: str, at: int) -> str:
+    """The text between the tag whose address ends at ``at`` and the next
+    tag, its entities read and its spaces folded, lower-cased. Each search is
+    bounded (``_LINK_TAG_TAIL``, ``_LINK_TEXT_MAX``)."""
+    close = html.find(">", at, at + _LINK_TAG_TAIL)
+    if close < 0:
+        return ""
+    start = close + 1
+    end = html.find("<", start, start + _LINK_TEXT_MAX)
+    text = html[start : end if end >= 0 else start + _LINK_TEXT_MAX]
+    return " ".join(unescape(text).split()).lower()
 
 
 # Bytes buffered in memory before a write is handed to the executor. The file
@@ -320,9 +292,7 @@ async def _listed_url(
 _WRITE_BUFFER_BYTES = 4 * 1024 * 1024
 
 
-async def _download(
-    session: aiohttp.ClientSession, url: str, *, suffix: str = ".xlsx"
-) -> Path:
+async def _download(session: aiohttp.ClientSession, url: str) -> Path:
     """Stream ``url`` to a temp file (never into memory) and return its path.
 
     Every filesystem call goes through the executor. This runs on the event
@@ -331,8 +301,11 @@ async def _download(
     starts throttling dirty pages: long enough for HA to log a blocking-call
     warning and for every other integration's callbacks to stall behind it.
     Chunks are accumulated into a bounded buffer so the offload happens a few
-    times rather than once per network read.
+    times rather than once per network read. The file takes the address's
+    extension, which tells the load profile's reader a binary workbook from
+    an XML one.
     """
+    suffix = PurePosixPath(urlsplit(url).path).suffix.lower()
 
     def _open_temp() -> IO[bytes]:
         # Named factory with a concrete return type: asyncio.to_thread cannot
@@ -362,7 +335,7 @@ async def _download(
             async for chunk in resp.content.iter_chunked(1 << 16):
                 written += len(chunk)
                 if written > _MAX_BYTES:
-                    raise ValueError(f"SPP file exceeds {_MAX_BYTES} bytes")
+                    raise ValueError(f"Synergrid file exceeds {_MAX_BYTES} bytes")
                 buf += chunk
                 if len(buf) >= _WRITE_BUFFER_BYTES:
                     await asyncio.to_thread(_flush, bytes(buf))
@@ -644,56 +617,73 @@ def _parse_hourly_weights(path: Path) -> SppWeights:
     A header naming neither curve raises there, before the rest of the sheet is
     read.
     """
-    cell, row, value = _NS + "c", _NS + "row", _NS + "v"
     with WorkbookZip(path, _PARTS_MAX_UNPACKED_BYTES) as z:
         target = _resolve_sheet_path(z)
         strings = _shared_strings(z)
         z.allow(_SPP_MAX_UNPACKED_BYTES)
         columns: tuple[str, str] | None = None
         weights: SppWeights = {}
-        row_cells: dict[str, tuple[str | None, str | None]] = {}
-        # The open elements, and for each open cell whether its first value
-        # has been read and its text. Every element is dropped from its
-        # parent once it ends, so the tree holds the open path and no more:
-        # a cleared element still hangs off its parent, and a sheet of empty
-        # rows inside the budget held 470 MB that way. The tree runs up to a
-        # chunk ahead of the events, so nothing is looked up in it: a cell's
-        # value is read off its value's own end event.
-        open_path: list[Any] = []
-        values: list[tuple[bool, str | None]] = []
-        rows = 0
         with z.open(target) as fh:
-            for event, el in ET.iterparse(fh, events=("start", "end")):
-                if event == "start":
-                    open_path.append(el)
-                    if len(open_path) > _SPP_MAX_DEPTH:
-                        raise ValueError("the ex-ante sheet nests too deep")
-                    if el.tag == cell:
-                        values.append((False, None))
-                    continue
-                open_path.pop()
-                if el.tag == value:
-                    if open_path and open_path[-1].tag == cell and not values[-1][0]:
-                        values[-1] = (True, el.text)
-                elif el.tag == cell:
-                    row_cells[_column_of(el.get("r", ""))] = (
-                        el.get("t"),
-                        values.pop()[1],
-                    )
-                elif el.tag == row:
-                    rows += 1
-                    if rows > _SPP_MAX_ROWS:
-                        raise ValueError("the ex-ante sheet holds more than a year")
-                    if int(el.get("r", "0")) == 1:
-                        columns = _header_columns(row_cells, strings)
-                    elif columns is not None:
-                        _accumulate_row(row_cells, columns, weights)
-                    row_cells = {}
-                if open_path:
-                    del open_path[-1][:]
+            for number, cells in _sheet_cells(
+                fh, _SPP_MAX_ROWS, _SPP_MAX_CELLS, "ex-ante sheet"
+            ):
+                if number == 1:
+                    columns = _header_columns(cells, strings)
+                elif columns is not None:
+                    _accumulate_row(cells, columns, weights)
     if columns is None:
         raise KeyError("the ex-ante sheet has no header row")
     return weights
+
+
+def _sheet_cells(
+    fh: _Member | io.BytesIO, max_rows: int, max_cells: int, what: str
+) -> Iterator[tuple[int, dict[str, tuple[str | None, str | None]]]]:
+    """A worksheet's rows streamed off ``fh``: each row's number and its cells
+    by column letters, as their type and the text of their first value.
+
+    A sheet of more than ``max_rows`` rows, a row of more than ``max_cells``
+    cells, which are held until the row ends, or a sheet nested deeper than
+    ``_SHEET_MAX_DEPTH`` is refused, the refusal calling it ``what``.
+    """
+    cell, row, value = _NS + "c", _NS + "row", _NS + "v"
+    row_cells: dict[str, tuple[str | None, str | None]] = {}
+    # The open elements, and for each open cell whether its first value
+    # has been read and its text. Every element is dropped from its
+    # parent once it ends, so the tree holds the open path and no more:
+    # a cleared element still hangs off its parent, and a sheet of empty
+    # rows inside the budget held 470 MB that way. The tree runs up to a
+    # chunk ahead of the events, so nothing is looked up in it: a cell's
+    # value is read off its value's own end event.
+    open_path: list[Any] = []
+    values: list[tuple[bool, str | None]] = []
+    rows = cells = 0
+    for event, el in ET.iterparse(fh, events=("start", "end")):
+        if event == "start":
+            open_path.append(el)
+            if len(open_path) > _SHEET_MAX_DEPTH:
+                raise ValueError(f"the {what} nests too deep")
+            if el.tag == cell:
+                values.append((False, None))
+            continue
+        open_path.pop()
+        if el.tag == value:
+            if open_path and open_path[-1].tag == cell and not values[-1][0]:
+                values[-1] = (True, el.text)
+        elif el.tag == cell:
+            cells += 1
+            if cells > max_cells:
+                raise ValueError(f"the {what} holds a row of over {max_cells} cells")
+            row_cells[_column_of(el.get("r", ""))] = (el.get("t"), values.pop()[1])
+        elif el.tag == row:
+            rows += 1
+            if rows > max_rows:
+                raise ValueError(f"the {what} holds more than a year")
+            yield int(el.get("r", "0")), row_cells
+            row_cells = {}
+            cells = 0
+        if open_path:
+            del open_path[-1][:]
 
 
 def _header_columns(
@@ -735,240 +725,3 @@ def _accumulate_row(
         return
     key = (utc.month, utc.day, utc.hour)
     weights[key] = weights.get(key, 0.0) + value
-
-
-_RLP_SHEET = "RLP96UbyDGO"
-# Row layout of that sheet: 0 = DSO names, 1 = "DGO" labels, 2 = EAN codes,
-# then one quarter-hour per row as CET | Year | Month | Day | h | Min | Date |
-# one unit curve per DSO column. Only the local-time columns and the curves
-# are read; the CET serial is fixed UTC+1 and is not used.
-_RLP_FIRST_CURVE_COLUMN = 7
-_RLP_MONTH_COLUMN, _RLP_DAY_COLUMN, _RLP_HOUR_COLUMN = 2, 3, 4
-_RLP_YEAR_COLUMN = 1
-_RLP_CURVE_ROUNDING = 12
-# The sheet's size, measured on 6 November 2026 over the 2024 to 2026 files:
-# 32 columns, and 35.041 to 35.139 rows, one per quarter-hour of the year
-# under its header rows. pyxlsb builds every row as wide as the dimension
-# the sheet declares, and every row up to the last one a record numbers,
-# empty or not, so both are held to these: a 596 byte file declaring four
-# billion columns ran 27 s and took 1,4 GB.
-_RLP_MAX_COLUMNS: Final = 64
-_RLP_MAX_ROWS: Final = 40_000
-# And its records, measured on the same files: 1.261.502 to 1.265.018, three
-# of them column records (BrtColInfo). pyxlsb walks every record as it reads
-# the sheet, and keeps every column record ahead of the data: a 153 KB file
-# of three and a half million of them held 376 MB for 132 s inside the
-# budget. So the sheet is scanned before pyxlsb is handed it, and refused past
-# a column record per column it may declare, or past the records the largest
-# sheet it may declare holds, a row record and a cell per column a row.
-_BIFF12_COLUMN: Final = 0x003C
-_RLP_MAX_RECORDS: Final = _RLP_MAX_ROWS * (_RLP_MAX_COLUMNS + 1)
-
-
-def _parse_rlp_blends(path: Path, blends: Collection[str]) -> dict[str, RlpWeights]:
-    """Read the workbook once and reduce it to each requested blend.
-
-    The read is the expensive half, so the sheet is grouped into its distinct
-    DSO curves once and every blend is a combination of those groups. A blend
-    that cannot be reduced is dropped from the result; the others stand.
-    """
-    from pyxlsb import Workbook
-
-    # pyxlsb reads each member whole through the zip it is handed, which
-    # open_workbook would make a plain ZipFile. Opening the workbook reads
-    # its parts; the sheet is read by get_sheet.
-    with (
-        WorkbookZip(path, _PARTS_MAX_UNPACKED_BYTES) as z,
-        Workbook(fp=z) as workbook,
-    ):
-        z.allow(_RLP_MAX_UNPACKED_BYTES, vet=_check_rlp_records)
-        with workbook.get_sheet(_RLP_SHEET) as sheet:
-            groups = _rlp_groups_from_rows(_rlp_rows(sheet))
-    out: dict[str, RlpWeights] = {}
-    for blend in dict.fromkeys(blends):
-        try:
-            out[blend] = _weights_for_blend(groups, blend)
-        except ValueError as err:
-            _LOGGER.warning("Synergrid RLP blend %s unusable: %s", blend, err)
-    if not out:
-        raise ValueError("RLP sheet yielded no usable blend")
-    return out
-
-
-def _check_rlp_records(data: bytes) -> None:
-    """Refuse an RLP sheet holding more records or column records than the
-    RLP sheet may, or a record running past the sheet's end. Each record's
-    type and size are read as pyxlsb's reader reads them: the type's bytes
-    low first while the top bit is set, the size seven bits a byte, at most
-    four bytes each, and a type or size cut short ends the sheet."""
-    at, end = 0, len(data)
-    records = columns = 0
-    while at < end:
-        kind = 0
-        for shift in (0, 8, 16, 24):
-            if at == end:
-                return
-            byte = data[at]
-            at += 1
-            kind += byte << shift
-            if not byte & 0x80:
-                break
-        size = 0
-        for shift in (0, 7, 14, 21):
-            if at == end:
-                return
-            byte = data[at]
-            at += 1
-            size += (byte & 0x7F) << shift
-            if not byte & 0x80:
-                break
-        at += size
-        if at > end:
-            raise ValueError("RLP sheet holds a record running past its end")
-        records += 1
-        if records > _RLP_MAX_RECORDS:
-            raise ValueError(f"RLP sheet holds more than {_RLP_MAX_RECORDS} records")
-        if kind == _BIFF12_COLUMN:
-            columns += 1
-            if columns > _RLP_MAX_COLUMNS:
-                raise ValueError(
-                    f"RLP sheet holds more than {_RLP_MAX_COLUMNS} column records"
-                )
-
-
-def _rlp_rows(sheet: Any) -> Iterator[list[Any]]:
-    """The sheet's rows as values, refusing a sheet wider or longer than the
-    RLP's: the width before a row is built, the length as the rows come."""
-    dimension = sheet.dimension
-    width = None if dimension is None else dimension.c + dimension.w
-    if width is None or width > _RLP_MAX_COLUMNS:
-        raise ValueError(f"RLP sheet declares {width} columns")
-    for count, row in enumerate(sheet.rows(), 1):
-        if count > _RLP_MAX_ROWS:
-            raise ValueError(f"RLP sheet holds more than {_RLP_MAX_ROWS} rows")
-        yield [c.v for c in row]
-
-
-def _rlp_groups_from_rows(rows: Iterable[list[Any]]) -> _RlpGroups:
-    """The sheet's distinct DSO curves, which every blend is built from.
-
-    Synergrid's workbook lists one column per DSO sub-area, but only three
-    curves are distinct (Fluvius, the Walloon DSOs with the small ones,
-    Sibelga): the same Fluvius curve appears eight times. Curves are
-    deduplicated by value, not by name, so a sub-area that gains its own curve
-    counts once, and each group keeps how many columns share it and the names
-    they were printed under, which is what the blends select on.
-
-    Raises ``ValueError`` when the sheet holds no complete curve, which is what
-    a wrong sheet or a truncated download looks like.
-    """
-    header: list[Any] | None = None
-    keys: list[tuple[int, int, int]] = []
-    curves: list[list[float]] = []
-    for row in rows:
-        if header is None:
-            header = list(row)
-            continue
-        year = row[_RLP_YEAR_COLUMN] if len(row) > _RLP_YEAR_COLUMN else None
-        if not isinstance(year, (int, float)):
-            continue
-        values = row[_RLP_FIRST_CURVE_COLUMN:]
-        if not curves:
-            curves = [[] for _ in values]
-        if len(values) != len(curves):
-            raise ValueError("RLP sheet row has a different column count")
-        keys.append(
-            (
-                int(row[_RLP_MONTH_COLUMN]),
-                int(row[_RLP_DAY_COLUMN]),
-                int(row[_RLP_HOUR_COLUMN]),
-            )
-        )
-        for curve, value in zip(curves, values, strict=True):
-            curve.append(
-                float(value) if isinstance(value, (int, float)) else float("nan")
-            )
-    col_names = list(header[_RLP_FIRST_CURVE_COLUMN:]) if header else []
-    # Group the columns by value: each distinct curve, how many columns share
-    # it, and the sub-area names it was printed under (for the flanders blend).
-    sigs: dict[tuple[float, ...], int] = {}
-    group_curves: list[list[float]] = []
-    group_counts: list[int] = []
-    group_names: list[list[str]] = []
-    for idx, curve in enumerate(curves):
-        if any(value != value for value in curve):  # a column with gaps
-            continue
-        sig = tuple(round(v, _RLP_CURVE_ROUNDING) for v in curve)
-        group = sigs.get(sig)
-        if group is None:
-            group = len(group_curves)
-            sigs[sig] = group
-            group_curves.append(curve)
-            group_counts.append(0)
-            group_names.append([])
-        group_counts[group] += 1
-        group_names[group].append(str(col_names[idx]) if idx < len(col_names) else "")
-    if not group_curves or not keys:
-        raise ValueError("RLP sheet holds no complete curve")
-    return _RlpGroups(keys, group_curves, group_counts, group_names)
-
-
-def _weights_for_blend(groups: _RlpGroups, blend: str) -> RlpWeights:
-    """One DSO blend of the grouped curves, summed to local clock hours.
-
-    Three suppliers read the same sheet three ways, and each reproduces its own
-    published values to the cent, so the blend is what the caller asks for:
-
-      - "distinct": the equal mean of the three distinct curves. Eneco's
-        Belpex-RLP-M; averaging the columns as printed instead weights Flanders
-        eight to one and misses Eneco by up to 2,2 EUR/MWh in summer.
-      - "columns": the mean over every column, i.e. each distinct curve
-        weighted by how many sub-areas share it. energie.be's Belpex_RLP,
-        which its card defines as the mean "van de verschillende
-        distributienetbeheerders" read literally.
-      - "flanders": the Fluvius curve alone, identified by name. Energy Knights
-        sells in Flanders only and bills on the customer's DSO.
-      - "wallonia": the Walloon DSOs' curve alone (ORES and the DSOs sharing
-        its curve), identified by name. Bolt's printed quarterly Belpex index
-        is this curve's RLP-weighted quarter mean, in every region.
-
-    Raises ``ValueError`` when the flanders or wallonia blend finds no column
-    of its own, or
-    when the weights do not sum to about one over the year.
-    """
-    chosen = _blend_curves(groups.curves, groups.counts, groups.names, blend)
-    weights: RlpWeights = {}
-    for index, key in enumerate(groups.keys):
-        weights[key] = weights.get(key, 0.0) + chosen[index]
-    total = sum(weights.values())
-    if not 0.99 < total < 1.01:
-        raise ValueError(f"RLP weights sum to {total:.4f}, expected 1")
-    return weights
-
-
-def _blend_curves(
-    group_curves: list[list[float]],
-    group_counts: list[int],
-    group_names: list[list[str]],
-    blend: str,
-) -> list[float]:
-    """Reduce the distinct DSO groups to one per-quarter curve for ``blend``."""
-    length = len(group_curves[0])
-    named = {"flanders": "Fluvius", "wallonia": "ORES"}.get(blend)
-    if named is not None:
-        for curve, names in zip(group_curves, group_names, strict=True):
-            if any(n.strip().lower().startswith(named.lower()) for n in names):
-                return curve
-        raise ValueError(f"RLP sheet has no {named} curve for the {blend} blend")
-    if blend == "columns":
-        total_cols = float(sum(group_counts))
-        return [
-            sum(
-                curve[i] * count
-                for curve, count in zip(group_curves, group_counts, strict=True)
-            )
-            / total_cols
-            for i in range(length)
-        ]
-    count = float(len(group_curves))
-    return [sum(curve[i] for curve in group_curves) / count for i in range(length)]

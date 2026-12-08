@@ -303,8 +303,9 @@ Two subtleties are load-bearing:
 ### Why `defusedxml`
 
 XML parsing goes through `defusedxml.ElementTree` rather than the stdlib
-`xml.etree`, in BOTH `api.py` (`api.py`) and `synergrid.py`, which parses a
-remote workbook. `defusedxml>=0.7` is declared in `manifest.json` requirements.
+`xml.etree`, in BOTH `api.py` (`api.py`) and `synergrid.py`, which parses the
+remote workbooks, the load profile's XML sheet included (`_sheet_cells`).
+`defusedxml>=0.7` is declared in `manifest.json` requirements.
 
 Be precise about what this buys, because it is easy to overstate: the stdlib
 parser already refuses an EXTERNAL entity, raising `ParseError` rather than
@@ -1024,7 +1025,7 @@ helper's settings are looked up to pre-fill the day and night meter sensors
 (`flow_prefill.py`), only once utility_meter is set up, so its package is not
 imported on the event loop when it is not.
 
-## Part 3: the Synergrid SPP and RLP profiles (`synergrid.py`)
+## Part 3: the Synergrid SPP and RLP profiles (`synergrid.py`, `synergrid_rlp.py`)
 
 ### The RLP profile
 
@@ -1033,16 +1034,34 @@ cards index on: Eneco's Belpex-RLP-M is "het gewogen gemiddelde van de Belpex
 Day Ahead Market noteringen voor de betreffende maand, waarbij de
 wegingscoefficienten worden bepaald door het RLP verbruiksprofiel", the profile
 itself being "een rekenkundig gemiddelde van de RLP verbruiksprofielen voor alle
-distributienetbeheerders". `fetch_rlp_blends` downloads
-`synergrid.be/images/downloads/SLP-RLP-SPP/<year>/RLP0N <year> Electricity all DSOs.xlsb`
-(the 2026 address; Synergrid has moved the file every year, so when that address
-answers an HTTP error `_listed_url` reads the year's link off Synergrid's download
-page instead; about 3,4 MB, a binary workbook read with `pyxlsb`, the one runtime
-dependency added for it, its size held as [what a workbook may unpack to](#what-a-workbook-may-unpack-to)
-says), `_rlp_groups_from_rows` reduces its `RLP96UbyDGO` sheet
-to its distinct DSO curves, and each DSO **blend** the caller asks for is built
-from those as one hourly curve keyed by LOCAL (month, day, hour), all from the one
-download.
+distributienetbeheerders". `fetch_rlp_blends` (`synergrid_rlp.py`) downloads
+the workbook Synergrid's download page lists as "RLP0N <year> Electricity all
+DSOs", one column per DSO sub-area. For 2027 that is
+`synergrid.be/images/downloads/SLP-RLP-SPP/2027/RLP/Curves RLPU.xlsx`, 4,8 MB,
+the address asked first; Synergrid has moved the file every year, so when it
+answers an HTTP error `_listed_url` reads the year's link off the download page
+instead. A link qualifies when its path carries the year, in the folder or the
+file name, and its file name or the text it is shown under carries "rlp",
+"elec", "all" and "dso": 2027's file name lost both, which its link text and
+folder keep. To 2026 the workbook was binary, `RLP0N <year> Electricity all
+DSOs.xlsb`, about 3,4 MB, read with `pyxlsb`, the one runtime dependency added
+for it; 2027's is XML, streamed with the stdlib parser the SPP sheet is
+(`_sheet_cells`). The file is named after its address's extension, which picks
+the reader, and each is held as [what a workbook may unpack to](#what-a-workbook-may-unpack-to)
+says. Both carry the same `RLP96UbyDGO` sheet laid out alike, which
+`_rlp_groups_from_rows` reduces to its distinct DSO curves, and each DSO
+**blend** the caller asks for is built from those as one hourly curve keyed by
+LOCAL (month, day, hour), all from the one download.
+
+The 2027 folder also holds `RLP Electricity.xlsx`, 32,8 MB: the model the DSO
+curves are computed from, three cluster curves and a row of coefficients per
+DSO, beside one DSO's estimate. Curves RLPU is its "RLP by DGO rounded to 10
+decimals and total sum equals to one": on 8 December 2026 its Fluvius, Walloon
+and Sibelga columns were the three cluster curves to the tenth decimal in every
+quarter-hour but the year's last, which takes what brings each to a sum of one
+(0,3% of that quarter for Fluvius), and its AIESH column the estimate the model
+saves for AIESH, the same way. So the per-DSO file is read, and the model is
+not.
 
 The workbook lists one column per DSO sub-area but only three curves are
 distinct (Fluvius, the Walloon DSOs with the small ones, Sibelga); the same
@@ -1055,7 +1074,8 @@ than a single rule (the first three checked to the cent against the published
   Belpex-RLP-M; averaging the columns as printed instead weights Flanders eight
   to one and misses Eneco by up to 2,2 EUR/MWh in summer.
 - `columns` weights every column, i.e. each distinct curve by its number of
-  sub-areas (8 Fluvius, 15 Walloon, 2 Sibelga in the 2026 file). This is
+  sub-areas (8 Fluvius, 15 Walloon, 2 Sibelga in the 2026 file; 8, 12 and 2 in
+  2027's). This is
   energie.be's Belpex_RLP, which its card defines with the same words as Eneco
   but publishes the column reading of.
 - `flanders` is the Fluvius curve alone, found by a column name starting
@@ -1083,7 +1103,7 @@ quarters (0,000173 against 0,000086 for its neighbours in the 2026 file), so
 `_rlp_hour_weight` hands each of the two UTC hours that read as 02:00 half of
 it, while the per-day walk of the static year-to-date path, which is by wall
 clock, takes the key whole. The same download and temp-file discipline as the
-SPP file applies, with a `.xlsb` suffix. The coordinator fetches the profile for
+SPP file applies. The coordinator fetches the profile for
 an entry whose energy leg carries `rlp_indexed` (Eneco Zon & Wind Flex and Flex
 One, Energy Knights Essentia, energie.be Variabel, Frank Energie Variabel, and the
 custom monthly-average mode with its **Belpex RLP** box ticked) and holds an
@@ -1154,7 +1174,9 @@ any other leaves it for the entries still using it.
 
 Every blend comes out of one download. The four are reductions of the same
 sheet and the read is the expensive half (16 s against 2 s apiece on a Raspberry
-Pi 5 over the 2026 file), so `fetch_rlp_blends` groups the sheet into its
+Pi 5 over the 2026 file; 2027's XML sheet takes 11,4 s of CPU on an amd64
+server where 2026's binary one takes 8,7 s, so about 21 s on that Pi, off the
+event loop), so `fetch_rlp_blends` groups the sheet into its
 distinct DSO curves once and combines them per blend, and the coordinator keeps
 and persists all of them. The entry's own blend is its energy leg's
 (`_rlp_blend_for`), defaulting to `distinct` for a compensation entry with no
@@ -1313,6 +1335,7 @@ workbooks, measured on 6 November 2026:
 | --- | --- | --- |
 | SPP | 160 MiB | 9,5 MB of 2026's, 40,6 MB of 2025's |
 | RLP | 64 MiB | 20,8 MB of each from 2024 to 2026 |
+| RLP, XML | 160 MiB | 47,6 MB of 2027's (8 December 2026) |
 | Fluvius | 1 MiB | 39 to 43 KB of each sheet from 2023 to 2026 |
 | CWaPE | 2 MiB | 54 to 175 KB, RESA's the most |
 
@@ -1338,8 +1361,14 @@ rows inside the budget held 470 MB that way. Since the tree runs up to a chunk
 ahead of the events, nothing is looked up in it: a cell's value is read off
 its value's own end event. A sheet of more rows than a year's quarter-hours
 under a header (`_SPP_MAX_ROWS`, 40.000 against the 35.137 of 2024) or nested
-deeper than `_SPP_MAX_DEPTH` is refused, so the work a sheet of empty rows asks
-for is bounded with the memory.
+deeper than `_SHEET_MAX_DEPTH` is refused, so the work a sheet of empty rows asks
+for is bounded with the memory. A row's cells are held until the row ends, so a
+row of more than `_SPP_MAX_CELLS`, 128, is refused too, where the widest real
+ex-ante row takes 32 (2025's). The load profile's XML sheet streams through the
+same reader (`_sheet_cells`), held to `_RLP_MAX_ROWS`, to `_RLP_MAX_COLUMNS` cells
+a row and to the width its names row sets: a cell past that width, or naming no
+column, refuses the sheet, as the binary sheet is refused past the width it
+declares (`_xml_rows`).
 
 pyxlsb builds every row of the RLP sheet as wide as the dimension the sheet
 declares, and every row up to the last one a record numbers, empty ones

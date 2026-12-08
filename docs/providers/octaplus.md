@@ -634,8 +634,8 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   **The residual, stated plainly:** `Epex RLP M` weights the day-ahead by the
   residual load profile, and we resolve it against the plain arithmetic month
   mean, which sits about 3–4% below because consumption leans into the
-  expensive hours. The profile is now fetched (`synergrid.fetch_rlp_blends`,
-  the all-DSO `.xlsb` read with `pyxlsb`) and Eneco's Flex cards resolve on it,
+  expensive hours. The profile is now fetched (`synergrid_rlp.fetch_rlp_blends`,
+  Synergrid's all-DSO workbook) and Eneco's Flex cards resolve on it,
   reproducing Eneco's published values to the cent; OCTA+ stays on the plain
   mean until its own `Epex RLP M` is validated the same way against a published
   series, since its cards print a forecast and not a realised value to check

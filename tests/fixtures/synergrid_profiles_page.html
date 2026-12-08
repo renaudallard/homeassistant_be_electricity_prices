@@ -1,0 +1,795 @@
+
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="language" content="nl-BE">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="HandheldFriendly" content="true" />
+    <meta name="apple-mobile-web-app-capable" content="YES" />
+    <meta charset="utf-8">
+	<meta name="author" content="loft33">
+	<meta name="robots" content="max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+	<meta name="description" content="Synthetische lastprofielen – Synthetische productieprofielen - Reële lastprofielen">
+	<meta name="generator" content="Loft 33">
+	<title>Synthetische lastprofielen – Synthetische productieprofielen - Reële lastprofielen - Synergrid</title>
+	<link href="https://www.synergrid.be/fr/centre-de-documentation/statistiques-et-donnees/profils-slp-spp-rlp" rel="alternate" hreflang="fr-BE">
+	<link href="https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp" rel="alternate" hreflang="nl-BE">
+	<link href="/templates/loft33-main/favicon.ico" rel="icon" type="image/vnd.microsoft.icon">
+<link href="/media/vendor/joomla-custom-elements/css/joomla-alert.min.css?0.4.1" rel="stylesheet">
+	<link href="/plugins/system/gdpr/assets/css/cookieconsent.min.css?f81f6b" rel="stylesheet">
+	<link href="/plugins/system/gdpr/assets/css/jquery.fancybox.min.css?f81f6b" rel="stylesheet">
+	<link href="/media/plg_system_jcepro/site/css/content.min.css?86aa0286b6232c4a5b58f892ce080277" rel="stylesheet">
+	<link href="/templates/loft33-main/css/custom.css" rel="stylesheet">
+	<style>div.cc-window.cc-floating{max-width:32em}@media(max-width: 639px){div.cc-window.cc-floating:not(.cc-center){max-width: none}}div.cc-window, span.cc-cookie-settings-toggler, span.cc-cookie-domains-toggler{font-size:16px}div.cc-revoke{font-size:16px}div.cc-settings-label,span.cc-cookie-settings-toggle{font-size:14px}div.cc-window.cc-banner{padding:1em 1.8em}div.cc-window.cc-floating{padding:2em 1.8em}input.cc-cookie-checkbox+span:before, input.cc-cookie-checkbox+span:after{border-radius:1px}div.cc-center,div.cc-floating,div.cc-checkbox-container,div.gdpr-fancybox-container div.fancybox-content,ul.cc-cookie-category-list li,fieldset.cc-service-list-title legend{border-radius:0px}div.cc-window a.cc-btn,span.cc-cookie-settings-toggle{border-radius:0px}</style>
+	<style>.cc-revoke.cc-bottom {
+    display:none!important;
+}</style>
+<script src="/media/vendor/jquery/js/jquery.min.js?3.7.1"></script>
+	<script type="application/json" class="joomla-script-options new">{"system.language":{"tag":"nl-BE"},"joomla.jtext":{"MOD_FINDER_SEARCH_VALUE":"Zoeken &hellip;","ERROR":"Fout","MESSAGE":"Bericht","NOTICE":"Opmerking","WARNING":"Waarschuwing","SUCCESS":"Success","JCLOSE":"Sluiten","JOK":"OK","JOPEN":"Open"},"system.paths":{"root":"","rootFull":"https:\/\/www.synergrid.be\/","base":"","baseFull":"https:\/\/www.synergrid.be\/"},"csrf.token":"00000000000000000000000000000000","plg_system_schedulerunner":{"interval":300}}</script>
+	<script src="/media/system/js/core.min.js?f81f6b"></script>
+	<script src="/media/com_finder/js/finder.min.js?f81f6b" type="module"></script>
+	<script src="/media/system/js/messages.min.js?f81f6b" type="module"></script>
+	<script src="/plugins/system/gdpr/assets/js/jquery.fancybox.min.js?f81f6b" defer></script>
+	<script src="/plugins/system/gdpr/assets/js/cookieconsent.min.js?f81f6b" defer></script>
+	<script src="/plugins/system/gdpr/assets/js/init.js?f81f6b" defer></script>
+	<script src="/media/plg_system_schedulerunner/js/run-schedule.min.js?f81f6b" type="module"></script>
+	<script src="/templates/loft33-main/js/grunticon.loader.js"></script>
+	<script src="/templates/loft33-main/js/default.js"></script>
+	<script src="/media/plg_system_rsfprecaptchav3/js/script.js?f81f6b"></script>
+	
+	
+	<script>var gdprConfigurationOptions = { complianceType: 'opt-in',
+																			  cookieConsentLifetime: 365,
+																			  cookieConsentSamesitePolicy: '',
+																			  cookieConsentSecure: 0,
+																			  cookieJoomlaSettings: 0,
+																			  cookieConsentDomain: '',
+																			  cookieConsentPath: '/',
+																			  disableFirstReload: 0,
+																	  		  blockJoomlaSessionCookie: 0,
+																			  blockExternalCookiesDomains: 0,
+																			  externalAdvancedBlockingModeCustomAttribute: '',
+																			  allowedCookies: '',
+																			  blockCookieDefine: 1,
+																			  autoAcceptOnNextPage: 0,
+																			  revokable: 1,
+																			  lawByCountry: 0,
+																			  checkboxLawByCountry: 0,
+																			  blockPrivacyPolicy: 0,
+																			  cacheGeolocationCountry: 1,
+																			  countryAcceptReloadTimeout: 1000,
+																			  usaCCPARegions: null,
+																			  countryEnableReload: 1,
+																			  customHasLawCountries: [""],
+																			  dismissOnScroll: 0,
+																			  dismissOnTimeout: 0,
+																			  containerSelector: 'body',
+																			  hideOnMobileDevices: 0,
+																			  autoFloatingOnMobile: 0,
+																			  autoFloatingOnMobileThreshold: 1024,
+																			  autoRedirectOnDecline: 0,
+																			  autoRedirectOnDeclineLink: '',
+																			  showReloadMsg: 0,
+																			  showReloadMsgText: 'Applying preferences and reloading the page...',
+																			  showConsentID: 0,
+																			  defaultClosedToolbar: 0,
+																			  toolbarLayout: 'basic',
+																			  toolbarTheme: 'block',
+																			  toolbarButtonsTheme: 'allow_first',
+																			  revocableToolbarTheme: 'basic',
+																			  toolbarPosition: 'bottom',
+																			  toolbarCenterTheme: 'compact',
+																			  revokePosition: 'revoke-bottom',
+																			  toolbarPositionmentType: 1,
+																			  positionCenterSimpleBackdrop: 0,
+																			  positionCenterBlurEffect: 1,
+																			  positionCenterBlurEffectAlwaysFirstVisit: 0,
+																			  preventPageScrolling: 0,
+																			  popupEffect: 'fade',
+																			  popupBackground: '#000000',
+																			  popupText: '#ffffff',
+																			  popupLink: '#ffffff',
+																			  buttonBackground: '#ffffff',
+																			  buttonBorder: '#ffffff',
+																			  buttonText: '#000000',
+																			  highlightOpacity: '95',
+																			  highlightBackground: '#333333',
+																			  highlightBorder: '#ffffff',
+																			  highlightText: '#ffffff',
+																			  highlightDismissBackground: '#333333',
+																		  	  highlightDismissBorder: '#ffffff',
+																		 	  highlightDismissText: '#ffffff',
+																			  autocenterRevokableButton: 0,
+																			  hideRevokableButton: 0,
+																			  hideRevokableButtonOnscroll: 1,
+																			  customRevokableButton: 1,
+																			  customRevokableButtonAction: 0,
+																			  headerText: 'Cookies gebruikt op de website!',
+																			  messageText: 'Wij gebruiken cookies om je gebruikservaring te verbeteren. Door te klikken op \'Alle cookies accepteren\', ga je akkoord met het gebruik ervan. Als je je voorkeuren wil personaliseren, kan dat via \'Cookie-instellingen\'.',
+																			  denyMessageEnabled: 1, 
+																			  denyMessage: 'U heeft cookies geweigerd, om de beste ervaring op deze website te garanderen vragen wij u om toestemming voor het gebruik van cookies.',
+																			  placeholderBlockedResources: 0, 
+																			  placeholderBlockedResourcesAction: '',
+																	  		  placeholderBlockedResourcesText: 'COM_GDRP_BLOCKED_RESOURECES',
+																			  placeholderIndividualBlockedResourcesText: 'COM_GDRP_INDIVIDUAL_BLOCKED',
+																			  placeholderIndividualBlockedResourcesAction: 0,
+																			  placeholderOnpageUnlock: 0,
+																			  scriptsOnpageUnlock: 0,
+																			  autoDetectYoutubePoster: 0,
+																			  autoDetectYoutubePosterApikey: 'AIzaSyAV_WIyYrUkFV1H8OKFYG8wIK8wVH9c82U',
+																			  dismissText: 'Ik snap het!',
+																			  allowText: 'Mijn keuzes bevestigen',
+																			  denyText: 'Cookies weigeren',
+																			  cookiePolicyLinkText: '',
+																			  cookiePolicyLink: '',
+																			  cookiePolicyRevocableTabText: '',
+																			  cookiePolicyRevocableTabIcon: 'text',
+																			  cookiePolicyRevocableTabIconCustom: '',
+																			  privacyPolicyLinkText: 'Lees meer over onze \'Cookies en bescherming van persoonsgegevens\'',
+																			  privacyPolicyLink: 'cookies-en-bescherming-van-persoonsgegevens',
+																			  googleCMPTemplate: 0,
+																			  enableGdprBulkConsent: 0,
+																			  displayBulkConsentDomains: 0,
+																			  bulkConsentDomains: [""],
+																			  enableCustomScriptExecGeneric: 0,
+																			  customScriptExecGeneric: '',
+																			  categoriesCheckboxTemplate: 'cc-checkboxes-filled',
+																			  toggleCookieSettings: 1,
+																			  toggleCookieSettingsLinkedView: 0,
+																			  toggleCookieSettingsButtonsArea: 0,
+ 																			  toggleCookieSettingsLinkedViewSefLink: '/nl/component/gdpr/',
+																	  		  toggleCookieSettingsText: '<span class="cc-cookie-settings-toggle" role="button" tabindex="0">Cookie-instellingen <span class="cc-cookie-settings-toggler">&#x25EE</span></span>',
+																			  toggleCookieSettingsButtonBackground: '#333333',
+																			  toggleCookieSettingsButtonBorder: '#ffffff',
+																			  toggleCookieSettingsButtonText: '#ffffff',
+																			  showLinks: 1,
+																			  blankLinks: '_blank',
+																			  autoOpenPrivacyPolicy: 0,
+																			  openAlwaysDeclined: 0,
+																			  cookieSettingsLabel: 'Cookie-instellingen:',
+															  				  cookieSettingsDesc: 'Kies welk soort cookies u wilt uitschakelen door op de selectievakjes te klikken. Klik op een categorienaam voor meer informatie over gebruikte cookies.',
+																			  cookieCategory1Enable: 1,
+																			  cookieCategory1Name: 'Noodzakelijk',
+																			  cookieCategory1Locked: 1,
+																			  cookieCategory2Enable: 1,
+																			  cookieCategory2Name: 'Voorkeuren',
+																			  cookieCategory2Locked: 1,
+																			  cookieCategory3Enable: 1,
+																			  cookieCategory3Name: 'Statistieken',
+																			  cookieCategory3Locked: 0,
+																			  cookieCategory4Enable: 1,
+																			  cookieCategory4Name: 'Marketing',
+																			  cookieCategory4Locked: 0,
+																			  cookieCategoriesDescriptions: {},
+																			  alwaysReloadAfterCategoriesChange: 0,
+																			  preserveLockedCategories: 1,
+																			  declineButtonBehavior: 'hard',
+																			  honorGpc: 0,
+																			  blockCheckedCategoriesByDefault: 0,
+																			  reloadOnfirstDeclineall: 0,
+																			  trackExistingCheckboxSelectors: '',
+															  		  		  trackExistingCheckboxConsentLogsFormfields: 'name,email,subject,message',
+																			  allowallShowbutton: 1,
+																			  allowallText: 'Alle cookies accepteren',
+																			  allowallButtonBackground: '#ffffff',
+																			  allowallButtonBorder: '#ffffff',
+																			  allowallButtonText: '#000000',
+																			  allowallButtonTimingAjax: 'fast',
+																			  includeAcceptButton: 1,
+																			  includeDenyButton: 0,
+																			  trackConsentDate: 0,
+																			  execCustomScriptsOnce: 1,
+																			  optoutIndividualResources: 0,
+																			  blockIndividualResourcesServerside: 0,
+																			  disableSwitchersOptoutCategory: 0,
+																			  autoAcceptCategories: 0,
+																			  allowallIndividualResources: 1,
+																			  blockLocalStorage: 0,
+																			  blockSessionStorage: 0,
+																			  externalAdvancedBlockingModeTags: 'iframe,script,img,source,link',
+																			  enableCustomScriptExecCategory1: 0,
+																			  customScriptExecCategory1: '',
+																			  enableCustomScriptExecCategory2: 0,
+																			  customScriptExecCategory2: '',
+																			  enableCustomScriptExecCategory3: 0,
+																			  customScriptExecCategory3: '',
+																			  enableCustomScriptExecCategory4: 0,
+																			  customScriptExecCategory4: '',
+																			  enableCustomDeclineScriptExecCategory1: 0,
+																			  customScriptDeclineExecCategory1: '',
+																			  enableCustomDeclineScriptExecCategory2: 0,
+																			  customScriptDeclineExecCategory2: '',
+																			  enableCustomDeclineScriptExecCategory3: 0,
+																			  customScriptDeclineExecCategory3: '',
+																			  enableCustomDeclineScriptExecCategory4: 0,
+																			  customScriptDeclineExecCategory4: '',
+																			  enableCMPPreferences: 0,
+																			  enableGTMEventsPreferences: 0,
+																			  enableCMPStatistics: 0,
+																			  enableGTMEventsStatistics: 0,
+																			  enableCMPAds: 0,
+																			  enableUETAds: 0,
+																			  enableGTMEventsAds: 0,
+																			  enableClarityAnalytics: 0,
+                                                                              enableClarityAds: 0,
+																			  fancyboxAlwaysBody: 0,
+																			  debugMode: 0
+																		};var gdpr_ajax_livesite='https://www.synergrid.be/';var gdpr_enable_log_cookie_consent=1;</script>
+	<script>var gdprUseCookieCategories=1;var gdpr_ajaxendpoint_cookie_category_desc='https://www.synergrid.be/index.php?option=com_gdpr&task=user.getCookieCategoryDescription&format=raw&lang=nl';</script>
+	<script>var gdprJSessCook='b53b0cdf017c215278587124bd3ffe2d';var gdprJSessVal='00000000000000000000000000000000';var gdprJAdminSessCook='39ac1f8ef2d18010446ee37757f90d5f';var gdprPropagateCategoriesSession=1;var gdprAlwaysPropagateCategoriesSession=1;var gdprAlwaysCheckCategoriesSession=0;</script>
+	<script>var gdprFancyboxWidth=700;var gdprFancyboxHeight=800;var gdprCloseText='Close';</script>
+	<script>document.addEventListener('DOMContentLoaded', function() { RSFormProReCAPTCHAv3Init("6Lc9IassAAAAAFyWojqAFeii7wldk2ijoW7At1NT", "pageview"); });</script>
+	<link href="https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp" rel="alternate" hreflang="x-default">
+	<script src="https://www.google.com/recaptcha/api.js?render=6Lc9IassAAAAAFyWojqAFeii7wldk2ijoW7At1NT" async defer></script>
+	<!-- Start: Google Structured Data -->
+			 <script type="application/ld+json" data-type="gsd"> { "@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [ { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.synergrid.be/nl/" }, { "@type": "ListItem", "position": 2, "name": "Documentencentrum", "item": "https://www.synergrid.be/nl/documentencentrum" }, { "@type": "ListItem", "position": 3, "name": "Statistieken &amp; gegevens", "item": "https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens" }, { "@type": "ListItem", "position": 4, "name": "Profielen - SLP-SPP-RLP", "item": "https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp" } ] } </script>
+			<!-- End: Google Structured Data -->
+
+
+    <link rel="apple-touch-icon" href="/templates/loft33-main/apple-touch-icon.png" />
+
+    <meta name="application-name" content="Synergrid">
+    <meta name="msapplication-TileColor" content="#fff">
+    <meta name="msapplication-TileImage" content="/templates/loft33-main/windows-tile.png">
+
+    <script type="text/javascript">
+        function loadGruntIcons() {
+            grunticon(["/templates/loft33-main/icons/icons.data.svg.css", "/templates/loft33-main/icons/icons.data.png.css", "/templates/loft33-main/icons/icons.fallback.css"], grunticon.svgLoadedCallback);
+            jQuery('html').removeClass('grunticon').addClass('grunticon');
+        }
+        jQuery(document).ready(function() {
+            loadGruntIcons();
+        });
+    </script>
+    <noscript><link href="/templates/loft33-main/icons/icons.fallback.css" rel="stylesheet"></noscript>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        var _paq = window._paq = window._paq || [];
+        _paq.push(["disableCookies"]);
+        _paq.push(['trackPageView']);
+        _paq.push(['enableLinkTracking']);
+        (function() {
+            var u="https://loft33.matomo.cloud/";
+            _paq.push(['setTrackerUrl', u+'matomo.php']);
+            _paq.push(['setSiteId', '2']);
+            var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
+            g.async=true; g.src='//cdn.matomo.cloud/loft33.matomo.cloud/matomo.js'; s.parentNode.insertBefore(g,s);
+        })();
+    </script>
+
+</head>
+
+<body class="lang-nl default  profielen-slp-spp-rlp">
+    <header class="pageHeader">
+        <div class="wrapper fullWidth">
+            <div class="logo">
+                <a href="https://www.synergrid.be/nl"><i class="logo-synergrid" data-grunticon-embed></i></a>
+                            </div>
+
+                            <div class="btnMenu"><div class="btnWrapper"><div class="btnText">MENU</div><div class="ico"><hr class="one"/><hr class="two"/><hr class="three"/></div></div></div>
+            
+            <div class="moduletable  topMenu">
+        <ul class="mod-menu mod-list nav ">
+<li class=""><a href="/nl/login" >Login</a></li><li class=""><a href="/nl/contact" >Contact</a></li></ul>
+</div>
+<div class="moduletable  search">
+        
+<form class="mod-finder js-finder-searchform form-search" action="/nl/zoek" method="get" role="search">
+	<div class="searchInput"><input type="text" name="q" id="mod-finder-searchword128" class="js-finder-search-query form-control" value="" placeholder="Zoeken &hellip;"></div><label for="mod-finder-searchword128" class="visually-hidden finder"><i class="icon-search" data-grunticon-embed ></i></label>
+			</form>
+</div>
+<div class="moduletable  breadcrumb">
+        <nav class="mod-breadcrumbs__wrapper" aria-label="Breadcrumb">
+	<ol class="mod-breadcrumbs breadcrumb px-3 py-2">
+					<!-- <li class="mod-breadcrumbs__divider float-start">
+				<span class="divider icon-location icon-fw" aria-hidden="true"></span>
+			</li> -->
+		
+		<li class="mod-breadcrumbs__item breadcrumb-item"><a href="/nl/" class="pathway"><span>Home</span></a></li><li class="mod-breadcrumbs__item breadcrumb-item"><a href="/nl/documentencentrum" class="pathway"><span>Documentencentrum</span></a></li><li class="mod-breadcrumbs__item breadcrumb-item"><a href="/nl/documentencentrum/statistieken-gegevens" class="pathway"><span>Statistieken &amp; gegevens</span></a></li><li class="mod-breadcrumbs__item breadcrumb-item active"><span>Profielen - SLP-SPP-RLP</span></li>	</ol>
+	</nav>
+</div>
+
+        </div>
+    </header>
+
+    <main>
+
+                    <div class="moduletable ">
+        
+<div class="herobanner" style="background-image: url(/images/banners/synergrid-hero-content-8.jpg);" >
+					
+
+
+<div class="decor"><i class="art-logo" data-grunticon-embed></i></div>
+
+
+</div>
+</div>
+
+        
+        
+        <div class="wrapper">
+            
+            <article>
+                <div id="system-message-container" aria-live="polite"></div>
+
+                <div class="com-content-article item-page" >
+	<div class="wrapper small">
+	
+	
+	
+		
+		
+	
+	
+		
+								<div  class="com-content-article__body">
+		<h1>Profielen - SLP-SPP-RLP</h1>
+<p>Vanaf MIG6 (Message Implementation Guide voor de informatie- en gegevensuitwisselingen energiemarkt) is de markt geëvolueerd van een allocatiemodel op basis van synthetische lastprofielen (SLP) naar een model op basis van een combinatie van een SLP voor de exclusief nachtvolumes (EX) elektriciteit en genormaliseerde Real Load Profiles (RLP) voor de andere elektriciteits- of gasvolumes.<br>Anderzijds is er ook nog een synthetisch productie profiel (SPP) om de productie opgewekt door fotovoltaïsche installaties in het distributienet van een DNB te modelleren.</p>
+<table class="pageRowPicture">
+<tbody>
+<tr>
+<td><img src="/images/content/synergrid-netwerk-buizen.jpg" alt="synergrid netwerk buizen" width="960" height="400"></td>
+<td>
+<h2>RLP0N</h2>
+<p>Real Load Profile 0 Normalized (RLP0N) wordt gebruikt voor alle ToU (Time-of-Uses), uitgezonderd voor de Exclusief Nacht ToU. Dit profiel heeft de vorm van de ex-ante gedefinieerde infeed min het AMR (automatic meter readings) gemeten profiel van de betrokken toegangspunten (Elektriciteit) of betrokken GOS (Gas).</p>
+<h2>SLP EX</h2>
+<p>Het synthetisch lastprofiel ‘exclusief nacht’ wordt gebruikt voor de Exclusief Nacht ToU.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<table class="pageRowPicture">
+<tbody>
+<tr>
+<td>
+<h2>SPP ex-ante and ex-post</h2>
+<p>Het ex-ante synthetisch productieprofiel laat toe om geruime tijd op voorhand een inschatting te maken van de verwachte productie van een PV-installatie. Dit is van belang voor het bepalen van geschatte volumes. Het ex-post synthetisch productieprofiel wordt gebruikt om de totale historische PV-productie van een DNB nauwkeurig te modelleren, nodig in de settlement processen.</p>
+<p>Meer details over de bepaling en modellering van deze curves kunnen worden teruggevonden in de jaarlijkse handboeken voor respectievelijk de RLP/SLP EX en SPP.</p>
+<p>Voor de jaarlijkse profielen en details kunt u terecht in de onderstaande documenten.</p>
+</td>
+<td><img src="/images/content/synergrid-registratie-metingen.jpg" alt="synergrid registratie metingen" width="960" height="400"></td>
+</tr>
+</tbody>
+</table>
+<h2>Profielen 2027</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/Curves%20RLPU.xlsx">RLP0N 2027 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/RLP%20Electricity.xlsx">RLP0N 2027 Electricity</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/RLP%20Electricity%20-%20Parameters.xlsx">RLP0N 2027 Electricty - Parameters</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/Curves%20GOSU.xlsx">RLP0N 2027 Gas GOS</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/RLP%20Gas.xlsx">RLP0N 2027 Gas</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/RLP/RLP%20Gas%20-%20Parameters.xlsx">RLP0N 2027 Gas - Parameters</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/lp-handbook-2027_Final.pdf">LP Handbook 2027</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/SLP_EX_2027.xlsx">SLP EX 2027</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/SLP_EX_parameters_2027.xlsx">SLP EX parameters 2027</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2027/SPP_ex-ante_2027.xlsx">SPP 2027 ex-ante&nbsp;and ex-post</a></li>
+</ul>
+<h2>Profielen 2026</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Electricity%20all%20DSOs.xlsb">RLP0N 2026 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Electricity.xlsb">RLP0N 2026 Electricity</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Electricity%20-%20Parameters.xlsb">RLP0N 2026 Electricty - Parameters</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Gas%20GOS.xlsb">RLP0N 2026 Gas GOS</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Gas.xlsb">RLP0N 2026 Gas</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/RLP0N%202026%20Gas%20-%20Parameters.xlsb">RLP0N 2026 Gas - Parameters</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/SLP_EX_2026.xlsb">SLP EX 2026</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/SLP_EX_parameters_2026.xlsb">SLP EX parameters 2026</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/SPP_ex-ante_and_ex-post_2026.xlsx">SPP 2026 ex-ante&nbsp;and ex-post</a></li>
+<li><a href="/images/downloads/SLP-RLP-SPP/2026/SPP%20Handbook%202026.pdf">Handbook SPP 2026</a></li>
+</ul>
+<h2>Profielen 2025</h2>
+<h3>RLP</h3>
+<p>Merk op dat voor de RLP0N voor 2025, er is overgeschakeld op 1 model per regio. Dit ondervangt ook de impact van de structuurwijzigingen in Vlaanderen, de nieuwe DNBs vallen immers onder het model voor Vlaanderen.</p>
+<ul>
+<li><a href="/images/downloads/RLP0N%202025%20Electricity%20all%20DSOs.xlsb" class="wf_file">RLP0N 2025 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/RLP0N%202025%20Electricity.xlsb" class="wf_file">RLP0N 2025 Electricity</a></li>
+<li><a href="/images/downloads/RLP0N%202025%20Electricity%20-%20Parameters.xlsb" class="wf_file">RLP0N 2025 Electricity - Parameters</a></li>
+<li><a href="/images/downloads/RLP0N%202025%20Gas%20GOS.xlsb" class="wf_file">RLP0N 2025 Gas GOS</a></li>
+<li><a href="/images/downloads/RLP0N%202025%20Gas.xlsb" class="wf_file">RLP0N 2025 Gas.xlsb</a></li>
+<li><a href="/images/downloads/RLP0N%202025%20Gas%20-%20Parameters.xlsb" class="wf_file">RLP0N 2025 Gas - Parameters</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/SLP_EX_2025.xlsb" class="wf_file">SLP EX 2025</a></li>
+<li><a href="/images/downloads/SLP_EX_parameters_2025.xlsb" class="wf_file">SLP EX parameters 2025 </a></li>
+</ul>
+<h3>SPP</h3>
+<p>Merk op dat voor de SPP 2025 het ex-ante model is aangepast: er wordt nu gebruikt gemaakt van 1 model (ModelBE, kolom AF) voor gans België. Dit ondervangt ook de impact van de structuurwijzignen in Vlaanderen, de nieuwe DNBs vallen immers ook onder dit nieuwe model.</p>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2025/spp-2025-ex-ante-and-ex-post_v3.0.xlsx" class="wf_file">SPP 2025 ex ante and ex post</a></li>
+</ul>
+<h2>Profielen 2024</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2024/lp-handbook-2024-v1.pdf" class="wf_file">Handbook LP 2024</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_elec_all_DSOs.xlsb" class="wf_file">RLP0N2024 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_elec.xlsb" target="_blank" class="wf_file">RLP0N2024 Electricity</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_elec_par.xls" target="_blank" class="wf_file">RLP0N2024 Electricity - Parameters</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_gas_gos.xlsb" target="_blank" class="wf_file">RLP0N2024 Gas GOS</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_gas.xlsb" target="_blank" class="wf_file">RLP0N2024 Gas</a></li>
+<li><a href="/images/downloads/profielen_website/rlp0n2024_gas_par.xls" target="_blank" class="wf_file">RLP0N2024 Gas - Parameters</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/profielen_website/SLP_EX_2024.xlsb" class="wf_file">SLP EX2024</a></li>
+<li><a href="/images/downloads/profielen_website/SLP_EX_parameters_2024.xlsb" target="_blank" class="wf_file">SLP EX2024 - Parameters</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/SLP-RLP-SPP/2024/spp-handbook-2024.pdf" class="wf_file">Handbook SPP 2024</a></li>
+<li><a href="/images/downloads/spp-2024-ex-ante-and-ex-post_v3.0.xlsx">SSP 2024 – ex ante and ex-post – v3.0</a>&nbsp; (rechts klikken en save)</li>
+</ul>
+<h2>Profielen 2023</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/lp-handbook-2023-v1.docx" target="_blank" class="wf_file">Handbook LP 2023</a></li>
+<li><a href="/images/downloads/rlp0n2023-electricity-all-dsos.xlsb" target="_blank" class="wf_file">RLP0N2023 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/rlp0n2023-electricity.xlsb" target="_blank" class="wf_file">RLP0N2023 Electricity</a></li>
+<li><a href="/images/downloads/rlp0n2023-electricity-parameters.xlsb" target="_blank" class="wf_file">RLP0N2023 Electricity - Parameters</a></li>
+<li><a href="/images/downloads/Monthly_values_RLP0N_Electricity.pdf" target="_blank">Monthly_values_RLP0N_Electricity</a></li>
+<li><a href="/images/downloads/rlp0n2023-gas-gos.xlsb" target="_blank" class="wf_file">RLP0N2023 Gas GOS</a></li>
+<li><a href="/images/downloads/rlp0n2023-gas.xlsb" target="_blank" class="wf_file">RLP0N2023 Gas</a></li>
+<li><a href="/images/downloads/rlp0n2023-gas-parameters.xlsb" target="_blank" class="wf_file">RLP0N2023 Gas - Parameters</a></li>
+<li><a href="/images/downloads/Monthly_values_RLP0N_Gas.pdf" target="_blank">Monthly_values_RLP0N_Gas</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/slp-ex2023-1.xls" target="_blank" class="wf_file">SLP EX2023</a></li>
+<li><a href="/images/downloads/slp-ex2023-parameters-1.xls" target="_blank" class="wf_file">SLP EX2023 - Parameters</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/spp-handbook-2023-v0.docx" target="_blank" class="wf_file">Handbook SPP 2023</a></li>
+<li><a href="/images/downloads/spp-2023-ex-ante-and-ex-post-v1.0.xlsx" target="_blank" class="wf_file">SPP2023 - ex ante and ex-post - v1.0</a></li>
+<li><a href="/images/downloads/spp-2023-ex-ante-and-ex-post-v1.1.xlsx" target="_blank" class="wf_file">SPP2023 - ex ante and ex-post - v1.1</a></li>
+<li><a href="/images/downloads/spp-2024-ex-ante-and-ex-post_v3.0.xlsx" target="_blank" class="wf_file">SPP2024 - ex ante and ex-post - v3.0</a></li>
+</ul>
+<h2>Profielen 2022</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2022v2.pdf" target="_blank" class="wf_file">Handbook LP 2022</a></li>
+<li><a href="/images/downloads/rlp0n2022-electricity-all-dsos.xlsb" target="_blank" class="wf_file">RLP0N2022 Electricity all DSOs</a></li>
+<li><a href="/images/downloads/rlp0n2022_electricity.xlsb" target="_blank" class="wf_file">RLP0N2022 Electricity</a></li>
+<li><a href="/images/downloads/rlp0n2022_electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2022 Electricity – Parameters</a></li>
+<li><a href="/images/downloads/rlp0n2022-gas-gos.xlsb" target="_blank" class="wf_file">RLP0N2022 Gas GOS</a></li>
+<li><a href="/images/downloads/rlp0n2022-gas.xlsb" target="_blank" class="wf_file">RLP0N2022 Gas</a></li>
+<li><a href="/images/downloads/rlp0n2022-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2022 Gas – Parameters</a></li>
+</ul>
+<h3>SLP EX</h3>
+<ul>
+<li><a href="/images/downloads/slp-ex-2022.xls" target="_blank" class="wf_file">SLP EX2022</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-spp-2022.pdf" target="_blank" class="wf_file">Handbook SPP 2022</a></li>
+<li><a href="/images/downloads/spp-2022-ex-ante-and-ex-post-v1.xlsx" target="_blank" class="wf_file">SPP2022 – ex ante and ex-post – v1.0</a></li>
+<li><a href="/images/downloads/spp-2022-ex-ante-and-ex-post-v2.xlsx" target="_blank" class="wf_file">SPP2022 – ex-ante and ex-post – v2.0</a></li>
+<li><a href="/images/downloads/spp-2022-ex-ante-and-ex-post-v3.xlsx" target="_blank" class="wf_file">SPP2022 – ex-ante and ex-post – v3.0</a></li>
+</ul>
+<h2>Profielen 2021</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2021.pdf" target="_blank" class="wf_file">Handbook LP 2021</a></li>
+<li><a href="/images/downloads/rlp0n2021-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2021 Electricity excl KCF</a></li>
+<li><a href="/images/downloads/rlp0n2021-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2021 Electricity Parameters</a></li>
+<li><a href="/images/downloads/rlp0n2021-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2021 Gas excl KCF</a></li>
+<li><a href="/images/downloads/rlp0n2021-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2021 Gas Parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2021.pdf" target="_blank" class="wf_file">Handbook SLP 2021</a></li>
+<li><a href="/images/downloads/slp-ex-2021-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2021 excl KCF</a></li>
+<li><a href="/images/downloads/slpu-2021.xlsx" target="_blank" class="wf_file">SLPU 2021</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-spp-2021.pdf" target="_blank" class="wf_file">Handbook SPP 2021</a></li>
+<li><a href="/images/downloads/spp-2021-ex-ante-and-ex-post-v1-0.xlsx" target="_blank" class="wf_file">SPP 2021 (Ex-ante and Ex-post) v1.0</a></li>
+<li><a href="/images/downloads/spp-2021-ex-ante-and-ex-post-v2-0.xlsx" target="_blank" class="wf_file">SPP 2021 (Ex-ante and Ex-post) v2.0</a></li>
+<li><a href="/images/downloads/spp-2021-ex-ante-and-ex-post-v3-0.xlsx" target="_blank" class="wf_file">SPP 2021 (Ex-ante and Ex-post) v3.0</a></li>
+</ul>
+<h2>Profielen 2020</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2020.pdf" target="_blank" class="wf_file">Handbook LP 2020 </a></li>
+<li><a href="/images/downloads/rlp0n2020-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2020 Electricity excl KCF</a></li>
+<li><a href="/images/downloads/rlp0n2020-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2020 Electricity Parameters</a></li>
+<li><a href="/images/downloads/rlp0n2020-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2020 Gas excl KCF</a></li>
+<li><a href="/images/downloads/rlp0n2020-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2020 Gas Parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2020.pdf" target="_blank" class="wf_file">Handbook SLP 2020</a></li>
+<li><a href="/images/downloads/slp-ex-2020-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2020 excl KCF</a></li>
+<li><a href="/images/downloads/slpu-2020.xlsx" target="_blank" class="wf_file">SLPU 2020</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-spp-2020.pdf" target="_blank" class="wf_file">Handbook SPP 2020</a></li>
+<li><a href="/images/downloads/spp-2020-ex-ante-and-ex-post-v1-0.xlsx" target="_blank" class="wf_file">SPP 2020 (Ex-ante and Ex-post) v1.0</a></li>
+<li><a href="/images/downloads/spp-2020-ex-ante-and-ex-post-v2-0.xlsx" target="_blank" class="wf_file">SPP 2020 (Ex-ante and Ex-post) v2.0</a></li>
+<li><a href="/images/downloads/spp-2020-ex-ante-and-ex-post-v3-0.xlsx" target="_blank" class="wf_file">SPP 2020 (Ex-ante and Ex-post) v3.0</a></li>
+<li><a href="/images/downloads/spp-2020-ex-ante-and-ex-post-v4-0.xlsx" target="_blank" class="wf_file">SPP 2020 (Ex-ante and Ex-post) v4.0</a></li>
+</ul>
+<h2>Profielen 2019</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2019.pdf" target="_blank" class="wf_file">Handbook LP 2019</a></li>
+<li><a href="/images/downloads/rlp0n2019-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2019 Electricity excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2019-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2019 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0N2019-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2019 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2019-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2019 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2019.pdf" target="_blank" class="wf_file">Handbook SLP 2019</a></li>
+<li><a href="/images/downloads/slp-ex-2019-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2019 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2019.xlsx" target="_blank" class="wf_file">SLPU 2019</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-spp-2019.pdf" target="_blank" class="wf_file">Handbook SPP 2019</a></li>
+<li><a href="/images/downloads/spp-2019-ex-ante-and-ex-post-v1-0.xlsx" target="_blank" class="wf_file">SPP 2019 (Ex-ante and Ex-post) v1.0</a></li>
+<li><a href="/images/downloads/spp-2019-ex-ante-and-ex-post-v2-0.xlsx" target="_blank" class="wf_file">SPP 2019 (Ex-ante and Ex-post) v2.0</a></li>
+<li><a href="/images/downloads/spp-2019-ex-ante-and-ex-post-v4-0.xlsx" target="_blank" class="wf_file">SPP 2019 (Ex-ante and Ex-post) v4.0</a></li>
+<li><a href="/images/downloads/spp-2019-ex-ante-and-ex-post-v5-0.xlsx" target="_blank" class="wf_file">SPP 2019 (Ex-ante and Ex-post) v5.0</a></li>
+</ul>
+<h2>Profielen 2018</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2018.pdf" target="_blank" class="wf_file">Handbook LP 2018</a></li>
+<li><a href="/images/downloads/rlp0n2018-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2018 Electricity excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2018-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2018 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2018-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2018 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2018-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2018 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2018.pdf" target="_blank" class="wf_file">Handbook SLP 2018</a></li>
+<li><a href="/images/downloads/slp-ex-2018-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2018 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2018.xlsx" target="_blank" class="wf_file">SLPU 2018</a></li>
+</ul>
+<h3>SPP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-spp-2018.pdf" target="_blank" class="wf_file">Handbook SPP 2018</a></li>
+<li><a href="/images/downloads/spp-2018-ex-ante-and-ex-post-v1-0.xlsx" target="_blank" class="wf_file">SPP 2018 (Ex-ante and Ex-post) v1.0</a></li>
+<li><a href="/images/downloads/spp-2018-ex-ante-and-ex-post-v2-0.xlsx" target="_blank" class="wf_file">SPP 2018 (Ex-ante and Ex-post) v2.0</a></li>
+<li><a href="/images/downloads/spp-2018-ex-ante-and-ex-post-v3-0.xlsx" target="_blank" class="wf_file">SPP 2018 (Ex-ante and Ex-post) v3.0</a></li>
+</ul>
+<h2>Profielen 2017</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-lp-2017.pdf" target="_blank" class="wf_file">Handbook LP 2017</a></li>
+<li><a href="/images/downloads/rlp0n2017-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2017 Electricity excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2017-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2017 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2017-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2017 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2017-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2017 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2017.pdf" target="_blank" class="wf_file">Handbook SLP 2017</a></li>
+<li><a href="/images/downloads/slp-ex-2017-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2017 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2017.xlsx" target="_blank" class="wf_file">SLPU 2017</a></li>
+</ul>
+<h2>Profielen 2016</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/rlp0n2016-electricity-excl-kcf.xls" target="_blank" class="wf_file">rlp0n2016-electricity-excl-kcf.xls</a></li>
+<li><a href="/images/downloads/rlp0n2016-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2016 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2016-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2016 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2016-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2016 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2016.pdf" target="_blank" class="wf_file">Handbook SLP 2016</a></li>
+<li><a href="/images/downloads/slp-ex-2016-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2016 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2016.xlsx" target="_blank" class="wf_file">SLPU 2016</a></li>
+</ul>
+<p><img src="/images/banners/synergrid-netwerk-opvolging.jpg" alt="synergrid netwerk opvolging" width="1280" height="500" class="fullWidth"></p>
+<h2>Profielen 2015</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/rlp0n2015-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2015 Electricity excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2015-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2015 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2015-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2015 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2015-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2015 Gas parameters</a></li>
+</ul>
+<h2>SLP</h2>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2015.pdf" target="_blank" class="wf_file">Handbook SLP 2015</a></li>
+<li><a href="/images/downloads/slp-ex-2015-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2015 – excl. KCF</a></li>
+<li><a href="/images/downloads/SLPU_2015_electricity.xlsx" target="_blank" class="wf_file">SLPU 2015&nbsp;– electricity</a></li>
+<li><a href="/images/downloads/SLPU_2015_gas.xlsx" target="_blank" class="wf_file">SLPU 2015&nbsp;– gas</a></li>
+</ul>
+<h2>Profielen 2014</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/rlp0n2014-electricity-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2014 Electricity excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2014-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2014 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2014-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2014 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2014-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2014 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2014.pdf" target="_blank" class="wf_file">Handbook SLP 2014</a></li>
+<li><a href="/images/downloads/slp-ex-2014-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2014 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2014.xls" target="_blank" class="wf_file">SLPU 2014</a></li>
+</ul>
+<h2>Profielen 2013</h2>
+<h3>RLP</h3>
+<ul>
+<li><a href="/images/downloads/rlp0n2013-electricity-parameters.xls" target="_blank" class="wf_file">RLP0N2013 Electricity parameters</a></li>
+<li><a href="/images/downloads/rlp0n2013-gas-excl-kcf.xls" target="_blank" class="wf_file">RLP0N2013 Gas excl. KCF</a></li>
+<li><a href="/images/downloads/rlp0n2013-gas-parameters.xls" target="_blank" class="wf_file">RLP0N2013 Gas parameters</a></li>
+</ul>
+<h3>SLP</h3>
+<ul>
+<li><a href="/images/downloads/handbook-slp-2013.pdf" target="_blank" class="wf_file">Handbook SLP 2013</a></li>
+<li><a href="/images/downloads/slp-ex-2013-excl-kcf.xls" target="_blank" class="wf_file">SLP EX 2013 – excl. KCF</a></li>
+<li><a href="/images/downloads/slpu-2013.xls" target="_blank" class="wf_file">SLPU 2013</a></li>
+</ul>
+<h2>Profielen 2012</h2>
+<ul>
+<li><a href="/images/downloads/slpu-2012.xls" target="_blank" class="wf_file">Profielen SLP 2012</a></li>
+</ul>
+<h2>Profielen 2011</h2>
+<ul>
+<li><a href="/images/downloads/2011-courbes-slpu.xls" target="_blank" class="wf_file">Profielen SLP 2011</a></li>
+</ul>
+<h2>Profielen 2010</h2>
+<ul>
+<li><a href="/images/downloads/slp2010-v3-slpu.xls" target="_blank" class="wf_file">Profielen SLP 2010</a></li>
+</ul>
+<h2>Profielen 2009</h2>
+<ul>
+<li><a href="/images/downloads/slp2009-v2-slpu.xls" target="_blank" class="wf_file">Profielen SLP 2009</a></li>
+</ul>
+<h2>Profielen 2008</h2>
+<ul>
+<li><a href="/images/downloads/slp2008-v3-slpu.xls" target="_blank" class="wf_file">Profielen SLP 2008</a></li>
+</ul>
+<h2>Profielen 2007</h2>
+<ul>
+<li><a href="/images/downloads/slp2007-v2-slpu.xls" target="_blank" class="wf_file">Profielen SLP 2007</a></li>
+</ul>
+<h2>Profielen 2006</h2>
+<ul>
+<li><a href="/images/downloads/slp-2006.xls" target="_blank" class="wf_file">Profielen SLP 2006</a></li>
+</ul>
+<h2>Profielen 2005</h2>
+<ul>
+<li><a href="/images/downloads/courbes-slpu-2005.xls" target="_blank" class="wf_file">Profielen SLP 2005</a></li>
+</ul> 	</div>
+
+	
+							</div>
+</div>
+            </article>
+
+                    </div>
+    </main>
+
+            <footer>
+            <div class="wrapper">
+                <div class="moduletable  addressBlock">
+        
+<div id="mod-custom140" class="mod-custom custom">
+    <ul>
+<li>Synergrid</li>
+<li>Ravensteingalerij 4/2, 1000 Brussel</li>
+</ul></div>
+</div>
+<div class="moduletable  socialMenu">
+        <ul class="mod-menu mod-list nav ">
+<li class="nav-item item-167"><a href="https://www.linkedin.com/company/synergrid/" target="_blank" rel="noopener noreferrer"><i class="icon-linkedin" data-grunticon-embed></i></a></li></ul>
+</div>
+<div class="moduletable ">
+        <div class="mod-languages">
+	<!-- <p class="visually-hidden" id="language_picker_des_124">Selecteer uw taal</p> -->
+
+
+	<ul aria-labelledby="language_picker_des_124" class="mod-languages__list lang-block">
+
+								<li>
+				<a aria-label="Français" href="/fr/centre-de-documentation/statistiques-et-donnees/profils-slp-spp-rlp">
+											FR									</a>
+			</li>
+													<li class="lang-active">
+				<a aria-current="true" aria-label="Nederlands" href="https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp">
+											NL									</a>
+			</li>
+										<li>
+				<a aria-label="English" href="/en/">
+											EN									</a>
+			</li>
+				</ul>
+
+</div>
+</div>
+<div class="moduletable  footerMenu">
+        <ul class="mod-menu mod-list nav ">
+<li class=" divider"><span class="mod-menu__separator separator ">Copyright © 2026 Synergrid - All rights reserved.</span>
+</li><li class=""><a href="/nl/over-synergrid/cookies-en-bescherming-van-persoonsgegevens" >Cookies en bescherming van persoonsgegevens</a></li><li class=""><a href="/nl/over-synergrid/algemene-voorwaarden" >Algemene voorwaarden</a></li><li class=""><a href="/nl/faq" >FAQ</a></li></ul>
+</div>
+
+            </div>
+        </footer>
+    
+    <div class="toTop"><i class="icon-arrow" data-grunticon-embed ></i></div>
+    <div class="siteRaster"></div>
+
+            <div class="menu">
+            <div class="wrapper fullWidth">
+                <div class="btnMenu"><div class="btnWrapper"><div class="btnText">CLOSE</div><div class="ico"><hr class="one"/><hr class="two"/><hr class="three"/></div></div></div>
+                <div class="innerWrapper"><div class="moduletable ">
+        <div class="mod-languages">
+	<!-- <p class="visually-hidden" id="language_picker_des_125">Selecteer uw taal</p> -->
+
+
+	<ul aria-labelledby="language_picker_des_125" class="mod-languages__list lang-block">
+
+								<li>
+				<a aria-label="Français" href="/fr/centre-de-documentation/statistiques-et-donnees/profils-slp-spp-rlp">
+											FR									</a>
+			</li>
+													<li class="lang-active">
+				<a aria-current="true" aria-label="Nederlands" href="https://www.synergrid.be/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp">
+											NL									</a>
+			</li>
+										<li>
+				<a aria-label="English" href="/en/">
+											EN									</a>
+			</li>
+				</ul>
+
+</div>
+</div>
+<div class="moduletable  socialMenu">
+        <ul class="mod-menu mod-list nav ">
+<li class="nav-item item-167"><a href="https://www.linkedin.com/company/synergrid/" target="_blank" rel="noopener noreferrer"><i class="icon-linkedin" data-grunticon-embed></i></a></li></ul>
+</div>
+<div class="moduletable  search">
+        
+<form class="mod-finder js-finder-searchform form-search" action="/nl/zoek" method="get" role="search">
+	<div class="searchInput"><input type="text" name="q" id="mod-finder-searchword191" class="js-finder-search-query form-control" value="" placeholder="Zoeken &hellip;"></div><label for="mod-finder-searchword191" class="visually-hidden finder"><i class="icon-search" data-grunticon-embed ></i></label>
+			</form>
+</div>
+<div class="moduletable  menu-main">
+        <ul class="mod-menu mod-list nav ">
+<li class=" hideInHeader deeper parent"><a href="/nl/marktoverleg" class=" hideInHeader">Marktoverleg</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/marktoverleg/pdg-regelbare-toepassingen" >PDG - Regelbare toepassingen</a></li><li class=""><a href="/nl/marktoverleg/pdg-flexibiliteit" >PDG - Flexibiliteit</a></li><li class=""><a href="/nl/marktoverleg/pdg-settlement" >PDG - Settlement</a></li><li class=""><a href="/nl/marktoverleg/pdg-icaros" >PDG - iCAROS</a></li></ul></li><li class=" deeper parent"><a href="/nl/over-de-netten" >Over de netten</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/over-de-netten/dnb-in-uw-gemeente" >DNB in uw gemeente </a></li><li class=""><a href="/nl/over-de-netten/sectorale-operator-nbn" >Sectorale operator NBN</a></li><li class=""><a href="/nl/over-de-netten/normalisatie" >Normalisatie</a></li><li class=""><a href="/nl/over-de-netten/een-veilig-betrouwbaar-netwerk" >Een veilig &amp; betrouwbaar netwerk </a></li><li class=" deeper parent"><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie" >Elektriciteit &amp; Gas in België</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/biomethaan" >Biomethaan</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/marktspelers" >Marktspelers</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/wettelijk-kader" >Wettelijk kader</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/regulatoren" >Regulatoren</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/normalisatie-instellingen" >Normalisatie-instellingen</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/andere-organisaties" >Andere organisaties</a></li><li class=""><a href="/nl/over-de-netten/elektriciteit-gas-in-belgie/openbare-verlichting" >Openbare verlichting</a></li></ul></li></ul></li><li class=" active deeper parent"><a href="/nl/documentencentrum" >Documentencentrum</a><ul class="mod-menu__sub list-unstyled small"><li class=" deeper parent"><a href="/nl/documentencentrum/technische-voorschriften" >Technische documenten</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/documentencentrum/technische-voorschriften/elektriciteit" >Elektriciteit</a></li><li class=""><a href="/nl/documentencentrum/technische-voorschriften/gas" >Gas</a></li></ul></li><li class=""><a href="/nl/documentencentrum/lijst-van-de-pe-lassers" >Lijst van de PE lassers</a></li><li class=" deeper parent"><a href="/nl/documentencentrum/openbare-raadpleging" >Openbare raadpleging</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/documentencentrum/openbare-raadpleging" >Lopende openbare raadplegingen</a></li><li class=""><a href="/nl/documentencentrum/openbare-raadpleging/afgelopen-openbare-raadplegingen?catid[0]=52" >Afgelopen raadplegingen</a></li></ul></li><li class=" hideInHeader active deeper parent"><a href="/nl/documentencentrum/statistieken-gegevens" class="  hideInHeader">Statistieken &amp; gegevens</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/documentencentrum/statistieken-gegevens/technische-gegevens-netten-elektriciteit-gas" >Technische gegevens netten - Elektriciteit &amp; Gas</a></li><li class=""><a href="/nl/documentencentrum/statistieken-gegevens/graaddagen" >Graaddagen</a></li><li class=""><a href="/nl/documentencentrum/statistieken-gegevens/elektriciteitsstromen" >Elektriciteitsstromen</a></li><li class=""><a href="/nl/documentencentrum/statistieken-gegevens/aardgasstromen" >Aardgasstromen</a></li><li class=" current active"><a href="/nl/documentencentrum/statistieken-gegevens/profielen-slp-spp-rlp" aria-current="page">Profielen - SLP-SPP-RLP</a></li><li class=""><a href="/nl/documentencentrum/statistieken-gegevens/archief" >Archief</a></li></ul></li><li class=""><a href="/nl/documentencentrum/evalueringsinstantie-sf6" >Evalueringsinstantie SF6</a></li><li class=""><a href="/nl/documentencentrum/juridisch-tijdschrift-archief" >Juridisch Tijdschrift Archief</a></li></ul></li><li class=" deeper parent"><a href="/nl/homologatie" >Homologatie</a><ul class="mod-menu__sub list-unstyled small"><li class=" deeper parent"><a href="/nl/homologatie/elektriciteit" >Elektriciteit</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/homologatie/elektriciteit/plug-play" >Plug&amp;Play</a></li><li class=""><a href="/nl/homologatie/elektriciteit/decentrale-productie-eenheden" >Decentrale productie-eenheden</a></li><li class=" deeper parent"><a href="/nl/homologatie/elektriciteit/relais" >Relais</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/homologatie/elektriciteit/relais/overstroomrelais" >Overstroomrelais</a></li><li class=""><a href="/nl/homologatie/elektriciteit/relais/netontkoppelrelais" >Netontkoppelrelais</a></li><li class=""><a href="/nl/homologatie/elektriciteit/relais/multifunctionele-ied-relais" >Multifunctionele IED relais </a></li><li class=""><a href="/nl/homologatie/elektriciteit/relais/synchrocheckrelais" >Synchrocheckrelais </a></li><li class=""><a href="/nl/homologatie/elektriciteit/relais/nulwatt-en-exportbegrenzingsrelais" >Nulwatt- en exportbegrenzingsrelais</a></li></ul></li><li class=""><a href="/nl/homologatie/elektriciteit/hs-schakelapparatuur" >HS-schakelapparatuur</a></li><li class=""><a href="/nl/homologatie/elektriciteit/prefab-cabines" >Prefab cabines</a></li><li class=""><a href="/nl/homologatie/elektriciteit/vierpolige-aansluitscheider" >Vierpolige aansluitscheider</a></li><li class=" deeper parent"><a href="/nl/homologatie/elektriciteit/openbare-verlichting" >Openbare verlichting</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/homologatie/elektriciteit/openbare-verlichting/beproevingscentra" >Beproevingscentra</a></li><li class=""><a href="/nl/homologatie/elektriciteit/openbare-verlichting/hulpapparatuur" >Hulpapparatuur</a></li><li class=""><a href="/nl/homologatie/elektriciteit/openbare-verlichting/led-verlichtingstoestellen" >LED verlichtingstoestellen</a></li><li class=""><a href="/nl/homologatie/elektriciteit/openbare-verlichting/forfaitaire-verbruiken-openbare-verlichting" >Forfaitaire verbruiken openbare verlichting</a></li></ul></li><li class=""><a href="/nl/homologatie/elektriciteit/forfaitaire-verbruiken-professionele-installaties" >Forfaitaire verbruiken professionele installaties</a></li><li class=""><a href="/nl/homologatie/elektriciteit/ingebouwde-meters-afrr-en-fcr" >Ingebouwde meters aFRR en FCR</a></li></ul></li><li class=" deeper parent"><a href="/nl/homologatie/gas" >Gas</a><ul class="mod-menu__sub list-unstyled small"><li class=" deeper parent"><a href="/nl/homologatie/gas/kunststoffen" >Leidingen in kunstof</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/homologatie/gas/kunststoffen/pe-lastoestellen" >PE lastoestellen</a></li><li class=""><a href="/nl/homologatie/gas/kunststoffen/pe-rondschrapers" >Rondschrapers PE buizen</a></li><li class=""><a href="/nl/homologatie/gas/kunststoffen/opleidingscentra-pe-lassen" >Opleidingscentra PE lassen</a></li><li class=""><a href="/nl/homologatie/gas/kunststoffen/examencentra-pe-lassen" >Examencentra PE lassen</a></li><li class=""><a href="/nl/homologatie/gas/kunststoffen/pe-beproevingslabos" >Beproevingslabo's PE</a></li></ul></li><li class=" deeper parent"><a href="/nl/homologatie/gas/stalen-leidingen" >Stalen leidingen</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/homologatie/gas/stalen-leidingen/anti-corrosiesystemen" >Anti-corrosiesystemen</a></li></ul></li></ul></li><li class=""><a href="/en/my-homologation-requests" >Webtool</a></li></ul></li></ul>
+</div>
+<div class="moduletable  menu-secondary">
+        <ul class="mod-menu mod-list nav ">
+<li class=" default deeper parent"><a href="/nl/" >Synergrid</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/over-synergrid/wie-zijn-wij-wat-doen-wij" >Wie zijn wij,  wat doen wij?</a></li><li class=""><a href="/nl/over-synergrid/bestuur" >Bestuur</a></li><li class=""><a href="/nl/over-synergrid/onze-leden" >Onze leden</a></li><li class=""><a href="/nl/over-synergrid/synergrid-team" >Synergrid team</a></li><li class=""><a href="/nl/over-synergrid/sociale-relaties" >Sociale Relaties</a></li><li class=""><a href="/nl/over-synergrid/jobs" >Jobs </a></li><li class=""><a href="/nl/over-synergrid/cookies-en-bescherming-van-persoonsgegevens" >Cookies en bescherming van persoonsgegevens</a></li><li class=""><a href="/nl/over-synergrid/algemene-voorwaarden" >Algemene voorwaarden</a></li></ul></li><li class=" deeper parent"><a href="/nl/news-centre" >News centre</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/news-centre/press-room" >Press room</a></li><li class=""><a href="/nl/news-centre/sectorstandpunten" >Sectorstandpunten</a></li><li class=""><a href="/nl/news-centre/animoto-video" >Animoto - video</a></li><li class=""><a href="/nl/news-centre/highlights-synergrid-2022" >Highlights en kerncijfers</a></li></ul></li><li class=""><a href="/nl/faq" >FAQ</a></li><li class=" deeper parent"><a href="/nl/zaalverhuur" >Zaalverhuur</a><ul class="mod-menu__sub list-unstyled small"><li class=""><a href="/nl/zaalverhuur/hotel-van-eetvelde" >Hotel Van Eetvelde </a></li><li class=""><a href="/nl/zaalverhuur/ravensteingalerij" >Ravensteingalerij</a></li></ul></li></ul>
+</div>
+<div class="moduletable  menu-top">
+        <ul class="mod-menu mod-list nav ">
+<li class=""><a href="/nl/login" >Login</a></li><li class=""><a href="/nl/contact" >Contact</a></li></ul>
+</div>
+</div>
+            </div>
+        </div>
+    
+    
+</body>
+</html>

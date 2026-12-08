@@ -51,9 +51,9 @@ from .synergrid import (
     RLP_BLENDS,
     RlpWeights,
     SppWeights,
-    fetch_rlp_blends,
     fetch_spp_weights,
 )
+from .synergrid_rlp import fetch_rlp_blends
 
 _LOGGER = logging.getLogger(__name__)
 
