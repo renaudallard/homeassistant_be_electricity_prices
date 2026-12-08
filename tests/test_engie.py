@@ -2236,3 +2236,68 @@ def test_the_two_epexdam_sets_are_two_objects() -> None:
     known = {c.id for c in EXTRACTORS["engie"].contracts}
     assert known >= _EPEXDAM_INJECTION_CONTRACTS
     assert known >= _EPEXDAM_ENERGY_CONTRACTS
+
+
+async def test_flow_cards_of_2024_are_asked_under_the_one_year_code(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Flow was "FLOW Variable 1 an" in 2024: Engie serves its cards up to
+    December 2024 under "12" ("36" in Brussels) and 404 under "24", the code
+    from January 2025. Asked under "24", every 2024 month had no card and
+    billed the current one."""
+    from custom_components.be_electricity_prices.providers import engie
+
+    served = {
+        "E_FLOW_R_GREEN_C_I_12_W_F&monthOffset=24": fixture_text(
+            "engie_flow_w_2024-12.pdf"
+        ),
+        "E_FLOW_R_GREEN_C_I_24_W_F&monthOffset=23": fixture_text(
+            "engie_flow_w_2025-01.pdf"
+        ),
+    }
+    asked: list[str] = []
+
+    async def _fake_pdf(session: object, url: str, **kwargs: object) -> str:
+        key = url.split("document=")[1].split("&segment=")[0]
+        asked.append(key)
+        if key in served:
+            return served[key]
+        raise ExtractorError(f"HTTP 404 fetching {url}")
+
+    freezer.move_to("2026-12-09 12:00:00+01:00")
+    monkeypatch.setattr(engie, "fetch_pdf_text", _fake_pdf)
+    december = await engie.fetch_for_month(
+        None,  # type: ignore[arg-type]
+        "engie_flow",
+        REGION_WALLONIA,
+        date(2024, 12, 1),
+    )
+    assert asked == [
+        "E_FLOW_R_GREEN_C_I_12_W_F&monthOffset=24",
+        "E_FLOW_R_GREEN_C_I_24_W_F&monthOffset=23",
+    ]
+    assert december is not None and not december.provisional
+    assert december.publication_label == "Décembre 2024"
+    # "Normal = 2,8636 + (0,1159 x EPEXDAM)" c/kWh excluding VAT, settled at
+    # the 105,22 EUR/MWh January's card names for December.
+    energy = december.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.index_realised == pytest.approx(0.10522)
+    assert energy.formula_factor == pytest.approx(1.159 * 1.06)
+    assert energy.formula_base == pytest.approx(0.028636 * 1.06)
+    assert energy.current == pytest.approx((1.159 * 0.10522 + 0.028636) * 1.06)
+    assert energy.yearly_fixed_fee == pytest.approx(59.0)
+
+    from custom_components.be_electricity_prices.providers.engie import (
+        _CONTRACTS_BY_ID,
+        _document_url,
+    )
+
+    contract = _CONTRACTS_BY_ID["engie_flow"]
+    for region, old, new in (("V", "12", "24"), ("W", "12", "24"), ("B", "36", "48")):
+        slug = f"E_FLOW_R_GREEN_C_I_{{}}_{region}_F&"
+        assert slug.format(old) in _document_url(contract, region, date(2024, 1, 1), 35)
+        assert slug.format(old) in _document_url(
+            contract, region, date(2024, 12, 31), 24
+        )
+        assert slug.format(new) in _document_url(contract, region, date(2025, 1, 1), 23)

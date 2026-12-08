@@ -86,7 +86,7 @@ them, matching the framework note at `_rates.py`.
 | `engie_empower_fixed` | Engie Empower Fixed | fixed | V, W, B | GREEN, F. Duration slug `00`. |
 | `engie_empower_variable` | Engie Empower Variable | variable | V, W, B | GREEN, I. 7-price Consommation row (bi-horaire + Flextime triplet + excl. night). |
 | `engie_empower_flextime` | Engie Empower Flextime | tou | V, W, B | GREEN, I. SMR3-only TOU billing of the Empower Variable card (same PDF). Month-indexed on EPEXDAM per Flextime band, energy and feed-in alike, hence `spot_indexed_injection=True`. |
-| `engie_flow` | Engie Flow | variable | V, W, B | GREEN, I. 24-month (V/W), 48-month (B). |
+| `engie_flow` | Engie Flow | variable | V, W, B | GREEN, I. 24-month (V/W), 48-month (B) since January 2025, 12 and 36 before (see `renumbered` below). |
 | `engie_empty_house` | Engie Empty House | variable | V, W, B | GREY, I. Mono-only card for vacant homes; bills the `sans domicile` energy fund. Duration slug `36` since November 2026, `00` before (see `renumbered` below). |
 | `engie_pro_easy_fixed` | Engie Easy Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. 12-month in every region, including Brussels. |
 | `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
@@ -229,7 +229,15 @@ answered 404 at offset 0, October at 1 and November 2025 at 12. A contract that
 was renumbered carries `renumbered`, the first month under the new code and the
 code each region had before, so `fetch` (today's month), `fetch_for_month` (the
 month asked) and the settlement read (the month after it) each pick their own.
-October 2026 settles on November's card under `36`. `fetch` takes Home
+October 2026 settles on November's card under `36`. Flow was "FLOW Variable 1 an"
+in 2024: on 9 December 2026 its cards from January to December 2024 (offsets 35
+to 24) answered under `12` (`36` in Brussels) and 404 under `24` (`48`), and from
+January 2025 the other way round, with no month served under both. Flow carries
+`renumbered` from January 2025, and December 2024 settles on January's card under
+`24`. The pro edition's 2024 cards are served under `12` in every region too, but
+print five price columns that `_extract_energy` refuses, as it refuses the pro
+Easy Variable cards of 2024, so `engie_pro_flow` is left on `24` and its 2024
+months stay without a card. `fetch` takes Home
 Assistant's date for the same reason the archive does: the card archive replays
 a row with the clock on the day it was read, and a card read before the change
 is found again at the address it was read from.
@@ -732,6 +740,8 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_empty_house_v_2024-01.pdf` | Empty House, Flanders, **January 2024**, the one card that spells the index "EPEX DAM" (`test_the_january_2024_card_spells_the_index_epex_dam`). |
 | `engie_empty_house_w_2026-10.pdf` | Empty House, Wallonia, **October 2026**, the last card under the `00` slug, printed at September's EPEXDAM (156,41). |
 | `engie_empty_house_w_2026-11.pdf` | Empty House, Wallonia, **November 2026**, the first under `36` ("durée de 3 ans"), naming October's EPEXDAM (174,40). |
+| `engie_flow_w_2024-12.pdf` | Flow, Wallonia, **December 2024**, the last under `12` ("FLOW Variable 1 an"), printed at November's EPEXDAM (108,94). |
+| `engie_flow_w_2025-01.pdf` | Flow, Wallonia, **January 2025**, the first under `24`, naming December's EPEXDAM (105,22). |
 | `engie_easy_fixed_w_2025-11.pdf` | Easy Fixed, Wallonia, **November 2025**. The seven-column Walloon table printed before the Impact bands. |
 | `engie_dynamic_w_2025-12.pdf` | Dynamic, Wallonia, **December 2025**. The same table in six columns, without the prosumer tariff. |
 | `engie_easy_fixed_w_2026-08.pdf` | Easy Fixed, Wallonia, **August 2026**: the signing card of issue #177, feed-in 3,190 c€/kWh. |

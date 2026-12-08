@@ -155,6 +155,12 @@ class _ContractDef:
 # moved from the open-ended "00" to "36". October's card and every one
 # before it are served under "00" only.
 _EMPTY_HOUSE_OPEN_ENDED = (date(2026, 11, 1), {_V: "00", _W: "00", _B: "00"})
+# Flow was a one-year product in 2024, three years in Brussels: its cards up
+# to December 2024 are served under "12" ("36") only, and "24" ("48") serves
+# January 2025 and after. The pro edition's 2024 cards are under "12" too,
+# but print five price columns the reader refuses, so asking them there
+# would only download what is refused.
+_FLOW_ONE_YEAR = (date(2025, 1, 1), {_V: "12", _W: "12", _B: "36"})
 
 # Catalogue of every electricity contract Engie publishes on the public
 # pricing page. Each entry maps to one of Engie's document slugs; the
@@ -247,6 +253,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         color="GREEN",
         rate="I",
         months_per_region={_V: "24", _W: "24", _B: "48"},
+        renumbered=_FLOW_ONE_YEAR,
     ),
     _ContractDef(
         contract_id="engie_empty_house",
