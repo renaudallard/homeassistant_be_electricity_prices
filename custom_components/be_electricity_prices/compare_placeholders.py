@@ -234,12 +234,13 @@ class _PlaceholdersMixin(OptionsFlow):
 
         # Through the shared policy rather than extractor.fetch directly, but
         # asking for a fresh card: this is one quote the user explicitly asked
-        # for, and three compare targets (Engie, Luminus, energie.be) publish
-        # no probe, so adopting a cached row would quote them off a card up to
-        # a day old where this page always downloaded. The other two wins of
-        # going through the policy are kept: the per-key lock, so two dialogs
-        # on one tuple do not both download, and the write into the shared
-        # cache on success, so the coordinators can adopt what this fetched.
+        # for, and four compare targets (Engie, Luminus, energie.be, Dots
+        # Energy) publish no probe, so adopting a cached row would quote them
+        # off a card up to a day old where this page always downloaded. The
+        # other two wins of going through the policy are kept: the per-key
+        # lock, so two dialogs on one tuple do not both download, and the
+        # write into the shared cache on success, so the coordinators can
+        # adopt what this fetched.
         #
         # record_failure=False because this is a read-only page. A background
         # tick's failure is evidence about the supplier and the negative row

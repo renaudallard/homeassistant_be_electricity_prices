@@ -349,8 +349,8 @@ The coordinator ticks once an hour. On each tick it runs the supplier's
 `ETag`, or the resolved PDF URL) — and only re-runs the full PDF fetch when
 that key changes from what we last fetched. This catches a supplier
 publication within an hour at near-zero ongoing bandwidth instead of a
-fixed 24-hour schedule. Suppliers that have no usable probe (energie.be, Engie,
-Luminus and the social tariff, where no cheap freshness key is exposed) keep the time-based
+fixed 24-hour schedule. Suppliers that have no usable probe (energie.be, Engie
+and Luminus, where no cheap freshness key is exposed, the social tariff and Dots Energy) keep the time-based
 24-hour TTL, except that a card past the last day it states, or past the
 month its title names when it states no day, is asked for again at the next
 hourly tick, so the new month's card is picked up on the 1st rather than up
@@ -1309,7 +1309,7 @@ back a contract you left before the year began.
 - **Supplier snapshot** — the coordinator runs a cheap `probe()` every
   hour and only re-fetches the full PDF when the probe key changes
   (see *How often the integration polls* above). Suppliers without a
-  probe (energie.be, Engie, Luminus, the social tariff), and products whose probe has no key to
+  probe (energie.be, Engie, Luminus, Dots Energy, the social tariff), and products whose probe has no key to
   give (Mega's professional cards, EnergyVision's Brussels cards), fall back
   to a 24 h time-based TTL,
   shortened to an hour once the card's own validity has run out.

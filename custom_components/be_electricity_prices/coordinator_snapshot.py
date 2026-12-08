@@ -648,10 +648,11 @@ class _SnapshotMixin:
           * **No probe**: fall back to the time-based TTL, refetching
             when the snapshot is older than ``SNAPSHOT_REFRESH_HOURS`` (24h)
             or the card's validity, or the month its title names, has
-            passed. energie.be, Engie and Luminus take this path, and so
-            do Mega's professional cards and EnergyVision's Brussels cards,
-            whose probe has no key to give. DATS 24 never gets here: its
-            withdrawn product's probe gives a key that never changes.
+            passed. energie.be, Engie, Luminus, Dots Energy and the social
+            tariff take this path, and so do Mega's professional cards and
+            EnergyVision's Brussels cards, whose probe has no key to give.
+            DATS 24 never gets here: its withdrawn product's probe gives a
+            key that never changes.
 
         The shared (supplier, contract, region) cache short-circuits the
         same way: a probe-key match against a sibling coordinator's

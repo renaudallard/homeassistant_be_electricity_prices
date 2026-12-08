@@ -391,8 +391,8 @@ three layers; the deep detail is in [coordinator.md](coordinator.md).
   only when the key changes, so a new publication is caught within an hour at near-zero
   bandwidth (`providers/base.py`).
 - TTL fallback: suppliers with no usable probe (energie.be, Engie, Luminus, where the only
-  cheap response is the PDF itself, and the social tariff, whose CREG card changes once a
-  quarter), and products whose probe has no key to give (Mega's
+  cheap response is the PDF itself, the social tariff, whose CREG card changes once a
+  quarter, and Dots Energy), and products whose probe has no key to give (Mega's
   professional cards, EnergyVision's Brussels cards), fall back to a 24-hour TTL (`SNAPSHOT_REFRESH_HOURS`,
   `snapshot_store.py`), cut short once the card's `valid_until` has passed, or for a card that
   states none the month its title names (`card_valid_until`, `providers/_validity.py`), so the
