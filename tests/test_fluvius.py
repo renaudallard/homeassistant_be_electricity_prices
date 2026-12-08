@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import zipfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -54,6 +55,22 @@ _WORKBOOK = (
     "/sites/fluvius/files/2025-11/distributienettarieven-elektriciteit-afname-"
     "fluvius-zenne-dijle-01012026-31122026.xlsx"
 )
+# Fluvius's listing as served on 2026-12-08, trimmed to its publication links
+# in the page's order: the 2027 sheets under pages worded the other way round,
+# those of 2023 to 2026 under the wording before, the merged operators' of 2023
+# and 2024 among them.
+_LISTING = (_FIXTURES / "fluvius_listing.html").read_text(encoding="utf-8")
+_OLD_PAGE = (
+    "/nl/publicatie/fluvius-{area}-distributienettarief-afname-elektriciteit"
+    "-0101{year}-3112{year}"
+)
+_NEW_PAGE = (
+    "/nl/publicatie/distributienettarieven-elektriciteit-afname-fluvius-{area}"
+    "-0101{year}-3112{year}"
+)
+# The 2027 sheet of Antwerpen, the area listed first, as that day's page
+# linked it.
+_SHEET_2027 = (_FIXTURES / "fluvius_antwerpen_2027.xlsx").read_bytes()
 
 
 @pytest.fixture(autouse=True)
@@ -235,6 +252,111 @@ async def test_a_year_not_listed_yet_yields_nothing_until_the_backoff() -> None:
     session.asked.clear()
     assert await fluvius.ensure_tariff_sheet(session, 2027) is None
     assert session.asked == [], "the backoff did not hold"
+
+
+_ALL_AREAS = tuple(fluvius._AREA_SLUGS.values())
+
+
+@pytest.mark.parametrize(
+    ("year", "page", "areas"),
+    [
+        (2023, _OLD_PAGE, ("antwerpen", "limburg", "west")),
+        (2024, _OLD_PAGE, ("antwerpen", "limburg", "west")),
+        (2025, _OLD_PAGE, _ALL_AREAS),
+        (2026, _OLD_PAGE, _ALL_AREAS),
+        (2027, _NEW_PAGE, _ALL_AREAS),
+        (2028, _NEW_PAGE, ()),
+    ],
+)
+async def test_each_sheet_is_found_on_the_page_the_listing_links(
+    year: int, page: str, areas: tuple[str, ...]
+) -> None:
+    """Fluvius words its 2027 pages the other way round, and read the old
+    way only, the whole of 2027 stood on the 2026 sheets: the ceiling, every
+    area's rates and the analog surcharge. Both are read, each area's page by
+    its whole name and the year's dates, and the year's sheet is still the
+    first page listed, Antwerpen's."""
+    session: Any = _Session()
+    session.pages = {fluvius._LISTING_URL: _LISTING.encode()}
+    for href in re.findall(r'href="(/nl/publicatie/[^"]+)"', _LISTING):
+        # No workbook on any page: which page is asked is the answer.
+        session.pages[fluvius._SITE + href] = b"<html></html>"
+
+    def pages_asked() -> list[str]:
+        asked = [url for url in session.asked if url != fluvius._LISTING_URL]
+        session.asked.clear()
+        return asked
+
+    for area in _ALL_AREAS:
+        assert await fluvius.read_area_terms(session, year, area) is None
+        own = [fluvius._SITE + page.format(area=area, year=year)]
+        assert pages_asked() == (own if area in areas else []), area
+    assert await fluvius._fetch_sheet(session, year) is None
+    first = [fluvius._SITE + page.format(area="antwerpen", year=year)]
+    assert pages_asked() == (first if areas else [])
+
+
+async def test_no_other_page_is_taken_for_a_sheet() -> None:
+    """Not the gas listing's page of 2027, worded the same new way, and not
+    an area whose name only ends another's."""
+    gas = (
+        "/nl/publicatie/distributienettarieven-gas-afname-fluvius-zenne-dijle"
+        "-01012027-31122027"
+    )
+    session: Any = _Session()
+    session.pages = {
+        fluvius._LISTING_URL: f'<a href="{gas}">Zenne-Dijle</a>{_LISTING}'.encode()
+    }
+    assert await fluvius.read_area_terms(session, 2027, "dijle") is None
+    session.pages[fluvius._LISTING_URL] = f'<a href="{gas}">Zenne-Dijle</a>'.encode()
+    fluvius._listing = None
+    assert await fluvius.read_area_terms(session, 2027, "zenne-dijle") is None
+    assert await fluvius._fetch_sheet(session, 2027) is None
+    assert set(session.asked) == {fluvius._LISTING_URL}
+
+
+async def test_the_2027_sheets_are_read_off_their_new_pages() -> None:
+    """The ceiling 0,3395 where 2026's 0,3276168 stood in, and Antwerpen's
+    own 2027 rates and analog surcharge, each read off the page the listing
+    links, with the 2026 sheet still read off its own."""
+    workbook = (
+        "/sites/fluvius/files/2026-12/distributienettarieven-elektriciteit-afname-"
+        "fluvius-antwerpen-01012027-31122027.xlsx"
+    )
+    workbook_2026 = (
+        "/sites/fluvius/files/2025-11/distributienettarieven-elektriciteit-afname-"
+        "fluvius-antwerpen-01012026-31122026.xlsx"
+    )
+    page = _NEW_PAGE.format(area="antwerpen", year=2027)
+    page_2026 = _OLD_PAGE.format(area="antwerpen", year=2026)
+    session: Any = _Session()
+    session.pages = {
+        fluvius._LISTING_URL: _LISTING.encode(),
+        fluvius._SITE + page: f'<a href="{workbook}">XLSX</a>'.encode(),
+        fluvius._SITE + workbook: _SHEET_2027,
+        fluvius._SITE + page_2026: f'<a href="{workbook_2026}">XLSX</a>'.encode(),
+        fluvius._SITE + workbook_2026: (
+            _FIXTURES / "fluvius_antwerpen_2026.xlsx"
+        ).read_bytes(),
+    }
+    terms = await fluvius.ensure_tariff_sheet(session, 2027)
+    assert terms == fluvius.SheetTerms(0.3395, 2.5)
+    assert fluvius.tariff_sheet_held(2027)
+    assert fluvius.cached_network_ceiling(2027) == 0.3395
+    # 2,50 kW, the minimum contribution of 134,66 EUR a year over 53,865018.
+    assert fluvius.capacity_floor_kw(2027) == 2.5
+    assert await fluvius.ensure_area_terms(
+        session, 2027, "fluvius_antwerpen"
+    ) == fluvius.AreaTerms(0.0535892, 0.05095, 53.865018, 18.48)
+    assert (
+        await fluvius.ensure_analog_surcharge(session, 2027, "fluvius_antwerpen")
+        == 0.0252271
+    )
+    assert await fluvius.ensure_tariff_sheet(session, 2026) == fluvius.SheetTerms(
+        0.3276168, 2.5
+    )
+    assert fluvius.cached_network_ceiling(2026) == 0.3276168
+    assert session.asked.count(fluvius._LISTING_URL) == 1
 
 
 async def test_an_analog_meter_reads_its_own_areas_sheet() -> None:

@@ -1531,7 +1531,11 @@ from the copy Fluvius publishes of the tariffs the regulator approved.
 
 Fluvius's "Netkosten afname elektriciteit" page lists one workbook per network
 area and year, each through a publication page of its own named after the
-year it covers (`...-afname-elektriciteit-01012026-31122026`). `fluvius.py`
+area and the year it covers, in either of the two wordings Fluvius has used:
+`fluvius-<area>-distributienettarief-afname-elektriciteit-01012026-31122026`
+up to 2026 and
+`distributienettarieven-elektriciteit-afname-fluvius-<area>-01012027-31122027`
+from 2027 (`_PUBLICATION_RE`). `fluvius.py`
 takes the first such page for the year, follows its link to the `.xlsx`, and
 reads the first worksheet with `defusedxml`, through the helpers `synergrid.py`
 already uses and its bounded zip reader, on a budget of 1 MiB inflated (see
@@ -1544,21 +1548,21 @@ column a peak-metered low-voltage connection is billed on, and the
 "Maximumtarief" row, whose figure in that column is the ceiling. The column is
 found that way because up to 2024 a transformer-station column also headed
 "piekmeting" comes first. Every area's sheet prints the same figure:
-0,3276168 EUR/kWh excluding VAT in all eight for 2025 and 2026, 0,1920264 in
-2023 and 2024. A figure outside 0,1 to 1 EUR/kWh is a misread and refused.
+0,3395 EUR/kWh excluding VAT in all eight for 2027, 0,3276168 for 2025 and
+2026, 0,1920264 in 2023 and 2024. A figure outside 0,1 to 1 EUR/kWh is a
+misread and refused.
 
 The minimum monthly peak the capacity term is billed on is not printed in kW.
 The remarks under the table state it as a yearly minimum contribution
 ("Laagspanningsklanten met piekmeting betalen een minimale bijdrage van 140,31
 euro/jaar"), which divided by the same column's capacity rate and rounded to
 the hundredth the cents allow gives the floor: 2,50 kW on every sheet from
-2023 to 2026. A floor outside 0,5 to 10 kW, or a sheet without the sentence,
+2023 to 2027. A floor outside 0,5 to 10 kW, or a sheet without the sentence,
 leaves the floor unread and the ceiling stands.
 
 An entry on an analog meter (see
 [the pricing model](pricing-model.md#analog-meters)) also reads its own area's
-sheet, through the publication page named after the area
-(`fluvius-<area>-distributienettarief-afname-elektriciteit-01012026-31122026`).
+sheet, through the publication page named after the area, in either wording.
 Antwerpen, Limburg and West have such pages from 2023; the other five areas
 only from 2025, when they took the names the DSO keys stand for. Before it the
 listing names the operators merged into them (Gaselwest, Imewo, Intergem,
@@ -1693,7 +1697,10 @@ The parser is tested on the 2026 Zenne-Dijle sheet and the 2023 Antwerpen one
 as Fluvius served them on 2026-10-19 (`tests/fixtures/fluvius_*.xlsx`), the
 other six areas' 2026 sheets as served on 2026-11-14 for Wase Wind's tests, and
 `parse_analog_surcharge` was run on every area's sheet of 2025 and 2026 and the
-2023 and 2024 sheets of all ten operators of the time.
+2023 and 2024 sheets of all ten operators of the time. The two wordings of the
+pages are tested on the listing as served on 2026-12-08, trimmed to its
+publication links (`fluvius_listing.html`), with the 2027 Antwerpen sheet it
+linked; the three readers were run on every area's 2027 sheet that day.
 
 ## Part 7: Sibelga's network, read from Brugel's tariff sheet (`brugel.py`)
 

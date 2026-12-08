@@ -106,18 +106,17 @@ _LISTING_URL: Final = (
     f"{_SITE}/nl/factuur-en-tarieven/netkosten/netkosten-afname-elektriciteit"
 )
 # The listing links each area's sheet through a page of its own, named after
-# the year it covers: ...-distributienettarief-afname-elektriciteit-01012026-31122026.
+# the area and the year it covers, which Fluvius words two ways: up to 2026
+# fluvius-zenne-dijle-distributienettarief-afname-elektriciteit-01012026-31122026,
+# from 2027 distributienettarieven-elektriciteit-afname-fluvius-zenne-dijle-01012027-31122027.
+# Antwerpen, Limburg and West have one from 2023, the other five from 2025,
+# when they took the names the DSO keys stand for: before it the listing names
+# the merged operators (iveka-distributienettarief-..., ...), which match no
+# key one to one, so an analog meter there is billed the peak-metered kWh rate
+# for those years. ``{name}`` is one area's, or any (:func:`_publication_re`).
 _PUBLICATION_RE: Final = (
-    r'href="(/nl/publicatie/[a-z0-9-]+-afname-elektriciteit-0101{year}-3112{year})"'
-)
-# One area's page, named the same way. Antwerpen, Limburg and West have one
-# from 2023, the other five from 2025, when they took the names the DSO keys
-# stand for: before it the listing names the merged operators (Iveka,
-# Intergem, Iverlek, ...), which match no key one to one, so an analog meter
-# there is billed the peak-metered kWh rate for those years.
-_AREA_PUBLICATION_RE: Final = (
-    r'href="(/nl/publicatie/fluvius-{area}-distributienettarief-afname-'
-    r'elektriciteit-0101{year}-3112{year})"'
+    r'href="(/nl/publicatie/(?:{name}-distributienettarief-afname-elektriciteit'
+    r'|distributienettarieven-elektriciteit-afname-{name})-0101{year}-3112{year})"'
 )
 _AREA_SLUGS: Final[dict[str, str]] = {
     DSO_FLUVIUS_ANTWERPEN: "antwerpen",
@@ -545,7 +544,7 @@ async def _held_or_read[K: Hashable, V](
 async def _fetch_sheet(session: aiohttp.ClientSession, year: int) -> SheetTerms | None:
     """The year's first sheet, read for the rules of the whole of Flanders."""
     listing = await _fetch_listing(session)
-    payload = await _fetch_workbook(session, listing, _PUBLICATION_RE.format(year=year))
+    payload = await _fetch_workbook(session, listing, _publication_re(year))
     if payload is None:
         _LOGGER.debug("Fluvius gives no %d tariff sheet yet", year)
         return None
@@ -569,16 +568,13 @@ async def _fetch_analog_surcharge(
     read in its place where the listing has no sheet for it yet or the one it
     has no longer reads. A network error asks for nothing more."""
     listing = await _fetch_listing(session)
-    listed = (
-        re.search(_AREA_PUBLICATION_RE.format(area=area, year=year), listing)
-        is not None
-    )
+    listed = re.search(_publication_re(year, area), listing) is not None
     if listed:
         surcharge = await read_analog_surcharge(session, year, area)
         if surcharge is not None:
             return surcharge
     stand_in = None
-    if re.search(_AREA_PUBLICATION_RE.format(area=area, year=year - 1), listing):
+    if re.search(_publication_re(year - 1, area), listing):
         stand_in = await ensure_analog_surcharge(session, year - 1, dso)
     if listed:
         # The sheet is there and no longer reads: a reader to fix, whatever
@@ -624,15 +620,14 @@ async def _fetch_area_terms(
     listed that no longer reads is warned of, since the entry then bills the
     figures it typed, or an earlier year's held."""
     listing = await _fetch_listing(session)
-    publication = _AREA_PUBLICATION_RE.format(area=area, year=year)
-    if re.search(publication, listing) is not None:
+    if re.search(_publication_re(year, area), listing) is not None:
         terms = await read_area_terms(session, year, area)
         if terms is None:
             _LOGGER.warning(
                 "Fluvius %d tariff sheet for %s gives no network rates", year, area
             )
         return terms
-    if re.search(_AREA_PUBLICATION_RE.format(area=area, year=year - 1), listing):
+    if re.search(_publication_re(year - 1, area), listing):
         await ensure_area_terms(session, year - 1, dso)
         _LOGGER.debug(
             "Fluvius gives no %d tariff sheet for %s yet: its %d one stands in",
@@ -672,9 +667,15 @@ async def _area_workbook(
 ) -> bytes | None:
     """One area's workbook for ``year`` off the listing, or ``None``."""
     listing = await _fetch_listing(session)
-    return await _fetch_workbook(
-        session, listing, _AREA_PUBLICATION_RE.format(area=area, year=year)
-    )
+    return await _fetch_workbook(session, listing, _publication_re(year, area))
+
+
+def _publication_re(year: int, area: str | None = None) -> str:
+    """The pattern of the page the listing links ``area``'s sheet for
+    ``year`` through, worded either way; with no ``area``, any area's, the
+    merged operators' among them, for the rules of the whole of Flanders."""
+    name = "[a-z0-9-]+" if area is None else f"fluvius-{area}"
+    return _PUBLICATION_RE.format(name=name, year=year)
 
 
 async def _fetch_listing(session: aiohttp.ClientSession) -> str:
