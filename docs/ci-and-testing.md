@@ -1451,9 +1451,20 @@ one the row never held, asked at an address it never named by a resolver fixed s
 capture day and answered from the next month's row. Elegant's renamed files and EnergyVision's
 upload folders put November's cards into four October rows that way on 3 November 2026 (issue
 #156); such a row is reported as not replayable and keeps its own card, as `_retry_unparsed`
-never files a card over another month's row. A row mirrored from a supplier's archive is not
-held to it: Ecopower's dynamic card stays in force across months, so its rows name the month
-it was published. The replay is a regex pass per row, no download
+never files a card over another month's row. A row kept that way stays at the schema an older
+parser wrote it under, and installations go on reading it; the walk's log alone said so, and the
+21 rows the replay of 7 December 2026 could not read went unnoticed. `--unreplayable FILE` lists
+every row the replay could not read again, each with the reason, a card of `unparsed.json` it
+still cannot read included, and the `ocr` job files them under `archive-cards-unreplayable`,
+fingerprinted on the rows, so the same rows again within the week add nothing and a row fixed or
+newly listed is posted at once (`test_the_rows_the_replay_could_not_read_are_filed`). The body
+lists whole lines up to 60,000 bytes and counts the rest, since a replay that reads no row lists
+thousands and GitHub refuses a body over 65,536 characters
+(`test_the_rows_the_replay_could_not_read_fit_one_issue`). Nothing closes the issue: once the
+rows replay, nothing more is posted, and it is closed by hand like the other archive issues.
+A row mirrored from a supplier's archive is not held to it: Ecopower's dynamic card stays in
+force across months, so its rows name the month it was published. The replay is a regex pass
+per row, no download
 and no render, so it is minutes for the whole branch, and a day without a code change replays
 nothing. `--reparse` forces it; `--rerender` also leaves the PDF texts out of the seed, so every
 card is fetched back from its kept copy and rendered afresh, at the cost of downloading every
@@ -1602,10 +1613,11 @@ A card the engine cannot read, or whose reading fails the parse, is also named f
 its own, since the live check has no reading of such a card and only notes it. The walk writes
 those failures to the file `--ocr-failures` names (`_ocr_failure`, `scripts/archive_cards.py`),
 and the `ocr` job files them under the `archive-cards-ocr` label, fingerprinted on the cards so
-the same card failing again within the week adds nothing. That list, and the glyphs the walk
-finds its library lacks, come from a job that runs third-party code on what the suppliers serve,
-so each is posted in a code block no line of it can close: its CRs go and every line starts with
-`- ` (`test_the_walk_s_lists_stay_in_their_code_block`).
+the same card failing again within the week adds nothing. That list, the glyphs the walk finds
+its library lacks and the rows the replay could not read again come from a job that runs
+third-party code on what the suppliers serve, so each is posted in a code block no line of it
+can close: its CRs go and every line starts with `- `
+(`test_the_walk_s_lists_stay_in_their_code_block`).
 
 A card that even it cannot read is named in `unparsed.json`, by the row it would have become,
 with the url it was downloaded from beside each digest. That url is the half that matters later:
@@ -2101,10 +2113,11 @@ of one before git sees it
 
 The OCR issues and the failure issue run in two small jobs after these, `ocr` and `report`.
 The `ocr` job holds `github.token` alone and takes the walk's list of cards the OCR could not read,
-and of the glyphs its library lacks (`ocr-price-cards unlearnt`, run in the walk without a token),
-as an artifact, so that token does not share a runner with the readers and the engine either; the
-same test holds `github.token` to the rule the cards token follows. The glyph step has thirty
-minutes of its own, since it runs before the uploads that hand the walk over: a card the tool never
+of the glyphs its library lacks (`ocr-price-cards unlearnt`, run in the walk without a token) and
+of the rows the replay could not read again (`archive-cards-unreplayable`) as an artifact, so that
+token does not share a runner with the readers and the engine either; the same test holds
+`github.token` to the rule the cards token follows. The glyph step has thirty minutes of its
+own, since it runs before the uploads that hand the walk over: a card the tool never
 returned on held the job to its seven hours and lost a walk that had succeeded. Stopped at its
 limit it fails like a crash, which `continue-on-error` lets pass, and the walk is handed over
 (`test_the_glyph_check_cannot_hold_the_hand_over`).

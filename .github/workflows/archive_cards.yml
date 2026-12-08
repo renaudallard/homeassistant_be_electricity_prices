@@ -193,6 +193,7 @@ jobs:
           --archive-base-url "https://github.com/${CARDS_REPO}/blob/main/electricity"
           --backfill "$BACKFILL"
           --ocr-failures tmp/ocr/ocr_failed.txt
+          --unreplayable tmp/ocr/unreplayable.txt
           --replay-deadline "$deadline"
           ${REPARSE:+"$REPARSE"}
           ${RERENDER:+"$RERENDER"}
@@ -257,16 +258,18 @@ jobs:
           path: |
             tmp/ocr/ocr_failed.txt
             tmp/ocr/unlearnt.txt
+            tmp/ocr/unreplayable.txt
           if-no-files-found: error
           retention-days: 3
 
   ocr:
-    # Files the cards the OCR could not read, and the glyphs its library
-    # lacks. A card published as page images is read by the walk and nowhere
-    # else: the live check has no reading of its bytes and can only note it,
-    # and the walk succeeds while any other card is stored. Its own job, so
-    # github.token never shares a runner with the readers and the engine; it
-    # takes the walk's lists as an artifact.
+    # Files the cards the OCR could not read, the glyphs its library lacks
+    # and the rows the replay could not read again. A card published as page
+    # images is read by the walk and nowhere else: the live check has no
+    # reading of its bytes and can only note it, and the walk succeeds while
+    # any other card is stored, as it does whatever the replay could not
+    # read. Its own job, so github.token never shares a runner with the
+    # readers and the engine; it takes the walk's lists as an artifact.
     needs: walk
     if: ${{ !cancelled() && needs.walk.result == 'success' }}
     runs-on: ubuntu-latest
@@ -348,6 +351,50 @@ jobs:
             --title "[archive-cards] a card embeds glyphs the OCR library has not learnt" \
             --body unlearnt_body.md \
             --fingerprint unlearnt_fingerprint.txt \
+            --workflow .github/workflows/archive_cards.yml
+
+      - name: Report rows the replay could not read again
+        # Such a row is kept as an older parser wrote it, and installations
+        # go on reading it. The 21 rows the replay of 7 December 2026 could
+        # not read were said only in the walk's log. One issue says so, the
+        # same rows posted once a week at most.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s tmp/ocr/unreplayable.txt ] || exit 0
+          # From the walk too, so quoted the same way. Whole lines up to
+          # 60,000 bytes and the rest counted: a replay that reads no row
+          # lists thousands, and GitHub refuses a body over 65,536 characters.
+          more=$(tr '\r' ' ' < tmp/ocr/unreplayable.txt | LC_ALL=C awk '
+            !more && (room += length($0) + 3) <= 60000 { print "- " $0 > "unreplayable_listed.txt"; next }
+            { more++ }
+            END { print more + 0 }')
+          touch unreplayable_listed.txt
+          {
+            echo "## Rows the replay could not read again"
+            echo
+            echo "The current parser could not read these again from what the archive"
+            echo "holds, so each row is kept as it was, at the schema it was written under."
+            echo "A card named in unparsed.json that it still cannot read stays named there."
+            echo "Each line is the row and the reason:"
+            echo
+            echo '```'
+            cat unreplayable_listed.txt
+            echo '```'
+            if [ "$more" -gt 0 ]; then
+              echo
+              echo "$more more are in the walk's log."
+            fi
+          } > unreplayable_body.md
+          # The rows, not the reasons: the same rows again add nothing, and a
+          # row fixed or newly listed is posted at once.
+          cut -d ':' -f 1 tmp/ocr/unreplayable.txt | sort -u > unreplayable_fingerprint.txt
+          bash scripts/file_ci_issue.sh \
+            --label archive-cards-unreplayable \
+            --title "[archive-cards] the replay could not read rows again" \
+            --body unreplayable_body.md \
+            --fingerprint unreplayable_fingerprint.txt \
             --workflow .github/workflows/archive_cards.yml
 
   keep:

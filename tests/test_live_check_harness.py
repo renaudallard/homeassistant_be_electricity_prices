@@ -2850,9 +2850,10 @@ def test_every_issue_title_files_under_its_own_label(tmp_path: Path) -> None:
     ).read_text()
     pairs = re.findall(r'--label (\S+) \\\n\s+--title "([^"]+)"', archive)
     # The run failing, the upload token expiring, a card carrying glyphs the
-    # OCR library has not learnt, and a card the OCR could not read.
-    assert len(pairs) == 4, pairs
-    assert len({label for label, _ in pairs}) == 4, pairs
+    # OCR library has not learnt, a card the OCR could not read, and rows
+    # the replay could not read again.
+    assert len(pairs) == 5, pairs
+    assert len({label for label, _ in pairs}) == 5, pairs
 
 
 def test_the_issues_are_filed_by_a_job_that_runs_no_check() -> None:

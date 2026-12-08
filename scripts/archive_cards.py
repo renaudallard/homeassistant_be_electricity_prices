@@ -48,7 +48,9 @@ reading and gets the kept PDF back from the cards releases instead. Each PDF
 source names the readers and render code, or the OCR engine, that made its
 text, which is served again only to the same, so after a reader upgrade or
 a render fix the replay renders those cards afresh the same way;
-``--rerender`` does it for every card on demand.
+``--rerender`` does it for every card on demand. A row the replay cannot
+read again is kept as it was, and ``--unreplayable FILE`` lists those rows,
+each with the reason, for the workflow to file.
 
 ``--backfill N`` also asks every supplier that keeps an archive of its own
 for the N closed months before this one, at most ``--keep-months``, through
@@ -91,6 +93,7 @@ per-supplier issues and this is not a second checker.
 Usage:
     python scripts/archive_cards.py --out tmp/archive --pdfs tmp/pdfs [--only mega ...]
         [--backfill 12] [--reparse] [--rerender]
+        [--ocr-failures FILE] [--unreplayable FILE]
         [--pdf-base-url https://github.com/<owner>/<cards repo>/releases/download]
         [--archive-base-url https://github.com/<owner>/<this repo>/blob/archive]
 """
@@ -2960,6 +2963,16 @@ async def archive(
     return summary
 
 
+def _write_lines(path: Path, lines: Iterable[str]) -> None:
+    """A list for the workflow to file, one item a line, a character the
+    encoding cannot write shown as an escape."""
+    path.write_text(
+        "".join(" ".join(line.split()) + "\n" for line in lines),
+        encoding="utf-8",
+        errors="backslashreplace",
+    )
+
+
 def main() -> int:
     brussels_clock()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -3025,6 +3038,14 @@ def main() -> int:
         help="write the cards the OCR engine could not read to FILE, one a line",
     )
     parser.add_argument(
+        "--unreplayable",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="write the rows the replay could not read again to FILE, one a line "
+        "with the reason",
+    )
+    parser.add_argument(
         "--index-only",
         action="store_true",
         help="only rewrite the coverage sheets from what is on disk; no fetch",
@@ -3051,11 +3072,9 @@ def main() -> int:
         )
     )
     if args.ocr_failures is not None:
-        args.ocr_failures.write_text(
-            "".join(" ".join(line.split()) + "\n" for line in summary.ocr_failed),
-            encoding="utf-8",
-            errors="backslashreplace",
-        )
+        _write_lines(args.ocr_failures, summary.ocr_failed)
+    if args.unreplayable is not None:
+        _write_lines(args.unreplayable, summary.unreplayable)
     return 0 if summary.stored or summary.unchanged else 1
 
 

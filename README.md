@@ -2500,7 +2500,10 @@ reaches the stored months on its own: when the parser sources change, the
 next run replays every stored month from the texts it kept, with the clock
 set to the day the card was captured and no supplier contacted, and
 rewrites what came out differently; a parser that now needs the card read
-another way gets the kept PDF back.
+another way gets the kept PDF back. A month the replay cannot read again
+keeps what an older parser wrote, and the run files
+`[archive-cards] the replay could not read rows again`, naming each such
+month and why.
 
 The integration reads that archive first for any closed month, one small
 JSON per month straight from `raw.githubusercontent.com` against a PDF

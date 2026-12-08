@@ -4813,6 +4813,60 @@ def test_months_before() -> None:
     assert ac._months_before(date(2026, 1, 1), 0) == "2026-01"
 
 
+def test_main_writes_the_rows_the_replay_could_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row the replay could not read again is kept as it was, and the walk
+    printed it in its log alone. ``--unreplayable`` writes the list, one row
+    a line with the reason, for the workflow to file; empty when every row
+    replayed."""
+    covered = [date(2026, 7, 1)]
+
+    async def fetch_for_month(
+        _session: Any, contract: str, region: str, month: date
+    ) -> SupplierSnapshot | None:
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=0.2),
+            publication_label=f"{month:%Y-%m}",
+        )
+
+    extractor = SupplierExtractor(
+        id="acme",
+        label="Acme",
+        contracts=(
+            Contract(
+                id="acme_fix",
+                label="Fix",
+                kind="fixed",
+                regions=frozenset({"wallonia"}),
+            ),
+        ),
+        fetch=_card_fetch("september 2026"),
+        fetch_for_month=fetch_for_month,
+        archive_covers=lambda _contract, _region, month: month >= covered[0],
+    )
+    archive = functools.partial(
+        ac.archive, extractors=[extractor], now=NOW, sleep=_no_sleep
+    )
+    monkeypatch.setattr(ac, "archive", archive)
+    listed = tmp_path / "unreplayable.txt"
+    argv = ["archive_cards.py", "--out", str(tmp_path / "out")]
+    argv += ["--unreplayable", str(listed)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--backfill", "4"])
+    assert ac.main() == 0
+    assert listed.read_text(encoding="utf-8") == ""
+    # The supplier's archive no longer covers July: its row cannot be read
+    # again and stays as it was.
+    covered[0] = date(2026, 8, 1)
+    monkeypatch.setattr(sys, "argv", [*argv, "--reparse"])
+    assert ac.main() == 0
+    assert listed.read_text(encoding="utf-8") == (
+        "acme/acme_fix/wallonia/2026-07: supplier has no archive now\n"
+    )
+
+
 def test_main_fails_the_run_only_when_nothing_was_archived(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -6265,6 +6319,7 @@ def test_a_listing_that_keeps_failing_fails_the_step(
     [
         ("Report cards the OCR could not read", "ocr_failed.txt"),
         ("Report glyphs the OCR library has not learnt", "unlearnt.txt"),
+        ("Report rows the replay could not read again", "unreplayable.txt"),
     ],
 )
 def test_the_walk_s_lists_stay_in_their_code_block(
@@ -6300,6 +6355,117 @@ def test_the_walk_s_lists_stay_in_their_code_block(
         "- ```",
         "- @renaudallard [x](https://evil.example) ![](https://evil.example/p.png)",
     ]
+
+
+# Three of the 21 lines the replay of 7 December 2026 printed, as the walk
+# writes them for the workflow.
+_UNREPLAYABLE = (
+    "bolt/bolt_fix/brussels/2026-03: ExtractorError: network error fetching "
+    "https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202603_2.pdf: offline "
+    "replay has nothing for "
+    "https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202603_2.pdf\n"
+    "energyvision/energyvision_fixed_3y/flanders/2026-10: reads 2026-11's card now, "
+    "kept as it was\n"
+    "mega/mega_pro_offpeak_fixed/wallonia/2026-10: ExtractorError: network error "
+    "fetching https://my.mega.be/resources/tarif/"
+    "Mega-FR-EL-B2B-WL-112026-Offpeak-Bi0111-Fix.pdf: offline replay has nothing for "
+    "https://my.mega.be/resources/tarif/Mega-FR-EL-B2B-WL-112026-Offpeak-Bi0111-Fix.pdf\n"
+)
+
+
+def _run_unreplayable_step(work: Path, listed: str) -> dict[str, str]:
+    """The ocr job's step for the rows the replay could not read, run on
+    ``listed`` as the walk handed it over; what it gave the issue script,
+    which is empty when it filed nothing."""
+    (work / "tmp" / "ocr").mkdir(parents=True, exist_ok=True)
+    (work / "tmp" / "ocr" / "unreplayable.txt").write_text(listed)
+    (work / "scripts").mkdir(exist_ok=True)
+    (work / "scripts" / "file_ci_issue.sh").write_text(
+        'while [ $# -gt 0 ]; do case "$1" in\n'
+        '  --label) echo "$2" > filed_label.txt ;;\n'
+        '  --title) echo "$2" > filed_title.txt ;;\n'
+        '  --body) cp "$2" filed_body.md ;;\n'
+        '  --fingerprint) cp "$2" filed_fingerprint.txt ;;\n'
+        "esac; shift; done\n"
+    )
+    filed = ("label", "title", "body", "fingerprint")
+    names = {k: f"filed_{k}.{'md' if k == 'body' else 'txt'}" for k in filed}
+    for name in names.values():
+        (work / name).unlink(missing_ok=True)
+    report = next(
+        s["run"]
+        for s in _archive_jobs()["ocr"]["steps"]
+        if s.get("name") == "Report rows the replay could not read again"
+    )
+    subprocess.run(["bash", "-e", "-c", report], cwd=work, check=True)
+    return {
+        k: (work / name).read_text(encoding="utf-8")
+        for k, name in names.items()
+        if (work / name).exists()
+    }
+
+
+def test_the_rows_the_replay_could_not_read_are_filed(tmp_path: Path) -> None:
+    """A row the replay cannot read again is kept as an older parser wrote
+    it, and the walk said so in its log alone: the 21 rows of 7 December
+    2026 sat there unnoticed. The walk hands the list over and the ocr job
+    files it under a label of its own, fingerprinted on the rows, so the
+    same rows again add nothing and a row fixed or newly listed is posted."""
+    jobs = _archive_jobs()
+    store = next(s for s in jobs["walk"]["steps"] if s.get("id") == "store")
+    assert "--unreplayable tmp/ocr/unreplayable.txt" in store["run"]
+    handed = next(
+        s for s in jobs["walk"]["steps"] if s.get("with", {}).get("name") == "walk-ocr"
+    )
+    assert "tmp/ocr/unreplayable.txt" in handed["with"]["path"].split()
+    work = tmp_path / "work"
+    filed = _run_unreplayable_step(work, _UNREPLAYABLE)
+    assert filed["label"] == "archive-cards-unreplayable\n"
+    assert filed["title"] == "[archive-cards] the replay could not read rows again\n"
+    assert filed["fingerprint"] == (
+        "bolt/bolt_fix/brussels/2026-03\n"
+        "energyvision/energyvision_fixed_3y/flanders/2026-10\n"
+        "mega/mega_pro_offpeak_fixed/wallonia/2026-10\n"
+    )
+    listed = "\n".join(f"- {line}" for line in _UNREPLAYABLE.splitlines())
+    assert listed in filed["body"]
+    assert "more are in the walk's log" not in filed["body"]
+    # The same rows for another reason, in another order: the same issue.
+    again = "".join(
+        f"{line.split(': ')[0]}: the archive path no longer settles it\n"
+        for line in reversed(_UNREPLAYABLE.splitlines())
+    )
+    assert _run_unreplayable_step(work, again)["fingerprint"] == filed["fingerprint"]
+    # A row fixed: posted at once.
+    fixed = _run_unreplayable_step(work, _UNREPLAYABLE.split("\n", 1)[1])
+    assert fixed["fingerprint"] != filed["fingerprint"]
+    # Nothing the replay could not read, nothing filed.
+    assert _run_unreplayable_step(work, "") == {}
+
+
+@pytest.mark.parametrize("width", [300, 70_000])
+def test_the_rows_the_replay_could_not_read_fit_one_issue(
+    tmp_path: Path, width: int
+) -> None:
+    """A replay that reads no row lists every one of them, 5686 on 7
+    December 2026, and GitHub refuses an issue body over 65,536 characters.
+    The body lists whole lines while they fit and counts the rest; the
+    fingerprint still names every row."""
+    rows = [f"acme/acme_fix/wallonia/{n:04d}-01" for n in range(5686)]
+    listed = "".join(f"{row}: {'é' * width}\n" for row in rows)
+    filed = _run_unreplayable_step(tmp_path / "work", listed)
+    body = filed["body"]
+    # Room for the marker file_ci_issue.sh appends.
+    assert len(body.encode("utf-8")) < 65_536 - 100
+    lines = body.split("\n")
+    fences = [i for i, line in enumerate(lines) if line.startswith("```")]
+    assert len(fences) == 2
+    shown = lines[fences[0] + 1 : fences[1]]
+    # A line longer than the room is not cut: counted with the rest.
+    assert bool(shown) == (width == 300)
+    assert shown == [f"- {row}: {'é' * width}" for row in rows[: len(shown)]]
+    assert f"{len(rows) - len(shown)} more are in the walk's log." in lines[fences[1] :]
+    assert filed["fingerprint"] == "".join(f"{row}\n" for row in rows)
 
 
 def test_the_glyph_check_cannot_hold_the_hand_over() -> None:
