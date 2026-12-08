@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import tempfile
 from collections.abc import Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -571,6 +571,47 @@ async def test_an_earlier_year_is_weighted_on_its_own_curve(
         assert await coord.rlp_year_curve(2027, "flanders") == (held, False)
         assert await coord.rlp_year_curve(2025, "flanders") == (earlier, True)
         assert await coord.rlp_year_curve(2024, "flanders") == (held, False)
+
+
+async def test_a_closed_years_curve_stands_whatever_its_age(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A year's file is revised while it runs and not after. On the running
+    year's monthly rule last year's curve was downloaded again once it was
+    30 days old, and when that download failed the row held was set aside
+    for the running year's curve, another year's weekdays, and asked for
+    again on every call. A year the store does not hold still waits out a
+    failed download before it is asked again."""
+    from custom_components.be_electricity_prices.coordinator_profiles import (
+        _CLOSED_YEAR_RETRY_TTL,
+        _profile_cache,
+    )
+
+    freezer.move_to("2027-03-15 10:00:00+01:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    cache = _profile_cache(hass)
+    aged = dt_util.utcnow() - timedelta(days=40)
+    for blend in RLP_BLENDS:
+        cache[("rlp", 2026, blend)] = ({(9, 15, 10): 2026.0}, aged)
+
+    async def fetch(_session: Any, year: int, blends: Any) -> dict[str, Any]:
+        return {b: {(9, 15, 10): 2027.0} for b in blends} if year == 2027 else {}
+
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_rlp_blends",
+        new=AsyncMock(side_effect=fetch),
+    ) as mock:
+        await coord._ensure_rlp_weights("distinct")
+        last_year = [await coord.rlp_year_curve(2026, "distinct") for _ in range(3)]
+        unheld = [await coord.rlp_year_curve(2025, "distinct") for _ in range(3)]
+        freezer.tick(_CLOSED_YEAR_RETRY_TTL + timedelta(minutes=1))
+        await coord.rlp_year_curve(2025, "distinct")
+    assert last_year == [({(9, 15, 10): 2026.0}, True)] * 3
+    assert unheld == [({(9, 15, 10): 2027.0}, False)] * 3
+    assert [call.args[1] for call in mock.await_args_list] == [2027, 2025, 2025]
+    assert cache[("rlp", 2026, "distinct")][1] == aged, "not downloaded again"
 
 
 class _Page:

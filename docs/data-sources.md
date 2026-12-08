@@ -1106,11 +1106,17 @@ weights the RLP index of each earlier year's on that year's own file
 Brugel or Fluvius sheet is; a year whose file cannot be had falls back to the
 curve held, which the bill_cost action names in `profiles_not_read`
 (`rlp_year_curve` and `spp_year_curve` say whether a curve is the year's
-own). Nothing else reads it there: a compensation net is spread over the
-curve held, since the cost series never reaches into an earlier year, so a card
-that is not RLP-indexed fetches no earlier year. Only the year before the
-running one is kept beside it (`_kept_year`), so an older year's curve lives
-for the run that fetched it.
+own). A row the store holds for an earlier year stands whatever its age
+(`_row_stands`), since a year's file is revised while it runs and not after:
+on the running year's monthly rule last year's curve was downloaded again
+once it was 30 days old, and a failed download set it aside for the curve
+held. A failed download of an earlier year is tried again only after
+`_CLOSED_YEAR_RETRY_TTL`, twelve hours (`_failed_lately`), rather than on
+every backfill or bill_cost call reaching into it. Nothing else reads it
+there: a compensation net is spread over the curve held, since the cost
+series never reaches into an earlier year, so a card that is not RLP-indexed
+fetches no earlier year. Only the year before the running one is kept beside
+it (`_kept_year`), so an older year's curve lives for the run that fetched it.
 
 The first contract year a capped welcome credit is held to also reaches into
 the year before (`first_year_charges`): signed in April 2026, it runs to
@@ -1118,9 +1124,10 @@ March 2027. Its walk is cut at 1 January (`_year_pieces`, `first_year.py`) and
 each piece billed on its own year's curve, the pieces' charges added up. The
 earlier year's is taken from the store and never downloaded there
 (`rlp_weights_held_for_year`), since the walk runs on every tick and a past
-year's fetch has no back-off; held by an entry that ran that year, or fetched
-by a backfill into it, it is there. A walk whose index curve is not the
-entry's own blend, a candidate's on the compare page, is not cut.
+year's download, tried twice a day while it fails, has no place there; held by
+an entry that ran that year, or fetched by a backfill into it, it is there. A
+walk whose index curve is not the entry's own blend, a candidate's on the
+compare page, is not cut.
 
 ### Where the profiles are kept
 
@@ -1270,7 +1277,8 @@ has. **And one file serves every entry**: `_shared_profile`
 behind a lock, so N entries scheduling their fill at the same moment cost one
 download rather than N. The row carries the instant it was fetched and is
 re-used only inside the caller's own refresh window, so an entry set up a month
-later still gets a fresh file. The rows are written to the shared
+later still gets a fresh file; a closed year's row is re-used whatever its
+age. The rows are written to the shared
 `{DOMAIN}_profiles` store, which is what survives a restart.
 `_spp_weighted_month_mean` then computes `sum(price * weight) / sum(weight)` over
 the delivery month for the injection index, while energy keeps the plain mean.

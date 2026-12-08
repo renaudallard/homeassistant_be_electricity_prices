@@ -95,11 +95,14 @@ class _ProfilesMixin:
     ) -> tuple[Any, datetime]:
         """Fetch one Synergrid profile at most once per process, per key.
 
-        The two callers own their own freshness and back-off state, which is
-        per entry and persisted; this layer is only about not downloading the
-        same national curve twice. A cached row is re-used while it is younger
-        than the caller's own refresh window, so a second entry starting a
-        month later still gets a fresh file rather than the first entry's.
+        The running year's callers own their own freshness and back-off
+        state, which is per entry and persisted; this layer is only about not
+        downloading the same national curve twice. A cached row is re-used
+        while it is younger than the caller's own refresh window, so a second
+        entry starting a month later still gets a fresh file rather than the
+        first entry's. A closed year's row is re-used whatever its age, and a
+        failed download of that year waits (``_row_stands``,
+        ``_failed_lately``), since nothing else backs it off.
 
         The lock is what makes the deferral in ``_update_body`` safe: several
         entries schedule their background fill at the same moment, and without
@@ -108,15 +111,19 @@ class _ProfilesMixin:
         key = (kind, year, blend)
         cache = _profile_cache(self.hass)
         now = dt_util.utcnow()
+        closed = year < dt_util.now().year
         async with _profile_lock(self.hass, key):
             row = cache.get(key)
-            if row is not None and (now - row[1]) < timedelta(days=refresh_days):
+            if row is not None and _row_stands(closed, row[1], now, refresh_days):
                 # Handed back with the row's own stamp: the caller stamped an
                 # adopted row as fetched today, so a row adopted on its 29th
                 # day was held for 30 more and a revised profile reached that
                 # entry a month late.
                 return row[0], row[1]
+            if closed and _failed_lately(self.hass, key, now):
+                return {}, now
             weights = await fetch(self._session, *args)
+            _note_fetch(self.hass, key, now, complete=bool(weights))
             if weights:
                 cache[key] = (weights, now)
                 await _save_profile_cache(self.hass)
@@ -178,25 +185,32 @@ class _ProfilesMixin:
         and a card is billed on the index its own card names.
 
         One lock for the file rather than one per blend, so two entries
-        starting together still share the single download.
+        starting together still share the single download. A closed year's
+        rows stand whatever their age and its failed download waits, as in
+        :meth:`_shared_profile`.
         """
         cache = _profile_cache(self.hass)
         now = dt_util.utcnow()
-        async with _profile_lock(self.hass, ("rlp", year, "")):
+        closed = year < dt_util.now().year
+        key = ("rlp", year, "")
+        async with _profile_lock(self.hass, key):
             held: dict[str, RlpWeights] = {}
             stamps: dict[str, datetime] = {}
             missing: list[str] = []
             for blend in RLP_BLENDS:
                 row = cache.get(("rlp", year, blend))
-                if row is not None and (now - row[1]) < timedelta(
-                    days=_RLP_REFRESH_DAYS
+                if row is not None and _row_stands(
+                    closed, row[1], now, _RLP_REFRESH_DAYS
                 ):
                     held[blend] = row[0]
                     stamps[blend] = row[1]
                 else:
                     missing.append(blend)
-            if missing:
+            if missing and not (closed and _failed_lately(self.hass, key, now)):
                 fetched = await fetch_rlp_blends(self._session, year, missing)
+                _note_fetch(
+                    self.hass, key, now, complete=all(b in fetched for b in missing)
+                )
                 for blend, weights in fetched.items():
                     cache[("rlp", year, blend)] = (weights, now)
                     held[blend] = weights
@@ -293,7 +307,8 @@ class _ProfilesMixin:
         fetch a past year's sheet. The held curve is the running year's, or
         the newest the store keeps while Synergrid has not published that one
         (``_stored_year``), and stands in for a later year and for an earlier
-        one whose file cannot be had.
+        one whose file cannot be had. An earlier year's row stands whatever
+        its age, since its file no longer changes (``_row_stands``).
         """
         curve, _own = await self.rlp_year_curve(year, blend)
         return curve
@@ -318,8 +333,8 @@ class _ProfilesMixin:
         For the hourly tick's walk of a first contract year that began the
         year before (``first_year._year_pieces``): the shared store keeps that
         year's curve (``_kept_year``), and :meth:`rlp_weights_for_year`, which
-        a backfill asks, would retry its download on every tick while it
-        cannot be had.
+        a backfill asks, would download a year the store does not hold, and
+        retry that download twice a day while it cannot be had.
         """
         if year == self._rlp_weights_year:
             return self._rlp_weights or None
@@ -480,6 +495,51 @@ def _stored_year(hass: HomeAssistant, kind: str, year: int, blend: str) -> int |
     return max(years, default=None)
 
 
+def _row_stands(
+    closed: bool, stamp: datetime, now: datetime, refresh_days: int
+) -> bool:
+    """Whether a held row is used without asking Synergrid again: a closed
+    year's whatever its age, else one younger than ``refresh_days``.
+
+    A year's file is revised while it runs and not after. Refreshed on the
+    running year's monthly rule, the curve of the year before was downloaded
+    again each month a backfill or bill_cost reached into it, and a failed
+    download set the held row aside for the running year's curve, whose
+    weekdays are not that year's.
+    """
+    return closed or now - stamp < timedelta(days=refresh_days)
+
+
+def _failed_lately(
+    hass: HomeAssistant, key: tuple[str, int, str], now: datetime
+) -> bool:
+    """Whether the download of profile ``key`` failed within
+    ``_CLOSED_YEAR_RETRY_TTL``. Read for a closed year only: nothing else
+    backs that download off, while the running year's is backed off per
+    entry (``_rlp_failed_at``, ``_spp_failed_at``)."""
+    failed = _profile_failures(hass).get(key)
+    return failed is not None and now - failed < _CLOSED_YEAR_RETRY_TTL
+
+
+def _note_fetch(
+    hass: HomeAssistant, key: tuple[str, int, str], now: datetime, *, complete: bool
+) -> None:
+    """Remember a download of profile ``key`` that came back short, or forget
+    the last one once a download brings everything asked for."""
+    failures = _profile_failures(hass)
+    if complete:
+        failures.pop(key, None)
+    else:
+        failures[key] = now
+
+
+def _profile_failures(
+    hass: HomeAssistant,
+) -> dict[tuple[str, int, str], datetime]:
+    bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
+    return bucket.setdefault(_PROFILE_FAILED_KEY, {})  # type: ignore[no-any-return]
+
+
 def _profile_lock(hass: HomeAssistant, key: tuple[str, int, str]) -> asyncio.Lock:
     """One lock per profile so concurrent entries fetch it once, not N times."""
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
@@ -586,7 +646,12 @@ async def async_remove_profile_store(hass: HomeAssistant) -> None:
     """
     await _profile_store(hass).async_remove()
     bucket: dict[str, Any] = hass.data.get(DOMAIN, {})
-    for key in (_PROFILE_CACHE_KEY, _PROFILE_LOADED_KEY, _PROFILE_STORE_KEY):
+    for key in (
+        _PROFILE_CACHE_KEY,
+        _PROFILE_LOADED_KEY,
+        _PROFILE_STORE_KEY,
+        _PROFILE_FAILED_KEY,
+    ):
         bucket.pop(key, None)
 
 
@@ -652,6 +717,11 @@ _SPP_RETRY_TTL = timedelta(hours=12)
 # monthly refresh and failure back-off as the SPP profile apply.
 _RLP_REFRESH_DAYS = 30
 _RLP_RETRY_TTL = timedelta(hours=12)
+# A closed year's failed download waits as long before it is tried again
+# (_failed_lately): nothing per entry backs it off, and a backfill or a
+# bill_cost call reaching into a year that could not be had tried again on
+# every call, up to 52 MB at a time for the solar profile.
+_CLOSED_YEAR_RETRY_TTL = timedelta(hours=12)
 # One Synergrid profile serves every entry: it is a national curve, keyed by
 # year (and, for the RLP, by DSO blend), with nothing per-household in it.
 # Each coordinator used to download and parse its own copy: 18 s for the
@@ -664,6 +734,9 @@ _PROFILE_CACHE_KEY = "synergrid_profile_cache"
 _PROFILE_LOCKS_KEY = "synergrid_profile_locks"
 _PROFILE_STORE_KEY = "synergrid_profile_store"
 _PROFILE_LOADED_KEY = "synergrid_profile_loaded"
+# When a download of each profile last came back short, kept in memory only:
+# a restart may ask again at once.
+_PROFILE_FAILED_KEY = "synergrid_profile_failed"
 # Bumped only if the row shape below changes; a blob from an older version is
 # dropped (_MigratingStore) and the profiles are downloaded again, which costs
 # one file.

@@ -739,6 +739,44 @@ async def test_an_earlier_year_is_credited_on_its_own_solar_curve(
         assert await coord.spp_year_curve(2024) == (held, False)
 
 
+async def test_a_closed_years_solar_curve_stands_whatever_its_age(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The solar sibling of the load profile's rule: last year's curve is not
+    downloaded again on the running year's monthly rule, 52 MB at a time, nor
+    set aside for the running year's when that download fails, and a year
+    the store does not hold waits out a failed download."""
+    from custom_components.be_electricity_prices.coordinator_profiles import (
+        _CLOSED_YEAR_RETRY_TTL,
+        _profile_cache,
+    )
+
+    freezer.move_to("2027-03-15 10:00:00+01:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    cache = _profile_cache(hass)
+    aged = datetime(2027, 2, 3, 9, tzinfo=UTC)  # 40 days old
+    cache[("spp", 2026, "")] = ({(6, 15, 10): 2026.0}, aged)
+
+    async def fetch(_session: Any, year: int) -> dict[tuple[int, int, int], float]:
+        return {(6, 15, 10): 2027.0} if year == 2027 else {}
+
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_spp_weights",
+        new=AsyncMock(side_effect=fetch),
+    ) as mock:
+        await coord._ensure_spp_weights()
+        last_year = [await coord.spp_year_curve(2026) for _ in range(3)]
+        unheld = [await coord.spp_year_curve(2025) for _ in range(3)]
+        freezer.tick(_CLOSED_YEAR_RETRY_TTL + timedelta(minutes=1))
+        await coord.spp_year_curve(2025)
+    assert last_year == [({(6, 15, 10): 2026.0}, True)] * 3
+    assert unheld == [({(6, 15, 10): 2027.0}, False)] * 3
+    assert [call.args[1] for call in mock.await_args_list] == [2027, 2025, 2025]
+    assert cache[("spp", 2026, "")][1] == aged, "not downloaded again"
+
+
 async def test_the_shared_store_keeps_this_year_and_the_last(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
 ) -> None:
