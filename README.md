@@ -38,9 +38,10 @@ capacity tariff billed on the monthly peak.
 
 Energy prices are fetched **live** from each supplier's own published
 tariff card. **No supplier EUR value is hardcoded in the source**: the only
-EUR rate in it is a regulated one no live source prints, the protected
-customer's excise before August 2026, which the law's current text no longer
-states. The household excise is read from the law itself, and the Flemish
+EUR rates in it are excise rates of the law that Justel's consolidated text
+does not print, the protected customer's closed ones, those of August to
+October 2026, and the household steps of the law of 25 October 2026 until
+Justel consolidates it. The household excise is read from the law itself, and the Flemish
 network ceiling from Fluvius's yearly tariff sheet. A supplier is one
 Python module, split into a few helpers for the larger ones, that knows where
 to find that supplier's publication and how to read it. If yours is missing,
