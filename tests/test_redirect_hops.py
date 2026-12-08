@@ -189,6 +189,9 @@ class _Resolver(AbstractResolver):
     async def resolve(
         self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
     ) -> list[ResolveResult]:
+        if "\x00" in host:
+            # The system's resolver, and aiodns, read a host only up to a NUL.
+            return await aiohttp.ThreadedResolver().resolve(host, port, family)
         if host not in _NAMES:
             raise OSError(f"{host} is not on the test network")
         return [
@@ -283,15 +286,38 @@ async def net(
         await lan.wait_closed()
 
 
+def _server_sends_nul() -> bool:
+    """Whether this aiohttp's server writes a header holding a NUL: 3.14
+    refuses to, so a redirect carrying one cannot be served here, and the
+    refusal of such a host is held by its own test."""
+    try:
+        from aiohttp.http_writer import _safe_header
+    except ImportError:
+        return False
+    try:
+        _safe_header("https://127.0.0.1\x00x/")
+    except ValueError:
+        return False
+    return True
+
+
 # Where a supplier's answer could send Home Assistant on the LAN: by address
 # over plain http and over https, IPv4 written as IPv6, by name over plain
-# http, and by name with a login aiohttp would send.
+# http, by name with a login aiohttp would send, and by an address followed
+# by a NUL, which the resolver drops with all after it.
 _LAN_TARGETS = (
     "http://127.0.0.1:{port}/cgi-bin/reboot.cgi?now=1",
     "https://127.0.0.1:{port}/",
     "https://[::ffff:127.0.0.1]:{port}/",
     "http://lan.test:{port}/admin",
     "https://admin:hunter2@lan.test:{port}/",
+    pytest.param(
+        "https://127.0.0.1\x00x:{port}/",
+        marks=pytest.mark.skipif(
+            not _server_sends_nul(),
+            reason="this aiohttp's server sends no NUL in a header",
+        ),
+    ),
 )
 
 
@@ -537,6 +563,13 @@ async def test_the_hops_share_the_fetch_timeout(net: _Net) -> None:
         ("https://[64:ff9b::a00:1]/", "not a public address"),
         ("https://[2002:c0a8:101::1]/", "not a public address"),
         ("https:///no-host", "not a public address"),
+        # The resolver reads a host only up to a NUL, and inet_aton raised on
+        # the NUL, which the check read as a name.
+        ("https://127.0.0.1\x00x/", "not a valid host"),
+        ("https://store.test\x00/", "not a valid host"),
+        ("https://sto\x01re.test/", "not a valid host"),
+        ("https://store.test\x1f/", "not a valid host"),
+        ("https://store.test\x7f/", "not a valid host"),
     ],
 )
 def test_an_address_is_refused_for_what_it_is(url: str, reason: str | None) -> None:

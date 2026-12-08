@@ -50,9 +50,7 @@ import aiohttp
 from yarl import URL
 
 from ._links import on_hosts
-from ._parse import (
-    to_float,
-)
+from ._parse import to_float
 from ._pdf_payload import (
     _is_pdf_payload,
     _is_web_page,
@@ -66,9 +64,7 @@ from ._pdf_render import (
     extract_pdf_text_layout,
 )
 from ._render_thread import render_in_thread
-from .base import (
-    ExtractorError,
-)
+from .base import ExtractorError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -307,7 +303,9 @@ def _refusal(url: URL, hosts: Collection[str] | None = None) -> str | None:
     a supplier's page, and a plain http one could be answered by anything
     on the way; a redirect to one, or to a LAN address, is how a host the
     integration trusts could send Home Assistant into the LAN. An address
-    carrying a login is refused too, since aiohttp would send it along.
+    carrying a login is refused too, since aiohttp would send it along, and
+    a host holding a control character: the resolver reads a host only up
+    to a NUL, so 127.0.0.1, a NUL and more reached 127.0.0.1.
 
     ``hosts``, where given, are the only hosts it may be on (:func:`on_hosts`):
     Dots's card address redirects to the month's card on its own site.
@@ -316,6 +314,8 @@ def _refusal(url: URL, hosts: Collection[str] | None = None) -> str | None:
         return "not an https address"
     if url.user is not None or url.password is not None:
         return "an address carrying credentials"
+    if re.search(r"[\x00-\x1f\x7f]", url.raw_host or ""):
+        return "not a valid host"
     if not url.host or _internal_address(url.host):
         return "not a public address"
     if hosts is not None and on_hosts(str(url), hosts) is None:

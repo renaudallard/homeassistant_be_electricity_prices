@@ -1092,7 +1092,9 @@ Internals worth knowing:
   GET or HEAD any LAN address, path, query and login included, and checking the
   answer afterwards only kept that answer out of `last_error`. `_refusal`
   refuses an address that is not https, one carrying a login (aiohttp would
-  send it as Basic credentials) and one whose host is an address literal off
+  send it as Basic credentials), one whose host holds a control character
+  (the resolver reads a host only up to a NUL, so `127.0.0.1`, a NUL and more
+  reached 127.0.0.1) and one whose host is an address literal off
   the public internet: private, loopback, link-local, reserved, multicast,
   unspecified or carrier-shared, IPv4 or IPv6, an IPv4 address written as IPv6
   included, and the short or numeric IPv4 spellings the C library reads as an
