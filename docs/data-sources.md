@@ -255,14 +255,17 @@ Five properties are load-bearing:
 integer count of seconds; measured `retry-after: 29`), and the endpoint asks
 clients to obey the header rather than assume a fixed rate, because the limit
 is tuned down under load. `_retry_after` (`api.py`) reads it, defaulting to
-60 s for anything unusable -- absent, an HTTP-date, a negative -- rather than
-to zero, and capping at 15 minutes so a hostile or mistaken value cannot park
-the source for the year. Until the cooldown expires `fetch_day_ahead` refuses
-without sending a request: a request inside the window cannot succeed, and it
-is itself what the server counts. The cooldown is MODULE state
-(`api.py`), because the limit is per client IP: every config entry on the
-host, and the compare page, share one bucket, so an instance-level cooldown
-would have the second entry walk into the 429 the first one just earned.
+60 s for anything unusable (absent, an HTTP-date, a negative) rather than to
+zero, and capping at 15 minutes so a hostile or mistaken value cannot park the
+source for the year. The count is capped before it becomes a `timedelta`: one
+of more than 999999999 days raised a bare `OverflowError` out of the 429, past
+the fallback's `EntsoeError` catch. Until the cooldown expires
+`fetch_day_ahead` refuses without sending a request: a request inside the
+window cannot succeed, and it is itself what the server counts. The cooldown
+is MODULE state (`api.py`), because the limit is per client IP: every config
+entry on the host, and the compare page, share one bucket, so an
+instance-level cooldown would have the second entry walk into the 429 the
+first one just earned.
 
 The endpoint takes plain dates on the local (Brussels) day, inclusive at both
 ends, so the client resolves the local days the UTC window spans and trims the
@@ -446,7 +449,11 @@ point count and the prices come from the document itself:
   of the forward-fill loop on the second position, as a bare `OverflowError`
   the coordinator's `EntsoeError` handler never saw, so the tick took the
   generic failure path and the entry went unavailable instead of serving its
-  cached curve. The period is checked once, before the loop.
+  cached curve. So did a period in the calendar's first or last year one step
+  later, in the local-day arithmetic every caller does on the curve:
+  `9999-12-31T23:00Z` is already 10000-01-01 in Brussels, and the fallback's
+  split of the answer by local day raised it. The period is checked once,
+  before the loop.
 
 The interval length is inferred from `timeInterval` end minus start, rounded up
 so a window that is not an exact multiple of the resolution keeps its trailing
@@ -461,7 +468,9 @@ UTC rather than the HA host's local time (`api.py`). Everything in this
 module works in UTC; conversion to Europe/Brussels local time (and the DST-aware
 day boundaries) happens in the coordinator and backfill, never here. A malformed
 timestamp is wrapped as `EntsoeError` (`api.py`) so the coordinator keeps
-serving cached spots instead of the `ValueError` escaping uncategorised.
+serving cached spots instead of the `ValueError` escaping uncategorised, and so
+is one `fromisoformat` reads but whose conversion to UTC leaves the calendar
+(`0001-01-01T00:30+01:00`), which raised a bare `OverflowError`.
 
 ### Unit conversion and return shape
 

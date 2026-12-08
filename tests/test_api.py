@@ -280,6 +280,79 @@ def test_a_period_the_calendar_cannot_carry_raises_entsoe_error() -> None:
         parse_day_ahead_xml(doc)
 
 
+# Each instant fromisoformat reads, and whose UTC conversion leaves the calendar.
+_OFF_THE_CALENDAR_IN_UTC = [
+    ("0001-01-01T00:30+01:00", "0001-01-02T00:30+01:00"),
+    ("9999-12-31T22:00Z", "9999-12-31T23:30-01:00"),
+]
+# Periods the forward-fill carries that their callers' local days cannot:
+# 9999-12-31T23:00Z is already 10000-01-01 in Brussels.
+_IN_THE_CALENDARS_EDGE_YEARS = [
+    ("9999-12-31T23:00Z", "9999-12-31T23:45Z"),
+    ("0001-01-01T00:00Z", "0001-01-01T00:45Z"),
+]
+
+
+def _off_calendar_doc(start: str, end: str, resolution: str) -> str:
+    points = "".join(
+        f"<Point><position>{i}</position><price.amount>50.0</price.amount></Point>"
+        for i in (1, 2, 3)
+    )
+    return (
+        _doc(points, resolution)
+        .replace("2026-04-29T22:00Z", start)
+        .replace("2026-04-30T22:00Z", end)
+    )
+
+
+@pytest.mark.parametrize(("start", "end"), _OFF_THE_CALENDAR_IN_UTC)
+def test_a_timestamp_off_the_calendar_in_utc_raises_entsoe_error(
+    start: str, end: str
+) -> None:
+    """The conversion to UTC ran outside the ValueError guard, so these raised
+    a bare OverflowError that no caller catches: no keyless fallback, no
+    cached curve, and the entry unavailable."""
+    with pytest.raises(EntsoeError, match="malformed timeInterval timestamp"):
+        parse_day_ahead_xml(_off_calendar_doc(start, end, "PT60M"))
+
+
+@pytest.mark.parametrize(("start", "end"), _IN_THE_CALENDARS_EDGE_YEARS)
+def test_a_period_in_the_calendars_first_or_last_year_raises_entsoe_error(
+    start: str, end: str
+) -> None:
+    """Read and filled without overflowing, then every caller splits the curve
+    by local day, and as_local raised a bare OverflowError out of the
+    fallback's split for the year-9999 quarters."""
+    with pytest.raises(EntsoeError, match="cannot carry"):
+        parse_day_ahead_xml(_off_calendar_doc(start, end, "PT15M"), True)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "resolution"),
+    [
+        *((start, end, "PT60M") for start, end in _OFF_THE_CALENDAR_IN_UTC),
+        ("9999-12-31T23:00Z", "9999-12-31T23:45Z", "PT15M"),
+    ],
+)
+async def test_a_document_off_the_calendar_takes_the_keyless_source(
+    start: str, end: str, resolution: str
+) -> None:
+    """Like any ENTSO-E answer that does not read, rather than an exception
+    the fallback does not catch."""
+    body = json.dumps({"unix_seconds": [1788127200], "price": [100.0]})
+    session = _FakeSession(
+        entsoe=_off_calendar_doc(start, end, resolution), fallback_body=body
+    )
+    prices, source = await fetch_day_ahead_or_fallback(
+        "key",
+        session,  # type: ignore[arg-type]
+        datetime(2026, 8, 30, 22, 0, tzinfo=UTC),
+        datetime(2026, 8, 31, 22, 0, tzinfo=UTC),
+    )
+    assert source == "energy-charts"
+    assert prices == {datetime(2026, 8, 30, 22, 0, tzinfo=UTC): 0.1}
+
+
 def test_energy_charts_skips_an_instant_the_platform_cannot_represent() -> None:
     """Finite is not enough: 1e18 seconds and a negative year both pass the
     isfinite check and raise OSError or ValueError out of fromtimestamp,
@@ -1126,6 +1199,25 @@ def test_retry_after_reads_the_header_and_refuses_a_wild_one() -> None:
     assert _retry_after("0") == timedelta(seconds=60)
     assert _retry_after("-5") == timedelta(seconds=60)
     assert _retry_after("86400") == timedelta(minutes=15)
+    # More seconds than a timedelta holds, which overflowed rather than capped.
+    assert _retry_after("100000000000000") == timedelta(minutes=15)
+
+
+async def test_a_429_with_a_retry_after_no_timedelta_holds_waits_the_cap() -> None:
+    """A count past 999999999 days raised a bare OverflowError out of the 429
+    handling, past the fallback's EntsoeError catch and out of the tick."""
+
+    class _Limited:
+        def get(self, _url: str, **_: object) -> _CM:
+            headers = {"Retry-After": "100000000000000"}
+            return _CM(resp=_Resp(429, "Too Many Requests", headers))
+
+    client = EnergyChartsClient(_Limited())  # type: ignore[arg-type]
+    with pytest.raises(EntsoeError, match="waiting 900s"):
+        await client.fetch_day_ahead(
+            datetime(2026, 8, 30, 22, 0, tzinfo=UTC),
+            datetime(2026, 8, 31, 22, 0, tzinfo=UTC),
+        )
 
 
 async def test_a_429_stops_the_next_request_being_sent_at_all() -> None:

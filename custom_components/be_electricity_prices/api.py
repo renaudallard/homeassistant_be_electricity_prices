@@ -328,14 +328,15 @@ def parse_day_ahead_xml(
             # 870 MB of peak memory and 163 s of CPU, which is the same OOM
             # the interval cap exists to prevent. Bound the loop itself.
             total = min(total, _MAX_PERIOD_SLOTS(step))
-            # A start the calendar cannot carry the period from (a year-9999
-            # timeInterval) overflows the date arithmetic below on the
-            # second position, as a bare OverflowError that no caller
-            # catches: the tick took the generic failure path and the entry
-            # went unavailable instead of serving its cached curve. Ask once
-            # per period, before the loop.
+            # A period the calendar cannot carry (a year-9999 timeInterval)
+            # overflowed the date arithmetic below, and one in its first or
+            # last year the local-day arithmetic every caller does on the
+            # curve, as a bare OverflowError that no caller catches: the entry
+            # went unavailable instead of serving its cached curve or asking
+            # the keyless sources. Ask once per period, before the loop.
             try:
-                start + step * total
+                if start.year < 2 or (start + step * total).year > 9998:
+                    raise OverflowError("no room for the period's local days")
             except OverflowError as err:
                 raise EntsoeError(
                     f"malformed timeInterval: {start_text!r} cannot carry {total} slots"
@@ -404,20 +405,18 @@ def _fmt(when: datetime) -> str:
 
 def _parse_iso_utc(text: str) -> datetime:
     # A malformed timeInterval start/end would otherwise raise a bare
-    # ValueError out of parse_day_ahead_xml; wrap it as EntsoeError so
-    # the coordinator's EntsoeError handler keeps serving cached spots
-    # instead of the exception escaping uncategorised.
+    # ValueError out of parse_day_ahead_xml, and one whose UTC instant leaves
+    # the calendar (0001-01-01T00:30+01:00) a bare OverflowError: both are
+    # wrapped as EntsoeError, so the coordinator serves cached spots. A zoneless
+    # timestamp is UTC, as the publication document is by spec, never the HA
+    # host's local time astimezone would take it for.
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError as err:
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+    except (ValueError, OverflowError) as err:
         raise EntsoeError(f"malformed timeInterval timestamp {text!r}: {err}") from err
-    # ENTSO-E A44 timestamps are UTC (they carry a 'Z'/offset), but if a
-    # document ever omits the zone, fromisoformat returns a naive value
-    # and astimezone would treat it as the HA host's local time. Treat a
-    # naive timestamp as UTC: the publication document is UTC by spec.
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
 
 
 def _resolution_to_timedelta(resolution: str) -> timedelta | None:
@@ -458,8 +457,9 @@ def _retry_after(value: str | None) -> timedelta:
 
     RFC 9110 allows a delay in seconds or an HTTP-date; energy-charts sends
     seconds (measured: ``retry-after: 29``). Anything else (absent, a date,
-    a negative, nonsense) takes the fallback wait, and the whole thing is
-    capped so a hostile or mistaken value cannot park the source indefinitely.
+    a negative, nonsense) takes the fallback wait. The count is capped so a
+    hostile or mistaken value cannot park the source indefinitely, and capped
+    as a count: a timedelta past 999999999 days raised OverflowError instead.
     """
     try:
         seconds = int((value or "").strip())
@@ -467,7 +467,7 @@ def _retry_after(value: str | None) -> timedelta:
         return _ENERGY_CHARTS_FALLBACK_COOLDOWN
     if seconds <= 0:
         return _ENERGY_CHARTS_FALLBACK_COOLDOWN
-    return min(timedelta(seconds=seconds), _ENERGY_CHARTS_MAX_COOLDOWN)
+    return timedelta(seconds=min(seconds, _ENERGY_CHARTS_MAX_COOLDOWN.total_seconds()))
 
 
 class EnergyChartsClient:
