@@ -647,9 +647,10 @@ test `test_smart_fixed_brussels_extracts_sibelga_row` (`test_mega.py`) pins the
 folded fee to 14.73 + 50.0744 and the OSP tiers to
 `{le1_44: 0.0, le6: 13.36, le9_6: 21.37, le13: 26.71}` (illustrative).
 
-Mega heads that table "(€/mois)" on every card, but only the January and February 2024
-Smart cards print monthly figures under it (1,05 for 1,44 to 6 kVA); from March 2024 the
-same heading tops the yearly fees (12,59, as Engie printed). `_yearly_osp`
+Mega headed that table "(€/mois)" on its cards up to June 2024 and "(€/an)" from July
+2024, but only the January and February 2024 Smart cards print monthly figures under it
+(1,05 for 1,44 to 6 kVA); from March to June 2024 the monthly heading tops the yearly
+fees (12,59, as Engie printed). `_yearly_osp`
 (`_mega_overlays.py`) tells them apart by size: a 1,44 to 6 kVA figure under 6 EUR is
 monthly, and every tier is taken twelve times, rounded to the cent. A zero there is no
 monthly card and is left as read. That tier has been

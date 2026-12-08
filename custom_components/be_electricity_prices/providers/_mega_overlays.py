@@ -910,11 +910,12 @@ _OSP_MONTHLY_FLOOR: Final = 6.0
 def _yearly_osp(tiers: dict[str, float] | None) -> dict[str, float] | None:
     """The Brugel OSP tiers as the yearly fees they are.
 
-    Mega heads the table "(€/mois)" on every card, but only its January and
-    February 2024 Smart cards print monthly figures under it (1,05 for the
-    1,44 to 6 kVA tier); from March 2024 the same heading tops the yearly ones
-    (12,59, as Engie printed that month). The heading cannot tell them apart,
-    the size can: that tier has been 11,88 to 13,36 a year on every Brussels
+    Mega headed the table "(€/mois)" on its cards up to June 2024 and
+    "(€/an)" from July 2024, but only its January and February 2024 Smart
+    cards print monthly figures under it (1,05 for the 1,44 to 6 kVA tier);
+    from March to June 2024 the monthly heading tops the yearly ones (12,59,
+    as Engie printed in March). The heading cannot tell them apart, the size
+    can: that tier has been 11,88 to 13,36 a year on every Brussels
     card since 2023, and about 1 a month, so a figure under the floor is
     monthly and every tier is taken twelve times. A zero is no monthly fee:
     no card has printed one there, and read as one it would take every
