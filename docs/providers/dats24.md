@@ -78,9 +78,12 @@ index, as the fallback without a key.
 > DATS 24 order confirmation), through the signing cohort: its energy and feed-in
 > formulas, re-indexed on each delivery month's BE_spotRLP and BE_spotSPP. With
 > no signing month, the last card's, July 2026's. The network and the levies are
-> the delivery month's card's, July 2026's for every month after it, and from
-> 2027 on the regulator's sheet of the year (`past_last_card`,
-> `snapshot_resolve.py`).
+> the delivery month's card's, July 2026's for every month after it. From 2027
+> the network alone comes off the regulator's sheet of the year
+> (`past_last_card`, `snapshot_resolve.py`, which replaces the DSO overlay);
+> the regional levies, GSC and WKC in Flanders, the CV and the connection fee
+> in Wallonia, stay July 2026's, and the federal excise is the law's of the
+> month (`resolve_federal_excise`, `_resolve.py`).
 >
 > **The start date is DATS 24's.** A contract start date is the day DATS 24
 > began supplying, not 1 September 2026, the day EnergyVision took over and the
@@ -423,8 +426,10 @@ Flanders-only (`dats24.py`):
   by ~1.2 c€/kWh.
 - `energy_fund_eur_per_month`: `Hoofdverblijf\s*\(domicilie\)\s+(...)\s*€/maand`
   (`dats24.py`). This one is NULLABLE: if the row is absent it defaults to
-  0.0 rather than raising. The residential default is 0 (`test_dats24.py`);
-  second-home users override in the OptionsFlow.
+  0.0 rather than raising. The residential default is 0 (`test_dats24.py`). The
+  card's second row, `Tweede verblijf` (10,07 €/maand on the July 2026 card), is
+  not read, and no option outside the custom supplier sets the fund, so a second
+  home is billed the main residence's figure.
 
 Wallonia-only (`dats24.py`):
 
