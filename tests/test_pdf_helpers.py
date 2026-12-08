@@ -3067,6 +3067,91 @@ def test_each_copy_pypdf_makes_of_the_whole_file_counts(
         extract_pdf_text(_unreadable_tables_pdf(5, 50_000))
 
 
+def _rebuilt_tables_pdf(generations: int, padding: int) -> bytes:
+    """A PDF of no page, of ``padding`` bytes and more, whose table starts
+    at object 1 and points an entry of each of ``generations`` generations
+    where no object starts: pypdf rebuilds its table for each."""
+    out = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+    out += b"2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n"
+    nowhere = len(out)
+    out += b"x x x\n%" + b"q" * padding + b"\n"
+    xref = len(out)
+    out += b"xref\n1 %d\n" % generations
+    out += b"".join(
+        b"%010d %05d n \n" % (nowhere, generation) for generation in range(generations)
+    )
+    out += b"trailer<</Size %d/Root 1 0 R>>\n" % (generations + 1)
+    return out + b"startxref\n%d\n%%%%EOF\n" % xref
+
+
+def test_each_rebuild_of_pypdf_s_table_counts_the_file_s_length(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With strict off, as the plain reader opens a card, pypdf rebuilds
+    its cross-reference table, looking through the whole file for every
+    object and trailer, once for each generation of a table not starting
+    at object 0 whose entry it cannot read, and only the objects it read
+    counted: 2000 rebuilds of a file of 1 MB took 4,3 s. Each counts the
+    file's length, so that file is refused at the 33rd, while a Luminus card
+    pypdf rebuilds the table of once reads as pypdf reads it."""
+    import io
+
+    import pypdf
+
+    started = time.perf_counter()
+    with pytest.raises(ExtractorError, match=r"^PDF streams decode to more than"):
+        extract_pdf_text(_rebuilt_tables_pdf(2000, 1_000_000))
+    assert time.perf_counter() - started < 2.0
+    assert extract_pdf_text(_rebuilt_tables_pdf(5, 1_000_000)) == ""
+    payload = (FIXTURES / "luminus_smartflex_w.pdf").read_bytes()
+    whole = "\n".join(
+        page.extract_text() for page in pypdf.PdfReader(io.BytesIO(payload)).pages
+    )
+    rebuilt: list[object] = []
+    rebuild = pypdf.PdfReader._rebuild_xref_table
+
+    def counted(reader: Any, stream: Any) -> None:
+        rebuilt.append(stream)
+        rebuild(reader, stream)
+
+    monkeypatch.setattr(pypdf.PdfReader, "_rebuild_xref_table", counted)
+    assert extract_pdf_text(payload) == whole
+    assert len(rebuilt) == 1
+
+
+def test_the_rebuild_count_is_put_over_wrappers_that_lack_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The count of pypdf's rebuilds of a table goes in over the wrappers a
+    release from before put in place without it, once, and counts the
+    file's length for each rebuild while a card is read, handing pypdf the
+    file where it was."""
+    import io
+
+    import pypdf
+
+    at: list[int] = []
+
+    def bare(reader: Any, stream: Any) -> None:
+        at.append(stream.tell())
+
+    monkeypatch.setattr(pypdf.PdfReader, "_rebuild_xref_table", bare)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    first = vars(pypdf.PdfReader)["_rebuild_xref_table"]
+    assert first is not bare
+    assert hasattr(first, _pdf_bound._MARK)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert vars(pypdf.PdfReader)["_rebuild_xref_table"] is first
+    stream = io.BytesIO(b"x" * 1000)
+    stream.seek(10)
+    first(None, stream)
+    with _pdf_bound._held_to_the_bound() as reading:
+        first(None, stream)
+        first(None, stream)
+    assert at == [10, 10, 10]
+    assert reading.left == _pdf_bound._MAX_DECODED_STREAM_BYTES - 2000
+
+
 def test_the_reader_count_is_put_over_wrappers_that_lack_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

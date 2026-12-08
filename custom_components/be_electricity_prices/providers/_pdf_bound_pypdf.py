@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import os
 import re
 import zlib
 from collections.abc import Iterator
@@ -139,6 +140,30 @@ def _copied(copy: Any) -> Any:
         if reading is not None:
             reading.charge(len(data))
         return data
+
+    return counted
+
+
+def _rebuilt(rebuild: Any) -> Any:
+    """``_rebuild_xref_table``, by which pypdf's reader rebuilds the
+    cross-reference table of a file whose table it cannot read, looking
+    through the whole file for every object and trailer and reading each,
+    counted while a card is read as the file's length decoded, before it
+    runs. With strict off, as the plain reader opens a card, pypdf rebuilds
+    it once for each generation of a table not starting at object 0 whose
+    entry it cannot read, and only the objects it read counted: 2000
+    rebuilds of a file of 1 MB took 4,3 s, and 30 000 of one of 600 kB
+    46 s. Of the 326 shipped fixtures, 17, Luminus cards of 180 to 220 kB,
+    have pypdf rebuild it once."""
+
+    def counted(self: Any, stream: Any, *args: Any, **kwargs: Any) -> Any:
+        reading = _READING.get()
+        if reading is not None:
+            at = stream.tell()
+            length = stream.seek(0, os.SEEK_END)
+            stream.seek(at)
+            reading.charge(length)
+        return rebuild(self, stream, *args, **kwargs)
 
     return counted
 
@@ -355,6 +380,20 @@ def _count_pypdf_reader() -> None:
     setattr(reader["skip_over_whitespace"], _MARK, True)
 
 
+def _count_pypdf_rebuilds() -> None:
+    """Have pypdf count each rebuild of a file's cross-reference table while
+    a card is read, as :func:`_rebuilt` says. Done once whatever the copy of
+    this module, over the other wrappers too where a release of either
+    integration from before put them in place without this one."""
+    reader = pypdf_reader.PdfReader
+    rebuild = getattr(reader, "_rebuild_xref_table", None)
+    if rebuild is None or hasattr(rebuild, _MARK):
+        return
+    counted = _rebuilt(rebuild)
+    setattr(counted, _MARK, True)
+    reader._rebuild_xref_table = counted  # type: ignore[method-assign]
+
+
 def _count_pypdf_content() -> None:
     """Have pypdf count as parsed, while a card is read, each token of a
     content stream it matches through its ``generic`` module's
@@ -381,11 +420,13 @@ def _hold_pypdf_to_the_bound() -> None:
     map it builds through ``_parse_to_unicode`` and every loop building a
     font through its font modules' ``range``, every character of text it
     makes as :func:`_count_pypdf_text` and :func:`_count_pypdf_codes` say,
-    and what its reader module reads as :func:`_count_pypdf_reader` says.
-    Done once whatever the copy of this module."""
+    and what its reader module reads as :func:`_count_pypdf_reader` and
+    :func:`_count_pypdf_rebuilds` say. Done once whatever the copy of this
+    module."""
     _count_pypdf_text()
     _count_pypdf_codes()
     _count_pypdf_reader()
+    _count_pypdf_rebuilds()
     _count_pypdf_content()
     if hasattr(EncodedStreamObject.get_data, _MARK):
         return
@@ -535,9 +576,9 @@ def bounded_pypdf() -> Iterator[None]:
     hands back past its last inflate; a search of the whole file, which
     pypdf makes for each reference to an object its table lacks or
     misplaces up to 7.2.0, counts the file's length, and so does the copy
-    it makes of the file for each, once a read from 7.3.0, and for a line
-    of a table it cannot read; and a
-    font load counts
+    it makes of the file for each, once a read from 7.3.0, for a line of a
+    table it cannot read, and each rebuild of the table, up to once for
+    each generation of a table; and a font load counts
     :data:`_FONT_LOAD_BYTES`, pypdf loading the same dictionary to the same
     font once a read. LZW, run length, CCITT fax and JBIG2 are refused,
     since pypdf never decodes an image to read text, and ASCII85 past

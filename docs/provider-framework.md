@@ -815,7 +815,20 @@ Internals worth knowing:
   19,9 s in a file of 2 MB); from pypdf 7.3.0 it copies the file once a
   read and scans it for every object at once, and that copy counts; no
   shipped fixture, nor any of the 4879
-  cards the archive held on 2026-11-19, has pypdf make either.
+  cards the archive held on 2026-11-19, has pypdf make either. Each
+  rebuild of the cross-reference table, for which pypdf looks through the
+  whole file for every object and trailer and reads each, counts the
+  file's length too: with strict off pypdf rebuilds the table once for
+  each generation of a table not starting at object 0 whose entry it
+  cannot read, and only the objects it read counted (30 000 rebuilds of a
+  file of 600 kB took 46 s, where the file is now refused at the 56th, in
+  0,4 s). A file under 1 kB counts little for each, so the rest of the
+  bound and the parse count hold it: a cross-reference stream packing
+  32 768 generations into 871 bytes has pypdf rebuild the table 32 768
+  times in 12 s, and one of 1233 bytes is refused at the 26 679th
+  rebuild, in 10,5 s, where the parse count stopped it at the 47 796th,
+  in 18 s. Of the 326 shipped fixtures, 17, Luminus cards of 180 to
+  220 kB, have the table rebuilt once and read as before.
   A check made beforehand, on a
   reading of the file, missed what the readers do: pypdf counted nothing for a
   page's content written into the page (a 175 kB file decoded 60 MB), a form
