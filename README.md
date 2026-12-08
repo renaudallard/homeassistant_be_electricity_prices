@@ -734,14 +734,15 @@ dropped rather than billed on the new card.
    the Solar panels step, to every
    contract whose energy is indexed on the delivery month's mean and whose
    card prints an earlier month's figure, on any solar regime — Aspiravi Eco Plus
-   Flex, Cociter Variable and Trihoraire, Ecofix Flexy and Flexy Online,
-   Ecopower Groene Burgerstroom,
+   Flex, Belvus Flex Online and Smart Plus, Cociter Variable and Trihoraire,
+   Ecofix Flexy and Flexy Online, Ecopower Groene Burgerstroom,
    Elegant Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex,
    OCTA+ Smart Variable, Boost Flex, Eco Boost Flex, Basic Online and the
    withdrawn Flux and Eco Flux, Eneco Flex and Flex One, EBEM
    Groen Variabel and B@sic+, the withdrawn DATS 24 Groen Variabel, TotalEnergies Electricité Variable, Impact,
-   myComfort, myDrive and myEssential, every Mega Flex and Off-peak Impact
-   card, and Bolt's variable cards and Luminus ComfyFlex and ComfyFlex+ on
+   myComfort, myDrive and myEssential and the professional proComfort, proDrive
+   and proEssential, every Mega Flex and Off-peak Impact card, Wase Wind
+   Vast-variabel, and Bolt's variable cards and Luminus ComfyFlex and ComfyFlex+ on
    the delivery quarter's mean — and on
    the injection regime for a contract whose injection is itself
    index-linked, which is most static cards and not the handful it once was
@@ -921,7 +922,7 @@ dropped rather than billed on the new card.
 Required for dynamic and monthly-indexed contracts (energie.be Variabel,
 Energy Knights Essentia Online and Essentia Online Green, EnergyVision's
 1.800 kWh vast, vaste injectieprijs 3 jaar, Laadpunt, Goedkope groene stroom, Groene stroom and the
-withdrawn Goedkope stroom, Frank Energie Variabel and its HV, JN, Slim and Plus tiers, Trevion Groene Stroom
+withdrawn Goedkope stroom, Frank Energie Variabel and its HV, JN, Slim and Plus tiers and the withdrawn VT, Trevion Groene Stroom
 Flex, FlexiO Max and the withdrawn LifePowr, and the custom supplier's monthly-average formula), which is where the setup flow asks
 for it as a validated field, or for the keyless box in its place.
 It is optional everywhere else, but two features use it when present: an
