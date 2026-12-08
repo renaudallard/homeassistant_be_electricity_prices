@@ -413,7 +413,10 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     # Ecopower product. A quoted value names at most one family: from the
     # first name in it that ends before its last ".pdf", up to that ".pdf".
     # That is what one pattern over the page read, without reading the rest
-    # of the value again from every name in it.
+    # of the value again from every name in it. The family ends at the first
+    # "_tariefkaart" after the stamp: cut there as a pattern ending in ".*$",
+    # a value with a line break after it was read to that break again from
+    # every later card name.
     for value in combined.split('"'):
         end = _last_pdf(value)
         head = _FAMILY_RE.search(value, 0, end) if end >= 0 else None
@@ -421,7 +424,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
             continue
         other = value[head.start() + 1 : end]
         family = re.sub(rf"^{_STAMP}[a-z]?_", "", other)
-        family = re.sub(r"_tariefkaart.*$", "", family)
+        family = family.partition("_tariefkaart")[0]
         if family and not family.startswith(("gbs", "dbs")):
             out.add(f"ecopower_{family}")
     return out

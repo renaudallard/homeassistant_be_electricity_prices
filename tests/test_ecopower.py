@@ -1357,7 +1357,8 @@ _FEED_IN = "Injectie Groene Burgerstroom (terugleververgoeding)"
 # digit run under a wrapped network label, excise bands over and over, labels
 # repeated on one line, an unclosed SPP bracket, "digitale meter" with no
 # figure after it, and listings of links with no closing quote, of schemes
-# with no card name and of card names with no ".pdf" after them.
+# with no card name and of card names with no ".pdf" after them, and of card
+# links with no closing quote across the line break between the two pages.
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize(
     ("read", "crafted"),
@@ -1505,6 +1506,11 @@ _FEED_IN = "Injectie Groene Burgerstroom (terugleververgoeding)"
             _listing(ecopower.discover),
             "/200000_tariefkaart" * 6_000,
             id="families",
+        ),
+        pytest.param(
+            _listing(ecopower.discover),
+            "http://a/20000101-0000_dbs_tariefkaart.pdf" * 4_000,
+            id="unclosed families",
         ),
     ],
 )

@@ -571,7 +571,9 @@ Every non-obvious hazard the source comments flag:
   backtrack to read the rest of a long run again from each: digits after the energy and feed-in
   labels, blanks around a sign or a plus, a label over and over on one line, an unclosed SPP
   bracket, `digitale meter` over and over with no figure after it, excise bands over and over,
-  and on the price pages links with no closing quote or no card name. A long digit run under a
+  and on the price pages links with no closing quote or no card name, and in `discover` card
+  links with no closing quote across a line break, whose family was cut with a pattern ending in
+  `.*$` that ran to the break again from every card name (now `str.partition`). A long digit run under a
   wrapped network label was cut into four or more in every way (`_DBS_WRAPPED_LABEL_RE` now
   counts the row a character at a time). Each run is now read once: a figure from the start of
   its digits, a label's line up to the next such label (`_rest_of_line`), a footnote's gap up to
