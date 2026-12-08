@@ -32,6 +32,7 @@ from typing import Any
 import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig
 
 from custom_components.be_electricity_prices import const
@@ -40,6 +41,7 @@ from custom_components.be_electricity_prices.flow_decimal import (
     decimal_text,
     read_decimals,
 )
+from tests import make_entry
 
 
 def _read(text: str, low: float | None = 0.0, high: float | None = 50.0) -> Any:
@@ -154,3 +156,153 @@ async def test_a_yearly_volume_that_is_no_number_comes_back(
         flow, {const.CONF_INCLUDE_VAT: True, const.CONF_ANNUAL_CONSUMPTION_KWH: 5000}
     )
     assert result["step_id"] != "professional"
+
+
+def _prefill(result: Any) -> dict[str, Any]:
+    """What the frontend fills a shown form with, and submits when nothing
+    is changed: each field's suggested value, else its default, an empty
+    one left out."""
+    filled: dict[str, Any] = {}
+    for marker in result["data_schema"].schema:
+        value = (marker.description or {}).get("suggested_value")
+        if value is None and marker.default is not vol.UNDEFINED:
+            value = marker.default()
+        if value not in (None, ""):
+            filled[str(marker)] = value
+    return filled
+
+
+async def _edit_until(hass: HomeAssistant, entry: Any, step_id: str) -> Any:
+    """Open Edit settings and submit every form as shown up to ``step_id``."""
+    cfg = hass.config_entries.options.async_configure
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await cfg(result["flow_id"], {"next_step_id": "edit"})
+    while result.get("step_id") != step_id:
+        assert result["type"] == FlowResultType.FORM, result
+        assert not result.get("errors"), result
+        result = await cfg(result["flow_id"], _prefill(result))
+    return result
+
+
+async def _refused_then_saved(
+    hass: HomeAssistant, result: Any, typed: dict[str, Any], fixed: dict[str, Any]
+) -> dict[str, Any]:
+    """Submit ``typed``, which a refused figure brings back, then the form
+    as it came back with ``fixed`` typed over it, and every form after it
+    as shown. Returns what the refused form came back filled with."""
+    cfg = hass.config_entries.options.async_configure
+    step = result["step_id"]
+    result = await cfg(result["flow_id"], typed)
+    assert result["step_id"] == step, result
+    assert set(result["errors"].values()) == {"invalid_number"}, result
+    shown = _prefill(result)
+    result = await cfg(result["flow_id"], {**shown, **fixed})
+    while result["type"] == FlowResultType.FORM:
+        assert not result.get("errors"), result
+        result = await cfg(result["flow_id"], _prefill(result))
+    assert result["type"] == FlowResultType.CREATE_ENTRY, result
+    return shown
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_signing_rate_cleared_beside_a_refused_one_stays_cleared(
+    hass: HomeAssistant,
+) -> None:
+    """A household clearing its signed single rate, to bill the card's, and
+    mistyping the peak rate in the same submit got the form back with the
+    single rate in it again, and kept on billing it once that came back
+    submitted as shown."""
+    entry = make_entry(
+        contract="power_fix_one",
+        contract_start_date="2026-03-01",
+        manual_energy_single=0.25,
+        solar_regime="none",
+    )
+    entry.add_to_hass(hass)
+    result = await _edit_until(hass, entry, "signed_rate")
+    assert _prefill(result) == {const.CONF_MANUAL_ENERGY_SINGLE: "0.25"}
+    shown = await _refused_then_saved(
+        hass,
+        result,
+        {const.CONF_MANUAL_ENERGY_PEAK: "0,3O"},
+        {const.CONF_MANUAL_ENERGY_PEAK: "0,30"},
+    )
+    assert shown == {const.CONF_MANUAL_ENERGY_PEAK: "0,3O"}
+    assert const.CONF_MANUAL_ENERGY_SINGLE not in entry.data
+    assert entry.data[const.CONF_MANUAL_ENERGY_PEAK] == 0.3
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_peak_sensor_cleared_beside_a_refused_peak_stays_cleared(
+    hass: HomeAssistant,
+) -> None:
+    """The same on the capacity step: the peak sensor, cleared for a fixed
+    peak typed with its unit, came back picked."""
+    entry = make_entry(
+        contract="power_fix_one",
+        region="flanders",
+        dso="fluvius_antwerpen",
+        day_hours="07_22",
+        analog_meter=False,
+        analog_meter_replaced=None,
+        capacity_mode="sensor",
+        capacity_peak_sensor="sensor.p1_peak",
+        solar_regime="none",
+    )
+    entry.add_to_hass(hass)
+    result = await _edit_until(hass, entry, "capacity")
+    assert _prefill(result)[const.CONF_CAPACITY_PEAK_SENSOR] == "sensor.p1_peak"
+    shown = await _refused_then_saved(
+        hass,
+        result,
+        {const.CONF_CAPACITY_MODE: "fixed", const.CONF_CAPACITY_FIXED_KW: "4,2 kW"},
+        {const.CONF_CAPACITY_FIXED_KW: "4,2"},
+    )
+    assert const.CONF_CAPACITY_PEAK_SENSOR not in shown
+    assert const.CONF_CAPACITY_PEAK_SENSOR not in entry.data
+    assert entry.data[const.CONF_CAPACITY_FIXED_KW] == 4.2
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_custom_split_cleared_beside_a_refused_rate_stays_cleared(
+    hass: HomeAssistant,
+) -> None:
+    """And on the custom supplier's energy and network steps, whose peak
+    rate falls back to the single one once cleared."""
+    entry = make_entry(
+        supplier=const.SUPPLIER_CUSTOM,
+        contract=const.CUSTOM_CONTRACT_FIXED,
+        meter=const.METER_BI,
+        dso_tariff_mode=const.DSO_MODE_BI_HORAIRE,
+        custom_energy_single=0.3,
+        custom_energy_peak=0.34,
+        custom_energy_offpeak=0.24,
+        custom_dso_distribution_single=0.1,
+        custom_dso_distribution_peak=0.12,
+        custom_dso_distribution_offpeak=0.07,
+        custom_vat_rate=0.06,
+        solar_regime="none",
+    )
+    entry.add_to_hass(hass)
+    for step, peak, offpeak in (
+        (
+            "custom_energy",
+            const.CONF_CUSTOM_ENERGY_PEAK,
+            const.CONF_CUSTOM_ENERGY_OFFPEAK,
+        ),
+        (
+            "custom_dso",
+            const.CONF_CUSTOM_DSO_DISTRIBUTION_PEAK,
+            const.CONF_CUSTOM_DSO_DISTRIBUTION_OFFPEAK,
+        ),
+    ):
+        result = await _edit_until(hass, entry, step)
+        typed = _prefill(result)
+        assert typed.pop(peak), step
+        typed[offpeak] = "0,2O"
+        shown = await _refused_then_saved(hass, result, typed, {offpeak: "0,20"})
+        assert peak not in shown, step
+        assert peak not in entry.data, step
+        assert entry.data[offpeak] == 0.2, step
+    assert entry.data[const.CONF_CUSTOM_ENERGY_SINGLE] == 0.3
+    assert entry.data[const.CONF_CUSTOM_DSO_DISTRIBUTION_SINGLE] == 0.1

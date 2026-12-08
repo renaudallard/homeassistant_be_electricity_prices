@@ -116,7 +116,8 @@ def reads_decimals(
     placeholders: Callable[[Any], dict[str, str] | None] | None = None,
 ) -> Callable[[_S], _S]:
     """Read a step's figures before it runs; a figure refused brings its
-    form, built by ``build`` off the flow's data, back as typed."""
+    form, built by ``build`` off the flow's data, back as typed, a box left
+    blank included."""
 
     def decorate(step: _S) -> _S:
         @functools.wraps(step)
@@ -128,8 +129,15 @@ def reads_decimals(
                 typed = dict(user_input)
                 errors = read_decimals(schema, user_input)
                 if errors:
-                    # A NaN is not shown back: its field keeps what it held.
-                    shown = {k: v for k, v in typed.items() if not _is_nan(v)}
+                    # A box left blank is absent from user_input, and the
+                    # stored value its schema suggests filled it again, which
+                    # a submit as shown then kept: it comes back blank. A NaN
+                    # is not shown back: its field keeps what it held.
+                    blank = (key for key in map(str, schema.schema) if key not in typed)
+                    shown = {
+                        **dict.fromkeys(blank),
+                        **{k: v for k, v in typed.items() if not _is_nan(v)},
+                    }
                     return flow.async_show_form(  # type: ignore[no-any-return]
                         step_id=step_id,
                         data_schema=flow.add_suggested_values_to_schema(schema, shown),
