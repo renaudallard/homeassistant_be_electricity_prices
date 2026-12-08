@@ -410,9 +410,13 @@ shared process-wide across config entries keyed by `(supplier, contract, region)
 (`snapshot_store.py`), so two entries on the same product never poll the same card twice; the
 shared rows are evicted on unload only when no sibling entry still references the tuple
 (`__init__.py`, `evict_shared_caches`). Second, a failed fetch is negatively cached briefly
-(`snapshot_store.py`) and the user-facing "extractor failed" repair issue is raised only after
-the failure survives `_EXTRACTOR_ISSUE_THRESHOLD` consecutive attempts (`coordinator_snapshot.py`), so
-a single transient CDN timeout does not false-alarm.
+(`snapshot_store.py`). A transient failure (`is_transient_fetch_error`: a network error, or a
+5xx, 403, 408 or 429 answer, among others) raises the softer "could not reach the supplier"
+repair issue only once it survives `_EXTRACTOR_ISSUE_THRESHOLD` consecutive attempts
+(`coordinator_snapshot.py`), so a single CDN timeout does not false-alarm. One that will not
+heal by itself, a layout the parser does not read or an address with no card, raises its
+repair issue on the first attempt, held only in the first days of a month while a card still
+prices the entry (`_MONTH_START_HOLD_DAYS`).
 
 The ENTSO-E spot curve is fetched only for contracts whose price reads it (`coordinator_prices.py`):
 
