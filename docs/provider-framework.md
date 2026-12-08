@@ -1007,7 +1007,8 @@ Internals worth knowing:
   `_MAX_CHARACTERS` (100 000) characters of text of a card, counted as
   they are made: each glyph's text as pdfminer lays it out, and under
   pypdf each character a font's map gives a code shown, each its encoding
-  gives a code past the first, and each space or line end pypdf puts
+  gives a code past the first, from 7.3.1 the first too where the map
+  lacks the code, and each space or line end pypdf puts
   between them. A glyph shows the characters its font maps it to, which
   the glyph and font counts do not see: a ToUnicode map gives a code up
   to 4 000 under pdfminer and 256 under pypdf, and an encoding gives it a
@@ -1016,7 +1017,13 @@ Internals worth knowing:
   pdfplumber lay out 32 000 000 and hold 2,7 GB. pypdf joins what a
   string's codes give only once it has looked them all up, and builds a
   line of many strings before anything reads it, so the characters count
-  as a font's encoding or map hands them out. pypdf also copies all a page
+  as a font's encoding or map hands them out. From 7.3.1 pypdf makes the
+  text of a string's codes through `Font.get_unicode_characters`, which
+  gives a code the map lacks what the encoding gives it, no longer looked
+  up in the map, where it counted (40 000 runs of 50 characters of
+  Helvetica, which has no map, read to 2 000 000 characters in 7,3 s), so
+  what that hands back counts too, less what the map and encoding counted
+  handing it out. pypdf also copies all a page
   holds each time it ends a run of text, in a time quadratic in the
   characters, and puts in, uncounted, a space for a wide gap between the
   strings of an array it shows, so a page holds up to twice what is

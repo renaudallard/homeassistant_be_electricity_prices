@@ -2756,6 +2756,78 @@ def test_a_font_pypdf_stands_in_for_counts_what_it_shows() -> None:
     assert len(extract_pdf_text(_lines_pdf(other, lines[:99]))) >= 99_000
 
 
+def test_a_code_its_font_s_map_lacks_counts_what_its_encoding_gives() -> None:
+    """From 7.3.1 pypdf gives a code its font's ToUnicode map lacks what
+    the encoding gives it, no longer looked up in the map, where it
+    counted: 40 000 runs of 50 characters of Helvetica, which has no map,
+    read to 2 000 000 characters in 7,3 s."""
+    helvetica = b"/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"
+    lines = [b"a" * 1000] * 101
+    with pytest.raises(
+        ExtractorError, match=r"^PDF has a reader make more than 100000 characters"
+    ):
+        extract_pdf_text(_lines_pdf(helvetica, lines))
+    assert len(extract_pdf_text(_lines_pdf(helvetica, lines[:99]))) >= 99_000
+
+
+def test_a_code_counts_once_whether_its_font_s_map_has_it_or_not() -> None:
+    """From 7.3.1 pypdf looks a code up in the encoding only when the
+    ToUnicode map lacks it: what the map gives counts there, as before, and
+    the rest once pypdf hands it back, each character once."""
+    import io
+
+    import pypdf
+
+    cmap = (
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+        b"1 begincodespacerange <00> <FF> endcodespacerange\n"
+        b"1 beginbfchar\n<61> <0078>\nendbfchar\n"
+        b"endcmap CMapName currentdict /CMap defineresource pop end end"
+    )
+    payload = _lines_pdf(
+        b"/F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica/ToUnicode 5 0 R>>",
+        [b"ab" * 500],
+        b"<</Length %d>>\nstream\n%s\nendstream" % (len(cmap), cmap),
+    )
+    with _pdf_bound._held_to_the_bound() as reading:
+        text = pypdf.PdfReader(io.BytesIO(payload)).pages[0].extract_text()
+    assert text == "xb" * 500
+    assert reading.characters == len(text)
+
+
+def test_the_code_count_is_put_over_wrappers_that_lack_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The count of the characters pypdf makes of a string's codes from
+    7.3.1 goes in over the wrappers a release from before put in place
+    without it, once, counts what pypdf hands back but what the font's map
+    and encoding counted handing it out, and is left out where pypdf has no
+    such method."""
+    font = _pdf_bound_pypdf.pypdf_font.Font
+    name = "get_unicode_characters"
+
+    def bare(self: Any, codes: str) -> list[str]:
+        # What the font's map counts handing out the first code's text.
+        reading = _pdf_bound._READING.get()
+        assert reading is not None
+        reading.show(1)
+        return list(codes)
+
+    monkeypatch.setattr(font, name, bare, raising=False)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    first = vars(font)[name]
+    assert first is not bare
+    assert hasattr(first, _pdf_bound._MARK)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert vars(font)[name] is first
+    with _pdf_bound._held_to_the_bound() as reading:
+        assert first(None, "abc") == ["a", "b", "c"]
+    assert reading.characters == 3
+    monkeypatch.delattr(font, name)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert name not in vars(font)
+
+
 def test_what_pypdf_puts_between_strings_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

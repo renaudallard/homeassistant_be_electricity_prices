@@ -1734,7 +1734,8 @@ internals by name, and its plain text moves. pypdf 6.20.0 changed how plain text
 on 6.18.0, and only a suite run on the new release showed it; 7 sets a space between those
 headings and their hours and prints Cociter's `HOURL Y` and `BEL PEX` whole; 7.2 keeps the pieces
 drawn on one line together where 7.1 put each on a line of its own, which broke every Mega card
-while CI still read with a pinned 6.21.4. The lint rule set is itself pinned in `pyproject.toml` (`[tool.ruff.lint] select`: pycodestyle, pyflakes, isort, pyupgrade
+while CI still read with a pinned 6.21.4. 7.3.1 makes the text of a string's codes through a new
+method, which the bound's character count missed until it was wrapped too. The lint rule set is itself pinned in `pyproject.toml` (`[tool.ruff.lint] select`: pycodestyle, pyflakes, isort, pyupgrade
 for Python 3.13, bugbear, simplify and ruff's own rules, the set the gas integration lints for,
 with line length left to the formatter and the ambiguous-Unicode rules off because the parsers
 match the dash and space variants the cards print), so a ruff upgrade cannot expand what is

@@ -163,7 +163,8 @@ _MAX_FONT_ENTRIES = 1_000_000
 # The most characters of text a reader may make of a card, counted as they
 # are made: each glyph's as pdfminer lays it out, and under pypdf each a
 # font's map gives a character of a code shown, each an encoding gives a
-# code past its first, and each space or line end pypdf puts between them.
+# code past its first, from 7.3.1 its first too where the map lacks the
+# code, and each space or line end pypdf puts between them.
 # A glyph shows the characters its font maps its code to, which no other
 # bound counts: a ToUnicode map gives a code up to 4 000 under pdfminer and
 # 256 under pypdf, and an encoding gives it a glyph name as long as the card

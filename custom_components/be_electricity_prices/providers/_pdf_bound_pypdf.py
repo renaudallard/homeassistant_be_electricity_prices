@@ -196,9 +196,11 @@ class _Shown(dict[Any, Any]):
     characters it holds past the first ``free``, as it is handed out. pypdf
     looks each code of a string up in the encoding, then each character
     that gives up in the map, where it counts, so an encoding's value counts
-    only the characters past its first. pypdf joins what a string's codes
-    give only once it has looked up the whole string, so the text it joins
-    could not be counted before it was held."""
+    only the characters past its first. From 7.3.1 it looks a code up in
+    the encoding only when the map lacks it, and :func:`_made_text` counts
+    the rest. pypdf joins what a string's codes give only once it has
+    looked up the whole string, so the text it joins could not be counted
+    before it was held."""
 
     def __init__(self, mapping: dict[Any, Any], free: int) -> None:
         super().__init__(mapping)
@@ -289,6 +291,43 @@ def _count_pypdf_text() -> None:
     font.__init__ = make
 
 
+def _made_text(make_text: Any) -> Any:
+    """``get_unicode_characters``, by which pypdf makes the text of the
+    codes of a string shown from 7.3.1, counted while a card is read: each
+    character it hands back but those the font's map and encoding counted
+    handing them out. It gives a code its font's ToUnicode map lacks what
+    the encoding gives it, no longer looked up in the map, where it
+    counted: 40 000 runs of 50 characters of Helvetica, which has no map,
+    read to 2 000 000 characters in 7,3 s."""
+
+    def counted(self: Any, codes: Any) -> Any:
+        reading = _READING.get()
+        if reading is None:
+            return make_text(self, codes)
+        before = getattr(reading, "characters", 0)
+        characters = make_text(self, codes)
+        handed = getattr(reading, "characters", 0) - before
+        _show(reading, max(sum(map(len, characters)) - handed, 0))
+        return characters
+
+    return counted
+
+
+def _count_pypdf_codes() -> None:
+    """Have pypdf count the characters of text it makes of a string's codes
+    through ``Font.get_unicode_characters``, which it has from 7.3.1, as
+    :func:`_made_text` says. Done once whatever the copy of this module,
+    over the other wrappers too where a release of either integration from
+    before put them in place without this one."""
+    font = pypdf_font.Font
+    make_text = getattr(font, "get_unicode_characters", None)
+    if make_text is None or hasattr(make_text, _MARK):
+        return
+    counted = _made_text(make_text)
+    setattr(counted, _MARK, True)
+    font.get_unicode_characters = counted
+
+
 def _count_pypdf_reader() -> None:
     """Have pypdf count as parsed, while a card is read, each byte its
     reader module passes over a byte at a time, through its
@@ -341,10 +380,11 @@ def _hold_pypdf_to_the_bound() -> None:
     the file through its reader module's ``read_previous_line``, every font
     map it builds through ``_parse_to_unicode`` and every loop building a
     font through its font modules' ``range``, every character of text it
-    makes as :func:`_count_pypdf_text` says, and what its reader module
-    reads as :func:`_count_pypdf_reader` says. Done once whatever the copy
-    of this module."""
+    makes as :func:`_count_pypdf_text` and :func:`_count_pypdf_codes` say,
+    and what its reader module reads as :func:`_count_pypdf_reader` says.
+    Done once whatever the copy of this module."""
     _count_pypdf_text()
+    _count_pypdf_codes()
     _count_pypdf_reader()
     _count_pypdf_content()
     if hasattr(EncodedStreamObject.get_data, _MARK):
@@ -511,11 +551,13 @@ def bounded_pypdf() -> Iterator[None]:
     card's fonts, and makes no more than :data:`_MAX_CHARACTERS`
     characters of text, each value a font's encoding or map hands it for a
     code shown counted as it is handed out, so a glyph its font maps to
-    many characters counts each. Checking a move or a string shown for the
-    line or word it starts, pypdf is handed only the last character of what
-    the page holds, which is all it reads of it. A refusal ends the read
-    where it is made: pypdf catches any Exception a form raises and goes on
-    to its next draw, and a refusal is not one.
+    many characters counts each, and from 7.3.1, which looks a code up in
+    the encoding only when the map lacks it, each character it makes of a
+    string's codes that these did not count. Checking a move or a string
+    shown for the line or word it starts, pypdf is handed only the last
+    character of what the page holds, which is all it reads of it. A
+    refusal ends the read where it is made: pypdf catches any Exception a
+    form raises and goes on to its next draw, and a refusal is not one.
     """
     with _held_to_the_bound():
         yield
