@@ -2364,7 +2364,9 @@ changed since the morning's archive walk is rendered again:
 - **Cross-checks**: a supplier whose fetch blows its latency or size budget
   files `[live-check] supplier drift detected`, and a card whose federal tax
   block, stated VAT rate, Flemish network ceiling or regulated network figure
-  disagrees with the month's other cards files its own issue, as does a
+  disagrees with the other cards of the month compared (the running month
+  once most suppliers have published it, the month before until then)
+  files its own issue, as does a
   Fluvius tariff sheet the ceiling can no longer be read from, a Fluvius
   area sheet, Brugel's sheet or a CWaPE grid a custom entry takes its network
   from that no longer reads or gives other figures than the cards print, and

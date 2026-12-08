@@ -440,12 +440,18 @@ and nothing else here would see it.
 
 It reads the card archive the run already clones rather than the network, so it costs nothing and
 compares what installations are actually served; a fork's run has no archive and the check is
-skipped. The month compared is the one most residential cards are filed under, not the
-newest present: a card is filed under the month its label names and a label ahead of the
-calendar is allowed, so one supplier publishing October's card on the 28th would otherwise move
-the comparison to a month with a single row and silence every disagreement of the month everyone
-is still on. Professional cards are measured separately, because a degressive excise legitimately
-blends far below the residential rate -- every `_pro_` contract in the September 2026 archive
+skipped. The calendar names the month compared (`_consensus_month`): the running Brussels month
+once more than half the suppliers holding a row for the month before hold one for it, else the
+month before, which most of them are still on. Not the newest month present: a card is filed
+under the month its label names and a label ahead of the calendar is allowed, so one supplier
+publishing October's card on the 28th would otherwise move the comparison to a month with a
+single row and silence every disagreement of the month everyone is still on. Nor the month
+holding the most rows, which the check compared until December 2026: withdrawn products' last
+rows, Ecopower publishing in arrears and the backfill of TotalEnergies' kept cards made it October
+2026 from 7 December on, ahead of a full January too, so no December card was held to the fleet or
+the law, nor would a January one have been, and the allowances lapsing with the tariff year would
+never have lapsed. Professional cards are measured separately, because a degressive excise
+legitimately blends far below the residential rate: every `_pro_` contract in the September 2026 archive
 carries 0,01421 against the residential 0,04876. A tie is not reported: with two suppliers
 disagreeing there is no consensus, and guessing which is right files issues against the correct card.
 
@@ -477,8 +483,8 @@ digit), and reported in a section of its own and counted in the headline like ev
 allowance. The markers and the report's sections are one table, `_EXPECTED_SECTIONS`: this one
 was honoured by `_record` and left out of the report, so its rows sat under no heading and in no
 count (`test_every_expected_marker_is_counted_and_listed`). `_check_vat_consensus` asks the archive the federal check's question of the rate: the
-month most residential cards are filed under, the supplier as the voter, the majority as the
-answer and a tie unreported, a supplier stating another rate filed under the tax kind. A month
+month the calendar names, picked as for the federal check, the supplier as the voter, the
+majority as the answer and a tie unreported, a supplier stating another rate filed under the tax kind. A month
 they disagree on is also the month the archive's `vat.json` leaves out, so installations keep
 the last one that agreed. `_check_vat_table` holds that table from the checkout before the
 VREG ceiling, federal and network checks run, so a figure on a card stating no rate is
@@ -496,7 +502,7 @@ including VAT, at the rate it states or else the month's in the archive's `vat.j
 professional card the regulator's ex-VAT figure. Figures within 1% of each
 other count as one (the round trip moves the last digit; the smallest real disagreement in the
 September 2026 archive is 2%), the supplier is the voter, a tie is not reported, and the month is
-the one most cards are filed under, as for the federal check. A zero votes like any other figure,
+the one the calendar names, picked as for the federal check. A zero votes like any other figure,
 so a reader that falls back to zero for a column it could not read is outvoted, while Flemish
 transport, zero on every card, agrees with itself. The social tariff's rows are left
 out of this, the federal and the VREG ceiling consensus (`_OFF_MARKET_SUPPLIERS`): they carry the
@@ -559,11 +565,12 @@ short: such an entry then bills the figures typed into it, with a log line for t
 fetch that failed the way a later one recovers from passes. A sheet that reads is compared field
 by field, in the overlay field the resolver bills each figure in (`overlay_fields`, which
 `_resolve_fluvius_network`, `_resolve_brugel_network` and `_resolve_cwape_network` bill
-through), with what the cards of the archive's month print for the DSO, ex VAT and within the
-same 1%, where at least two suppliers print it and outnumber any other figure: a column read as
-another stays in bounds, and only the cards show it. Only a month of the sheets' year is
-compared. On 6 November 2026 all fourteen read and agreed with the October cards. Those rows
-file under their own title when they are the only failures.
+through), with what the cards of the month the network check compares print for the DSO, ex VAT
+and within the same 1%, where at least two suppliers print it and outnumber any other figure: a
+column read as another stays in bounds, and only the cards show it. Only a month of the sheets'
+year is compared, so in the first days of January, while most suppliers are still on their
+December cards, nothing is. On 6 November 2026 all fourteen read and agreed with the October
+cards. Those rows file under their own title when they are the only failures.
 
 ### The keyless day-ahead fallback
 

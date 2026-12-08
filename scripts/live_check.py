@@ -3313,9 +3313,41 @@ _OFF_MARKET_SUPPLIERS = frozenset({"social"})
 _SHEET_NETWORK_SUPPLIERS = frozenset({"wasewind"})
 
 
+def _consensus_month(rows: Iterable[Path], today: date | None = None) -> str | None:
+    """The month (``YYYY-MM``) the archive consensus checks compare among
+    ``rows``: the running Brussels month once more than half the suppliers
+    holding a row for the month before hold one for it, else the month
+    before, which most of them are still on; None when neither month holds
+    a row.
+
+    The calendar names the month, the rows only say whether the fleet has
+    moved on to it. Not the newest month present: a card is filed under the
+    month its label names and a label ahead of the calendar is allowed, so
+    one supplier publishing early moved the comparison to a month with a
+    single row and every disagreement of the month the others are on went
+    unreported. Nor the month holding the most rows: withdrawn products'
+    last rows, a supplier publishing in arrears and a backfill of kept cards
+    made it October 2026 from 7 December 2026 on, ahead of a full January
+    too, so no December card was held to the fleet or the law, nor would a
+    January one have been, and the allowances lapsing with the tariff year
+    would never have lapsed.
+    """
+    today = today or datetime.now(ZoneInfo("Europe/Brussels")).date()
+    running = f"{today:%Y-%m}"
+    before = _month_before(running)
+    suppliers: dict[str, set[str]] = {running: set(), before: set()}
+    for row in rows:
+        if row.stem in suppliers:
+            suppliers[row.stem].add(row.parts[-4])
+    if 2 * len(suppliers[running]) > len(suppliers[before]):
+        return running
+    return before if suppliers[before] else None
+
+
 def _check_vreg_ceiling_consensus(
     archive: Path | None,
     ceilings: Mapping[int, float | None],
+    today: date | None = None,
 ) -> None:
     """Assert the Flemish cards that print a ceiling agree with Fluvius's sheet.
 
@@ -3344,6 +3376,8 @@ def _check_vreg_ceiling_consensus(
     Either VAT basis is accepted, because a professional card prints the
     regulator's ex-VAT figure and a residential one the same figure grossed,
     at the month's rate (:func:`_residential_vat`).
+
+    The month compared is :func:`_consensus_month`'s.
     """
     if archive is None:
         return
@@ -3354,12 +3388,9 @@ def _check_vreg_ceiling_consensus(
         and not getattr(registered, "professional", False)
         and row.parts[-4] not in _OFF_MARKET_SUPPLIERS
     ]
-    if not rows:
+    month = _consensus_month(rows, today)
+    if month is None:
         return
-    counts: dict[str, int] = {}
-    for row in rows:
-        counts[row.stem] = counts.get(row.stem, 0) + 1
-    month = max(counts, key=lambda stem: (counts[stem], stem))
     sheet = ceilings.get(int(month[:4]))
     if sheet is None:
         return
@@ -3842,7 +3873,7 @@ async def _check_dso_schedules(
 
 
 def _check_federal_tax_consensus(
-    archive: Path | None, *, law_read: bool = False
+    archive: Path | None, *, law_read: bool = False, today: date | None = None
 ) -> None:
     """Assert every supplier prints the same federal tax block for a month,
     and the one the integration bills.
@@ -3862,7 +3893,8 @@ def _check_federal_tax_consensus(
 
     Read from the card archive the run already clones rather than from the
     network, so it costs nothing and compares what installations are actually
-    served. Skipped when the archive is not there, which is a fork's run.
+    served, on the month :func:`_consensus_month` picks. Skipped when the
+    archive is not there, which is a fork's run.
 
     Residential contracts only. A professional card bills a DEGRESSIVE excise,
     so its rate is a blend over the entry's volume and legitimately sits far
@@ -3900,19 +3932,10 @@ def _check_federal_tax_consensus(
         and not getattr(registered, "professional", False)
         and row.parts[-4] not in _OFF_MARKET_SUPPLIERS
     ]
-    if not residential:
+    month = _consensus_month(residential, today)
+    if month is None:
         return
-    # The month most residential cards are filed under, not the newest one
-    # present: a card is filed under the month its label names and a label
-    # ahead of the calendar is allowed, so one supplier publishing October's
-    # card on the 28th moved the comparison to a month with a single row and
-    # every disagreement of the month everyone is still on went unreported.
-    # Ties go to the later month, which is the one about to be billed.
-    counts: dict[str, int] = {}
-    for row in residential:
-        counts[row.stem] = counts.get(row.stem, 0) + 1
-    month = max(counts, key=lambda stem: (counts[stem], stem))
-    # (region, month) -> {(excise, contribution): [supplier, ...]}
+    # region -> {(excise, contribution): [supplier, ...]}
     seen: dict[str, dict[tuple[float, float], list[str]]] = {}
     for row in residential:
         if row.stem != month:
@@ -4029,15 +4052,16 @@ def _check_vat_table(archive: Path | None) -> None:
     _record(label, True, kind="tax")
 
 
-def _check_vat_consensus(archive: Path | None) -> None:
+def _check_vat_consensus(archive: Path | None, today: date | None = None) -> None:
     """Assert every residential card of a month states the same VAT rate.
 
     The rate is set by law, so a card stating another one is out of date or
     misread, and the month it disagrees about is one the archive's vat.json
     leaves out, installations holding the last month the cards agreed on. Same
-    shape as :func:`_check_federal_tax_consensus`: the month most residential
-    cards are filed under, the majority is the answer, a tie is not reported,
-    and it files under the tax kind, being no parser bug of this repository.
+    shape as :func:`_check_federal_tax_consensus`: the month
+    :func:`_consensus_month` picks, the majority is the answer, a tie is not
+    reported, and it files under the tax kind, being no parser bug of this
+    repository.
     """
     if archive is None:
         return
@@ -4048,12 +4072,9 @@ def _check_vat_consensus(archive: Path | None) -> None:
         if (registered := _CONTRACTS_BY_ID.get(row.parts[-3])) is not None
         and not getattr(registered, "professional", False)
     ]
-    counts: dict[str, int] = {}
-    for row in residential:
-        counts[row.stem] = counts.get(row.stem, 0) + 1
-    if not counts:
+    month = _consensus_month(residential, today)
+    if month is None:
         return
-    month = max(counts, key=lambda stem: (counts[stem], stem))
     by_rate: dict[float, set[str]] = {}
     for row in residential:
         if row.stem != month:
@@ -4306,10 +4327,10 @@ def _same_network_figure(figure: float, anchor: float) -> bool:
 
 
 def _network_votes(
-    archive: Path,
+    archive: Path, today: date | None = None
 ) -> tuple[str, dict[tuple[str, str, str], _NetworkVote]] | None:
-    """The month most cards are filed under and, by region, DSO and field,
-    what its cards print, or ``None`` for an archive with no row.
+    """The month :func:`_consensus_month` picks and, by region, DSO and
+    field, what its cards print, or ``None`` when no row is of that month.
 
     Each row is put on the ex-VAT basis first: a residential card stores the
     figure including VAT, at the rate it states or else the month's
@@ -4323,12 +4344,9 @@ def _network_votes(
         for row in sorted(archive.glob("cards/*/*/*/????-??.json"))
         if row.parts[-4] not in _OFF_MARKET_SUPPLIERS | _SHEET_NETWORK_SUPPLIERS
     ]
-    if not rows:
+    month = _consensus_month(rows, today)
+    if month is None:
         return None
-    counts: dict[str, int] = {}
-    for row in rows:
-        counts[row.stem] = counts.get(row.stem, 0) + 1
-    month = max(counts, key=lambda stem: (counts[stem], stem))
     # (region, dso, field) -> {(supplier, printed): [ex-VAT value, contracts]}
     seen: dict[tuple[str, str, str], dict[tuple[str, float], list[Any]]] = {}
     for row in rows:
@@ -4383,7 +4401,7 @@ def _network_votes(
     return month, votes
 
 
-def _check_network_consensus(archive: Path | None) -> None:
+def _check_network_consensus(archive: Path | None, today: date | None = None) -> None:
     """Assert every supplier prints the same regulated network figures.
 
     Distribution, transport, metering, capacity and prosumer tariffs are set
@@ -4394,15 +4412,15 @@ def _check_network_consensus(archive: Path | None) -> None:
     Walloon DSOs, which billed every Medium hour of an Impact entry at Pic,
     and nothing reported it.
 
-    Read from the card archive like the federal check, and on the month most
-    cards are filed under, for the same reasons, each figure on the ex-VAT
-    basis (:func:`_network_votes`). Figures within ``_NETWORK_TOLERANCE`` of
-    each other are one figure, the supplier is the voter, and a tie is not
+    Read from the card archive like the federal check, on the month
+    :func:`_consensus_month` picks, each figure on the ex-VAT basis
+    (:func:`_network_votes`). Figures within ``_NETWORK_TOLERANCE`` of each
+    other are one figure, the supplier is the voter, and a tie is not
     reported.
     """
     if archive is None:
         return
-    held = _network_votes(archive)
+    held = _network_votes(archive, today)
     if held is None:
         return
     month, votes = held
@@ -4608,11 +4626,12 @@ def _check_network_sheets(
     A sheet can also read and be misread, one column taken for another,
     which no bound refuses. So each figure, in the overlay field the
     resolver bills it in (``overlay_fields``), is held to what the cards
-    print for the DSO in the archive's month, on the ex-VAT basis and within
-    the tolerance of the network consensus, where at least
-    ``_NETWORK_SHEET_QUORUM`` suppliers print it and outnumber any other
-    figure. Only a month of this year is compared, the year the sheets are
-    read for.
+    print for the DSO in the month :func:`_consensus_month` picks, on the
+    ex-VAT basis and within the tolerance of the network consensus, where at
+    least ``_NETWORK_SHEET_QUORUM`` suppliers print it and outnumber any
+    other figure. Only a month of this year is compared, the year the sheets
+    are read for: in the first days of January, while most suppliers are
+    still on their December cards, nothing is.
     """
     today = today or datetime.now(ZoneInfo("Europe/Brussels")).date()
     for region, (reader, module) in _NETWORK_SHEETS.items():
@@ -4634,7 +4653,7 @@ def _check_network_sheets(
             )
         elif passed:
             _record(label, True, "; ".join(passed), kind="network")
-    held = None if archive is None else _network_votes(archive)
+    held = None if archive is None else _network_votes(archive, today)
     if held is None or int(held[0][:4]) != today.year:
         return
     month, votes = held

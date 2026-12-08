@@ -3356,6 +3356,11 @@ def test_a_card_whose_month_indexing_disagrees_with_the_registry_fails() -> None
         lc.CHECKS.clear()
 
 
+# A day of the month the archives below are filed under by default: the
+# consensus checks compare the month the calendar names.
+_IN_SEPTEMBER = date(2026, 9, 15)
+
+
 def _federal_archive(
     root: Path,
     rows: dict[tuple[str, str, str], tuple[float, float]],
@@ -3413,7 +3418,7 @@ def test_a_supplier_printing_last_quarters_federal_tax_block_is_caught(
             ("stale", "stale_fixed", "flanders"): (0.0503288, 0.0020417),
         },
     )
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     assert len(lc.CHECKS) == 1
     check = lc.CHECKS[0]
     assert not check.ok
@@ -3448,7 +3453,7 @@ def test_a_card_printing_no_federal_levy_is_not_measured(tmp_path: Path) -> None
         "federal_levies_unread": True,
     }
     row.write_text(json.dumps({"taxes": taxes}), encoding="utf-8")
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -3550,14 +3555,16 @@ def test_the_fleet_s_tax_block_is_measured_against_the_law(
         return _federal_archive(tmp_path / name, rows)
 
     billed = _fleet("billed", (0.04876, 0.0))
-    lc._check_federal_tax_consensus(billed)
+    lc._check_federal_tax_consensus(billed, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
-    lc._check_federal_tax_consensus(billed, law_read=True)
+    lc._check_federal_tax_consensus(billed, law_read=True, today=_IN_SEPTEMBER)
     (row,) = lc.CHECKS
     assert (row.label, row.ok, row.kind) == (label, True, "tax")
     for name, pair in (("stale", (0.0503288, 0.0020417)), ("back", (0.04876, 0.0021))):
         lc.CHECKS.clear()
-        lc._check_federal_tax_consensus(_fleet(name, pair), law_read=True)
+        lc._check_federal_tax_consensus(
+            _fleet(name, pair), law_read=True, today=_IN_SEPTEMBER
+        )
         (row,) = lc.CHECKS
         assert row.label == label and not row.ok
         assert row.detail == (
@@ -3568,7 +3575,7 @@ def test_the_fleet_s_tax_block_is_measured_against_the_law(
     lc.CHECKS.clear()
     vat_rates.hold({"residential": {"2026-09": {"rate": 0.21}}})
     grossed = _fleet("grossed", (round(0.046 * 1.21, 7), 0.0))
-    lc._check_federal_tax_consensus(grossed, law_read=True)
+    lc._check_federal_tax_consensus(grossed, law_read=True, today=_IN_SEPTEMBER)
     (row,) = lc.CHECKS
     assert row.ok
     # One card is no fleet to measure the law against.
@@ -3576,7 +3583,7 @@ def test_the_fleet_s_tax_block_is_measured_against_the_law(
     alone = _federal_archive(
         tmp_path / "alone", {("a", "a_fixed", "flanders"): (0.0503288, 0.0020417)}
     )
-    lc._check_federal_tax_consensus(alone, law_read=True)
+    lc._check_federal_tax_consensus(alone, law_read=True, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -3625,12 +3632,12 @@ def test_a_tax_block_printed_excluding_vat_agrees_with_the_fleet(
         ("ecopower", "ex_vat", "flanders"): (0.046, 0.0),
     }
     archive = _federal_archive(tmp_path / "right", rows, {"ecopower": 0.06})
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
     rows[("ecopower", "ex_vat", "flanders")] = (0.0474801, 0.0019261)
     stale = _federal_archive(tmp_path / "stale", rows, {"ecopower": 0.06})
-    lc._check_federal_tax_consensus(stale)
+    lc._check_federal_tax_consensus(stale, today=_IN_SEPTEMBER)
     assert len(lc.CHECKS) == 1
     check = lc.CHECKS[0]
     assert not check.ok
@@ -3674,7 +3681,7 @@ def test_a_known_tax_block_reports_without_filing_until_it_expires(
 
     # Inside the allowance: reported, expected, and the report carries no
     # Failures table, which is what the workflow files on.
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert not check.ok and check.expected
     assert check.kind == "tax"
@@ -3695,7 +3702,8 @@ def test_a_known_tax_block_reports_without_filing_until_it_expires(
                 ("ecofix", "ecofix_flexy", "flanders"): stale,
             },
             month="2027-01",
-        )
+        ),
+        today=date(2027, 1, 15),
     )
     (check,) = lc.CHECKS
     assert not check.expected
@@ -3711,7 +3719,7 @@ def test_a_known_tax_block_reports_without_filing_until_it_expires(
         },
     )
     lc.CHECKS.clear()
-    lc._check_federal_tax_consensus(moved)
+    lc._check_federal_tax_consensus(moved, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert not check.expected
 
@@ -3891,7 +3899,7 @@ def test_an_allowance_covers_only_the_supplier_it_was_granted_to(
             ("bolt", "bolt_fix", "flanders"): stale,
         },
     )
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     by_supplier = {c.label.split("/")[0]: c for c in lc.CHECKS}
     assert set(by_supplier) == {"aspiravi", "bolt"}
     assert by_supplier["aspiravi"].expected
@@ -3927,7 +3935,7 @@ def test_a_tax_disagreement_is_reported_apart_from_the_product_catalogue(
         },
     )
     lc._record("acme/catalog: no new products at supplier", True, kind="catalog")
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
 
     kinds = {c.kind for c in lc.CHECKS}
     assert kinds == {"catalog", "tax"}
@@ -3970,7 +3978,7 @@ def test_a_professional_card_is_not_measured_against_residential_ones(
             ("a", "a_pro", "flanders"): (0.01421, 0.0019261),
         },
     )
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -4006,7 +4014,7 @@ def test_one_card_filed_ahead_does_not_silence_the_federal_check(
         json.dumps({"taxes": {"federal_excise": 0.04876, "energy_contribution": 0.0}}),
         encoding="utf-8",
     )
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=date(2026, 9, 28))
     assert [c.label for c in lc.CHECKS] == ["c/federal tax block disagrees for 2026-09"]
 
 
@@ -4028,7 +4036,7 @@ def test_the_federal_check_stays_quiet_without_a_consensus(tmp_path: Path) -> No
             ("b", "b_fixed", "flanders"): (0.0503288, 0.0020417),
         },
     )
-    lc._check_federal_tax_consensus(archive)
+    lc._check_federal_tax_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
     lc._check_federal_tax_consensus(None)
     assert lc.CHECKS == []
@@ -4070,7 +4078,7 @@ def test_a_card_printing_another_network_rate_than_the_fleet_is_caught(
             ("odd", "odd_pro", "wallonia"): (0.21, {"distribution_medium": 0.1518}),
         },
     )
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert not check.ok and not check.expected
     assert check.kind == "network"
@@ -4098,7 +4106,7 @@ def test_a_network_figure_is_put_ex_vat_at_the_rate_its_card_states(
         row = json.loads(path.read_text(encoding="utf-8"))
         row["taxes"]["card_vat_rate"] = 0.09
         path.write_text(json.dumps(row), encoding="utf-8")
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert check.label == "c/ores distribution_single 0.1022 disagrees for 2026-09"
     assert "0.099358 ex VAT on 2 suppliers' cards" in check.detail
@@ -4121,7 +4129,7 @@ def test_a_network_figure_read_as_zero_is_caught(tmp_path: Path) -> None:
             ("c", "c_pro", "flanders"): (0.21, {"transport": 0.0}),
         },
     )
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert check.label == "odd/ores transport 0.0 disagrees for 2026-09"
     assert "0.025849 ex VAT on 3 suppliers' cards" in check.detail
@@ -4152,7 +4160,7 @@ def test_the_social_tariff_is_left_out_of_the_regulated_consensus(
             ("social", "social_other", "wallonia"): (0.00106, 0.0),
         },
     )
-    lc._check_federal_tax_consensus(federal)
+    lc._check_federal_tax_consensus(federal, today=_IN_SEPTEMBER)
     network = _network_archive(
         tmp_path / "network",
         {
@@ -4164,7 +4172,7 @@ def test_the_social_tariff_is_left_out_of_the_regulated_consensus(
             ),
         },
     )
-    lc._check_network_consensus(network)
+    lc._check_network_consensus(network, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -4183,7 +4191,7 @@ def test_a_known_network_figure_reports_without_filing_until_it_expires(
         ),
     }
     archive = _network_archive(tmp_path, rows)
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert not check.ok and check.expected
     assert "billed as printed" in check.detail
@@ -4193,7 +4201,9 @@ def test_a_known_network_figure_reports_without_filing_until_it_expires(
     assert lc._catalog_gates_ci(list(lc.CHECKS)) is False
 
     lc.CHECKS.clear()
-    lc._check_network_consensus(_network_archive(tmp_path / "2027", rows, "2027-01"))
+    lc._check_network_consensus(
+        _network_archive(tmp_path / "2027", rows, "2027-01"), today=date(2027, 1, 15)
+    )
     (check,) = lc.CHECKS
     assert not check.expected
 
@@ -4203,7 +4213,7 @@ def test_a_known_network_figure_reports_without_filing_until_it_expires(
     )
     moved = _network_archive(tmp_path / "moved", rows)
     lc.CHECKS.clear()
-    lc._check_network_consensus(moved)
+    lc._check_network_consensus(moved, today=_IN_SEPTEMBER)
     (check,) = lc.CHECKS
     assert not check.expected
 
@@ -4241,7 +4251,7 @@ def test_a_network_figure_that_differs_by_structure_does_not_vote(
             ),
         },
     )
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
     stale = _network_archive(
@@ -4255,7 +4265,7 @@ def test_a_network_figure_that_differs_by_structure_does_not_vote(
             ),
         },
     )
-    lc._check_network_consensus(stale)
+    lc._check_network_consensus(stale, today=_IN_SEPTEMBER)
     assert [check.label for check in lc.CHECKS] == [
         "luminus/fluvius_antwerpen data_management_per_year 18.56 disagrees for 2026-09"
     ]
@@ -4271,10 +4281,159 @@ def test_the_network_check_stays_quiet_without_a_consensus(tmp_path: Path) -> No
             ("b", "b_fixed", "wallonia"): (0.0, {"distribution_single": 0.1150}),
         },
     )
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
     lc._check_network_consensus(None)
     assert lc.CHECKS == []
+
+
+def test_the_consensus_month_is_the_running_one_once_most_suppliers_print_it(
+    tmp_path: Path,
+) -> None:
+    """The calendar names the month the archive checks compare: the running
+    one once more than half the suppliers holding a row for the month before
+    hold one for it, else the month before. Suppliers count, not rows, and
+    neither a card filed ahead of the calendar nor a month of old rows,
+    however many, is ever picked."""
+
+    def held(month: str, suppliers: str, contracts: int = 1) -> list[Path]:
+        return [
+            tmp_path / "cards" / s / f"{s}_{n}" / "flanders" / f"{month}.json"
+            for s in suppliers
+            for n in range(contracts)
+        ]
+
+    october, november = held("2026-10", "abcdefgh", 9), held("2026-11", "abcd")
+    day = date(2026, 12, 8)
+    assert lc._consensus_month([*october, *november], day) == "2026-11"
+    two = held("2026-12", "ab", 40)
+    assert lc._consensus_month([*october, *november, *two], day) == "2026-11"
+    three = held("2026-12", "abc")
+    assert lc._consensus_month([*october, *november, *three], day) == "2026-12"
+    ahead = held("2027-01", "abcd")
+    assert lc._consensus_month([*november, *ahead], day) == "2026-11"
+    assert lc._consensus_month(three, day) == "2026-12"
+    assert lc._consensus_month(october, day) is None
+    assert lc._consensus_month([], day) is None
+    # Across the new year the month before is December.
+    december = held("2026-12", "abcd")
+    early = held("2027-01", "a")
+    assert lc._consensus_month([*december, *early], date(2027, 1, 1)) == "2026-12"
+    assert lc._consensus_month([*december, *ahead], date(2027, 1, 4)) == "2027-01"
+
+
+def _fleet_rows(root: Path, month: str, suppliers: str, odd: str = "") -> None:
+    """One residential Flemish card per supplier filed under ``month``,
+    carrying what each consensus check reads. The suppliers in ``odd`` print
+    another excise, VAT rate, network figure and ceiling than the others."""
+    for name in suppliers:
+        moved = name in odd
+        text = root / "texts" / month / f"{name}.txt"
+        text.parent.mkdir(parents=True, exist_ok=True)
+        ceiling = "0,4100000" if moved else "0,3472738"
+        text.write_text(f"Un tarif maximal de {ceiling} € s'applique", encoding="utf-8")
+        row = root / "cards" / name / f"{name}_fix" / "flanders" / f"{month}.json"
+        row.parent.mkdir(parents=True, exist_ok=True)
+        card = {
+            "taxes": {
+                "federal_excise": 0.0975 if moved else 0.04876,
+                "energy_contribution": 0.0,
+                "card_vat_rate": 0.21 if moved else 0.06,
+            },
+            "dsos": {
+                "fluvius_imewo": {"distribution_single": 0.1108 if moved else 0.0554}
+            },
+            "_sources": [{"text": f"texts/{month}/{name}.txt"}],
+        }
+        row.write_text(json.dumps(card), encoding="utf-8")
+
+
+def test_every_consensus_check_judges_the_month_the_fleet_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """The checks compared the month holding the most rows. Withdrawn
+    products' last rows, a supplier publishing in arrears and the backfill
+    of TotalEnergies' kept cards made it October 2026 on 7 December, so a
+    December card disagreeing with the fleet went unreported by every one
+    of them. Each compares the running month once most suppliers print it."""
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+    monkeypatch.setattr(
+        lc,
+        "_CONTRACTS_BY_ID",
+        {f"{s}_fix": SimpleNamespace(professional=False) for s in "abcdefg"},
+    )
+    monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
+    monkeypatch.setattr(lc, "_VAT_RATES", None)
+    # Three of October's suppliers withdrew their products since.
+    _fleet_rows(tmp_path, "2026-10", "abcdefg")
+    _fleet_rows(tmp_path, "2026-11", "abcd")
+    _fleet_rows(tmp_path, "2026-12", "abc", odd="c")
+    lc._check_federal_tax_consensus(tmp_path)
+    lc._check_vat_consensus(tmp_path)
+    lc._check_network_consensus(tmp_path)
+    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS)
+    assert [c.label for c in lc.CHECKS] == [
+        "c/federal tax block disagrees for 2026-12",
+        "c/VAT rate disagrees for 2026-12",
+        "c/fluvius_imewo distribution_single 0.1108 disagrees for 2026-12",
+        "c/VREG ceiling disagrees for 2026-12",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("day", "january", "month", "allowed"),
+    [
+        ("2027-01-01 08:00:00+01:00", ("a",), "2026-12", True),
+        ("2027-01-04 08:00:00+01:00", ("a", "b", "d", "ecofix"), "2027-01", False),
+    ],
+)
+def test_a_january_card_is_held_to_the_fleet_once_most_are_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: Any,
+    day: str,
+    january: tuple[str, ...],
+    month: str,
+    allowed: bool,
+) -> None:
+    """The excise steps down on 1 January 2027, and the federal check is the
+    net for a January card still printing the year before's block. The
+    month holding the most rows, October 2026, would have been compared all
+    January. Until most suppliers have published January's cards the fleet
+    is on December's, which are compared under their allowance; then
+    January's are, the allowance lapsed with the tariff year."""
+    freezer.move_to(day)
+    contracts = {
+        "a": "a_fixed",
+        "b": "b_fixed",
+        "d": "d_fixed",
+        "ecofix": "ecofix_flexy",
+    }
+    monkeypatch.setattr(
+        lc,
+        "_CONTRACTS_BY_ID",
+        {
+            name: SimpleNamespace(professional=False)
+            for name in (*contracts.values(), "w1_fixed", "w2_fixed", "w3_fixed")
+        },
+    )
+    flat, stale = (0.04876, 0.0), (0.0503288, 0.0020417)
+    october = {(s, c, "flanders"): flat for s, c in contracts.items()}
+    for gone in ("w1", "w2", "w3"):
+        october[(gone, f"{gone}_fixed", "flanders")] = flat
+    _federal_archive(tmp_path, october, month="2026-10")
+    december = {(s, c, "flanders"): flat for s, c in contracts.items()}
+    december[("ecofix", "ecofix_flexy", "flanders")] = stale
+    _federal_archive(tmp_path, december, month="2026-12")
+    new_year = {
+        (s, contracts[s], "flanders"): stale if s == "ecofix" else (0.041552, 0.0)
+        for s in january
+    }
+    _federal_archive(tmp_path, new_year, month="2027-01")
+    lc._check_federal_tax_consensus(tmp_path)
+    assert [(c.label, c.expected) for c in lc.CHECKS] == [
+        (f"ecofix/federal tax block disagrees for {month}", allowed)
+    ]
 
 
 def test_the_archive_s_vat_table_is_held_for_the_checks_that_gross_at_it(
@@ -4323,13 +4482,13 @@ def test_a_card_stating_no_rate_is_put_ex_vat_at_the_month_s_rate(
             ("d", "d_pro", "wallonia"): (0.21, {"distribution_medium": 0.1022}),
         },
     )
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     assert [c.label for c in lc.CHECKS] == [
         "d/ores distribution_medium 0.1022 disagrees for 2026-09"
     ]
     lc.CHECKS.clear()
     vat_rates.hold({"residential": {"2026-09": {"rate": 0.21}}})
-    lc._check_network_consensus(archive)
+    lc._check_network_consensus(archive, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -4360,13 +4519,13 @@ def test_the_vreg_ceiling_is_grossed_at_the_month_s_rate(
         {f"{name}_fix": SimpleNamespace(professional=False) for name in names},
     )
     monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
-    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS)
+    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS, today=_IN_SEPTEMBER)
     assert "_federal: Fluvius's VREG ceiling disagrees with the fleet" in [
         c.label for c in lc.CHECKS
     ]
     lc.CHECKS.clear()
     vat_rates.hold({"residential": {"2026-09": {"rate": 0.21}}})
-    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS)
+    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
 
 
@@ -4639,19 +4798,18 @@ def test_a_network_sheet_is_held_to_what_the_cards_print(tmp_path: Path) -> None
     suppliers or more print it and outnumber any other figure; a field the
     sheet leaves to the typed figures is not compared, nor a month of another
     year than the sheets'."""
-    archive = _network_archive(
-        tmp_path,
-        {
-            ("a", "a_fixed", "wallonia"): (
-                0.0,
-                {"distribution_medium": 0.1083, "distribution_eco": 0.0509},
-            ),
-            ("b", "b_fixed", "wallonia"): (0.0, {"distribution_medium": 0.1083}),
-            ("c", "c_pro", "wallonia"): (0.21, {"distribution_medium": 0.1022}),
-            ("d", "d_fixed", "flanders"): (0.0, {"distribution_peak": 0.0601}),
-            ("e", "e_fixed", "flanders"): (0.0, {"distribution_peak": 0.0601}),
-        },
-    )
+    rows: dict[tuple[str, str, str], tuple[float, dict[str, float]]] = {
+        ("a", "a_fixed", "wallonia"): (
+            0.0,
+            {"distribution_medium": 0.1083, "distribution_eco": 0.0509},
+        ),
+        ("b", "b_fixed", "wallonia"): (0.0, {"distribution_medium": 0.1083}),
+        ("c", "c_pro", "wallonia"): (0.21, {"distribution_medium": 0.1022}),
+        ("d", "d_fixed", "flanders"): (0.0, {"distribution_peak": 0.0601}),
+        ("e", "e_fixed", "flanders"): (0.0, {"distribution_peak": 0.0601}),
+    }
+    # No card of November yet: the fleet is on October's.
+    archive = _network_archive(tmp_path, rows, "2026-10")
     today = date(2026, 11, 6)
     read = {
         ("wallonia", "ores"): {"distribution_medium": 0.102191},
@@ -4670,7 +4828,7 @@ def test_a_network_sheet_is_held_to_what_the_cards_print(tmp_path: Path) -> None
     lc._check_network_sheets(misread, {}, archive, today)
     (row,) = lc.CHECKS
     assert row.label == (
-        "_network: CWaPE ores distribution_medium disagrees with the cards for 2026-09"
+        "_network: CWaPE ores distribution_medium disagrees with the cards for 2026-10"
     )
     assert not row.ok and row.kind == "network"
     assert "gives 0.156366 ex VAT where 3 suppliers' cards print 0.102170" in (
@@ -4678,7 +4836,44 @@ def test_a_network_sheet_is_held_to_what_the_cards_print(tmp_path: Path) -> None
     )
     assert row.detail.endswith("see cwape.py")
     lc.CHECKS.clear()
-    lc._check_network_sheets(misread, {}, archive, date(2027, 1, 2))
+    # In the first days of January the fleet is still on its December cards,
+    # which print the year before the sheets'.
+    december = _network_archive(tmp_path / "december", rows, "2026-12")
+    lc._check_network_sheets(misread, {}, december, date(2027, 1, 2))
+    assert lc.CHECKS == []
+
+
+def test_the_new_year_s_sheets_are_held_to_its_cards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From 1 January the sheets are read for the new year, and they were
+    held to the month holding the most archive rows, one of the year before
+    for good, so no sheet of 2027 would ever have been compared. They are
+    held to January's cards once most suppliers have published them."""
+
+    def fleet(
+        suppliers: str, medium: float
+    ) -> dict[tuple[str, str, str], tuple[float, dict[str, float]]]:
+        return {
+            (s, f"{s}_fixed", "wallonia"): (0.0, {"distribution_medium": medium})
+            for s in suppliers
+        }
+
+    monkeypatch.setattr(lc, "_VAT_RATES", None)
+    archive = _network_archive(tmp_path, fleet("abcdefg", 0.1083), "2026-10")
+    _network_archive(tmp_path, fleet("abcd", 0.1083), "2026-12")
+    _network_archive(tmp_path, fleet("abc", 0.1146), "2027-01")
+    today = date(2027, 1, 4)
+    # The year before's figure read off the new year's sheet.
+    stale = {("wallonia", "ores"): {"distribution_medium": 0.102170}}
+    lc._check_network_sheets(stale, {}, archive, today)
+    (row,) = lc.CHECKS
+    assert row.label == (
+        "_network: CWaPE ores distribution_medium disagrees with the cards for 2027-01"
+    )
+    lc.CHECKS.clear()
+    read = {("wallonia", "ores"): {"distribution_medium": 0.108113}}
+    lc._check_network_sheets(read, {}, archive, today)
     assert lc.CHECKS == []
 
 
@@ -5797,9 +5992,9 @@ def test_an_unreadable_fluvius_sheet_is_reported(
         lc, "_CONTRACTS_BY_ID", {"bolt_fix": SimpleNamespace(professional=False)}
     )
     monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
-    lc._check_vreg_ceiling_consensus(tmp_path, {2026: None})
+    lc._check_vreg_ceiling_consensus(tmp_path, {2026: None}, today=_IN_SEPTEMBER)
     assert lc.CHECKS == []
-    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS)
+    lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS, today=_IN_SEPTEMBER)
     assert [c.label for c in lc.CHECKS] == ["bolt/VREG ceiling disagrees for 2026-09"]
 
 
@@ -5841,7 +6036,7 @@ def test_the_ceiling_consensus_uses_the_allowance(
     )
     monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
 
-    lc._check_vreg_ceiling_consensus(archive, FLUVIUS_CEILINGS)
+    lc._check_vreg_ceiling_consensus(archive, FLUVIUS_CEILINGS, today=_IN_SEPTEMBER)
     rows = _rows("bolt/VREG ceiling")
     assert len(rows) == 1, [c.label for c in lc.CHECKS]
     assert rows[0].expected is True, (
@@ -5854,6 +6049,7 @@ def test_the_ceiling_consensus_uses_the_allowance(
     lc._check_vreg_ceiling_consensus(
         _ceiling_archive(tmp_path / "2027", cards, "2027-01"),
         {2027: FLUVIUS_CEILINGS[2026]},
+        today=date(2027, 1, 15),
     )
     assert _rows("bolt/VREG ceiling")[0].expected is False
 
@@ -6389,7 +6585,7 @@ def test_a_lone_stale_card_is_not_a_majority(tmp_path: Any, monkeypatch: Any) ->
         )
         monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
         lc.CHECKS.clear()
-        lc._check_vreg_ceiling_consensus(archive, FLUVIUS_CEILINGS)
+        lc._check_vreg_ceiling_consensus(archive, FLUVIUS_CEILINGS, today=_IN_SEPTEMBER)
 
     # One stale card and nothing to compare it against: no fleet, so no verdict
     # about the constant. The per-supplier row still files, which is the claim
@@ -6732,14 +6928,14 @@ def test_a_card_stating_another_vat_rate_than_the_fleet_is_filed(
     for supplier in ("a", "b", "c"):
         _vat_row(tmp_path, supplier, f"{supplier}_fix", "2026-11", 0.07)
     _vat_row(tmp_path, "d", "d_fix", "2026-11", 0.06)
-    lc._check_vat_consensus(tmp_path)
+    lc._check_vat_consensus(tmp_path, today=date(2026, 11, 15))
     (row,) = lc.CHECKS
     assert row.label == "d/VAT rate disagrees for 2026-11"
     assert row.kind == "tax" and not row.ok
     lc.CHECKS.clear()
     # Two against two is no consensus to measure a card against.
     _vat_row(tmp_path, "c", "c_fix", "2026-11", 0.06)
-    lc._check_vat_consensus(tmp_path)
+    lc._check_vat_consensus(tmp_path, today=date(2026, 11, 15))
     assert lc.CHECKS == []
 
 
