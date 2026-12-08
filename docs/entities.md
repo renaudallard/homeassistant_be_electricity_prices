@@ -679,7 +679,7 @@ Iterates `async_loaded_entries(DOMAIN)`, or only the entry `entry_id` names
 translated `no_loaded_entry_with_id` error), and calls
 `coordinator.async_force_refresh(clear_history=...)` on each, skipping any
 entry whose `runtime_data` is still absent mid-reload
-(`__init__.py`). It drops the cached supplier snapshot, the ENTSO-E spot
+(`services.py`). It drops the cached supplier snapshot, the ENTSO-E spot
 cache of today and tomorrow and the month cards the year-to-date cost is
 billed on, and re-fetches them immediately, clearing a transient fetch error
 without waiting for the next hourly tick. The cache of past spot prices the
@@ -733,7 +733,7 @@ Both call `_resolve_window_inputs` (`services.py`) then `_find_window`
 - `latest_end` filters out any slot whose end (`slot + width`) falls after it.
 - Only strictly time-contiguous runs are considered: a run must span exactly
   `delta * (duration_slots - 1)` so a gap ENTSO-E omitted cannot let the window
-  silently drop an interior hour from its average (`__init__.py`).
+  silently drop an interior hour from its average (`services.py`).
 - No validity gate: on the last day a monthly card covers, the window can rank
   tomorrow's rows, which `tomorrow_prices_available` and the `tomorrow_*`
   sensors withhold on any card but a dynamic one (`_card_covers_tomorrow`).
@@ -742,7 +742,7 @@ Both call `_resolve_window_inputs` (`services.py`) then `_find_window`
   a spot-priced energy leg the ranking does not, a new positive factor or base
   moving every hour alike.
 
-Return value (`ServiceResponse`, `__init__.py`):
+Return value (`ServiceResponse`, `services.py`):
 
 ```python
 {
@@ -758,9 +758,9 @@ Return value (`ServiceResponse`, `__init__.py`):
 `resolution` is exposed so the caller can tell that each `hours` row is a
 quarter-hour rather than an hour on a 15-minute contract. When too few slots
 match, the handler raises `ServiceValidationError` with translation_key
-`not_enough_hours` (`__init__.py`), or, when slots exist but none form a
-contiguous run of the needed length, reports the longest available contiguous
-run in the same error (`__init__.py`).
+`not_enough_hours` (`services.py`), or, when slots exist but none form a
+contiguous run of the needed length, with `not_enough_contiguous_hours`, which
+reports the longest available contiguous run (`services.py`).
 
 ### `backfill_statistics`
 
@@ -912,7 +912,8 @@ the user is looking at.
 
 `TO_REDACT` (`diagnostics.py`) holds `CONF_API_KEY`, the six kWh sensor
 settings (`METER_SENSOR_KEYS`) and `CONF_CAPACITY_PEAK_SENSOR` (together
-`METER_SETTINGS`): the entity ids
+`METER_SETTINGS`), and `CONF_ENECO_BILL`, the Eneco bill sensor, whose entity
+id is named after the meter's EAN: the entity ids
 the household reads are not needed to debug a price and should not travel with
 an issue report. `async_redact_data` recurses, so a recorded switch's earlier
 contract under `previous_contracts` is masked too. So is a title the user

@@ -378,7 +378,7 @@ The curve is persisted under the `spot_cache` payload key and restored beside `h
 | Key | Type | Meaning | Read by |
 |-----|------|---------|---------|
 | `hourly` | `dict[datetime, PriceBreakdown]` | UTC-keyed price table (48-ish slots covering today+tomorrow); keys are hour or quarter-hour boundaries per `resolution` | current/next/today/tomorrow price sensors and window services; `tomorrow_prices_available` binary sensor (`sensor.py`, `binary_sensor.py`) |
-| `resolution` | `str` | `RESOLUTION_HOURLY` or `RESOLUTION_QUARTER`; slot width of `hourly` keys | slot truncation in `sensor_values.py`; window sizing in `__init__.py` |
+| `resolution` | `str` | `RESOLUTION_HOURLY` or `RESOLUTION_QUARTER`; slot width of `hourly` keys | slot truncation in `sensor_values.py`; window sizing in `services.py`; the slot-boundary push cadence in `__init__.py` |
 | `snapshot_publication` | `str` | supplier's publication label for the current card | `current_price` sensor attribute (`sensor.py`) |
 | `signing_card` | `str` | the card the cohort month resolved to; empty when the entry names none | `current_price` sensor attribute, diagnostics `coordinator` block |
 | `snapshot_age_hours` | `float` | hours since `_snapshot_fetched_at` (`inf` if never) | `current_price` sensor attribute (`sensor.py`) |
@@ -445,7 +445,7 @@ Widening the table to three local days would also have papered over the symptom,
 
 ### 5.2 Cheapest / most-expensive window
 
-The window computation is *not* owned by the coordinator. `_find_window` (`services.py`) is a pure helper behind the `cheapest_window` and `most_expensive_window` services (`services.py`). It reads `coordinator.data.hourly` and `.resolution`, scales the requested `duration_hours` to slots via `slots_per_hour(resolution)` (`services.py`), and only considers strictly time-contiguous runs (`services.py`) so a gap in a dynamic table can't stretch a window past its duration. `_today_ranked` in `sensor.py` computes the `cheapest_4h_today` / `most_expensive_4h_today` attributes on the `current_price` sensor.
+The window computation is *not* owned by the coordinator. `_find_window` (`services.py`) is a pure helper behind the `cheapest_window` and `most_expensive_window` services (`services.py`). It reads `coordinator.data.hourly` and `.resolution`, scales the requested `duration_hours` to slots via `slots_per_hour(resolution)` (`services.py`), and only considers strictly time-contiguous runs (`services.py`) so a gap in a dynamic table can't stretch a window past its duration. `_today_ranked` (`sensor_values.py`) computes the `cheapest_4h_today` / `most_expensive_4h_today` attributes on the `current_price` sensor.
 
 ## 6. Monthly capacity peak (Flanders)
 

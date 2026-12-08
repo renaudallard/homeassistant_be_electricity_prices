@@ -1923,8 +1923,8 @@ profile weights both of its dates on the later one's curve.
 
 **Settings → Devices & services → Belgian Electricity Prices →** three-dot
 menu **→ Download diagnostics** dumps the active config (with the ENTSO-E
-API key, the entity ids of your meter and capacity peak sensors and an
-entry title you typed yourself redacted), the snapshot metadata, and the full hourly breakdown
+API key, the entity ids of your meter, capacity peak and Eneco bill sensors
+and an entry title you typed yourself redacted), the snapshot metadata, and the full hourly breakdown
 for today + tomorrow. It also summarises the replayed day-ahead cache per delivery month (hour
 count, mean, min and max), the archived card labels used for past months,
 and the shared-fetch failure marker when the integration has been backing
