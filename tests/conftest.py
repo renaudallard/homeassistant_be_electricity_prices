@@ -244,6 +244,7 @@ def _fluvius_sheets_as_published() -> Iterator[None]:
 
     from custom_components.be_electricity_prices import (
         backfill_window,
+        compare_household,
         contract_periods,
         coordinator_tick,
         fluvius,
@@ -282,6 +283,7 @@ def _fluvius_sheets_as_published() -> Iterator[None]:
         patch.object(coordinator_tick, "ensure_delivery_year_sheet", AsyncMock()),
         patch.object(backfill_window, "ensure_delivery_year_sheet", AsyncMock()),
         patch.object(period_cards, "ensure_delivery_year_sheet", AsyncMock()),
+        patch.object(compare_household, "ensure_delivery_year_sheet", AsyncMock()),
     ):
         yield
     _forget()

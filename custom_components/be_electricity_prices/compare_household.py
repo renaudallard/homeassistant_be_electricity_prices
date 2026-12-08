@@ -106,7 +106,7 @@ from .pricing import MeterType
 from .providers import get as get_extractor
 from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
-from .snapshot_resolve import analog_meter
+from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
 from .spot_stats import own_day_ahead
 from .ytd_legs import _days_through
 
@@ -160,7 +160,27 @@ class _HouseholdMixin:
     config_entry: ConfigEntry
     hass: HomeAssistant
 
-    def _target_side(
+    async def _resolve_quoted(
+        self, entry: ConfigEntry, snap: SupplierSnapshot
+    ) -> SupplierSnapshot:
+        """``snap`` resolved for ``entry``, a quote's proxy, once this year's
+        network sheet is read for a card that prices another year.
+
+        A December card still quoted in January bills the new year's network
+        off that sheet (``network_year``), as the entry's own card does on the
+        tick, which reads it for its own card alone. Unread here, a supplier
+        late with its January card was quoted and ranked on the old year's
+        network. Each reader keeps the sheet per area and year, so a sweep
+        reads it once however many of its rows ask.
+        """
+        from .snapshot_resolve import _resolve_snapshot
+
+        await ensure_delivery_year_sheet(
+            async_get_clientsession(self.hass), entry.data, snap, dt_util.now().year
+        )
+        return _resolve_snapshot(entry, snap)
+
+    async def _target_side(
         self,
         hh: Any,
         supplier: str,
@@ -192,10 +212,9 @@ class _HouseholdMixin:
         energy and then bills the network off the standard columns.
 
         The card is resolved per entry (VAT, excise band, volume tranche,
-        settlement grid) the way every other quote path resolves it.
+        settlement grid, and the network of this year for a card of another,
+        :meth:`_resolve_quoted`) the way every other quote path resolves it.
         """
-        from .snapshot_resolve import _resolve_snapshot
-
         kind = _contract_kind(supplier, contract, quarter_hourly=quarter_hourly)
         meter: MeterType = (
             METER_DYNAMIC if kind in SMART_METER_CONTRACT_KINDS else hh.current_meter
@@ -208,7 +227,8 @@ class _HouseholdMixin:
             quarter_hourly=quarter_hourly,
             meter=meter,
         )
-        return meter, dso_mode, target_entry, _resolve_snapshot(target_entry, snap)
+        resolved = await self._resolve_quoted(target_entry, snap)
+        return meter, dso_mode, target_entry, resolved
 
     async def _resolve_household(
         self,

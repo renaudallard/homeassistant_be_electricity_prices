@@ -225,8 +225,9 @@ class _PlaceholdersMixin(OptionsFlow):
         # at the card's first tier however much the household actually uses:
         # 1,421 c€/kWh instead of 1,139 at 60 000 kWh/yr, overstating the
         # alternative by about 169 EUR/yr. The user's own side comes off the
-        # coordinator and IS resolved, so the comparison was biased.
-        from .snapshot_resolve import _resolve_snapshot
+        # coordinator and IS resolved, so the comparison was biased. Through
+        # the ranking's resolver (``_resolve_quoted``), which reads this year's
+        # network sheet first for a card of another year.
         from .snapshot_store import fetch_shared
 
         # Through the shared policy rather than extractor.fetch directly, but
@@ -298,7 +299,9 @@ class _PlaceholdersMixin(OptionsFlow):
                 other_read_by_ocr = False
                 fetched_snapshot = fetched.row.snapshot
             other_raw = fetched_snapshot
-            other_snap = _resolve_snapshot(target_entry, fetched_snapshot)
+            other_snap = await self._engine._resolve_quoted(
+                target_entry, fetched_snapshot
+            )
             other_card = other_snap
             if own_contract:
                 # The household's own contract on another meter or regime is

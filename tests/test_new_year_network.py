@@ -414,3 +414,137 @@ async def test_an_earlier_contract_reads_the_sheet_of_a_year_its_card_does_not_p
     assert [call.args[1:] for call in read.await_args_list] == [
         ("wallonia", "ores", 2025)
     ]
+
+
+def _held_into_january(snap: SupplierSnapshot) -> SupplierSnapshot:
+    """A card standing as the household's own January 2027 one, so the
+    entry's own card asks for no sheet and only the quoted card can."""
+    return replace(snap, valid_until=date(2027, 1, 31), publication_label="")
+
+
+def _quoted_in_january(region: str) -> tuple[str, Any, Any, Any]:
+    """The area, the household's own card, a candidate still on a 2026 card,
+    and what puts the area's 2027 sheet in memory, for ``region``."""
+    from custom_components.be_electricity_prices.providers import engie
+
+    if region == "wallonia":
+        grid = cwape.parse_grid((_FIXTURES / "cwape_ores_2027.xlsx").read_bytes())
+        assert grid is not None and grid.valid_from == date(2027, 1, 1)
+        own = mega.parse_snapshot(
+            "mega_smart_fixed", fixture_text("mega_smart_fixed_w.pdf"), "wallonia"
+        )
+        text = {"wallonia": fixture_text("engie_easy_fixed_w_2026-11.pdf")}
+
+        def hold() -> None:
+            cwape._grids["ores"] = {"2027": grid}
+
+        return (
+            "ores",
+            _held_into_january(own),
+            engie.parse_snapshot("engie_easy_fixed", text),
+            hold,
+        )
+    own = mega.parse_snapshot(
+        "mega_smart_fixed", fixture_text("mega_smart_fixed_v.pdf"), "flanders"
+    )
+    text = {"flanders": fixture_text("engie_easy_fixed_v.pdf")}
+
+    def hold_area() -> None:
+        fluvius._area[(2027, _ZENNE_DIJLE)] = _zenne_dijle(2027)
+
+    return (
+        _ZENNE_DIJLE,
+        _held_into_january(own),
+        engie.parse_snapshot("engie_easy_fixed", text),
+        hold_area,
+    )
+
+
+@pytest.mark.parametrize("region", ["wallonia", "flanders"])
+@pytest.mark.usefixtures("_cwape_held", "_fluvius_held")
+async def test_a_quoted_card_of_another_year_reads_the_year_s_sheet(
+    hass: Any, freezer: Any, region: str
+) -> None:
+    """On 6 January 2027 a candidate still on a 2026 card is quoted on the
+    network of 2027 once the sheet is read, as the entry's own card is billed.
+    The tick reads that sheet for the entry's own card alone, so a household
+    whose own card was already January's had its candidates quoted on the old
+    year's grid, on the one-off page and in the ranking alike, and a supplier
+    late with its January card ranked cheaper for it. Each side reads it on
+    its own, and only for the area and the year the quote is billed in."""
+    from custom_components.be_electricity_prices import compare_household
+    from custom_components.be_electricity_prices.compare_engine import (
+        _sweep_rows,
+        _SweepEngine,
+        evict_sweep_rows,
+    )
+
+    from . import make_entry
+    from .test_options_flow import _compare_placeholders, _real_coordinator
+
+    freezer.move_to("2027-01-06 12:00:00+01:00")
+    dso, own, card, hold = _quoted_in_january(region)
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_smart_fixed",
+        region=region,
+        dso=dso,
+        meter="mono",
+        solar_regime="none",
+    )
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, own)
+    entry.runtime_data = coord
+    candidate = ("engie", "engie_easy_fixed", False)
+
+    async def page() -> str:
+        quote = await _compare_placeholders(
+            hass,
+            entry,
+            supplier="engie",
+            contract="engie_easy_fixed",
+            target_snapshot=card,
+            meter="mono",
+        )
+        return quote["compare_annual"]
+
+    async def row() -> float | None:
+        engine = _SweepEngine(hass, entry, {})
+        household = await engine._resolve_household(coord, candidates=[candidate])
+        evict_sweep_rows(hass, entry.entry_id)
+        _sweep_rows(hass, entry.entry_id, region)[(region, *candidate[:2])] = (
+            card,
+            False,
+        )
+        sweep = {"region": region, "household": household, "listings": {}}
+        return (await engine._sweep_one(sweep, *candidate)).annual
+
+    async def read(_session: Any, area_region: str, area: str, year: int) -> None:
+        assert (area_region, area, year) == (region, dso, 2027)
+        hold()
+
+    def forget() -> None:
+        cwape._grids.clear()
+        fluvius._area.clear()
+
+    hold()
+    on_sheet = (await page(), await row())
+    forget()
+    # Without the read, the old year's table: what the quote said before.
+    on_table = (await page(), await row())
+    assert on_table[0] != on_sheet[0] and on_table[1] != on_sheet[1]
+
+    reader = AsyncMock(side_effect=read)
+    with (
+        patch.object(
+            compare_household,
+            "ensure_delivery_year_sheet",
+            snapshot_resolve.ensure_delivery_year_sheet,
+        ),
+        patch.object(snapshot_resolve, "_ensure_sheet", reader),
+    ):
+        forget()
+        assert await page() == on_sheet[0]
+        forget()
+        assert await row() == pytest.approx(on_sheet[1])
+    assert reader.await_count == 2

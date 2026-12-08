@@ -952,6 +952,15 @@ welcome credit (`_annual_welcome_credit` on the signing card) instead of the
 credit the card grants a customer signing today, so a quote that changes
 nothing reads zero.
 
+A quoted card is resolved like the entry's own, by one helper for the page and
+every ranking row (`_resolve_quoted`, `compare_household.py`), which first reads
+this year's network sheet for a card that prices another year
+(`ensure_delivery_year_sheet`): a December card still quoted in January bills
+the new year's network once that sheet is read (`network_year.py`), and the tick
+reads it for the entry's own card alone, so a supplier late with its January
+card was quoted on the old year's grid. Each reader keeps the sheet per area and
+year, so a ranking reads it once.
+
 ### The ranking branch
 
 `_SweepStepsMixin` (`compare_sweep_flow.py`) is a separate branch reached from the

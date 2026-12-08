@@ -316,7 +316,7 @@ class _SweepEngine(_HouseholdMixin):
                 rows.append(row)
                 continue
             supplier, contract, quarter_hourly = pair
-            meter, _dso_mode, target_entry, resolved = self._target_side(
+            meter, _dso_mode, target_entry, resolved = await self._target_side(
                 hh, supplier, contract, quarter_hourly, snap
             )
             # Spot-priced kinds are excluded for the same reason the
@@ -697,7 +697,7 @@ class _SweepEngine(_HouseholdMixin):
             cached[(region, supplier, contract)] = (snap, read_by_ocr)
 
         hh = sweep["household"]
-        meter, dso_mode, target_entry, resolved = self._target_side(
+        meter, dso_mode, target_entry, resolved = await self._target_side(
             hh, supplier, contract, quarter_hourly, snap
         )
         if hh.dso not in resolved.dsos:
