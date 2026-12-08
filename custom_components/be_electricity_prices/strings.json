@@ -268,6 +268,7 @@
     "abort": {
       "supplier_region_unavailable": "This supplier does not sell residential electricity in the selected region. Start again and pick a different supplier or region.",
       "already_configured": "Another entry already polls the same (supplier, contract, region, DSO) combination. Edit that entry instead, or pick a different combination. An exclusive-night circuit is the exception: it is set up as its own additional entry, so it does not clash with your main one.",
+      "already_in_progress": "This (supplier, contract, region, DSO) combination is already being set up in another window, tab or device. Finish or close that setup first. One left open in a window that has since been closed is cleared when Home Assistant restarts.",
       "compare_no_alternative": "No other supplier or contract is available in your region to compare against.",
       "compare_done": "Comparison complete - no changes saved."
     },

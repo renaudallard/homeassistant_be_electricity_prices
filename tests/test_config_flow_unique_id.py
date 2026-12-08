@@ -35,10 +35,12 @@ could not be performed at all.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.be_electricity_prices.config_flow import (
     BePricesConfigFlow,
@@ -50,11 +52,13 @@ from custom_components.be_electricity_prices.const import (
     CONF_METER,
     CONF_REGION,
     CONF_SUPPLIER,
+    DOMAIN,
     METER_BI,
     METER_DYNAMIC,
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
 )
+from tests import PACKAGE
 
 
 async def _unique_for(hass: HomeAssistant, meter: str) -> str:
@@ -112,6 +116,36 @@ async def test_two_night_circuits_on_one_tuple_still_collide(
     first = await _unique_for(hass, METER_EXCLUSIVE_NIGHT)
     second = await _unique_for(hass, METER_EXCLUSIVE_NIGHT)
     assert first == second
+
+
+async def test_a_second_setup_of_one_key_is_told_why_it_stops(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant aborts a setup claiming a key another setup still open
+    holds with already_in_progress, which the dialog shows as that bare word
+    unless the integration gives it a text."""
+    cfg = hass.config_entries.flow.async_configure
+
+    async def walk() -> Any:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        flow = result["flow_id"]
+        await cfg(flow, {CONF_SUPPLIER: "eneco", CONF_REGION: "wallonia"})
+        await cfg(flow, {CONF_CONTRACT: "power_fix_one"})
+        await cfg(flow, {CONF_DSO: "ores"})
+        return await cfg(flow, {CONF_METER: METER_MONO})
+
+    assert (await walk())["step_id"] == "dso_tariff_mode"
+    second = await walk()
+    assert second["type"] == FlowResultType.ABORT
+    assert second["reason"] == "already_in_progress"
+    for name in (
+        "strings.json",
+        *(f"translations/{lang}.json" for lang in ("en", "fr", "nl", "de")),
+    ):
+        doc = json.loads(PACKAGE.joinpath(name).read_text(encoding="utf-8"))
+        assert doc["config"]["abort"].get(second["reason"]), name
 
 
 def test_install_and_edit_build_the_same_key() -> None:

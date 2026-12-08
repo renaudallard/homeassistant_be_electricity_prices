@@ -249,7 +249,8 @@ class BePricesConfigFlow(_WizardStepsMixin, ConfigFlow, domain=DOMAIN):
     async def _after_meter(self) -> ConfigFlowResult:
         # Reject duplicate entries: the same (supplier, contract,
         # region, dso) tuple already running its own coordinator would
-        # double-poll the supplier.
+        # double-poll the supplier. Setting the id aborts
+        # already_in_progress while another setup still open claims it.
         await self.async_set_unique_id(_unique_id_for(self._data))
         self._abort_if_unique_id_configured()
         return await super()._after_meter()

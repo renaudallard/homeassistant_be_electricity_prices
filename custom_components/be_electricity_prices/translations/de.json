@@ -268,6 +268,7 @@
     "abort": {
       "supplier_region_unavailable": "Dieser Anbieter verkauft in der gewählten Region keinen Privathaushaltsstrom. Bitte neu beginnen und einen anderen Anbieter oder eine andere Region wählen.",
       "already_configured": "Ein anderer Eintrag fragt bereits dieselbe Kombination (Lieferant, Vertrag, Region, Netzbetreiber) ab. Bearbeiten Sie diesen Eintrag oder wählen Sie eine andere Kombination. Der Exklusiv-Nachtkreis ist die Ausnahme: Er wird als eigener zusätzlicher Eintrag angelegt und kollidiert daher nicht mit Ihrem Haupteintrag.",
+      "already_in_progress": "Diese Kombination (Lieferant, Vertrag, Region, Netzbetreiber) wird bereits in einem anderen Fenster oder Tab oder auf einem anderen Gerät eingerichtet. Schließen Sie diese Einrichtung zuerst ab oder brechen Sie sie ab. Eine Einrichtung, die in einem inzwischen geschlossenen Fenster offen geblieben ist, wird beim Neustart von Home Assistant verworfen.",
       "compare_no_alternative": "Kein anderer Anbieter oder Vertrag in Ihrer Region zum Vergleich verfügbar.",
       "compare_done": "Vergleich abgeschlossen - keine Änderungen gespeichert."
     },

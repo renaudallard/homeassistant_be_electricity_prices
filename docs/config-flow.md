@@ -738,8 +738,13 @@ the meter step and calls `_abort_if_unique_id_configured`; the same tuple alread
 running its own coordinator would double-poll the supplier and break shared-snapshot
 dedup. The OptionsFlow enforces the same at finalize (`config_flow.py`): if the
 edited key differs from the entry's current unique id, it scans other `DOMAIN`
-entries and aborts `already_configured` on a collision. The abort strings are
-`config.abort.supplier_region_unavailable` / `already_configured`.
+entries and aborts `already_configured` on a collision. Setting the id on install
+also aborts `already_in_progress` while another setup holding the same key is still
+open (Home Assistant's `async_set_unique_id` checks the flows in progress): one in
+another window, tab or device, or one left open in a window closed since, which
+Home Assistant keeps until it restarts. The abort strings are
+`config.abort.supplier_region_unavailable` / `already_configured` /
+`already_in_progress`.
 
 Only the exclusive-night meter extends the key, for a reason worth keeping straight.
 That circuit is a whole-entry meter type, so the docs tell the user to add it as a
