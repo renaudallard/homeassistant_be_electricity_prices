@@ -1770,9 +1770,11 @@ The integration runs the backfill by itself on first install
 (or after a database reset) covering the year-to-date window (Jan 1 of
 the current local year, or the contract start date if the entry, or a
 contract kept by a recorded supplier switch, bills from there) through
-"now", and leaves it alone on later restarts; the
-service is for re-runs after fixing a tariff card or to redo a narrower
-window:
+"now", and leaves it alone on later restarts. A restart or a reload in the
+minutes it takes to price the running cost (`current_year_cost`, written
+last) leaves only the price sensors written, and the next start runs it
+again. The service is for re-runs after fixing a tariff card or to redo a
+narrower window:
 
 | Field | Default | Description |
 | --- | --- | --- |
@@ -1825,7 +1827,8 @@ moves the start of the year's window (the contract start, or billing from it)
 and on 1 January: the sensor's first five minutes on the new window come
 first. A disabled sensor, price or cost, or one the recorder excludes, is left
 out of the backfill, and `clear` leaves what it holds alone; once it is enabled
-or recorded again, a service call fills its history.
+or recorded again, a service call fills its history, and the next start fills
+that of `current_year_cost` by itself.
 
 States history (the per-entity timeline shown in the **History**
 view) is append-only by design and is not affected; only the

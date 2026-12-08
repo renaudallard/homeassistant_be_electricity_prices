@@ -42,9 +42,10 @@ Two entry points:
   user who fixed their tariff card can redo a window.
 * :func:`backfill_if_missing`: automatic run called from
   ``async_setup_entry``. Probes the recorder for statistics at the Jan
-  1 anchor and only runs when none exist, so we don't redo the work on
-  every HA restart. When a card read failed, or the recorder did not answer
-  for the running cost, it runs again an hour later, then less often, until
+  1 anchor, of a price sensor and of the running cost, and only runs when
+  one of them has none, so we don't redo the work on every HA restart.
+  When a card read failed, or the recorder did not answer for the running
+  cost, it runs again an hour later, then less often, until
   it is all written, carrying on at the next setup when Home Assistant
   stopped before then. A probe the recorder did not answer is asked again
   on the same waits.
@@ -716,13 +717,18 @@ async def _backfill_range(
 async def backfill_if_missing(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any] | None:
-    """Run :func:`backfill_range` only when no statistics exist at Jan 1, or
-    when a run that left days out is still to be retried.
+    """Run :func:`backfill_range` only when a price sensor or the running
+    cost has no statistics at Jan 1, or when a run that left days out is
+    still to be retried.
 
     Probe is intentionally narrow (the two days from the year anchor,
     :func:`backfill_window._existing_stat_window`) so a user who deletes
     their HA database mid-year still triggers a fresh backfill on next
-    restart, while the steady-state restart path adds zero work. The probe
+    restart, while the steady-state restart path adds zero work. The running
+    cost is probed besides the prices because a run imports it last, in one
+    piece from the anchor: a reload or a restart during its walk, which takes
+    minutes on a small host, or an error in it, left the price rows and no
+    cost, and the next setup runs the year again. The probe
     finds the rows a run that left days out did write, so the retry is kept
     in the coordinator's store (``_backfill_retry_from``) rather than only in
     the task waiting for it, which a restart or a reload cancels. It runs
@@ -790,15 +796,26 @@ async def backfill_if_missing(
             entry.entry_id,
         )
         return None
+    # And on the running cost, which a run imports after the prices, in one
+    # piece from the anchor: a reload, a restart or an error during its walk
+    # left the price rows the first probe finds and no cost, which was then
+    # never written. A pending retry writes it whole anyway.
+    cost_sid = _stat_id(hass, entry, _COST_SENSOR_KEY)
+    if cost_sid == sid or (cost_sid is not None and not _compiled(hass, cost_sid)):
+        cost_sid = None
     wait = _RETRY_AFTER
     while True:
         anchor_local = ytd_window_reset(entry, dt_util.now())
         anchor_utc = anchor_local.astimezone(UTC)
-        found = await _existing_stat_window(hass, sid, anchor_utc)
+        probed = sid
+        found = await _existing_stat_window(hass, probed, anchor_utc)
+        if found and cost_sid is not None and runtime._backfill_retry_from is None:
+            probed = cost_sid
+            found = await _existing_stat_window(hass, probed, anchor_utc)
         if found is not None:
             break
         # Asked again, never taken for nothing recorded (_existing_stat_window).
-        _LOGGER.debug("backfill waits: the recorder did not answer for %s", sid)
+        _LOGGER.debug("backfill waits: the recorder did not answer for %s", probed)
         runtime = await _still_loaded_after(entry, wait)
         if runtime is None:
             return None

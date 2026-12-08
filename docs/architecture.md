@@ -376,8 +376,9 @@ Numbered walkthrough:
    re-evaluates the sensors without a re-fetch, keeping them aligned to
    the slot the user is actually billed for.
 10. A backfill background task (`__init__.py`) populates the recorder only if it has
-    no statistics at the Jan 1 anchor, so a normal restart adds no work. It runs once more an
-    hour later when a card read failed, and that run writes the year whatever it can read.
+    no statistics at the Jan 1 anchor, for a price sensor or for the running cost, so a
+    normal restart adds no work. It runs once more an hour later when a card read failed,
+    and that run writes the year whatever it can read.
 
 ## Freshness and caching, at a glance
 

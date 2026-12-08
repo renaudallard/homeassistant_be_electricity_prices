@@ -559,7 +559,7 @@ and ENTSO-E historical spots via the coordinator's persistent cache
 | Function | Trigger | Behaviour |
 | --- | --- | --- |
 | `backfill_range` (`backfill.py`) | `backfill_statistics` service | Always runs over the requested range; `clear=True` deletes the series first. |
-| `backfill_if_missing` (`backfill.py`) | fire-and-forget task from `async_setup_entry` | Probes the recorder at the Jan 1 anchor, on the first sensor it writes that the recorder compiles (`current_price`, else the next price sensor, else the cost), and runs only when nothing exists; when a card read failed, again an hour later and then less often until those days are written, carrying on at the next setup when Home Assistant stopped during a wait (`_backfill_retry_from`, kept in the coordinator's store). A probe the recorder did not answer is asked again on the same waits, never taken for no statistics, and a running cost whose meter or chain reads failed (`noting_failed_reads`), or whose sensor has no live row yet to join, is not imported and retried the same way. |
+| `backfill_if_missing` (`backfill.py`) | fire-and-forget task from `async_setup_entry` | Probes the recorder at the Jan 1 anchor, on the first sensor it writes that the recorder compiles (`current_price`, else the next price sensor, else the cost), and on the running cost as well when the recorder compiles it and no retry is pending, and runs only when one of them holds nothing; when a card read failed, again an hour later and then less often until those days are written, carrying on at the next setup when Home Assistant stopped during a wait (`_backfill_retry_from`, kept in the coordinator's store). A probe the recorder did not answer is asked again on the same waits, never taken for no statistics, and a running cost whose meter or chain reads failed (`noting_failed_reads`), or whose sensor has no live row yet to join, is not imported and retried the same way. |
 
 There is no backfill button, nor any other: the integration has no button
 platform since the monthly peak reset moved into the options flow. Backfill is reached either automatically
@@ -950,12 +950,17 @@ the Jan 1 anchor: a single-hour probe could read empty when a dynamic contract
 genuinely lacks the Jan 1 00:00 spot and would then re-run the whole-year
 backfill on every restart, whereas a short window still reads empty after a real
 DB reset (self-healing preserved) but tolerates a legitimately-absent leading
-hour. The one thing the probe cannot see is a run that left days out for want
-of a card read and wrote the rest, 1 January included, so the first of those
-days is kept in the coordinator's store (`_backfill_retry_from`,
-`coordinator_persist.py`) until a run has written them: a restart or a reload
-during a wait cancels the task, and the next setup runs it from that day
-whatever the probe finds.
+hour. The running cost is probed too: a run imports it last, in one piece
+from the anchor, after a walk of the year that takes minutes on a small host,
+so a reload or a restart during that walk, or an error in it, left the price
+rows the probe found and no cost, and the year's cost was never written. The
+next setup runs the year again. A pending retry needs no such probe, since it
+writes the running cost whole. The one thing the probe cannot see is a run
+that left days out for want of a card read and wrote the rest, 1 January
+included, so the first of those days is kept in the coordinator's store
+(`_backfill_retry_from`, `coordinator_persist.py`) until a run has written
+them: a restart or a reload during a wait cancels the task, and the next setup
+runs it from that day whatever the probe finds.
 
 ### `clear=True` is series-scoped and guarded
 

@@ -151,6 +151,7 @@ machinery.
 | `tests/test_api.py` | Day-ahead clients: ENTSO-E, energy-charts, SMARD and the fallback chain (`api.py`) |
 | `tests/test_keyless_spots.py` | The keyless setting: no-key fetches, the backfill, and every branch that asks `spots_available` |
 | `tests/test_backfill.py` | Recorder cost-statistics backfill |
+| `tests/test_backfill_pending.py` | An automatic backfill cut short between its two legs (a reload, a restart or an error in the cost walk) writes the running cost at the next setup, beside a service call too, and one that completed leaves the next setup nothing to do |
 | `tests/test_diagnostics.py` | Diagnostics dump |
 | `tests/test_markdown_text.py` | Text from a supplier's server reaches the Repairs cards, the fix flow, the compare page and the ranking escaped (`escape_markdown`, `markdown_text.py`): every ASCII punctuation character backslash-escaped, so no link or image forms |
 | `tests/test_meter_log_names.py` | Every log line about a meter, warning or debug, names the setting holding it (`meter_setting`, `meter_settings`, `energy_meters.py`), never the household's own entity id, which diagnostics redact |
@@ -268,9 +269,10 @@ local leaves the rest of the suite byte-identical.
 Almost every backfill test mocks the recorder (`tests/test_backfill.py` patches
 `recorder.get_instance`), which is right when the assertion is about *what we write*. Use
 `tests/recorder/` only when the assertion is about *how HA compiles what we wrote* — currently
-just the backfill→live `sum` seam, which is invisible to a mock, and how a meter outage compiles
-(`tests/recorder/test_meter_outage.py`: a short one lands on the first day back, a window beginning
-in it reads the day before it, a purged one starts the sum over).
+just the backfill→live `sum` seam, which is invisible to a mock, the automatic backfill's probe
+finding the running cost it imported (`tests/recorder/test_backfill_probe.py`), and how a meter
+outage compiles (`tests/recorder/test_meter_outage.py`: a short one lands on the first day back,
+a window beginning in it reads the day before it, a purged one starts the sum over).
 
 ### mypy test-stub convention
 
