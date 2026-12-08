@@ -543,7 +543,18 @@ class _MigratingStore(Store[dict[str, Any]]):
 # row billed a twelfth of the yearly fee.
 # v99: TotalEnergies' cards of past months, kept beside the live ones, and
 # its monthly coefficients written with decimal commas or a whole-number base.
-_SNAPSHOT_SCHEMA_VERSION = 99
+# v100: TotalEnergies' proEssential cards whose exclusive-night base prints
+# below one, read with no formula and so billed a month behind, and its
+# professional cards up to September 2026, whose own feed-in was not read;
+# Eneco's months kept provisional while the next card names an earlier one,
+# its feed-in settled on the plain "Belpex" footnote of its 2023 and 2024
+# cards, and Zon & Wind Vast's last month settled on Fix One's next card;
+# Ecopower's dynamic card named with its last day, EBEM's "_web" cards of
+# 2023 and 2024, Frank's and Trevion's running month kept until it ends,
+# Wase Wind's 2027 cards on Fluvius's 2027 sheets, and a withdrawn
+# product's card held under the schema it was parsed under: a v99 row read
+# them wrong or not at all.
+_SNAPSHOT_SCHEMA_VERSION = 100
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
