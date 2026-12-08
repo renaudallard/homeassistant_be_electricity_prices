@@ -129,6 +129,9 @@ jobs:
         run: |
           git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
           mkdir -p tmp/cards/electricity
+          # The commit the push lays this walk's tree on. A cards repository
+          # still empty has none, so its first run's push refuses and files
+          # an issue; the keep job seeds it, and the next run goes through.
           echo "base=$(git -C tmp/cards rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Size the walk's budget
