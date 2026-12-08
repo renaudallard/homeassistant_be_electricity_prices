@@ -78,7 +78,7 @@
           "annual_consumption_kwh": "Geschat jaarverbruik"
         },
         "data_description": {
-          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
+          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze, behalve waar de kaart de injectie vrijstelt van btw, zoals de professionele injectiekaart van TotalEnergies en de professionele Dynamic-kaart van Mega doen: die injectie wordt dan hoe dan ook vergoed zoals afgedrukt.",
           "annual_consumption_kwh": "Je jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op je meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
         }
       },
@@ -486,7 +486,7 @@
           "annual_consumption_kwh": "Geschat jaarverbruik"
         },
         "data_description": {
-          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze.",
+          "include_vat": "Zet dit uit als je onderneming btw kan aftrekken: prijzen, vergoedingen en kosten worden dan exclusief btw gerapporteerd. Injectie volgt dezelfde keuze, behalve waar de kaart de injectie vrijstelt van btw, zoals de professionele injectiekaart van TotalEnergies en de professionele Dynamic-kaart van Mega doen: die injectie wordt dan hoe dan ook vergoed zoals afgedrukt.",
           "annual_consumption_kwh": "Je jaarverbruik. De accijns wordt per schijf aangerekend (20 000 en 50 000 kWh per jaar: elk deel van het jaar aan zijn eigen tarief), en de vergelijkingen gebruiken het ook. Zodra er een volledig jaar op je meters gemeten is, wordt de meting gebruikt; 0 gebruikt de meting, of 3500 kWh zolang er geen is."
         }
       },
