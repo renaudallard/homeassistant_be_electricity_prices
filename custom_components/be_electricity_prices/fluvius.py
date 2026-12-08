@@ -542,22 +542,36 @@ async def _held_or_read[K: Hashable, V](
 
 
 async def _fetch_sheet(session: aiohttp.ClientSession, year: int) -> SheetTerms | None:
-    """The year's first sheet, read for the rules of the whole of Flanders."""
+    """The year's first sheet, read for the rules of the whole of Flanders.
+    One listed that does not read is warned of, as an area's sheet is."""
     listing = await _fetch_listing(session)
-    payload = await _fetch_workbook(session, listing, _publication_re(year))
-    if payload is None:
+    publication = _publication_re(year)
+    payload = await _fetch_workbook(session, listing, publication)
+    if payload is None and re.search(publication, listing) is None:
         _LOGGER.debug("Fluvius gives no %d tariff sheet yet", year)
         return None
     # Off the event loop, as every sheet is: a sheet is XML read whole and
     # walked in Python, and one crafted inside the budget took seconds.
-    terms = await asyncio.to_thread(parse_sheet, payload, year)
-    if terms is not None:
-        _LOGGER.debug(
-            "Fluvius %d maximumtarief %.7f EUR/kWh excl. VAT, minimum peak %s kW",
+    terms = (
+        None if payload is None else await asyncio.to_thread(parse_sheet, payload, year)
+    )
+    if terms is None:
+        # The sheet is listed and no longer reads: a reader to fix, whatever
+        # stands in meanwhile.
+        _LOGGER.warning(
+            "Fluvius %d tariff sheet gives no maximumtarief: the latest earlier "
+            "sheet held stands in for its ceiling and minimum peak, else the "
+            "ceiling each card prints and %s kW",
             year,
-            terms.ceiling,
-            terms.floor_kw,
+            VREG_CAPACITY_FLOOR_KW,
         )
+        return None
+    _LOGGER.debug(
+        "Fluvius %d maximumtarief %.7f EUR/kWh excl. VAT, minimum peak %s kW",
+        year,
+        terms.ceiling,
+        terms.floor_kw,
+    )
     return terms
 
 

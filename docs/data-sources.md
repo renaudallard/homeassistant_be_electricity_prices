@@ -1662,7 +1662,10 @@ failure to fetch it (`_fetch_listing`): the sheets one tick or one backfill
 reads are found from one download, and a Fluvius that does not answer costs
 one timeout, after which nothing more is asked, the year before included. A
 sheet read is held for the life of the process; a failure is held for six
-hours. What was read is also kept in each entry's store (the `fluvius_sheets`
+hours. A year's sheet the listing links that does not read, or whose page no
+longer links a workbook, is logged as a warning, as an area's is: a reader to
+fix. A year not listed yet is a debug line, since it heals once Fluvius
+publishes it. What was read is also kept in each entry's store (the `fluvius_sheets`
 key, `held_table`) and restored before the stored card is resolved, beneath
 what the process reads again (`restore`), so a restart while fluvius.be does
 not answer bills the figures last read rather than none. An analog meter whose

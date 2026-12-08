@@ -359,6 +359,55 @@ async def test_the_2027_sheets_are_read_off_their_new_pages() -> None:
     assert session.asked.count(fluvius._LISTING_URL) == 1
 
 
+async def test_a_listed_years_sheet_that_does_not_read_is_warned_of(
+    caplog: Any,
+) -> None:
+    """The year's sheet listed and not reading is a reader to fix, while an
+    earlier year's ceiling and minimum peak stand in: warned of, as an area's
+    sheet is, where it left no log line at all. A sheet that reads, and a
+    year Fluvius has not listed yet, which heals by itself, are not."""
+    workbook = (
+        "/sites/fluvius/files/2026-12/distributienettarieven-elektriciteit-afname-"
+        "fluvius-antwerpen-01012027-31122027.xlsx"
+    )
+    workbook_2026 = (
+        "/sites/fluvius/files/2025-11/distributienettarieven-elektriciteit-afname-"
+        "fluvius-antwerpen-01012026-31122026.xlsx"
+    )
+    page = _NEW_PAGE.format(area="antwerpen", year=2027)
+    sheet_2026 = (_FIXTURES / "fluvius_antwerpen_2026.xlsx").read_bytes()
+    session: Any = _Session()
+    session.pages = {
+        fluvius._LISTING_URL: _LISTING.encode(),
+        fluvius._SITE + page: f'<a href="{workbook}">XLSX</a>'.encode(),
+        # The 2026 sheet under the 2027 address: it does not title itself 2027.
+        fluvius._SITE + workbook: sheet_2026,
+        fluvius._SITE + _OLD_PAGE.format(area="antwerpen", year=2026): (
+            f'<a href="{workbook_2026}">XLSX</a>'.encode()
+        ),
+        fluvius._SITE + workbook_2026: sheet_2026,
+    }
+
+    def warned() -> list[str]:
+        messages = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        caplog.clear()
+        return messages
+
+    assert await fluvius.ensure_tariff_sheet(session, 2027) is None
+    assert 2027 in fluvius._failed_at
+    messages = warned()
+    assert len(messages) == 1, messages
+    assert messages[0].startswith("Fluvius 2027 tariff sheet gives no maximumtarief")
+    # A page that no longer links its workbook is the same.
+    fluvius._failed_at.clear()
+    session.pages[fluvius._SITE + page] = b"<html></html>"
+    assert await fluvius.ensure_tariff_sheet(session, 2027) is None
+    assert len(warned()) == 1
+    assert await fluvius.ensure_tariff_sheet(session, 2026) is not None
+    assert await fluvius.ensure_tariff_sheet(session, 2028) is None
+    assert warned() == []
+
+
 async def test_an_analog_meter_reads_its_own_areas_sheet() -> None:
     """Not the first one listed: the surcharge is the area's. Kept, standing
     in for a later year Fluvius has not published, never for an earlier one."""
