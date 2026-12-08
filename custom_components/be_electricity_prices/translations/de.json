@@ -261,7 +261,7 @@
           "quarter_hourly": "Abrechnung je Viertelstunde"
         },
         "data_description": {
-          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Monatsmittel abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
+          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Mittel seines Quartals abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
         }
       }
     },
@@ -680,7 +680,7 @@
           "quarter_hourly": "Abrechnung je Viertelstunde"
         },
         "data_description": {
-          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Monatsmittel abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
+          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Mittel seines Quartals abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
         }
       },
       "compare_direct_debit": {
@@ -700,7 +700,7 @@
           "quarter_hourly": "Abrechnung je Viertelstunde"
         },
         "data_description": {
-          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Monatsmittel abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
+          "quarter_hourly": "Nur sichtbar, wenn Ihr Lieferant die Wahl lässt. Frank Energie: aus für die Stundenpreise der Tarifkarte, ein, wenn Sie Ihr Konto in der App auf Viertelstundenpreise umgestellt haben. Bolt: aus für die variable Abrechnung, bei der Ihr Monat auf dem RLP-gewichteten Mittel seines Quartals abgerechnet wird, ein für die dynamische Abrechnung, bei der jede Viertelstunde zu ihrem eigenen Belpex-Wert abgerechnet wird. Die Formel bleibt gleich, nur der gelesene Marktpreis ändert sich."
         }
       },
       "bill": {

@@ -1097,6 +1097,32 @@ def test_the_direct_debit_help_names_no_count_of_mega_products() -> None:
             assert found.group(1) is None, (name, flow, found.group(0))
 
 
+def test_the_settlement_help_bills_bolt_variable_on_its_quarter() -> None:
+    """Bolt's variable cards bill the RLP-weighted index of the quarter
+    delivered (docs/providers/bolt.md, Quarterly index), where the help on
+    the settlement box said the month's."""
+    import json
+    from pathlib import Path
+
+    words = {
+        "strings.json": "RLP-weighted average of the quarter",
+        "translations/en.json": "RLP-weighted average of the quarter",
+        "translations/fr.json": "moyenne pondérée RLP du trimestre",
+        "translations/nl.json": "RLP-gewogen gemiddelde van het kwartaal",
+        "translations/de.json": "RLP-gewichteten Mittel seines Quartals",
+    }
+    root = Path("custom_components/be_electricity_prices")
+    for name, quarter in words.items():
+        data = json.loads((root / name).read_text(encoding="utf-8"))
+        for flow, step in (
+            ("config", "settlement"),
+            ("options", "settlement"),
+            ("options", "compare_settlement"),
+        ):
+            text = data[flow]["step"][step]["data_description"]["quarter_hourly"]
+            assert text.startswith("[%key:") or quarter in text, (name, flow, step)
+
+
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_options_flow_brussels_branch_asks_connection_power(
     hass: HomeAssistant,

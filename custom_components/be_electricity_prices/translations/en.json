@@ -261,7 +261,7 @@
           "quarter_hourly": "Bill per quarter-hour"
         },
         "data_description": {
-          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the month's RLP-weighted average, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
+          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the RLP-weighted average of the quarter it falls in, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
         }
       }
     },
@@ -680,7 +680,7 @@
           "quarter_hourly": "Bill per quarter-hour"
         },
         "data_description": {
-          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the month's RLP-weighted average, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
+          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the RLP-weighted average of the quarter it falls in, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
         }
       },
       "compare_direct_debit": {
@@ -700,7 +700,7 @@
           "quarter_hourly": "Bill per quarter-hour"
         },
         "data_description": {
-          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the month's RLP-weighted average, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
+          "quarter_hourly": "Only shown where your supplier lets you choose. Frank Energie: off for the hourly prices its card prints, on if you switched your account to quarter-hourly prices in the app. Bolt: off for variable settlement, where your month is billed on the RLP-weighted average of the quarter it falls in, on for dynamic settlement, where each quarter-hour is billed at its own Belpex price. The formula is the same either way, only the market price it reads changes."
         }
       },
       "bill": {

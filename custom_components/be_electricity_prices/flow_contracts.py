@@ -162,12 +162,12 @@ def _contract_kind(
     the meter step still render with a sensible default.
 
     ``quarter_hourly`` is the household's settlement answer, and it MOVES the
-    kind on a product sold on both (Bolt's variable cards settle either
-    against the RLP-weighted month or per quarter-hour, which are different
-    rate kinds). Defaulted rather than required so every caller that asks
-    about a card in the abstract keeps the registered kind; a caller holding
-    an entry passes its answer, and a caller holding a compare TARGET passes
-    that target's, never the user's. See :func:`effective_kind`.
+    kind on a product sold on both (Bolt's variable cards settle either on
+    the delivery quarter's RLP-weighted mean or per quarter-hour, which are
+    different rate kinds). Defaulted rather than required so every caller
+    that asks about a card in the abstract keeps the registered kind; a
+    caller holding an entry passes its answer, and a caller holding a compare
+    TARGET passes that target's, never the user's. See :func:`effective_kind`.
     """
     return effective_kind(supplier_id, contract_id, quarter_hourly=quarter_hourly)
 

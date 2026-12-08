@@ -261,7 +261,7 @@
           "quarter_hourly": "Afrekening per kwartier"
         },
         "data_description": {
-          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand op het RLP-gewogen maandgemiddelde wordt afgerekend, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
+          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand wordt afgerekend op het RLP-gewogen gemiddelde van het kwartaal waarin die valt, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
         }
       }
     },
@@ -680,7 +680,7 @@
           "quarter_hourly": "Afrekening per kwartier"
         },
         "data_description": {
-          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand op het RLP-gewogen maandgemiddelde wordt afgerekend, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
+          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand wordt afgerekend op het RLP-gewogen gemiddelde van het kwartaal waarin die valt, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
         }
       },
       "compare_direct_debit": {
@@ -700,7 +700,7 @@
           "quarter_hourly": "Afrekening per kwartier"
         },
         "data_description": {
-          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand op het RLP-gewogen maandgemiddelde wordt afgerekend, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
+          "quarter_hourly": "Alleen zichtbaar als je leverancier de keuze laat. Frank Energie: uit voor de uurprijzen die de tariefkaart afdrukt, aan als je je account in de app op kwartierprijzen hebt gezet. Bolt: uit voor variabel afrekenen, waarbij je maand wordt afgerekend op het RLP-gewogen gemiddelde van het kwartaal waarin die valt, aan voor dynamisch afrekenen, waarbij elk kwartier tegen zijn eigen Belpex-waarde wordt afgerekend. De formule blijft dezelfde, alleen de marktprijs die ze leest verandert."
         }
       },
       "bill": {
