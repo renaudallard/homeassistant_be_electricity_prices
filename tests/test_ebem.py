@@ -863,6 +863,89 @@ def test_fetch_for_month_returns_none_when_listing_has_no_match() -> None:
     assert snap is None
 
 
+# The listing's links to the August and September 2024 variable cards, and to
+# October's, which EBEM named _web2.
+_LISTING_2024 = (
+    '<a href="/media/tgcliysa/ebem_tariefkaart-elek-08-2024_web.pdf">Augustus 2024</a>'
+    '<a href="/media/wdofebhl/ebem_tariefkaart-elek-09-2024_web.pdf">September 2024</a>'
+)
+_WEB2 = '<a href="/media/vaklotpr/ebem_tariefkaart-elek-10-2024_web2.pdf">Oktober</a>'
+
+
+def test_the_listing_pattern_reads_the_2023_and_2024_card_names() -> None:
+    """EBEM named its cards of July 2023 to December 2024 ``..._web.pdf``, the
+    October 2024 variable card ``_web2.pdf``, and the pattern ended on the
+    year. Those older cards leave the newest one where it was."""
+    assert ebem_mod._PDF_RE.findall(_LISTING_2024 + _WEB2) == [
+        ("/media/tgcliysa/ebem_tariefkaart-elek-08-2024_web.pdf", "elek", "08", "2024"),
+        ("/media/wdofebhl/ebem_tariefkaart-elek-09-2024_web.pdf", "elek", "09", "2024"),
+        (
+            "/media/vaklotpr/ebem_tariefkaart-elek-10-2024_web2.pdf",
+            "elek",
+            "10",
+            "2024",
+        ),
+    ]
+    listing = _LISTING_HTML + _LISTING_2024 + _WEB2
+    url, label = asyncio.run(
+        ebem_mod._find_latest(make_text_session(listing), "elek")  # type: ignore[arg-type]
+    )
+    assert url.endswith("/ebem_tariefkaart-elek-05-2026.pdf")
+    assert label == "2026-05"
+
+
+@pytest.mark.parametrize(
+    ("contract_id", "fee"), [("ebem_variable", 90.0), ("ebem_basic_plus", 75.0)]
+)
+def test_a_2024_month_is_billed_on_its_own_card(contract_id: str, fee: float) -> None:
+    """The year in those cards' title is garbled in the text layer, so most
+    of them leave ``valid_until`` unread and the month their address names is
+    the only check: August reads August's card, settled on the index
+    September's prints for it, 67,08 EUR/MWh, and July, not listed here,
+    reads none."""
+    cards = {
+        "/media/tgcliysa/ebem_tariefkaart-elek-08-2024_web.pdf": _layout(
+            "ebem_variable_2024-08.pdf"
+        ),
+        "/media/wdofebhl/ebem_tariefkaart-elek-09-2024_web.pdf": _layout(
+            "ebem_variable_2024-09.pdf"
+        ),
+    }
+    asked: list[str] = []
+
+    async def _read(_session: object, url: str, *a: object, **k: object) -> str:
+        asked.append(url)
+        return cards[url.removeprefix(ebem_mod._PDF_BASE)]
+
+    def _month(month: date) -> Any:
+        return asyncio.run(
+            fetch_for_month(
+                make_text_session(_LISTING_2024),  # type: ignore[arg-type]
+                contract_id,
+                "flanders",
+                month,
+            )
+        )
+
+    with patch.object(ebem_mod, "fetch_pdf_text_layout", _read):
+        july = _month(date(2024, 7, 1))
+        august = _month(date(2024, 8, 1))
+    assert july is None
+    assert asked == [ebem_mod._PDF_BASE + path for path in cards]
+    assert august is not None
+    assert august.valid_until is None
+    assert august.publication_label == "2024-08"
+    energy = august.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.yearly_fixed_fee == fee
+    assert energy.index_realised == pytest.approx(0.06708)
+    assert energy.formula_factor is not None and energy.formula_base is not None
+    assert energy.current == pytest.approx(
+        energy.formula_factor * 0.06708 + energy.formula_base
+    )
+    assert august.provisional is False
+
+
 def test_fetch_for_month_unknown_contract_returns_none() -> None:
     snap = asyncio.run(
         fetch_for_month(

@@ -37,10 +37,11 @@ its own card. PDFs are linked from ``https://www.ebem.be/tarieven/`` under
 opaque-hash URLs (Umbraco CMS media-folder ids that change per file), so every
 fetch must scrape the listing page rather than constructing the URL directly.
 
-EBEM keeps a public archive of past months on the same page (≥ 6 months at
-last check), so ``fetch_for_month`` walks the listing and resolves the URL
-whose filename suffix matches the requested ``MM-YYYY``. This lets the
-coordinator bill past consumption at each month's actual rates.
+EBEM keeps a public archive of past months on the same page (back to July
+2023 on 8 December 2026), so ``fetch_for_month`` walks the listing and
+resolves the URL whose filename suffix matches the requested ``MM-YYYY``.
+This lets the coordinator bill past consumption at each month's actual
+rates.
 """
 
 from __future__ import annotations
@@ -113,11 +114,14 @@ _PDF_BASE = "https://www.ebem.be"
 # from the listing page. Captures (path, kind, MM, YYYY). The 2026-01 dynamic
 # file is named ``ebem_tariefkaart-dynamic_01-2026.pdf`` (underscore between
 # kind and MM): accept either separator so the archive walker doesn't lose
-# that month silently. The kind group is open-ended so a future third
-# PDF kind (e.g. ``fix`` if Ebem revives fixed contracts) surfaces in
-# ``discover()`` even though only ``elek`` and ``dynamic`` map to contract ids.
+# that month silently. The cards of July 2023 to December 2024 end in
+# ``_web.pdf``, ``_web2.pdf`` for the October 2024 variable card: a pattern
+# ending on the year left those months on the current card. The kind group
+# is open-ended so a future third PDF kind (e.g. ``fix`` if Ebem revives
+# fixed contracts) surfaces in ``discover()`` even though only ``elek`` and
+# ``dynamic`` map to contract ids.
 _PDF_RE = re.compile(
-    r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})\.pdf)"',
+    r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})(?:_web\d*)?\.pdf)"',
     re.IGNORECASE,
 )
 

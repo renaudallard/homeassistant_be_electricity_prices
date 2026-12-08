@@ -24,7 +24,7 @@ distinct PDF cards. Read this alongside the framework and pricing references:
 | Publication form | Monthly PDF cards linked from one HTML listing page | `ebem.py` |
 | Listing URL | `https://www.ebem.be/tarieven/` | `_LISTING_URL`, `ebem.py` |
 | PDF base | `https://www.ebem.be` | `_PDF_BASE`, `ebem.py` |
-| Archive | Yes, on the listing page (>= 6 months at last check) | `ebem.py` |
+| Archive | Yes, on the listing page (back to July 2023 on 8 December 2026) | `ebem.py` |
 | Probe | The card URL `_find_latest` resolves for the contract | `probe`, `ebem.py` |
 
 Every contract's `regions` is `frozenset({REGION_FLANDERS})`, so
@@ -46,16 +46,20 @@ fetch scrapes the listing page and resolves the hash from the `<a href>`
 captured by `_PDF_RE` (`ebem.py`):
 
 ```python
-r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})\.pdf)"'
+r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})(?:_web\d*)?\.pdf)"'
 ```
 
 Groups are `(path, kind, MM, YYYY)`. Note `[-_]` between kind and MM: the
 2026-01 dynamic file is named `ebem_tariefkaart-dynamic_01-2026.pdf` with an
 underscore instead of a dash, so the regex accepts either separator or that
 month would silently fall through to the coordinator proxy (`ebem.py`,
-`tests/test_ebem.py`). The `kind` group is open-ended (`[a-z]+`) so a
-future PDF kind surfaces in `discover()` even though only `elek` and `dynamic`
-map to contract ids.
+`tests/test_ebem.py`). The cards of July 2023 to December 2024 end in
+`_web.pdf` (`ebem_tariefkaart-elek-08-2024_web.pdf`), the October 2024 `elek`
+card in `_web2.pdf`; the optional `_web\d*` reads them, where a pattern ending
+on the year left those months on the current card. The suffix is not
+captured, so the groups stay as they were. The `kind` group is open-ended
+(`[a-z]+`) so a future PDF kind surfaces in `discover()` even though only
+`elek` and `dynamic` map to contract ids.
 
 ## Contracts
 
@@ -141,6 +145,21 @@ mis-billing past consumption). When `valid_until` is `None` and `month_names` is
 `None` (the EBEM case), the textual fallback is skipped and the snapshot is
 accepted on the strength of the URL resolver alone (`_validity.py`). This is why
 `_extract_validity` failing silently degrades the safety check, not the fetch.
+
+That is the case of the 2024 `..._web.pdf` cards: the year in their title is garbled in
+the text layer (`Augustus (cid:19)(cid:17)(cid:19)4`), so `valid_until` reads
+`None` on every 2024 card that parses but September's, and the month their
+address names is their only check. On 8 December 2026 all 36 electricity cards
+of July 2023 to December 2024 were read against their address: each title names
+the address's month, and the year, where the title's reads or a
+`VERSIE 2024 E08` stamp gives it, is the address's too. Not all of them parse:
+the 18 dynamic cards predate the current dynamic layout, and the `elek` cards of
+July, August, September and December 2023 and October 2024 are refused, so
+those months stay on the proxy as before. A month whose following card is refused cannot be settled and
+stays `provisional` (2023-11, 2024-09), asked again on the month cache's TTL
+when a walk reaches it. `test_a_2024_month_is_billed_on_its_own_card`
+(`tests/test_ebem.py`) reads August 2024 off its real card, settled on the 67,08
+EUR/MWh September's card prints.
 
 `test_fetch_for_month_handles_underscore_separator` (`tests/test_ebem.py`)
 documents the interaction: the 2026-01 dynamic URL resolves via the underscore
@@ -497,6 +516,10 @@ feed-in credit (`_ebem_cards.py`, `tests/test_ebem.py`).
   (`tests/test_ebem.py`).
 - **Underscore separator**: the 2026-01 dynamic file uses `dynamic_01-2026`
   (underscore), so `_PDF_RE` accepts `[-_]` between kind and MM (`ebem.py`).
+- **`..._web.pdf` names**: the cards of July 2023 to December 2024 end in `_web.pdf`,
+  October 2024's `elek` card in `_web2.pdf`, so `_PDF_RE` takes an optional
+  `_web\d*` before `.pdf`; ending on the year, it left 2024 billed on the
+  current card (`ebem.py`, `tests/test_ebem.py`).
 - **Colliding `VERSIE 2026` token**: `_extract_validity` scans for the first
   real Dutch month rather than aborting on the first `word + year`
   (`ebem.py`).
@@ -529,6 +552,7 @@ feed-in credit (`_ebem_cards.py`, `tests/test_ebem.py`).
 | --- | --- | --- |
 | `tests/fixtures/ebem_variable_2026-05.pdf` | `elek` card (Groen Variabel + B@sic+), May 2026 | most parse tests |
 | `tests/fixtures/ebem_dynamic_2026-05.pdf` | `dynamic` card (Groen Dyn@mic), May 2026 | dynamic energy / injection / no-prosumer tests |
+| `tests/fixtures/ebem_variable_2024-08.pdf`, `ebem_variable_2024-09.pdf` | `elek` cards of August and September 2024 (`..._web.pdf`), garbled title year | `test_a_2024_month_is_billed_on_its_own_card` |
 | `tests/fixtures/discover/ebem.html` | listing page snapshot | `fetch_for_month` + `discover` tests |
 
 Test constants `_VARIABLE` / `_DYNAMIC` (`tests/test_ebem.py`); the listing
