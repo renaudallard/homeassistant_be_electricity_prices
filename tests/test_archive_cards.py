@@ -2954,6 +2954,25 @@ def test_a_replay_walks_up_to_the_reupload_the_row_read(tmp_path: Path) -> None:
     assert not asyncio.run(_pdf.head_ok(replay, later))  # type: ignore[arg-type]
 
 
+def test_a_replay_keeps_the_reupload_a_december_2025_row_read(tmp_path: Path) -> None:
+    """The walk leaves out an upload made after its month closed, by the
+    Last-Modified the site gives it, and the replay gave every kept card
+    1 January 2026, 01:00 in Brussels: the December 2025 row of EnergyVision's
+    Walloon one-year card lost the upload it had read and was sent to the
+    plain name, which it does not hold, and stayed at schema 96."""
+    from custom_components.be_electricity_prices.providers import energyvision
+
+    base = "https://www.energyvision.be/sites/default/files/inline-files/"
+    plain = f"{base}EV-1225-GS1JV-WAL-fr.pdf"
+    read = f"{base}EV-1225-GS1JV-WAL-fr_1.pdf"
+    replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
+    replay.pdfs = {read: "abc"}
+    walked = asyncio.run(
+        energyvision._uploads_newest_first(replay, plain, date(2025, 12, 1))  # type: ignore[arg-type]
+    )
+    assert walked == [read, f"{base}EV-1225-GS1JV-WAL-fr_0.pdf", plain]
+
+
 def test_a_text_that_changed_bytes_but_not_its_parse_is_not_a_new_card() -> None:
     """A listing page with a nonce, or a render that is not byte-stable, gives
     a new text file every day; the row is rewritten only when what a source

@@ -534,7 +534,10 @@ class _KeptResponse:
     A kept card also answers the freshness headers a probe may ask for:
     Eneco's archive walks issue numbers with ``head_freshness_key`` and
     skips a candidate that carries neither an ETag nor a Last-Modified,
-    so a bare 200 would still look like a missing card.
+    so a bare 200 would still look like a missing card. The date is older
+    than any card: EnergyVision's walk leaves out an upload made after its
+    month closed in Brussels, and 1 January 2026, 01:00 there, left every
+    row of December 2025 or before out of the upload it had read.
     """
 
     content_length = None
@@ -545,7 +548,7 @@ class _KeptResponse:
         self.content = _KeptBody(payload or b"")
         self.status = 200 if payload is not None else 404
         self.headers: dict[str, str] = (
-            {"ETag": f'"{etag}"', "Last-Modified": "Thu, 01 Jan 2026 00:00:00 GMT"}
+            {"ETag": f'"{etag}"', "Last-Modified": "Thu, 01 Jan 1970 00:00:00 GMT"}
             if payload is not None
             else {}
         )
