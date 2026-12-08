@@ -52,7 +52,12 @@ from ..const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
-from ._eneco_index import published_quarters
+from ._eneco_index import (
+    FEED_IN_HEADING_RE,
+    published_index,
+    published_injection_index,
+    published_quarters,
+)
 from ._eneco_overlays import _AREAS, _NUM, _WS, _extract_dsos, _extract_taxes
 from ._links import on_hosts
 from ._parse import (
@@ -115,22 +120,6 @@ _CONTRACT_SLUGS: dict[str, str] = {
 # product sold since.
 _WITHDRAWN: dict[str, date] = {"power_fix": date(2026, 10, 30)}
 
-# "laatst gekende waarde van Belpex-RLP-M (08/2026: €133,4366/MWh)": the month
-# the printed Maandprijs was computed on and the value it settled at. Belpex-
-# RLP-M is only known at month end, so the card printed in September carries
-# August's realised value, which is what August is billed at.
-_INDEX_FOOTNOTE_RE = re.compile(
-    r"Belpex-RLP-M\s*\((\d{2})/(\d{4}):\s*€\s*([\d.,]+)\s*/MWh\)"
-)
-# The same footnote for the feed-in credit, on the injection page of every
-# card but Dynamic: "laatst gekende waarde van Belpex-injectie (09/2026:
-# €156,4069/MWh)". A different index from the one above (162,88 against
-# 156,4069 for September), so it has a pattern of its own. The yearly
-# estimate beside it, "Belpex-injectie (€122,1988/MWh)", names no month and
-# does not match.
-_INJECTION_FOOTNOTE_RE = re.compile(
-    r"Belpex-injectie\s*\((\d{2})/(\d{4}):\s*€\s*([\d.,]+)\s*/MWh\)"
-)
 # Eneco prefixed every priced row label with a ">" bullet until the
 # June 2025 issue ("10,67 10,67 10,67 10,67 > Maandprijs"); the July
 # 2025 redesign dropped it. Accept it optionally so the archive stays
@@ -245,39 +234,6 @@ async def _archived_card(
         if result is not None:
             return result, text
     return None
-
-
-def published_index(text: str) -> tuple[date, float] | None:
-    """The Belpex-RLP-M value a card prints, as ``(month, EUR/kWh)``.
-
-    Every Flex card footnotes the index its Maandprijs was computed on, which
-    is the last month closed at publication: "de maandprijs berekend op basis
-    van de laatst gekende waarde van Belpex-RLP-M (08/2026: €133,4366/MWh)".
-    Eneco's own indexation page defines the parameter as the RLP-weighted mean
-    of the delivery month, known only at month end, so this figure is what the
-    named month is finally billed at. Four decimals, straight from Eneco.
-    """
-    return _footnoted_index(_INDEX_FOOTNOTE_RE, text)
-
-
-def published_injection_index(text: str) -> tuple[date, float] | None:
-    """The Belpex-injectie value a card prints, as ``(month, EUR/kWh)``.
-
-    The feed-in twin of :func:`published_index`: the printed Maandprijs of the
-    credit is its formula at the previous month's Belpex-injectie, and the
-    card for the month after names what the month settled at.
-    """
-    return _footnoted_index(_INJECTION_FOOTNOTE_RE, text)
-
-
-def _footnoted_index(pattern: re.Pattern[str], text: str) -> tuple[date, float] | None:
-    match = pattern.search(text)
-    if match is None:
-        return None
-    return (
-        date(int(match.group(2)), int(match.group(1)), 1),
-        to_float(match.group(3)) / 1000.0,
-    )
 
 
 async def _settle_on_published_index(
@@ -481,7 +437,7 @@ _INJECTION_UNIT_RE = re.compile(rf"INJECTIE\s*{BRACKETED_UNIT}")
 # would be read at ten times the credit. The footnote naming the index
 # states its unit with the figure, "Belpex-RLP-M (10/2026: €181,2137/MWh)",
 # "Belpex-injectie (...)" for the feed-in, plain "Belpex (...)" on the Fix and
-# Flex cards until March 2024, and "Belpex-H (€180,0312/MWh)" on Dynamic,
+# Flex cards up to April 2024's, and "Belpex-H (€180,0312/MWh)" on Dynamic,
 # spelled "€<figure>/MWh" on every issue. It follows the formula: the
 # consumption one ends at most 3730 characters after a Flex factor and 3096
 # after a Dynamic one, the feed-in one 1156 after a feed-in factor. Each reach
@@ -821,7 +777,7 @@ def _extract_injection(text: str, contract_id: str) -> InjectionRates | None:
     section heading, so anchor on the stable "AFNAME EN INJECTIE" prefix
     (present on both the old and the new cards) instead.
     """
-    anchor = re.search(r"AFNAME\s+EN\s+INJECTIE", text)
+    anchor = FEED_IN_HEADING_RE.search(text)
     if not anchor:
         return None
     section = text[anchor.end() :]

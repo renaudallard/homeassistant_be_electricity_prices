@@ -1363,6 +1363,51 @@ def test_a_next_card_printed_before_the_month_closed_leaves_it_provisional() -> 
     assert later.energy.current == pytest.approx(0.2078)
 
 
+def test_a_feed_in_footnoted_on_plain_belpex_settles_its_month() -> None:
+    """Up to the April 2024 card the feed-in page footnoted its index as plain
+    "Belpex (12/2023: €69,4009/MWh)", Eneco's Belpex - Injectie (69,40 on the
+    indexation document, where its Belpex column holds 82,33). Read as
+    "Belpex-injectie" only, no month's credit up to March 2024 settled:
+    December 2023 credited the 4,77 c/kWh printed on November's index where
+    it settles at 3,14. The plain name is read on the feed-in page alone, so
+    a footnote of the consumption page is never taken for it."""
+    from custom_components.be_electricity_prices.providers.eneco import (
+        published_injection_index,
+    )
+
+    january = _archived_text("eneco_flex_2024-01")
+    head, pdf = _archive_of(
+        {"012312": _archived_text("eneco_flex_2023-12"), "012401": january}
+    )
+    with (
+        patch(
+            "custom_components.be_electricity_prices.providers.eneco.head_or_raise",
+            new=head,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.providers.eneco.fetch_pdf_text",
+            new=pdf,
+        ),
+    ):
+        december = _run(
+            fetch_for_month(None, "power_flex", "flanders", date(2023, 12, 1))  # type: ignore[arg-type]
+        )
+    assert december is not None
+    assert december.provisional is False
+    energy, feed_in = december.energy, december.injection
+    assert isinstance(energy, VariableRates) and feed_in is not None
+    assert energy.index_realised == pytest.approx(0.0712324)
+    assert feed_in.index_realised == pytest.approx(0.0694009)
+    # 0,074 x 69,4009 - 2, in c/kWh.
+    assert feed_in.current == pytest.approx(0.74 * 0.0694009 - 0.02)
+
+    page = january.index("AFNAME EN INJECTIE")
+    misplaced = january[:page].replace(
+        "Belpex-RLP-M (12/2023", "Belpex (12/2023"
+    ) + january[page:].replace("Belpex (12/2023: ", "Belpex (")
+    assert published_injection_index(misplaced) is None
+
+
 def _fix_may_card() -> str:
     """The April Fix card relabelled as May's, footnoting April's index."""
     return (

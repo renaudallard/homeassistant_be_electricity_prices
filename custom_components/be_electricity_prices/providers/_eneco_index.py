@@ -34,6 +34,11 @@ Belpex-RLP, repeated over its three months and left out until the quarter
 is over, then Belpex-RLP-M and Belpex - Injectie. The older months are in a
 second document, which adds Belpex, Endex103 and Endex213 columns and leaves
 Belpex-RLP-M out before March 2023.
+
+Belpex-RLP-M and Belpex - Injectie are on the cards as well: each card
+footnotes the values its printed prices were computed on, those of the month
+before its own, which is how ``eneco.py`` settles a closed month on the card
+after it.
 """
 
 from __future__ import annotations
@@ -64,6 +69,30 @@ _ROW_RE = re.compile(
     r"((?:[^\S\n]+(?>\d+(?:,\d+)?))+)[^\S\n]*$",
     re.M | re.I,
 )
+
+# "laatst gekende waarde van Belpex-RLP-M (08/2026: €133,4366/MWh)": the month
+# the printed Maandprijs was computed on and the value it settled at. Belpex-
+# RLP-M is only known at month end, so the card printed in September carries
+# August's realised value, which is what August is billed at.
+_INDEX_FOOTNOTE_RE = re.compile(
+    r"Belpex-RLP-M\s*\((\d{2})/(\d{4}):\s*€\s*([\d.,]+)\s*/MWh\)"
+)
+# The same footnote for the feed-in credit, on the injection page of every
+# card but Dynamic: "laatst gekende waarde van Belpex-injectie (09/2026:
+# €156,4069/MWh)". A different index from the one above (162,88 against
+# 156,4069 for September), so it has a pattern of its own. The yearly
+# estimate beside it, "Belpex-injectie (€122,1988/MWh)", names no month and
+# does not match. From the October 2022 card at least to the April 2024 one
+# the page named it plain Belpex, "Belpex (12/2023: €69,4009/MWh)", and meant
+# the document's Belpex - Injectie (69,40 for December 2023, where its own
+# Belpex column holds 82,33). Either name is read after the feed-in page's
+# heading alone, never off the consumption page before it.
+_INJECTION_FOOTNOTE_RE = re.compile(
+    r"Belpex(?:-injectie)?\s*\((\d{2})/(\d{4}):\s*€\s*([\d.,]+)\s*/MWh\)"
+)
+# That heading, "AFNAME EN INJECTIE", with " / VALORISATIE" after it until
+# the June 2026 card.
+FEED_IN_HEADING_RE = re.compile(r"AFNAME\s+EN\s+INJECTIE")
 
 
 def parse_index_document(text: str) -> dict[date, tuple[float, float]]:
@@ -106,3 +135,43 @@ async def published_quarters(
         _LOGGER.debug("Eneco's older indexation document was not read: %s", err)
         return out
     return older | out
+
+
+def published_index(text: str) -> tuple[date, float] | None:
+    """The Belpex-RLP-M value a card prints, as ``(month, EUR/kWh)``.
+
+    Every Flex card footnotes the index its Maandprijs was computed on, which
+    is the last month closed at publication: "de maandprijs berekend op basis
+    van de laatst gekende waarde van Belpex-RLP-M (08/2026: €133,4366/MWh)".
+    Eneco's own indexation page defines the parameter as the RLP-weighted mean
+    of the delivery month, known only at month end, so this figure is what the
+    named month is finally billed at. Four decimals, straight from Eneco.
+    """
+    return _footnoted_index(_INDEX_FOOTNOTE_RE, text)
+
+
+def published_injection_index(text: str) -> tuple[date, float] | None:
+    """The Belpex-injectie value a card prints, as ``(month, EUR/kWh)``.
+
+    The feed-in twin of :func:`published_index`: the printed Maandprijs of the
+    credit is its formula at the previous month's Belpex-injectie, and the
+    card for the month after names what the month settled at. Read on the
+    feed-in page, which named the index plain Belpex up to the April 2024
+    card: read off the whole card, that name could be taken off another page.
+    """
+    page = FEED_IN_HEADING_RE.search(text)
+    if page is None:
+        return None
+    return _footnoted_index(_INJECTION_FOOTNOTE_RE, text, page.end())
+
+
+def _footnoted_index(
+    pattern: re.Pattern[str], text: str, start: int = 0
+) -> tuple[date, float] | None:
+    match = pattern.search(text, start)
+    if match is None:
+        return None
+    return (
+        date(int(match.group(2)), int(match.group(1)), 1),
+        to_float(match.group(3)) / 1000.0,
+    )

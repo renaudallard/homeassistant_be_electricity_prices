@@ -1,7 +1,8 @@
 # Provider: eneco
 
 This document is the maintenance reference for the Eneco extractor
-(`providers/eneco.py`, its network and tax readers in `providers/_eneco_overlays.py`).
+(`providers/eneco.py`, its network and tax readers in `providers/_eneco_overlays.py`,
+the indices a month settles on in `providers/_eneco_index.py`).
 Eneco publishes one VAT-inclusive PDF tariff card per
 electricity contract on its own CDN, with the current URL advertised on a public
 listing page whose issue number rotates monthly. The extractor scrapes that
@@ -217,11 +218,18 @@ Walloon caller gets the Flemish energy fund zeroed on the archived card too.
    printed is the formula at the month BEFORE (measured in 2026: 1,50 c/kWh over
    in April, 2,50 under in June). The feed-in leg of every card but Dynamic,
    Fix and Fix One included, settles from the same next card on its own
-   footnote, "Belpex-injectie (08/2026: €129,3186/MWh)":
-   `published_injection_index` reads it, and `settled_injection` rebuilds
-   `current` from the month's own coefficients and records
-   `InjectionRates.index_realised` (measured in 2026: 1,87 c/kWh over to
-   2,28 under the printed credit). When the next card is not published yet
+   footnote, "Belpex-injectie (08/2026: €129,3186/MWh)", and plain "Belpex
+   (12/2023: €69,4009/MWh)" up to the April 2024 card, which is the
+   indexation document's Belpex - Injectie (69,40, where its Belpex column
+   holds 82,33): `published_injection_index` (`_eneco_index.py`) reads either
+   on the feed-in page alone, after its `AFNAME EN INJECTIE` heading, so the
+   consumption page's Belpex-RLP-M is never taken for it. Read as
+   `Belpex-injectie` only, no month's feed-in up to March 2024 settled, the
+   card archive's December 2023 to March 2024 among them: December credited
+   the printed 4,77 c/kWh where it settles at 3,14.
+   `settled_injection` rebuilds `current` from the month's own coefficients
+   and records `InjectionRates.index_realised` (measured in 2026: 1,87 c/kWh
+   over to 2,28 under the printed credit). When the next card is not published yet
    the estimates stand and the snapshot is returned `provisional=True`, so the
    monthly cache re-asks after its TTL. So it is while either footnote on the
    next card names an earlier month than the one settled, the leg whose
@@ -625,7 +633,7 @@ VERGOEDING + VERBRUIK (€cent/kWh)` until June 2025, and `INJECTIE` over
 `(€cent/kWh)` on the feed-in page. The footnote naming the index states its
 unit with its figure: `Belpex-RLP-M (10/2026: €181,2137/MWh)` for Flex and
 Flex One, `Belpex-H (€180,0312/MWh)` for Dynamic, and `Belpex-injectie` (plain
-`Belpex` on the Fix and Flex cards until March 2024) or Dynamic's second
+`Belpex` on the Fix and Flex cards up to April 2024's) or Dynamic's second
 `Belpex-H` for the feed-in. Every issue from November 2023 to November 2026
 spells them `€cent/kWh` and `€<figure>/MWh`, the only spellings accepted
 (`_unit_mismatch`, `eneco.py`). The heading alone is not enough: an index
@@ -641,7 +649,7 @@ a formula that does not match: Flex and Flex One drop the formula and bill the
 printed Maandprijs unindexed, Dynamic refuses the card, and every feed-in leg
 drops its formula and keeps the printed credit. The footnoted indices a closed
 month settles on already require `/MWh` after the figure
-(`_INDEX_FOOTNOTE_RE`, `_INJECTION_FOOTNOTE_RE`, `eneco.py`).
+(`_INDEX_FOOTNOTE_RE`, `_INJECTION_FOOTNOTE_RE`, `_eneco_index.py`).
 
 ## Quirks and historical bugs
 
@@ -768,9 +776,11 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | `eneco_indexatieparameters_elek_2026-11.pdf` | the indexation document of November 2026, January 2024 to October 2026, the fourth quarter not yet listed |
 | `eneco_indexatieparameters_elek_oud_2026-10.pdf` | the older indexation document of October 2026, from January 2023, Belpex-RLP-M from March 2023 |
 | `tests/fixtures/archive_rows_eneco_power_flex_wallonia_2025_02_to_2026_11.json` | the card archive's Walloon Flex rows of February 2025 to November 2026 as held on 23 November 2026 |
-| `tests/fixtures/eneco_flex_2026-10.pypdf73.txt` | Power Flex, October 2026, as the card archive stores its text (pypdf 7.3), read with `_archived_text` like the two below |
+| `tests/fixtures/eneco_flex_2026-10.pypdf73.txt` | Power Flex, October 2026, as the card archive stores its text (pypdf 7.3), read with `_archived_text` as the others below are |
 | `tests/fixtures/eneco_flex_2026-11_a9025273.pypdf73.txt` | Power Flex, November 2026 as first uploaded on 1 November, footnoting September's indices (PDF a9025273 in the card archive) |
 | `tests/fixtures/eneco_flex_2026-11_29b00bd3.pypdf73.txt` | the same card uploaded again under its name, caught from 2 November, footnoting October's (PDF 29b00bd3) |
+| `tests/fixtures/eneco_flex_2023-12.pypdf73.txt` | Power Flex, December 2023 (feed-in footnoted on plain Belpex) |
+| `tests/fixtures/eneco_flex_2024-01.pypdf73.txt` | Power Flex, January 2024, whose plain "Belpex (12/2023: €69,4009/MWh)" settles December's feed-in |
 
 ## When the card changes, look here
 
