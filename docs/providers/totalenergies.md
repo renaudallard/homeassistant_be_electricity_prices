@@ -588,6 +588,13 @@ that the rates above it are computed on the *previous* month's index. The pairs
 are read by `_consumption_month_formula` and attached by `_with_month_formula`
 (`_totalenergies_cards.py`), which sets `month_indexed` and `rlp_indexed`, so the
 delivery month's own mean re-prices the leg instead of the card's stale row.
+A factor is a figure followed by `*` and every other figure a base, wherever the
+index token lands. proEssential's cards of October 2025 to May 2026 print an
+exclusive-night base below one (`0.1012 * BELPEXM_RLP + 0.98` in March 2026), and
+myDrive's of December 2025 in Flanders and Brussels an off-peak one (`+ 0.95`):
+told apart by size, a factor below one and a base above it, those bases read as
+factors, the formula was dropped and the months were billed at the index the
+month before closed at.
 The scaling is the dynamic branch's, because it is the same card printing the
 same kind of formula: `factor * vat * 10`, `base * vat / 100`. Dividing both by
 100 instead put the mono column at 0.02275 EUR/kWh against the 0.18140 it
@@ -869,6 +876,7 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_mycomfort_v_2026-01.pdf` | myComfort, Flanders, January 2026, the copy kept beside the live card (re-uploaded on 6 March 2026, its block at January's own index) |
 | `totalenergies_mycomfort_v_2026-02.pdf` | the same, February 2026 (formula in decimal commas, block at January's index) |
 | `totalenergies_mydrive_v_2026-02.pdf` | myDrive, Flanders, February 2026 (bases `1,5`, `2,6`, `1` and `1,92`) |
+| `totalenergies_mydrive_v_2025-12.pdf` | myDrive, Flanders, December 2025 (off-peak base `+ 0.95`, below one, on the two-line layout) |
 | `totalenergies_electricite_fixe_v_2026-10.pdf` | Electricité Fixe, Flanders, October 2026 (fee on the consumption row, CEV in the price) |
 | `totalenergies_myessential_fixed_w_2026-10.pdf` | myEssential Fixe, Wallonia, October 2026 (the same layout, no feed-in block) |
 | `totalenergies_electricite_variable_v_2026-10.pdf` | Electricité Variable, Flanders, October 2026 (fee on the row, indicative block at a zero index) |
@@ -899,6 +907,9 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_pro_proessential_v_2026-11_nl.pdf` | proEssential, Flanders, Dutch (first excise tranche blank: refused) |
 | `totalenergies_pro_proessential_fixed_w_2026-11_nl.pdf` | proEssential Fixe, Wallonia, Dutch (fee 35) |
 | `totalenergies_pro_prodrive_b_2026-11.pdf` | proDrive, Brussels |
+| `totalenergies_pro_proessential_v_2026-02.pdf` | proEssential, Flanders, February 2026 (decimal commas, exclusive-night base `0,97`) |
+| `totalenergies_pro_proessential_v_2026-03.pdf` | proEssential, Flanders, March 2026 (exclusive-night base `0.98`) |
+| `totalenergies_pro_procomfort_v_2026-03.pdf` | proComfort, Flanders, March 2026 (the range February settles with) |
 | `totalenergies_injection_pro_procomfort_v_2026-11.pdf` | "Injection Variable Pro", Flanders (`0.04288 * BELPEXM -0.502`, exempt from VAT) |
 | `totalenergies_injection_pro_procomfort_v_2026-11_nl.pdf` | its Dutch edition |
 

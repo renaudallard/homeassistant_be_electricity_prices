@@ -27,6 +27,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import date
+from typing import Any
 
 import pytest
 
@@ -44,6 +46,7 @@ from custom_components.be_electricity_prices.providers._resolve import (
     apply_vat,
     resolve_excise_band,
 )
+from custom_components.be_electricity_prices.providers._settle import is_settled
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     SupplierSnapshot,
@@ -53,6 +56,7 @@ from custom_components.be_electricity_prices.providers.totalenergies import (
     parse_snapshot,
 )
 from tests import fixture_text
+from tests.test_totalenergies import _serve
 
 _BANDS = ((20000.0, 0.0111), (50000.0, 0.009), (1000000.0, 0.0083))
 
@@ -152,6 +156,84 @@ def test_the_rates_solve_to_the_index_the_residential_cards_print_at() -> None:
     )
     index = _totalenergies_cards._printed_energy_index(snap.energy)
     assert index == pytest.approx(0.18184, abs=5e-5)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "pairs", "index"),
+    [
+        # In decimal commas, "0,1032 * BELPEXM_RLP + 0,97", at January's index.
+        (
+            "totalenergies_pro_proessential_v_2026-02.pdf",
+            [(0.11, 1.08), (0.119, 1.08), (0.1013, 1.08), (0.1032, 0.97)],
+            0.11103,
+        ),
+        # "0.1012 * BELPEXM_RLP + 0.98", at February's.
+        (
+            "totalenergies_pro_proessential_v_2026-03.pdf",
+            [(0.1105, 1.1), (0.1211, 1.1), (0.1004, 1.1), (0.1012, 0.98)],
+            0.08745,
+        ),
+    ],
+)
+def test_a_base_below_one_is_a_base(
+    fixture: str, pairs: list[tuple[float, float]], index: float
+) -> None:
+    """proEssential prints its exclusive-night base below 1 c€/kWh from
+    October 2025 to May 2026. Told apart from the factors by size it read as
+    a fifth factor, the formula was dropped and the month billed at the
+    index the month before closed at for good. Read by position, every
+    column solves to the index the rest of the range prints at."""
+    text = fixture_text(fixture, layout=True)
+    assert _totalenergies_cards._consumption_month_formula(text) == pairs
+    energy = parse_snapshot("totalenergies_pro_proessential", text, "flanders").energy
+    assert isinstance(energy, VariableRates) and energy.month_indexed
+    factor, base = pairs[3]
+    assert energy.formula_factor_exclusive_night == pytest.approx(factor * 10)
+    assert energy.formula_base_exclusive_night == pytest.approx(base / 100)
+    printed = _totalenergies_cards._printed_energy_index(energy)
+    assert printed == pytest.approx(index, abs=1e-5)
+
+
+# proEssential's February and March 2026 cards in Flanders, kept beside the
+# live one, and proComfort's of March.
+_PROESSENTIAL_KEPT = {
+    "2026_2_PROESSENTIAL_ELECTRICITY_VL_FR.pdf": (
+        "totalenergies_pro_proessential_v_2026-02.pdf"
+    ),
+    "2026_3_PROESSENTIAL_ELECTRICITY_VL_FR.pdf": (
+        "totalenergies_pro_proessential_v_2026-03.pdf"
+    ),
+    "2026_3_PROCOMFORT_ELECTRICITY_VL_FR.pdf": (
+        "totalenergies_pro_procomfort_v_2026-03.pdf"
+    ),
+}
+
+
+async def test_proessential_settles_with_the_rest_of_the_range(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """A closed month of proEssential settles on the next card like proComfort
+    and proDrive: February 2026 on March's card, at the 87,45 EUR/MWh its
+    rates are printed at and proComfort's March card agrees on."""
+    serve = _serve(_PROESSENTIAL_KEPT)
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", serve)
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+    session: Any = None
+    contract = "totalenergies_pro_proessential"
+    month = date(2026, 2, 1)
+    card = await totalenergies.fetch_for_month(session, contract, "flanders", month)
+    assert card is not None and card.publication_label == "février 2026"
+    settled = await totalenergies.settle_month(
+        session, contract, "flanders", month, card
+    )
+    assert is_settled(settled) and not settled.provisional
+    energy = settled.energy
+    assert isinstance(energy, VariableRates)
+    index = energy.index_realised
+    assert index is not None
+    assert index == pytest.approx(0.08745, abs=1e-5)
+    assert energy.current == pytest.approx(1.1 * index + 0.0108)
+    assert energy.exclusive_night == pytest.approx(1.032 * index + 0.0097)
 
 
 def test_the_dutch_card_reads_like_the_french_one() -> None:

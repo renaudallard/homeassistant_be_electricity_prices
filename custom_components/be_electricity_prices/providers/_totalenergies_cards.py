@@ -290,22 +290,28 @@ def _read_energy(
 #   0.1099 * 0.1212 * 0.1 * BELPEXM_RLP + 0.1056 * Formule tarifaire
 #   BELPEXM_RLP + 2.26 BELPEXM_RLP + 2.26 2.26 BELPEXM_RLP + 2.16
 #
-# Every dot-decimal number in the formula block, in the order printed. Not a
-# formula pattern despite where it is used, which is what the name used to
-# claim, and energyvision.py has a real one under that name.
+# Every dot-decimal number in the formula block, in the order printed, and
+# whether a "*" follows it. Not a formula pattern despite where it is used,
+# which is what the name used to claim, and energyvision.py has a real one
+# under that name.
 #
-# A factor is below 1 and a base above it on every card seen, which is what
-# separates the two runs without depending on where the index token lands.
+# A factor is a number followed by "*", wherever the index token lands, and
+# every other number is a base. Told apart by size instead, a factor below 1
+# and a base above it, the exclusive-night base of 0.97 to 0.99 the
+# proEssential cards print from October 2025 to May 2026 ("0.1012 *
+# BELPEXM_RLP + 0.98") and the off-peak base of 0.95 on myDrive's of
+# December 2025 in Flanders and Brussels read as factors: the formula went
+# unread and the month was billed at the index the month before closed at.
 # A count the caller does not recognise is a layout it cannot read, and it
 # then keeps the printed row rather than billing a half-read formula.
 # Read from the start of the digits: tried from each digit of a long run, the
 # run was read again from every one.
-_DOT_DECIMAL_RE = re.compile(r"(?<!\d)\d+\.\d+")
+_DOT_DECIMAL_RE = re.compile(r"(?<!\d)(\d+\.\d+)(\s*\*)?")
 # Every number in it, a decimal comma or none at all included, for the cards
 # no dot-decimal reading pairs: February 2026's printed "0,1099 *" and
 # "+ 1,98", May's and July's a base of "+ 2". Read from the start of the
 # digits, as above.
-_MONTH_FORMULA_NUMBER_RE = re.compile(r"(?<![\d.,])\d+(?:[.,]\d+)?")
+_MONTH_FORMULA_NUMBER_RE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)(\s*\*)?")
 
 
 def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
@@ -337,7 +343,9 @@ def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
     line_end = text.find("\n", after + 1) if after >= 0 else -1
     end = line_end if line_end >= 0 else None
     block = re.sub(r"\s+", " ", text[previous_start:end])
-    pairs = _month_formula_pairs([float(n) for n in _DOT_DECIMAL_RE.findall(block)])
+    pairs = _month_formula_pairs(
+        [(float(n), bool(star)) for n, star in _DOT_DECIMAL_RE.findall(block)]
+    )
     if pairs is not None:
         return pairs
 
@@ -346,14 +354,17 @@ def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
     # fee and green contribution row cannot be mistaken for coefficients.
     if re.search(r"\d\s*\*", text[previous_start:line_start]):
         line_start = previous_start
-    return _month_formula_pairs(
-        [to_float(n) for n in _MONTH_FORMULA_NUMBER_RE.findall(text[line_start:end])]
-    )
+    numbers = _MONTH_FORMULA_NUMBER_RE.findall(text[line_start:end])
+    return _month_formula_pairs([(to_float(n), bool(star)) for n, star in numbers])
 
 
-def _month_formula_pairs(numbers: list[float]) -> list[tuple[float, float]] | None:
-    factors = [n for n in numbers if n < 1.0]
-    bases = [n for n in numbers if n >= 1.0]
+def _month_formula_pairs(
+    numbers: list[tuple[float, bool]],
+) -> list[tuple[float, float]] | None:
+    """The pairs ``numbers`` print, each number with whether a "*" follows
+    it, which makes it a factor; ``None`` for a count no card prints."""
+    factors = [n for n, factor in numbers if factor]
+    bases = [n for n, factor in numbers if not factor]
     if len(factors) != len(bases) or not factors:
         return None
     pairs = list(zip(factors, bases, strict=True))

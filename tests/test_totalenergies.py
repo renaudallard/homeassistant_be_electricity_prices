@@ -362,6 +362,28 @@ def test_month_formula_accepts_a_whole_cent_base() -> None:
     ]
 
 
+def test_a_base_below_one_is_a_base_on_the_two_line_layout() -> None:
+    """myDrive's December 2025 card prints its off-peak base below 1 c€/kWh,
+    "+ 0.95" between the other columns' bases on the second line. Told apart
+    from the factors by size it read as a fifth factor, the formula was
+    dropped and the month billed at November's index. Read by position, a
+    factor being a figure followed by "*", every column solves to the 89,4
+    EUR/MWh the rest of the range prints at."""
+    text = fixture_text("totalenergies_mydrive_v_2025-12.pdf", layout=True)
+    assert _totalenergies_cards._consumption_month_formula(text) == [
+        (0.1097, 1.45),
+        (0.1194, 2.55),
+        (0.101, 0.95),
+        (0.1019, 1.87),
+    ]
+    energy = parse_snapshot("totalenergies_mydrive", text, "flanders").energy
+    assert isinstance(energy, VariableRates) and energy.month_indexed
+    assert energy.formula_factor_offpeak == pytest.approx(0.101 * 10.6)
+    assert energy.formula_base_offpeak == pytest.approx(0.95 * 1.06 / 100)
+    index = _totalenergies_cards._printed_energy_index(energy)
+    assert index == pytest.approx(0.08942, abs=1e-5)
+
+
 def test_dynamic_wallonia_extracts_consumption_formula() -> None:
     snap = parse_snapshot(
         "totalenergies_mydynamic",
@@ -2555,6 +2577,11 @@ _FLEMISH_FEED_IN = "Injection pour l'électricité en Région flamande\n"
             _totalenergies_cards._consumption_month_formula,
             "BELPEXM_RLP " + "0" * 100_000,
             id="index line",
+        ),
+        pytest.param(
+            _totalenergies_cards._consumption_month_formula,
+            "BELPEXM_RLP\n" + ("0.1" + " " * 96 + "*") * 1_000,
+            id="blanks before a factor's star",
         ),
         pytest.param(
             totalenergies._EXCL_NIGHT_HEADER_RE.search,
