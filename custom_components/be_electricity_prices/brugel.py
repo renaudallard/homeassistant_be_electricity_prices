@@ -81,11 +81,14 @@ from .providers._render_thread import render_in_thread
 
 _LOGGER = logging.getLogger(__name__)
 
-# The sheet for year N is published in N-1 and addressed by both years.
+# The sheet for year N is published in N-1 and addressed by both years. The
+# file is named "Elec" for 2026 and "Electricite" for 2027, so each year asks
+# both, the later spelling first; the years before 2026 answer neither.
 _URL = (
     "https://brugel.brussels/publication/document/notype/{published}"
-    "/fr/Tarif-distribution-Elec-{year}.pdf"
+    "/fr/Tarif-distribution-{name}-{year}.pdf"
 )
+_NAMES: Final = ("Electricite", "Elec")
 # Brugel's multi-year grid: one page per year, 2025 to 2027, the later two
 # indicative. Read only for a year whose final sheet is not served.
 _GRID_URL: Final = (
@@ -346,18 +349,44 @@ async def _indicative_term(
         return None
 
 
-async def _sheet_text(session: aiohttp.ClientSession, year: int) -> str | None:
-    """The year's tariff sheet as text, by its published address.
+def _sheet_urls(year: int) -> tuple[str, ...]:
+    """The addresses the year's final sheet may be served at, in the order
+    they are asked."""
+    return tuple(
+        _URL.format(published=year - 1, name=name, year=year) for name in _NAMES
+    )
 
-    One address; the only fallback is the multi-year grid, read by
-    ``_indicative_term`` for its years. A search of Brugel's own theme page
-    for the year's link was tried: the page is rendered client side and carries no
-    PDF href at all, to curl or to a browser user agent, so the pattern
-    could never match and every cold start paid 71 KB to find that out on a
-    request the setup budget could least afford. A future address change
-    wants a source that actually serves links, not this one.
+
+async def _read_sheet(session: aiohttp.ClientSession, year: int) -> str | None:
+    """The year's final sheet as text, or ``None`` where no address serves it.
+
+    The next address is asked only when one answers that it does not serve
+    the file. A network error or a body that is not a PDF raises at once, so a
+    Brugel that does not answer costs one timeout, not one per address.
     """
-    text = await _pdf_text(session, _URL.format(published=year - 1, year=year))
+    for url in _sheet_urls(year):
+        text = await _read_pdf(session, url)
+        if text is not None:
+            return text
+    return None
+
+
+async def _sheet_text(session: aiohttp.ClientSession, year: int) -> str | None:
+    """The year's tariff sheet as text, by its published addresses.
+
+    The only fallback is the multi-year grid, read by ``_indicative_term``
+    for its years. A search of Brugel's own theme page for the year's link
+    was tried: the page is rendered client side and carries no PDF href at
+    all, to curl or to a browser user agent, so the pattern could never match
+    and every cold start paid 71 KB to find that out on a request the setup
+    budget could least afford. A future address change wants a source that
+    actually serves links, not this one.
+    """
+    try:
+        text = await _read_sheet(session, year)
+    except Exception as err:  # see _pdf_text
+        _LOGGER.debug("Brugel %d sheet unreadable: %s", year, err)
+        text = None
     if text is None:
         _LOGGER.warning("Brugel %d distribution tariff sheet could not be read", year)
     return text
@@ -370,7 +399,7 @@ async def read_network_terms(
     Brugel does not serve the sheet or it does not read. Raises where the
     download or the reader fails, for the live check to tell a network error
     from a sheet gone."""
-    text = await _read_pdf(session, _URL.format(published=year - 1, year=year))
+    text = await _read_sheet(session, year)
     return None if text is None else _parse_network(text)
 
 

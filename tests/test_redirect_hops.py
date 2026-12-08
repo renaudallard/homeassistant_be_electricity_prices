@@ -362,7 +362,7 @@ async def test_the_regulator_downloads_never_request_a_redirect_to_the_lan(
     either: the last two let aiohttp follow and looked at the chain only once
     it had come back."""
     location = f"http://127.0.0.1:{net.lan_port}/cgi-bin/reboot.cgi?now=1"
-    sheet = brugel._URL.format(published=2025, year=2026)
+    sheet = brugel._sheet_urls(2026)[-1]
     workbook = f"{synergrid._BASE_URL}/2026/SPP_ex-ante_and_ex-post_2026.xlsx"
     grid = f"{cwape._SITE}/sites/default/files/ORES_2026.xlsx"
     tariffs = f"{fluvius._SITE}/sites/fluvius/files/tarieven-2026.xlsx"

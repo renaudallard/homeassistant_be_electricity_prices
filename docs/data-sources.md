@@ -1762,7 +1762,11 @@ linked; the three readers were run on every area's 2027 sheet that day.
 
 Brugel publishes Sibelga's distribution tariffs once a year as one PDF stating
 "prix hors TVA", at
-`https://brugel.brussels/publication/document/notype/<year-1>/fr/Tarif-distribution-Elec-<year>.pdf`.
+`https://brugel.brussels/publication/document/notype/<year-1>/fr/Tarif-distribution-<name>-<year>.pdf`.
+The name was `Elec` for 2026 and is `Electricite` for 2027, so both are asked
+(`_sheet_urls`), the later first, and the next only when one answers that it
+does not serve the file: a Brugel that does not answer costs one timeout. On
+2026-12-09 no year before 2026 was served under either name.
 Every Brussels entry reads it for the power term of Sibelga's fixed charge
 (`ensure_power_term`, `cached_power_term`), which Bolt's cards leave out. A
 custom Brussels entry that ticks **Take them from Brugel's tariff sheet**
@@ -1825,7 +1829,10 @@ and holds it to the cards, and the card archive keeps each month's in
 sheet is read, ahead of an earlier year's.
 
 The parser is tested on the 2026 sheet as Brugel served it on 2026-11-05
-(`tests/fixtures/brugel_elec_2026.pdf`).
+(`tests/fixtures/brugel_elec_2026.pdf`) and the 2027 one as served on
+2026-12-09 (`tests/fixtures/brugel_elec_2027.pdf`): 54,30 and 108,59 EUR a year
+of power term, 15,21 of metering, 0,096929 EUR/kWh by day and 0,0725733 by
+night with the charges below the table, and 0,0239311 of transport.
 
 ## Part 8: a Walloon operator's network, read from the CWaPE's approved grids (`cwape.py`)
 

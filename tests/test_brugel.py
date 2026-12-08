@@ -223,12 +223,12 @@ async def test_without_the_final_sheet_the_indicative_figure_is_billed(
             return _GRID
         return served["final"]
 
-    with patch.object(brugel, "_pdf_text", _pdf):
+    with patch.object(brugel, "_read_pdf", _pdf):
         got = await brugel.ensure_power_term(cast(Any, None), 2027)
         assert got == (53.22, 106.43)
         assert brugel.power_term_is_indicative(2027)
         assert brugel.cached_power_term(2027) == (53.22, 106.43)
-        assert asked[0].endswith("Tarif-distribution-Elec-2027.pdf"), "final first"
+        assert asked[0] == brugel._sheet_urls(2027)[0], "final first"
 
         # Within the back-off nothing is downloaded and the figure holds.
         asked.clear()
@@ -249,7 +249,7 @@ async def test_without_the_final_sheet_the_indicative_figure_is_billed(
 
     # A year the grid does not cover still yields nothing.
     served["final"] = None
-    with patch.object(brugel, "_pdf_text", _pdf):
+    with patch.object(brugel, "_read_pdf", _pdf):
         assert await brugel.ensure_power_term(cast(Any, None), 2028) is None
 
 
@@ -441,16 +441,19 @@ async def test_one_request_per_year_and_no_search_for_the_link() -> None:
     The fallback fetched the page on every cold start, matched nothing (it is
     rendered client side, and serves no link to curl or to a browser user
     agent either), and charged 71 KB to the one request the setup budget can
-    least afford. One address, one request.
+    least afford. One request per file name the sheet has been published
+    under, and no more.
     """
     session = _Session(_SHEET_2026)
     assert await brugel.ensure_power_term(session, 2026) is not None  # type: ignore[arg-type]
     assert session.calls == 1, f"{session.calls} requests for one sheet"
 
-    # And a miss costs one request too, not one plus a search.
+    # And a miss costs one request per name, not those plus a search.
     missing = _Session(b"", status=404)
     assert await brugel.ensure_power_term(missing, 2031) is None  # type: ignore[arg-type]
-    assert missing.calls == 1, f"{missing.calls} requests for a sheet that is not there"
+    assert missing.calls == len(brugel._NAMES) == 2, (
+        f"{missing.calls} requests for a sheet that is not there"
+    )
 
 
 async def test_a_backfill_fetches_the_term_for_every_year_it_prices() -> None:
@@ -553,6 +556,71 @@ async def test_the_live_check_reads_the_network_as_it_is_now() -> None:
     page = _Session(b"<html>maintenance</html>")
     with pytest.raises(ExtractorError):
         await brugel.read_network_terms(page, 2026)  # type: ignore[arg-type]
+
+
+# Brugel's final 2027 sheet, served on 2026-12-09 under a longer file name
+# than 2026's.
+_SHEET_2027 = (Path(__file__).parent / "fixtures" / "brugel_elec_2027.pdf").read_bytes()
+
+
+class _ByName:
+    """Brugel as it answers: each sheet at its own file name, 404 elsewhere,
+    or a network error for every address."""
+
+    def __init__(self, served: dict[str, bytes], *, down: bool = False) -> None:
+        self._served = served
+        self._down = down
+        self.asked: list[str] = []
+
+    def get(self, url: str, *_a: object, **_k: object) -> _Response:
+        self.asked.append(url)
+        if self._down:
+            raise TimeoutError
+        body = self._served.get(url.rsplit("/", 1)[-1])
+        return _Response(b"", status=404) if body is None else _Response(body)
+
+
+async def test_each_year_s_sheet_is_found_under_its_own_file_name() -> None:
+    """The 2026 sheet is "Tarif-distribution-Elec-2026.pdf" and the 2027 one
+    "Tarif-distribution-Electricite-2027.pdf". Asked only by the first name,
+    2027 found no sheet: Brussels billed the indicative grid's 53,22 and a
+    custom entry kept 2026's network."""
+    session = _ByName(
+        {
+            "Tarif-distribution-Elec-2026.pdf": _SHEET_2026,
+            "Tarif-distribution-Electricite-2027.pdf": _SHEET_2027,
+        }
+    )
+    with patch.object(brugel, "_indicative_term", return_value=None):
+        got = await brugel.ensure_power_term(session, 2027)  # type: ignore[arg-type]
+        assert got == (pytest.approx(54.30), pytest.approx(108.59))
+        assert not brugel.power_term_is_indicative(2027)
+        assert await brugel.ensure_power_term(session, 2026) == (  # type: ignore[arg-type]
+            pytest.approx(47.24),
+            pytest.approx(94.48),
+        )
+    terms = brugel.own_network_terms(2027)
+    assert terms is not None
+    charges = 0.0 + 0.0208494 + 0.0006971 + 0.0090432 + 0.0054501
+    assert terms.day == pytest.approx(0.0608892 + charges)
+    assert terms.night == pytest.approx(0.0365335 + charges)
+    assert terms.transport == pytest.approx(0.0239311)
+    assert terms.fixed_le13 == pytest.approx(15.21 + 54.30)
+    assert terms.fixed_gt13 == pytest.approx(15.21 + 108.59)
+    assert await brugel.read_network_terms(session, 2027) == terms  # type: ignore[arg-type]
+    assert brugel.own_network_terms(2026) is not None
+
+
+async def test_a_brugel_that_does_not_answer_costs_one_request() -> None:
+    """Only a "not served" moves on to the next name: a timeout at the first
+    is not paid again at the second, inside the tick, on the setup budget."""
+    session = _ByName({}, down=True)
+    with patch.object(brugel, "_indicative_term", return_value=None):
+        assert await brugel.ensure_power_term(session, 2027) is None  # type: ignore[arg-type]
+    assert len(session.asked) == 1
+    with pytest.raises(TimeoutError):
+        await brugel.read_network_terms(session, 2027)  # type: ignore[arg-type]
+    assert len(session.asked) == 2
 
 
 async def test_the_indicative_grid_gives_no_network() -> None:
