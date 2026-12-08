@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -76,6 +77,9 @@ from custom_components.be_electricity_prices.snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_to_dict,
 )
+from custom_components.be_electricity_prices.snapshot_months import (
+    _archived_card_from_github,
+)
 from custom_components.be_electricity_prices.snapshot_resolve import _resolve_snapshot
 from custom_components.be_electricity_prices.snapshot_store import (
     _monthly_fetched_at,
@@ -86,6 +90,7 @@ from custom_components.be_electricity_prices.snapshot_store import (
     evict_shared_caches,
 )
 from tests import (
+    FIXTURES,
     dats24_leaving,
     let_the_fetch_interval_pass,
     make_entry,
@@ -11121,6 +11126,223 @@ async def test_a_withdrawn_products_card_gone_keeps_the_entry_priced(
     coord = await _tick(None, "flanders")
     assert coord._snapshot is not None
     assert coord._snapshot_schema_version == 73
+
+
+async def test_a_withdrawn_products_card_off_an_older_parse_is_asked_again(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Mega withdrew Off-peak Fixed (pro) on 1 November 2026, and the card
+    archive's row of its October card in Wallonia stayed as schema 88 read
+    it, before the running parser read Impact on its pair. An entry left
+    with no card took the row as its own, stamped the running schema on it,
+    saved it, restored it as current after a restart and never asked the
+    archive again: a mono meter on Impact billed the single rate in every
+    band. The row is held under its own schema now, so a restart asks the
+    archive again, and asked again once a day, so its re-read replaces it."""
+    from custom_components.be_electricity_prices import snapshot_months
+    from custom_components.be_electricity_prices.providers import get, mega
+
+    freezer.move_to("2026-12-08 10:00:00+01:00")
+    row = json.loads(
+        (
+            FIXTURES / "archive_row_mega_pro_offpeak_fixed_wallonia_2026_10.json"
+        ).read_text(encoding="utf-8")
+    )
+    text = (FIXTURES / "archive_text_mega_pro_offpeak_fixed_w_2026-10.txt").read_text(
+        encoding="utf-8"
+    )
+    own_schema = row["_schema_version"]
+    assert own_schema < _SNAPSHOT_SCHEMA_VERSION
+    # What the archive writes once it reads the row's text again.
+    running = mega.parse_snapshot(
+        "mega_pro_offpeak_fixed", text, "wallonia", row["_sources"][0]["url"]
+    )
+    assert isinstance(running.energy, FixedRates)
+    assert running.energy.day_night_under_impact
+    reread = {
+        **_snapshot_to_dict(running, dt_util.utcnow()),
+        **{key: value for key, value in row.items() if key.startswith("_")},
+        "_schema_version": _SNAPSHOT_SCHEMA_VERSION,
+    }
+    served = {"row": row}
+    asked: list[date] = []
+
+    async def _row(*_args: Any, **_kw: Any) -> str:
+        return json.dumps(served["row"])
+
+    async def _read(*args: Any) -> Any:
+        asked.append(args[-1])
+        return await _archived_card_from_github(*args)
+
+    async def _gone(*_args: Any) -> Any:
+        raise ExtractorError(
+            "HTTP 404 fetching https://my.mega.be/resources/tarif/"
+            "Mega-FR-EL-B2B-WL-122026-Offpeak-Bi0112-Fix.pdf"
+        )
+
+    extractor = replace(get("mega"), fetch=_gone, probe=_gone)
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_pro_offpeak_fixed",
+        region="wallonia",
+        dso="ores",
+        meter="mono",
+        dso_tariff_mode="impact",
+    )
+    entry.add_to_hass(hass)
+
+    async def _tick(coord: BePricesCoordinator, hours: float) -> None:
+        freezer.tick(timedelta(hours=hours))
+        with (
+            patch(
+                "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+                return_value=extractor,
+            ),
+            patch(
+                "custom_components.be_electricity_prices.coordinator_issues.get_extractor",
+                return_value=extractor,
+            ),
+            patch.object(snapshot_months, "_archived_card_from_github", _read),
+            patch.object(snapshot_months, "fetch_text", _row),
+        ):
+            await coord._maybe_refresh_snapshot()
+
+    async def _started(blob: dict[str, Any]) -> BePricesCoordinator:
+        coord = BePricesCoordinator(hass, entry)
+        with patch.object(coord._store, "async_load", AsyncMock(return_value=blob)):
+            await coord.async_load_persistent()
+        return coord
+
+    async def _saved(coord: BePricesCoordinator) -> dict[str, Any]:
+        save = AsyncMock(return_value=True)
+        with patch.object(coord._store, "async_save_checked", save):
+            await coord._save_persistent()
+        assert save.await_args is not None
+        return dict(save.await_args.args[0])
+
+    # An upgrade across a bump refused the card stored before it.
+    refused = _snapshot_to_dict(
+        make_snapshot(supplier="mega", contract="mega_pro_offpeak_fixed"),
+        dt_util.utcnow() - timedelta(days=40),
+        schema_version=_SNAPSHOT_SCHEMA_VERSION - 1,
+    )
+    coord = await _started(
+        {
+            "entry_supplier": "mega",
+            "entry_contract": "mega_pro_offpeak_fixed",
+            "entry_region": "wallonia",
+            "snapshot": refused,
+        }
+    )
+    assert coord._snapshot is None
+    await _tick(coord, 0)
+    assert asked == [date(2026, 10, 1)]
+    held = coord._snapshot_raw
+    assert held is not None
+    assert held.publication_label == "octobre 2026"
+    assert isinstance(held.energy, FixedRates)
+    assert not held.energy.day_night_under_impact
+    assert not held.provisional
+    assert coord._snapshot_schema_version == own_schema
+    blob = await _saved(coord)
+    assert blob["snapshot"]["_schema_version"] == own_schema
+
+    # The archive reads the row again: a restart takes the re-read.
+    served["row"] = reread
+    restarted = await _started(blob)
+    assert restarted._snapshot is None
+    # Past the failure back-off the first tick left: a process starting
+    # afresh holds none.
+    await _tick(restarted, 0.5)
+    assert restarted._snapshot_raw is not None
+    assert restarted._snapshot_raw.energy.day_night_under_impact  # type: ignore[union-attr]
+    assert restarted._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
+
+    # And without one, the next day's miss asks again, not every hour's.
+    asked.clear()
+    await _tick(coord, 1)
+    assert asked == []
+    await _tick(coord, 24)
+    assert asked == [date(2026, 10, 1)]
+    assert coord._snapshot_raw.energy.day_night_under_impact  # type: ignore[union-attr]
+    assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
+    await _tick(coord, 25)
+    assert asked == [date(2026, 10, 1)]
+
+
+async def test_an_older_archive_row_does_not_replace_the_card_held(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Asked again for a card held under an older schema, the archive may
+    answer with a row older still, as when it was out of reach on the restart
+    and the refused card came back instead: the newer of the two stays."""
+    from custom_components.be_electricity_prices import snapshot_months
+    from custom_components.be_electricity_prices.providers import get
+
+    freezer.move_to("2026-12-08 10:00:00+01:00")
+    row = json.loads(
+        (
+            FIXTURES / "archive_row_mega_pro_offpeak_fixed_wallonia_2026_10.json"
+        ).read_text(encoding="utf-8")
+    )
+    served: dict[str, Any] = {"row": None}
+
+    async def _read(*args: Any) -> Any:
+        if served["row"] is None:
+            raise ExtractorError("network error fetching the card archive: reset")
+        with patch.object(
+            snapshot_months, "fetch_text", AsyncMock(return_value=json.dumps(row))
+        ):
+            return await _archived_card_from_github(*args)
+
+    async def _gone(*_args: Any) -> Any:
+        raise ExtractorError("HTTP 404 fetching https://my.mega.be/x.pdf")
+
+    extractor = replace(get("mega"), fetch=_gone, probe=_gone)
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_pro_offpeak_fixed",
+        region="wallonia",
+        dso="ores",
+    )
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    stored = make_snapshot(
+        supplier="mega", contract="mega_pro_offpeak_fixed", publication_label="10/2026"
+    )
+    blob = {
+        "entry_supplier": "mega",
+        "entry_contract": "mega_pro_offpeak_fixed",
+        "entry_region": "wallonia",
+        "snapshot": _snapshot_to_dict(
+            stored,
+            dt_util.utcnow() - timedelta(days=2),
+            schema_version=_SNAPSHOT_SCHEMA_VERSION - 1,
+        ),
+    }
+    with patch.object(coord._store, "async_load", AsyncMock(return_value=blob)):
+        await coord.async_load_persistent()
+    patches = (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=extractor,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_issues.get_extractor",
+            return_value=extractor,
+        ),
+        patch.object(snapshot_months, "_archived_card_from_github", _read),
+    )
+    with patches[0], patches[1], patches[2]:
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION - 1
+        assert coord._snapshot_raw is not None
+        assert coord._snapshot_raw.publication_label == "10/2026"
+        served["row"] = row
+        freezer.tick(timedelta(hours=1))
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION - 1
+    assert coord._snapshot_raw.publication_label == "10/2026"
 
 
 # Lays out two Bolt cards; 60 s and more with no text cached on a loaded

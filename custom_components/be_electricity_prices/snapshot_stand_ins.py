@@ -80,6 +80,11 @@ async def _stand_in(
     taken off it (:func:`_unsettled`); the running month's row keeps it, since
     that month is its own: a card indexed on a forward price names its own
     month's value from the day it is out.
+
+    Nor is it provisional, as no card an entry holds is: a row an older
+    parser read is flagged so for the month cache, which asks it again, and
+    the entry holding it saves it under the row's own schema instead
+    (``ArchivedCard.schema_version``), which a restart asks again.
     """
     archived = await snapshot_months._archived_card_from_github(
         session, supplier, contract, region, month
@@ -87,9 +92,11 @@ async def _stand_in(
     dso = entry.data.get(CONF_DSO, "") if entry is not None else ""
     if archived is None or (dso and dso not in archived.snapshot.dsos):
         return None
-    if month == dt_util.now().date().replace(day=1):
-        return archived
-    card = _unsettled(archived.snapshot)
+    card = archived.snapshot
+    if card.provisional:
+        card = replace(card, provisional=False)
+    if month != dt_util.now().date().replace(day=1):
+        card = _unsettled(card)
     return archived if card is archived.snapshot else replace(archived, snapshot=card)
 
 

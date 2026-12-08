@@ -88,6 +88,7 @@ from .snapshot_stand_ins import (
     newest_archived_card,
 )
 from .snapshot_store import (
+    SNAPSHOT_REFRESH_HOURS,
     _shared_failed_fetches,
     _SharedSnapshot,
     failure_since,
@@ -510,12 +511,12 @@ class _SnapshotMixin:
         self._snapshot_vat = _vat_now()
         self._snapshot_excise = _excise_now()
         self._snapshot_month = _month_now()
-        # Every snapshot that reaches here was parsed by the running extractor,
-        # so this is what _save_persistent stamps. _replay_stale_snapshot is
-        # the one caller that overrides it afterwards, and it has to: without
-        # this reset an entry that had replayed once would keep writing v16
-        # even after its supplier went back to publishing text, and its cache
-        # would be rejected on every boot from then on.
+        # What _save_persistent stamps: the running schema, for every card the
+        # running extractor parsed. The replayed blob and an archive row an
+        # older parser read are stamped their own afterwards; without the reset
+        # an entry that had replayed once would keep writing v16 even after its
+        # supplier went back to publishing text, and its cache would be
+        # rejected on every boot from then on.
         self._snapshot_schema_version = _SNAPSHOT_SCHEMA_VERSION
         # A snapshot in hand supersedes the blob the schema gate rejected, so a
         # healthy entry that upgraded across a bump does not carry it for the
@@ -884,9 +885,13 @@ class _SnapshotMixin:
         archive box unticked or the archive out of reach, and nothing stored)
         the sensors are unavailable whatever the withdrawn-product card says,
         so the missing-card card is raised to say why, and clears by itself
-        once a card is found.
+        once a card is found. A card an older parser read is asked for again
+        once a day, and a row parsed no earlier replaces it: the archive's row
+        otherwise outlived the archive's re-read of it until a restart.
         """
-        if self._snapshot is None:
+        held = self._snapshot is not None
+        older = self._snapshot_schema_version < _SNAPSHOT_SCHEMA_VERSION
+        if not held or (older and self._snapshot_age_hours() >= SNAPSHOT_REFRESH_HOURS):
             try:
                 archived = await card_of_last_month_sold(
                     self._session,
@@ -901,9 +906,11 @@ class _SnapshotMixin:
                     "card archive read failed for a withdrawn product: %s", err
                 )
                 archived = None
-            if archived is not None:
+            if archived is not None and (
+                not held or archived.schema_version >= self._snapshot_schema_version
+            ):
                 self._adopt_archived_card(archived)
-            else:
+            elif not held:
                 self._replay_stale_snapshot(f"no longer sells this product ({error})")
         self._sync_extractor_issue(
             error if self._snapshot is None else None, missing=True
@@ -953,6 +960,7 @@ class _SnapshotMixin:
         ):
             return
         self._set_snapshot(archived.snapshot)
+        self._snapshot_schema_version = archived.schema_version
         self._snapshot_fetched_at = datetime(month.year, month.month, 1, tzinfo=UTC)
         self._snapshot_probe_key = None
         self._card_read_by_ocr = archived.read_by_ocr
@@ -967,8 +975,9 @@ class _SnapshotMixin:
 
     def _adopt_archived_card(self, archived: ArchivedCard) -> None:
         """Price the entry off a row of the repository's card archive, as a
-        fallback rather than a card this entry fetched."""
+        fallback rather than a card this entry fetched, under its row's schema."""
         self._set_snapshot(archived.snapshot)
+        self._snapshot_schema_version = archived.schema_version
         self._snapshot_fetched_at = dt_util.utcnow()
         self._snapshot_probe_key = None
         self._last_error = ""

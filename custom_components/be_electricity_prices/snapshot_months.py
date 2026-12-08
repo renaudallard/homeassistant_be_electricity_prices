@@ -177,6 +177,9 @@ class ArchivedCard:
     # not: see ``_awaits_settlement``.
     captured_live: bool = False
     parsed_before: bool = False  # under an older schema than the running one
+    # The schema the row was parsed under, which an entry holding the row as
+    # its own card saves it under, so that a restart asks the archive again.
+    schema_version: int = _SNAPSHOT_SCHEMA_VERSION
 
 
 def _settles_after_its_month(snap: SupplierSnapshot) -> bool:
@@ -329,7 +332,8 @@ async def _archived_card_from_github(
         snapshot.publication_label, year_month
     ):
         return None
-    parsed_before = row.get("_schema_version", 1) < _SNAPSHOT_SCHEMA_VERSION
+    stamped = row.get("_schema_version", 1)
+    parsed_before = stamped < _SNAPSHOT_SCHEMA_VERSION
     if parsed_before:
         # Parsed before the running parser, and re-parsed on the archive's next
         # run. Good enough to bill until then, not to keep: cached as settled
@@ -342,6 +346,9 @@ async def _archived_card_from_github(
         read_by_ocr=_row_read_by_ocr(row),
         captured_live=row.get("_via", "live") == "live",
         parsed_before=parsed_before,
+        # Where older, the row's own stamp, which the codec held to at least
+        # the degraded floor: a finite number, so int() cannot fail on it.
+        schema_version=int(stamped) if parsed_before else _SNAPSHOT_SCHEMA_VERSION,
     )
 
 
