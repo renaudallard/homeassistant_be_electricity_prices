@@ -1944,11 +1944,14 @@ async def _expect_newest_listed_card(
     This replaces the calendar lag for a card republished only on a rate
     change. The pattern here is deliberately looser than the extractor's and
     written independently of it: any link whose filename holds
-    ``_dbs_tariefkaart``, with whatever leading digits it carries, normalised
-    to YYYYMM. That independence is the point. In 0.12.5 the extractor demanded
-    exactly six digits, the August card arrived as
+    ``_dbs_tariefkaart`` after a run of leading digits, whatever sits between
+    the two, normalised to YYYYMM. That independence is the point. In 0.12.5
+    the extractor demanded exactly six digits, the August card arrived as
     ``20260801_dbs_tariefkaart.pdf``, and the resolver quietly served January's
     card for eleven days, billing a superseded tax block that parsed clean.
+    When the November card was renamed ``20261101-1231_dbs_tariefkaart.pdf``,
+    this pattern, which then let only a letter sit between the two, went
+    blind along with the extractor's.
 
     A listing that cannot be read is not a regression, so it records a pass,
     unjudged, and says so: the fetch assertions above already cover the page
@@ -1961,7 +1964,7 @@ async def _expect_newest_listed_card(
     except _EXTRACTOR_ERROR as err:
         _record_unjudged(label, f"listing unread: {err}")
         return
-    stamps = {d[:6] for d in re.findall(r"/(\d{6,8})[a-z]?_dbs_tariefkaart", html)}
+    stamps = {d[:6] for d in re.findall(r"/(\d{6,8})[^/\"\s_]*_dbs_tariefkaart", html)}
     if not stamps:
         _record(label, True, "no dated link on the page")
         return
@@ -4732,8 +4735,11 @@ async def _check_card_freshness(
         ):
             # Spans the whole filename, not just the stamp: ``exclude``
             # tests the matched text and "inschatting" sits AFTER the stamp.
+            # Anything may sit between the digits and the family, where the
+            # extractor allows a letter or a last day (20261101-1231).
             pattern = (
-                rf"/(\d{{4,8}})[a-z]?_{'dbs' if family == 'dynamic' else 'gbs'}_"
+                r"/(\d{4,8})[^/\"\s_]*"
+                rf"_{'dbs' if family == 'dynamic' else 'gbs'}_"
                 r"[^\"\s]*?\.pdf"
             )
 

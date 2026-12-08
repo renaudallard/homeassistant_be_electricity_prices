@@ -52,8 +52,9 @@ Ecopower sells two residential electricity products in Flanders only:
 
    The dynamic card lives on the product page
    ``ecopower.be/groene-stroom/dynamische-burgerstroom`` as
-   ``<YYYYMM>_dbs_tariefkaart.pdf``, or ``<YYYYMMDD>_...`` from the
-   August 2026 card onwards. Unlike the monthly gbs card, the dynamic
+   ``<YYYYMM>_dbs_tariefkaart.pdf``, ``<YYYYMMDD>_...`` from the August
+   2026 card and ``<YYYYMMDD>-<MMDD>_...``, its first and last day, from
+   the November 2026 one. Unlike the monthly gbs card, the dynamic
    card is republished only when the formula, DSO or tax rates change,
    so the latest card is the one in effect today, which is why a
    pattern that cannot see the newer filename goes unnoticed: the older
@@ -119,13 +120,19 @@ _LOGGER = logging.getLogger(__name__)
 _BASE_URL = "https://ecopower.be"
 _PRICE_PAGE = f"{_BASE_URL}/groene-stroom/prijs-nieuw"
 
+# The stamp every card name starts with: the month the card starts
+# (202601_...), its first day from the August 2026 dynamic card
+# (20260801_...), and from the November 2026 one its last day as well
+# (20261101-1231_...). Only the start is captured: it orders the cards and
+# names their month. The patterns below share it, so that a new form
+# reaches the resolvers and discover() at once.
+_STAMP = r"(?P<stamp>20\d{4}(?:\d{2})?)(?:-\d{4})?"
+
 # Card filenames look like 202604_gbs_tariefkaart.pdf for a definitive
 # April 2026 card, or 202605_gbs_inschatting_tariefkaart_ecopower.pdf
 # for a next-month "inschatting" (estimation) that gets replaced by the
 # definitive card on the 1st. Match only the definitive form.
-_CARD_RE = re.compile(
-    r"/(?P<stamp>20\d{4}(?:\d{2})?)_gbs_tariefkaart\.pdf", re.IGNORECASE
-)
+_CARD_RE = re.compile(rf"/{_STAMP}_gbs_tariefkaart\.pdf", re.IGNORECASE)
 _SCHEME_RE = re.compile(r"https?://", re.IGNORECASE)
 # Where Ecopower's cards sit: every card in the archive and on the pages
 # on 2026-11-06 came from Nimbu's file host, which serves the site.
@@ -179,7 +186,9 @@ def _card_stamp_keys(stamp: str) -> tuple[str, str]:
     month-only form to eight digits sorts it before a dated card in the
     same month, which is the right precedence: a card dated the 1st
     supersedes a bare month card for that month, while the month key
-    stays the first six digits for either form.
+    stays the first six digits for either form. The last day a name can
+    carry after its first (``20261101-1231``) is no part of the stamp:
+    cards order by the day they start.
     """
     return stamp.ljust(8, "0"), stamp[:6]
 
@@ -193,18 +202,16 @@ _DBS_PAGE = f"{_BASE_URL}/groene-stroom/dynamische-burgerstroom"
 
 # Dynamic card filenames look like 202601_dbs_tariefkaart.pdf, with older
 # variants carrying a letter suffix (202501b_dbs_tariefkaart.pdf) or a
-# trailing brand token (202406_dbs_tariefkaart_ecopower.pdf), and from the
-# August 2026 card a full date (20260801_dbs_tariefkaart.pdf). The stamp
-# group captures six or eight digits: pinned at six, this pattern could
-# not see the dated card and kept resolving January's; the optional letter
-# is consumed but not captured so ordering stays numeric.
-_DBS_CARD_RE = re.compile(
-    r"/(?P<stamp>20\d{4}(?:\d{2})?)[a-z]?_dbs_tariefkaart", re.IGNORECASE
-)
+# trailing brand token (202406_dbs_tariefkaart_ecopower.pdf), from the
+# August 2026 card a full date (20260801_dbs_tariefkaart.pdf) and from the
+# November 2026 one its last day too (20261101-1231_dbs_tariefkaart.pdf).
+# Pinned at six digits, this pattern could not see the dated card and kept
+# resolving January's; without the last day it kept resolving August's.
+# The optional letter is consumed but not captured so ordering stays
+# numeric.
+_DBS_CARD_RE = re.compile(rf"/{_STAMP}[a-z]?_dbs_tariefkaart", re.IGNORECASE)
 # Any card family's name, which discover() reports when it is new.
-_FAMILY_RE = re.compile(
-    r"/20\d{4}(?:\d{2})?[a-z]?_(?:[a-z_]+_)?tariefkaart", re.IGNORECASE
-)
+_FAMILY_RE = re.compile(rf"/{_STAMP}[a-z]?_(?:[a-z_]+_)?tariefkaart", re.IGNORECASE)
 
 # Identifier discover() emits for the dynamic card. Ecopower keys its
 # tariefkaart PDFs by filename family ("dbs"), not by contract id, so the
@@ -400,9 +407,9 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
         out.add(_CONTRACT_ID)
     if _card_links(combined, _DBS_CARD_RE, pdf_after=True):
         out.add(_DBS_DISCOVER_ID)
-    # Six OR eight digits, matching the card patterns above: pinned at six,
-    # a family published under the YYYYMMDD naming would be invisible to
-    # catalog drift detection, which is the one thing meant to notice a new
+    # The stamp of the card patterns above: pinned at six digits, a family
+    # published under the YYYYMMDD naming would be invisible to catalog
+    # drift detection, which is the one thing meant to notice a new
     # Ecopower product. A quoted value names at most one family: from the
     # first name in it that ends before its last ".pdf", up to that ".pdf".
     # That is what one pattern over the page read, without reading the rest
@@ -413,7 +420,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
         if head is None:
             continue
         other = value[head.start() + 1 : end]
-        family = re.sub(r"^20\d{4}(?:\d{2})?[a-z]?_", "", other)
+        family = re.sub(rf"^{_STAMP}[a-z]?_", "", other)
         family = re.sub(r"_tariefkaart.*$", "", family)
         if family and not family.startswith(("gbs", "dbs")):
             out.add(f"ecopower_{family}")

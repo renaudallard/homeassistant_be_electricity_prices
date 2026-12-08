@@ -457,6 +457,57 @@ def test_freshness_spans_stamp_widths() -> None:
     assert "advertises 20260801" in row.detail
 
 
+# Ecopower's two pages trimmed to their card links: the dynamic one on
+# 8 December 2026, the November card relinked under its first and last day,
+# and the price page on 2 December 2026.
+_ECOPOWER_DBS_PAGE = """
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/3sc3hbx/files/1796053242756/20261101-1231_dbs_tariefkaart.pdf?71qudjr=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/1slcny6/files/1785767305340/20260801_dbs_tariefkaart.pdf?q127ge0=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/kj1so6k/files/176734829989/202601_dbs_tariefkaart.pdf?74tduqb=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/vjybw50/files/1753861944456/202510_dbs_tariefkaart.pdf?lmuahla=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+"""
+_ECOPOWER_GBS_PAGE = """
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/a/files/1/202608_gbs_tariefkaart.pdf?w01uqtn=&dl=1">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/b/files/2/202609_gbs_tariefkaart.pdf?12th9o4=&dl=1">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/0lj1326/files/1793373861408/202610_gbs_tariefkaart.pdf?0a5mo0s=&dl=1">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/3qv06m1/files/1796051124643/202611_gbs_tariefkaart.pdf?psa7o4f=&dl=1">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/c/files/3/202612_gbs_inschatting_tariefkaart_ecopower.pdf?z26jfv8=&dl=1">Download</a>
+"""
+
+
+def test_the_ecopower_rows_read_the_card_named_with_its_last_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ecopower relinked its November dynamic card as
+    20261101-1231_dbs_tariefkaart.pdf. The extractor went back to the August
+    card, and both rows here passed: their patterns were as blind as its."""
+    from custom_components.be_electricity_prices.providers import ecopower
+
+    pages = {
+        ecopower._DBS_PAGE: _ECOPOWER_DBS_PAGE,
+        ecopower._PRICE_PAGE: _ECOPOWER_GBS_PAGE,
+    }
+
+    async def _page(_session: object, url: str) -> str:
+        return pages[url]
+
+    monkeypatch.setattr(lc, "_fetch_text", _page)
+    monkeypatch.setattr(ecopower, "fetch_text", _page)
+    asyncio.run(lc._check_card_freshness(None, {"ecopower": ecopower}))
+    assert [(c.label, c.ok) for c in _rows("ecopower/freshness")] == [
+        ("ecopower/freshness: serving the newest advertised dynamic card", True),
+        ("ecopower/freshness: serving the newest advertised definitive card", True),
+    ]
+    for label in ("2026-08", "2026-11"):
+        snap = SimpleNamespace(publication_label=label)
+        asyncio.run(lc._expect_newest_listed_card(None, ecopower, snap, label))
+    (stale,) = _rows("2026-08")
+    assert stale.ok is False
+    assert "listing newest 202611, resolved 202608" in stale.detail
+    (current,) = _rows("2026-11")
+    assert current.ok is True
+
+
 def test_freshness_fails_when_the_version_stops_being_numeric() -> None:
     """The shape change this gate exists to catch. The extractor matches
     \\d+ and cannot resolve `_13b` at all, so it keeps serving `_13` and

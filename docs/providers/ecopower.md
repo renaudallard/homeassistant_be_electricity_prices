@@ -51,8 +51,8 @@ entry by about 13,70 EUR/yr.
 
 | Product | Price page (scraped) | Card filename pattern |
 | --- | --- | --- |
-| Groene burgerstroom (gbs) | `ecopower.be/groene-stroom/prijs-nieuw` (`_PRICE_PAGE`, `ecopower.py`) | `<YYYYMM>_gbs_tariefkaart.pdf` |
-| Dynamische burgerstroom (dbs) | `ecopower.be/groene-stroom/dynamische-burgerstroom` (`_DBS_PAGE`, `ecopower.py`) | `<YYYYMM|YYYYMMDD>[a-z]?_dbs_tariefkaart*.pdf` |
+| Groene burgerstroom (gbs) | `ecopower.be/groene-stroom/prijs-nieuw` (`_PRICE_PAGE`, `ecopower.py`) | `<YYYYMM|YYYYMMDD>[-MMDD]_gbs_tariefkaart.pdf` |
+| Dynamische burgerstroom (dbs) | `ecopower.be/groene-stroom/dynamische-burgerstroom` (`_DBS_PAGE`, `ecopower.py`) | `<YYYYMM|YYYYMMDD>[-MMDD][a-z]?_dbs_tariefkaart*.pdf` |
 
 Card PDFs live at a rotating `cdn.nimbu.io/.../<YYYYMM>_..._tariefkaart.pdf` URL that changes each
 month, so the extractor never hardcodes a card URL. It scrapes the price page HTML to discover the
@@ -143,6 +143,17 @@ pre-August tax block for eleven days. Nothing failed, because the January card i
 downloads and parses. Ordering across the two widths goes through `_card_stamp_keys`
 (`ecopower.py`), which pads the month-only form to `YYYYMM00` so a dated reissue outranks a
 bare month card for the same month, and keys the month off the first six digits either way.
+
+On 30 November 2026 Ecopower relinked the November dynamic card as
+`20261101-1231_dbs_tariefkaart.pdf`, its first and last day ("Tariefkaart 1.11.2026 - 31.12.2026").
+The patterns wanted the card name straight after the first day, so the resolver went back to the
+August card, which still downloads and parses, and a January 2027 card named the same way would
+never have been read. `_CARD_RE`, `_DBS_CARD_RE`, `_FAMILY_RE` and the prefix `discover` strips
+from a family name now share one stamp, `_STAMP` (`ecopower.py`): six or eight digits, captured,
+then an optional `-MMDD` last day, which is not captured and plays no part in ordering. Cards order by the day they start, which also
+names their month. No gbs card has carried a last day so far; the price page shares the stamp so
+it reads one the day it does. The card's text does not state a validity `parse_valid_until` reads,
+so `valid_until` stays `None` on it, as on the August card.
 
 `_CARD_RE` matches only the definitive `_gbs_tariefkaart.pdf` form. `_DBS_CARD_RE` additionally
 allows an optional single-letter suffix after the stamp (e.g. `202501b_dbs_tariefkaart.pdf`) and
@@ -584,7 +595,8 @@ Fixtures under `tests/fixtures/` exercised by `tests/test_ecopower.py`:
 
 `fetch_for_month` tests also use inline HTML listings `_LISTING_HTML` (`test_ecopower.py`)
 and `_DBS_LISTING_HTML` (`test_ecopower.py`) with a stub `_Session` / `_Resp`, patching
-`fetch_pdf_text_layout` to return fixture text.
+`fetch_pdf_text_layout` to return fixture text. `_DBS_LISTING_HTML_RANGED` is the dynamic page's
+four card links as served on 8 December 2026, the November card named with its last day.
 
 ## When the card changes, look here
 
@@ -608,10 +620,11 @@ Ranked by likelihood of breaking when Ecopower re-renders a card:
    card, `Ecopower: no DSO row read` on any.
 4. **Tax row relabelled** -> `_extract_taxes` regexes (`_ecopower_overlays.py`). Symptom: `could not
    parse Ecopower federal tax block` or `GSC/WKK renewable surcharge`.
-5. **Card filename family or price-page structure changed** -> `_CARD_RE`, `_DBS_CARD_RE`
-   (`ecopower.py`), `_resolve_latest_pdf` / `_resolve_latest_dbs_pdf`
+5. **Card filename family or price-page structure changed** -> `_STAMP`, `_CARD_RE`,
+   `_DBS_CARD_RE` (`ecopower.py`), `_resolve_latest_pdf` / `_resolve_latest_dbs_pdf`
    (`ecopower.py`), and `discover` (`ecopower.py`). Symptom: `no Ecopower
-   tariefkaart link found`.
+   tariefkaart link found`, or nothing at all when an older card still matches: the live check's
+   newest-listed-card rows (`scripts/live_check.py`) then report a newer card on the page.
 6. **VAT rate change (no longer 6%)** -> nothing to edit: `_extract_taxes` reads the
    rate the card states for households (`_VAT_RE`), and both `compute_breakdown` and
    `apply_vat` read it from the snapshot. A reworded sentence falls back to

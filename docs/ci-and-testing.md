@@ -415,7 +415,9 @@ holds neither. The tests wait for such a thread to wind down (`_render_threads_w
 not "did the fetch work" but "is this the card the supplier is currently advertising". A superseded
 card downloads, parses and validates exactly like a current one, so a stale URL reads as a green
 run -- Bolt billed June's variable formula for ten weeks behind a passing board, and Ecopower served
-January's tax block for eleven days after renaming its dynamic card to `YYYYMMDD`.
+January's tax block for eleven days after renaming its dynamic card to `YYYYMMDD`, then the August
+card from 30 November 2026, when the November card was relinked under its first and last day
+(`20261101-1231`), a shape the loose patterns did not allow either.
 
 The mechanism is a deliberate asymmetry: `_expect_newest_card` (`scripts/live_check.py`) scans
 the same listing page the extractor does, but with a **looser** pattern. When a supplier changes the

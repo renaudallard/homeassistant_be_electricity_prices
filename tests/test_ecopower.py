@@ -1182,6 +1182,103 @@ def test_dbs_fetch_for_month_spans_both_filename_forms(
     assert snap.publication_label == expected
 
 
+# The four card links on the dynamic product page as Ecopower served it on
+# 8 December 2026: the November card relinked under its first and last day.
+_DBS_LISTING_HTML_RANGED = """
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/3sc3hbx/files/1796053242756/20261101-1231_dbs_tariefkaart.pdf?71qudjr=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/1slcny6/files/1785767305340/20260801_dbs_tariefkaart.pdf?q127ge0=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/kj1so6k/files/176734829989/202601_dbs_tariefkaart.pdf?74tduqb=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/vjybw50/files/1753861944456/202510_dbs_tariefkaart.pdf?lmuahla=&dl=1" target="_blank" class="btn-sm btn-secundary btn-download">Download</a>
+"""
+# The same page once a January 2027 card is named the same way.
+_DBS_LISTING_HTML_2027 = (
+    '<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/x/files/1/'
+    '20270101-1231_dbs_tariefkaart.pdf?a=&dl=1">Download</a>' + _DBS_LISTING_HTML_RANGED
+)
+
+
+@pytest.mark.parametrize(
+    ("page", "card", "label"),
+    [
+        pytest.param(
+            _DBS_LISTING_HTML_RANGED, "20261101-1231", "2026-11", id="2026-11"
+        ),
+        pytest.param(_DBS_LISTING_HTML_2027, "20270101-1231", "2027-01", id="2027-01"),
+    ],
+)
+async def test_dbs_resolver_reads_a_card_named_with_its_last_day(
+    page: str, card: str, label: str
+) -> None:
+    # The pattern wanted the card name straight after the first day, so the
+    # resolver went back to the August card, which still downloads and
+    # parses, and the probe keyed on it too.
+    url, got = await _resolve_latest_dbs_pdf(make_text_session(page))
+    assert f"/{card}_dbs_tariefkaart.pdf?" in url
+    assert got == label
+    assert (
+        await ecopower.probe(
+            make_text_session(page), "ecopower_dynamische_burgerstroom", "flanders"
+        )
+        == url
+    )
+
+
+@pytest.mark.parametrize(
+    ("page", "month", "card"),
+    [
+        pytest.param(
+            _DBS_LISTING_HTML_RANGED, date(2026, 10, 1), "20260801", id="2026-10"
+        ),
+        pytest.param(
+            _DBS_LISTING_HTML_RANGED, date(2026, 11, 1), "20261101-1231", id="2026-11"
+        ),
+        pytest.param(
+            _DBS_LISTING_HTML_RANGED, date(2026, 12, 1), "20261101-1231", id="2026-12"
+        ),
+        pytest.param(
+            _DBS_LISTING_HTML_2027,
+            date(2026, 12, 1),
+            "20261101-1231",
+            id="2026-12-before-the-2027-card",
+        ),
+        pytest.param(
+            _DBS_LISTING_HTML_2027, date(2027, 3, 1), "20270101-1231", id="2027-03"
+        ),
+    ],
+)
+def test_dbs_fetch_for_month_reads_a_card_named_with_its_last_day(
+    page: str, month: date, card: str
+) -> None:
+    # Cards order by their first day, which also names their month.
+    read = AsyncMock(return_value=_text("ecopower_dynamische_burgerstroom_nov.pdf"))
+    with patch.object(ecopower, "fetch_pdf_text_layout", read):
+        snap = asyncio.run(
+            fetch_for_month(
+                make_text_session(page),  # type: ignore[arg-type]
+                "ecopower_dynamische_burgerstroom",
+                "flanders",
+                month,
+            )
+        )
+    assert snap is not None
+    (asked,) = read.await_args_list
+    assert f"/{card}_dbs_tariefkaart.pdf?" in asked.args[1]
+    assert snap.publication_label == f"{card[:4]}-{card[4:6]}"
+
+
+async def test_discover_reads_a_family_named_with_its_last_day() -> None:
+    # The relinked November card is still the dbs family, not a new product,
+    # and a new family named the same way is reported rather than unseen.
+    page = _DBS_LISTING_HTML_RANGED + (
+        '<a href="https://cdn.nimbu.io/s/4tn7vz5/channelentries/x/files/1/'
+        '20270101-1231_xyz_tariefkaart.pdf?a=&dl=1">Download</a>'
+    )
+    assert await ecopower.discover(make_text_session(page)) == {
+        "ecopower_dbs",
+        "ecopower_xyz",
+    }
+
+
 def test_energy_fund_marker_is_not_read_as_a_third_decimal() -> None:
     """The footnote number after the value changes between cards, so reading
     it made a fixed levy look like it moved every month."""
