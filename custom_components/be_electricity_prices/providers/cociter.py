@@ -475,11 +475,16 @@ def _require_belpex_unit(text: str, formula: re.Match[str], reader: str) -> None
 def _extract_injection(text: str) -> InjectionRates:
     """Parse Cociter's injection formula.
 
-    The variable PDF prints ``(0,097 x BELPEX – 2,1)`` (hourly, hTVA).
-    The dynamic PDF prints ``(0,097 x QUARTER HOURLY BELPEX – 2,1)``.
-    Injection is VAT-exempt for residential.
+    Every card leads it in with "Le prix de l'injection varie chaque quart
+    d'heure", which the variable cards worded "chaque heure" until May 2026,
+    and prints it hTVA after a meter label. The variable cards print
+    ``Tout compteur à relevé annuel (0,097 x BELPEX – 2,1)`` until July 2026
+    and ``Compteur pouvant effectuer des mesures par quart d'heure (0,097 x
+    QUARTER HOURLY BELPEX – 2,1)`` since, the dynamic card ``Compteur SMR3
+    (0,097 x QUARTER HOURLY BELPEX – 2,1)``. Injection is VAT-exempt for
+    residential.
 
-    Both Cociter products always publish an injection formula, so a miss
+    Every Cociter card publishes an injection formula, so a miss
     is a layout drift, not a fee-free contract; raise rather than return
     None (which the coordinator would treat as a zero credit), the same
     way the taxes parser fails loud. This keeps last-good data and
@@ -502,8 +507,10 @@ def _extract_injection(text: str) -> InjectionRates:
         re.S,
     )
     if formula is None:
-        # Variable PDF has no anchor prose around the injection block;
-        # fall back to the first formula on any Compteur line.
+        # Every card the archive holds prints the lead-in, the variable ones
+        # since September 2024. One that drops it is read off the first
+        # formula on a Compteur line, the feed-in one on the variable cards
+        # only: on the dynamic card that is the consumption formula.
         formula = re.search(_INJECTION_FORMULA, text)
     if not formula:
         raise ExtractorError("could not parse Cociter injection formula")
@@ -936,8 +943,8 @@ EXTRACTOR = SupplierExtractor(
             label="Cociter Tarif Variable",
             kind="variable",
             regions=_COCITER_REGIONS,
-            # Variable energy, but the injection is an hourly BELPEX
-            # formula with no fixed indicative -> needs an ENTSO-E spot.
+            # Variable energy, but the injection is a BELPEX formula with no
+            # fixed indicative, credited per hour -> needs an ENTSO-E spot.
             spot_indexed_injection=True,
             # And the energy itself is indexed on the delivery month's BELIX
             # (note 7), so the key is offered on every solar regime.
@@ -949,7 +956,7 @@ EXTRACTOR = SupplierExtractor(
             kind="tou_impact",
             regions=_COCITER_REGIONS,
             # Same card family as the variable one, same injection block:
-            # an hourly BELPEX formula with no printed indicative, so the
+            # a BELPEX formula with no printed indicative, so the
             # feed-in credit needs an ENTSO-E spot the three-band energy
             # leg never fetches.
             spot_indexed_injection=True,

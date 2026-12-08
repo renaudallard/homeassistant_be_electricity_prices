@@ -53,7 +53,7 @@ listing page; there is no JSON or CMS API. The listing is HTML with plain
 
 | id | label | TariffKind | regions | spot_indexed_injection | quarter_hourly | notes |
 |----|-------|------------|---------|------------------------|----------------|-------|
-| `cociter_variable` | Cociter Tarif Variable | `variable` | Wallonia | `True` | n/a | BELIX-indexed monthly variable energy. Publishes per-meter indicative rates (mono, bi-hourly, exclusive-night). Injection is an hourly `factor*spot+base` BELPEX formula with no printed monthly indicative, so it needs an ENTSO-E spot: hence `spot_indexed_injection=True` (`cociter.py`). |
+| `cociter_variable` | Cociter Tarif Variable | `variable` | Wallonia | `True` | n/a | BELIX-indexed monthly variable energy. Publishes per-meter indicative rates (mono, bi-hourly, exclusive-night). Injection is a `factor*spot+base` BELPEX formula with no printed monthly indicative, which the card says varies each hour until May 2026 and each quarter hour since (on the QUARTER HOURLY BELPEX from August 2026), credited here per hour; so it needs an ENTSO-E spot: hence `spot_indexed_injection=True` (`cociter.py`). |
 | `cociter_variable_impact` | Cociter Tarif Variable Trihoraire | `tou_impact` | Wallonia | `True` | n/a | BELIX-indexed on the three CWaPE Impact bands (PIC / MEDIUM / ECO), one formula each. First card published for September 2026 (`RCVaI_YMR_Coop-2609-fr.pdf`). Same injection block as the variable card, hence the same flag. Carries the variable card's note (7) too, so `ImpactRates.month_indexed` is set and the three formulas re-price on the delivery month's BELIX through `_month_indexed_leg` when the entry holds an ENTSO-E key; the printed bands are last month's index and stand only without one. |
 | `cociter_dynamic` | Cociter Tarif Dynamique | `dynamic` | Wallonia | `False` (default) | `True` | SMR3 quarter-hourly BELPEX dynamic contract. Bills on the native 15-minute Belpex grid, so `DynamicRates.quarter_hourly=True` (`cociter.py`). Dynamic contracts already collect the ENTSO-E key via the energy formula, so `spot_indexed_injection` stays `False`. |
 
@@ -565,8 +565,11 @@ Brussels renewables stay `0.0`.
 
 ## Injection
 
-Cociter's injection is the third taxonomy shape: **spot-indexed variable**, an
-hourly `factor*spot+base` BELPEX formula with no printed monthly indicative.
+Cociter's injection is the third taxonomy shape: **spot-indexed variable**, a
+`factor*spot+base` BELPEX formula with no printed monthly indicative. The
+variable cards say it varies each hour until May 2026 and each quarter hour
+since, and name the QUARTER HOURLY BELPEX from August 2026, the dynamic card's
+index; their credit is priced per hour.
 `_extract_injection` (`cociter.py`) sets `current=None` and populates
 `factor` and `base` (`cociter.py`). Because there is no indicative
 fallback, pricing the injection requires an ENTSO-E spot in the live, backfill,
@@ -591,15 +594,18 @@ cotations journalières BELPEX sont exprimées en €/MWh", among the notes at t
 end of the card, and a card stating another, or none, is refused (see [The
 units the cards state](#the-units-the-cards-state)).
 
-Two parsing subtleties:
+Three parsing subtleties:
 
 - The dynamic SMR3 card carries two formulas (consumption first, injection
   later). The primary regex anchors on the `Le prix de l'injection` lead-in so
   the second formula is the one matched even when both use the same sign
   glyph (`cociter.py`). The apostrophe class `['‘’ʼ]` tolerates the
   several apostrophe glyphs pypdf may emit.
-- The variable card has no anchor prose around the injection block, so a
-  fallback regex matches the first `Tout compteur` formula
+- The variable cards print the same lead-in, every one the archive holds from
+  September 2024 on. A card that drops it is read off the first formula on a
+  meter line (`Tout compteur`, or `Compteur pouvant effectuer des mesures par
+  quart d'heure` from August 2026), which is the feed-in formula on the
+  variable cards only: on the dynamic card it is the consumption one
   (`cociter.py`).
 - The meter label's run to the formula's bracket stops at the next
   `compteur`, and the gap after the lead-in at the next lead-in, each of which
