@@ -488,6 +488,20 @@ def _shared_failed_fetches(
     return bucket.setdefault(_SHARED_FAILED_FETCHES_KEY, {})  # type: ignore[no-any-return]
 
 
+def failure_since(
+    hass: HomeAssistant, key: tuple[str, str, str], row: _SharedSnapshot
+) -> str | None:
+    """The message of the failed fetch on ``key`` that came after ``row`` was
+    fetched, or last restamped on a probe match, or None.
+
+    A fetch that succeeds forgets the failure (``fetch_shared``), so a row
+    older than it is one nothing has vouched for since: a TTL match on it
+    says the row has not expired, not that the failure is over.
+    """
+    failed = _shared_failed_fetches(hass).get(key)
+    return failed[1] if failed is not None and failed[0] >= row.fetched_at else None
+
+
 def evict_shared_caches(
     hass: HomeAssistant, key: tuple[str, str, str], extractor_id: str
 ) -> None:

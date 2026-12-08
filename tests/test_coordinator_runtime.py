@@ -2488,6 +2488,176 @@ async def test_probe_confirmed_recovery_clears_stale_failure(
     assert key not in _shared_failed_fetches(hass)
 
 
+_EXTRACTOR_CARDS = (
+    "extractor_failed",
+    "extractor_unreachable",
+    "extractor_card_missing",
+)
+
+
+async def _probe_ticks(
+    hass: HomeAssistant, freezer: Any, failure: Exception
+) -> tuple[Any, Any]:
+    """Set an entry up on a supplier with a probe, its card read as ``k1``.
+
+    Returns the coordinator and ``tick(key, fail)``: an hour later, the probe
+    answers ``key`` (None: it times out), a fetch fails with ``failure`` if
+    ``fail``, and the tick runs whole. It returns the extractor cards raised.
+    """
+    state: dict[str, Any] = {"key": "k1", "fail": False}
+
+    async def _probe(*_a: Any, **_k: Any) -> str:
+        if state["key"] is None:
+            raise TimeoutError
+        return str(state["key"])
+
+    async def _fetch(*_a: Any, **_k: Any) -> SupplierSnapshot:
+        if state["fail"]:
+            raise failure
+        return make_snapshot()
+
+    stub = replace(make_stub_extractor(fetch=_fetch), probe=_probe)
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=stub,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.backfill_if_missing",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    registry = ir.async_get(hass)
+
+    async def tick(key: str | None, fail: bool) -> list[str]:
+        state["key"], state["fail"] = key, fail
+        freezer.tick(timedelta(hours=1))
+        let_the_fetch_interval_pass(coordinator)
+        with patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=stub,
+        ):
+            await coordinator.async_refresh()
+        return [
+            kind
+            for kind in _EXTRACTOR_CARDS
+            if registry.async_get_issue(DOMAIN, f"{kind}_{entry.entry_id}")
+        ]
+
+    return coordinator, tick
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ExtractorError("Test: no energy row on the card"),
+        TimeoutError("Test: no card within 600 s"),
+    ],
+    ids=["layout", "timeout"],
+)
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+@pytest.mark.freeze_time("2026-12-08 09:00:00+01:00")
+async def test_a_failed_probe_keeps_the_card_a_failed_fetch_raised(
+    hass: HomeAssistant, freezer: Any, failure: Exception
+) -> None:
+    """The entry's own card sits in the shared cache, so each tick adopts it
+    through the shared arm, which takes it on the TTL when the probe fails.
+    That arm cleared the error whatever vouched for the card, and the tick
+    then deleted the Repairs card while the supplier's new card still could
+    not be read: until the 6 h retry of a card that does not parse, and for
+    an hour of a timeout, with the user's Ignore thrown away each time."""
+    coordinator, tick = await _probe_ticks(hass, freezer, failure)
+    await tick("k2", True)
+    raised = await tick("k2", True)
+    assert raised
+    message = coordinator._last_error
+    assert message
+    assert await tick(None, True) == raised
+    assert coordinator._last_error == message
+    assert await tick("k2", True) == raised
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+@pytest.mark.freeze_time("2026-12-08 09:00:00+01:00")
+async def test_a_probe_match_after_a_failed_fetch_still_clears_its_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The supplier serving the card held again is a recovery the probe
+    vouches for, and a probe failing after it brings no error back: the row
+    was restamped after the failure."""
+    coordinator, tick = await _probe_ticks(
+        hass, freezer, ExtractorError("Test: no energy row on the card")
+    )
+    assert await tick("k2", True) == ["extractor_failed"]
+    assert await tick("k1", True) == []
+    assert coordinator._last_error == ""
+    assert await tick(None, True) == []
+    assert coordinator._last_error == ""
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+@pytest.mark.freeze_time("2026-12-08 11:30:00+01:00")
+async def test_a_ttl_match_still_clears_a_failed_tick_on_a_card_never_refused(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The message a failed tick leaves in _last_error, a key ENTSO-E refused
+    once here, is the card path's to clear on the next tick when no fetch of
+    the card has failed: a supplier with no probe has nothing else to clear
+    it with until its card's TTL runs out. Tomorrow's curve is not out until
+    the recovery, so every tick asks ENTSO-E."""
+    state = {"reject": False, "tomorrow": False}
+
+    async def _day_ahead(
+        _key: Any, _session: Any, start: Any, end: Any, *, quarter_hourly: bool = False
+    ) -> Any:
+        if state["reject"]:
+            raise EntsoeAuthError("ENTSO-E rejected the API key")
+        midnight = dt_util.start_of_local_day(dt_util.now().date() + timedelta(days=1))
+        prices = {}
+        hour = start
+        while hour < (end if state["tomorrow"] else min(end, midnight)):
+            prices[hour] = 0.1
+            hour += timedelta(hours=1)
+        return prices, "entsoe"
+
+    fetch = AsyncMock(
+        return_value=make_snapshot(
+            energy=DynamicRates(factor=1.0, base=0.01), valid_until=date(2026, 12, 31)
+        )
+    )
+    entry = make_entry(contract="power_fix_one", api_key="k")
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=make_stub_extractor(fetch=fetch),
+        ),
+        patch(_SPOTS + ".fetch_day_ahead_or_fallback", _day_ahead),
+        patch(_SPOTS + ".EntsoeClient.fetch_day_ahead", AsyncMock(return_value={})),
+        patch(_SPOTS + ".fill_missing_days", AsyncMock(return_value=({}, [], []))),
+        patch(
+            "custom_components.be_electricity_prices.backfill_if_missing",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        for reject in (True, False):
+            state["reject"], state["tomorrow"] = reject, not reject
+            freezer.tick(timedelta(hours=1))
+            let_the_fetch_interval_pass(coordinator)
+            await coordinator.async_refresh()
+            assert coordinator.last_update_success is not reject
+    assert fetch.await_count == 1
+    assert coordinator.data.last_error == ""
+
+
 async def test_probe_mismatch_triggers_fetch(hass: HomeAssistant) -> None:
     """When extractor.probe returns a different key, the coordinator
     must refetch even if the snapshot is still within TTL."""

@@ -90,6 +90,7 @@ from .snapshot_stand_ins import (
 from .snapshot_store import (
     _shared_failed_fetches,
     _SharedSnapshot,
+    failure_since,
     fetch_shared,
 )
 from .vat_rates import residential_vat, standard_vat
@@ -735,7 +736,14 @@ class _SnapshotMixin:
             self._set_snapshot(result.row.snapshot)
             self._snapshot_fetched_at = result.row.fetched_at
             self._snapshot_probe_key = result.row.probe_key
-            self._last_error = ""
+            # A TTL match on a row older than the last failed fetch is no
+            # recovery, as on the local arm: in steady state the row is the
+            # entry's own and a failed probe takes the TTL, so clearing the
+            # failure took its Repairs card down while it still held.
+            failure = None
+            if result.source == "shared" and not result.probe_confirmed:
+                failure = failure_since(self.hass, self._shared_key(), result.row)
+            self._last_error = failure or ""
             # A card with a text layer came in, ours or a sibling's, so the
             # notice that the prices were read off a picture of the card no
             # longer holds. This is the one arm a readable card lands on,
@@ -747,8 +755,8 @@ class _SnapshotMixin:
             # sibling's card says nothing about whether the supplier answered
             # us, so resetting the consecutive-failure counter there delays
             # the "could not reach the supplier" card, or suppresses it while
-            # a quiet sibling keeps re-adopting. Clearing _last_error is
-            # right, and is what the arm this replaced did.
+            # a quiet sibling keeps re-adopting. A row fetched since clears
+            # _last_error all the same: that fetch popped the negative row.
             if result.source == "fetch":
                 # Only a real fetch satisfies a forced refresh, and only a real
                 # fetch clears the extractor issue.
