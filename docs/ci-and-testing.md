@@ -1655,7 +1655,7 @@ A month a supplier settling in place has no archive for (`month_fetcher` answers
 for its held row alone: nothing is backfilled or offered again, and a row settles only while the
 next card is the live one, so only last month's row is asked; an older one never will settle, and
 asking it again every run is for nothing. TotalEnergies' archive covers each product from the first
-card it kept (`archive_covers`), so its older rows settle on the copies of the next cards. A row the supplier hands
+card it kept and the parser reads (`archive_covers`), so its older rows settle on the copies of the next cards. A row the supplier hands
 back as it was (Luminus on a next card naming another month) is left alone and counted
 `unchanged`, not `settled`.
 September 2026 was the first month the archive held live

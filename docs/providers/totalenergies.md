@@ -209,7 +209,10 @@ Variable and to April 2026 for Impact (`kept_from` on each contract, checked
 on 7 December 2026). The Walloon cards of 2025 print their levies in a layout
 the parser does not read ("federal energy contribution not found"), so
 Wallonia counts from January 2026 (`_WALLONIA_READ_FROM`), which also covers
-myDynamic there, kept from December 2025 only. `archive_covers` (`_card_kept`)
+myDynamic there, kept from December 2025 only. myDynamic's Brussels cards
+before April 2026 print their feed-in base on a line of its own, below the
+factor, which the parser does not read either ("BELPEXH formula not found"),
+so that product counts there from April 2026 (`_READ_FROM`). `archive_covers` (`_card_kept`)
 gives the shared code those months, so no earlier one is asked of
 TotalEnergies or of the repository's archive, and the range read while
 settling skips the cards it leaves out. On 7 December 2026 the copies of September to
@@ -752,8 +755,10 @@ Region specifics:
 
 Two shapes, selected on `kind` in `_extract_injection` (`_totalenergies_cards.py`):
 
-- **Dynamic contracts: hourly `factor * spot + base`.** The injection block always
-  prints the formula on one clean line ("0.1 * BELPEXH -1.3 ..."); the regex anchors
+- **Dynamic contracts: hourly `factor * spot + base`.** The injection block prints
+  the formula on one clean line ("0.1 * BELPEXH -1.3 ...") on every card read
+  (myDynamic's Brussels cards before April 2026 put the base on the next line and
+  are not read, `_READ_FROM`); the regex anchors
   after the `Injection` header so the consumption formula above is never captured
   (`_totalenergies_cards.py`). `factor = f_pdf * 10.0`, `base = b_cents / 100.0`,
   with **no VAT scaling** because residential injection is VAT-exempt

@@ -237,7 +237,8 @@ def test_the_archive_covers_each_product_from_its_first_kept_month() -> None:
     """TotalEnergies keeps every product's cards from October 2025, but for
     Electricité Fixe and Variable, kept from March 2026, and Impact, from
     April 2026, and the Walloon cards before 2026 print their levies in a
-    layout not read: a month before is neither asked of TotalEnergies nor of
+    layout not read, as do myDynamic's Brussels cards before April 2026 their
+    feed-in formula: a month before is neither asked of TotalEnergies nor of
     the repository's archive, and nor is a region the product is not sold
     in."""
     fetcher = EXTRACTORS["totalenergies"].month_fetcher
@@ -247,6 +248,9 @@ def test_the_archive_covers_each_product_from_its_first_kept_month() -> None:
         ("totalenergies_mycomfort", "flanders", date(2025, 9, 1), False),
         ("totalenergies_mycomfort", "wallonia", date(2025, 12, 1), False),
         ("totalenergies_mycomfort", "wallonia", date(2026, 1, 1), True),
+        ("totalenergies_mydynamic", "brussels", date(2026, 3, 1), False),
+        ("totalenergies_mydynamic", "brussels", date(2026, 4, 1), True),
+        ("totalenergies_mydynamic", "flanders", date(2025, 10, 1), True),
         ("totalenergies_pro_procomfort", "brussels", date(2025, 10, 1), True),
         ("totalenergies_electricite_fixe", "brussels", date(2026, 2, 1), False),
         ("totalenergies_electricite_fixe", "brussels", date(2026, 3, 1), True),
@@ -403,9 +407,9 @@ def test_dynamic_brussels_pulls_base_from_split_layout() -> None:
 
 def test_dynamic_injection_formula_uses_distinct_anchor() -> None:
     # Both consumption and injection use the BELPEX formula, but the
-    # injection block always prints cleanly. Anchor on the "Injection**"
-    # block so the consumption formula above is never picked up by
-    # mistake.
+    # injection block prints cleanly on every card read. Anchor on the
+    # "Injection**" block so the consumption formula above is never
+    # picked up by mistake.
     snap = parse_snapshot(
         "totalenergies_mydynamic",
         fixture_text("totalenergies_dynamic_w.pdf", layout=True),

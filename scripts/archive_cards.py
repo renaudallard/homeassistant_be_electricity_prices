@@ -1411,8 +1411,8 @@ def _name_refused(
     card on its way to None has that card named by its own row. A card not
     uploaded yet goes under the month asked, the first that asked for it,
     and each is marked as coming from the supplier's archive, which the
-    backfill asks again while the month has no row, so ``_retry_unparsed``
-    leaves it alone.
+    backfill asks again while the month has no row and the archive covers
+    it, so ``_retry_unparsed`` leaves it alone.
     """
     if not refused:
         return
@@ -2330,7 +2330,8 @@ async def _retry_unparsed(
             continue
         if any(source.get("via") == "archive" for source in sources):
             # A card the supplier's archive still serves: the backfill asks
-            # for it again (_name_refused).
+            # for it again (_name_refused) while the archive covers its
+            # month, and one it stopped covering stays as a card unread.
             continue
         extractor = extractors.get(supplier)
         if extractor is None:

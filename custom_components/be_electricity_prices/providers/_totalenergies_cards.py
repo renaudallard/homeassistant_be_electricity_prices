@@ -778,8 +778,10 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
             # at all: the offer is on the feed-in card beside it, which
             # totalenergies.fetch reads when this returns None.
             return None
-        # Injection block always prints the formula cleanly on one line
-        # ("0.1 * BELPEXH -1.3 ..."). Anchor the search after "Injection"
+        # Every card read prints the injection formula cleanly on one line
+        # ("0.1 * BELPEXH -1.3 ..."); myDynamic's Brussels cards before
+        # April 2026 put the base on the next line and are not read
+        # (totalenergies._READ_FROM). Anchor the search after "Injection"
         # so the consumption formula above can never be picked up. Its
         # line stops at the next "Injection", as the indicative's does.
         match = re.search(
