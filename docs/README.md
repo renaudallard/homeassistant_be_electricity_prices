@@ -11,8 +11,12 @@ It computes the true all-in residential electricity price, and the solar injecti
 credit, for a Belgian household. It fuses three live inputs per refresh:
 
 1. A **supplier tariff snapshot** (the energy formula), fetched from each supplier's
-   own published tariff card. No supplier EUR value is hardcoded in the source; the only EUR
-   rates in it are the regulated federal excise and Flemish network ceiling.
+   own published tariff card. No supplier EUR value is hardcoded in the source. The
+   federal excise is read from the law on Justel and the Flemish network ceiling from
+   Fluvius's tariff sheets; the only EUR rates in the source are excise rates of the law
+   that Justel's consolidated text does not print (`excise_law.py`): the protected
+   customer's closed ones, those of August to October 2026, and the household steps of
+   the law of 25 October 2026 until Justel consolidates it.
 2. The user's **DSO** (distribution grid operator) sub-area network and capacity
    overlay, parsed from the same card.
 3. Federal and regional **taxes and levies**, plus (for solar) the **injection**
