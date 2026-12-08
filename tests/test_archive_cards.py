@@ -5779,9 +5779,9 @@ def test_a_card_in_one_month_folder_is_not_relisted_under_another() -> None:
     ]
 
 
-@pytest.mark.parametrize("flaky_pull", [False, True])
+@pytest.mark.parametrize("flaky", [None, "fetch", "push"])
 def test_the_archive_push_survives_the_water_archives_push(
-    tmp_path: Path, flaky_pull: bool
+    tmp_path: Path, flaky: str | None
 ) -> None:
     """be_water_prices pushes to the same main of the cards repository, and
     the concurrency group only queues runs of this repository, so a water
@@ -5790,7 +5790,8 @@ def test_the_archive_push_survives_the_water_archives_push(
     against a local repository that moved under it, must rebase and land.
 
     The step runs under bash -e, so a pull that failed once, a network blip,
-    ended the step there instead of leaving it to the next attempt."""
+    ended the step there instead of leaving it to the next attempt. A fetch
+    or a push failing once is left to the next attempt."""
     import shutil
 
     import yaml  # type: ignore[import-untyped]
@@ -5816,6 +5817,8 @@ def test_the_archive_push_survives_the_water_archives_push(
     work = tmp_path / "work"
     (work / "tmp").mkdir(parents=True)
     git("clone", "-q", "--depth=1", f"file://{origin}", "tmp/cards", cwd=work)
+    # The commit the walk cloned, which the job hands the push.
+    base = git("rev-parse", "HEAD", cwd=work / "tmp" / "cards").strip()
     water = tmp_path / "water"
     git("clone", "-q", "--depth=1", f"file://{origin}", str(water), cwd=tmp_path)
     (water / "water").mkdir()
@@ -5838,18 +5841,18 @@ def test_the_archive_push_survives_the_water_archives_push(
     stubs.mkdir()
     (stubs / "sleep").write_text("#!/bin/sh\nexit 0\n")
     (stubs / "sleep").chmod(0o755)
-    if flaky_pull:
-        # The first pull fails before touching anything; every other git
-        # call is the real one.
+    if flaky:
+        # The first fetch or push fails before touching anything; every
+        # other git call is the real one.
         (stubs / "git").write_text(
             "#!/bin/sh\n"
-            'case " $* " in *" pull "*)\n'
-            f'  if [ ! -e "{tmp_path}/pulled" ]; then : > "{tmp_path}/pulled"; exit 1; fi;;\n'
+            f'case " $* " in *" {flaky} "*)\n'
+            f'  if [ ! -e "{tmp_path}/failed" ]; then : > "{tmp_path}/failed"; exit 1; fi;;\n'
             "esac\n"
             f'exec {shutil.which("git")} "$@"\n'
         )
         (stubs / "git").chmod(0o755)
-    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
+    env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}", "BASE": base}
     # The step names its commit by its own clock, after this was read: on a
     # run across 00:00 UTC that is the day after.
     day = datetime.now(UTC).date()
@@ -5857,10 +5860,111 @@ def test_the_archive_push_survives_the_water_archives_push(
         ["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True
     )
     assert done.returncode == 0, done.stderr
+    assert (tmp_path / "failed").exists() == bool(flaky)
     log = git("log", "--format=%s", "main", cwd=origin).splitlines()
     days = (day, day + timedelta(days=1))
     assert log[0] in [f"Cards seen on {seen.isoformat()}" for seen in days]
     assert log[1] == "Water listings"
+
+
+@pytest.mark.parametrize("rewritten", [False, True])
+def test_a_hand_repair_pushed_while_the_walk_ran_is_not_undone(
+    tmp_path: Path, rewritten: bool
+) -> None:
+    """The push laid the walk's tree, built from a clone taken when the walk
+    started, over a fresh clone of main and committed the difference, so a
+    row the owner dropped meanwhile for the backfill to refetch came back
+    without a word. The tree is committed on the commit the walk cloned and
+    rebased onto main: the row stays dropped, and a walk that wrote that row
+    again stops the push rather than putting it back. The job's own steps,
+    the GitHub URL standing for a local repository."""
+    import yaml  # type: ignore[import-untyped]
+
+    def git(*args: str, cwd: Path) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    row = Path("electricity/cards/s/c/flanders")
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    (seed / row).mkdir(parents=True)
+    (seed / row / "2026-11.json").write_text('{"fee": 1089.0}\n')
+    (seed / "README.md").write_text("cards\n")
+    git("init", "-q", "-b", "main", cwd=seed)
+    git("add", "-A", cwd=seed)
+    git("commit", "-q", "-m", "Cards seen on 2026-12-01", cwd=seed)
+    git("clone", "-q", "--bare", str(seed), str(origin), cwd=tmp_path)
+    # As GitHub serves it: a commit main reaches can be fetched by its id.
+    git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=origin)
+    walk = tmp_path / "walk"
+    git("clone", "-q", "--depth=1", f"file://{origin}", str(walk), cwd=tmp_path)
+    base = git("rev-parse", "HEAD", cwd=walk).strip()
+    owner = tmp_path / "owner"
+    git("clone", "-q", str(origin), str(owner), cwd=tmp_path)
+    git("rm", "-q", str(row / "2026-11.json"), cwd=owner)
+    git("commit", "-q", "-m", "Drop the misread row", cwd=owner)
+    git("push", "-q", "origin", "HEAD:main", cwd=owner)
+
+    (walk / row / "2026-12.json").write_text('{"fee": 84.0}\n')
+    if rewritten:
+        (walk / row / "2026-11.json").write_text('{"fee": 89.0}\n')
+    work = tmp_path / "work"
+    shutil.copytree(walk / "electricity", work / "tmp" / "indexed" / "electricity")
+    (work / "tmp" / "indexed" / "README.md").write_text("cards\n")
+
+    steps = yaml.safe_load(
+        (
+            Path(__file__).resolve().parents[1] / ".github/workflows/archive_cards.yml"
+        ).read_text()
+    )["jobs"]["push"]["steps"]
+    env = {
+        **os.environ,
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.file://{origin}.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://github.com/renaudallard/be_price_cards.git",
+        "GIT_ALLOW_PROTOCOL": "file",
+        "CARDS_REPO": "renaudallard/be_price_cards",
+        "GH_TOKEN": "",
+    }
+
+    def run(
+        name: str, cwd: Path = work, handed: str = base
+    ) -> subprocess.CompletedProcess[str]:
+        script = next(s["run"] for s in steps if name in (s.get("id"), s.get("name")))
+        return subprocess.run(
+            ["bash", "-e", "-c", script],
+            cwd=cwd,
+            env={**env, "BASE": handed},
+            capture_output=True,
+            text=True,
+        )
+
+    def subjects() -> list[str]:
+        return git("log", "--format=%s", "main", cwd=origin).splitlines()
+
+    assert run("Check out the cards repository").returncode == 0
+    assert run("Lay the indexed files over the clone").returncode == 0
+    pushed = run("push")
+    held = git("ls-tree", "-r", "--name-only", "main", cwd=origin).split()
+    if rewritten:
+        assert pushed.returncode == 1
+        assert f"{row}/2026-11.json" in pushed.stderr
+        assert subjects() == ["Drop the misread row", "Cards seen on 2026-12-01"]
+        assert held == ["README.md"]
+    else:
+        assert pushed.returncode == 0, pushed.stderr
+        assert subjects()[1:] == ["Drop the misread row", "Cards seen on 2026-12-01"]
+        assert held == ["README.md", f"{row}/2026-12.json"]
+    # What the walk hands over is held to the shape of a commit id.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    refused = run("Check out the cards repository", elsewhere, "main")
+    assert refused.returncode == 1 and not (elsewhere / "tmp" / "cards").exists()
 
 
 def _archive_jobs() -> dict[str, Any]:
@@ -6321,9 +6425,10 @@ def test_the_cards_token_is_on_no_command_line(tmp_path: Path) -> None:
         "GIT_ALLOW_PROTOCOL": "file",
     }
 
-    def run(job: str, step_id: str, cwd: Path) -> None:
+    def run(job: str, step_id: str, cwd: Path, **handed: str) -> None:
         step = next(s for s in _archive_jobs()[job]["steps"] if s.get("id") == step_id)
-        # The step's own env, the cards secret standing in as the token.
+        # The step's own env, the cards secret standing in as the token, and
+        # what the jobs before it hand over.
         given = {
             name: token if "secrets." in str(value) else str(value)
             for name, value in step.get("env", {}).items()
@@ -6331,7 +6436,7 @@ def test_the_cards_token_is_on_no_command_line(tmp_path: Path) -> None:
         done = subprocess.run(
             ["bash", "-e", "-c", step["run"]],
             cwd=cwd,
-            env={**env, **given},
+            env={**env, **given, **handed},
             capture_output=True,
             text=True,
         )
@@ -6357,9 +6462,16 @@ def test_the_cards_token_is_on_no_command_line(tmp_path: Path) -> None:
     subprocess.run(
         ["git", "clone", "-q", cards_url, "tmp/cards"], cwd=work, env=env, check=True
     )
+    base = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=work / "tmp" / "cards",
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
     (work / "tmp" / "cards" / "electricity").mkdir()
     (work / "tmp" / "cards" / "electricity" / "row.json").write_text("{}\n")
-    run("push", "push", work)
+    run("push", "push", work, BASE=base)
     assert subjects()[0].startswith("Cards seen on ")
 
     argv = log.read_text()

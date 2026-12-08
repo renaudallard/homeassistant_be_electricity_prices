@@ -57,16 +57,22 @@ concurrency:
 # could leave a git hook, a git config entry or a GITHUB_ENV line for any
 # later step on their runner; neither is given the token. The three jobs
 # that hold it, keep, push and token, run only gh, git, jq and the issue
-# script, and take nothing from the other jobs but artifacts: plain files,
-# never a .git directory. ocr and report file issues with github.token alone,
-# and with token they are the only jobs whose github.token may write one:
-# every job's runner holds its token, the walk's and the index's included.
+# script, and take nothing from the other jobs but artifacts, plain files
+# and never a .git directory, and the commit id the walk cloned, which the
+# push holds to the shape of one. ocr and report file issues with
+# github.token alone, and with token they are the only jobs whose
+# github.token may write one: every job's runner holds its token, the
+# walk's and the index's included.
 jobs:
   walk:
     runs-on: ubuntu-latest
     # The walk's own budget sits on its step below; this only bounds the
     # install and the hand-over around it.
     timeout-minutes: 420
+    # The commit of the cards repository the walk's tree was built from,
+    # which the push lays that tree on.
+    outputs:
+      base: ${{ steps.cards.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +116,7 @@ jobs:
             numpy==2.5.4 pypdfium2==5.14.0
 
       - name: Check out the cards repository
+        id: cards
         # Everything a card leaves behind lives in be_price_cards, beside
         # the cards themselves: the rows, the texts they were parsed from,
         # the manifest and the sheets. None of it belongs in the
@@ -122,6 +129,7 @@ jobs:
         run: |
           git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
           mkdir -p tmp/cards/electricity
+          echo "base=$(git -C tmp/cards rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Size the walk's budget
         id: budget
@@ -672,15 +680,29 @@ jobs:
     # dependencies: a fresh clone, the indexed files laid over it as plain
     # files, git. The token reaches git through gh's credential helper,
     # which reads GH_TOKEN, so it is on no command line and in no file.
-    needs: index
+    needs: [walk, index]
     if: ${{ !cancelled() && needs.index.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out the cards repository
+        id: clone
+        # At the commit the walk cloned, which its tree was built from. Laid
+        # over main instead, that tree undid without a word whatever was
+        # pushed while the walk ran, a hand repair of a row included.
         env:
           CARDS_REPO: renaudallard/be_price_cards
-        run: git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
+          BASE: ${{ needs.walk.outputs.base }}
+        run: |
+          # From the job that runs third-party code, so held to the shape of
+          # a commit id before git sees it.
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "the walk handed over no commit it was built from" >&2
+            exit 1
+          fi
+          git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
+          git -C tmp/cards fetch -q --depth=1 origin "$BASE"
+          git -C tmp/cards checkout -q -b walk "$BASE"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -689,7 +711,9 @@ jobs:
 
       - name: Lay the indexed files over the clone
         # The electricity tree is replaced whole, so a row the walk pruned
-        # goes, and the root README is the one the three archives share.
+        # goes, and the root README is the one the three archives share. On
+        # the walk's own commit, so the commit made of it holds what the walk
+        # changed and nothing a later commit did.
         run: |
           rm -rf tmp/cards/electricity
           cp -R tmp/indexed/electricity tmp/cards/electricity
@@ -699,6 +723,7 @@ jobs:
         id: push
         env:
           GH_TOKEN: ${{ secrets.BE_ELECTRICITY_CARDS }}
+          BASE: ${{ needs.walk.outputs.base }}
         run: |
           cd tmp/cards
           git add -A
@@ -709,26 +734,35 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Only the helper's name goes into .git/config; it hands git the
-          # token from GH_TOKEN when the push or the pull asks for one.
+          # token from GH_TOKEN when the push or a fetch asks for one.
           git config credential.helper ''
           git config --add credential.helper '!gh auth git-credential'
           git commit -q -m "Cards seen on $(date -u +%Y-%m-%d)"
-          # The gas and water archives push to the same main, and the
-          # concurrency group only queues runs of this repository, so their
-          # daily push can land between this job's clone and this push. The
-          # three trees share one path, the root README.md, which all three
-          # jobs write with the same text, so rebasing onto another job's
-          # commit is conflict-free: a rejected push fetches, rebases and
-          # tries again rather than losing the run. Should one of the texts
-          # drift, -X theirs (the commit being replayed) keeps this job's.
-          # A pull that fails, a network blip or a rebase that stops, is left
-          # to the next attempt rather than ending the step.
+          # The commit holds what the walk changed since its clone, and is
+          # rebased onto main as it stands, which keeps whatever was pushed
+          # meanwhile: the gas and water archives' daily commits, which share
+          # one path with this tree, the root README.md all three write with
+          # the same text, and any hand repair. A commit that changed a file
+          # the walk changed too stops the rebase, and the push, rather than
+          # being undone; the next run starts from it. The concurrency group
+          # only queues runs of this repository, so another push can land
+          # before this one: a rejected push fetches and rebases again. A
+          # fetch or a push that fails, a network blip, is left to the next
+          # attempt rather than ending the step.
+          upstream=$BASE
           for attempt in 1 2 3 4 5; do
-            git push -q origin HEAD:main && exit 0
+            if git fetch -q origin main; then
+              if ! git rebase -q --onto origin/main "$upstream"; then
+                echo "main changed files the walk changed too since its clone, so nothing was pushed:" >&2
+                git diff --name-only --diff-filter=U >&2
+                git rebase --abort
+                exit 1
+              fi
+              upstream=$(git rev-parse origin/main)
+              git push -q origin HEAD:main && exit 0
+            fi
             [ "$attempt" -lt 5 ] || break
             sleep $((attempt * 3))
-            git pull -q --rebase -X theirs origin main \
-              || git rebase --abort 2>/dev/null || true
           done
           exit 1
 

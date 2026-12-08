@@ -2084,15 +2084,16 @@ alone, as the workflow once did, left it to every step after. Neither job is giv
 its env or as a checkout credential (both check out with `persist-credentials: false`). The three
 jobs that hold it, `keep`, `push` and `token`, run only gh, git, jq and the issue script
 (`scripts/file_ci_issue.sh`), and take nothing from the other jobs but artifacts, plain files and
-never a `.git` directory
+never a `.git` directory, and the commit id the walk cloned, which the push holds to the shape
+of one before git sees it
 (`test_a_token_never_shares_a_job_with_third_party_code`):
 
 | Job | Token | Does |
 | --- | --- | --- |
-| `walk` | no | clones `be_price_cards` shallow and without credentials under `tmp/cards`, runs `scripts/archive_cards.py --out tmp/cards/electricity`, hands the tree and `tmp/pdfs` over |
+| `walk` | no | clones `be_price_cards` shallow and without credentials under `tmp/cards`, runs `scripts/archive_cards.py --out tmp/cards/electricity`, hands the tree and `tmp/pdfs` over, and the commit it cloned as a job output |
 | `keep` | yes | uploads the PDFs to the releases and hands the updated `pdfs.json` over |
 | `index` | no | rewrites the sheets with that manifest (`--index-only`), writes the two READMEs, hands the lot over |
-| `push` | yes | clones the repository afresh, lays the handed-over files over it and commits and pushes when the tree changed, the push and its rebase getting the token from gh's credential helper (`gh auth git-credential`), which reads `GH_TOKEN`, so it is on no command line and in no file (`test_the_cards_token_is_on_no_command_line`) |
+| `push` | yes | clones the repository at the commit the walk cloned, lays the handed-over files over it and, when the tree changed, commits them there, rebases the commit onto `main` and pushes, the fetch and the push getting the token from gh's credential helper (`gh auth git-credential`), which reads `GH_TOKEN`, so it is on no command line and in no file (`test_the_cards_token_is_on_no_command_line`) |
 | `token` | yes | asks GitHub when the token expires and files the expiry warning below, after the push so a failure here cannot hold the day's rows back |
 
 The OCR issues and the failure issue run in two small jobs after these, `ocr` and `report`.
@@ -2181,13 +2182,22 @@ by it and this repository's own token stays read-only. Concurrency is queued rat
 (`cancel-in-progress: false`): a manual run overlapping the schedule would otherwise push the
 same day twice and lose the second push as non-fast-forward. That group only queues runs of this
 repository, and the gas and water integrations push their own archives to the same `main`,
-usually minutes apart. The trees share one path, the root `README.md`, which the three jobs
-write with the same text, so no racing commit changes what another wrote there. A rejected push
-therefore fetches, rebases onto the other commit without a conflict and tries again, up to five
-times, rather than losing everything the run wrote
-(`test_the_archive_push_survives_the_water_archives_push`). Should one of the README texts drift,
-`-X theirs` keeps this job's. The step runs under `bash -e`, so a pull that fails, a network blip
-or a rebase that stops, is aborted and left to the next attempt rather than ending the step.
+usually minutes apart, and the maintainer pushes a hand repair now and then, a misread row
+dropped for the backfill to read again. The push used to lay the walk's tree over a fresh clone
+of `main`, and that tree, built from a clone taken when the walk started, undid whatever had been
+pushed since without a word. The walk now hands over the commit it cloned; the push commits the
+walk's tree on that commit, so the commit holds what the walk changed and nothing else, and
+rebases it onto `main` as it stands. A commit that changed none of the files the walk changed is
+kept: the gas and water trees share one path with this one, the root `README.md`, which the
+three jobs write with the same text. A commit that changed one of them, a hand repair of a row
+the walk wrote again, stops the rebase and the push, which the failure issue reports, rather
+than being undone, and the next run starts from it
+(`test_a_hand_repair_pushed_while_the_walk_ran_is_not_undone`); the rebase no longer takes
+`-X theirs`, which settled such a conflict in the walk's favour. A rejected push fetches,
+rebases and tries again, up to five times, rather than losing everything the run wrote
+(`test_the_archive_push_survives_the_water_archives_push`). The step runs under `bash -e`, so a
+fetch or a push that fails, a network blip, is left to the next attempt rather than ending the
+step.
 
 Mega has blocked the GitHub runner address range before (its listing fetch timed out only from
 Actions, from 2026-07-06 on). On such a day the script gives the supplier up after three network
