@@ -62,6 +62,8 @@ from custom_components.be_electricity_prices.coordinator import BePricesCoordina
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
+    InjectionRates,
+    TimeOfUseRates,
 )
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
@@ -96,13 +98,13 @@ async def _entry(hass: HomeAssistant, **extra: Any) -> MockConfigEntry:
     from custom_components.be_electricity_prices import async_setup
 
     assert await async_setup(hass, {})
-    entry = make_entry(
-        solar_regime="compensation",
-        solar_kva=4.0,
-        consumption_kwh="sensor.cons",
-        injection_kwh="sensor.inj",
-        **extra,
-    )
+    data: dict[str, Any] = {
+        "solar_regime": "compensation",
+        "solar_kva": 4.0,
+        "consumption_kwh": "sensor.cons",
+        "injection_kwh": "sensor.inj",
+    }
+    entry = make_entry(**(data | extra))
     entry.add_to_hass(hass)
     coordinator = BePricesCoordinator(hass, entry)
     coordinator._set_snapshot(SNAP)
@@ -620,6 +622,72 @@ async def test_a_failed_recorder_read_is_not_covered(
     assert got["failed"]["covered"] is False
     assert got["ok"]["meters_not_read"] == []
     assert got["failed"]["meters_not_read"] == ["sensor.inj"]
+    # It reads as a feed-in meter gone silent too, and is named once.
+    assert got["ok"]["meters_silent"] == got["failed"]["meters_silent"] == {}
+
+
+_FEED_IN = InjectionRates(current=0.05)
+
+
+@pytest.mark.parametrize("regime", ["compensation", "injection"])
+@pytest.mark.parametrize(
+    "energy",
+    [FixedRates(single=0.30), TimeOfUseRates(peak=0.35, transition=0.30, offpeak=0.25)],
+    ids=["per day", "hourly"],
+)
+async def test_a_feed_in_meter_that_stopped_is_not_covered(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    regime: str,
+    energy: Any,
+) -> None:
+    """The feed-in meter stops on 5 April while consumption carries on. The
+    walk bills the 25 days after it without their feed-in and counts them as
+    seen, by the day as by the hour, so the answer names the meter with those
+    days and is not covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=energy, injection=_FEED_IN)
+    entry = await _entry(hass, solar_regime=regime)
+    entry.runtime_data._set_snapshot(snap)
+    daily = energy_meters._recorder_daily_kwh
+    flat = {
+        (m, d, h): 1.0 for m in range(1, 13) for d in range(1, 32) for h in range(24)
+    }
+    stop = dt_util.as_utc(dt_util.start_of_local_day(date(2026, 4, 6))).timestamp()
+    stopped = False
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        rows = _rows(entity_id, start, end, period)
+        if stopped and entity_id == "sensor.inj":
+            return [row for row in rows if row["start"] < stop]
+        return rows
+
+    got = {}
+    with (
+        _offline({2026: flat}),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        for stopped in (False, True):
+            got[stopped] = await _cost(
+                hass, entry.entry_id, "2026-02-01", "2026-04-30", hass_admin_user.id
+            )
+    whole, cut = got[False], got[True]
+    assert whole["covered"] is True
+    assert whole["meters_silent"] == {}
+    unit = "days" if isinstance(energy, FixedRates) else "hours"
+    counted = cut["breakdown"]
+    assert counted[f"{unit}_seen"] == counted[f"{unit}_elapsed"]
+    assert counted[f"{unit}_priced"] == counted[f"{unit}_seen"]
+    assert cut["cost"] > whole["cost"]
+    assert cut["covered"] is False
+    assert cut["meters_silent"] == {"sensor.inj": 25}
+    assert cut["meters_not_read"] == []
 
 
 @pytest.mark.parametrize(

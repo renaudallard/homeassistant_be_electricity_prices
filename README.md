@@ -1882,7 +1882,11 @@ own table until the read works, is listed in `network_months_not_read`;
 the month the contract was signed in, when the window reaches the months that
 card prices and it could not be read just now, each month then billed on its
 own card until the read works, is `signing_month_not_read` (`null` otherwise); a
-meter the recorder failed to read is listed in `meters_not_read`. The answer has the
+meter the recorder failed to read is listed in `meters_not_read`; a meter that
+stopped recording while the meter on the other side carried on, or recorded
+nothing in the window, is listed in `meters_silent` with the days it did not
+report (`sensor.inj: 25`), a feed-in meter's days billed without their feed-in
+and a consumption meter's on neither side. The answer has the
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is

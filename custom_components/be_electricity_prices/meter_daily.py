@@ -145,6 +145,7 @@ async def _resolve_daily_kwh(
     *,
     meter: MeterType | None = None,
     billed: dict[str, tuple[str, ...]] | None = None,
+    silent_days: set[date] | None = None,
 ) -> dict[date, tuple[float, float, float, float]] | None:
     """Per-day (day_cons, night_cons, day_inj, night_inj) from recorder.
 
@@ -192,8 +193,11 @@ async def _resolve_daily_kwh(
     off, under ``consumption`` and ``injection``, and those of a side that
     went silent under the other under ``silent``, of a pair the registers
     that did (:func:`_silent_sensors`): what the diagnostics name beside a
-    per-day bill. Such a call reads the recorder rather than the
-    memo, which keeps only the kWh.
+    per-day bill. ``silent_days``, when given, is filled with the days that
+    side did not report which the comparison acted on: a silent injection
+    side's, billed without their feed-in, a silent consumption side's, left
+    out of both. Such a call reads the recorder rather than the memo, which
+    keeps only the kWh.
 
     Returns ``None`` when neither side has any meter inputs at all
     or when either side has an uncovered partial register wiring.
@@ -220,7 +224,7 @@ async def _resolve_daily_kwh(
         window_start,
         today,
     )
-    if memo is not None and key in memo and billed is None:
+    if memo is not None and key in memo and billed is None and silent_days is None:
         cached = memo[key]
         return None if cached is None else dict(cached)
     out: dict[date, list[float]] = {}
@@ -376,6 +380,8 @@ async def _resolve_daily_kwh(
         billed["silent"] = _silent_sensors(
             billed.get(silent, ()), last.get(slot, ()), reported.get(other, set())
         )
+    if silent_days is not None and silent is not None:
+        silent_days.update(both if silent == "consumption" else feed_in)
     for day in pair_gaps.get(0, set()) | both:
         out.pop(day, None)
     for day in feed_in:

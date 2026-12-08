@@ -223,7 +223,9 @@ class MeteredSides:
     injection did not report stays billed on consumption without its feed-in.
     ``silent`` names the sensors of the side that went silent, for the
     Repairs card: of a register pair, the halves that did
-    (:func:`_silent_sensors`).
+    (:func:`_silent_sensors`). ``silent_hours`` are the hours it did not
+    report that the comparison acted on: a silent injection side's, billed
+    without their feed-in, a silent consumption side's, left out of both.
 
     ``injection_as_read`` is the injection side before the comparison, for
     the feed-in credit added to the per-day walk, which compares the two
@@ -237,6 +239,7 @@ class MeteredSides:
     injection_as_read: MeteredHours = field(
         default_factory=lambda: MeteredHours({}, ())
     )
+    silent_hours: frozenset[datetime] = frozenset()
 
 
 async def _metered_sides(
@@ -290,6 +293,7 @@ async def _metered_sides(
         ),
         silent,
         inj,
+        frozenset(both if side == "consumption" else feed_in),
     )
 
 

@@ -32,9 +32,11 @@ whole window, as the meter readout that closes a bill settles it. A month no
 card of its own is found for bills on the current card, as the walk has it,
 and is named in the answer, which is then not covered, as is a card or a
 network sheet the walk could not read just now and billed on another
-meanwhile, which the statistics backfill leaves out for a later run. A cut
-at 1 January, as the first contract year's walk makes, would net each side
-on its own.
+meanwhile, which the statistics backfill leaves out for a later run. So is a
+meter that went silent while the other side carried on: the walk bills a
+feed-in meter's missing days without their feed-in and counts them as seen.
+A cut at 1 January, as the first contract year's walk makes, would net each
+side on its own.
 
 What the walk is handed is what the live tick hands it, for the days asked:
 the day-ahead those days need, held from the tick's prune while it runs, the
@@ -50,10 +52,12 @@ are refused rather than billed on the wrong supplier.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
@@ -68,8 +72,10 @@ from .bill_check import _months, has_own_card
 from .cohort import _cohort_legs
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
-from .energy_meters import noting_failed_reads
+from .energy_meters import memoise_meter_reads, noting_failed_reads
 from .fees import bills_capacity
+from .meter_daily import _resolve_daily_kwh
+from .meter_hourly import _metered_sides
 from .providers import get as get_extractor
 from .signing_card import signing_card_not_read
 from .snapshot_months import month_card
@@ -202,7 +208,8 @@ def _covered(breakdown: dict[str, float]) -> bool:
     """Whether the walk read and priced every day or hour of the window:
     the meters reported each one, the cards priced each one, energy
     included, and every exported hour got its credit. The walk counts hours
-    on its hourly branches and days on the daily one."""
+    on its hourly branches and days on the daily one, and counts a day a
+    silent feed-in meter left as seen (:func:`_silent_meters`)."""
     seen = breakdown.get("days_seen", breakdown.get("hours_seen"))
     priced = breakdown.get("days_priced", breakdown.get("hours_priced"))
     elapsed = breakdown.get("days_elapsed", breakdown.get("hours_elapsed"))
@@ -212,6 +219,36 @@ def _covered(breakdown: dict[str, float]) -> bool:
         and priced == seen
         and not breakdown.get("injection_hours_uncredited")
     )
+
+
+async def _silent_meters(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    start: date,
+    end: date,
+    breakdown: Mapping[str, float],
+) -> dict[str, JsonValueType]:
+    """The meters of a side the walk found silent under the other from
+    ``start`` to ``end`` (``meter_faults._silent_periods``), each with how
+    many of those days it did not report: a feed-in meter's are billed
+    without their feed-in and still count as seen, a consumption meter's are
+    left out of both sides. Read as the walk read them, per day where it
+    counted days, hour by hour where it counted hours, a day then counted
+    whole or in part, and nothing where it read no meter."""
+    if "days_seen" in breakdown:
+        billed: dict[str, tuple[str, ...]] = {}
+        days: set[date] = set()
+        await _resolve_daily_kwh(
+            hass, entry, end, start=start, billed=billed, silent_days=days
+        )
+        return {sensor: len(days) for sensor in billed.get("silent", ())}
+    if "hours_seen" not in breakdown:
+        return {}
+    sides = await _metered_sides(hass, entry, start, end)
+    if sides is None:
+        return {}
+    count = len({dt_util.as_local(hour).date() for hour in sides.silent_hours})
+    return {sensor: count for sensor in sides.silent}
 
 
 async def _figures_not_read(coordinator: BePricesCoordinator, month: date) -> bool:
@@ -299,7 +336,9 @@ async def window_cost(
         breakdown: dict[str, float] = {}
         # A read the recorder failed reads as a meter that measured nothing,
         # which no bill is held against: the answer names it, not covered.
-        with noting_failed_reads() as failed:
+        # Each meter is read once, by the walk, and the side it found silent
+        # is told again from those rows.
+        with memoise_meter_reads({}), noting_failed_reads() as failed:
             cost = await _compute_current_year_cost(
                 coordinator.hass,
                 coordinator._session,
@@ -317,6 +356,9 @@ async def window_cost(
                 window_start_override=start,
                 window_end=end,
                 snapshot_raw=raw,
+            )
+            silent = await _silent_meters(
+                coordinator.hass, entry, start, end, breakdown
             )
     finally:
         coordinator._spot_prune_holds -= 1
@@ -350,6 +392,8 @@ async def window_cost(
         coordinator.hass, coordinator._session, extractor, entry, end
     )
     unread: list[JsonValueType] = [*sorted(failed)]
+    # A meter whose read failed looks silent too, and is named as not read.
+    silent = {sensor: days for sensor, days in silent.items() if sensor not in failed}
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
@@ -362,6 +406,7 @@ async def window_cost(
             and signing is None
             and not profiles
             and not failed
+            and not silent
         ),
         "days": (end - start).days + 1,
         "months_on_stand_in_card": stand_in,
@@ -369,6 +414,7 @@ async def window_cost(
         "network_months_not_read": network,
         "signing_month_not_read": None if signing is None else f"{signing:%Y-%m}",
         "meters_not_read": unread,
+        "meters_silent": silent,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
         "load_profile": rlp is not None,

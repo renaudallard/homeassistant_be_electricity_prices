@@ -827,7 +827,15 @@ dates, both days billed) at, for a supplier's bill to be held against
 Developer tools > Actions and from another integration (eneco_be reads its
 `cost` and `covered`), never from the UI. The window is refused by
 `check_window` (the `window_*` errors below). The answer's keys are described
-in the README's bill_cost section.
+in the README's bill_cost section. A side that went silent under the other
+(`_silent_periods`, `meter_faults.py`) is not in the walk's counts, since a
+day a feed-in meter left is billed on its consumption and counted as seen, so
+it is told again from the rows the walk read, one recorder read per meter
+under `memoise_meter_reads` (`_silent_meters`, by the reader the walk used:
+`_resolve_daily_kwh` where it counted days, `_metered_sides` where it counted
+hours), named in `meters_silent` with the days it did not report, and the
+answer is not covered. A meter whose read failed is named in
+`meters_not_read` instead.
 
 ### Service exceptions
 

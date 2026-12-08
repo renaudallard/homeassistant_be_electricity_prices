@@ -213,7 +213,9 @@ bill_cost:
     months billed on its card and that card could not be read just now,
     the years whose own load or solar profile could not be read
     just now, weighted on another year's or on none, the meters the
-    recorder could not read, and the walk's breakdown.
+    recorder could not read, the meters that stopped recording while
+    the other side carried on, with the days each did not report, and
+    the walk's breakdown.
     Changes nothing.
   fields:
     entry_id:
