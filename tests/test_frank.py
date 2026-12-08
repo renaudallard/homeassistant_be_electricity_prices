@@ -31,12 +31,13 @@ import contextlib
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
     snapshot_resolve,
@@ -626,6 +627,77 @@ async def test_the_household_card_wins_over_a_newer_pro_card(
     monkeypatch.setattr(frank, "_sanity_query", query)
     url, label = await frank._resolve_pdf_url(None, "frank_dynamic_jn")  # type: ignore[arg-type]
     assert (url, label) == ("https://cdn.sanity.io/jn.pdf", "november 2026")
+
+
+# The uploads the card archive read on 30 November 2026, newest first, the file
+# names and creation stamps verbatim: December's cards went up that day.
+_UPLOADS_2026_11_30 = [
+    ("2026-11-30T14:03:37Z", "Elektriciteit Dynamisch JN December 2026"),
+    ("2026-11-30T12:47:18Z", "Elektriciteit Dynamisch HV December 2026"),
+    ("2026-11-30T12:40:35Z", "Elektriciteit Dynamisch December 2026"),
+    ("2026-11-30T10:52:39Z", "Dynamisch Plus December 2026"),
+    ("2026-10-30T14:00:09Z", "Elektriciteit Dynamisch HV November 2026"),
+    ("2026-10-30T13:59:06Z", "Elektriciteit Dynamisch JN November 2026"),
+    ("2026-10-30T12:40:11Z", "Elektriciteit Dynamisch November 2026"),
+]
+
+
+def _uploads(rows: list[tuple[str, str]]) -> Callable[..., Any]:
+    async def query(_session: object, _query: str) -> list[dict[str, str]]:
+        return [
+            {
+                "_createdAt": stamp,
+                "originalFilename": f"Frank Energie Tariefkaart {name}.pdf",
+                "url": f"https://cdn.sanity.io/files/{name.replace(' ', '_')}.pdf",
+            }
+            for stamp, name in rows
+        ]
+
+    return query
+
+
+@pytest.mark.parametrize(
+    ("now", "month"),
+    [
+        pytest.param("2026-11-30 18:27:00+01:00", "november 2026", id="30-november"),
+        # 23:30 UTC is past midnight in Brussels: December has begun there.
+        pytest.param("2026-11-30 23:30:00+00:00", "december 2026", id="1-december"),
+    ],
+)
+async def test_next_month_s_card_waits_for_its_month_in_belgium(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any, now: str, month: str
+) -> None:
+    """Frank uploads a month's cards 7 to 35 hours before it begins, and the
+    newest upload was served at once: on 30 September 2026 HV's October card
+    priced its last hours at 1,57 c€/kWh more. The probe keys on the card
+    served, so it moves when December begins and not when it is uploaded."""
+    # Home Assistant kept on UTC (the conftest restores its zone): the month
+    # turns at midnight in Brussels.
+    dt_util.set_default_time_zone(UTC)
+    freezer.move_to(now)
+    monkeypatch.setattr(frank, "_sanity_query", _uploads(_UPLOADS_2026_11_30))
+    for tier, name in (
+        ("frank_dynamic", "Elektriciteit_Dynamisch"),
+        ("frank_dynamic_hv", "Elektriciteit_Dynamisch_HV"),
+        ("frank_dynamic_jn", "Elektriciteit_Dynamisch_JN"),
+    ):
+        url, label = await frank._resolve_pdf_url(None, tier)  # type: ignore[arg-type]
+        assert label == month
+        assert (
+            url
+            == f"https://cdn.sanity.io/files/{name}_{month.title().replace(' ', '_')}.pdf"
+        )
+        assert await frank.probe(None, tier, REGION_FLANDERS) == url  # type: ignore[arg-type]
+
+
+async def test_a_tier_with_only_next_month_s_card_is_served_it(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """A tier whose first card is next month's has nothing else to serve."""
+    freezer.move_to("2026-11-30 18:27:00+01:00")
+    monkeypatch.setattr(frank, "_sanity_query", _uploads(_UPLOADS_2026_11_30))
+    _url, label = await frank._resolve_pdf_url(None, "frank_dynamic_plus")  # type: ignore[arg-type]
+    assert label == "december 2026"
 
 
 # ---- the September 2026 filename rename ------------------------------------------

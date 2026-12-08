@@ -72,7 +72,7 @@ from ._rates import (
     TariffKind,
 )
 from ._settle import settled_injection
-from ._validity import archive_validity_check
+from ._validity import ahead_in_belgium, archive_validity_check
 from .base import (
     DsoOverlay,
     ExtractorError,
@@ -217,6 +217,10 @@ def _resolve_card(
 ) -> tuple[str, str]:
     """The card URL and label for ``month`` out of an already-fetched listing.
 
+    With no ``month``, the newest card of a month that has begun in Belgium,
+    or the newest when none has: Trevion listed December 2026's cards on
+    30 November, and the running month's card holds until its month ends.
+
     Split from the fetch so that settling a month on the next month's card
     costs one PDF and not a second round trip for the page both months are
     listed on, which is the discipline ``ebem._archived_card`` keeps.
@@ -248,6 +252,8 @@ def _resolve_card(
             raise ExtractorError(
                 f"Trevion: no archived card for {contract.id} {month:%Y-%m}"
             )
+    else:
+        parsed = [item for item in parsed if not ahead_in_belgium(item[2])] or parsed
     path, stamp, _ = max(parsed, key=lambda item: item[2])
     return path, f"{stamp[:4]}-{stamp[4:]}"
 

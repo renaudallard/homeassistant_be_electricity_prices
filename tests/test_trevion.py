@@ -30,11 +30,12 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS, REGION_FLANDERS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
@@ -480,6 +481,54 @@ async def test_listing_resolves_the_newest_month_of_a_product() -> None:
     url, label = await _find_card(make_text_session(html), contract)
     assert label == "2026-09"
     assert "202609" in url
+
+
+# The cards the listing held on 30 November 2026, as the card archive read it:
+# December's were up, beside November's for two products and alone for one.
+_LISTING_2026_11_30 = "\n".join(
+    f'<a href="https://trevion.be/tariefkaarten/{name}">x</a>'
+    for name in (
+        "Tariefkaart-Groene-Stroom-Flex-Particulier-202612.pdf",
+        "Tariefkaart-EnergreenByTrevion-Particulier-202612.pdf",
+        "Tariefkaart-EnergreenByTrevion-Particulier-202611.pdf",
+        "Tariefkaart-Groene-Stroom-Flex-Particulier-202611.pdf",
+        "Tariefkaart-FlexiO-Max-by-Trevion-Particulier-202612.pdf",
+    )
+)
+
+
+@pytest.mark.parametrize(
+    ("now", "month"),
+    [
+        pytest.param("2026-11-30 18:27:00+01:00", "202611", id="30-november"),
+        # 23:30 UTC is past midnight in Brussels: December has begun there.
+        pytest.param("2026-11-30 23:30:00+00:00", "202612", id="1-december"),
+    ],
+)
+async def test_next_month_s_card_waits_for_its_month_in_belgium(
+    freezer: Any, now: str, month: str
+) -> None:
+    """The newest card was served as soon as it was listed, so the running
+    month's last hours priced on the next one's. The probe resolves the same
+    card, so it moves when December begins. A product listing only next
+    month's card has nothing else to serve."""
+    # Home Assistant kept on UTC (the conftest restores its zone): the month
+    # turns at midnight in Brussels.
+    dt_util.set_default_time_zone(UTC)
+    freezer.move_to(now)
+    session = make_text_session(_LISTING_2026_11_30)
+    for cid, name in (
+        ("energreen", "EnergreenByTrevion"),
+        ("groene_stroom_flex", "Groene-Stroom-Flex"),
+    ):
+        url, label = await _find_card(session, _BY_ID[cid])
+        assert label == f"{month[:4]}-{month[4:]}"
+        assert url == (
+            f"https://trevion.be/tariefkaarten/Tariefkaart-{name}-Particulier-{month}.pdf"
+        )
+        assert await probe(session, cid, REGION_FLANDERS) == url
+    _url, label = await _find_card(session, _BY_ID["flexio_max"])
+    assert label == "2026-12"
 
 
 async def test_fetch_for_month_takes_the_requested_month_not_the_newest(

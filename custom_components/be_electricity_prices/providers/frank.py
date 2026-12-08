@@ -128,6 +128,7 @@ from ._rates import (
     SpotMonthlyRates,
 )
 from ._validity import (
+    ahead_in_belgium,
     archive_validity_check,
     parse_valid_until,
     scan_month_end,
@@ -313,7 +314,10 @@ async def _resolve_pdf_url(
 ) -> tuple[str, str]:
     """Return (pdf_url, publication_label) for the requested tier and month.
 
-    When *target_month* is None the latest available card is returned.
+    When *target_month* is None the newest upload of a month that has begun
+    in Belgium is returned, or the newest upload when none has: Frank uploads
+    a month's cards 7 to 35 hours before it begins, and the running month's
+    card holds until then.
     """
     suffix = _TIER_SUFFIX.get(contract_id)
     if suffix is None and contract_id not in _VALID_IDS:
@@ -348,19 +352,36 @@ async def _resolve_pdf_url(
             + (f" ({target_month})" if target_month else "")
         )
     matches.sort(key=lambda r: r.get("_createdAt", ""), reverse=True)
+    if target_month is None:
+        begun = [
+            r
+            for r in matches
+            if (month := _card_month(r.get("originalFilename", ""))) is None
+            or not ahead_in_belgium(month)
+        ]
+        matches = begun or matches
     best = matches[0]
     url = best.get("url")
     if not isinstance(url, str) or on_hosts(url, _CARD_HOSTS) is None:
         raise ExtractorError(
             f"Frank Energie tariff card for {contract_id} is not on Sanity's file host"
         )
-    fname = best.get("originalFilename", "")
-    m = re.search(
-        r"(" + "|".join(re.escape(n) for n in _NL_MONTHS_TITLE) + r")\s+(\d{4})",
-        fname,
-    )
-    label = f"{m.group(1).lower()} {m.group(2)}" if m else ""
+    month = _card_month(best.get("originalFilename", ""))
+    label = f"{_NL_MONTHS[month.month - 1]} {month.year}" if month else ""
     return url, label
+
+
+_CARD_MONTH_RE = re.compile(
+    r"(" + "|".join(re.escape(n) for n in _NL_MONTHS_TITLE) + r")\s+(20\d{2})"
+)
+
+
+def _card_month(filename: str) -> date | None:
+    """The month a file name gives, "December 2026", or None."""
+    m = _CARD_MONTH_RE.search(filename)
+    if m is None:
+        return None
+    return date(int(m.group(2)), _NL_MONTHS_TITLE.index(m.group(1)) + 1, 1)
 
 
 # ---- public entry points -----------------------------------------------------
@@ -505,19 +526,22 @@ async def probe(
     contract_id: str,
     region: str,
 ) -> str | None:
+    """The card URL the fetcher would resolve for ``contract_id``.
+
+    The newest upload of any tier flipped the key the moment next month's
+    cards went up, a day early, and then held it through the 1st, so the
+    running month's card stayed served into the new month. Each upload is
+    its own asset at its own URL, so the URL moves with a new card of a
+    month that has begun and when a month begins. ``None`` on a failed
+    resolve, so the TTL takes over.
+    """
     if contract_id not in _VALID_IDS:
         return None
-    q = (
-        _card_select(_PRODUCT[contract_id])
-        + "] | order(_createdAt desc)[0]{_createdAt}"
-    )
     try:
-        rows = await _sanity_query(session, q)
+        url, _label = await _resolve_pdf_url(session, contract_id)
     except ExtractorError:
         return None
-    if rows and rows[0]:
-        return str(rows[0].get("_createdAt", ""))
-    return None
+    return url
 
 
 _TERMS_URL = "https://www.frankenergie.be/nl/voorwaarden"

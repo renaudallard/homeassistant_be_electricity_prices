@@ -33,14 +33,14 @@ requested tier, and downloads the winning asset's `url`. The API base is
 (`providers/frank.py`); it is public and needs no auth.
 
 ```
-config (contract_id) ->  probe(): GROQ newest _createdAt  -> freshness key
+config (contract_id) ->  probe(): the URL fetch() resolves -> freshness key
                      \-> fetch():  GROQ "*Dynamisch*" or "*Variabel*" (gas excluded)
                                      |
                                      v
                               _matches_suffix() filters rows to this tier
                                      |
                                      v
-                              newest _createdAt row -> asset .url
+                              newest _createdAt row of a begun month -> asset .url
                                      |
                                      v
                               fetch_pdf_text_layout() -> layout text
@@ -306,33 +306,34 @@ The returned rows are filtered through `_matches_suffix(filename, suffix, produc
 (`providers/frank.py`), which extracts the word after the product's word and checks: for the
 standard tier (`suffix is None`) the word must be a Dutch month name (so a tier-suffixed
 card is rejected); otherwise the word must be the tier suffix or one of its aliases. The
-surviving rows are sorted by `_createdAt` descending and the newest is chosen
-(`providers/frank.py`). A no-match raises `ExtractorError`
-(`providers/frank.py`).
+surviving rows are sorted by `_createdAt` descending and the newest whose file name
+gives a month that has begun in Belgium is chosen (`ahead_in_belgium`, `_validity.py`), or
+the newest when none has, as for a tier whose first card is next month's
+(`providers/frank.py`). Frank uploads a month's cards 7 to 35 hours before it begins:
+December 2026's went up on 30 November between 10:52 and 14:03 UTC. Served at once, the
+next card priced the running month's last hours, as on 30 September 2026, when HV's
+October card, uploaded at 14:25 UTC, billed about 7,5 hours 1,57 c€/kWh above September's
+at 100 EUR/MWh. A file name that gives no month counts as begun, as every upload did
+before. A no-match raises `ExtractorError` (`providers/frank.py`).
 
 ### Probe (freshness key)
 
-`probe` (`providers/frank.py`) returns the `_createdAt` of the single newest
-asset of the contract's product across all its tiers, on the same `_card_select`; for
-a dynamic contract:
-
-```groq
-*[_type=="sanity.fileAsset" && originalFilename match "*Dynamisch*"
-  && !(originalFilename match "*Gas*")]
-  | order(_createdAt desc)[0]{_createdAt}
-```
-
-It is intentionally tier-agnostic: any tier publishing a fresh card flips the key and the
-coordinator re-fetches. Network or parse failure returns `None`, in which case the
-coordinator's TTL takes over. Note this is a coarse probe: it can trigger a re-fetch for a
-tier the user is not on, but that is cheap and safe.
+`probe` (`providers/frank.py`) returns the card URL `_resolve_pdf_url` resolves for the
+contract, the one `fetch` downloads. Each upload is its own asset at its own URL, so the
+key moves with a new card of a month that has begun, and on the 1st, when next month's
+card, uploaded the day before, becomes the one served. It used to return the `_createdAt`
+of the newest upload of any tier, which flipped when next month's cards went up and then
+held through the 1st, so once the fetch waits for the month the running month's card
+would have stayed served into the next. Network or parse failure returns `None`, in which
+case the coordinator's TTL takes over.
 
 The GROQ `[0]` selector is a maintenance land mine. When a GROQ query ends in `[0]`,
 Sanity returns a single object, not a one-element array. `_sanity_query`
 (`providers/frank.py`) normalises this: after `json.loads(...).get("result", [])` it
 checks `isinstance(result, dict)` and wraps a lone dict in a list
-(`providers/frank.py`). Do not remove that branch or `probe` and any future `[0]`
-query will crash on `list(result)` returning the dict's keys.
+(`providers/frank.py`). No query here ends in `[0]` since `probe` resolves the card
+rather than asking for the newest upload's `_createdAt`; keep the branch, or a future
+`[0]` query will crash on `list(result)` returning the dict's keys.
 
 ### Archive support (`fetch_for_month`)
 
@@ -582,7 +583,7 @@ This parsed date is what makes `archive_validity_check` authoritative in `fetch_
 ## Quirks and historical bugs (land mines)
 
 - GROQ `[0]` returns a dict, not a list. `_sanity_query` wraps a lone dict
-  (`providers/frank.py`); removing that branch breaks `probe`.
+  (`providers/frank.py`); removing that branch breaks the next `[0]` query.
 - Suffix is not the tier name. Korting's filename token is `VT`, Slim's is `SL` or the
   full word `Slim`, and JN's was `June` until May 2025 (both aliased in
   `_SUFFIX_ALIASES`, `providers/frank.py`). Both Slim
@@ -654,4 +655,4 @@ with its first card. Tests load fixtures through `fixture_text(name, layout=True
 | Tax under/over-billing or "tax block"/"GSC/WKK" errors | `_extract_taxes` regexes (-416) | a levy row label changed; energy fund is the only optional one |
 | A DSO sub-area missing, or all DSOs missing | `_FLUVIUS_LABELS` and the row regex in `_extract_dsos`; the "Digitale meter"/"Klassieke meter" section markers | a label renamed, a new bracket artifact, or the section headers changed |
 | Historical months mis-billed | `_resolve_pdf_url` month query and `archive_validity_check` call | the filename month/year tokens or validity text changed |
-| Coordinator never refreshes, or refreshes constantly | `probe` GROQ and the `[0]` dict handling in `_sanity_query` | Sanity changed the response shape |
+| Coordinator never refreshes, or refreshes constantly | `probe`, which resolves the card through `_resolve_pdf_url` | Sanity changed the response shape, or a file name no longer gives its month |

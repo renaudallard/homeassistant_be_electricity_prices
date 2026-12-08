@@ -434,12 +434,23 @@ async def test_the_probe_watches_the_contract_s_own_product(
 
     async def query(_session: Any, q: str) -> list[dict[str, str]]:
         asked.append(q)
-        return [{"_createdAt": "2026-10-30T10:00:00Z"}]
+        return [
+            {
+                "_createdAt": "2026-10-30T10:00:00Z",
+                "originalFilename": f"Frank Energie Tariefkaart {product} HV "
+                "November 2026.pdf",
+                "url": f"https://cdn.sanity.io/{product}.pdf",
+            }
+            for product in ("Variabel", "Dynamisch")
+        ]
 
     monkeypatch.setattr(frank, "_sanity_query", query)
-    for contract in ("frank_variable_hv", "frank_dynamic_hv"):
+    for contract, product in (
+        ("frank_variable_hv", "Variabel"),
+        ("frank_dynamic_hv", "Dynamisch"),
+    ):
         key = await frank.probe(None, contract, REGION_FLANDERS)  # type: ignore[arg-type]
-        assert key == "2026-10-30T10:00:00Z"
+        assert key == f"https://cdn.sanity.io/{product}.pdf"
     assert 'match "*Variabel*"' in asked[0]
     assert 'match "*Dynamisch*"' in asked[1]
 

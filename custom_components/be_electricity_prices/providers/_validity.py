@@ -37,6 +37,7 @@ from __future__ import annotations
 import calendar
 import re
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from homeassistant.util import dt as dt_util
 
@@ -44,10 +45,24 @@ from ._parse import fold_accents
 from ._pdf import _MONTH_NAMES, _MONTH_YEAR_RE, _VALID_KEYWORDS
 from .base import SupplierSnapshot
 
+# Cards are Belgian: a supplier's month begins at midnight in Brussels,
+# whatever zone Home Assistant keeps.
+_BELGIUM = ZoneInfo("Europe/Brussels")
+
 
 def end_of_month(year: int, month: int) -> date:
     """The last calendar day of ``year``-``month`` as a :class:`date`."""
     return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def ahead_in_belgium(month: date) -> bool:
+    """Whether ``month`` has not begun yet in Belgium.
+
+    Frank and Trevion upload a month's cards up to a day and a half before
+    it begins, and the running month's card holds until then.
+    """
+    today = dt_util.now(_BELGIUM).date()
+    return (month.year, month.month) > (today.year, today.month)
 
 
 def scan_month_end(

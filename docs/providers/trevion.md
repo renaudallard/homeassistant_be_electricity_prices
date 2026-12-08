@@ -23,8 +23,13 @@ Read this with [the provider framework](../provider-framework.md) and
 | PDF reader | `fetch_pdf_text_layout` (`pdfplumber`) |
 
 The filenames end in `YYYYMM.pdf` or `YYYYMM-N.pdf`. `_find_card` scrapes the
-listing and hands it to `_resolve_card`, which chooses the newest month, or the
-one asked for. `_archive_links` reads each link against the listing and keeps
+listing and hands it to `_resolve_card`, which chooses the newest month that
+has begun in Belgium (`ahead_in_belgium`, `_validity.py`), or the one asked
+for. Trevion lists a month's cards before it begins: December 2026's were up
+on 30 November, and served at once they priced the running month's last hours.
+Only a product listing nothing but next month's card is served it early. The
+probe resolves the same card, so its key moves when the month begins.
+`_archive_links` reads each link against the listing and keeps
 it only on Trevion's own site (`on_page_site`, `_links.py`): every card the
 listing has linked, in the card archive and live on 2026-11-06, sits on
 `trevion.be`, so a link to another host is not followed. The
