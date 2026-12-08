@@ -47,6 +47,8 @@ from ..const import (
     FLUVIUS_KEYS,
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
+    PROFESSIONAL_CONTRIBUTION_ZEROED_FROM,
+    SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
 )
 from ..excise_law import protected_excise, standard_excise
@@ -349,10 +351,15 @@ def resolve_federal_contribution(
     needs no schema bump, and reaches every path that rebuilds a bill, since
     they all price a resolved card.
 
-    Professional cards are out of scope and keep whatever they print. Bolt,
-    Engie and Mega have all gone on printing 0,0019261 ex-VAT on theirs
-    through the change and every month since, which is the professional scheme
-    keeping the levy rather than three suppliers being stale in lockstep.
+    The professional scheme kept the levy through that change: Bolt, Engie and
+    Mega went on printing 0,0019261 ex-VAT on their professional cards, which
+    a business owed until the law of 25 October 2026 struck it from its bill
+    too, from 1 November 2026 (``PROFESSIONAL_CONTRIBUTION_ZEROED_FROM``).
+    Bolt, Mega and TotalEnergies print 0 on their professional cards from
+    November, but Engie's November cards still print 0,19261 c/kWh beside the
+    new excise tranches, 0,233 c/kWh with VAT on every kWh of the month. A
+    business on the custom supplier is billed the levies it typed, as the box
+    it ticked on the tax step says (``entry_answers._custom_professional``).
 
     Open-ended, unlike the VREG ceiling beside it, and deliberately so. That
     encodes a rate that is IN FORCE and expires into reading the card, because
@@ -371,9 +378,16 @@ def resolve_federal_contribution(
     excise, which ``excise_law`` reads and does not sum it into.
     """
     taxes = snapshot.taxes
-    if professional or not taxes.energy_contribution:
+    if not taxes.energy_contribution:
         return snapshot
-    if (delivery_month.year, delivery_month.month) < FEDERAL_CONTRIBUTION_ZEROED_FROM:
+    if professional and snapshot.supplier == SUPPLIER_CUSTOM:
+        return snapshot
+    zeroed_from = (
+        PROFESSIONAL_CONTRIBUTION_ZEROED_FROM
+        if professional
+        else FEDERAL_CONTRIBUTION_ZEROED_FROM
+    )
+    if (delivery_month.year, delivery_month.month) < zeroed_from:
         return snapshot
     return replace(snapshot, taxes=replace(taxes, energy_contribution=0.0))
 

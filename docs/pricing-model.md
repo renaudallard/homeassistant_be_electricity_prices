@@ -230,15 +230,20 @@ card actually printed, needs no schema bump, and reaches every path that
 rebuilds a bill. The month rows pass their own delivery month; every other
 caller prices the running one.
 
-Professional cards keep whatever they print, which is why the resolver takes
-the flag: Bolt, Engie and Mega have all printed 0,0019261 ex-VAT on theirs
-through the change and every month since, so the professional scheme keeps the
-levy rather than three suppliers being stale in lockstep. Mega's professional
-cards set it to 0 from 1 November 2026 and fold it into an excise they print
-alone per tranche (1,11, 0,90 and 0,83 c/kWh ex-VAT, against October's 1,421,
-1,209 and 1,139 beside the contribution), and those are billed as printed too.
-TotalEnergies' professional cards, read from November 2026, print the same
-three rates beside a contribution of 0,00.
+The professional scheme kept the levy through that change, which is why the
+resolver takes the flag: Bolt, Engie and Mega printed 0,0019261 ex-VAT on their
+professional cards from August to October 2026, and a business owed it. The
+law of 25 October 2026 replaced article 419, i), from 1 November 2026, and
+bills professional consumption five excise tranches (11,10, 9, 8,30, 7,60 and
+0,5 EUR/MWh) and no contribution, so a professional card's is zeroed from that
+delivery month (`PROFESSIONAL_CONTRIBUTION_ZEROED_FROM`,
+`const.py`). Bolt's, Mega's and TotalEnergies' professional cards
+print 0 from November, Mega's beside the new tranches alone (1,11, 0,90 and
+0,83 c/kWh ex-VAT, against October's 1,421, 1,209 and 1,139 beside the
+contribution). Engie's November cards still print 0,19261 c/kWh beside the new
+1,110 tranche, which is not billed, and its December ones drop it. A business
+on the custom supplier is billed the contribution it typed whatever the month,
+as its **Business contract** box says.
 The live check still
 reports every disagreement against the month's consensus, which is how a stale
 card gets noticed at all (`docs/ci-and-testing.md`).

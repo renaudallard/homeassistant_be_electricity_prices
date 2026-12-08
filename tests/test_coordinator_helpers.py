@@ -9478,12 +9478,14 @@ def test_the_federal_contribution_is_dropped_from_the_months_it_is_not_levied() 
     Cociter, Ecofix and TotalEnergies still printed it in September 2026,
     about 7 EUR a year at 3.500 kWh.
 
-    Professional cards keep it. Bolt, Engie and Mega have all printed
-    0,0019261 ex-VAT on theirs through the change and every month since, which
-    is the professional scheme rather than three suppliers stale in lockstep.
+    A business owed it until the law of 25 October 2026 struck it from its
+    bill too, from 1 November 2026: Bolt, Engie and Mega printed 0,0019261
+    ex-VAT on their professional cards through October. A business on the
+    custom supplier is billed what it typed.
     """
     from dataclasses import replace as _replace
 
+    from custom_components.be_electricity_prices.const import SUPPLIER_CUSTOM
     from custom_components.be_electricity_prices.providers._resolve import (
         resolve_federal_contribution,
     )
@@ -9505,10 +9507,72 @@ def test_the_federal_contribution_is_dropped_from_the_months_it_is_not_levied() 
         assert gone.energy_contribution == 0.0, month
         # Only that line: the excise is the card's own figure either way.
         assert gone.federal_excise == pytest.approx(0.04876), month
-    kept = resolve_federal_contribution(
-        card, date(2026, 9, 16), professional=True
-    ).taxes
-    assert kept.energy_contribution == pytest.approx(0.0020417)
+    for month in (date(2026, 9, 16), date(2026, 10, 31)):
+        kept = resolve_federal_contribution(card, month, professional=True).taxes
+        assert kept.energy_contribution == pytest.approx(0.0020417), month
+    for month in (date(2026, 11, 1), date(2027, 1, 1)):
+        gone = resolve_federal_contribution(card, month, professional=True).taxes
+        assert gone.energy_contribution == 0.0, month
+        assert gone.federal_excise == pytest.approx(0.04876), month
+    typed = _replace(card, supplier=SUPPLIER_CUSTOM)
+    assert (
+        resolve_federal_contribution(typed, date(2026, 11, 1), professional=True)
+        is typed
+    )
+    # A household's typed figure is the law's all the same.
+    assert (
+        resolve_federal_contribution(
+            typed, date(2026, 9, 16), professional=False
+        ).taxes.energy_contribution
+        == 0.0
+    )
+
+
+def test_a_professional_card_printing_the_contribution_is_not_billed_it() -> None:
+    """Engie's November 2026 professional cards print "Cotisation sur
+    l'énergie 0,19261" beside the 1,110 excise tranche the law of 25 October
+    2026 set from 1 November, the law that struck the contribution from a
+    business's bill, and it was billed: 0,233 c/kWh with VAT. Bolt's, Mega's
+    and TotalEnergies' November cards print 0. The card keeps what it printed,
+    and October, which owed it, is still billed it on that card."""
+    from custom_components.be_electricity_prices.const import (
+        DOMAIN,
+        DSO_ORES,
+        REGION_WALLONIA,
+    )
+    from custom_components.be_electricity_prices.providers.engie import (
+        parse_snapshot,
+    )
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+    from tests import fixture_text
+
+    card = parse_snapshot(
+        "engie_pro_easy_fixed",
+        {REGION_WALLONIA: fixture_text("engie_pro_easy_fixed_w_2026-11.pdf")},
+    )
+    assert card.taxes.energy_contribution == pytest.approx(0.0019261)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "engie",
+            "contract": "engie_pro_easy_fixed",
+            "region": REGION_WALLONIA,
+            "dso": DSO_ORES,
+            "meter": "mono",
+            "annual_consumption_kwh": 20000.0,
+        },
+    )
+
+    def billed(month: date) -> float:
+        resolved = _resolve_snapshot(entry, card, delivery_month=month)
+        return resolved.taxes.energy_contribution
+
+    assert billed(date(2026, 10, 1)) == pytest.approx(0.0019261)
+    assert billed(date(2026, 11, 1)) == 0.0
+    assert billed(date(2026, 12, 1)) == 0.0
+    assert card.taxes.energy_contribution == pytest.approx(0.0019261)
 
 
 def test_a_stale_card_is_billed_the_excise_the_law_sets() -> None:

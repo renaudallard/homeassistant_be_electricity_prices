@@ -283,9 +283,10 @@ federal levies among them follow the law as they do on every card (see
 [The federal levies come from the law](#the-federal-levies-come-from-the-law-not-from-your-card)):
 from August 2026 the energy contribution is dropped whatever you type, and
 the excise is billed at the rate the law sets for the month. Those are
-the residential figures: a business (a Yuso customer, say) still owes the
-professional excise and the contribution, so tick **Business contract** on the
-tax step and the two levies you type are billed as typed. The box also puts the
+the residential figures: a business (a Yuso customer, say) owes the
+professional excise, and owed the contribution until 1 November 2026, so tick
+**Business contract** on the tax step and the two levies you type are billed as
+typed. The box also puts the
 entry in the professional segment, so the comparisons quote it against
 professional cards, excluding VAT when the VAT rate you typed is 0 and
 including it otherwise. At 0 the figures read from the regulators, the
@@ -422,9 +423,12 @@ integration holds its figures and lays them over the text it reads, until
 Justel prints them itself. The months of August to October 2026 keep 4,876 once
 it does, since a consolidated text only prints the wording in force.
 
-Two limits worth knowing. **Professional contracts are untouched**, because
-that scheme bands the excise by annual volume and is a genuinely different
-rate. And **the correction covers the months the law sets**: each January
+Two limits worth knowing. **Professional contracts keep their own excise**,
+because that scheme bands it by annual volume and is a genuinely different
+rate. Their energy contribution follows the law all the same: the law of
+25 October 2026 struck it from a business's bill too from 1 November 2026, so
+Engie's professional cards of November 2026, which still print it, are not
+billed it. And **the correction covers the months the law sets**: each January
 step is billed from its own month because the law states it. The figures that
 look ahead, the rolling year cost and the comparison page, price the coming
 twelve months once at today's tariffs, today's excise included, so they take

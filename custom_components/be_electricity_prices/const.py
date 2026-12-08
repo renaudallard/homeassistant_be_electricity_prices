@@ -691,6 +691,13 @@ CARD_ARCHIVE_FIRST_MONTH: Final = (2026, 5)
 # not a contract term, so a July bill still owes it whatever card prices it.
 FEDERAL_CONTRIBUTION_ZEROED_FROM: Final = (2026, 8)
 
+# The month a business stopped owing the federal energy contribution: the law
+# of 25 October 2026 replaced article 419, i), from 1 November 2026, and
+# professional consumption owes five excise tranches and no contribution. A
+# (year, month) pair compared against the DELIVERY month, as the one above is
+# for a household.
+PROFESSIONAL_CONTRIBUTION_ZEROED_FROM: Final = (2026, 11)
+
 # The special excise on electricity, as the law sets it: the consolidated text
 # of article 419 of the programme law of 27 December 2004 on Justel, read by
 # excise_law.py. French, because the parser anchors on the French wording, and
