@@ -44,8 +44,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import bill_check, snapshot_months
+from custom_components.be_electricity_prices import (
+    bill_check,
+    snapshot_months,
+    snapshot_store,
+)
 from custom_components.be_electricity_prices.bill_check import (
     BillCheckSensor,
     check_bill,
@@ -204,19 +209,29 @@ _BILL = [
 
 def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
     """``lines`` checked by an entry on the October 2022 Flex card, each month
-    on its archived row and the signing card, as the month cache has them."""
+    on its archived row and the signing card, as the month cache has them,
+    or, with ``signing_read=False``, with that card's read failed just now."""
+    signing_read = data.pop("signing_read", True)
     signing = _quarterly_card(
         {"012210": fixture_text("eneco_flex_oct22.pdf")}, date(2022, 10, 1)
     )
     archived = _archived_flex_months()
+    hass: Any = SimpleNamespace(data={})
 
     async def row(*args: Any, **_k: Any) -> Any:
         month = args[5]
-        return signing if month == date(2022, 10, 1) else archived.get(month)
+        if month != date(2022, 10, 1):
+            return archived.get(month)
+        if signing_read:
+            return signing
+        # No row, and the failure marker the read leaves.
+        key = snapshot_store._month_key("eneco", "power_flex", "wallonia", month)
+        snapshot_store._monthly_failed_fetches(hass)[key] = dt_util.utcnow()
+        return None
 
     entry = make_entry(**(_DATA | data))
     coordinator = SimpleNamespace(
-        hass=SimpleNamespace(data={}),
+        hass=hass,
         entry=entry,
         _supplier_tuple=("eneco", "power_flex", "wallonia"),
         _snapshot=archived[date(2026, 11, 1)],
@@ -284,6 +299,26 @@ def test_the_yearly_bill_on_the_october_2022_card(freezer: Any, keyed: bool) -> 
     )
     cap = by_label[("Tarif prosumer plafonnement", "2025-02-01")]
     assert cap["reason"] == "a flat amount set by the period's volumes"
+
+
+def test_the_lines_the_signing_card_prices_wait_for_its_read(freezer: Any) -> None:
+    """While the October 2022 card the contract was signed on cannot be read,
+    each month is priced on its own card: the standing charge and every
+    energy line read off at those rates though the bill is right. Those
+    lines, and the green cost beside them, are left out until the read
+    works; the network and the taxes are held to the bill as ever."""
+    freezer.move_to("2026-11-24 12:00:00+01:00")
+    read = _checked(_BILL)
+    unread = _checked(_BILL, signing_read=False)
+    assert read is not None and unread is not None
+    reason = "the card of 2022-10 the contract was signed on could not be read just now"
+    signed = {"Redevance fixe", "Conso. simple", "Coûts énergie verte"}
+    for was, now in zip(read, unread, strict=True):
+        if was["label"] in signed:
+            assert (now["status"], now["reason"]) == ("not_compared", reason)
+        else:
+            assert now == was
+    assert [r["label"] for r in unread if r["status"] == "off"] == ["Distribution fixe"]
 
 
 def _one(label: str, code: str | None, period: tuple[str, str], **kw: Any) -> Any:
@@ -428,7 +463,10 @@ async def test_the_sensor_counts_the_lines_off_and_raises_a_repair(
     hass.states.async_set(_BILL_ENTITY, "1074.87", _ATTRIBUTES)
     checked = AsyncMock(return_value=_RESULTS)
     sensor = BillCheckSensor(coordinator, _BILL_ENTITY)
-    with patch.object(bill_check, "check_bill", new=checked):
+    with (
+        patch.object(bill_check, "check_bill", new=checked),
+        patch.object(bill_check, "signing_unread", AsyncMock(return_value=None)),
+    ):
         await MockEntityPlatform(hass).async_add_entities([sensor])
         await hass.async_block_till_done(wait_background_tasks=True)
         state = hass.states.get(sensor.entity_id)
@@ -466,6 +504,40 @@ async def test_the_sensor_counts_the_lines_off_and_raises_a_repair(
         assert hass.states.get(sensor.entity_id).state == "0"  # type: ignore[union-attr]
         assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     # Removed as an unload removes it, which stops its daily check.
+    await sensor.async_remove()
+
+
+async def test_no_card_is_raised_while_the_signing_card_is_not_read(
+    hass: HomeAssistant,
+) -> None:
+    """A line still off while the card signed on cannot be read raises no
+    Repairs card, and one already up stays: the next check after the read
+    works settles it."""
+    assert await async_setup_component(hass, "repairs", {})
+    entry = make_entry(**_DATA, eneco_bill=_BILL_ENTITY)
+    entry.add_to_hass(hass)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._set_snapshot(make_snapshot())
+    hass.states.async_set(_BILL_ENTITY, "1074.87", _ATTRIBUTES)
+    unread = AsyncMock(return_value=date(2022, 10, 1))
+    sensor = BillCheckSensor(coordinator, _BILL_ENTITY)
+    issue_id = f"bill_check_off_{entry.entry_id}"
+    with (
+        patch.object(bill_check, "check_bill", AsyncMock(return_value=_RESULTS)),
+        patch.object(bill_check, "signing_unread", new=unread),
+    ):
+        await MockEntityPlatform(hass).async_add_entities([sensor])
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert hass.states.get(sensor.entity_id).state == "1"  # type: ignore[union-attr]
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+        unread.return_value = None
+        hass.states.async_set(_BILL_ENTITY, "1074.88", _ATTRIBUTES)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+        unread.return_value = date(2022, 10, 1)
+        hass.states.async_set(_BILL_ENTITY, "1074.89", _ATTRIBUTES)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
     await sensor.async_remove()
 
 

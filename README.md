@@ -2088,13 +2088,18 @@ dates at more than one rate) and a `status`:
   month with no card of its own (the current card would stand in for it,
   which is not what that month cost), a day before a supplier switch
   recorded on this entry (billed on the earlier contract), a meter set up
-  differently from the bill's registers, or a network line on a bill from
-  outside Wallonia.
+  differently from the bill's registers, a network line on a bill from
+  outside Wallonia, or, while the card the contract was signed on cannot be
+  read, an energy, standing charge or green energy line of the months that
+  card prices (each month is priced on its own card meanwhile, which is not
+  what the contract bills).
 
 Lines are matched on the line type Eneco hides in its electricity bills
 (the same in every language), else on the French label printed on the
 bill; a line neither names is left out rather than guessed. A Repairs card
-(`bill_check_off`) is up while any line is off. The check runs when Home
+(`bill_check_off`) is up while any line is off; while the signing card
+cannot be read it is neither raised nor taken down, until a check that
+reads it. The check runs when Home
 Assistant has started, whenever the bill sensor or this entry's card
 changes, and once a day, since the months a bill covers settle after it.
 

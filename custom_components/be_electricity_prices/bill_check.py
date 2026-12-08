@@ -98,6 +98,8 @@ from .providers import after_last_card
 from .providers import get as get_extractor
 from .providers._resolve import card_residential_vat
 from .providers.base import ExtractorError, SupplierSnapshot
+from .signing_card import signing_card_not_read
+from .signing_month import _cohort_first_month
 from .snapshot_months import month_card
 
 STATUS_OK: Final = "ok"
@@ -139,6 +141,10 @@ _BANDS: Final[dict[str, StaticBand]] = {
     "energy_peak": "peak",
     "energy_offpeak": "offpeak",
 }
+# What the card the contract was signed on prices once the contract bills off
+# it: the energy and its standing charge, and the green energy cost beside
+# them (``_CohortLegs.taxes_on``). The network and the taxes are the month's.
+_SIGNED: Final = frozenset({*_BANDS, "standing_charge", "green"})
 # What each kind is priced per; every other kind is priced per kWh.
 _PER_YEAR: Final = frozenset({"standing_charge", "distribution_fixed"})
 # The network lines, and the connection fee, are only mapped as the Walloon
@@ -388,7 +394,10 @@ async def _check_line(
 
 
 async def check_lines(
-    raw_lines: list[Any], snapshot_for: MonthSnapshot, entry: ConfigEntry
+    raw_lines: list[Any],
+    snapshot_for: MonthSnapshot,
+    entry: ConfigEntry,
+    signed: date | None = None,
 ) -> list[dict[str, Any]]:
     """Every line of a bill, held to what ``entry`` bills for it.
 
@@ -396,8 +405,15 @@ async def check_lines(
     or None where no card of that month can be had. A day before the last
     supplier switch the entry recorded was billed on an earlier contract,
     which the walk below does not price.
+
+    ``signed`` is the month the contract was signed in where its card could
+    not be read just now (``signing_card_not_read``). Each month is priced on
+    its own card meanwhile, so a line that card prices is left out from the
+    first month the contract bills off it (``_cohort_first_month``): held to
+    the month's card, a line billed right read as off.
     """
     since = current_period_start(entry.data, date.min)
+    unread_from = None if signed is None else _cohort_first_month(entry, signed)
     results: list[dict[str, Any]] = []
     for raw in raw_lines:
         line = _read_line(raw)
@@ -424,6 +440,16 @@ async def check_lines(
                     line,
                     STATUS_NOT_COMPARED,
                     reason="billed under an earlier contract of this entry",
+                )
+            )
+            continue
+        if unread_from is not None and kind in _SIGNED and line.end >= unread_from:
+            results.append(
+                _result(
+                    line,
+                    STATUS_NOT_COMPARED,
+                    reason=f"the card of {signed:%Y-%m} the contract was signed "
+                    "on could not be read just now",
                 )
             )
             continue
@@ -493,6 +519,18 @@ def _month_snapshots(coordinator: BePricesCoordinator) -> MonthSnapshot:
     return snapshot_for
 
 
+async def signing_unread(coordinator: BePricesCoordinator) -> date | None:
+    """The month the entry's contract was signed in, where the card it bills
+    off could not be read just now (``signing_card_not_read``), else None."""
+    return await signing_card_not_read(
+        coordinator.hass,
+        coordinator._session,
+        get_extractor(coordinator._supplier_tuple[0]),
+        coordinator.entry,
+        dt_util.now().date(),
+    )
+
+
 async def check_bill(
     coordinator: BePricesCoordinator, attributes: Mapping[str, Any]
 ) -> list[dict[str, Any]] | None:
@@ -502,7 +540,12 @@ async def check_bill(
     lines = attributes.get("lines")
     if not isinstance(lines, list) or not lines or coordinator._snapshot is None:
         return None
-    return await check_lines(lines, _month_snapshots(coordinator), coordinator.entry)
+    return await check_lines(
+        lines,
+        _month_snapshots(coordinator),
+        coordinator.entry,
+        await signing_unread(coordinator),
+    )
 
 
 @callback
@@ -575,6 +618,7 @@ class BillCheckSensor(SensorEntity):
             attributes = state.attributes if state is not None else {}
             try:
                 lines = await check_bill(self.coordinator, attributes)
+                unread = await signing_unread(self.coordinator)
             except (ExtractorError, aiohttp.ClientError, TimeoutError):
                 # Asked again at the next check; what was shown stays.
                 return
@@ -588,9 +632,10 @@ class BillCheckSensor(SensorEntity):
                 else {}
             )
             self.async_write_ha_state()
-            if lines is None:
+            if lines is None or unread is not None:
                 # Nothing read yet, as while the eneco integration starts: a
                 # card taken down now would come back fresh, ignored or not.
+                # Nor while the card signed on is not read, whose lines wait.
                 return
             off = [line for line in lines if line["status"] == STATUS_OFF]
             self.coordinator._sync_issue(
