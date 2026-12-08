@@ -4809,8 +4809,9 @@ async def _check_card_freshness(
 
     ebem = modules.get("ebem")
     if ebem is not None:
-        # Tolerates a trailing _web/_v2 suffix, an underscore separator and
-        # an ISO flip, none of which the extractor's pattern allows.
+        # Tolerates a trailing _v2 suffix, an underscore separator and an ISO
+        # flip, none of which the extractor's pattern allows; the extractor
+        # reads a _web suffix too since December 2026.
         pattern = (
             r"tariefkaart[-_][a-z]*[-_]?"
             r"([a-z]{3,10}[-_]\d{4}|\d{2}[-_]\d{4}|\d{4}[-_]\d{2})"

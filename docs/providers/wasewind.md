@@ -127,8 +127,10 @@ exclusief netkosten, heffingen en toeslagen". So:
   custom entry can take, grossed at the card's 6%. They are the figures every
   other Flemish card prints: Dots's November 2026 table less VAT is each
   area's sheet to the card's rounding. The card is refused while an area has
-  none. Fluvius had not listed its 2027 sheets on 2026-11-14, so a 2027 card
-  stands on the 2026 sheets until it does and records it (`network_year`);
+  none. Fluvius listed its 2027 sheets in late 2026 under new page names
+  (`distributienettarieven-elektriciteit-afname-fluvius-<area>-...`, read since
+  December 2026); until a year's sheets are read a card of that year stands on
+  the latest held and records it (`network_year`);
   the contracts carry `earlier_network_cards`, so a month of 2027 is billed
   its own sheet once read (`past_last_card`, `snapshot_resolve.py`). The VREG
   ceiling and an analog meter's surcharge come off the sheets as on every card.
