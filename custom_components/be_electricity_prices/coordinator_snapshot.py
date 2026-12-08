@@ -59,6 +59,7 @@ from .energy_meters import (
     _kwh_sensor_ids,
     meter_settings,
     noting_failed_reads,
+    unrecorded_meters,
 )
 from .excise_law import protected_excise, standard_excise
 from .fluvius import cached_network_ceiling
@@ -361,15 +362,26 @@ class _SnapshotMixin:
                 self.hass, self.entry, start, today, warn=True
             )
             (covered if measured.covered else faults).append(measured.pair_fault)
+            # A side that measured nothing names the meters Home Assistant
+            # records nothing for, which read no day and nothing live.
+            if not measured.days_with_data:
+                faults += unrecorded_meters(
+                    self.hass, _kwh_sensor_ids(self.entry, "consumption")
+                )
             # The injection pair too, the one injection wiring whose half can
             # go silent. Not without a solar regime: the bill does not read
             # those meters, so a broken one leaves nothing short.
-            day_id, night_id, _total = _kwh_sensor_ids(self.entry, "injection")
-            if _bills_injection(self.entry) and day_id and night_id:
+            ids = _kwh_sensor_ids(self.entry, "injection")
+            if _bills_injection(self.entry) and any(ids):
                 injected = await _measured_kwh(
                     self.hass, self.entry, start, today, side="injection", warn=True
                 )
-                (covered if injected.covered else faults).append(injected.pair_fault)
+                if ids[0] and ids[1]:
+                    (covered if injected.covered else faults).append(
+                        injected.pair_fault
+                    )
+                if not injected.days_with_data:
+                    faults += unrecorded_meters(self.hass, ids)
             # And a side that went silent under the other, which the pair
             # check cannot see: the walks leave a silent consumption meter's
             # days out of both sides and a silent injection meter's feed-in

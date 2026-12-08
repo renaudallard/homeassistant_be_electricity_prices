@@ -1651,7 +1651,11 @@ successful refresh:
   injection meter that recorded nothing at all is named too, and so is a
   consumption meter that compiles no statistics while its state still
   reads, whatever the solar regime: the year is then billed on today's
-  reading alone.
+  reading alone. So is a meter Home Assistant records nothing for
+  on a side that then measured nothing: one the recorder's include or
+  exclude filter keeps out, one disabled, or one that no longer exists, as
+  after it was renamed, since the recorder moves a renamed sensor's history
+  to its new id while the entry still reads the old one.
 
   None of those ten is a failure either: the first four clear when the
   supplier prints the missing row again, the kVA one as soon as the inverter

@@ -57,6 +57,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter
 
@@ -764,6 +765,39 @@ def recorder_loaded(hass: HomeAssistant) -> bool:
     ask this first rather than wait for ever.
     """
     return "recorder" in hass.config.components
+
+
+def unrecorded_meters(
+    hass: HomeAssistant, entity_ids: Iterable[str | None]
+) -> list[str]:
+    """The meters of ``entity_ids`` Home Assistant records nothing for, so
+    every read of one answers no rows, as for a meter that measured nothing,
+    and none reads live today: one gone from both the entity registry and
+    the state machine (removed, or renamed since it was picked, whose history
+    the recorder moved to its new id), one disabled in the registry, or one
+    the recorder's include and exclude filters keep out. The filter is the
+    one ``is_entity_recorded`` reads, which newer releases only re-export
+    from the recorder package, where strict mypy refuses the import."""
+    if not recorder_loaded(hass):
+        return []
+    from homeassistant.components.recorder import (  # type: ignore[attr-defined]
+        get_instance,
+    )
+
+    recorded = get_instance(hass).entity_filter
+    registry = er.async_get(hass)
+    out: list[str] = []
+    for entity_id in entity_ids:
+        if not entity_id:
+            continue
+        found = registry.async_get(entity_id)
+        if (
+            (found is None and hass.states.get(entity_id) is None)
+            or (found is not None and found.disabled_by is not None)
+            or (recorded is not None and not recorded(entity_id))
+        ):
+            out.append(entity_id)
+    return out
 
 
 def _note_failed_read(entity_id: str) -> None:
