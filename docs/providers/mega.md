@@ -926,9 +926,11 @@ The land mines a future maintainer must know, drawn from the module comments:
   characters takes milliseconds where it took seconds to hours
   (`test_a_crafted_card_is_read_in_time_linear_in_its_length`, `test_mega.py`). The
   ristourne and feed-in bonus sentences are read on the card with its blanks
-  collapsed, where no run of blanks is longer than one, and the PV forfait and the
-  energy fund in windows of 200 and 160 characters, so those patterns cost no more
-  than they did.
+  collapsed, where no run of blanks is longer than one, and the energy fund in a
+  window of 160 characters, so those patterns cost no more than they did. The PV
+  forfait's row is matched over the whole card (`_PV_FORFAIT_RE`), its blanks
+  through `GAP`, so a card of that row over and over with no figure, or of the row
+  and 100,000 blank lines, still costs its length.
 
 ## Test fixtures
 

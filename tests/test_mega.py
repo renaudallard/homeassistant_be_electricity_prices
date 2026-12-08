@@ -3397,7 +3397,9 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
 # formula after them, blanks in the Impact formula, blank lines under every
 # label the rows sit beneath, levy and fee headings over and over, digits
 # after the data fee, a listing of one product's mentions with no link and a
-# card name of month segments that is not a ".pdf".
+# card name of month segments that is not a ".pdf". The PV forfait's row is
+# matched over the whole card, so it is held to the same: over and over with no
+# figure, and before a run of blank lines.
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize(
     ("read", "crafted"),
@@ -3498,6 +3500,24 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
             _quietly(overlays_mod._extract_connection_fee),
             "Redevance de raccordement" + "\n" * 100_000,
             id="connection fee",
+        ),
+        pytest.param(
+            _quietly(
+                lambda text: overlays_mod._extract_supplier_prosumer(
+                    text, "wallonia", "fixed"
+                )
+            ),
+            "Forfait panneaux solaires (€/kVA par mois) " * 2_400,
+            id="pv forfait rows",
+        ),
+        pytest.param(
+            _quietly(
+                lambda text: overlays_mod._extract_supplier_prosumer(
+                    text, "wallonia", "fixed"
+                )
+            ),
+            "Forfait panneaux solaires (€/kVA par mois)" + "\n" * 100_000,
+            id="pv forfait blanks",
         ),
         pytest.param(
             lambda html: _find_pdf_url(html, "Dynamic", "WL"),
