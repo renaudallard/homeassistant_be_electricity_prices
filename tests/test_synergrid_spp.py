@@ -1007,6 +1007,7 @@ async def test_ytd_injection_uses_spp_not_flat_mean(
             const.CONF_DSO: const.DSO_ORES,
             const.CONF_METER: const.METER_MONO,
             const.CONF_SOLAR_REGIME: const.SOLAR_REGIME_INJECTION,
+            const.CONF_CONSUMPTION_KWH: "sensor.cons_total",
             const.CONF_INJECTION_KWH: "sensor.inj_total",
             const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_BI_HORAIRE,
             # The opt-in this test is ABOUT. It carries no card flag (a
@@ -1032,6 +1033,8 @@ async def test_ytd_injection_uses_spp_not_flat_mean(
     ) -> dict[datetime, float]:
         if entity_id == "sensor.inj_total":
             return {datetime(2026, 6, 15, 10, tzinfo=UTC): 1.0}
+        if entity_id == "sensor.cons_total":
+            return {datetime(2026, 6, 15, 10, tzinfo=UTC): 0.0}
         return {}
 
     with patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly):
@@ -1044,7 +1047,7 @@ async def test_ytd_injection_uses_spp_not_flat_mean(
             historical_spots=spots,
             spp_weights=weights,
         )
-    # 1 kWh injected, no consumption: cost = -(1 * 0.5 * spp_mean).
+    # 1 kWh injected, nothing drawn: cost = -(1 * 0.5 * spp_mean).
     # spp_mean = 0.15 -> -0.075; the flat mean 0.20 would give -0.10.
     assert cost == pytest.approx(-(0.5 * 0.15))
 
@@ -1073,6 +1076,7 @@ async def test_ytd_credits_the_card_indicative_for_an_spp_card_without_a_profile
             const.CONF_DSO: const.DSO_ORES,
             const.CONF_METER: const.METER_MONO,
             const.CONF_SOLAR_REGIME: const.SOLAR_REGIME_INJECTION,
+            const.CONF_CONSUMPTION_KWH: "sensor.cons_total",
             const.CONF_INJECTION_KWH: "sensor.inj_total",
             const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_BI_HORAIRE,
         }
@@ -1087,6 +1091,8 @@ async def test_ytd_credits_the_card_indicative_for_an_spp_card_without_a_profile
     ) -> dict[datetime, float]:
         if entity_id == "sensor.inj_total":
             return {datetime(2026, 6, 15, 10, tzinfo=UTC): 1.0}
+        if entity_id == "sensor.cons_total":
+            return {datetime(2026, 6, 15, 10, tzinfo=UTC): 0.0}
         return {}
 
     with patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly):
@@ -1099,7 +1105,7 @@ async def test_ytd_credits_the_card_indicative_for_an_spp_card_without_a_profile
             historical_spots=spots,
             spp_weights=None,  # the profile never arrived
         )
-    # 1 kWh injected, no consumption: the card's own 0,03, not 0,5 x 0,20.
+    # 1 kWh injected, nothing drawn: the card's own 0,03, not 0,5 x 0,20.
     assert cost == pytest.approx(-0.03)
 
 
@@ -1133,6 +1139,7 @@ async def test_ytd_weighs_a_cohort_feed_in_on_the_index_its_own_card_names(
             const.CONF_DSO: const.DSO_ORES,
             const.CONF_METER: const.METER_MONO,
             const.CONF_SOLAR_REGIME: const.SOLAR_REGIME_INJECTION,
+            const.CONF_CONSUMPTION_KWH: "sensor.cons_total",
             const.CONF_INJECTION_KWH: "sensor.inj_total",
             const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_BI_HORAIRE,
         }
@@ -1153,6 +1160,8 @@ async def test_ytd_weighs_a_cohort_feed_in_on_the_index_its_own_card_names(
     ) -> dict[datetime, float]:
         if entity_id == "sensor.inj_total":
             return {datetime(2026, 6, 15, 10, tzinfo=UTC): 1.0}
+        if entity_id == "sensor.cons_total":
+            return {datetime(2026, 6, 15, 10, tzinfo=UTC): 0.0}
         return {}
 
     with (
@@ -1170,7 +1179,7 @@ async def test_ytd_weighs_a_cohort_feed_in_on_the_index_its_own_card_names(
             # Handed whenever the live tick loaded it, as for an SPP cohort.
             spp_weights=weights,
         )
-    # 1 kWh injected, no consumption. The SPP cohort on its weighted mean
+    # 1 kWh injected, nothing drawn. The SPP cohort on its weighted mean
     # 0,15; the plain one on the flat mean 0,20, never on the profile.
     assert cost == pytest.approx(-(0.5 * (0.20 if today_on_spp else 0.15)))
 

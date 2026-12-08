@@ -984,6 +984,7 @@ async def test_cost_backfill_injection_uses_spp_not_flat_mean(
         meter=const.METER_MONO,
         title="Custom SPP",
         solar_regime=const.SOLAR_REGIME_INJECTION,
+        consumption_kwh="sensor.cons_total",
         injection_kwh="sensor.inj_total",
         dso_tariff_mode=const.DSO_MODE_BI_HORAIRE,
         custom_injection_spp_weighted=True,
@@ -1019,6 +1020,10 @@ async def test_cost_backfill_injection_uses_spp_not_flat_mean(
     async def _fake_hourly(
         _hass: object, entity_id: str, _start: date, _end: date
     ) -> dict[datetime, float]:
+        # The consumption meter reports both hours and draws nothing: a
+        # feed-in meter alone is credited against no hour.
+        if entity_id == "sensor.cons_total":
+            return dict.fromkeys((hour10, hour11), 0.0)
         return {hour10: 1.0} if entity_id == "sensor.inj_total" else {}
 
     captured: list[tuple[str, list[Any]]] = []
@@ -1038,7 +1043,7 @@ async def test_cost_backfill_injection_uses_spp_not_flat_mean(
         await bf._backfill_cost_sensor(hass, entry, coord, [hour10, hour11], spots, {})  # type: ignore[arg-type]
 
     cost_rows = next(rows for sid, rows in captured if sid == ids["current_year_cost"])
-    # 1 kWh injected, no consumption, no static fees on this snapshot: the
+    # 1 kWh injected, nothing drawn, no static fees on this snapshot: the
     # running cost is the injection credit alone. factor 0.5 x SPP mean 0.15
     # = -0.075; the flat mean 0.20 (the old behaviour) would give -0.10.
     assert cost_rows[-1]["state"] == pytest.approx(-(0.5 * 0.15))
@@ -1148,6 +1153,7 @@ async def test_cost_backfill_reports_the_feed_in_it_could_not_credit(
         dso=const.DSO_ORES,
         meter=const.METER_MONO,
         solar_regime=const.SOLAR_REGIME_INJECTION,
+        consumption_kwh="sensor.cons_total",
         injection_kwh="sensor.inj_total",
     )
     entry.add_to_hass(hass)
@@ -1163,6 +1169,9 @@ async def test_cost_backfill_reports_the_feed_in_it_could_not_credit(
     async def _fake_hourly(
         _hass: object, entity_id: str, _start: date, _end: date
     ) -> dict[datetime, float]:
+        # Nothing drawn: the cost is the feed-in credit alone.
+        if entity_id == "sensor.cons_total":
+            return dict.fromkeys(hours, 0.0)
         return dict.fromkeys(hours, 10.0) if entity_id == "sensor.inj_total" else {}
 
     captured: list[tuple[str, list[Any]]] = []

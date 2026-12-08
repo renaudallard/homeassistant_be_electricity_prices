@@ -879,7 +879,10 @@ dropped rather than billed on the new card.
      register pair is rejected unless a totals sensor covers that side,
      in which case the odd register is ignored, so a missing band can't
      silently undercount. Without a solar regime the injection meters are
-     not read at all, so a half-wired injection pair is let through.
+     not read at all, so a half-wired injection pair is let through. A
+     feed-in meter wired without a consumption meter credits nothing: there
+     is no consumption to credit it against, so the cost rests on the fees,
+     as it does with no meter wired at all.
      One sensor picked in two of the six fields is rejected too: it
      would be counted twice.
    - When both wirings are filled for the same side the day/night

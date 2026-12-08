@@ -177,9 +177,12 @@ async def _resolve_daily_kwh(
         and lets the math sum it; bi/dynamic recovers the per-day
         band ratio from hourly statistics binned on ``is_offpeak``).
 
-      * **Nothing**: that side contributes zero. So does the injection side
-        of an entry with no solar regime, whatever is wired there
-        (:func:`_bills_injection`).
+      * **Nothing**: an injection side with nothing wired contributes zero,
+        as does the injection side of an entry with no solar regime,
+        whatever is wired there (:func:`_bills_injection`). With nothing
+        wired on the consumption side nothing is billed, a feed-in meter
+        included: it has no consumption to be credited against
+        (:func:`_silent_periods`).
 
     A side that has only one half of its register pair (e.g.
     ``CONF_DAY_CONSUMPTION_KWH`` set, ``CONF_NIGHT_CONSUMPTION_KWH``
@@ -199,8 +202,8 @@ async def _resolve_daily_kwh(
     out of both. Such a call reads the recorder rather than the memo, which
     keeps only the kWh.
 
-    Returns ``None`` when neither side has any meter inputs at all
-    or when either side has an uncovered partial register wiring.
+    Returns ``None`` when no consumption meter is wired, when either side
+    has an uncovered partial register wiring, or when no day is left to bill.
     """
     meter = meter or entry.data.get(CONF_METER, METER_MONO)
     region = entry.data.get(CONF_REGION, "")

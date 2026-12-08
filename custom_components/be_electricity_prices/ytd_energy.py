@@ -169,10 +169,8 @@ async def _ytd_hourly_energy(
     distribution band from the user's DSO mode in one call. Reads from
     ``CONF_CONSUMPTION_KWH`` (single totals) when available, else sums
     the four day/night register sensors at hourly granularity. Each
-    side (consumption, injection) is resolved independently,
-    mirroring the static-path behaviour: a user with only injection
-    wired (e.g. an inverter exposing solar export but no smart-meter
-    consumption sensor) still gets the injection credit recognised.
+    side (consumption, injection) is resolved on its own, then compared
+    with the other (:func:`_metered_sides`), as on the static path.
 
     ``historical_spots`` is required for dynamic contracts (factor*spot+
     base needs a spot per hour). An hour the cache cannot price is NOT
@@ -204,8 +202,9 @@ async def _ytd_hourly_energy(
         and ``factor*spot+base`` for dynamic at that hour's spot.
       - ``none``: per-hour ``cons * all_in``.
 
-    Returns ``None`` only when neither side has any meters wired (the
-    caller surfaces the fees-only floor).
+    Returns ``None`` when no consumption meter is wired, a feed-in meter
+    alone included, or either side cannot be billed (the caller surfaces
+    the fees-only floor).
 
     ``window_end`` closes the window on an earlier day, the last one billed,
     for a contract the household left during the year. ``today`` stays the
@@ -234,7 +233,9 @@ async def _ytd_hourly_energy(
         # injection was credited against zero consumption.
         return None
     cons, inj = sides.consumption, sides.injection
-    if not cons.sensors and not inj.sensors:
+    if not cons.sensors:
+        # No consumption meter: a feed-in meter alone has no hour to be
+        # credited against, and _metered_sides left it none.
         return None
     # An hour one half of a pair did not report, or after one side went
     # silent, has already left both sides.
@@ -355,8 +356,9 @@ async def _ytd_hourly_energy(
         if window_end is None
         else dt_util.start_of_local_day(window_end + timedelta(days=1))
     )
-    # Iterate the union of both sides so an injection-only wiring
-    # still contributes its credit (mirroring _resolve_daily_kwh).
+    # Iterate the union of both sides: an hour of feed-in after the last one
+    # consumption compiled, within the lag _silent_periods allows, is still
+    # credited, as the per-day walk credits such a day (_resolve_daily_kwh).
     recorded = cons_per_hour.keys() | inj_per_hour.keys()
     walked: set[datetime] = set(recorded)
     if regime == SOLAR_REGIME_COMPENSATION and rlp_weights is not None:

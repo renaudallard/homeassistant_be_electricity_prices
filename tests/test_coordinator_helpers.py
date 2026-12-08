@@ -3120,7 +3120,13 @@ async def test_ytd_spot_injection_credit_tops_up_today_from_the_meter(
         energy=VariableRates(current=0.16),
         injection=InjectionRates(factor=1.0, base=0.0, current=None),
     )
-    entry = _entry(solar_regime="injection", injection_kwh="sensor.inj_total")
+    # Beside a consumption meter compiling the same hours: a feed-in meter
+    # alone has nothing to be credited against.
+    entry = _entry(
+        solar_regime="injection",
+        consumption_kwh="sensor.cons_total",
+        injection_kwh="sensor.inj_total",
+    )
     # Statistics have compiled the first two hours of today; the meter says
     # 4 kWh more has been injected since.
     hour = dt_util.start_of_local_day(today).astimezone(UTC) + timedelta(hours=10)
@@ -7489,59 +7495,90 @@ async def test_year_cost_exclusive_night_uses_exclusive_night_rate(
     assert excl_all_in < mono_all_in
 
 
-async def test_year_cost_tou_recognises_injection_only_wiring(
-    hass: HomeAssistant, freezer: Any
+@pytest.mark.parametrize(
+    "energy",
+    [
+        FixedRates(single=0.18, yearly_fixed_fee=36.5),
+        TimeOfUseRates(peak=0.30, transition=0.20, offpeak=0.10, yearly_fixed_fee=36.5),
+        DynamicRates(factor=1.0, base=0.0, yearly_fixed_fee=36.5),
+    ],
+    ids=["per day", "time of use", "dynamic"],
+)
+async def test_a_feed_in_meter_alone_bills_the_fees_floor(
+    hass: HomeAssistant, freezer: Any, energy: EnergyRates
 ) -> None:
-    """Injection-regime user on a TOU contract who only wired the
-    injection sensor (e.g. inverter exposing solar export but no smart-
-    meter consumption sensor) must still see their solar credit
-    accrue, mirroring the static-path behaviour."""
-
-    # Pin past the 2026-01-06 injection hour the fixture injects.
+    """An injection entry that wired its feed-in meter and no consumption
+    meter (an inverter exposing its export, or the Energy dashboard prefill
+    leaving the consumption blank) was credited that feed-in against no
+    consumption at all: the year ran under the fees an entry with no meter
+    is billed. There is nothing to credit it against, on the per-day walk,
+    on the hourly ones and in the hours the backfill reads; beside a
+    consumption meter the same feed-in is credited."""
     freezer.move_to("2026-05-15 12:00:00+02:00")
-    snap = make_snapshot(
-        contract="test_tou",
-        energy=TimeOfUseRates(peak=0.30, transition=0.20, offpeak=0.10),
-        source_url="test://tou",
-        injection=InjectionRates(current=0.05),
-    )
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={
-            "supplier": "test",
-            "contract": "test_tou",
-            "region": "wallonia",
-            "dso": "ores",
-            "meter": "mono",
-            "solar_regime": "injection",
-            "injection_kwh": "sensor.inj_total",
-            # No consumption sensor wired, only injection.
-            "dso_tariff_mode": "bi_horaire",
-        },
-    )
-
-    # 1 kWh injected at 13:00 local Tuesday Jan 6 2026 (TOU transition).
-    inj_hour = dt_util.start_of_local_day(datetime(2026, 1, 6)) + timedelta(hours=13)
+    snap = make_snapshot(energy=energy, injection=InjectionRates(current=0.05))
+    # 8 kWh exported at 13:00 on Tuesday 6 January 2026, nothing drawn.
+    hour = (
+        dt_util.start_of_local_day(datetime(2026, 1, 6)) + timedelta(hours=13)
+    ).astimezone(UTC)
+    kwh = {"sensor.inj_total": 8.0, "sensor.cons_total": 0.0}
 
     async def _fake_hourly(
         _hass: object, entity_id: str, _start: date, _end: date
     ) -> dict[datetime, float]:
-        if entity_id == "sensor.inj_total":
-            return {inj_hour.astimezone(UTC): 1.0}
-        return {}
+        return {hour: kwh[entity_id]} if entity_id in kwh else {}
 
-    with patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly):
-        cost = await _compute_current_year_cost(
-            hass,
-            None,  # type: ignore[arg-type]
-            _stub_extractor(),
-            snap,
-            entry,
-        )
-    # Energy = 0 (no consumption) - 1 kWh × 0.05 (injection rate).
-    # Fees pro-rated to zero (no yearly_fixed_fee, no energy_fund,
-    # not on compensation regime so no prosumer).
-    assert cost == pytest.approx(-0.05)
+    async def _fake_daily(
+        _hass: object, entity_id: str, _start: date, _end: date
+    ) -> dict[date, float]:
+        return {date(2026, 1, 6): kwh[entity_id]} if entity_id in kwh else {}
+
+    meters = {"injection_kwh": "sensor.inj_total"}
+    with (
+        patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_fake_daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        costs = {}
+        breakdowns: dict[str, dict[str, float]] = {}
+        for name, wired in (
+            ("none", {}),
+            ("alone", meters),
+            ("both", meters | {"consumption_kwh": "sensor.cons_total"}),
+        ):
+            entry = _entry(
+                supplier="test",
+                contract="test",
+                meter="dynamic" if isinstance(energy, DynamicRates) else "mono",
+                solar_regime="injection",
+                **wired,
+            )
+            breakdowns[name] = {}
+            costs[name] = await _compute_current_year_cost(
+                hass,
+                None,  # type: ignore[arg-type]
+                _stub_extractor(),
+                snap,
+                entry,
+                historical_spots={hour: 0.10},
+                breakdown=breakdowns[name],
+            )
+            if name == "alone":
+                sides = await meter_hourly._metered_sides(
+                    hass, entry, date(2026, 1, 1), date(2026, 5, 15)
+                )
+                daily = await meter_daily._resolve_daily_kwh(
+                    hass, entry, date(2026, 5, 15)
+                )
+    floor = costs["none"]
+    assert floor is not None
+    assert floor == pytest.approx(36.5 * 135 / 365)
+    assert costs["alone"] == pytest.approx(floor)
+    # Billed as no meter is, with no day or hour read as seen.
+    assert breakdowns["alone"] == breakdowns["none"]
+    assert costs["both"] == pytest.approx(floor - 8.0 * 0.05)
+    assert sides is not None
+    assert sides.consumption.kwh == sides.injection.kwh == {}
+    assert daily is None
 
 
 async def test_year_cost_dynamic_replays_historical_spots(
@@ -7627,6 +7664,7 @@ async def test_year_cost_credits_the_mean_of_floored_quarters(
             "dso": "ores",
             "meter": "dynamic",
             "solar_regime": "injection",
+            "consumption_kwh": "sensor.cons_total",
             "injection_kwh": "sensor.inj_total",
             "dso_tariff_mode": "bi_horaire",
         },
@@ -7639,6 +7677,8 @@ async def test_year_cost_credits_the_mean_of_floored_quarters(
     ) -> dict[datetime, float]:
         if entity_id == "sensor.inj_total":
             return {hour: 3.0}
+        if entity_id == "sensor.cons_total":
+            return {hour: 0.0}
         return {}
 
     async def _cost(spot_quarters: dict[datetime, list[float]] | None) -> float | None:
@@ -7653,7 +7693,7 @@ async def test_year_cost_credits_the_mean_of_floored_quarters(
                 spot_quarters=spot_quarters,
             )
 
-    # No consumption, so the bill IS the negated credit.
+    # Nothing drawn, so the bill IS the negated credit.
     assert await _cost({hour: quarters}) == pytest.approx(-3.0 * 0.015)
     assert await _cost(None) == pytest.approx(0.0)
 
@@ -7692,6 +7732,7 @@ async def test_year_cost_spot_injection_credited_on_needs_hourly_path(
             "meter": "mono",
             "dso_tariff_mode": "impact",  # -> needs_hourly path
             "solar_regime": "injection",
+            "consumption_kwh": "sensor.cons_total",
             "injection_kwh": "sensor.inj_total",
         },
     )
@@ -7702,6 +7743,8 @@ async def test_year_cost_spot_injection_credited_on_needs_hourly_path(
     async def _fake_hourly(
         _hass: object, entity_id: str, _start: date, _end: date
     ) -> dict[datetime, float]:
+        if entity_id == "sensor.cons_total":
+            return {inj_hour: 0.0}
         return {inj_hour: 4.0} if entity_id == "sensor.inj_total" else {}
 
     with patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly):
@@ -7713,7 +7756,7 @@ async def test_year_cost_spot_injection_credited_on_needs_hourly_path(
             entry,
             historical_spots={inj_hour: 0.10},
         )
-    # No consumption; pure injection credit 4 * (0.9*0.10 - 0.01) = 0.32,
+    # Nothing drawn; pure injection credit 4 * (0.9*0.10 - 0.01) = 0.32,
     # so the YTD is -0.32 (a net credit). Without the needs_hourly fix it
     # would be 0.0 (credit dropped).
     assert cost == pytest.approx(-(4.0 * (0.9 * 0.10 - 0.01)))

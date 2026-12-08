@@ -155,7 +155,11 @@ def _silent_periods(
     Returns the side that went silent under the other, if any, the periods to
     leave out of both sides, and the periods to bill without their feed-in.
     ``cons`` and ``inj`` are the days (or hours) each side reported, ``None``
-    for a side with nothing wired, and nothing is compared unless both are.
+    for a side with nothing wired. With no feed-in meter nothing is compared
+    and the consumption is billed alone. With no consumption meter every
+    period leaves both sides, whatever the feed-in reported: a feed-in meter
+    wired alone was credited against no consumption at all, below the fees an
+    entry with no meter is billed.
 
     A period consumption did not report is unknown, and leaves both sides:
     crediting its feed-in against no consumption drove the year down on days
@@ -185,7 +189,7 @@ def _silent_periods(
     window, is named as silent, since the bill now reads high; one that starts
     later, because the panels came later, is not, and cuts nothing.
     """
-    if cons is None or inj is None or not (cons or inj):
+    if inj is None or (cons is not None and not (cons or inj)):
         return None, set(), set()
     periods = set(periods)
     if not cons:
