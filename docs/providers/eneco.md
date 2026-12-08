@@ -157,7 +157,9 @@ its return as new. Off the listing, `fetch` asks for this month's first issue by
 name: the October card until October ends, then the CDN's 404, which the
 coordinator takes for the end of a withdrawn product's cards and keeps the last
 one rather than reporting a broken layout. Its past issues are built off the CDN
-as for any product.
+as for any product. Its October card is the last, so no card of its own names
+the Belpex-injectie October settles at: that month's feed-in is settled on
+Fix One's November card instead (`_SUCCESSORS`, see `fetch_for_month` below).
 
 ### `probe` (freshness)
 
@@ -244,14 +246,25 @@ Walloon caller gets the Flemish energy fund zeroed on the archived card too.
    again, as one naming no month: that card was printed once that month had
    closed as well and will not name the one settled, and asked for good the
    month would never be filed. Dynamic asks for no next card: its energy and
-   feed-in both follow the hourly Belpex-H.
+   feed-in both follow the hourly Belpex-H. A withdrawn product's last month
+   has no next card of its own, and is settled on the card of the product
+   sold in its place (`_SUCCESSORS`): Zon & Wind Vast's October 2026 on Fix
+   One's November card. Every card of a month names the same Belpex-injectie,
+   on all 37 months the card archive held on 7 December 2026, and Eneco's
+   indexation document lists one (174,19 for October 2026, which the November
+   cards print as 174,1942). The month is still credited at the Vast card's
+   own formula, 0,077 x 174,1942 - 3 = 10,41 c/kWh where it printed 9,04;
+   left waiting for a Vast card of November that never came, it was asked
+   again every day and never settled.
    `test_published_index_is_the_index_the_printed_price_was_computed_at` proves
    the footnote on five cards, `test_fetch_for_month_settles_a_closed_month_on_the_next_cards_index`
    the settlement of August 2026 on the September card,
    `test_fetch_for_month_settles_a_fixed_cards_feed_in_on_the_next_card` a
-   Fix month's credit, and
+   Fix month's credit,
    `test_a_next_card_printed_before_the_month_closed_leaves_it_provisional`
-   October 2026 on both uploads.
+   October 2026 on both uploads, and
+   `test_a_withdrawn_products_last_month_settles_on_its_successors_card`
+   Vast's October 2026.
 
 6. A quarterly card (before April 2023, see Energy formula per kind) is
    settled on no month's footnote. Eneco still bills a contract signed on one
@@ -781,6 +794,8 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | `tests/fixtures/eneco_flex_2026-11_29b00bd3.pypdf73.txt` | the same card uploaded again under its name, caught from 2 November, footnoting October's (PDF 29b00bd3) |
 | `tests/fixtures/eneco_flex_2023-12.pypdf73.txt` | Power Flex, December 2023 (feed-in footnoted on plain Belpex) |
 | `tests/fixtures/eneco_flex_2024-01.pypdf73.txt` | Power Flex, January 2024, whose plain "Belpex (12/2023: €69,4009/MWh)" settles December's feed-in |
+| `tests/fixtures/eneco_fix_2026-10.pypdf73.txt` | Zon & Wind Vast, October 2026, its last card |
+| `tests/fixtures/eneco_fix_one_2026-11.pypdf73.txt` | Power Fix One, November 2026 (PDF 74c8da29), whose "Belpex-injectie (10/2026: €174,1942/MWh)" settles Vast's October feed-in |
 
 ## When the card changes, look here
 

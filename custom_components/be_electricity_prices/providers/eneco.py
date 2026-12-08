@@ -86,6 +86,7 @@ from ._rates import (
     FixedRates,
     InjectionRates,
     VariableRates,
+    last_card_month,
     vat_basis,
 )
 from ._settle import settled_injection
@@ -119,6 +120,11 @@ _CONTRACT_SLUGS: dict[str, str] = {
 # & Wind Vast left the listing on 30 October 2026, Fix One being the fixed
 # product sold since.
 _WITHDRAWN: dict[str, date] = {"power_fix": date(2026, 10, 30)}
+# The product sold in a withdrawn one's place, whose card for the month after
+# the withdrawn one's last footnotes what that month settles on: every card
+# of a month names the same Belpex-injectie, and Eneco's indexation document
+# lists one, 174,19 for October 2026 where the November cards print 174,1942.
+_SUCCESSORS: dict[str, str] = {"power_fix": "power_fix_one"}
 
 # Eneco prefixed every priced row label with a ">" bullet until the
 # June 2025 issue ("10,67 10,67 10,67 10,67 > Maandprijs"); the July
@@ -259,7 +265,10 @@ async def _settle_on_published_index(
     settled from the same fetch with the month's own coefficients. That holds
     for Fix and Fix One as well: their energy is fixed, their credit is not.
     Measured on the 2026 cards, the printed credit ran between 1,87 c/kWh
-    over and 2,28 c/kWh under the settled one.
+    over and 2,28 c/kWh under the settled one. A withdrawn product's last
+    month has no next card of its own and is settled on the one of the
+    product sold in its place (``_SUCCESSORS``): left waiting for good, Zon &
+    Wind Vast's October 2026 credited 9,04 c/kWh where it settles at 10,41.
 
     While that next card is not out yet (the running month, or the first days
     after it closes) the printed estimate stands and the snapshot is flagged
@@ -288,7 +297,12 @@ async def _settle_on_published_index(
     following = date(
         year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
     )
-    found = await _archived_card(session, slug, contract_id, region, following)
+    asked = (slug, contract_id)
+    successor = _SUCCESSORS.get(contract_id)
+    withdrawn = _WITHDRAWN.get(contract_id)
+    if successor and withdrawn and year_month == last_card_month(withdrawn):
+        asked = (_CONTRACT_SLUGS[successor], successor)
+    found = await _archived_card(session, *asked, region, following)
     if found is None:
         return replace(snap, provisional=True)
     published = published_index(found[1]) if settles_energy else None

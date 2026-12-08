@@ -1493,6 +1493,59 @@ def test_a_fixed_month_waits_for_the_next_card_and_dynamic_never_does() -> None:
     assert pdf_mock.await_count == 1
 
 
+def test_a_withdrawn_products_last_month_settles_on_its_successors_card() -> None:
+    """Zon & Wind Vast's last card is October 2026's, so no card of its own
+    names October's Belpex-injectie and the month waited for good, crediting
+    the 9,04 c/kWh printed on September's index. Fix One, sold in its place,
+    footnotes it on its November card, 174,1942, as every card of the month
+    does and as Eneco's indexation document lists it (174,19), so October is
+    credited the Vast card's own formula at that figure. The cards are keyed
+    by product: no Vast card of November answers."""
+
+    def month_of(cards: dict[str, str], month: date) -> Any:
+        head, pdf = _archive_of(cards)
+        with (
+            patch(
+                "custom_components.be_electricity_prices.providers.eneco.head_or_raise",
+                new=head,
+            ),
+            patch(
+                "custom_components.be_electricity_prices.providers.eneco.fetch_pdf_text",
+                new=pdf,
+            ),
+        ):
+            return _run(fetch_for_month(None, "power_fix", "wallonia", month))  # type: ignore[arg-type]
+
+    october = month_of(
+        {
+            "012610_NL_ENECO_POWER_FIX.pdf": _archived_text("eneco_fix_2026-10"),
+            "012611_NL_ENECO_POWER_FIX_ONE.pdf": _archived_text(
+                "eneco_fix_one_2026-11"
+            ),
+        },
+        date(2026, 10, 1),
+    )
+    assert october is not None
+    assert october.provisional is False
+    assert october.injection is not None
+    assert october.injection.index_realised == pytest.approx(0.1741942)
+    # 0,077 x 174,1942 - 3 in c/kWh, the Vast card's factor, not Fix One's 0,076.
+    assert october.injection.current == pytest.approx(0.77 * 0.1741942 - 0.03)
+
+    # Every earlier month still settles on the product's own next card.
+    april = month_of(
+        {
+            "012604_NL_ENECO_POWER_FIX.pdf": fixture_text("eneco_fix.pdf"),
+            "012605_NL_ENECO_POWER_FIX.pdf": _fix_may_card(),
+        },
+        date(2026, 4, 1),
+    )
+    assert april is not None
+    assert april.provisional is False
+    assert april.injection is not None
+    assert april.injection.index_realised == pytest.approx(0.0789354)
+
+
 def test_flex_is_month_indexed_on_the_rlp_weighted_mean() -> None:
     """Eneco's own definition: Belpex-RLP-M is the RLP-weighted mean of the
     DELIVERY month's Belpex quotations, known only at month end, and the card
