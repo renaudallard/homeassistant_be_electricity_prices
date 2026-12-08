@@ -61,7 +61,7 @@ def _consumption_formula(
 
     Bolt prints one tariff formula per card, ``Belpex * <factor> <sign>
     <base>`` in EUR/MWh HTVA, and settles it either per quarter-hour or
-    against the RLP-weighted month depending on what the customer chose. Both
+    against the RLP-weighted quarter depending on what the customer chose. Both
     readings want the same pair, so it is parsed once here: the factor is a
     dimensionless ratio (* VAT), the base goes EUR/MWh -> EUR/kWh (/1000 *
     VAT). VAT is baked because the snapshot's vat_rate is 0.

@@ -178,7 +178,7 @@ class _ContractDef:
     # swapped: same layout, priced excluding VAT.
     segment: str = "res"
     # True when the customer chooses whether this card settles per quarter-hour
-    # or against the RLP-weighted month. Every variable card, no fixed one.
+    # or against the RLP-weighted quarter. Every variable card, no fixed one.
     settlement: bool = False
     # The slug of the card whose monthly prices this one prints, and whose
     # formula and Impact bands it is then billed on, for a card that prints

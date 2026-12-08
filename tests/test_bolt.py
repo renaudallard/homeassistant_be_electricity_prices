@@ -604,7 +604,7 @@ def test_variable_card_carries_both_settlements() -> None:
     """One card, two readings, and the parser has to produce both halves.
 
     The printed Prix mensuel is what a household settling against the
-    RLP-weighted month is billed; the coefficients beside it are the same
+    RLP-weighted quarter is billed; the coefficients beside it are the same
     formula read per quarter-hour, which is the other settlement Bolt sells on
     the same contract. The card prints EUR/MWh HTVA ("Belpex * 1,1192 +
     13,94"), converted here to the EUR/kWh basis applied against the EUR/kWh
@@ -1899,7 +1899,7 @@ def test_the_settlement_box_goes_inert_without_the_coefficients() -> None:
 
 def test_the_settlement_answer_moves_the_contract_kind() -> None:
     """Bolt's two settlements are not one rate on two grids: variable resolves
-    the printed formula against the RLP-weighted month and dynamic against the
+    the printed formula against the RLP-weighted quarter and dynamic against the
     quarter's own Belpex, which are different rate kinds.
 
     That is why the kind has to follow the entry rather than sit in the

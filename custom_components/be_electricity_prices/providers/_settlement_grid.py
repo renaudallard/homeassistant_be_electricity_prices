@@ -57,7 +57,7 @@ def resolve_settlement_grid(
       formula, which is Bolt. Its card prints a resolved monthly price AND the
       ``Belpex * factor + base`` formula behind it, and says the customer
       chooses whether that formula is settled per quarter-hour or against the
-      RLP-weighted month. Ticking the box takes the second reading, so the leg
+      RLP-weighted quarter. Ticking the box takes the second reading, so the leg
       becomes the dynamic one the card describes rather than the printed
       monthly figure.
 

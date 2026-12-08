@@ -258,7 +258,7 @@ def effective_kind(
     * Frank is. Both sides are ``dynamic``, so this is identity and only
       ``DynamicRates.quarter_hourly`` moves.
     * Bolt is not. Its variable card settles the same printed formula either
-      against the RLP-weighted month (``variable``) or per quarter-hour
+      against the RLP-weighted quarter (``variable``) or per quarter-hour
       (``dynamic``), which are different ``EnergyRates`` kinds, so the kind
       has to follow the answer.
 
