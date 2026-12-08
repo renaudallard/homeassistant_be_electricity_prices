@@ -214,7 +214,9 @@ async def test_proessential_settles_with_the_rest_of_the_range(
 ) -> None:
     """A closed month of proEssential settles on the next card like proComfort
     and proDrive: February 2026 on March's card, at the 87,45 EUR/MWh its
-    rates are printed at and proComfort's March card agrees on."""
+    rates are printed at and proComfort's March card agrees on, and its
+    feed-in on the block March's card prints, 1,19 c€/kWh at a Belpex_M of
+    85,13, which the residential cards settled February at too."""
     serve = _serve(_PROESSENTIAL_KEPT)
     monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", serve)
     freezer.move_to("2026-12-08 12:00:00+01:00")
@@ -234,6 +236,98 @@ async def test_proessential_settles_with_the_rest_of_the_range(
     assert index == pytest.approx(0.08745, abs=1e-5)
     assert energy.current == pytest.approx(1.1 * index + 0.0108)
     assert energy.exclusive_night == pytest.approx(1.032 * index + 0.0097)
+    feed_in = settled.injection
+    assert feed_in is not None and feed_in.month_indexed
+    belpex = feed_in.index_realised
+    assert belpex is not None
+    assert belpex == pytest.approx(0.08513, abs=1e-5)
+    assert feed_in.current == pytest.approx(0.2132 * belpex - 0.00625)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region", "formula", "figure"),
+    [
+        # "Injection*** (Compensation pour la rétrocession)", read beside a
+        # variable card's rates, 1,19 for the month.
+        (
+            "totalenergies_pro_proessential_v_2026-03.pdf",
+            "totalenergies_pro_proessential",
+            "flanders",
+            (0.2132, -0.00625),
+            0.0119,
+        ),
+        # The Dutch card's "Injectie*** (Vergoeding voor de overdracht)" on a
+        # fixed card, 1,47 for the month. The French card of the month does
+        # not read (its first excise tranche), so this one is billed.
+        (
+            "totalenergies_pro_procomfort_fixed_w_2026-06_nl.pdf",
+            "totalenergies_pro_procomfort_fixed",
+            "wallonia",
+            (0.228, -0.00625),
+            0.0147,
+        ),
+        # A Dutch variable card's monthly block, headed "Verbruik Injectie":
+        # 1,16 for the month as on the French card, not the 1,40 estimate.
+        (
+            "totalenergies_pro_procomfort_v_2026-05_nl.pdf",
+            "totalenergies_pro_procomfort",
+            "flanders",
+            (0.2258, -0.00625),
+            0.0116,
+        ),
+    ],
+)
+def test_a_card_before_october_2026_prints_its_own_feed_in(
+    fixture: str,
+    contract: str,
+    region: str,
+    formula: tuple[float, float],
+    figure: float,
+) -> None:
+    """Up to September 2026 every professional card prints its feed-in offer,
+    for customers under 100 MWh a year with a digital meter: the month's
+    figure at the Belpex_M of the month before, beside the formula that
+    re-prices the delivery month, as a residential card prints it. Left
+    unread, and no feed-in card kept before October 2026, every professional
+    month before then credited nothing."""
+    snap = _card(fixture, contract, region)
+    leg = snap.injection
+    assert leg is not None and leg.month_indexed
+    assert (leg.factor, leg.base) == pytest.approx(formula)
+    assert leg.current == pytest.approx(figure)
+    # The card says nothing of its VAT; the same offer on its own card from
+    # October 2026 is exempt, so an entry with VAT is credited as printed.
+    assert not leg.vat_applies
+    assert apply_vat(snap, include_vat=True).injection == leg
+
+
+async def test_a_kept_card_before_october_2026_carries_its_feed_in(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """A closed month before October 2026 takes its feed-in off its own card,
+    no feed-in card being kept before then."""
+    serve = _serve(_PROESSENTIAL_KEPT)
+    asked: list[str] = []
+
+    async def counted(session: object, url: str) -> str:
+        asked.append(url.rsplit("/", 1)[1])
+        text: str = await serve(session, url)  # type: ignore[operator]
+        return text
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", counted)
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+    session: Any = None
+    card = await totalenergies.fetch_for_month(
+        session, "totalenergies_pro_proessential", "flanders", date(2026, 3, 1)
+    )
+    assert card is not None
+    own = _card(
+        "totalenergies_pro_proessential_v_2026-03.pdf",
+        "totalenergies_pro_proessential",
+        "flanders",
+    )
+    assert card.injection is not None and card.injection == own.injection
+    assert asked == ["2026_3_PROESSENTIAL_ELECTRICITY_VL_FR.pdf"]
 
 
 def test_the_dutch_card_reads_like_the_french_one() -> None:

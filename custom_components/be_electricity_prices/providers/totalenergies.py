@@ -139,8 +139,8 @@ _BASE_URL = f"{_CARDS}/latest"
 # December's 87,21. Such a card settles nothing.
 _REISSUED: frozenset[date] = frozenset({date(2026, 1, 1)})
 # The first month a feed-in card was published beside each product card, and
-# so kept: before it the residential cards printed the offer themselves and
-# the professional ones printed none.
+# so kept: before it every product card printed the offer itself, the
+# professional ones included.
 _FEED_IN_CARDS_FROM = date(2026, 10, 1)
 # The Walloon cards before 2026 print their levies in a layout the parser does
 # not read ("federal energy contribution not found"): no month of theirs is

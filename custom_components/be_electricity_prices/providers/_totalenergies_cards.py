@@ -902,12 +902,17 @@ _DUTCH_LABELS: tuple[tuple[str, str], ...] = (
         "Droit pour le financement des Obligations de Service Public",
     ),
     (r"maandelijkse prijzen", "prix mensuels"),
-    # The feed-in cards published beside the product cards since October 2026.
+    # The feed-in block's heading, on the feed-in cards published beside the
+    # product cards since October 2026 and on the product cards before, which
+    # mark it with their footnote's two to four stars ("Injectie***").
     (
-        r"Injectie\*\s*\(Vergoeding voor de overdracht\)",
-        "Injection* (Compensation pour la rétrocession)",
+        r"Injectie(\**)\s*\(Vergoeding voor de overdracht\)",
+        r"Injection\1 (Compensation pour la rétrocession)",
     ),
     (r"(?m)^Injectie$", "Injection"),
+    # The monthly block's heading on the variable product cards before
+    # October 2026, its consumption and feed-in columns side by side.
+    (r"(?m)^Verbruik Injectie$", "Consommation Injection"),
     (r"maandelijkse injectieprijzen", "prix mensuels de l'injection"),
     (r"Enkelvoudige Meter:", "Compteur Simple :"),
     (r"Piekuren:", "Heures Pleines :"),

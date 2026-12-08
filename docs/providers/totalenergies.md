@@ -78,7 +78,13 @@ the two keys, so a feed-in card that changes alone is fetched again.
 A Dutch card is read too. TotalEnergies prints every card in both languages on
 the same layout, so `parse_snapshot` puts the labels the parsers anchor on in
 French first (`_DUTCH_LABELS` and `in_french`, `_totalenergies_cards.py`), month
-names included. A card is Dutch when it says `Tariefkaart`. Before that,
+names included. Up to September 2026 the product cards head their feed-in block
+"Injectie" with their footnote's two to four stars, where the feed-in cards print
+one, and the variable ones their monthly block "Verbruik Injectie": both are put
+in French, so a Dutch card's feed-in reads as the French edition's. Left in
+Dutch, a fixed card's feed-in lost its formula and a variable card's was not read
+at all.
+A card is Dutch when it says `Tariefkaart`. Before that,
 `_check_card` (`totalenergies.py`) requires the product name of the
 contract's `dutch_title` and the region's `Elektriciteit in het ... Gewest` line,
 because the October 2026 Dutch uploads put cards at the wrong address and a card
@@ -251,7 +257,22 @@ The professional range sits under `b2b/` instead of `b2c/`
 (`_PRO_CARDS`, `_card_url`), with the same file names, and every product is
 published in all three regions, in French and Dutch. Its feed-in card is
 `INJECTION_<SLUG>`, the fixed products' included, and all five serve the same
-offer, "Injection Variable Pro".
+offer, "Injection Variable Pro". The offer is for professional customers using
+under 100 MWh a year with a digital or bidirectional meter, on a low-voltage
+connection below 56 kVA, as its cards say.
+
+Up to September 2026 the product cards printed that offer themselves, as the
+residential ones did: "Injection** (Compensation pour la rétrocession)" with
+the formula under it and the month's figure in the monthly block,
+`0.024 * BELPEXM -0.625` and 2,48 c€/kWh on proComfort in Flanders in September
+2026. `parse_pro_snapshot` reads it with the residential reader
+(`_extract_injection`), month-indexed on Belpex_M, and a closed month settles on
+the next card's block like a residential one, September 2026 on October's
+feed-in card. Left unread, with no feed-in card kept before October 2026, every
+professional month before then credited nothing. The Walloon proComfort Fixe
+cards of February to September 2026, April aside, are read off their Dutch
+editions, the French ones leaving the first excise tranche unread, so their
+feed-in rests on the Dutch labels above.
 
 The cards are printed on the residential template, **excluding VAT** ("TVA non
 incluse", "BTW niet inbegrepen"). `parse_snapshot` checks the title and region
@@ -288,7 +309,13 @@ November 2026 cards:
   residential card.
 - **The feed-in is exempt from VAT** by the card's own words ("exonérée de
   TVA", "vrijgesteld van btw"), so `vat_applies` stays False; a professional
-  feed-in card without them would be taxed. `parse_injection_card` asks a
+  feed-in card without them would be taxed. The product cards that printed the
+  offer until September 2026 say nothing of its VAT: their "TVA non incluse"
+  heads the whole card, as a residential card's "TVA 6 % incluse" heads one whose
+  feed-in is exempt all the same, and the offer is the one, on the same
+  conditions, that the feed-in card calls exempt, so their block is read exempt
+  too.
+  `parse_injection_card` asks a
   professional contract for "Injection Variable Pro" ("Injectie Variabel Pro")
   and refuses the residential offer. A household's contract refuses this card
   in turn: its "Injection Variable" is how the professional title begins, so
@@ -908,8 +935,10 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_pro_proessential_fixed_w_2026-11_nl.pdf` | proEssential Fixe, Wallonia, Dutch (fee 35) |
 | `totalenergies_pro_prodrive_b_2026-11.pdf` | proDrive, Brussels |
 | `totalenergies_pro_proessential_v_2026-02.pdf` | proEssential, Flanders, February 2026 (decimal commas, exclusive-night base `0,97`) |
-| `totalenergies_pro_proessential_v_2026-03.pdf` | proEssential, Flanders, March 2026 (exclusive-night base `0.98`) |
+| `totalenergies_pro_proessential_v_2026-03.pdf` | proEssential, Flanders, March 2026 (exclusive-night base `0.98`, its own feed-in block, `0.02132 * BELPEXM -0.625`) |
 | `totalenergies_pro_procomfort_v_2026-03.pdf` | proComfort, Flanders, March 2026 (the range February settles with) |
+| `totalenergies_pro_procomfort_v_2026-05_nl.pdf` | proComfort, Flanders, May 2026, Dutch (monthly block headed "Verbruik Injectie") |
+| `totalenergies_pro_procomfort_fixed_w_2026-06_nl.pdf` | proComfort Fixe, Wallonia, June 2026, Dutch (feed-in block headed "Injectie***", billed since the French card does not read) |
 | `totalenergies_injection_pro_procomfort_v_2026-11.pdf` | "Injection Variable Pro", Flanders (`0.04288 * BELPEXM -0.502`, exempt from VAT) |
 | `totalenergies_injection_pro_procomfort_v_2026-11_nl.pdf` | its Dutch edition |
 

@@ -39,9 +39,10 @@ billed differently:
   terms, and the energy contribution sits beside the excise.
 
 Everything else, the Flemish and Walloon network rows, the Walloon connection
-fee, the Brussels public service levy and the indexation, reads as on a
-residential card. ``totalenergies.parse_snapshot`` checks the title and the
-region and hands the card here.
+fee, the Brussels public service levy, the indexation and the feed-in block
+the cards print up to September 2026, reads as on a residential card.
+``totalenergies.parse_snapshot`` checks the title and the region and hands
+the card here.
 """
 
 from __future__ import annotations
@@ -67,6 +68,7 @@ from ._rates import EnergyRates, TariffKind, fixed_or_variable_rates
 from ._totalenergies_cards import (
     _extract_connection_fee,
     _extract_energy,
+    _extract_injection,
     _extract_publication_month,
 )
 from ._totalenergies_overlays import (
@@ -263,8 +265,21 @@ def pro_brussels_dsos(text: str) -> dict[str, DsoOverlay]:
 def parse_pro_snapshot(
     contract_id: str, kind: TariffKind, text: str, region: str, source_url: str
 ) -> SupplierSnapshot:
-    """A professional card, its Dutch labels already put in French. The
-    feed-in is on a card of its own, read by the caller."""
+    """A professional card, its Dutch labels already put in French.
+
+    Up to September 2026 the card prints its feed-in offer, read like a
+    residential card's: "Injection** (Compensation pour la rétrocession)",
+    ``0.024 * BELPEXM -0.625`` on proComfort in Flanders in September 2026,
+    and the month's figure in the monthly block. From October 2026 the offer
+    is on a card of its own, read by the caller.
+
+    The card says nothing of that feed-in's VAT. Its "TVA non incluse" heads
+    the whole card, as "TVA 6 % incluse" heads a residential card whose
+    feed-in is exempt all the same, and the same offer, on the same
+    conditions, says it is exempt ("exonérée de TVA") on the card of its own
+    that replaced the block, so ``vat_applies`` stays False as it does there
+    (``totalenergies.parse_injection_card``).
+    """
     energy, renewables = pro_energy(text, kind)
     bands, contribution = pro_excise(text)
     if contribution is None:
@@ -307,6 +322,7 @@ def parse_pro_snapshot(
             source_url=source_url,
             publication_label=_extract_publication_month(text),
             valid_until=parse_valid_until(text),
+            injection=_extract_injection(text, kind),
         ),
         None,
         professional=True,
