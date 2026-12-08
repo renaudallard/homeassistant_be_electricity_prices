@@ -5864,6 +5864,46 @@ async def test_contract_step_rejects_future_card_date(hass: HomeAssistant) -> No
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_card_date_later_this_month_is_this_months_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Any date in the card's month names it, as the field's help says, so
+    a day still to come in this month was refused as a month in the future.
+    Where the date is the day signed, Bolt's box, that day is refused."""
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+    cfg = hass.config_entries.options.async_configure
+
+    async def contract(entry: MockConfigEntry, answer: dict[str, Any]) -> Any:
+        result = await _enter_edit_branch(hass, entry)
+        data = entry.data
+        result = await cfg(
+            result["flow_id"], {"supplier": data["supplier"], "region": data["region"]}
+        )
+        assert result["step_id"] == "contract"
+        return await cfg(result["flow_id"], answer)
+
+    eneco = make_entry(contract="power_fix_one")
+    eneco.add_to_hass(hass)
+    result = await contract(
+        eneco, {"contract": "power_fix_one", "tariff_card_date": "2026-12-20"}
+    )
+    assert result["step_id"] != "contract", result
+    bolt = make_entry(
+        supplier="bolt", contract="bolt_fix", region="flanders", dso="fluvius_antwerpen"
+    )
+    bolt.add_to_hass(hass)
+    signed = {
+        "contract": "bolt_fix",
+        "tariff_card_date": "2026-12-20",
+        "signed_on_card_date": True,
+    }
+    result = await contract(bolt, signed)
+    assert result["errors"] == {"tariff_card_date": "signing_day_in_future"}
+    result = await contract(bolt, {**signed, "signed_on_card_date": False})
+    assert result["step_id"] != "contract", result
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_card_date_alone_offers_the_signing_rate_step(
     hass: HomeAssistant,
 ) -> None:
@@ -11683,6 +11723,29 @@ def test_the_signing_day_needs_a_tariff_card_date() -> None:
         )
         == {}
     )
+
+
+def test_only_the_day_signed_is_held_to_today(freezer: Any) -> None:
+    """A card date is any day of its card's month, so one is refused only in
+    a month still to come; the day signed is refused on any day to come."""
+    from custom_components.be_electricity_prices.const import CONF_SIGNED_ON_CARD_DATE
+
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+
+    def errors(card: str, signed: bool | None = None) -> dict[str, str]:
+        answers: dict[str, Any] = {CONF_TARIFF_CARD_DATE: card}
+        if signed is not None:
+            answers[CONF_SIGNED_ON_CARD_DATE] = signed
+        return _validate_contract_dates(answers)
+
+    assert errors("2026-12-31") == {}
+    assert errors("2026-12-31", signed=False) == {}
+    assert errors("2027-01-01") == {CONF_TARIFF_CARD_DATE: "card_date_in_future"}
+    assert errors("2026-12-08", signed=True) == {}
+    for card in ("2026-12-09", "2027-01-01"):
+        assert errors(card, signed=True) == {
+            CONF_TARIFF_CARD_DATE: "signing_day_in_future"
+        }
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

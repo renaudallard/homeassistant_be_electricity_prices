@@ -123,9 +123,10 @@ def _validate_contract_dates(
     data: Mapping[str, Any] | None = None,
     stored: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
-    """Reject a future start or card date, an end date not after the start, a
-    start before the last recorded supplier switch, or a signing month whose
-    card the integration does not read for a withdrawn product.
+    """Reject a future start, a card date in a month still to come (a day
+    still to come where it is the day signed), an end date not after the
+    start, a start before the last recorded supplier switch, or a signing
+    month whose card the integration does not read for a withdrawn product.
 
     All three fields are independently optional: an end date without a start
     date is fine (a bare renewal reminder), so the ordering check only fires
@@ -165,10 +166,16 @@ def _validate_contract_dates(
         errors[CONF_CONTRACT_START_DATE] = "start_date_in_future"
     elif start is not None and records and start < records[-1][0]:
         errors[CONF_CONTRACT_START_DATE] = "start_date_before_switch"
-    if card is not None and card > today:
-        errors[CONF_TARIFF_CARD_DATE] = "card_date_in_future"
-    if card is None and user_input.get(CONF_SIGNED_ON_CARD_DATE):
+    # Any day of a month names that month's card, so one still to come in
+    # this month is this month's card. Where it is the day signed (Bolt), the
+    # day is the answer, and it cannot be ahead of today.
+    by_day = bool(user_input.get(CONF_SIGNED_ON_CARD_DATE))
+    if card is None and by_day:
         errors[CONF_SIGNED_ON_CARD_DATE] = "signing_day_needs_card_date"
+    elif card is not None and by_day and card > today:
+        errors[CONF_TARIFF_CARD_DATE] = "signing_day_in_future"
+    elif card is not None and card.replace(day=1) > today.replace(day=1):
+        errors[CONF_TARIFF_CARD_DATE] = "card_date_in_future"
     if start is not None and end is not None and end <= start:
         errors[CONF_CONTRACT_END_DATE] = "end_before_start"
     answers = {**(data or {}), **user_input}
