@@ -456,3 +456,36 @@ def make_recorder(executor: Any = None) -> MagicMock:
     instance.async_add_executor_job = AsyncMock(side_effect=answer)
     instance.async_block_till_done = AsyncMock()
     return instance
+
+
+def serialized_schema(schema: Any) -> Any:
+    """A flow form's schema as Home Assistant's flow API hands it to the
+    frontend: probatio's field list from 2026.11, voluptuous_serialize's
+    before."""
+    from homeassistant.helpers import config_validation as cv
+
+    try:
+        import probatio  # type: ignore[import-not-found,unused-ignore]
+    except ImportError:
+        import voluptuous_serialize
+
+        return voluptuous_serialize.convert(
+            schema, custom_serializer=cv.custom_serializer
+        )
+    return probatio.to_field_list(schema, custom_serializer=cv.custom_serializer)
+
+
+def as_the_frontend_fills(result: Any) -> dict[str, Any]:
+    """What the frontend submits for a flat flow form left as it was shown
+    (computeInitialHaFormData): a field's suggested value, else its
+    default."""
+    fields = serialized_schema(result["data_schema"])
+    assert isinstance(fields, list)
+    data: dict[str, Any] = {}
+    for field in fields:
+        suggested = (field.get("description") or {}).get("suggested_value")
+        if suggested is not None:
+            data[field["name"]] = suggested
+        elif "default" in field:
+            data[field["name"]] = field["default"]
+    return data

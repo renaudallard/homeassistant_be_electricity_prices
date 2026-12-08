@@ -18,14 +18,16 @@
           "tariff_card_date": "Tariff card month (optional)",
           "contract_end_date": "Contract end date (optional)",
           "ytd_from_contract_start": "Bill the year-to-date from the contract start date",
-          "signed_on_card_date": "The \"Tariff card month\" field holds the day I signed"
+          "signed_on_card_date": "The \"Tariff card month\" field holds the day I signed",
+          "remove_dates": "Remove the dates"
         },
         "data_description": {
           "contract_start_date": "The date your supply under this contract started. Your rate is then read off the card of that month instead of today's, for every supplier that archives its past cards, and on fixed, dynamic and monthly-indexed contracts alike. If the tariff card you signed is named for a different month, give that month in the field below. The signing_card attribute on the current_price sensor names the card the entry ended up on. Leave blank to always use the current card.",
           "tariff_card_date": "Any date in the month of the tariff card your contract is on. A fixed or dynamic contract is priced at the card in force when you signed, and switching supplier takes about a month, so that card is often named for the month before your supply started. energie.be prints it in the product name (Elektriciteit dynamisch particulier online 06/26). Leave blank and the month your supply started is used, which is right when you signed and started in the same month. Months before the later of this month and the contract start date bill on their own month's card. Your year-to-date window and fees still count from the contract start date above.",
           "contract_end_date": "The date your contract ends. Exposed as a timestamp sensor so an automation can remind you to renew, and used by the rolling year cost to say how much of the year is still under this contract. It changes no billed rate.",
           "ytd_from_contract_start": "By default the year-to-date cost counts from 1 January, whoever supplied you then. If a contract kept by a recorded supplier switch billed from its own start date, the year opens there instead. Tick this to start it at the contract start date above instead, so the figure covers only this contract. Fees are pro-rated over the same window, and the value drops the first time it applies. Only affects the contract's first calendar year; from the next 1 January the two are the same.",
-          "signed_on_card_date": "Only for a supplier that published more than one tariff card within a month: Bolt, whose fixed cards of March 2026 changed on the 14th. Tick it and give the day you signed in the tariff card month field above: the contract is priced on the card in force that day. Unticked, any date in that field gives the month's card. It changes nothing in a month with one card. While the month you signed in is still running, the contract is priced on that month's current card."
+          "signed_on_card_date": "Only for a supplier that published more than one tariff card within a month: Bolt, whose fixed cards of March 2026 changed on the 14th. Tick it and give the day you signed in the tariff card month field above: the contract is priced on the card in force that day. Unticked, any date in that field gives the month's card. It changes nothing in a month with one card. While the month you signed in is still running, the contract is priced on that month's current card.",
+          "remove_dates": "A date field cannot be emptied: tick this to remove the contract start date, tariff card month and end date above when saving."
         }
       },
       "signed_rate": {
@@ -64,10 +66,12 @@
         "title": "Analog meter replaced",
         "description": "If Fluvius replaced an analog (classic) meter by a digital one on this connection this year or the last, enter the day it was placed. Fluvius billed the days before it on the analog meter: the capacity tariff on a flat 2.5 kW and a higher network rate per kWh. This year's cost then bills the days before it as analog and the days from it on the digital meter. Left empty, it is not asked again until Analog meter is ticked and then unticked. A day entered comes back on every edit while it falls in this year or the last, so it can be changed. Ticking Analog meter clears it.",
         "data": {
-          "analog_meter_replaced": "Day the digital meter was placed"
+          "analog_meter_replaced": "Day the digital meter was placed",
+          "remove_dates": "Remove the day"
         },
         "data_description": {
-          "analog_meter_replaced": "As on Fluvius's letter or the meter's placement report. Not in the future. From that day the capacity tariff is billed on the digital meter's peak. Leave it empty if the meter was not analog this year or the last, a box ticked by mistake for one: every day is then billed on the digital meter."
+          "analog_meter_replaced": "As on Fluvius's letter or the meter's placement report. Not in the future. From that day the capacity tariff is billed on the digital meter's peak. Leave it empty if the meter was not analog this year or the last, a box ticked by mistake for one: every day is then billed on the digital meter.",
+          "remove_dates": "A date field cannot be emptied: tick this to remove the day when saving, as for a meter that was digital all this year and the last. Every day is then billed on the digital meter."
         }
       },
       "professional": {
@@ -417,14 +421,16 @@
           "tariff_card_date": "[%key:component::be_electricity_prices::config::step::contract::data::tariff_card_date%]",
           "contract_end_date": "[%key:component::be_electricity_prices::config::step::contract::data::contract_end_date%]",
           "ytd_from_contract_start": "Bill the year-to-date from the contract start date",
-          "signed_on_card_date": "[%key:component::be_electricity_prices::config::step::contract::data::signed_on_card_date%]"
+          "signed_on_card_date": "[%key:component::be_electricity_prices::config::step::contract::data::signed_on_card_date%]",
+          "remove_dates": "[%key:component::be_electricity_prices::config::step::contract::data::remove_dates%]"
         },
         "data_description": {
           "contract_start_date": "[%key:component::be_electricity_prices::config::step::contract::data_description::contract_start_date%]",
           "tariff_card_date": "[%key:component::be_electricity_prices::config::step::contract::data_description::tariff_card_date%]",
           "contract_end_date": "[%key:component::be_electricity_prices::config::step::contract::data_description::contract_end_date%]",
           "ytd_from_contract_start": "By default the year-to-date cost counts from 1 January, whoever supplied you then. If a contract kept by a recorded supplier switch billed from its own start date, the year opens there instead. Tick this to start it at the contract start date above instead, so the figure covers only this contract. Fees are pro-rated over the same window, and the value drops the first time it applies. Only affects the contract's first calendar year; from the next 1 January the two are the same.",
-          "signed_on_card_date": "[%key:component::be_electricity_prices::config::step::contract::data_description::signed_on_card_date%]"
+          "signed_on_card_date": "[%key:component::be_electricity_prices::config::step::contract::data_description::signed_on_card_date%]",
+          "remove_dates": "[%key:component::be_electricity_prices::config::step::contract::data_description::remove_dates%]"
         }
       },
       "signed_rate": {
@@ -472,10 +478,12 @@
         "title": "[%key:component::be_electricity_prices::config::step::analog_replaced::title%]",
         "description": "[%key:component::be_electricity_prices::config::step::analog_replaced::description%]",
         "data": {
-          "analog_meter_replaced": "[%key:component::be_electricity_prices::config::step::analog_replaced::data::analog_meter_replaced%]"
+          "analog_meter_replaced": "[%key:component::be_electricity_prices::config::step::analog_replaced::data::analog_meter_replaced%]",
+          "remove_dates": "[%key:component::be_electricity_prices::config::step::analog_replaced::data::remove_dates%]"
         },
         "data_description": {
-          "analog_meter_replaced": "[%key:component::be_electricity_prices::config::step::analog_replaced::data_description::analog_meter_replaced%]"
+          "analog_meter_replaced": "[%key:component::be_electricity_prices::config::step::analog_replaced::data_description::analog_meter_replaced%]",
+          "remove_dates": "[%key:component::be_electricity_prices::config::step::analog_replaced::data_description::remove_dates%]"
         }
       },
       "professional": {

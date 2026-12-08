@@ -1947,8 +1947,9 @@ Online in Antwerpen at 0,4 kWh an hour, replaced on 1 July with a 5 kW mean,
 bills 1158,70 EUR to 24 October rather than the 1176,66 of an all-digital year:
 6 months on 2,5 kW rather than 5 (65,46 less) and the analog rate on their
 1.737,2 kWh (47,50 more). Ticking the box again drops the day, and so does
-leaving it blank, which Edit settings offers on every edit while the day held falls in this year
-or the last; the blank is kept as the answer, so the step is not asked again. An
+removing it in the step Edit settings offers on every edit while the day held falls in this year
+or the last, with its Remove the day box, since the date field cannot be emptied; the blank
+is kept as the answer, so the step is not asked again. An
 entry without one bills as before.
 
 ## Prosumer term

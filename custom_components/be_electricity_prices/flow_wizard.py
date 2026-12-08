@@ -126,11 +126,13 @@ from .flow_schemas_meters import (
 from .flow_switch import (
     _CONTRACT_DATE_KEYS,
     _MANUAL_RATE_KEYS,
+    _REMOVE_DATES,
     _another_contract,
     _carried_card_month,
     _drop_left_contract_answers,
     _signing_cards_placeholders,
     _validate_contract_dates,
+    _without_dates,
 )
 from .providers import (
     offers_quarter_hourly,
@@ -229,6 +231,10 @@ class _WizardStepsMixin(_CardAnswersMixin):
             return self.async_abort(reason="supplier_region_unavailable")
         errors: dict[str, str] = {}
         if user_input is not None:
+            if user_input.get(_REMOVE_DATES):
+                # Removed with the rest, not put back below.
+                self._left_card_month = None
+            user_input = _without_dates(user_input)
             errors = _validate_contract_dates(
                 user_input, self._data, self._stored_data()
             )
@@ -258,9 +264,8 @@ class _WizardStepsMixin(_CardAnswersMixin):
                 user_input = {**user_input, CONF_TARIFF_CARD_DATE: month}
                 put_back = True
             if not errors and not put_back:
-                # A cleared (blanked) optional date is absent from user_input;
-                # drop it so "leave blank" removes the date instead of keeping
-                # the previously stored one.
+                # A date removed with the box, or blanked, is absent from
+                # user_input: drop it instead of keeping the stored one.
                 for key in _CONTRACT_DATE_KEYS:
                     if key not in user_input:
                         self._data.pop(key, None)
@@ -279,7 +284,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
                 ):
                     self._data.pop(CONF_SIGNED_ON_CARD_DATE, None)
                 return await self._after_contract()
-        schema = _contract_schema(supplier, region, self._data)
+        schema = _contract_schema(supplier, region, self._data, user_input)
         if user_input is not None:
             # The frontend fills a re-shown form from its schema, so the
             # answers go back in or every box reverts to the stored value.
@@ -488,6 +493,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
         today = dt_util.now().date()
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _without_dates(user_input)
             if not user_input.get(CONF_ANALOG_REPLACED):
                 self._data[CONF_ANALOG_REPLACED] = None
                 return await self._ask_professional()
@@ -508,7 +514,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
         return self.async_show_form(
             step_id="analog_replaced",
             data_schema=self.add_suggested_values_to_schema(
-                _analog_replaced_schema(), shown
+                _analog_replaced_schema(bool(shown.get(CONF_ANALOG_REPLACED))), shown
             ),
             errors=errors,
         )

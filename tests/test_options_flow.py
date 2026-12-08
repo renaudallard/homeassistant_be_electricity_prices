@@ -55,7 +55,7 @@ from custom_components.be_electricity_prices.const import (
 )
 from custom_components.be_electricity_prices.flow_switch import _validate_contract_dates
 from custom_components.be_electricity_prices.signing_month import _parse_iso_date
-from tests import FakeBody, dats24_leaving, make_entry
+from tests import FakeBody, as_the_frontend_fills, dats24_leaving, make_entry
 from tests.harness import MockConfigEntry
 
 
@@ -6427,6 +6427,159 @@ async def test_options_flow_clears_contract_dates_when_blanked(
 
     assert "contract_start_date" not in entry.data
     assert "contract_end_date" not in entry.data
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_box_removes_the_contract_dates_the_date_fields_cannot_empty(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Home Assistant's date field has no clear button, so a date once set
+    could not be blanked. The step offers a box with a date held: left
+    unticked the dates stay, ticked all three go, with the boxes that need
+    them, and the box itself is never stored."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    held = {
+        "contract_start_date": "2026-03-01",
+        "tariff_card_date": "2026-02-15",
+        "contract_end_date": "2027-02-28",
+    }
+    entry = make_entry(
+        contract_start_date="2026-03-01",
+        tariff_card_date="2026-02-15",
+        contract_end_date="2027-02-28",
+        ytd_from_contract_start=True,
+    )
+    entry.add_to_hass(hass)
+
+    result = await _enter_edit_branch(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"supplier": "eneco", "region": "wallonia"}
+    )
+    assert result["step_id"] == "contract"
+    shown = as_the_frontend_fills(result)
+    assert shown["remove_dates"] is False
+    result = await hass.config_entries.options.async_configure(result["flow_id"], shown)
+    result = await _walk_rest(hass, result, _WALLONIA_ANSWERS)
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert {key: entry.data.get(key) for key in held} == held
+    assert entry.data["ytd_from_contract_start"] is True
+    assert "remove_dates" not in entry.data
+
+    result = await _enter_edit_branch(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"supplier": "eneco", "region": "wallonia"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**as_the_frontend_fills(result), "remove_dates": True}
+    )
+    # No start date left: no signing-rate step.
+    assert result["step_id"] == "dso"
+    result = await _walk_rest(hass, result, _WALLONIA_ANSWERS)
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    for key in (*held, "ytd_from_contract_start", "remove_dates"):
+        assert key not in entry.data, key
+
+    # Nothing held, nothing to remove.
+    result = await _enter_edit_branch(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"supplier": "eneco", "region": "wallonia"}
+    )
+    assert "remove_dates" not in _shown_values(result)
+
+    # A date refused comes back typed into a field that cannot be emptied,
+    # so the box shows there too.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {**as_the_frontend_fills(result), "contract_start_date": "2099-01-01"},
+    )
+    assert result["step_id"] == "contract"
+    assert result["errors"]
+    shown = as_the_frontend_fills(result)
+    assert shown["contract_start_date"] == "2099-01-01"
+    assert shown["remove_dates"] is False
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**shown, "remove_dates": True}
+    )
+    assert result["step_id"] == "dso"
+    result = await _walk_rest(hass, result, _WALLONIA_ANSWERS)
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    for key in (*held, "ytd_from_contract_start", "remove_dates"):
+        assert key not in entry.data, key
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_box_removes_a_signing_day_and_a_month_set_aside(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """On Bolt the signing day box is refused without its date, so left
+    ticked it would have kept the dates from going; and a card month set
+    aside by another contract is not put back once the box removed it."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    opts = hass.config_entries.options
+    bolt = make_entry(
+        supplier="bolt",
+        contract="bolt_fix",
+        region="flanders",
+        dso="fluvius_antwerpen",
+        tariff_card_date="2026-03-20",
+        signed_on_card_date=True,
+    )
+    bolt.add_to_hass(hass)
+    answers: dict[str, dict[str, Any]] = {
+        "dso": {"dso": "fluvius_antwerpen"},
+        "meter": {"meter": "mono"},
+        "solar": {"solar_kva": "0.0", "solar_regime": "none"},
+    }
+    result = await _enter_edit_branch(hass, bolt)
+    result = await opts.async_configure(
+        result["flow_id"], {"supplier": "bolt", "region": "flanders"}
+    )
+    shown = as_the_frontend_fills(result)
+    assert shown["signed_on_card_date"] is True
+    result = await opts.async_configure(
+        result["flow_id"], {**shown, "remove_dates": True}
+    )
+    assert result["step_id"] != "contract", result.get("errors")
+    for _ in range(12):
+        if result["type"] != data_entry_flow.FlowResultType.FORM:
+            break
+        assert not result.get("errors"), result
+        result = await opts.async_configure(
+            result["flow_id"], answers.get(result["step_id"], {})
+        )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    for key in ("tariff_card_date", "signed_on_card_date", "remove_dates"):
+        assert key not in bolt.data, key
+
+    entry = make_entry(contract_start_date="2026-08-01", tariff_card_date="2026-07-15")
+    entry.add_to_hass(hass)
+    result = await _enter_edit_branch(hass, entry)
+    result = await opts.async_configure(
+        result["flow_id"], {"supplier": "eneco", "region": "wallonia"}
+    )
+    result = await opts.async_configure(
+        result["flow_id"],
+        {
+            "contract": "power_fix_one",
+            "contract_start_date": "2026-08-01",
+            "tariff_card_date": "2026-07-15",
+        },
+    )
+    assert result["errors"] == {"tariff_card_date": "card_date_of_other_contract"}
+    assert as_the_frontend_fills(result)["remove_dates"] is False
+    result = await opts.async_configure(
+        result["flow_id"],
+        {
+            "contract": "power_fix",
+            "contract_start_date": "2026-08-01",
+            "remove_dates": True,
+        },
+    )
+    assert result["step_id"] == "dso"
+    result = await _walk_rest(hass, result, _WALLONIA_ANSWERS)
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    for key in ("contract_start_date", "tariff_card_date", "remove_dates"):
+        assert key not in entry.data, key
 
 
 async def _walk_rest(

@@ -76,19 +76,37 @@ _CONTRACT_DATE_KEYS: tuple[str, ...] = (
     CONF_CONTRACT_END_DATE,
 )
 
+# The box removing the dates a step holds, which Home Assistant's date field
+# cannot empty: ha-selector-date offers no clear button. Never stored.
+_REMOVE_DATES = "remove_dates"
+
+# What the box removes: the contract's dates with the signing day box, which
+# is refused without the tariff card date, and the analog meter's replacement
+# day. Each step's form holds only its own.
+_REMOVED_ANSWERS = frozenset(
+    {*_CONTRACT_DATE_KEYS, CONF_SIGNED_ON_CARD_DATE, CONF_ANALOG_REPLACED}
+)
+
 
 def _add_contract_date_fields(
-    fields: dict[Any, Any], defaults: dict[str, Any], *, by_day: bool = False
+    fields: dict[Any, Any],
+    defaults: dict[str, Any],
+    *,
+    by_day: bool = False,
+    shown: Mapping[str, Any] | None = None,
 ) -> None:
     """Append the optional contract start / tariff card / end date pickers,
-    and, for a supplier that reads cards by day (``by_day``), the box saying
-    the tariff card date is the day the household signed.
+    for a supplier that reads cards by day (``by_day``) the box saying the
+    tariff card date is the day the household signed, and with a date on the
+    form the box removing them: the answers ``shown`` again after an error,
+    else ``defaults``.
 
     Pre-filled with the stored value as a *suggestion* (not a default) on the
-    options / reconfigure pass, so blanking the picker truly omits the key from
-    ``user_input``: the step handler then pops it, which is how a date is
-    cleared. A ``default`` would re-inject the stored value on a blank submit,
-    making the date unclearable.
+    options / reconfigure pass, so a date left out of ``user_input`` is
+    removed: the step handler pops it. A ``default`` would re-inject the
+    stored value on a blank submit, making the date unclearable. The frontend's
+    date field cannot be emptied, so where a date is on the form the step also
+    offers the box removing them (``_REMOVE_DATES``, :func:`_without_dates`).
     """
     date_selector = DateSelector()
     for key in _CONTRACT_DATE_KEYS:
@@ -116,6 +134,21 @@ def _add_contract_date_fields(
                 default=bool(defaults.get(CONF_SIGNED_ON_CARD_DATE, False)),
             )
         ] = BooleanSelector()
+    on_form = defaults if shown is None else shown
+    if any(on_form.get(key) for key in _CONTRACT_DATE_KEYS):
+        fields[vol.Optional(_REMOVE_DATES, default=False)] = BooleanSelector()
+
+
+def _without_dates(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """``user_input`` without the box removing the dates (``_REMOVE_DATES``),
+    and, where it was ticked, without the dates it removes either: a date left
+    out is removed, as one blanked by a caller other than the frontend is."""
+    drop = _REMOVED_ANSWERS if user_input.get(_REMOVE_DATES) else frozenset()
+    return {
+        key: value
+        for key, value in user_input.items()
+        if key != _REMOVE_DATES and key not in drop
+    }
 
 
 def _validate_contract_dates(

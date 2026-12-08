@@ -47,6 +47,7 @@ from custom_components.be_electricity_prices import (
     ytd_energy,
 )
 from custom_components.be_electricity_prices.cohort import _CohortLegs
+from custom_components.be_electricity_prices.flow_schemas import _analog_replaced_schema
 from custom_components.be_electricity_prices.providers._rates import (
     FixedRates,
     SpotMonthlyRates,
@@ -59,7 +60,13 @@ from custom_components.be_electricity_prices.snapshot_resolve import (
     _resolve_snapshot,
     analog_meter,
 )
-from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
+from tests import (
+    as_the_frontend_fills,
+    make_entry,
+    make_recorder,
+    make_snapshot,
+    make_stub_extractor,
+)
 from tests.harness import MockConfigEntry
 from tests.test_capacity_meters import _saved, _steps
 from tests.test_config_flow_energy_defaults import _shown
@@ -777,6 +784,83 @@ async def test_the_day_is_shown_again_only_while_it_is_still_billed(
         assert ("analog_replaced" in steps) is shown, held
         assert entry.data["analog_meter_replaced"] == held
         await hass.config_entries.async_remove(entry.entry_id)
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_box_removes_the_day_the_date_field_cannot_empty(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Home Assistant's date field has no clear button, so a day once entered
+    could only be changed, never left empty again for a box ticked by mistake.
+    With a day held the step offers a box: left unticked the day stays,
+    ticked it is removed like a blank answer, which is kept so the step is
+    not asked again, and the box itself is never stored."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    assert "remove_dates" not in {
+        str(key) for key in _analog_replaced_schema(False).schema
+    }
+    entry = _entry(analog_meter=False, analog_meter_replaced="2026-07-01")
+    entry.add_to_hass(hass)
+    opts = hass.config_entries.options
+    with patch(
+        "custom_components.be_electricity_prices.async_setup_entry",
+        return_value=True,
+    ):
+        result = await opts.async_init(entry.entry_id)
+        result = await opts.async_configure(result["flow_id"], {"next_step_id": "edit"})
+        while result["step_id"] != "analog_replaced":
+            result = await opts.async_configure(result["flow_id"], _shown(result))
+        shown = as_the_frontend_fills(result)
+        assert shown == {"analog_meter_replaced": "2026-07-01", "remove_dates": False}
+        result = await opts.async_configure(result["flow_id"], shown)
+        await _answered(opts, result, {})
+    assert entry.data["analog_meter_replaced"] == "2026-07-01"
+    assert "remove_dates" not in entry.data
+
+    steps = await _walked(hass, entry, {"analog_replaced": {"remove_dates": True}})
+    assert "analog_replaced" in steps
+    assert entry.data["analog_meter"] is False
+    assert entry.data["analog_meter_replaced"] is None
+    assert "remove_dates" not in entry.data
+    assert not analog_meter(entry.data, date(2026, 1, 1))
+    assert "analog_replaced" not in await _walked(hass, entry, {})
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_refused_day_comes_back_with_the_box_removing_it(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A day refused as in the future comes back typed into a field that
+    cannot be emptied, so the box removing it shows there too, even with no
+    day held: without it the only ways out were a wrong past day or
+    leaving the flow."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    entry = _entry(analog_meter=False)
+    entry.add_to_hass(hass)
+    opts = hass.config_entries.options
+    with patch(
+        "custom_components.be_electricity_prices.async_setup_entry",
+        return_value=True,
+    ):
+        result = await opts.async_init(entry.entry_id)
+        result = await opts.async_configure(result["flow_id"], {"next_step_id": "edit"})
+        while result["step_id"] != "analog_replaced":
+            result = await opts.async_configure(result["flow_id"], _shown(result))
+        assert "remove_dates" not in as_the_frontend_fills(result)
+        result = await opts.async_configure(
+            result["flow_id"], {"analog_meter_replaced": "2026-11-02"}
+        )
+        assert result["errors"] == {
+            "analog_meter_replaced": "analog_replaced_in_future"
+        }
+        shown = as_the_frontend_fills(result)
+        assert shown == {"analog_meter_replaced": "2026-11-02", "remove_dates": False}
+        result = await opts.async_configure(
+            result["flow_id"], {**shown, "remove_dates": True}
+        )
+        await _answered(opts, result, {})
+    assert entry.data["analog_meter_replaced"] is None
+    assert "remove_dates" not in entry.data
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

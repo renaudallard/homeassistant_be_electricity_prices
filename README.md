@@ -615,7 +615,10 @@ dropped rather than billed on the new card.
    archive on. Bolt's variable cards are not read by the day. Where the integration reads only some of a
    withdrawn product's cards (DATS 24's), a signing month outside them is
    refused, with the months it reads: no card would be read for it, and each
-   month would bill on its own card's formulas without a word. The
+   month would bill on its own card's formulas without a word. Home
+   Assistant's date fields cannot be emptied, so once a date is set the step
+   also offers **Remove the dates**: ticked, saving removes the start date,
+   the tariff card month and the end date. The
    settlement question and the signing-rate
    step, where they apply, come right after it, before the DSO.
 3. **DSO** — filtered by region.
@@ -683,7 +686,8 @@ dropped rather than billed on the new card.
    the box in **Edit settings**, or pick the smart meter or a contract that
    needs one there or in a supplier switch, and it is asked again. **Edit
    settings** shows a day entered again on every edit while it falls in this
-   year or the last, so a wrong one can be changed. Ticking the box again
+   year or the last, so a wrong one can be changed, or removed with **Remove
+   the day**, since the date field cannot be emptied. Ticking **Analog meter** again
    drops the day, and so does a move
    out of Flanders. Hours already written to the long-term statistics keep the
    meter they were priced on until the

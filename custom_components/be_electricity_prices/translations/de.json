@@ -18,14 +18,16 @@
           "tariff_card_date": "Monat der Tarifkarte (optional)",
           "contract_end_date": "Vertragsende (optional)",
           "ytd_from_contract_start": "Kosten dieses Jahres erst ab Vertragsbeginn zählen",
-          "signed_on_card_date": "Das Feld „Monat der Tarifkarte“ enthält den Tag meiner Unterschrift"
+          "signed_on_card_date": "Das Feld „Monat der Tarifkarte“ enthält den Tag meiner Unterschrift",
+          "remove_dates": "Datumsangaben entfernen"
         },
         "data_description": {
           "contract_start_date": "Das Datum, an dem Ihre Belieferung unter diesem Vertrag begonnen hat. Ihr Tarif wird dann von der Tarifkarte jenes Monats gelesen statt von der aktuellen, bei jedem Anbieter, der seine alten Tarifkarten archiviert, und bei Festpreis-, dynamischen und monatlich indexierten Verträgen gleichermaßen. Trägt die von Ihnen unterschriebene Tarifkarte einen anderen Monat, geben Sie diesen im Feld darunter an. Das Attribut signing_card des Sensors current_price nennt die Tarifkarte, auf der der Eintrag gelandet ist. Leer lassen, um immer die aktuelle Tarifkarte zu verwenden.",
           "tariff_card_date": "Ein beliebiges Datum im Monat der Tarifkarte, auf der Ihr Vertrag läuft. Ein Festpreis- oder dynamischer Vertrag wird nach der bei Vertragsabschluss geltenden Tarifkarte berechnet, und ein Anbieterwechsel dauert etwa einen Monat, sodass diese Tarifkarte oft den Monat vor Beginn Ihrer Belieferung trägt. energie.be nennt ihn im Produktnamen (Elektriciteit dynamisch particulier online 06/26). Leer lassen, um den Monat des Lieferbeginns zu verwenden, was stimmt, wenn Sie im selben Monat unterschrieben und begonnen haben. Monate vor diesem Monat bzw. vor dem Vertragsbeginn, je nachdem, was später liegt, werden jeweils nach der Tarifkarte ihres eigenen Monats berechnet. Ihr Zeitraum dieses Jahres und Ihre Gebühren zählen weiter ab dem Vertragsbeginn darüber.",
           "contract_end_date": "Das Datum, an dem Ihr Vertrag endet. Wird als Zeitstempel-Sensor bereitgestellt, damit eine Automatisierung Sie an die Verlängerung erinnern kann, und von den rollierenden Jahreskosten genutzt, um anzugeben, welcher Teil des Jahres noch unter diesem Vertrag läuft. Es ändert keinen abgerechneten Tarif.",
           "ytd_from_contract_start": "Standardmäßig zählen die Kosten dieses Jahres ab dem 1. Januar, unabhängig davon, wer Sie damals belieferte. Wurde ein bei einem erfassten Lieferantenwechsel beibehaltener Vertrag ab seinem eigenen Beginn abgerechnet, beginnt das Jahr stattdessen dort. Aktivieren Sie dies, um stattdessen am oben angegebenen Vertragsbeginn zu starten, sodass der Betrag nur diesen Vertrag abdeckt. Die Gebühren werden über denselben Zeitraum anteilig berechnet, und der Wert sinkt beim ersten Mal, wenn dies greift. Betrifft nur das erste Kalenderjahr des Vertrags; ab dem folgenden 1. Januar sind beide gleich.",
-          "signed_on_card_date": "Nur für einen Anbieter, der innerhalb eines Monats mehr als eine Tarifkarte veröffentlicht hat: Bolt, dessen Festpreis-Tarifkarten vom März 2026 am 14. wechselten. Kreuzen Sie das Kästchen an und geben Sie im Feld Monat der Tarifkarte darüber den Tag Ihrer Unterschrift an: Der Vertrag wird dann nach der an diesem Tag geltenden Tarifkarte berechnet. Abgewählt ergibt jedes Datum in diesem Feld die Tarifkarte des Monats. In einem Monat mit nur einer Tarifkarte ändert es nichts. Solange der Monat Ihrer Unterschrift noch läuft, wird der Vertrag nach der aktuellen Tarifkarte dieses Monats berechnet."
+          "signed_on_card_date": "Nur für einen Anbieter, der innerhalb eines Monats mehr als eine Tarifkarte veröffentlicht hat: Bolt, dessen Festpreis-Tarifkarten vom März 2026 am 14. wechselten. Kreuzen Sie das Kästchen an und geben Sie im Feld Monat der Tarifkarte darüber den Tag Ihrer Unterschrift an: Der Vertrag wird dann nach der an diesem Tag geltenden Tarifkarte berechnet. Abgewählt ergibt jedes Datum in diesem Feld die Tarifkarte des Monats. In einem Monat mit nur einer Tarifkarte ändert es nichts. Solange der Monat Ihrer Unterschrift noch läuft, wird der Vertrag nach der aktuellen Tarifkarte dieses Monats berechnet.",
+          "remove_dates": "Ein Datumsfeld lässt sich nicht leeren: Kreuzen Sie dies an, um Vertragsbeginn, Monat der Tarifkarte und Vertragsende oben beim Speichern zu entfernen."
         }
       },
       "signed_rate": {
@@ -64,10 +66,12 @@
         "title": "Analoger Zähler ersetzt",
         "description": "Hat Fluvius an diesem Anschluss in diesem oder im letzten Jahr einen analogen (klassischen) Zähler durch einen digitalen ersetzt, geben Sie den Tag des Einbaus ein. Fluvius hat die Tage vor dem Einbau über den analogen Zähler abgerechnet: den Kapazitätstarif pauschal auf 2,5 kW und einen höheren Netztarif je kWh. Die Kosten dieses Jahres rechnen dann die Tage davor als analog und die Tage ab diesem Tag über den digitalen Zähler ab. Leer gelassen, wird er nicht mehr abgefragt, bis Analoger Zähler angekreuzt und wieder abgewählt wird. Ein eingegebener Tag erscheint bei jeder Bearbeitung wieder, solange er in dieses oder das letzte Jahr fällt, damit er geändert werden kann. Wird Analoger Zähler angekreuzt, entfällt das Datum.",
         "data": {
-          "analog_meter_replaced": "Tag des Einbaus des digitalen Zählers"
+          "analog_meter_replaced": "Tag des Einbaus des digitalen Zählers",
+          "remove_dates": "Den Tag entfernen"
         },
         "data_description": {
-          "analog_meter_replaced": "Wie im Schreiben von Fluvius oder im Einbauprotokoll des Zählers. Nicht in der Zukunft. Ab diesem Tag wird der Kapazitätstarif auf die Spitze des digitalen Zählers berechnet. Leer lassen, wenn der Zähler in diesem oder im letzten Jahr nicht analog war, etwa wenn das Kästchen versehentlich angekreuzt wurde: Jeder Tag wird dann über den digitalen Zähler abgerechnet."
+          "analog_meter_replaced": "Wie im Schreiben von Fluvius oder im Einbauprotokoll des Zählers. Nicht in der Zukunft. Ab diesem Tag wird der Kapazitätstarif auf die Spitze des digitalen Zählers berechnet. Leer lassen, wenn der Zähler in diesem oder im letzten Jahr nicht analog war, etwa wenn das Kästchen versehentlich angekreuzt wurde: Jeder Tag wird dann über den digitalen Zähler abgerechnet.",
+          "remove_dates": "Ein Datumsfeld lässt sich nicht leeren: Kreuzen Sie dies an, um den Tag beim Speichern zu entfernen, wie bei einem Zähler, der in diesem und im letzten Jahr durchgehend digital war. Jeder Tag wird dann über den digitalen Zähler abgerechnet."
         }
       },
       "professional": {
@@ -417,14 +421,16 @@
           "tariff_card_date": "Monat der Tarifkarte (optional)",
           "contract_end_date": "Vertragsende (optional)",
           "ytd_from_contract_start": "Kosten dieses Jahres erst ab Vertragsbeginn zählen",
-          "signed_on_card_date": "Das Feld „Monat der Tarifkarte“ enthält den Tag meiner Unterschrift"
+          "signed_on_card_date": "Das Feld „Monat der Tarifkarte“ enthält den Tag meiner Unterschrift",
+          "remove_dates": "Datumsangaben entfernen"
         },
         "data_description": {
           "contract_start_date": "Das Datum, an dem Ihre Belieferung unter diesem Vertrag begonnen hat. Ihr Tarif wird dann von der Tarifkarte jenes Monats gelesen statt von der aktuellen, bei jedem Anbieter, der seine alten Tarifkarten archiviert, und bei Festpreis-, dynamischen und monatlich indexierten Verträgen gleichermaßen. Trägt die von Ihnen unterschriebene Tarifkarte einen anderen Monat, geben Sie diesen im Feld darunter an. Das Attribut signing_card des Sensors current_price nennt die Tarifkarte, auf der der Eintrag gelandet ist. Leer lassen, um immer die aktuelle Tarifkarte zu verwenden.",
           "tariff_card_date": "Ein beliebiges Datum im Monat der Tarifkarte, auf der Ihr Vertrag läuft. Ein Festpreis- oder dynamischer Vertrag wird nach der bei Vertragsabschluss geltenden Tarifkarte berechnet, und ein Anbieterwechsel dauert etwa einen Monat, sodass diese Tarifkarte oft den Monat vor Beginn Ihrer Belieferung trägt. energie.be nennt ihn im Produktnamen (Elektriciteit dynamisch particulier online 06/26). Leer lassen, um den Monat des Lieferbeginns zu verwenden, was stimmt, wenn Sie im selben Monat unterschrieben und begonnen haben. Monate vor diesem Monat bzw. vor dem Vertragsbeginn, je nachdem, was später liegt, werden jeweils nach der Tarifkarte ihres eigenen Monats berechnet. Ihr Zeitraum dieses Jahres und Ihre Gebühren zählen weiter ab dem Vertragsbeginn darüber.",
           "contract_end_date": "Das Datum, an dem Ihr Vertrag endet. Wird als Zeitstempel-Sensor bereitgestellt, damit eine Automatisierung Sie an die Verlängerung erinnern kann, und von den rollierenden Jahreskosten genutzt, um anzugeben, welcher Teil des Jahres noch unter diesem Vertrag läuft. Es ändert keinen abgerechneten Tarif.",
           "ytd_from_contract_start": "Standardmäßig zählen die Kosten dieses Jahres ab dem 1. Januar, unabhängig davon, wer Sie damals belieferte. Wurde ein bei einem erfassten Lieferantenwechsel beibehaltener Vertrag ab seinem eigenen Beginn abgerechnet, beginnt das Jahr stattdessen dort. Aktivieren Sie dies, um stattdessen am oben angegebenen Vertragsbeginn zu starten, sodass der Betrag nur diesen Vertrag abdeckt. Die Gebühren werden über denselben Zeitraum anteilig berechnet, und der Wert sinkt beim ersten Mal, wenn dies greift. Betrifft nur das erste Kalenderjahr des Vertrags; ab dem folgenden 1. Januar sind beide gleich.",
-          "signed_on_card_date": "Nur für einen Anbieter, der innerhalb eines Monats mehr als eine Tarifkarte veröffentlicht hat: Bolt, dessen Festpreis-Tarifkarten vom März 2026 am 14. wechselten. Kreuzen Sie das Kästchen an und geben Sie im Feld Monat der Tarifkarte darüber den Tag Ihrer Unterschrift an: Der Vertrag wird dann nach der an diesem Tag geltenden Tarifkarte berechnet. Abgewählt ergibt jedes Datum in diesem Feld die Tarifkarte des Monats. In einem Monat mit nur einer Tarifkarte ändert es nichts. Solange der Monat Ihrer Unterschrift noch läuft, wird der Vertrag nach der aktuellen Tarifkarte dieses Monats berechnet."
+          "signed_on_card_date": "Nur für einen Anbieter, der innerhalb eines Monats mehr als eine Tarifkarte veröffentlicht hat: Bolt, dessen Festpreis-Tarifkarten vom März 2026 am 14. wechselten. Kreuzen Sie das Kästchen an und geben Sie im Feld Monat der Tarifkarte darüber den Tag Ihrer Unterschrift an: Der Vertrag wird dann nach der an diesem Tag geltenden Tarifkarte berechnet. Abgewählt ergibt jedes Datum in diesem Feld die Tarifkarte des Monats. In einem Monat mit nur einer Tarifkarte ändert es nichts. Solange der Monat Ihrer Unterschrift noch läuft, wird der Vertrag nach der aktuellen Tarifkarte dieses Monats berechnet.",
+          "remove_dates": "Ein Datumsfeld lässt sich nicht leeren: Kreuzen Sie dies an, um Vertragsbeginn, Monat der Tarifkarte und Vertragsende oben beim Speichern zu entfernen."
         }
       },
       "signed_rate": {
@@ -472,10 +478,12 @@
         "title": "Analoger Zähler ersetzt",
         "description": "Hat Fluvius an diesem Anschluss in diesem oder im letzten Jahr einen analogen (klassischen) Zähler durch einen digitalen ersetzt, geben Sie den Tag des Einbaus ein. Fluvius hat die Tage vor dem Einbau über den analogen Zähler abgerechnet: den Kapazitätstarif pauschal auf 2,5 kW und einen höheren Netztarif je kWh. Die Kosten dieses Jahres rechnen dann die Tage davor als analog und die Tage ab diesem Tag über den digitalen Zähler ab. Leer gelassen, wird er nicht mehr abgefragt, bis Analoger Zähler angekreuzt und wieder abgewählt wird. Ein eingegebener Tag erscheint bei jeder Bearbeitung wieder, solange er in dieses oder das letzte Jahr fällt, damit er geändert werden kann. Wird Analoger Zähler angekreuzt, entfällt das Datum.",
         "data": {
-          "analog_meter_replaced": "Tag des Einbaus des digitalen Zählers"
+          "analog_meter_replaced": "Tag des Einbaus des digitalen Zählers",
+          "remove_dates": "Den Tag entfernen"
         },
         "data_description": {
-          "analog_meter_replaced": "Wie im Schreiben von Fluvius oder im Einbauprotokoll des Zählers. Nicht in der Zukunft. Ab diesem Tag wird der Kapazitätstarif auf die Spitze des digitalen Zählers berechnet. Leer lassen, wenn der Zähler in diesem oder im letzten Jahr nicht analog war, etwa wenn das Kästchen versehentlich angekreuzt wurde: Jeder Tag wird dann über den digitalen Zähler abgerechnet."
+          "analog_meter_replaced": "Wie im Schreiben von Fluvius oder im Einbauprotokoll des Zählers. Nicht in der Zukunft. Ab diesem Tag wird der Kapazitätstarif auf die Spitze des digitalen Zählers berechnet. Leer lassen, wenn der Zähler in diesem oder im letzten Jahr nicht analog war, etwa wenn das Kästchen versehentlich angekreuzt wurde: Jeder Tag wird dann über den digitalen Zähler abgerechnet.",
+          "remove_dates": "Ein Datumsfeld lässt sich nicht leeren: Kreuzen Sie dies an, um den Tag beim Speichern zu entfernen, wie bei einem Zähler, der in diesem und im letzten Jahr durchgehend digital war. Jeder Tag wird dann über den digitalen Zähler abgerechnet."
         }
       },
       "professional": {
