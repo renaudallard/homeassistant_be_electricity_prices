@@ -6191,6 +6191,76 @@ async def test_the_tick_bakes_each_cost_sensor_its_own_reset(
     assert data.current_year_cost_reset != data.current_month_cost_reset
 
 
+async def test_a_month_closing_tick_past_midnight_bills_the_month_it_closes(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The month's closing tick fires at 23:59 on its last day and reads the
+    clock once for the windows and the resets it publishes. The month is
+    walked after the year, which a slow host can still be walking at
+    midnight: read off the clock again for its end, December's figure,
+    published with December's reset, took 1 January's standing charge too."""
+    from custom_components.be_electricity_prices import ytd_cost
+    from custom_components.be_electricity_prices.cohort import _CohortLegs
+    from custom_components.be_electricity_prices.providers._rates import FixedRates
+
+    freezer.move_to("2026-12-31 23:59:15+01:00")
+    entry = make_entry(solar_regime="none")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot(
+        energy=FixedRates(single=0.30, yearly_fixed_fee=365.0)
+    )
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
+    # The first tick fetches the year's month cards in the background, from
+    # Eneco's site, which a test must not reach.
+    coord._fill_month_cards = AsyncMock()  # type: ignore[method-assign]
+    real = ytd_cost._compute_current_year_cost
+    walks: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    async def _year_past_midnight(*args: Any, **kwargs: Any) -> float | None:
+        walks.append((args, kwargs))
+        cost = await real(*args, **kwargs)
+        if len(walks) == 1:
+            freezer.move_to("2027-01-01 00:00:20+01:00")
+        return cost
+
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_tick._cohort_legs",
+            AsyncMock(return_value=_CohortLegs(None, None)),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs."
+            "_compute_current_year_cost",
+            new=_year_past_midnight,
+        ),
+        patch.object(coord, "_save_persistent", AsyncMock()),
+    ):
+        data = await coord._update_body()
+
+    assert data.current_month_cost_reset == dt_util.start_of_local_day(
+        date(2026, 12, 1)
+    )
+    args, kwargs = walks[1]
+    assert kwargs["window_start_override"] == date(2026, 12, 1)
+
+    async def december(when: str) -> float | None:
+        """The month's walk as the tick asked for it, but with its day left
+        to the clock, run at ``when``."""
+        freezer.move_to(when)
+        asked = {key: value for key, value in kwargs.items() if key != "today"}
+        return await real(*args, **{**asked, "breakdown": {}})
+
+    closed = await december("2026-12-31 23:59:15+01:00")
+    straddled = await december("2027-01-01 00:00:20+01:00")
+    assert closed is not None
+    assert straddled is not None
+    assert data.current_month_cost_eur == pytest.approx(closed)
+    # What it published when it read the clock again: a day more.
+    assert straddled > closed
+
+
 async def _tick_with_credits(
     hass: HomeAssistant,
     start: str,

@@ -711,3 +711,35 @@ async def test_a_year_end_walk_the_recorder_did_not_answer_is_walked_again(
         let_the_fetch_interval_pass(coord)
         data = await coord._async_update_data()
         assert data.year_end_cost_eur == 812.5
+
+
+async def test_a_walk_still_running_at_new_year_prices_the_ticks_year(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The tick hands the walk the day it read the clock on, and the window
+    closes on that year's 31 December. The walk opened it on the clock's
+    year instead, so a tick that read 31 December 2026 and walked on past
+    midnight priced 1 January 2027 to 31 December 2026."""
+    freezer.move_to("2026-12-31 23:59:15+01:00")
+    snap = make_snapshot(energy=FixedRates(single=0.30, yearly_fixed_fee=365.0))
+    entry = make_entry(solar_regime="none", consumption_kwh="sensor.cons")
+    entry.add_to_hass(hass)
+    before, diag = await _year_end(hass, entry, snap, _seasonal)
+    assert before is not None, diag
+    freezer.move_to("2027-01-01 00:00:20+01:00")
+    after_diag: dict[str, Any] = {}
+    with patch.object(energy_meters, "_read_deltas", new=_recorder(_seasonal)):
+        after = await _compute_year_end_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            make_stub_extractor(),
+            snap,
+            entry,
+            snap,
+            date(2026, 12, 31),
+            energy_index=None,
+            previous_eur=0.0,
+            breakdown=after_diag,
+            cached_only=True,
+        )
+    assert after == pytest.approx(before), after_diag

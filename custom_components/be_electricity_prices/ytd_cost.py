@@ -219,6 +219,7 @@ async def _compute_current_year_cost(
     window_start_override: date | None = None,
     window_end: date | None = None,
     snapshot_raw: SupplierSnapshot | None = None,
+    today: date | None = None,
 ) -> float | None:
     """Time-correct yearly bill from HA recorder + per-month tariff cards.
 
@@ -343,8 +344,20 @@ async def _compute_current_year_cost(
     ``snapshot_raw`` is the card ``snapshot`` was resolved from. With it, a
     month no archive holds bills its own month's federal levies on the
     current card rather than today's (``_snapshot_for_month``).
+
+    ``today`` is the day the walk runs on, the clock's when None. A caller
+    that publishes the figure beside a ``last_reset`` passes the day of the
+    one clock reading it took both from, and the window's days and fees end
+    on it. Read off the clock here instead, a month's closing tick still
+    walking at midnight billed the new month's first day into the month it
+    closed. The meter reads under it still ask the clock for today's live
+    figure, so on such a tick the last day's uncompiled tail is left out
+    (the per-day walk) or booked on the next day's first hour (the hourly
+    one): cents, on the one tick that crosses midnight. Not ``window_end``,
+    which closes a window on the recorder alone.
     """
-    today = dt_util.now().date()
+    if today is None:
+        today = dt_util.now().date()
     # contract / meter overrides let the OptionsFlow's compare path run
     # this same engine against an alternative supplier's snapshot
     # without mutating the live entry. The user's region / DSO / regime /

@@ -154,6 +154,10 @@ async def _compute_year_end_cost(
             window_start_override=window_start_override,
             window_end=date(today.year, 12, 31),
             snapshot_raw=snapshot_raw,
+            # The tick's day, whose year's 31 December closes the window: read
+            # off the clock again, a walk still running at New Year's midnight
+            # opened the window on the next year and priced nothing.
+            today=today,
         )
     if cost is None:
         return None

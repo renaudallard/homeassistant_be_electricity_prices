@@ -324,8 +324,12 @@ class _CostsMixin:
         # costs (issue #107), so in practice this walk runs in the background
         # refresh that follows, and fetches its cards there.
         cached_months_only = self._month_cards_deferred
-        # One reading of the clock for both windows and the resets published
-        # beside them, so a figure and its last_reset always name one period.
+        # One reading of the clock for both windows, the day each runs to as
+        # well as its start, and the resets published beside them, so a figure
+        # and its last_reset always name one period. The month is walked after
+        # the year, which a slow host can still be walking at midnight: with
+        # its end read off the clock again, a month's closing tick billed the
+        # new month's first day into the month it closed.
         window_now = dt_util.now()
         ytd_start = ytd_window_start(self.entry, window_now.date())
         # A recorded switch splits the window: this contract bills from the day
@@ -355,6 +359,7 @@ class _CostsMixin:
             billed_peak_kw=billed_peak,
             cached_only=cached_months_only,
             snapshot_raw=self._snapshot_raw,
+            today=window_now.date(),
         )
         year_override = own_start if own_start != ytd_start else None
         current_year_cost = await bill(
