@@ -298,7 +298,7 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
         patch(
             "custom_components.be_electricity_prices.snapshot_months"
             ".archived_months_present",
-            return_value=[],
+            return_value=set(),
         ),
         patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(compare_engine, "_sweep_rows", return_value={}),

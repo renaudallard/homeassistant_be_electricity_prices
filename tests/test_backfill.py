@@ -492,9 +492,15 @@ async def _make_coordinator(entry: MockConfigEntry) -> Any:
     )
 
 
+# A day of the year the windows below are in. The cost series is rebuilt for
+# the running year only, so on the real clock they failed from 1 January 2027.
+_AUG_5_2026 = "2026-08-05 12:00:00+02:00"
+
+
 async def test_backfill_range_writes_one_mean_row_per_hour_per_price_sensor(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     sensor_keys = [
@@ -612,8 +618,9 @@ async def test_backfill_if_missing_skips_when_recorder_already_has_data(
 
 
 async def test_cost_backfill_running_sum_is_monotonic_for_non_compensation(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     ids = _register_sensors(hass, entry, ["current_year_cost"])
@@ -651,13 +658,14 @@ async def test_cost_backfill_running_sum_is_monotonic_for_non_compensation(
 
 
 async def test_cost_backfill_midyear_start_anchors_sum_at_jan1(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     # A mid-year start must still emit a year-to-date sum: the cost
     # series accumulates silently from Jan 1 and only writes rows inside
     # the requested window, so the first row carries the Jan 1 -> start
     # accrual instead of restarting at ~0 and clashing with the existing
     # cumulative series.
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     ids = _register_sensors(hass, entry, ["current_year_cost"])
@@ -843,11 +851,12 @@ async def test_clear_is_only_guarded_when_the_cost_leg_is_in_play(
 
 
 async def test_backfill_range_rejects_clear_with_midyear_window(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     # clear=True wipes the WHOLE series; a window starting after Jan 1
     # would leave the cleared Jan 1 -> start rows gone for good. The
     # combination must be refused rather than silently destroy data.
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     _register_sensors(hass, entry, ["current_year_cost"])
@@ -863,13 +872,14 @@ async def test_backfill_range_rejects_clear_with_midyear_window(
 
 
 async def test_cost_backfill_multiyear_stays_in_end_year_without_sum_drop(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     # current_year_cost resets each Jan 1 and the recorder derives change
     # as sum - prev_sum (ignoring last_reset for imported stats), so a
     # multi-year request must backfill only the end year's cost, never
     # crossing a Jan 1 boundary that would drop the sum to ~0 and paint a
     # large spurious negative cost on the Energy dashboard.
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     ids = _register_sensors(hass, entry, ["current_year_cost"])
@@ -1196,10 +1206,11 @@ async def test_cost_backfill_reports_the_feed_in_it_could_not_credit(
 
 
 async def test_backfill_range_returns_the_hours_the_cost_left_out(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """What the cost pass could not price reaches the service response
     beside the row count, and nothing is added when it priced everything."""
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     entry.runtime_data = await _make_coordinator(entry)
@@ -2632,7 +2643,7 @@ async def test_ensure_dynamic_spots_empty_for_variable_without_start_date() -> N
 
 
 async def test_clear_over_a_multiyear_window_spares_the_cost_series(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """clear=True wipes a whole series, but the cost sensor is deliberately
     re-imported only over the END year. A window reaching back past 1 January
@@ -2642,6 +2653,7 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
 
     The price series stay in the wipe: they are re-imported over the whole
     requested window, so their wipe is always matched."""
+    freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
     _register_sensors(hass, entry, ["current_price", "current_year_cost"])
@@ -2692,12 +2704,15 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
     assert cleared and any("current_year_cost" in sid for sid in cleared[0])
 
 
-def test_normalize_window_clamps_a_future_end_to_now() -> None:
+def test_normalize_window_clamps_a_future_end_to_now(freezer: Any) -> None:
     """compute_breakdown evaluates any hour for a static contract, so an end
     date past now wrote phantom price rows and kept the cost accrual running
     into hours that have not happened. The backfill_statistics schema has no
     upper bound, so a mistyped year was enough. The None default already
     stopped at now; an explicit end gets the same bound."""
+    # In January thirty days back is before the default start, 1 January,
+    # which an earlier end is raised to.
+    freezer.move_to(_AUG_5_2026)
     now = dt_util.now()
     default_start = bf.ytd_window_reset(SimpleNamespace(data={}))  # type: ignore[arg-type]
     _start, end = bf._normalize_window(None, now + timedelta(days=365), default_start)
