@@ -524,12 +524,13 @@ SnapshotProbe = Callable[[aiohttp.ClientSession, str, str], Awaitable[str | None
 
 # Historical-fetch contract: fetch the published card for a specific
 # (year, month). Used by the time-correct yearly-cost flow to bill each
-# past month at its own rate. Returns ``None`` when the supplier has no
-# accessible archive for that month (an overwrite-in-place supplier like
-# TotalEnergies, a card named by version rather than by month like Bolt's
-# variable folder, or a month before the supplier's archive horizon); the
-# month cache then asks the repository's own card archive before proxying
-# the current card.
+# past month at its own rate. Returns ``None`` when the supplier keeps no
+# card it can address for that month (a card named by version rather than
+# by month like Bolt's variable folder, or a month before the supplier's
+# archive horizon); a supplier that keeps no archive at all, Ecofix or Dots
+# Energy, registers none. The month cache asks the repository's own card
+# archive before the supplier's, and proxies the current card where neither
+# holds the month.
 ArchivedSnapshotFetcher = Callable[
     [aiohttp.ClientSession, str, str, "date"], Awaitable["SupplierSnapshot | None"]
 ]

@@ -227,15 +227,18 @@ CONF_PREVIOUS_CONTRACTS: Final = "previous_contracts"
 CONF_SWITCH_DATE: Final = "switch_date"
 
 # Optional manual signing-rate override, offered on the config flow when a
-# start date is set on a fixed / dynamic contract. Used as the cohort energy
-# leg when the supplier keeps no archive of the signing month (or the archive
-# does not reach that far back), where the rate cannot be retrieved and only
-# the user knows what they locked in. Fixed contracts fill single (+ optional
-# peak / offpeak / exclusive night); dynamic contracts fill factor / base. A
-# dedicated night circuit bills its own rate, so it needs its own box or the
-# card's night rate keeps billing whatever else was typed. Per-kWh values are
-# entered in the supplier card's VAT basis (grossed at compute time); the
-# yearly fee is entered VAT-inclusive, matching how cards store it.
+# start date or a tariff card month is set on a fixed, dynamic or spot-monthly
+# contract (``takes_signing_rate``). Each box filled in replaces that field of
+# the cohort energy leg, on the archived signing-month card where an archive
+# holds it and on the current card otherwise: an archive only knows the
+# published card, and only the user knows what they locked in
+# (``cohort_legs._manual_energy_leg``). Fixed contracts fill single (+ optional
+# peak / offpeak / exclusive night); dynamic and spot-monthly contracts fill
+# factor / base. A dedicated night circuit bills its own rate, so it needs its
+# own box or the card's night rate keeps billing whatever else was typed.
+# Per-kWh values are entered in the supplier card's VAT basis (grossed at
+# compute time); the yearly fee is entered VAT-inclusive, matching how cards
+# store it.
 CONF_MANUAL_ENERGY_SINGLE: Final = "manual_energy_single"
 CONF_MANUAL_ENERGY_PEAK: Final = "manual_energy_peak"
 CONF_MANUAL_ENERGY_OFFPEAK: Final = "manual_energy_offpeak"
