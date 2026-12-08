@@ -223,13 +223,27 @@ Walloon caller gets the Flemish energy fund zeroed on the archived card too.
    `InjectionRates.index_realised` (measured in 2026: 1,87 c/kWh over to
    2,28 under the printed credit). When the next card is not published yet
    the estimates stand and the snapshot is returned `provisional=True`, so the
-   monthly cache re-asks after its TTL. Dynamic asks for no next card: its
-   energy and feed-in both follow the hourly Belpex-H.
+   monthly cache re-asks after its TTL. So it is while either footnote on the
+   next card names an earlier month than the one settled, the leg whose
+   footnote names it settling all the same: such a card was printed before
+   the month closed and can be uploaded again under its name. November 2026's
+   was, on September's figures on 1 November and on October's by the next
+   day, and settled on the first upload October was filed in the card
+   archive as printed, 20,78 against 22,76 c/kWh on Flex and a 9,04 against
+   10,41 c/kWh credit. Provisional, the month is filed nowhere as settled: the
+   card archive keeps what it holds for it, if anything, and asks again on its
+   next run. A footnote naming a later month settles nothing and is not asked
+   again, as one naming no month: that card was printed once that month had
+   closed as well and will not name the one settled, and asked for good the
+   month would never be filed. Dynamic asks for no next card: its energy and
+   feed-in both follow the hourly Belpex-H.
    `test_published_index_is_the_index_the_printed_price_was_computed_at` proves
    the footnote on five cards, `test_fetch_for_month_settles_a_closed_month_on_the_next_cards_index`
-   the settlement of August 2026 on the September card, and
+   the settlement of August 2026 on the September card,
    `test_fetch_for_month_settles_a_fixed_cards_feed_in_on_the_next_card` a
-   Fix month's credit.
+   Fix month's credit, and
+   `test_a_next_card_printed_before_the_month_closed_leaves_it_provisional`
+   October 2026 on both uploads.
 
 6. A quarterly card (before April 2023, see Energy formula per kind) is
    settled on no month's footnote. Eneco still bills a contract signed on one
@@ -754,6 +768,9 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | `eneco_indexatieparameters_elek_2026-11.pdf` | the indexation document of November 2026, January 2024 to October 2026, the fourth quarter not yet listed |
 | `eneco_indexatieparameters_elek_oud_2026-10.pdf` | the older indexation document of October 2026, from January 2023, Belpex-RLP-M from March 2023 |
 | `tests/fixtures/archive_rows_eneco_power_flex_wallonia_2025_02_to_2026_11.json` | the card archive's Walloon Flex rows of February 2025 to November 2026 as held on 23 November 2026 |
+| `tests/fixtures/eneco_flex_2026-10.pypdf73.txt` | Power Flex, October 2026, as the card archive stores its text (pypdf 7.3), read with `_archived_text` like the two below |
+| `tests/fixtures/eneco_flex_2026-11_a9025273.pypdf73.txt` | Power Flex, November 2026 as first uploaded on 1 November, footnoting September's indices (PDF a9025273 in the card archive) |
+| `tests/fixtures/eneco_flex_2026-11_29b00bd3.pypdf73.txt` | the same card uploaded again under its name, caught from 2 November, footnoting October's (PDF 29b00bd3) |
 
 ## When the card changes, look here
 
@@ -771,3 +788,4 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | a Flex month no longer indexed, a feed-in credit left at its printed figure, or Dynamic refused for its unit | a column heading no longer reads `(€cent/kWh)`, or an index footnote no longer `€<figure>/MWh` (`_unit_mismatch`) | `eneco.py` |
 | four-digit fee truncated | `_NUM` token | `_eneco_overlays.py` |
 | historical month mis-billed | `fetch_for_month` volume walk or `archive_validity_check` | `eneco.py` |
+| a closed Flex or feed-in month asked again every day | the next card footnotes an earlier month, printed before the month closed and not uploaded again yet (`_settle_on_published_index`) | `eneco.py` |

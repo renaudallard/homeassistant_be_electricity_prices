@@ -1290,6 +1290,79 @@ def test_fetch_for_month_keeps_the_estimate_and_flags_it_while_the_next_card_is_
     assert energy.current == pytest.approx(0.1541)
 
 
+def _archived_text(name: str) -> str:
+    """A card's text as the card archive stores it, read by pypdf 7.3."""
+    return (FIXTURES / f"{name}.pypdf73.txt").read_text(encoding="utf-8")
+
+
+def _october_2026_on(november: str) -> Any:
+    """Flex's October 2026 as fetch_for_month reads it, ``november`` standing
+    for the next card."""
+    head, pdf = _archive_of(
+        {"012610": _archived_text("eneco_flex_2026-10"), "012611": november}
+    )
+    with (
+        patch(
+            "custom_components.be_electricity_prices.providers.eneco.head_or_raise",
+            new=head,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.providers.eneco.fetch_pdf_text",
+            new=pdf,
+        ),
+    ):
+        return _run(fetch_for_month(None, "power_flex", "wallonia", date(2026, 10, 1)))  # type: ignore[arg-type]
+
+
+def test_a_next_card_printed_before_the_month_closed_leaves_it_provisional() -> None:
+    """Eneco uploaded November 2026's Flex card twice under one name: on
+    1 November on September's figures, "Belpex-RLP-M (09/2026: €162,8800/MWh)",
+    and by the next day on October's, "(10/2026: €181,2137/MWh)". Settled on
+    the first, October came back as printed and final, and the card archive
+    filed its 20,78 c/kWh and 9,04 c/kWh credit for good where the month
+    settles at 22,76 and 10,41. Read on the first upload the month stays
+    provisional, so it is asked again until the second one answers."""
+    first = _october_2026_on(_archived_text("eneco_flex_2026-11_a9025273"))
+    assert first is not None
+    assert first.provisional is True
+    energy, feed_in = first.energy, first.injection
+    assert isinstance(energy, VariableRates) and feed_in is not None
+    assert energy.index_realised is None and feed_in.index_realised is None
+    assert (energy.current, feed_in.current) == pytest.approx((0.2078, 0.0904))
+
+    again = _archived_text("eneco_flex_2026-11_29b00bd3")
+    settled = _october_2026_on(again)
+    assert settled is not None
+    assert settled.provisional is False
+    energy, feed_in = settled.energy, settled.injection
+    assert isinstance(energy, VariableRates) and feed_in is not None
+    # (0,102 x 181,2137 + 2,986) x 1,06 and 0,077 x 174,1942 - 3, in c/kWh.
+    assert energy.index_realised == pytest.approx(0.1812137)
+    assert energy.current == pytest.approx(0.227580, abs=1e-6)
+    assert feed_in.index_realised == pytest.approx(0.1741942)
+    assert feed_in.current == pytest.approx(0.104130, abs=1e-6)
+
+    # One leg footnoting the month settles even while the other still waits.
+    lagging = _october_2026_on(
+        again.replace("Belpex-injectie (10/2026", "Belpex-injectie (09/2026")
+    )
+    assert lagging is not None
+    assert lagging.provisional is True
+    assert isinstance(lagging.energy, VariableRates)
+    assert lagging.energy.index_realised == pytest.approx(0.1812137)
+    assert lagging.injection is not None
+    assert lagging.injection.index_realised is None
+
+    # Footnoting a later month, the card was printed once that month had
+    # closed too and will never name October: the estimate stands, final.
+    later = _october_2026_on(again.replace("(10/2026", "(11/2026"))
+    assert later is not None
+    assert later.provisional is False
+    assert isinstance(later.energy, VariableRates)
+    assert later.energy.index_realised is None
+    assert later.energy.current == pytest.approx(0.2078)
+
+
 def _fix_may_card() -> str:
     """The April Fix card relabelled as May's, footnoting April's index."""
     return (

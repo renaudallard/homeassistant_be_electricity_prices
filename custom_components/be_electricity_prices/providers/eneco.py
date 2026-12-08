@@ -308,8 +308,14 @@ async def _settle_on_published_index(
     While that next card is not out yet (the running month, or the first days
     after it closes) the printed estimate stands and the snapshot is flagged
     ``provisional`` so the monthly cache asks again after its TTL rather than
-    filing the estimate as a closed month's fact. A next card whose footnote
-    names some other month is left alone: nothing on it settles this one.
+    filing the estimate as a closed month's fact. So it is while the next card
+    footnotes an earlier month: printed before this month closed, it can be
+    uploaded again under its name, as November 2026's was, on September's
+    figures on 1 November and on October's by the next day. A next card
+    footnoting a later month was printed once that month had closed as well,
+    and no card will name this one any more: like one naming no month, it
+    leaves the estimate standing, where flagged the month would be asked for
+    good and never filed in the card archive.
     """
     energy = snap.energy
     # A quarterly card is on its quarter, which no month's footnote settles.
@@ -329,10 +335,9 @@ async def _settle_on_published_index(
     found = await _archived_card(session, slug, contract_id, region, following)
     if found is None:
         return replace(snap, provisional=True)
-    published = published_index(found[1])
+    published = published_index(found[1]) if settles_energy else None
     if (
-        settles_energy
-        and isinstance(energy, VariableRates)
+        isinstance(energy, VariableRates)
         and energy.formula_factor is not None
         and energy.formula_base is not None
         and published is not None
@@ -347,15 +352,11 @@ async def _settle_on_published_index(
                 index_realised=index,
             ),
         )
-    published = published_injection_index(found[1])
-    if (
-        injection is not None
-        and injection.month_indexed
-        and published is not None
-        and published[0] == year_month
-    ):
-        snap = replace(snap, injection=settled_injection(injection, published[1]))
-    return snap
+    feed_in = published_injection_index(found[1]) if settles_injection else None
+    if injection is not None and feed_in is not None and feed_in[0] == year_month:
+        snap = replace(snap, injection=settled_injection(injection, feed_in[1]))
+    early = any(p is not None and p[0] < year_month for p in (published, feed_in))
+    return replace(snap, provisional=True) if early else snap
 
 
 async def probe(
