@@ -5964,7 +5964,7 @@ async def test_a_provisional_row_whose_re_ask_fails_still_bills_its_month(
     """A provisional closed month was dropped from the cache before it was
     asked again, so one 503 from the archive billed it on the current card
     until the failure marker ran out, on a supplier with no archive of its
-    own (TotalEnergies, Dots, Ecofix). The row held is that month's own card:
+    own (Dots, Ecofix). The row held is that month's own card:
     it bills while the re-ask waits on the marker, and an answer replaces it."""
     november = replace(_archive_snapshot("2026-11"), provisional=True)
     settled = _archive_snapshot("2026-11-settled")
@@ -6168,8 +6168,8 @@ async def test_snapshot_for_month_reads_the_repository_archive(
 async def test_a_cohort_locks_to_the_repository_card_of_a_supplier_without_an_archive(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """TotalEnergies and Ecofix keep no archive, and the repository holds
-    their cards from August 2026. The year-to-date walk already read them
+    """Ecofix keeps no archive, and the repository holds its cards from
+    August 2026. The year-to-date walk already read them
     there, but the signing card was asked of the supplier alone, so a
     contract signed from August was never locked to its own card: billed on
     each month's instead, and credited today's welcome credit."""

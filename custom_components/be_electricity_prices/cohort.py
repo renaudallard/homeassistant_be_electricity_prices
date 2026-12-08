@@ -288,7 +288,7 @@ async def _cohort_legs(
     the contract with it. The archived signing-month card fills in every field
     left blank when an archive holds it: the supplier's own, or the
     repository's, which from August 2026 also holds the cards of suppliers
-    that keep none (TotalEnergies, Ecofix, Dots Energy). Asking the supplier's
+    that keep none (Ecofix, Dots Energy). Asking the supplier's
     alone left those cohorts billed on each month's card. The month's own
     card fills in otherwise.
 

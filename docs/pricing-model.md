@@ -527,7 +527,8 @@ strips. TotalEnergies names neither index, so its next card's printed rates are
 solved through their own formulas for the BELPEXM_RLP and Belpex_M they were
 printed at; that card is the live one while its month runs and the copy
 TotalEnergies keeps beside it after, so a month the daily card archive run
-did not settle while it was served still settles. Until the
+did not settle while it was served still settles, but for December 2025,
+whose next card was issued again at January's own index (`_REISSUED`). Until the
 next card is out the month stays `provisional`, and at TotalEnergies also while
 its feed-in card still names the month before or its monthly block is not
 read, or no two cards of the range are printed at one index (`_range_index`),

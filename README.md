@@ -432,8 +432,9 @@ a step only once its month has come. Your card's own excise is used for the mont
 before August 2026, which the correction leaves alone, except where a later
 card stands in for a month whose own card no archive kept (TotalEnergies
 before the first card it kept and the integration reads: October 2025 for
-most, January 2026 in Wallonia and April 2026 for myDynamic in Brussels;
-Ecofix before August 2026 but for May): that month is billed the excise table and the
+most, January 2026 in Wallonia, March 2026 for Electricité Fixe and Variable,
+and April 2026 for Impact and for myDynamic in Brussels; Ecofix before
+August 2026 but for May): that month is billed the excise table and the
 energy contribution the law set then, read once from Justel's archived copy
 of the same article, from July 2023, since the law that wrote that table set
 another rate on its first band until June 2023 (read from that law too);
@@ -1058,9 +1059,10 @@ on an Eneco entry:
   are a full year's, since a partial window of feed-in cannot be netted
   against a scaled year of consumption), and
   a **year-to-date what-if** that re-prices your actual YTD kWh month
-  by month on each supplier's archived cards (today's rate for a
-  supplier that keeps no archive, or a spot-priced side whose day-ahead
-  prices are missing) with pro-rated annual fees, plus
+  by month on each supplier's archived cards (the alternative at today's
+  rate when either supplier keeps no archive back to the window's first
+  day, or a spot-priced side's day-ahead prices are missing) with
+  pro-rated annual fees, plus
   unicode bar charts so the difference reads at a glance. Your own
   year-to-date row is the figure your `current_year_cost` sensor bills, on
   the day-ahead prices your entry holds: an ENTSO-E token typed, or the

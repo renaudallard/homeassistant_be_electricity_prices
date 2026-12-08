@@ -642,13 +642,14 @@ class _PlaceholdersMixin(OptionsFlow):
         # as the current_year_cost sensor prices it. The quoted side takes
         # one of two paths:
         #   1. Archive-capable pairs, both suppliers keeping a month archive
-        #      (every scraped supplier but Ecofix, TotalEnergies and Dots
-        #      Energy today),
+        #      back to the window's first day (every scraped supplier but
+        #      Ecofix and Dots Energy today, TotalEnergies from the first
+        #      card of each product it kept and the parser reads),
         #      with a spot-priced side only once the entry's day-ahead cache
         #      covers the window: the same engine against its snapshot chain,
         #      so per-month tariff transitions and the proration model the
         #      user's actual bill uses apply to both sides. Most accurate.
-        #   2. Everything else (a side without an archive, the custom
+        #   2. Everything else (a side without such an archive, the custom
         #      supplier, a spot-priced side whose spots are missing): the
         #      simple "current rate * ytd_kwh + pro-rated fees" model.
         from .contract_periods import (
