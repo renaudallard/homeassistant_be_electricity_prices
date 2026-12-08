@@ -210,7 +210,8 @@ backfill". That reasoning was wrong by measurement rather than by judgement: a
 year-to-date walk spans every month since 1 January, not the month in progress.
 Proxying the current card into all of them ran Flanders **10,5% high** over
 Jan–Jul at 3500 kWh (EUR 543,12 against 491,54) and Wallonia 5,7%, worst in May
-at 18,0%, with January's ORES distribution under-billed by 2,459 c€/kWh. The
+at 18,0%, with January's ORES distribution 2,459 c€/kWh apart, a figure
+January's own card misprints (see the Walloon network misprints below). The
 backfill shares the same cache, so those prices were written into the recorder
 too, where they do not self-heal.
 
@@ -377,6 +378,26 @@ night 7.39, PIC 16.57, medium 10.83, eco 5.09 c€/kWh, transport 2.74 c€/kWh,
 14.10 EUR/yr, prosumer 85.84 EUR/kVA/yr. RESA is deliberately distinct (single
 11.06, prosumer 84.22, `test_dats24.py`), which guards against a regex that
 would silently align all Walloon DSOs to one row.
+
+#### Walloon network misprints, billed as printed
+
+A card's network figures are billed as the card prints them, as other suppliers'
+misprints are (the Mega energy fund precedent), so the 2026 Walloon cards bill
+these as printed. Held to the CWaPE sheet the card archive keeps for each month
+(`network.json`, grossed by 6%), on 8 December 2026:
+
+| Card | DSO | Printed | CWaPE |
+| --- | --- | --- | --- |
+| February to July 2026 | AIESH PIC | 17,99 c€/kWh | 19,066 |
+| January 2026 | AIESH PIC | 17,987 | 19,066 |
+| January 2026 | ORES, every register | 2,459 c€/kWh above (single 14,439) | single 11,981 |
+| January 2026 | RESA PIC | 7,013 (its excl-night figure) | 15,114 |
+| February 2026 | ORES, every register | 0,48 c€/kWh below (single 11,50) | single 11,981 |
+| January 2026 | transport, every DSO | 2,70 c€/kWh | 2,743 |
+
+The months after July bill July's card, so AIESH's PIC stays at 17,99 for the
+rest of 2026; from 2027 the network comes off the regulator's sheet
+(`past_last_card`). The product is withdrawn and nothing checks these rows.
 
 ### Taxes (`_extract_taxes`, `dats24.py`)
 
