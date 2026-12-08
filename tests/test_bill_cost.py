@@ -691,6 +691,46 @@ async def test_a_feed_in_meter_that_stopped_is_not_covered(
 
 
 @pytest.mark.parametrize(
+    "energy",
+    [FixedRates(single=0.30), TimeOfUseRates(peak=0.35, transition=0.30, offpeak=0.25)],
+    ids=["per day", "hourly"],
+)
+async def test_a_consumption_meter_silent_all_window_is_named(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, energy: Any
+) -> None:
+    """The consumption meter reports no day of the window while the feed-in
+    meter reports every one. The per-day walk then has no day left to bill
+    and takes the fees floor without counting a day, where the hourly walk
+    counts none seen: both name the meter with the 89 days."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=energy, injection=_FEED_IN)
+    entry = await _entry(hass, solar_regime="injection")
+    entry.runtime_data._set_snapshot(snap)
+    daily = energy_meters._recorder_daily_kwh
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        return (
+            [] if entity_id == "sensor.cons" else _rows(entity_id, start, end, period)
+        )
+
+    with (
+        _offline({}),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        got = await _cost(
+            hass, entry.entry_id, "2026-02-01", "2026-04-30", hass_admin_user.id
+        )
+    assert got["covered"] is False
+    assert got["meters_silent"] == {"sensor.cons": 89}
+    assert got["meters_not_read"] == []
+
+
+@pytest.mark.parametrize(
     ("contract", "stand_in"), [("power_fix", []), ("power_flex", ["2026-11"])]
 )
 async def test_a_withdrawn_product_bills_on_its_last_card_for_good(

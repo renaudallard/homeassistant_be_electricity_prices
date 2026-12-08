@@ -832,9 +832,10 @@ in the README's bill_cost section. A side that went silent under the other
 day a feed-in meter left is billed on its consumption and counted as seen, so
 it is told again from the rows the walk read, one recorder read per meter
 under `memoise_meter_reads` (`_silent_meters`, by the reader the walk used:
-`_resolve_daily_kwh` where it counted days, `_metered_sides` where it counted
-hours), named in `meters_silent` with the days it did not report, and the
-answer is not covered. A meter whose read failed is named in
+`_metered_sides` where it counted hours, `_resolve_daily_kwh` otherwise,
+which also names a consumption meter silent the whole window, whose per-day
+walk took the fees floor with no day counted), named in `meters_silent` with
+the days it did not report, and the answer is not covered. A meter whose read failed is named in
 `meters_not_read` instead.
 
 ### Service exceptions

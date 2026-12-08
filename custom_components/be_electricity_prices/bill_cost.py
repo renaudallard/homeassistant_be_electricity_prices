@@ -232,18 +232,18 @@ async def _silent_meters(
     ``start`` to ``end`` (``meter_faults._silent_periods``), each with how
     many of those days it did not report: a feed-in meter's are billed
     without their feed-in and still count as seen, a consumption meter's are
-    left out of both sides. Read as the walk read them, per day where it
-    counted days, hour by hour where it counted hours, a day then counted
-    whole or in part, and nothing where it read no meter."""
-    if "days_seen" in breakdown:
+    left out of both sides. Read as the walk read them: hour by hour where it
+    counted hours, a day then counted whole or in part, and per day
+    otherwise. That includes a walk that counted nothing, as the per-day one
+    does when the comparison left it no day to bill, a consumption meter
+    silent the whole window, and takes the fees-only floor."""
+    if "hours_seen" not in breakdown:
         billed: dict[str, tuple[str, ...]] = {}
         days: set[date] = set()
         await _resolve_daily_kwh(
             hass, entry, end, start=start, billed=billed, silent_days=days
         )
         return {sensor: len(days) for sensor in billed.get("silent", ())}
-    if "hours_seen" not in breakdown:
-        return {}
     sides = await _metered_sides(hass, entry, start, end)
     if sides is None:
         return {}
