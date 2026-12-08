@@ -78,6 +78,7 @@ relative to that package directory.
 | `coordinator_costs.py` | `_CostsMixin`: the year and month to date, the projections and the year end, the background fill of the archived month cards, and the pricing of earlier contracts. |
 | `coordinator_persist.py` | `_PersistMixin`: what the entry keeps in its Store between restarts and how each row is re-checked against the schema version and the clock before it is trusted. |
 | `coordinator_snapshot.py` | `_SnapshotMixin`: the snapshot fetch / freshness state machine. Probe, TTL, the shared cross-entry cache and its adoption, and the negative-fetch cache. |
+| `coordinator_meters.py` | `_MeterReadsMixin`: the daily meter reads behind the yearly volume (`_ensure_annual_volume`) and the meters the register Repairs card names (`_find_meter_faults`). |
 | `coordinator_issues.py` | `_IssuesMixin`: the Repairs handlers and the shared `_sync_issue` helper they all raise and clear through. A pure reader of coordinator state. |
 | `coordinator_spots.py` | `_SpotsMixin`: ENTSO-E fetching. The live day-ahead curve, the historical spot cache and its week-sized backfill. |
 | `coordinator_profiles.py` | `_ProfilesMixin`: the Synergrid load and production profiles, shared across entries and persisted, and the weighted monthly means they buy, for the entry's own pricing and for the cards a comparison quotes. |

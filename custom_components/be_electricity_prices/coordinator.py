@@ -66,6 +66,7 @@ from .coordinator_data import (
     CoordinatorData,
 )
 from .coordinator_issues import _IssuesMixin
+from .coordinator_meters import _MeterReadsMixin
 from .coordinator_peak import _PeakMixin
 from .coordinator_persist import _PersistMixin
 from .coordinator_prices import _PricesMixin
@@ -149,6 +150,7 @@ class BePricesCoordinator(
     _CostsMixin,
     _PersistMixin,
     _SnapshotMixin,
+    _MeterReadsMixin,
     _IssuesMixin,
     _SpotsMixin,
     _PeakMixin,

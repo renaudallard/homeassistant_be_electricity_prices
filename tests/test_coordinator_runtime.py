@@ -4426,7 +4426,7 @@ async def test_a_stopped_register_is_named_in_repairs_and_cleared(
 
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
@@ -4470,9 +4470,9 @@ async def test_a_stopped_register_is_named_in_repairs_and_cleared(
 
     with (
         patch.object(compare_quote, "_annual_volume", AsyncMock(return_value=volume)),
-        patch.object(coordinator_snapshot, "_measured_kwh", new=_measured),
+        patch.object(coordinator_meters, "_measured_kwh", new=_measured),
         patch.object(
-            coordinator_snapshot, "_metered_sides", AsyncMock(return_value=None)
+            coordinator_meters, "_metered_sides", AsyncMock(return_value=None)
         ),
     ):
         await coord._ensure_annual_volume()
@@ -4496,12 +4496,12 @@ async def test_a_stopped_register_is_named_in_repairs_and_cleared(
     with (
         patch.object(compare_quote, "_annual_volume", AsyncMock(return_value=volume)),
         patch.object(
-            coordinator_snapshot,
+            coordinator_meters,
             "_measured_kwh",
             AsyncMock(return_value=MeasuredKwh(900.0, 263)),
         ),
         patch.object(
-            coordinator_snapshot, "_metered_sides", AsyncMock(return_value=None)
+            coordinator_meters, "_metered_sides", AsyncMock(return_value=None)
         ),
     ):
         await coord._ensure_annual_volume()
@@ -4521,7 +4521,7 @@ async def test_a_restart_the_same_day_reads_no_meter_for_the_day(
     edited since, or another day, reads again."""
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
@@ -4566,9 +4566,9 @@ async def test_a_restart_the_same_day_reads_no_meter_for_the_day(
     def _reads_patched() -> Any:
         return (
             patch.object(compare_quote, "_annual_volume", new=_volume),
-            patch.object(coordinator_snapshot, "_measured_kwh", new=_measured),
+            patch.object(coordinator_meters, "_measured_kwh", new=_measured),
             patch.object(
-                coordinator_snapshot, "_metered_sides", AsyncMock(return_value=None)
+                coordinator_meters, "_metered_sides", AsyncMock(return_value=None)
             ),
         )
 
@@ -4641,7 +4641,7 @@ async def test_a_setting_edited_during_the_day_read_is_not_stored_with_it(
     day. The figures carry the settings their read started under."""
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
@@ -4674,9 +4674,9 @@ async def test_a_setting_edited_during_the_day_read_is_not_stored_with_it(
     coord = BePricesCoordinator(hass, entry)
     with (
         patch.object(compare_quote, "_annual_volume", new=_volume),
-        patch.object(coordinator_snapshot, "_measured_kwh", new=_measured),
+        patch.object(coordinator_meters, "_measured_kwh", new=_measured),
         patch.object(
-            coordinator_snapshot, "_metered_sides", AsyncMock(return_value=None)
+            coordinator_meters, "_metered_sides", AsyncMock(return_value=None)
         ),
     ):
         await coord._ensure_annual_volume()
@@ -4841,7 +4841,7 @@ async def test_a_register_a_total_bills_for_has_its_own_wording(
 
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
     from custom_components.be_electricity_prices.meter_hourly import (
@@ -4884,10 +4884,10 @@ async def test_a_register_a_total_bills_for_has_its_own_wording(
                 compare_quote, "_annual_volume", AsyncMock(return_value=volume)
             ),
             patch.object(
-                coordinator_snapshot, "_measured_kwh", AsyncMock(return_value=covered)
+                coordinator_meters, "_measured_kwh", AsyncMock(return_value=covered)
             ),
             patch.object(
-                coordinator_snapshot, "_metered_sides", AsyncMock(return_value=sides)
+                coordinator_meters, "_metered_sides", AsyncMock(return_value=sides)
             ),
         ):
             await coord._ensure_annual_volume()
@@ -4966,7 +4966,7 @@ async def test_no_injection_repairs_card_without_a_solar_regime(
     the running cost reads low would be wrong. They are not read at all."""
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
@@ -5006,7 +5006,7 @@ async def test_no_injection_repairs_card_without_a_solar_regime(
 
     with (
         patch.object(compare_quote, "_annual_volume", AsyncMock(return_value=volume)),
-        patch.object(coordinator_snapshot, "_measured_kwh", new=_measured),
+        patch.object(coordinator_meters, "_measured_kwh", new=_measured),
     ):
         await coord._ensure_annual_volume()
     assert "injection" not in sides
@@ -5021,7 +5021,7 @@ async def test_a_silent_meter_side_is_named_in_repairs(
     The daily volume read names it on the same card as a stopped register."""
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
     from custom_components.be_electricity_prices.meter_hourly import (
@@ -5054,12 +5054,12 @@ async def test_a_silent_meter_side_is_named_in_repairs(
     with (
         patch.object(compare_quote, "_annual_volume", AsyncMock(return_value=volume)),
         patch.object(
-            coordinator_snapshot,
+            coordinator_meters,
             "_measured_kwh",
             AsyncMock(return_value=MeasuredKwh(3500.0, 365)),
         ),
         patch.object(
-            coordinator_snapshot, "_metered_sides", AsyncMock(return_value=silent)
+            coordinator_meters, "_metered_sides", AsyncMock(return_value=silent)
         ),
     ):
         await coord._ensure_annual_volume()
@@ -5131,7 +5131,7 @@ async def test_a_year_of_sold_export_is_measured_for_the_feed_in_bonus(
     regime, a full trailing year or nothing, and on no other regime."""
     from custom_components.be_electricity_prices import (
         compare_quote,
-        coordinator_snapshot,
+        coordinator_meters,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
     from custom_components.be_electricity_prices.snapshot_resolve import (
@@ -5163,7 +5163,7 @@ async def test_a_year_of_sold_export_is_measured_for_the_feed_in_bonus(
                 compare_quote, "_annual_volume", AsyncMock(return_value=volume)
             ),
             patch.object(
-                coordinator_snapshot,
+                coordinator_meters,
                 "_measured_kwh",
                 AsyncMock(return_value=MeasuredKwh(2900.0, days)),
             ),
