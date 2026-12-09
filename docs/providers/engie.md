@@ -446,7 +446,7 @@ naming no month, a missing sentence counts as another unit.
 | fixed | `FixedRates` via `fixed_or_variable_rates` (`_engie_cards.py`) | `single/peak/offpeak/exclusive_night` from the 4- or 7-column row + `yearly_fixed_fee`. |
 | variable | `VariableRates` via `fixed_or_variable_rates` (`_engie_cards.py`) | `current/peak/offpeak/exclusive_night`; monthly-indexed. Reads the `Prix mensuels` row, not the `Prix annuels estimés` row (see quirks). |
 | dynamic | `DynamicRates` (`_engie_cards.py`) | `factor * eSpot_15 + base`, VAT-scaled, `quarter_hourly=True`; `eSpot` and `False` on the cards up to September 2025. |
-| tou | `TimeOfUseRates` (`_engie_cards.py`) | Flextime triplet from columns 4/5/6, `weekend_rule="weekend_no_peak"`, plus `month_indexed` and one `formula_factor_*` / `formula_base_*` pair per band from the `Flextime Heures ...` EPEXDAM rows, bound by the Normal row and held to reproduce each printed slot figure at the card's index (`_flextime_coefficients`). |
+| tou | `TimeOfUseRates` (`_engie_cards.py`) | Flextime triplet from columns 4/5/6, `weekend_rule="weekend_no_peak"`, plus `month_indexed` and one `formula_factor_*` / `formula_base_*` pair per band from the `Flextime Heures ...` EPEXDAM rows, bound by the Normal row and held to reproduce each printed slot figure at the card's index (`_band_coefficients`). |
 
 Empower Flextime (`kind="tou"`) is the SMR3-only TOU billing mode of the Empower
 Variable product, sharing the same PDF (`engie.py`). It requires the 7-price
@@ -604,13 +604,15 @@ unlike the mandatory levies which raise.
 
 ## Injection
 
-`_extract_injection` (`_engie_cards.py`) produces four shapes of the injection
+`_extract_injection` (`_engie_cards.py`) produces five shapes of the injection
 taxonomy (see [../pricing-model.md](../pricing-model.md)) depending on the
 contract:
 
 - Monthly-indicative-only (`current`): the first `Injection(3)` row's first
   column (`_engie_cards.py`, divided by 100). The second `Injection(3)` row is the
-  annual estimate and is ignored. The fixed contracts carry only this (test
+  annual estimate ("Prix annuels estimés", the same formulas on the VREG's
+  estimated annual index) and is ignored. The fixed contracts carry only this,
+  and a register pair up to February 2025 (see below; test
   `test_easy_fixed_extracts_bihourly_rates` `tests/test_engie.py`: `current`
   set, `factor`/`base` None). On those it is the contract's price for the term
   (`fixed_for_term`, issue #177): the card prints no such sentence, but Engie's
@@ -646,13 +648,34 @@ contract:
   (`test_easy_variable_carries_its_endex101_formulas`,
   `test_easy_variable_cohort_bills_its_signing_formulas_at_each_months_endex101`,
   `test_an_easy_variable_cohort_is_billed_without_a_key`).
-  The residential cards of November 2023 to February 2025 print three different
-  feed-in figures, each with its own formula: Normal 6,749 against Heures pleines
-  8,159 and Heures creuses 3,117 c/kWh in November 2023. Only the Normal one is
-  read, so a day/night meter is credited it on both registers. Left that way on
-  purpose: on a solar profile exporting 3.000 kWh a year, the sixteen months
-  credit 124,74 EUR where the two registers give 123,49, 1,25 EUR in all. The
-  three figures are equal from March 2025 on.
+  The cards up to February 2025 carry a register pair as well (below).
+- Register pair (`peak` / `offpeak`, `bi_hourly`): the Easy Fixed, Easy Variable
+  and Flow cards up to February 2025, residential and pro, print one feed-in
+  rate per register under Normal, Bihoraire heures pleines and Bihoraire heures
+  creuses: "Injection(3) 6,654 8,059 3,167" on Flow in December 2024, 5,652 /
+  6,887 / 2,564 on the pro Easy Variable card of that month. From March 2025 the
+  three are equal and the leg is one rate as before. Where the three columns
+  differ, columns 2 and 3 become `peak` and `offpeak` and the leg is flagged
+  `bi_hourly`, so a two-register meter is credited each register at its own
+  rate and a single-register one at the Normal rate; the Normal rate alone used
+  to be credited on both registers. The variable cards print a formula per
+  register beside the Normal one ("Tarif bihoraire heures pleines = 0,0300 +
+  (0,0737 x EPEXDAM)"), bound the way the Flextime pairs are
+  (`_band_coefficients`: same block as the Normal row, each pair reproducing its
+  register's printed figure at the card's index) onto `factor_peak` /
+  `base_peak` and `factor_offpeak` / `base_offpeak`. On EPEXDAM they settle at
+  the delivery month's index like the Normal pair (`settled_injection`) and a
+  signing cohort keeps them (`_cohort_injection_from_archived`); on ENDEX101 a
+  cohort is credited its pairs at each month's printed index. A pair whose
+  formulas do not bind is credited as printed. The Easy Variable card of
+  October 2024 prints the off-peak figure above the peak one (3,775 / 3,334 /
+  4,866) and is read as printed. Every variable residential archive row of
+  December 2023 to February 2025 (Easy Variable, Flow) and every variable pro
+  card fetched for those months binds its pairs (tests
+  `test_cards_up_to_february_2025_credit_each_register_its_own_feed_in`,
+  `test_a_card_printing_one_feed_in_rate_three_times_stays_one_rate`,
+  `test_a_bi_hourly_meter_is_credited_each_register_on_its_formula`,
+  `test_a_cohort_signed_before_march_2025_keeps_its_register_formulas`).
 - Month-indexed single band (`current` plus `factor` / `base`, `month_indexed`):
   the other variable products in `_EPEXDAM_INJECTION_CONTRACTS` (Empower
   Variable, Flow, Direct Online, Basic Online, Empty House and their
@@ -801,8 +824,9 @@ likely-to-break order:
    comes from `_dynamic_unit_problem`: the card restated a unit or reworded one of the
    statements in [Stated units](#stated-units). The same change leaves a Dynamic
    feed-in, or an EPEXDAM or ENDEX101 leg, on its printed rate.
-3. `_extract_injection` (`_engie_cards.py`): the `Injection(3)` row column order and
-   the second-formula gate for dynamic.
+3. `_extract_injection` (`_engie_cards.py`): the `Injection(3)` row column order,
+   the register pair of the cards up to February 2025 and the second-formula gate
+   for dynamic.
 4. DSO row parsers (`_extract_flanders_dsos` `_engie_overlays.py`,
    `_extract_wallonia_dsos` `_engie_overlays.py`, `_extract_brussels_dsos`
    `_engie_overlays.py`): the DSO-label-to-key maps, the digital-meter block boundary,

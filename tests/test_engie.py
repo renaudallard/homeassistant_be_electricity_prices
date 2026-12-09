@@ -2287,6 +2287,12 @@ async def test_flow_cards_of_2024_are_asked_under_the_one_year_code(
     assert energy.formula_base == pytest.approx(0.028636 * 1.06)
     assert energy.current == pytest.approx((1.159 * 0.10522 + 0.028636) * 1.06)
     assert energy.yearly_fixed_fee == pytest.approx(59.0)
+    # The feed-in settles at the same index, each register on its own formula.
+    injection = december.injection
+    assert injection is not None and injection.bi_hourly
+    assert injection.current == pytest.approx(0.608 * 0.10522 + 0.0003)
+    assert injection.peak == pytest.approx(0.737 * 0.10522 + 0.0003)
+    assert injection.offpeak == pytest.approx(0.288 * 0.10522 + 0.0003)
 
     from custom_components.be_electricity_prices.providers.engie import (
         _CONTRACTS_BY_ID,
@@ -2368,6 +2374,193 @@ def test_pro_easy_variable_of_2024_binds_its_endex_formulas() -> None:
     assert energy.formula_base == pytest.approx(0.04441)
     assert energy.formula_factor_peak == pytest.approx(1.254)
     assert energy.formula_base_offpeak == pytest.approx(0.03662)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region", "printed", "pairs", "index"),
+    [
+        # "Injection(3) 6,654 8,059 3,167": "Normal = 0,0300 + (0,0608 x
+        # EPEXDAM)", heures pleines 0,0737, heures creuses 0,0288, at
+        # November's 108,94 EUR/MWh.
+        (
+            "engie_flow_w_2024-12.pdf",
+            "engie_flow",
+            REGION_WALLONIA,
+            (0.06654, 0.08059, 0.03167),
+            ((0.737, 0.0003), (0.288, 0.0003)),
+            0.10894,
+        ),
+        # "Injection(3) 6,643 8,059 3,146": 0,0607, 0,0737 and 0,0286.
+        (
+            "engie_pro_flow_w_2024-12.pdf",
+            "engie_pro_flow",
+            REGION_WALLONIA,
+            (0.06643, 0.08059, 0.03146),
+            ((0.737, 0.0003), (0.286, 0.0003)),
+            0.10894,
+        ),
+        # "Injection(3) 5,652 6,887 2,564": "-0,1850 + (0,0710 x ENDEX101)"
+        # and "-0,1850 + (0,0276 x ENDEX101)" at the 99,61 the card names.
+        (
+            "engie_pro_easy_variable_w_2024-12.pdf",
+            "engie_pro_easy_variable",
+            REGION_WALLONIA,
+            (0.05652, 0.06887, 0.02564),
+            ((0.710, -0.00185), (0.276, -0.00185)),
+            0.09961,
+        ),
+        # "Injection(3) 2,897 3,302 1,205", fixed, with no formula.
+        (
+            "engie_pro_easy_fixed_b_2025-01.pdf",
+            "engie_pro_easy_fixed",
+            REGION_BRUSSELS,
+            (0.02897, 0.03302, 0.01205),
+            None,
+            None,
+        ),
+    ],
+)
+def test_cards_up_to_february_2025_credit_each_register_its_own_feed_in(
+    fixture: str,
+    contract: str,
+    region: str,
+    printed: tuple[float, float, float],
+    pairs: tuple[tuple[float, float], tuple[float, float]] | None,
+    index: float | None,
+) -> None:
+    """The cards up to February 2025 print a feed-in rate per register under
+    Normal, Bihoraire heures pleines and heures creuses, and a formula for
+    each on the variable ones. The reader took the Normal rate alone, so a
+    two-register meter was credited it on both registers."""
+    inj = parse_snapshot(contract, {region: fixture_text(fixture)}).injection
+    assert inj is not None
+    assert inj.bi_hourly is True
+    assert (inj.current, inj.peak, inj.offpeak) == pytest.approx(printed)
+    assert inj.transition is None and inj.factor_transition is None
+    if pairs is None or index is None:
+        assert inj.factor_peak is None and inj.factor_offpeak is None
+        assert inj.fixed_for_term is True
+        return
+    (f_day, b_day), (f_night, b_night) = pairs
+    assert (inj.factor_peak, inj.base_peak) == pytest.approx((f_day, b_day))
+    assert (inj.factor_offpeak, inj.base_offpeak) == pytest.approx((f_night, b_night))
+    assert f_day * index + b_day == pytest.approx(printed[1], abs=1e-5)
+    assert f_night * index + b_night == pytest.approx(printed[2], abs=1e-5)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region"),
+    [
+        ("engie_easy_fixed_w_2026-11.pdf", "engie_easy_fixed", REGION_WALLONIA),
+        ("engie_easy_indexed_v.pdf", "engie_easy_variable", REGION_FLANDERS),
+        ("engie_empower_variable_v.pdf", "engie_empower_variable", REGION_FLANDERS),
+        ("engie_pro_easy_indexed_w.pdf", "engie_pro_easy_variable", REGION_WALLONIA),
+    ],
+)
+def test_a_card_printing_one_feed_in_rate_three_times_stays_one_rate(
+    fixture: str, contract: str, region: str
+) -> None:
+    """From March 2025 the three columns are equal, and the leg is read as
+    before: one rate, no register pair."""
+    inj = parse_snapshot(contract, {region: fixture_text(fixture)}).injection
+    assert inj is not None
+    assert inj.bi_hourly is False
+    assert inj.peak is None and inj.offpeak is None
+    assert inj.factor_peak is None and inj.factor_offpeak is None
+
+
+def test_a_bi_hourly_meter_is_credited_each_register_on_its_formula() -> None:
+    """December 2024 on Flow, at the 105,22 EUR/MWh it settled at: the day
+    register 0,0300 + 0,0737 x 105,22 = 7,785 c/kWh and the night one
+    0,0300 + 0,0288 x 105,22 = 3,060, where both were credited the Normal
+    0,0300 + 0,0608 x 105,22 = 6,427. A single register keeps the Normal."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from custom_components.be_electricity_prices.injection import (
+        _bake_monthly_injection,
+        _historical_injection_rate,
+        _injection_price_for_slot,
+    )
+    from custom_components.be_electricity_prices.pricing import MeterType
+
+    snap = parse_snapshot(
+        "engie_flow", {REGION_WALLONIA: fixture_text("engie_flow_w_2024-12.pdf")}
+    )
+    inj = snap.injection
+    assert inj is not None
+    mean = 0.10522
+    baked = _bake_monthly_injection(snap, mean)
+    assert baked.injection is not None
+    brussels = ZoneInfo("Europe/Brussels")
+    day = datetime(2024, 12, 11, 19, tzinfo=brussels)
+    night = datetime(2024, 12, 11, 23, tzinfo=brussels)
+    normal = 0.608 * mean + 0.0003
+    cases: tuple[tuple[datetime, MeterType, float], ...] = (
+        (day, "bi", 0.737 * mean + 0.0003),
+        (night, "bi", 0.288 * mean + 0.0003),
+        (day, "mono", normal),
+        (night, "mono", normal),
+    )
+    for when, meter, expected in cases:
+        live = _injection_price_for_slot(
+            baked.injection,
+            baked.energy,
+            None,
+            when,
+            meter=meter,
+            region=REGION_WALLONIA,
+        )
+        walked = _historical_injection_rate(
+            inj,
+            mean,
+            energy=snap.energy,
+            when=when,
+            meter=meter,
+            region=REGION_WALLONIA,
+        )
+        assert live == pytest.approx(expected)
+        assert walked == pytest.approx(expected)
+
+
+def test_a_cohort_signed_before_march_2025_keeps_its_register_formulas() -> None:
+    """A December 2024 signer keeps December's pair per register. On Flow the
+    pairs are frozen for the month mean to resolve; on Easy Variable they are
+    credited at the ENDEX101 each month's card names, where only the Normal
+    pair was, on both registers."""
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_injection_from_archived,
+    )
+
+    december = parse_snapshot(
+        "engie_flow", {REGION_WALLONIA: fixture_text("engie_flow_w_2024-12.pdf")}
+    )
+    january = parse_snapshot(
+        "engie_flow", {REGION_WALLONIA: fixture_text("engie_flow_w_2025-01.pdf")}
+    )
+    frozen = _cohort_injection_from_archived(december, january)
+    assert frozen is not None and frozen.bi_hourly
+    assert (frozen.factor_peak, frozen.base_peak) == pytest.approx((0.737, 0.0003))
+    assert (frozen.factor_offpeak, frozen.base_offpeak) == pytest.approx(
+        (0.288, 0.0003)
+    )
+
+    signed = parse_snapshot(
+        "engie_pro_easy_variable",
+        {REGION_WALLONIA: fixture_text("engie_pro_easy_variable_w_2024-12.pdf")},
+    )
+    later = parse_snapshot(
+        "engie_pro_easy_variable",
+        {REGION_WALLONIA: fixture_text("engie_pro_easy_indexed_w.pdf")},
+    )
+    assert later.injection is not None and not later.injection.bi_hourly
+    endex = getattr(later.energy, "index_realised", None)
+    assert endex is not None
+    leg = _cohort_injection_from_archived(signed, later)
+    assert leg is not None and leg.bi_hourly
+    assert leg.current == pytest.approx((-0.1850 + 0.0586 * endex * 1000) / 100)
+    assert leg.peak == pytest.approx((-0.1850 + 0.0710 * endex * 1000) / 100)
+    assert leg.offpeak == pytest.approx((-0.1850 + 0.0276 * endex * 1000) / 100)
 
 
 def test_a_green_option_head_without_its_figure_is_refused() -> None:

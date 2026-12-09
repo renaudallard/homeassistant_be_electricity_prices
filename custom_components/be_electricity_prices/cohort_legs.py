@@ -662,19 +662,36 @@ def _cohort_injection_from_archived(
     if old.fixed_for_term:
         return None if old == leg else old
     if old.forward_indexed:
-        # Easy Variable credits the pair it signed for at the ENDEX101 the
+        # Easy Variable credits the pairs it signed for at the ENDEX101 the
         # month's card names, which that card prints once for both legs
-        # (``_at_forward_index``). Only ``current`` is ever credited on such
-        # a leg: the pair is not a formula over a spot price.
+        # (``_at_forward_index``). Only rates are ever credited on such a leg,
+        # ``current`` and a register pair: the pairs are not formulas over a
+        # spot price.
         index = _forward_index(delivery)
         if index is None or old.factor is None or old.base is None:
             return None
+
+        def at(factor: float | None, base: float | None) -> float | None:
+            return None if factor is None or base is None else factor * index + base
+
+        # A card printing one formula per register (up to February 2025) has
+        # each register credited its own pair, and one printing a single
+        # formula has it credited on both.
+        registers = _register_coefficients(old)
+        (f_day, b_day), (f_night, b_night) = registers or ((None, None), (None, None))
         frozen = replace(
             leg,
             current=old.factor * index + old.base,
             factor=old.factor,
             base=old.base,
             formula=old.formula,
+            bi_hourly=registers is not None,
+            peak=at(f_day, b_day),
+            offpeak=at(f_night, b_night),
+            factor_peak=f_day,
+            base_peak=b_day,
+            factor_offpeak=f_night,
+            base_offpeak=b_night,
         )
         return None if frozen == leg else frozen
     slots = _slot_coefficients(old)

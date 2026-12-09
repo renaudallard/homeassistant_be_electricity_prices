@@ -120,25 +120,31 @@ def _index_formulas(
     return {}
 
 
-def _flextime_coefficients(
-    text: str, printed_single: float, vat: float, printed_slots: tuple[float, ...]
+def _band_coefficients(
+    text: str,
+    printed_single: float,
+    vat: float,
+    bands: tuple[str, ...],
+    printed_bands: tuple[float, ...],
+    index_name: str = "EPEXDAM",
 ) -> tuple[tuple[float, float], ...] | None:
-    """The three Flextime ``(factor, base)`` pairs of the leg printing
-    ``printed_single`` on its Normal row, or ``None``.
+    """The ``(factor, base)`` pair of each of ``bands``, the three Flextime
+    slots or the two registers, of the leg printing ``printed_single`` on its
+    Normal row, or ``None``.
 
     Bound through :func:`_index_formulas`, so the block is the one whose
     Normal row reproduces this leg's printed figure, and then held to the
-    same test per slot: each Flextime pair has to reproduce the slot's own
-    printed figure at the index the card states. A row that does not is a
-    layout the card has not printed before, and the answer is the printed
-    triplet, not two formulas and a guess.
+    same test per band: each pair has to reproduce the band's own printed
+    figure in ``printed_bands`` at the index the card states. A row that does
+    not is a layout the card has not printed before, and the answer is the
+    printed figures, not some formulas and a guess.
     """
-    coefs = _index_formulas(text, printed_single, vat)
-    index = _card_index(text, "EPEXDAM")
-    if index is None or any(band not in coefs for band in _FLEXTIME_BANDS):
+    coefs = _index_formulas(text, printed_single, vat, index_name)
+    index = _card_index(text, index_name)
+    if index is None or any(band not in coefs for band in bands):
         return None
-    pairs = tuple(coefs[band] for band in _FLEXTIME_BANDS)
-    for (factor, base), printed in zip(pairs, printed_slots, strict=True):
+    pairs = tuple(coefs[band] for band in bands)
+    for (factor, base), printed in zip(pairs, printed_bands, strict=True):
         if abs((factor * index / 1000.0 + base) - printed) > 1e-4:
             return None
     return pairs
@@ -256,10 +262,11 @@ def _extract_energy(
             # same card: each Flextime band is a formula on the DELIVERY
             # month's mean and the triplet above is last month's. Bound by
             # the Normal row this leg prints, like the bi-hourly pairs.
-            flex = _flextime_coefficients(
+            flex = _band_coefficients(
                 text,
                 prices[0] / 100.0,
                 _vat_multiplier(text, professional=professional),
+                _FLEXTIME_BANDS,
                 (tou.peak, tou.transition, tou.offpeak),
             )
             if flex is None:
@@ -357,7 +364,8 @@ def _extract_injection(
     text: str, kind: TariffKind, *, professional: bool = False
 ) -> InjectionRates | None:
     # The first "Injection(3)" row is the applicable rate (a second row is
-    # the annual estimate). Its columns mirror the consumption row:
+    # the annual estimate, "Prix annuels estimés", the same formulas on the
+    # VREG's estimated annual index). Its columns mirror the consumption row:
     #   normal | bi-pleines | bi-creuses | flextime pleines |
     #   flextime creuses | flextime super-creuses | ...
     row = re.search(r"Injection\(3\)\s+([^\n]+)", text)
@@ -372,6 +380,18 @@ def _extract_injection(
     transition: float | None = None
     offpeak: float | None = None
     slot_coefs: tuple[tuple[float, float], ...] | None = None
+    register_coefs: tuple[tuple[float, float], ...] | None = None
+    bi_hourly = False
+    if kind in ("fixed", "variable") and len(nums) >= 3 and nums[1:3] != nums[:1] * 2:
+        # The cards up to February 2025 print one feed-in rate per register,
+        # "Injection(3) 6,654 8,059 3,167" under Normal, Bihoraire heures
+        # pleines and Bihoraire heures creuses, where the later ones print
+        # the Normal rate three times. A two-register meter is credited each
+        # register at its own (``bi_hourly``), a single-register one at the
+        # Normal rate.
+        peak = nums[1] / 100.0
+        offpeak = nums[2] / 100.0
+        bi_hourly = True
     if kind == "tou" and len(nums) >= 6:
         # Empower Flextime: the feed-in tariff varies by slot, so surface
         # the per-slot triplet (columns 4-6) the pricing engine selects via
@@ -385,8 +405,8 @@ def _extract_injection(
         # exempt on the residential edition and HTVA throughout on the
         # professional one, where vat_applies carries the 21% to apply_vat.
         if current is not None:
-            slot_coefs = _flextime_coefficients(
-                text, current, 1.0, (peak, transition, offpeak)
+            slot_coefs = _band_coefficients(
+                text, current, 1.0, _FLEXTIME_BANDS, (peak, transition, offpeak)
             )
 
     formulas = list(_FORMULA_RE.finditer(text))
@@ -442,6 +462,15 @@ def _extract_injection(
                 month_indexed = index == "EPEXDAM"
                 forward_indexed = not month_indexed
                 formula = f"{base * 100.0:.4f} + ({factor / 10.0:.4f} x {index})"
+                if peak is not None and offpeak is not None:
+                    # Each register has its own formula beside the Normal one,
+                    # "Tarif bihoraire heures pleines = 0,0300 + (0,0737 x
+                    # EPEXDAM)", bound and checked the same way. A pair whose
+                    # formulas do not reproduce it is credited as printed, as
+                    # a Flextime triplet is.
+                    register_coefs = _band_coefficients(
+                        text, current, 1.0, ("peak", "offpeak"), (peak, offpeak), index
+                    )
                 break
     if slot_coefs is not None:
         month_indexed = True
@@ -455,6 +484,8 @@ def _extract_injection(
         return None
     none2: tuple[float | None, float | None] = (None, None)
     peak_c, trans_c, off_c = slot_coefs if slot_coefs is not None else (none2,) * 3
+    if register_coefs is not None:
+        peak_c, off_c = register_coefs
     return InjectionRates(
         current=current,
         factor=factor,
@@ -465,6 +496,7 @@ def _extract_injection(
         peak=peak,
         transition=transition,
         offpeak=offpeak,
+        bi_hourly=bi_hourly,
         factor_peak=peak_c[0],
         base_peak=peak_c[1],
         factor_transition=trans_c[0],
