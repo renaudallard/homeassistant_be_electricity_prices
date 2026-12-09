@@ -37,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import ssl
+import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -64,9 +65,18 @@ from custom_components.be_electricity_prices.providers._pdf import (
     head_freshness_key,
     head_ok,
     head_or_raise,
+    read_capped,
 )
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from tests import FIXTURES
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+# scripts/ is not a package, so it is added to sys.path above rather than
+# imported by dotted path; mypy cannot follow that.
+import archive_cards as ac  # type: ignore[import-not-found]
+import live_check as lc  # type: ignore[import-not-found]
+import probe_endpoint as pe  # type: ignore[import-not-found]
 
 # Every name the fetches below ask for, on the one TLS server. The LAN
 # device has a name too, so a redirect can reach it by name as well as by
@@ -413,6 +423,120 @@ async def test_the_regulator_downloads_never_request_a_redirect_to_the_lan(
             net.session, 'href="/publication"', 'href="([^"]+)"'
         )
     assert net.lan == []
+
+
+@pytest.mark.parametrize("target", _LAN_TARGETS)
+async def test_the_mega_professional_check_never_requests_a_redirect_to_the_lan(
+    net: _Net, target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The live check HEADed Mega's professional cards with aiohttp following
+    redirects, so the CDN could send the CI runner anywhere. A refused
+    redirect is a HEAD that failed, as a dead network is. The two names
+    _load_providers binds are set here, since it also fills registries other
+    tests read."""
+    from custom_components.be_electricity_prices.providers import mega
+
+    monkeypatch.setattr(lc, "_checked_request", checked_request)
+    monkeypatch.setattr(lc, "_EXTRACTOR_ERROR", ExtractorError)
+    monkeypatch.setattr(
+        mega, "_pro_pdf_urls", lambda *_a: ["https://supplier.test/pro.pdf"]
+    )
+    net.redirect("supplier.test/pro.pdf", target.format(port=net.lan_port))
+    lc.CHECKS.clear()
+    try:
+        await lc._check_mega_professional(net.session, mega)
+        (row,) = lc.CHECKS
+    finally:
+        lc.CHECKS.clear()
+    assert row.unjudged
+    assert "HEAD failed: ExtractorError: refusing" in row.detail
+    assert net.lan == []
+    assert net.asked == ["HEAD supplier.test/pro.pdf"]
+
+
+@pytest.mark.parametrize("target", _LAN_TARGETS)
+async def test_the_endpoint_probe_never_requests_a_redirect_to_the_lan(
+    net: _Net, target: str
+) -> None:
+    """The probe let aiohttp follow redirects too; a refused one is a failed
+    attempt in its report."""
+    net.redirect("supplier.test/api", target.format(port=net.lan_port))
+    row = await pe._attempt(net.session, "https://supplier.test/api", 10)
+    assert str(row.get("error")).startswith("ExtractorError: refusing")
+    assert net.lan == []
+    assert net.asked == ["GET supplier.test/api"]
+
+
+async def test_the_endpoint_probe_still_times_the_connect(net: _Net) -> None:
+    """checked_request passes no trace_request_ctx, so the probe's trace hook
+    finds its attempt another way and the connect is still timed."""
+    net.redirect("supplier.test/api", "https://storage.test/blob")
+    net.answer("storage.test/blob", b"answer")
+    trace = aiohttp.TraceConfig()
+    trace.on_connection_create_end.append(pe._on_connected)
+    async with aiohttp.ClientSession(
+        connector=net.session.connector, connector_owner=False, trace_configs=[trace]
+    ) as session:
+        row = await pe._attempt(session, "https://supplier.test/api", 10)
+    assert row["status"] == 200
+    assert row["bytes"] == len(b"answer")
+    assert isinstance(row["connect"], float)
+
+
+@pytest.mark.parametrize("target", _LAN_TARGETS)
+async def test_a_kept_card_download_never_requests_a_redirect_to_the_lan(
+    net: _Net, target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The card archive's replay downloaded a kept card with aiohttp
+    following redirects. A refused redirect fails the read like a 404 does:
+    no retry, and the parser stamp is not held for it."""
+    monkeypatch.setattr(lc, "_RETRY_BACKOFF_S", (0.0,))
+    net.redirect(
+        "supplier.test/download/electricity-2026-09/abc.pdf",
+        target.format(port=net.lan_port),
+    )
+    replay = ac._ReplaySession(
+        net.session,
+        None,
+        "https://supplier.test/download",
+        {"abc": "electricity-2026-09/abc.pdf"},
+    )
+    card = "https://acme.test/card.pdf"
+    replay.pdfs = {card: "abc"}
+    with pytest.raises(aiohttp.ClientConnectionError, match="refusing") as raised:
+        async with replay.get(card):
+            pass
+    assert "127.0.0.1" not in str(raised.value)
+    assert "lan.test" not in str(raised.value)
+    assert replay.download_failed is False
+    assert net.lan == []
+    assert net.asked == ["GET supplier.test/download/electricity-2026-09/abc.pdf"]
+
+
+async def test_a_kept_card_download_follows_the_release_to_its_storage(
+    net: _Net,
+) -> None:
+    """A release asset answers with a redirect to GitHub's storage, which
+    the checked download still follows."""
+    net.redirect(
+        "supplier.test/download/electricity-2026-09/abc.pdf",
+        "https://storage.test/asset?sig=1",
+    )
+    net.answer("storage.test/asset", b"%PDF-1.7 kept", "application/pdf")
+    replay = ac._ReplaySession(
+        net.session,
+        None,
+        "https://supplier.test/download",
+        {"abc": "electricity-2026-09/abc.pdf"},
+    )
+    card = "https://acme.test/card.pdf"
+    replay.pdfs = {card: "abc"}
+    async with replay.get(card) as resp:
+        assert await read_capped(resp, card) == b"%PDF-1.7 kept"
+    assert net.asked == [
+        "GET supplier.test/download/electricity-2026-09/abc.pdf",
+        "GET storage.test/asset",
+    ]
 
 
 async def test_a_redirect_to_another_site_over_https_is_followed(net: _Net) -> None:

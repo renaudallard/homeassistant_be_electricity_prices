@@ -42,7 +42,8 @@ Run it locally and from ``.github/workflows/endpoint_probe.yml`` and compare:
 
 It deliberately reuses the integration's own client settings, so what it
 measures is what the extractor would experience: the same aiohttp session, the
-same ``User-Agent``, and by default the same 30 s ceiling that
+same ``User-Agent``, the same check of every redirect hop
+(``checked_request``), and by default the same 30 s ceiling that
 ``fetch_pdf_text_layout`` applies. Probing with curl instead would answer a
 question nobody asked.
 
@@ -57,6 +58,7 @@ import socket
 import ssl
 import sys
 import time
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -69,7 +71,9 @@ sys.path.insert(0, ".")
 # relative imports and cannot be loaded standalone.
 from custom_components.be_electricity_prices.providers._pdf import (
     USER_AGENT,
+    checked_request,
 )
+from custom_components.be_electricity_prices.providers.base import ExtractorError
 
 # The endpoints worth watching, and why each is here rather than every URL in
 # the tree. energie.be timed out on every attempt of two consecutive live runs,
@@ -95,6 +99,19 @@ def _resolve(host: str) -> tuple[float, list[str]]:
     return time.monotonic() - start, sorted({str(i[4][0]) for i in infos})
 
 
+# The attempt under way, which the trace hook writes its connect time into.
+# checked_request asks each redirect hop itself and passes no
+# trace_request_ctx, and aiohttp runs the hook in the task that sent the
+# request, so the hook finds the attempt here.
+_ATTEMPT: ContextVar[dict[str, float] | None] = ContextVar("_ATTEMPT", default=None)
+
+
+async def _on_connected(_session: object, _ctx: object, _params: object) -> None:
+    attempt = _ATTEMPT.get()
+    if attempt is not None:
+        attempt["connected"] = time.monotonic()
+
+
 async def _attempt(
     session: aiohttp.ClientSession, url: str, timeout: int
 ) -> dict[str, object]:
@@ -104,22 +121,22 @@ async def _attempt(
     land, and ``total`` includes reading the body. A block on the runner's
     egress shows as a connect that never completes; a slow supplier shows as a
     long ttfb with a normal connect.
+
+    A redirect is followed the way the extractors follow it, each hop checked
+    before it is asked (``checked_request``), and a refused one is a failed
+    attempt.
     """
     row: dict[str, object] = {"url": url}
     start = time.monotonic()
     # The trace hook is attached to the SESSION (see _probe) and writes into
-    # this dict, which aiohttp hands it as trace_request_ctx. Building a
-    # TraceConfig here instead silently measures nothing: a config attached to
-    # no session is never called, which is how the first version of this
-    # reported every connect as None.
+    # this dict through _ATTEMPT. Building a TraceConfig here instead silently
+    # measures nothing: a config attached to no session is never called,
+    # which is how the first version of this reported every connect as None.
     ctx: dict[str, float] = {"start": start}
-
+    token = _ATTEMPT.set(ctx)
     try:
-        async with session.get(
-            url,
-            headers={"User-Agent": USER_AGENT},
-            timeout=aiohttp.ClientTimeout(total=timeout),
-            trace_request_ctx=ctx,
+        async with checked_request(
+            session, url, timeout=timeout, headers={"User-Agent": USER_AGENT}
         ) as resp:
             row["status"] = resp.status
             row["ttfb"] = round(time.monotonic() - start, 3)
@@ -127,9 +144,11 @@ async def _attempt(
             row["total"] = round(time.monotonic() - start, 3)
             row["bytes"] = len(body)
             row["content_type"] = resp.headers.get("Content-Type", "")
-    except (TimeoutError, aiohttp.ClientError) as err:
+    except (TimeoutError, aiohttp.ClientError, ExtractorError) as err:
         row["total"] = round(time.monotonic() - start, 3)
         row["error"] = f"{type(err).__name__}: {err}"
+    finally:
+        _ATTEMPT.reset(token)
     connected = ctx.get("connected")
     row["connect"] = None if connected is None else round(connected - start, 3)
     return row
@@ -137,12 +156,6 @@ async def _attempt(
 
 async def _probe(urls: list[str], attempts: int, timeout: int) -> int:
     trace = aiohttp.TraceConfig()
-
-    async def _on_connected(_session: object, ctx: object, _params: object) -> None:
-        request_ctx = getattr(ctx, "trace_request_ctx", None)
-        if isinstance(request_ctx, dict):
-            request_ctx["connected"] = time.monotonic()
-
     trace.on_connection_create_end.append(_on_connected)
 
     ssl_ctx = ssl.create_default_context()

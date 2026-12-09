@@ -753,6 +753,7 @@ def test_ebem_still_fails_on_a_stale_electricity_card() -> None:
 
 class _FakeHead:
     def __init__(self, ctype: str) -> None:
+        self.status = 200
         self.headers = {"Content-Type": ctype}
 
     async def __aenter__(self) -> _FakeHead:
@@ -788,6 +789,18 @@ def _mega_module() -> object:
     return mega
 
 
+@pytest.fixture
+def _checked_heads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check HEADs through the integration's checked_request, which
+    _load_providers binds; these tests call it without loading the providers."""
+    from custom_components.be_electricity_prices.providers._pdf import (
+        checked_request,
+    )
+
+    monkeypatch.setattr(lc, "_checked_request", checked_request)
+
+
+@pytest.mark.usefixtures("_checked_heads")
 @pytest.mark.parametrize(
     ("ctype", "day", "ok", "needle"),
     [
@@ -817,6 +830,7 @@ def test_mega_professional_publication_check(
         assert needle in row.detail
 
 
+@pytest.mark.usefixtures("_checked_heads")
 def test_mega_professional_check_covers_every_contract_region(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -839,6 +853,7 @@ def test_mega_professional_check_covers_every_contract_region(
     assert session.calls == expected == 30
 
 
+@pytest.mark.usefixtures("_checked_heads")
 def test_mega_professional_check_finds_a_card_under_its_other_spelling(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -862,6 +877,7 @@ def test_mega_professional_check_finds_a_card_under_its_other_spelling(
     assert session.calls == 33
 
 
+@pytest.mark.usefixtures("_checked_heads")
 def test_mega_professional_check_skips_an_edition_from_its_withdrawal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1000,6 +1016,7 @@ def test_every_supplier_that_discovers_has_a_catalog_baseline() -> None:
     assert discovering - set(lc._CATALOG_BASELINES) == set()
 
 
+@pytest.mark.usefixtures("_checked_heads")
 @pytest.mark.parametrize(
     "err",
     [

@@ -163,7 +163,7 @@ machinery.
 | `tests/test_window_service.py` | The window search behind the `cheapest_window` and `most_expensive_window` services |
 | `tests/test_pdf_helpers.py` | Shared PDF fetching and text extraction (`providers/_pdf.py`, `providers/_pdf_payload.py`, `providers/_pdf_render.py`) |
 | `tests/test_fixture_text_cache.py` | A fixture text reaches the disk before it takes the card's name in the cache (`fixture_text`, `tests/__init__.py`) |
-| `tests/test_redirect_hops.py` | Every redirect hop is checked before it is asked (`checked_request`, `providers/_pdf.py`), over a local TLS server and a stand-in LAN device that records every connection, and Dots's card redirect is followed on its own site and never off it |
+| `tests/test_redirect_hops.py` | Every redirect hop is checked before it is asked (`checked_request`, `providers/_pdf.py`), over a local TLS server and a stand-in LAN device that records every connection, and Dots's card redirect is followed on its own site and never off it; the scripts' own requests (the live check's Mega professional HEAD, the endpoint probe, the card archive's kept card download) are held to it too |
 | `tests/test_markup.py` | The tags taken out of a fetched page (`providers/_markup.py`): every real page the suite holds reads as through the plain pattern, and a page of stray brackets costs its length |
 | `tests/test_parse.py` | The shared card readers of `providers/_parse.py` on crafted card text: the Brussels OSP table, the ORES sub-area rows and the degressive excise rows cost the length of the text, and `LINE_BREAK` reads what `\s*\n\s*` reads |
 | `tests/test_link_site.py` | A card link read off Cociter's, Aspiravi's or Trevion's page is followed only on that page's own site, and one read off Ecopower's pages, Eneco's listing, energie.be's APIs or Frank's Sanity answer only on that supplier's card host (`on_page_site`, `on_hosts`, `providers/_links.py`) |
@@ -780,7 +780,9 @@ Mega's *professional* contracts get a **different** check, `_check_mega_professi
 they have no advertised set at all: Mega never links the B2B cards from any page, so there is no
 "newest advertised" to compare against. The CDN answers for itself instead - a published month
 returns `application/pdf`, an unpublished one a `text/html` stub under the same 200 - so the check
-is one HEAD per (contract, region), downloading nothing.
+is one HEAD per (contract, region), downloading nothing. The HEAD goes through the integration's
+`checked_request`, so a redirect is followed only where the extractors would follow one, and a
+refused one leaves the row unjudged like a HEAD that failed.
 
 What makes it worth checking is that `fetch` silently rolls back one month when the current card is
 missing. On the professional contracts that are variable or dynamic, last month's card carries
@@ -1189,7 +1191,8 @@ this repository, serving a residential connection normally while timing out from
 Actions runners for weeks.
 
 The probe reports DNS, connect (TCP + TLS), time-to-first-byte and total, per
-attempt, using the integration's own `User-Agent` and the same 30 s ceiling
+attempt, using the integration's own `User-Agent`, its check of every redirect hop
+(`checked_request`, a refused hop being a failed attempt) and the same 30 s ceiling
 `fetch_pdf_text_layout` applies — so what it measures is what the extractor
 would experience. Run it locally and dispatch the workflow, then compare:
 
@@ -1440,8 +1443,10 @@ that lacked the key, restamps them too: the v71 bump, which added `fixed_for_ter
 rows reparsed, and read back through the codec 1418 of the 1689 rows its run rewrote had changed
 by the stamp and that key alone. A kept card download is retried the way a live fetch
 is (`_fetch_with_retry`, `scripts/live_check.py`), since a re-render downloads every kept card and
-one blip among them repeated the whole re-render the next day. One that still does not download
-for a reason unrelated to the card (a network error, a 5xx, a 429, a 408 or a 403) leaves
+one blip among them repeated the whole re-render the next day. The download follows a redirect
+only where the extractors would (`checked_request`): a release asset redirects to GitHub's
+storage, and a refused redirect fails like a 404, neither retried nor holding the stamp. One
+that still does not download for a reason unrelated to the card (a network error, a 5xx, a 429, a 408 or a 403) leaves
 `parser.txt` as it was, so the next run replays the rows again: stamping over them had them
 never looked at again until an unrelated parser
 edit, while the integration reads a closed month from here first. A row whose parse came out differently is rewritten,

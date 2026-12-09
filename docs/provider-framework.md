@@ -1114,7 +1114,9 @@ Internals worth knowing:
   to the debug log only. The HEAD probes are held to it like the fetches:
   Aspiravi probes the links its listing prints. `head_freshness_key` answers
   `None` there, no signal, `head_or_raise` raises an `ExtractorError` and
-  `head_ok` answers `False`.
+  `head_ok` answers `False`. The scripts that request a URL themselves go
+  through it as well: the live check's HEAD of Mega's professional cards,
+  `scripts/probe_endpoint.py` and the card archive's download of a kept card.
 - `_links.py` holds a card link read off a supplier's page or API answer to
   where that supplier's cards sit. `_refusal` alone would let it through to any
   public host with a trusted certificate. `on_hosts(url, hosts)` keeps an https

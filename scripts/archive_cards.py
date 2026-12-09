@@ -162,6 +162,7 @@ from custom_components.be_electricity_prices.providers import (  # noqa: E402
     is_professional,
 )
 from custom_components.be_electricity_prices.providers._pdf import (  # noqa: E402
+    checked_request,
     fetch_text,
     is_transient_fetch_error,
     memoise_text_fetches,
@@ -179,6 +180,7 @@ from custom_components.be_electricity_prices.providers._settle import (  # noqa:
 from custom_components.be_electricity_prices.providers.base import (  # noqa: E402
     ArchivedSnapshotFetcher,
     CardNotReadableError,
+    ExtractorError,
     MonthSettler,
     ShortNetworkTableError,
     SupplierExtractor,
@@ -686,16 +688,20 @@ class _ReplaySession:
 
     async def _download(self, source: str, url: str) -> bytes:
         """One attempt at a kept copy, failing in the words the shared
-        transient test reads."""
+        transient test reads. A redirect is followed only where the fetches
+        follow one (``checked_request``); a refused one is no network error,
+        so it is not retried and does not hold the stamp, as a 404 does not."""
         try:
-            async with self._session.get(
-                source, timeout=aiohttp.ClientTimeout(total=60)
-            ) as resp:
+            async with checked_request(self._session, source, timeout=60) as resp:
                 status = resp.status
                 payload = await resp.read() if status < 400 else b""
         except (aiohttp.ClientError, TimeoutError) as err:
             raise aiohttp.ClientConnectionError(
                 f"network error fetching the kept copy of {url}: {err!r}"
+            ) from err
+        except ExtractorError as err:
+            raise aiohttp.ClientConnectionError(
+                f"the kept copy of {url}: {err}"
             ) from err
         if status >= 400:
             raise aiohttp.ClientConnectionError(

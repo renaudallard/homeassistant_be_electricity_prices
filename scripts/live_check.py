@@ -166,7 +166,7 @@ def _load_providers() -> dict[str, types.ModuleType]:
     _RATE_SPOT_MONTHLY = rates.SpotMonthlyRates
     pdf = _load("be_pkg.providers._pdf", PKG / "providers" / "_pdf.py")
     global _fetch_error_heals, _fetch_text, _EXTRACTOR_ERROR, _render_through
-    global _memoise_text_fetches
+    global _memoise_text_fetches, _checked_request
     # The readers' render seam, from the copy of _pdf the providers loaded
     # here actually consult; the real package's would be a different
     # ContextVar and the hook would never be seen.
@@ -174,6 +174,7 @@ def _load_providers() -> dict[str, types.ModuleType]:
     _memoise_text_fetches = pdf.memoise_text_fetches
     _fetch_error_heals = pdf.is_transient_fetch_error
     _fetch_text = pdf.fetch_text
+    _checked_request = pdf.checked_request
     # The providers read every body through this copy's read_capped, looked
     # up at call time, so wrapping it here counts the bytes of all of them.
     setattr(pdf, "read_capped", _counting_reads(pdf.read_capped))  # noqa: B010
@@ -416,6 +417,11 @@ def _is_transient_fetch_error(message: str) -> bool:
 # into whichever provider module happens to re-export the helper.
 async def _fetch_text(_session: aiohttp.ClientSession, _url: str) -> str:
     raise RuntimeError("providers not loaded")
+
+
+# Bound by _load_providers to providers/_pdf.checked_request, so a HEAD the
+# live check sends itself follows a redirect only where the fetches would.
+_checked_request: Any = None
 
 
 # supplier -> its own EXTRACTOR.deprecated_until, bound by _load_providers.
@@ -3107,12 +3113,16 @@ async def _check_mega_professional(
             published = False
             for url in mega._pro_pdf_urls(contract, code, today):
                 try:
-                    async with session.head(url, allow_redirects=True) as resp:
+                    async with _checked_request(
+                        session, url, head=True, timeout=60
+                    ) as resp:
                         ctype = resp.headers.get("Content-Type", "")
-                except (aiohttp.ClientError, TimeoutError) as err:
+                except (aiohttp.ClientError, TimeoutError, _EXTRACTOR_ERROR) as err:
                     # A transport failure is not a publication signal, and the
                     # supplier's own extractor rows already report a real break.
-                    # aiohttp raises a bare TimeoutError past the total timeout.
+                    # aiohttp raises a bare TimeoutError past the total timeout,
+                    # and checked_request an ExtractorError for a redirect it
+                    # refuses.
                     _record_unjudged(label, f"HEAD failed: {type(err).__name__}: {err}")
                     return
                 if "pdf" in ctype.lower():
