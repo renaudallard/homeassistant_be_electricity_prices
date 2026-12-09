@@ -2386,15 +2386,20 @@ async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
 ) -> None:
     """The pro Flow cards of 2024 are "FLOW pro Variable 1 an", served under
     "12" in every region, Brussels too, and 404 under "24". Asked under "24",
-    every 2024 month had no card and billed the current one."""
+    every 2024 month had no card and billed the current one. Before October
+    2025 they are asked under GREY, which prints the same text as GREEN in
+    2024 and is the only colour serving January to September 2025."""
     from custom_components.be_electricity_prices.providers import engie
 
     served = {
-        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=25": fixture_text(
+        "E_FLOW_P_GREY_C_I_12_W_F&monthOffset=25": fixture_text(
             "engie_pro_flow_w_2024-11.pdf"
         ),
-        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24": fixture_text(
+        "E_FLOW_P_GREY_C_I_12_W_F&monthOffset=24": fixture_text(
             "engie_pro_flow_w_2024-12.pdf"
+        ),
+        "E_FLOW_P_GREY_C_I_24_W_F&monthOffset=23": fixture_text(
+            "engie_pro_flow_w_2025-01.pdf"
         ),
     }
     asked: list[str] = []
@@ -2415,8 +2420,8 @@ async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
         date(2024, 11, 1),
     )
     assert asked == [
-        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=25",
-        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24",
+        "E_FLOW_P_GREY_C_I_12_W_F&monthOffset=25",
+        "E_FLOW_P_GREY_C_I_12_W_F&monthOffset=24",
     ]
     assert november is not None and not november.provisional
     assert november.publication_label == "Novembre 2024"
@@ -2435,8 +2440,9 @@ async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
     assert november.injection is not None
     assert november.injection.current == pytest.approx(0.621 * 0.10894 + 0.0003)
 
-    # December's next card would be January 2025's under "24", which answers
-    # nothing, so December keeps its printed estimate and is asked again.
+    # December settles on January 2025's card, "FLOW pro Variable 2 ans" under
+    # GREY "24", which names December's EPEXDAM: 105,22 EUR/MWh, on December's
+    # "Normal = 3,4048 + (0,1160 x EPEXDAM)", printed at 108,94 as 16,042.
     asked.clear()
     december = await engie.fetch_for_month(
         None,  # type: ignore[arg-type]
@@ -2445,12 +2451,13 @@ async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
         date(2024, 12, 1),
     )
     assert asked == [
-        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24",
-        "E_FLOW_P_GREEN_C_I_24_W_F&monthOffset=23",
+        "E_FLOW_P_GREY_C_I_12_W_F&monthOffset=24",
+        "E_FLOW_P_GREY_C_I_24_W_F&monthOffset=23",
     ]
-    assert december is not None and december.provisional
+    assert december is not None and not december.provisional
     assert isinstance(december.energy, VariableRates)
-    assert december.energy.current == pytest.approx(0.16042)
+    assert december.energy.index_realised == pytest.approx(0.10522)
+    assert december.energy.current == pytest.approx(1.160 * 0.10522 + 0.034048)
 
     from custom_components.be_electricity_prices.providers.engie import (
         _CONTRACTS_BY_ID,
@@ -2459,13 +2466,55 @@ async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
 
     contract = _CONTRACTS_BY_ID["engie_pro_flow"]
     for region in ("V", "W", "B"):
-        slug = f"E_FLOW_P_GREEN_C_I_{{}}_{region}_F&"
-        assert slug.format("12") in _document_url(
-            contract, region, date(2024, 1, 1), 35
+        slug = f"E_FLOW_P_{{}}_C_I_{{}}_{region}_F&"
+        assert slug.format("GREY", "12") in _document_url(
+            contract, region, date(2023, 12, 1), 36
         )
-        assert slug.format("12") in _document_url(
+        assert slug.format("GREY", "12") in _document_url(
             contract, region, date(2024, 12, 31), 24
         )
-        assert slug.format("24") in _document_url(
+        assert slug.format("GREY", "24") in _document_url(
+            contract, region, date(2025, 1, 1), 23
+        )
+        assert slug.format("GREY", "24") in _document_url(
+            contract, region, date(2025, 9, 30), 15
+        )
+        assert slug.format("GREEN", "24") in _document_url(
             contract, region, date(2025, 10, 1), 14
         )
+
+
+def test_pro_easy_variable_before_october_2025_is_asked_under_grey() -> None:
+    """The pro Easy Variable was a grey product with a green option up to
+    September 2025: GREY serves its cards from December 2023 to September
+    2025, GREEN none of January to September 2025, so those months had no
+    card and billed the current one."""
+    from custom_components.be_electricity_prices.providers.engie import (
+        _CONTRACTS_BY_ID,
+        _document_url,
+    )
+
+    contract = _CONTRACTS_BY_ID["engie_pro_easy_variable"]
+    for region in ("V", "W", "B"):
+        slug = f"E_EASY_P_{{}}_C_I_12_{region}_F&"
+        assert slug.format("GREY") in _document_url(
+            contract, region, date(2023, 12, 1), 36
+        )
+        assert slug.format("GREY") in _document_url(
+            contract, region, date(2025, 9, 30), 15
+        )
+        assert slug.format("GREEN") in _document_url(
+            contract, region, date(2025, 10, 1), 14
+        )
+    # The pro Easy Fixed is GREEN from January 2024 and GREY only before:
+    # its December 2023 card answered 404 under GREEN.
+    fixed = _CONTRACTS_BY_ID["engie_pro_easy_fixed"]
+    assert "E_EASY_P_GREY_C_F_12_W_F&" in _document_url(
+        fixed, "W", date(2023, 12, 1), 36
+    )
+    assert "E_EASY_P_GREEN_C_F_12_W_F&" in _document_url(
+        fixed, "W", date(2024, 1, 1), 35
+    )
+    assert "E_EASY_P_GREEN_C_F_12_W_F&" in _document_url(
+        fixed, "W", date(2025, 3, 1), 21
+    )

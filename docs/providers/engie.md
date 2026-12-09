@@ -89,12 +89,12 @@ them, matching the framework note at `_rates.py`.
 | `engie_flow` | Engie Flow | variable | V, W, B | GREEN, I. 24-month (V/W), 48-month (B) since January 2025, 12 and 36 before (see `renumbered` below). |
 | `engie_empty_house` | Engie Empty House | variable | V, W, B | GREY, I. Mono-only card for vacant homes; bills the `sans domicile` energy fund. Duration slug `36` since November 2026, `00` before (see `renumbered` below). |
 | `engie_pro_easy_fixed` | Engie Easy Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. 12-month in every region, including Brussels. |
-| `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
+| `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. GREY before October 2025 (see `recoloured` below). |
 | `engie_pro_dynamic` | Engie Dynamic (pro) | dynamic | V, W, B | GREY, I, `segment=P`. Formula not grossed at parse time (the card is ex-VAT throughout). |
 | `engie_pro_empower_fixed` | Engie Empower Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. |
 | `engie_pro_empower_variable` | Engie Empower Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
 | `engie_pro_empower_flextime` | Engie Empower Flextime (pro) | tou | V, W, B | GREEN, I, `segment=P`. Same PDF as the pro Empower Variable; month-indexed like the residential edition. |
-| `engie_pro_flow` | Engie Flow (pro) | variable | V, W, B | GREEN, I, `segment=P`. 24-month in every region, including Brussels, since January 2025, 12 before (see `renumbered` below). |
+| `engie_pro_flow` | Engie Flow (pro) | variable | V, W, B | GREEN, I, `segment=P`. 24-month in every region, including Brussels, since January 2025, 12 before (see `renumbered` below). GREY before October 2025 (see `recoloured` below). |
 | `engie_pro_empty_house` | Engie Empty House (pro) | variable | V, W, B | GREY, I, `segment=P`. Bills the professional energy-fund row, not `sans domicile`. Duration slug `36` since November 2026, `00` before, like the residential card. |
 
 Region availability is expressed only through the presence of a region letter in
@@ -236,9 +236,21 @@ January 2025 the other way round, with no month served under both. Flow carries
 `renumbered` from January 2025, and December 2024 settles on January's card under
 `24`. The pro edition was "FLOW pro Variable 1 an" in 2024 too, served under `12`
 in every region, Brussels included, and 404 under `24`, so `engie_pro_flow` carries
-`renumbered` from January 2025 as well. Its GREEN slug answers neither code for January
-to September 2025, so those months have no card, and December 2024, whose next card
-is one of them, stays `provisional` on its printed estimate. `fetch` takes Home
+`renumbered` from January 2025 as well.
+
+The colour in the code moves the same way. The pro Easy Variable and Flow were grey
+products with a green option ("Optez pour une électricité 100 % verte et belge", the
+`Option énergie verte(4)` column of the column counts below) up to September 2025, and
+green from October 2025. On 9 December 2026 GREY answered every month from December 2023
+to September 2025 for both, `12` for Easy Variable and Flow, and `24` for Flow from January 2025 ("FLOW pro
+Variable 2 ans", the same prices as "1 an"); GREEN answered 2024 with the same text as
+GREY, and none of January to September 2025. Both carry `recoloured`, the first month
+under their colour and the colour before it, so a month before October 2025 is asked
+under GREY: December 2024 of pro Flow settles on January's card under GREY `24`, and
+September 2025 on October's under GREEN `24`. The pro Easy Fixed is GREEN from January
+2024 and GREY before it, where GREEN answered 404 for November and December 2023 (checked
+9 December 2026); the pro Dynamic,
+GREY throughout, answers before October 2025 in Flanders only. `fetch` takes Home
 Assistant's date for the same reason the archive does: the card archive replays
 a row with the clock on the day it was read, and a card read before the change
 is found again at the address it was read from.
@@ -769,6 +781,7 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_pro_easy_variable_w_2024-12.pdf` | Easy Variable pro, Wallonia, **December 2024**, the same column, ENDEX101 at 99,61. |
 | `engie_pro_flow_w_2024-11.pdf` | Flow pro, Wallonia, **November 2024**, under `12` ("FLOW pro Variable 1 an"), printed at October's EPEXDAM (77,89). |
 | `engie_pro_flow_w_2024-12.pdf` | Flow pro, Wallonia, **December 2024**, under `12`, naming November's EPEXDAM (108,94). |
+| `engie_pro_flow_w_2025-01.pdf` | Flow pro, Wallonia, **January 2025**, under GREY `24` ("FLOW pro Variable 2 ans"), naming December's EPEXDAM (105,22). |
 
 ## When the card changes, look here
 

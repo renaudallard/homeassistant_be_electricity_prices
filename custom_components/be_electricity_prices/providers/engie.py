@@ -145,6 +145,9 @@ class _ContractDef:
     # the code each region's cards carried before it. The document API
     # files a card under the code of its own month only.
     renumbered: tuple[date, dict[str, str]] | None = None
+    # A colour Engie changed: the first month under the colour above, and
+    # the colour the cards carried before it, filed the same way.
+    recoloured: tuple[date, str] | None = None
 
     @property
     def professional(self) -> bool:
@@ -161,6 +164,14 @@ _EMPTY_HOUSE_OPEN_ENDED = (date(2026, 11, 1), {_V: "00", _W: "00", _B: "00"})
 # every region, Brussels included, and 404 under "24".
 _FLOW_ONE_YEAR = (date(2025, 1, 1), {_V: "12", _W: "12", _B: "36"})
 _PRO_FLOW_ONE_YEAR = (date(2025, 1, 1), {_V: "12", _W: "12", _B: "12"})
+# The pro Easy Variable and Flow were grey products with a green option up
+# to September 2025 and went green in October 2025. GREY serves every card
+# before that, from December 2023; GREEN serves 2024 too, the same text, but
+# nothing for January to September 2025.
+_PRO_GREY_BEFORE_OCTOBER_2025 = (date(2025, 10, 1), "GREY")
+# The pro Easy Fixed is served under GREEN from January 2024 and under GREY
+# alone before it: November and December 2023 answered 404 under GREEN.
+_PRO_FIXED_GREY_BEFORE_2024 = (date(2024, 1, 1), "GREY")
 
 # Catalogue of every electricity contract Engie publishes on the public
 # pricing page. Each entry maps to one of Engie's document slugs; the
@@ -282,6 +293,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         rate="F",
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
+        recoloured=_PRO_FIXED_GREY_BEFORE_2024,
     ),
     _ContractDef(
         contract_id="engie_pro_easy_variable",
@@ -292,6 +304,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
+        recoloured=_PRO_GREY_BEFORE_OCTOBER_2025,
     ),
     _ContractDef(
         contract_id="engie_pro_dynamic",
@@ -343,6 +356,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         months_per_region={_V: "24", _W: "24", _B: "24"},
         segment="P",
         renumbered=_PRO_FLOW_ONE_YEAR,
+        recoloured=_PRO_GREY_BEFORE_OCTOBER_2025,
     ),
     _ContractDef(
         contract_id="engie_pro_empty_house",
@@ -365,7 +379,10 @@ def _slug(c: _ContractDef, region_code: str, month: date) -> str:
     months = c.months_per_region[region_code]
     if c.renumbered is not None and month < c.renumbered[0]:
         months = c.renumbered[1][region_code]
-    return f"E_{c.family}_{c.segment}_{c.color}_C_{c.rate}_{months}_{region_code}_F"
+    color = c.color
+    if c.recoloured is not None and month < c.recoloured[0]:
+        color = c.recoloured[1]
+    return f"E_{c.family}_{c.segment}_{color}_C_{c.rate}_{months}_{region_code}_F"
 
 
 def _document_url(
@@ -377,7 +394,8 @@ def _document_url(
     it the distance from today's month to ``month``: 0 is the card ``fetch``
     reads, 1 the previous month's, and so on. The API keeps them well past
     two years, so this is also the archive (see :func:`fetch_for_month`).
-    The month also picks the document code, since a renumbered term moves it.
+    The month also picks the document code, since a renumbered term or a
+    changed colour moves it.
     """
     return (
         f"{_API_URL}?document={_slug(c, region_code, month)}"
