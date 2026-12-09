@@ -2301,3 +2301,81 @@ async def test_flow_cards_of_2024_are_asked_under_the_one_year_code(
             contract, region, date(2024, 12, 31), 24
         )
         assert slug.format(new) in _document_url(contract, region, date(2025, 1, 1), 23)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region", "printed"),
+    [
+        # "Consommation(2) 16,165 16,965 13,842 13,842 1,000 2,940", the
+        # 1,000 under "Option énergie verte(4)".
+        (
+            "engie_pro_easy_variable_w_2024-12.pdf",
+            "engie_pro_easy_variable",
+            REGION_WALLONIA,
+            (0.16165, 0.16965, 0.13842, 0.13842, 62.0, 0.05652),
+        ),
+        # "Consommation(2) 15,678 16,317 13,801 13,801 1,000 2,595".
+        (
+            "engie_pro_easy_fixed_b_2025-01.pdf",
+            "engie_pro_easy_fixed",
+            REGION_BRUSSELS,
+            (0.15678, 0.16317, 0.13801, 0.13801, 65.0, 0.02897),
+        ),
+    ],
+)
+def test_pro_cards_before_october_2025_read_without_the_green_option(
+    fixture: str,
+    contract: str,
+    region: str,
+    printed: tuple[float, float, float, float, float, float],
+) -> None:
+    """The pro Easy and Flow cards up to September 2025 head a green option
+    column before the renewables one, and the reader refused them for its
+    fifth price: "unexpected price column count for Engie variable: 5". The
+    four tariffs are the ones printed, ex VAT, and the option is left out as
+    on a Dynamic card whose household did not take it."""
+    snap = parse_snapshot(contract, {region: fixture_text(fixture)})
+    single, peak, offpeak, night, fee, feed_in = printed
+    energy = snap.energy
+    assert isinstance(energy, (FixedRates, VariableRates))
+    mono = energy.single if isinstance(energy, FixedRates) else energy.current
+    assert mono == pytest.approx(single)
+    assert energy.peak == pytest.approx(peak)
+    assert energy.offpeak == pytest.approx(offpeak)
+    assert energy.exclusive_night == pytest.approx(night)
+    assert energy.yearly_fixed_fee == pytest.approx(fee)
+    assert snap.injection is not None
+    assert snap.injection.current == pytest.approx(feed_in)
+    assert snap.injection.vat_applies is True
+    assert snap.taxes.vat_rate == pytest.approx(0.21)
+    assert snap.green_option_eur_per_kwh is None
+    renewables = snap.taxes.wallonia_renewables or snap.taxes.brussels_renewables
+    assert renewables == pytest.approx(0.0294 if region == REGION_WALLONIA else 0.02595)
+
+
+def test_pro_easy_variable_of_2024_binds_its_endex_formulas() -> None:
+    """December 2024: "Normal = 4,4410 + (0,1177 x ENDEX101)" ex VAT at the
+    99,61 EUR/MWh the card names, which gives the printed 16,165."""
+    snap = parse_snapshot(
+        "engie_pro_easy_variable",
+        {REGION_WALLONIA: fixture_text("engie_pro_easy_variable_w_2024-12.pdf")},
+    )
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.forward_indexed is True
+    assert energy.index_realised == pytest.approx(0.09961)
+    assert energy.formula_factor == pytest.approx(1.177)
+    assert energy.formula_base == pytest.approx(0.04441)
+    assert energy.formula_factor_peak == pytest.approx(1.254)
+    assert energy.formula_base_offpeak == pytest.approx(0.03662)
+
+
+def test_a_green_option_head_without_its_figure_is_refused() -> None:
+    """The column is dropped only where its head is printed over the row, and
+    a row that lost the figure then holds three prices, which is refused
+    rather than read one tariff short."""
+    text = fixture_text("engie_pro_easy_variable_w_2024-12.pdf")
+    dropped = text.replace("13,842 1,000 2,940", "13,842 2,940", 1)
+    assert dropped != text, "the fixture stopped printing the option"
+    with pytest.raises(ExtractorError, match="price column count"):
+        parse_snapshot("engie_pro_easy_variable", {REGION_WALLONIA: dropped})

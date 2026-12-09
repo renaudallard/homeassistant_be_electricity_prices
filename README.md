@@ -721,7 +721,8 @@ dropped rather than billed on the new card.
    feed-in price does not change. Unticked, the card's price without the
    option is billed, as before the question existed. Like the direct debit
    answer, it is hidden on every other contract and dropped when you switch
-   to one.
+   to one. Engie's pro Easy and Flow cards up to September 2025 print the
+   same option, and a contract signed on one is billed without it.
 8. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too

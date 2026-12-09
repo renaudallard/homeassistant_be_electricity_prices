@@ -234,10 +234,8 @@ in 2024: on 9 December 2026 its cards from January to December 2024 (offsets 35
 to 24) answered under `12` (`36` in Brussels) and 404 under `24` (`48`), and from
 January 2025 the other way round, with no month served under both. Flow carries
 `renumbered` from January 2025, and December 2024 settles on January's card under
-`24`. The pro edition's 2024 cards are served under `12` in every region too, but
-print five price columns that `_extract_energy` refuses, as it refuses the pro
-Easy Variable cards of 2024, so `engie_pro_flow` is left on `24` and its 2024
-months stay without a card. `fetch` takes Home
+`24`. The pro edition's 2024 cards are served under `12` in every region too, and
+`engie_pro_flow` is left on `24`, so its 2024 months stay without a card. `fetch` takes Home
 Assistant's date for the same reason the archive does: the card archive replays
 a row with the clock on the day it was read, and a card read before the change
 is found again at the address it was read from.
@@ -323,6 +321,20 @@ hundredth of itself.
 Prices are divided by 100 (the card prints c€/kWh). Any other count raises
 `unexpected price column count` (`_engie_cards.py`).
 
+The pro Easy (fixed and variable) and Flow cards up to September 2025 print one more
+column before the renewables one, headed `Option énergie verte(4)`: an optional 100%
+Belgian green supply, 1,000 c€/kWh ex VAT from January 2024, 0,500 in December 2023. Those
+products were grey then, "Optez pour une électricité 100 % verte et belge", and became
+green in October 2025, when the column went. Where that head is printed over the row
+(`_GREEN_OPTION_HEAD_RE`, 186 characters ahead at the farthest, within `_HEADER_REACH`),
+the column is dropped before counting, so the four tariffs read as on any other card.
+The option is priced on Dynamic legs only (`resolve_green_option`), so these cards bill
+without it, as a Dynamic card does for a household that did not take it. Until the reader
+dropped it, every one of those cards failed on `unexpected price column count for Engie
+variable: 5` (or `fixed: 5`), and the month billed the current card. A head printed over
+a row that lost its figure leaves three prices, which is refused
+(`test_a_green_option_head_without_its_figure_is_refused`).
+
 On the 7-column Empower card the pricing model only carries mono + bi-horaire +
 exclusive-night, so the three Flextime middle columns are skipped for the
 non-Flextime variants, and exclusive-night is taken from index 6, not from the
@@ -406,7 +418,9 @@ naming no month, a missing sentence counts as another unit.
   (its line broken inside the head up to 2025, its words joined by pypdf 6.20),
   the optional 100% Belgian green electricity priced per kWh: 1,060 c€/kWh with VAT since January 2024, 0,530 in
   December 2023, and 1,000 / 0,500 without VAT on the pro card. None on a card
-  without the head; raises when the row then holds another count. The household
+  without the head; raises when the row then holds another count. Read on Dynamic
+  cards only: the pro Easy and Flow cards up to September 2025 print the same head,
+  and their option column is dropped instead (see the column counts above). The household
   answers whether it took it (`CONF_GREEN_OPTION`) and `resolve_green_option` adds
   it to the base (see `docs/pricing-model.md`).
 
@@ -748,6 +762,8 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_easy_fixed_w_2026-11.pdf` | Easy Fixed, Wallonia, **November 2026**: the card that issue's cohort was wrongly credited on, feed-in 4,635 c€/kWh. |
 | `engie_empower_fixed_w_2026-11.pdf` | Empower Fixed, Wallonia, **November 2026** ("durée indéterminée"). |
 | `engie_pro_easy_fixed_w_2026-11.pdf` | Easy Fixed pro, Wallonia, **November 2026**. |
+| `engie_pro_easy_fixed_b_2025-01.pdf` | Easy Fixed pro, Brussels, **January 2025**, with the `Option énergie verte(4)` column the pro Easy and Flow cards print up to September 2025. |
+| `engie_pro_easy_variable_w_2024-12.pdf` | Easy Variable pro, Wallonia, **December 2024**, the same column, ENDEX101 at 99,61. |
 
 ## When the card changes, look here
 
@@ -755,7 +771,8 @@ If Engie re-renders its cards and the extractor breaks, inspect these functions 
 likely-to-break order:
 
 1. `_extract_energy` (`_engie_cards.py`): the yearly-fee anchors, the
-   `Consommation(2)` column-count branches (4 / 7 / 1), and the c€/kWh division.
+   `Consommation(2)` column-count branches (4 / 7 / 1, after a green option
+   column is dropped), and the c€/kWh division.
    Most layout drift surfaces here first (`yearly fee row not found`,
    `unexpected price column count`, `could not parse ... consumption block`).
    A Walloon mono entry on Tarif Impact billed "Normal" in every band means

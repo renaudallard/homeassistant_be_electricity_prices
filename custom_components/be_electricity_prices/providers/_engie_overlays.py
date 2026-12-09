@@ -64,8 +64,8 @@ from .base import DsoOverlay, ExtractorError, walloon_dso_overlay
 def _extract_consumption_renewables(text: str) -> float:
     """Pick the trailing 'Coûts énergie verte' value off the Consommation row.
 
-    The row carries 3 (dynamic) or 5 (fixed/variable) numbers and the last
-    one is always the regional renewable surcharge: Flanders cogen + green,
+    The row carries 2 to 8 numbers, by layout, and the last one is always
+    the regional renewable surcharge: Flanders cogen + green,
     Wallonia green-energy contribution, or Brussels green-energy levy.
 
     Mandatory in every region (~1.5-3 c€/kWh); raise on miss so a layout
@@ -80,8 +80,9 @@ def _extract_consumption_renewables(text: str) -> float:
 
 
 # The head of the Dynamic cards' green option column, its footnote's number
-# after it: "Option énergie verte(4)", the line broken inside it on the cards
-# up to 2025, and read "énergieverte" by pypdf 6.20, which joins the words as
+# after it: "Option énergie verte(4)", also printed on the pro Easy and Flow
+# cards up to September 2025, the line broken inside it on the cards up to
+# 2025, and read "énergieverte" by pypdf 6.20, which joins the words as
 # it joins "Typed'usage".
 _GREEN_OPTION_HEAD_RE = re.compile(r"Option\s*[ée]nergie\s*verte\(\d+\)")
 

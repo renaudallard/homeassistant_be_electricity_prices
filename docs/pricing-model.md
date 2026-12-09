@@ -718,6 +718,9 @@ basis, so every VAT step after it moves the option with the base it joined, and 
 grosses a pro card's two alike. Only consumption takes it; the feed-in is untouched.
 Dots' Dynamic and Dynamic Insights cards price their Dynamic Green option the same way
 (0,419 c€/kWh with VAT on the November 2026 cards), read off the footnote both print.
+Engie's pro Easy and Flow cards up to September 2025 print the same option (1,000 c€/kWh
+without VAT) on a fixed or variable leg, which the resolver does not price: the reader
+drops that column, and a contract signed on one bills without it.
 
 The leg records the amount (`DynamicRates.green_option_base`), as `resolve_volume_tier`
 records the tranche, because a signing base typed on the signed-rate step replaces the

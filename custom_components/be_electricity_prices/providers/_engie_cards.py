@@ -37,6 +37,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Any
 
+from ._engie_overlays import _GREEN_OPTION_HEAD_RE
 from ._parse import (
     LINE_BREAK,
     SIGN_CHARS,
@@ -225,6 +226,13 @@ def _extract_energy(
     # Last column is the regional renewables levy; drop it, what remains
     # is the price columns.
     prices = nums[:-1] if len(nums) >= 2 else nums
+    start = consumption.start()
+    if _GREEN_OPTION_HEAD_RE.search(text, max(0, start - _HEADER_REACH), start):
+        # The pro Easy and Flow cards up to September 2025 head a green
+        # option column, "Option énergie verte(4)", before the renewables
+        # one. The household takes it or not, and only a Dynamic leg prices
+        # it (resolve_green_option), so the others bill without it.
+        prices = prices[:-1]
     peak: float | None
     offpeak: float | None
     excl_night: float | None
