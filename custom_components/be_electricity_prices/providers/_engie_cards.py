@@ -312,7 +312,10 @@ def _extract_energy(
         exclusive_night=excl_night,
         yearly_fixed_fee=yearly_fee,
     )
-    if _IMPACT_PAIR_RE.search(text):
+    # Empty House prints the footnote over its one price, with no pair to band.
+    if _IMPACT_PAIR_RE.search(text) or (
+        offpeak is not None and _IMPACT_FOOTNOTE_RE.search(text)
+    ):
         rates = replace(rates, day_night_under_impact=True)
     if not isinstance(rates, VariableRates) or mono is None:
         return rates
@@ -724,6 +727,19 @@ _FLEXTIME_BANDS: tuple[str, ...] = ("flex_peak", "flex_transition", "flex_offpea
 # their one formula.
 _IMPACT_PAIR_RE = re.compile(
     r"Bihoraire\s*(?:\(\d+\)\s*)?/\s*IMPACT\b.{0,120}?creuses\s*/\s*ECO\b",
+    re.IGNORECASE | re.DOTALL,
+)
+# The Walloon cards with a pair from November 2024 state the same rule in a footnote,
+# kept under the head from April 2026: "Si vous optez pour la structure tarifaire
+# incitative du gestionnaire de réseau ... le prix de l'énergie pour
+# l'électricité consommée pendant les 2 plages horaires les plus chères ...
+# est égal à celui du tarif bihoraire heures pleines. Et ... la plage horaire
+# la moins chère ... heures creuses." The whole sentence is required: the
+# Brussels cards print it for the "structure tarifaire évoluée" of 2028.
+_IMPACT_FOOTNOTE_RE = re.compile(
+    r"structure\s+tarifaire\s+incitative\b.{0,400}?plages\s+horaires\s+les\s+plus\s+"
+    r"ch[eè]res\b.{0,120}?tarif\s+bihoraire\s+heures\s+pleines\b.{0,200}?plage\s+"
+    r"horaire\s+la\s+moins\s+ch[eè]re\b.{0,120}?tarif\s+bihoraire\s+heures\s+creuses\b",
     re.IGNORECASE | re.DOTALL,
 )
 

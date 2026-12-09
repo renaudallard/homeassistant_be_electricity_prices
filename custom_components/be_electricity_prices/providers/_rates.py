@@ -233,7 +233,8 @@ class FixedRates:
     # “ECO”-uren overeenkomen met de nachturen. De “MEDIUM”- en “PIC”-uren
     # worden beschouwd als daguren"), Engie's Walloon cards head the pair
     # "Bihoraire / IMPACT" over "Heures pleines / PIC-MEDIUM" and "Heures
-    # creuses / ECO", beside the "Normal" column, and Mega's Walloon fixed and
+    # creuses / ECO", beside the "Normal" column, from April 2026 and say it
+    # in a footnote from November 2024, and Mega's Walloon fixed and
     # variable cards say "plages medium et pic: tarif bi-horaire heures
     # pleines ; plage eco : tarif bi-horaire heures creuses".
     day_night_under_impact: bool = False

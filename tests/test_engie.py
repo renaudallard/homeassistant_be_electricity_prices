@@ -165,8 +165,8 @@ def test_the_walloon_column_head_bands_the_pair_whatever_the_meter() -> None:
     the Empower card "Bihoraire(17) / Impact(19)" over the same two: an Impact
     connection pays the pair by band, whatever meter the entry answered. The
     mono answer was billed "Normal" in every band, 8 to 11 EUR a year short on
-    the October 2026 cards at an evening-weighted 3500 kWh. A card printed
-    before that head, and every Flemish and Brussels one, says nothing."""
+    the October 2026 cards at an evening-weighted 3500 kWh. A Flemish or
+    Brussels card says nothing about Impact."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
@@ -191,7 +191,6 @@ def test_the_walloon_column_head_bands_the_pair_whatever_the_meter() -> None:
             REGION_WALLONIA,
             True,
         ),
-        ("engie_easy_fixed_w_2025-11.pdf", "engie_easy_fixed", REGION_WALLONIA, False),
         ("engie_easy_fixed_v.pdf", "engie_easy_fixed", REGION_FLANDERS, False),
         (
             "engie_pro_easy_indexed_b.pdf",
@@ -228,6 +227,87 @@ def test_the_walloon_column_head_bands_the_pair_whatever_the_meter() -> None:
     assert energy_eur_per_kwh(
         leg, eco, 0.09257, "mono", REGION_WALLONIA, "impact"
     ) == pytest.approx(0.11625, abs=1e-5)
+
+
+def test_the_walloon_footnote_bands_the_pair_before_the_head() -> None:
+    """Before the April 2026 head the Walloon cards state the same rule in a
+    footnote, from November 2024: "Si vous optez pour la structure tarifaire
+    incitative ... est égal à celui du tarif bihoraire heures pleines. Et ...
+    la plage horaire la moins chère ... heures creuses." Read without it, a
+    mono entry on Impact was billed "Normal" in every band from January to
+    March 2026, and so was a contract signed on one of those cards. Empty
+    House prints the footnote over its one price, with no pair to band, and
+    the Brussels cards print it for their "structure tarifaire évoluée" of
+    2028, which is not Impact. The footnote names consumption only, so the
+    feed-in pair of the cards up to February 2025 keeps its registers."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_energy_from_archived,
+    )
+    from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
+    from custom_components.be_electricity_prices.providers._rates import (
+        SpotMonthlyRates,
+    )
+
+    for name, contract, region, stated in (
+        ("engie_flow_w_2024-12.pdf", "engie_flow", REGION_WALLONIA, True),
+        ("engie_flow_w_2025-01.pdf", "engie_flow", REGION_WALLONIA, True),
+        ("engie_easy_fixed_w_2025-11.pdf", "engie_easy_fixed", REGION_WALLONIA, True),
+        ("engie_pro_flow_w_2024-11.pdf", "engie_pro_flow", REGION_WALLONIA, True),
+        (
+            "engie_pro_easy_variable_w_2024-12.pdf",
+            "engie_pro_easy_variable",
+            REGION_WALLONIA,
+            True,
+        ),
+        (
+            "engie_empty_house_w_2026-10.pdf",
+            "engie_empty_house",
+            REGION_WALLONIA,
+            False,
+        ),
+        (
+            "engie_pro_easy_indexed_b.pdf",
+            "engie_pro_easy_variable",
+            REGION_BRUSSELS,
+            False,
+        ),
+    ):
+        snap = parse_snapshot(contract, {region: fixture_text(name)})
+        assert isinstance(snap.energy, (FixedRates, VariableRates)), name
+        assert snap.energy.day_night_under_impact is stated, name
+        assert snap.injection is not None, name
+        assert not snap.injection.day_night_under_impact, name
+
+    snap = parse_snapshot(
+        "engie_easy_fixed",
+        {REGION_WALLONIA: fixture_text("engie_easy_fixed_w_2025-11.pdf")},
+    )
+    brussels = ZoneInfo("Europe/Brussels")
+    eco = datetime(2026, 2, 11, 13, tzinfo=brussels)
+    medium = datetime(2026, 2, 11, 8, tzinfo=brussels)
+    pic = datetime(2026, 2, 11, 19, tzinfo=brussels)
+    for when, rate in ((eco, 0.13208), (medium, 0.16317), (pic, 0.16317)):
+        assert energy_eur_per_kwh(
+            snap.energy, when, None, "mono", REGION_WALLONIA, "impact"
+        ) == pytest.approx(rate), when
+    assert energy_eur_per_kwh(
+        snap.energy, pic, None, "mono", REGION_WALLONIA, "bi_horaire"
+    ) == pytest.approx(0.15207)
+    # Flow's January 2025 card, printed at December's EPEXDAM (105,22), on
+    # the monthly leg a signing cohort is billed through.
+    flow = parse_snapshot(
+        "engie_flow", {REGION_WALLONIA: fixture_text("engie_flow_w_2025-01.pdf")}
+    )
+    leg = _cohort_energy_from_archived(flow)
+    assert isinstance(leg, SpotMonthlyRates)
+    assert leg.day_night_under_impact
+    for when, rate in ((eco, 0.14027), (pic, 0.17279)):
+        assert energy_eur_per_kwh(
+            leg, when, 0.10522, "mono", REGION_WALLONIA, "impact"
+        ) == pytest.approx(rate, abs=1e-5), when
 
 
 def test_flextime_injection_is_a_month_indexed_triplet() -> None:

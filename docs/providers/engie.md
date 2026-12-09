@@ -473,15 +473,35 @@ rate in PIC and MEDIUM whatever its meter answer, the mono one included
 band: on the October 2026 cards that billed an evening-weighted 3500 kWh 7 to
 11 EUR a year short (Easy Fixed 8,54, Easy Variable 7,92, Direct Online 8,19,
 Flow 11,25). The pattern needs the slash, since the Dynamic and Empty House
-cards print "(Normal, Bihoraire ou IMPACT)" over their one formula. The cards
-before the head, and every Flemish and Brussels one, say nothing and keep the
-meter's routing (`test_the_walloon_column_head_bands_the_pair_whatever_the_meter`,
-`tests/test_engie.py`). A contract signed on one of those Walloon cards is
-banded from April 2026 all the same, because the rule is the billed month's
-card's as much as the signing card's (`_with_billed_impact_rule`,
-`cohort_legs.py`); left on the signing card's silence, an Easy Fixed signed in
-March 2026 was billed 10,84 EUR a year short and an Easy Variable 8,71, at
-3500 kWh with a third of it in ECO.
+cards print "(Normal, Bihoraire ou IMPACT)" over their one formula
+(`test_the_walloon_column_head_bands_the_pair_whatever_the_meter`,
+`tests/test_engie.py`).
+
+The Walloon cards state the same rule in a footnote from November 2024, kept
+under the head from April 2026, residential and professional alike: "Si vous
+optez pour la structure tarifaire incitative du gestionnaire de réseau, à
+partir du 1er janvier 2026, [...] le prix de l'énergie pour l'électricité
+consommée pendant les 2 plages horaires les plus chères [...] est égal à celui
+du tarif bihoraire heures pleines. Et le prix de l'énergie pour l'électricité
+consommée pendant la plage horaire la moins chère [...] est égal à celui du
+tarif bihoraire heures creuses." `_extract_energy` reads it too
+(`_IMPACT_FOOTNOTE_RE`, `_engie_cards.py`), on a card with a day/night pair
+only: Empty House prints it over its one price from October 2024, and Dynamic
+over its one formula, a `DynamicRates` with no such flag. The pattern needs
+the whole sentence, since the Brussels cards print it from late 2025 for
+the "structure tarifaire évoluée" of 2028, which is not Impact. Read on the head
+alone, a mono entry was billed "Normal" in every band from January to March
+2026, and a contract signed on one of those cards in any month whose own card
+did not state the rule either.
+The footnote names consumption only, so the feed-in pair of the cards up to
+February 2025 keeps its registers
+(`test_the_walloon_footnote_bands_the_pair_before_the_head`,
+`tests/test_engie.py`). The Walloon cards before November 2024, and every
+Flemish and Brussels one, say nothing about Impact and keep the meter's
+routing. A contract
+signed on one of those Walloon cards is banded from January 2026 all the same,
+because the rule is the billed month's card's as much as the signing card's
+(`_with_billed_impact_rule`, `cohort_legs.py`).
 
 ## DSO overlay coverage
 
@@ -817,7 +837,8 @@ likely-to-break order:
    Most layout drift surfaces here first (`yearly fee row not found`,
    `unexpected price column count`, `could not parse ... consumption block`).
    A Walloon mono entry on Tarif Impact billed "Normal" in every band means
-   `_IMPACT_PAIR_RE` no longer reads the pair's head.
+   `_IMPACT_PAIR_RE` no longer reads the pair's head, or on a card before
+   April 2026 `_IMPACT_FOOTNOTE_RE` its footnote.
 2. `_FORMULA_RE` and `_vat_multiplier` (`_engie_cards.py`): dynamic
    formula punctuation (sign chars, `eSpot_15` / `eSpot` token) and the mandatory VAT
    phrase. "dynamic consumption formula priced in", "stated to give" or "on eSpot in"

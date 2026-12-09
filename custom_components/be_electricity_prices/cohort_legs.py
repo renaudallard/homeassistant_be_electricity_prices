@@ -492,7 +492,7 @@ def _with_billed_impact_rule(leg: EnergyRates, card: EnergyRates) -> EnergyRates
     How an Impact connection's day/night pair is billed is a rule of the
     delivery month, not a price the contract locked at signing: Impact took
     effect on 1 January 2026, and Eneco printed its rule from that month's
-    cards and Engie's Walloon cards from April's. A contract signed on an
+    cards and Engie's Walloon cards from November 2024's. A contract signed on an
     earlier card carried none of it, so its mono answer kept the single rate
     in every band where the same contract signed a month later was banded,
     27,20 EUR a year on an Eneco Zon & Wind Vast signed in October 2025 at

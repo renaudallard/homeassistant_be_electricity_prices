@@ -1157,7 +1157,10 @@ Fixed and Variable share the meter-routing helper `_routed_rate`
      with "zullen de “ECO”-uren overeenkomen met de nachturen. De “MEDIUM”- en
      “PIC”-uren worden beschouwd als daguren" on every card since January 2026,
      Engie's Walloon cards head the pair "Bihoraire / IMPACT" over "Heures
-     pleines / PIC-MEDIUM" and "Heures creuses / ECO" since April 2026, and
+     pleines / PIC-MEDIUM" and "Heures creuses / ECO" since April 2026 and
+     state it in a footnote since November 2024 ("le prix de l'énergie pour
+     l'électricité consommée pendant les 2 plages horaires les plus chères
+     [...] est égal à celui du tarif bihoraire heures pleines"), and
      Mega's Walloon fixed and variable cards say "plages “medium” et “pic”:
      tarif bi-horaire heures pleines ; plage “éco” : tarif bi-horaire heures
      creuses". A card whose `single_under_impact` is set bills its single
