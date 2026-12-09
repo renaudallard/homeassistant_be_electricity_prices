@@ -59,6 +59,7 @@ from custom_components.be_electricity_prices import (
 from custom_components.be_electricity_prices.providers import dots
 from custom_components.be_electricity_prices.providers._pdf import (
     MAX_RESPONSE_BYTES,
+    MAX_TEXT_BYTES,
     _fetch_validated_pdf_bytes,
     checked_request,
     fetch_pdf_text,
@@ -243,13 +244,19 @@ class _Net:
 
         self.routes[where] = answer
 
-    def oversized(self, where: str) -> None:
-        """Declare a body one byte past the card cap, then send a byte and
-        hold the line, so only a reader honouring the declared length stops."""
+    def oversized(
+        self,
+        where: str,
+        size: int = MAX_RESPONSE_BYTES + 1,
+        content_type: str = "application/octet-stream",
+    ) -> None:
+        """Declare a body of ``size`` bytes, the card cap's plus one unless
+        told, then send a byte and hold the line, so only a reader honouring
+        the declared length stops."""
 
         async def answer(request: web.Request) -> web.StreamResponse:
-            resp = web.StreamResponse()
-            resp.content_length = MAX_RESPONSE_BYTES + 1
+            resp = web.StreamResponse(headers={"Content-Type": content_type})
+            resp.content_length = size
             await resp.prepare(request)
             await resp.write(b"x")
             await asyncio.sleep(10)
@@ -507,6 +514,44 @@ async def test_the_endpoint_probe_refuses_a_body_past_the_card_cap(net: _Net) ->
     row = await pe._attempt(net.session, "https://supplier.test/api", 10)
     assert str(row.get("error")).startswith("ExtractorError: refusing")
     assert "declared" in str(row["error"])
+    assert f"limit {MAX_RESPONSE_BYTES})" in str(row["error"])
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        "application/json",
+        "Application/JSON; charset=UTF-8",
+        "application/vnd.api+json",
+        "application/xml",
+        "text/html",
+    ],
+)
+async def test_the_endpoint_probe_refuses_an_api_answer_past_the_text_cap(
+    net: _Net, content_type: str
+) -> None:
+    """The integration reads a page or an API answer under the text cap, so
+    the probe no longer reports one past it as a success."""
+    net.oversized("supplier.test/api", MAX_TEXT_BYTES + 1, content_type)
+    row = await pe._attempt(net.session, "https://supplier.test/api", 10)
+    assert str(row.get("error")).startswith("ExtractorError: refusing")
+    assert f"limit {MAX_TEXT_BYTES})" in str(row["error"])
+
+
+@pytest.mark.parametrize(
+    "content_type", ["application/pdf", "application/octet-stream"]
+)
+async def test_the_endpoint_probe_reads_a_card_past_the_text_cap(
+    net: _Net, monkeypatch: pytest.MonkeyPatch, content_type: str
+) -> None:
+    """A card is read under the card cap, whether or not it says it is a PDF.
+    The text cap is lowered so the card past it stays small."""
+    monkeypatch.setattr(pe, "MAX_TEXT_BYTES", 1024)
+    body = b"%PDF" + bytes(1024)
+    net.answer("supplier.test/card.pdf", body, content_type)
+    row = await pe._attempt(net.session, "https://supplier.test/card.pdf", 10)
+    assert row["status"] == 200
+    assert row["bytes"] == len(body)
 
 
 async def test_a_kept_card_download_refuses_a_body_past_the_card_cap(

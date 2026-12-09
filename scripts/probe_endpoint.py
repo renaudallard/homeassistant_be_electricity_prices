@@ -70,6 +70,8 @@ sys.path.insert(0, ".")
 # invisible here. Imported through the package, not by file path: _pdf uses
 # relative imports and cannot be loaded standalone.
 from custom_components.be_electricity_prices.providers._pdf import (
+    MAX_RESPONSE_BYTES,
+    MAX_TEXT_BYTES,
     USER_AGENT,
     checked_request,
     read_capped,
@@ -88,6 +90,19 @@ _DEFAULT_URLS: tuple[str, ...] = (
     "https://8navd656.api.sanity.io/v2023-01-01/data/query/production-be",
     "https://portal.ecofixgp.be/docs/prices/current/EL_Ecofix_Motion_NL.pdf",
 )
+
+
+def _cap(media_type: str) -> int:
+    """The cap a body of ``media_type`` is read under.
+
+    The integration reads a page or an API answer as text, under
+    MAX_TEXT_BYTES, and a card under MAX_RESPONSE_BYTES. Any type that is not
+    text gets the larger cap, so a card served as octet-stream, or with no
+    type at all (aiohttp reports it as octet-stream), is not refused here.
+    """
+    if media_type.startswith("text/") or media_type.endswith(("json", "xml")):
+        return MAX_TEXT_BYTES
+    return MAX_RESPONSE_BYTES
 
 
 def _resolve(host: str) -> tuple[float, list[str]]:
@@ -141,7 +156,7 @@ async def _attempt(
         ) as resp:
             row["status"] = resp.status
             row["ttfb"] = round(time.monotonic() - start, 3)
-            body = await read_capped(resp, url)
+            body = await read_capped(resp, url, _cap(resp.content_type))
             row["total"] = round(time.monotonic() - start, 3)
             row["bytes"] = len(body)
             row["content_type"] = resp.headers.get("Content-Type", "")
