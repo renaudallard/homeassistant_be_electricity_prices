@@ -4865,6 +4865,13 @@ def test_main_writes_the_rows_the_replay_could_not_read(
     assert listed.read_text(encoding="utf-8") == (
         "acme/acme_fix/wallonia/2026-07: supplier has no archive now\n"
     )
+    # A row known not to replay is left out, so the issue names only rows
+    # that need a look.
+    monkeypatch.setattr(
+        ac, "_KNOWN_UNREPLAYABLE", frozenset({"acme/acme_fix/wallonia/2026-07"})
+    )
+    assert ac.main() == 0
+    assert listed.read_text(encoding="utf-8") == ""
 
 
 def test_main_fails_the_run_only_when_nothing_was_archived(

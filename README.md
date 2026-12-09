@@ -2508,7 +2508,7 @@ rewrites what came out differently; a parser that now needs the card read
 another way gets the kept PDF back. A month the replay cannot read again
 keeps what an older parser wrote, and the run files
 `[archive-cards] the replay could not read rows again`, naming each such
-month and why.
+month and why, less two rows known never to replay.
 
 The integration reads that archive first for any closed month, one small
 JSON per month straight from `raw.githubusercontent.com` against a PDF

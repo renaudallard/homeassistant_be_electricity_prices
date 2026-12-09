@@ -50,7 +50,8 @@ text, which is served again only to the same, so after a reader upgrade or
 a render fix the replay renders those cards afresh the same way;
 ``--rerender`` does it for every card on demand. A row the replay cannot
 read again is kept as it was, and ``--unreplayable FILE`` lists those rows,
-each with the reason, for the workflow to file.
+each with the reason, less those known never to replay, for the workflow to
+file.
 
 ``--backfill N`` also asks every supplier that keeps an archive of its own
 for the N closed months before this one, at most ``--keep-months``, through
@@ -2969,6 +2970,24 @@ async def archive(
     return summary
 
 
+# Rows the replay cannot read again by design, left out of what is filed
+# (the owner's choice), so the issue names only rows that need a look. The
+# first address the parser asks for each EnergyVision card answered 404, and
+# the row holds only the upload the walk fell back to, so the replay's ask
+# for the first address finds nothing.
+_KNOWN_UNREPLAYABLE = frozenset(
+    {
+        "energyvision/energyvision_fixed_injection_3y/flanders/2026-01",
+        "energyvision/energyvision_goedkope_groene_stroom/flanders/2026-11",
+    }
+)
+
+
+def _filed_unreplayable(lines: Iterable[str]) -> list[str]:
+    """The rows the replay could not read again, less those known not to."""
+    return [line for line in lines if line.partition(":")[0] not in _KNOWN_UNREPLAYABLE]
+
+
 def _write_lines(path: Path, lines: Iterable[str]) -> None:
     """A list for the workflow to file, one item a line, a character the
     encoding cannot write shown as an escape."""
@@ -3049,7 +3068,7 @@ def main() -> int:
         default=None,
         metavar="FILE",
         help="write the rows the replay could not read again to FILE, one a line "
-        "with the reason",
+        "with the reason, less those known never to replay",
     )
     parser.add_argument(
         "--index-only",
@@ -3080,7 +3099,7 @@ def main() -> int:
     if args.ocr_failures is not None:
         _write_lines(args.ocr_failures, summary.ocr_failed)
     if args.unreplayable is not None:
-        _write_lines(args.unreplayable, summary.unreplayable)
+        _write_lines(args.unreplayable, _filed_unreplayable(summary.unreplayable))
     return 0 if summary.stored or summary.unchanged else 1
 
 

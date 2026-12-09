@@ -1460,7 +1460,10 @@ never files a card over another month's row. A row kept that way stays at the sc
 parser wrote it under, and installations go on reading it; the walk's log alone said so, and the
 21 rows the replay of 7 December 2026 could not read went unnoticed. `--unreplayable FILE` lists
 every row the replay could not read again, each with the reason, a card of `unparsed.json` it
-still cannot read included, and the `ocr` job files them under `archive-cards-unreplayable`,
+still cannot read included, less the rows known never to replay (`_KNOWN_UNREPLAYABLE`: two
+EnergyVision rows whose card answered 404 at the first address the parser asks and that hold
+only the upload the walk fell back to), and the `ocr` job files them
+under `archive-cards-unreplayable`,
 fingerprinted on the rows, so the same rows again within the week add nothing and a row fixed or
 newly listed is posted at once (`test_the_rows_the_replay_could_not_read_are_filed`). The body
 lists whole lines up to 60,000 bytes and counts the rest, since a replay that reads no row lists
