@@ -554,7 +554,12 @@ class _MigratingStore(Store[dict[str, Any]]):
 # Wase Wind's 2027 cards on Fluvius's 2027 sheets, and a withdrawn
 # product's card held under the schema it was parsed under: a v99 row read
 # them wrong or not at all.
-_SNAPSHOT_SCHEMA_VERSION = 100
+# v101: Engie's Easy Fixed, Easy Variable and Flow cards up to February
+# 2025, whose peak and off-peak feed-in figures and formulas a v100 row left
+# out, crediting a two-register meter the Normal rate on both, and its
+# professional cards up to September 2025, which print the green option
+# column and were not read at all.
+_SNAPSHOT_SCHEMA_VERSION = 101
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
