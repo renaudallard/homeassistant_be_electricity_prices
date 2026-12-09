@@ -94,7 +94,7 @@ them, matching the framework note at `_rates.py`.
 | `engie_pro_empower_fixed` | Engie Empower Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. |
 | `engie_pro_empower_variable` | Engie Empower Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
 | `engie_pro_empower_flextime` | Engie Empower Flextime (pro) | tou | V, W, B | GREEN, I, `segment=P`. Same PDF as the pro Empower Variable; month-indexed like the residential edition. |
-| `engie_pro_flow` | Engie Flow (pro) | variable | V, W, B | GREEN, I, `segment=P`. 24-month in every region, including Brussels. |
+| `engie_pro_flow` | Engie Flow (pro) | variable | V, W, B | GREEN, I, `segment=P`. 24-month in every region, including Brussels, since January 2025, 12 before (see `renumbered` below). |
 | `engie_pro_empty_house` | Engie Empty House (pro) | variable | V, W, B | GREY, I, `segment=P`. Bills the professional energy-fund row, not `sans domicile`. Duration slug `36` since November 2026, `00` before, like the residential card. |
 
 Region availability is expressed only through the presence of a region letter in
@@ -234,8 +234,11 @@ in 2024: on 9 December 2026 its cards from January to December 2024 (offsets 35
 to 24) answered under `12` (`36` in Brussels) and 404 under `24` (`48`), and from
 January 2025 the other way round, with no month served under both. Flow carries
 `renumbered` from January 2025, and December 2024 settles on January's card under
-`24`. The pro edition's 2024 cards are served under `12` in every region too, and
-`engie_pro_flow` is left on `24`, so its 2024 months stay without a card. `fetch` takes Home
+`24`. The pro edition was "FLOW pro Variable 1 an" in 2024 too, served under `12`
+in every region, Brussels included, and 404 under `24`, so `engie_pro_flow` carries
+`renumbered` from January 2025 as well. Its GREEN slug answers neither code for January
+to September 2025, so those months have no card, and December 2024, whose next card
+is one of them, stays `provisional` on its printed estimate. `fetch` takes Home
 Assistant's date for the same reason the archive does: the card archive replays
 a row with the clock on the day it was read, and a card read before the change
 is found again at the address it was read from.
@@ -764,6 +767,8 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_pro_easy_fixed_w_2026-11.pdf` | Easy Fixed pro, Wallonia, **November 2026**. |
 | `engie_pro_easy_fixed_b_2025-01.pdf` | Easy Fixed pro, Brussels, **January 2025**, with the `Option énergie verte(4)` column the pro Easy and Flow cards print up to September 2025. |
 | `engie_pro_easy_variable_w_2024-12.pdf` | Easy Variable pro, Wallonia, **December 2024**, the same column, ENDEX101 at 99,61. |
+| `engie_pro_flow_w_2024-11.pdf` | Flow pro, Wallonia, **November 2024**, under `12` ("FLOW pro Variable 1 an"), printed at October's EPEXDAM (77,89). |
+| `engie_pro_flow_w_2024-12.pdf` | Flow pro, Wallonia, **December 2024**, under `12`, naming November's EPEXDAM (108,94). |
 
 ## When the card changes, look here
 

@@ -2379,3 +2379,93 @@ def test_a_green_option_head_without_its_figure_is_refused() -> None:
     assert dropped != text, "the fixture stopped printing the option"
     with pytest.raises(ExtractorError, match="price column count"):
         parse_snapshot("engie_pro_easy_variable", {REGION_WALLONIA: dropped})
+
+
+async def test_pro_flow_cards_of_2024_are_asked_under_the_one_year_code(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """The pro Flow cards of 2024 are "FLOW pro Variable 1 an", served under
+    "12" in every region, Brussels too, and 404 under "24". Asked under "24",
+    every 2024 month had no card and billed the current one."""
+    from custom_components.be_electricity_prices.providers import engie
+
+    served = {
+        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=25": fixture_text(
+            "engie_pro_flow_w_2024-11.pdf"
+        ),
+        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24": fixture_text(
+            "engie_pro_flow_w_2024-12.pdf"
+        ),
+    }
+    asked: list[str] = []
+
+    async def _fake_pdf(session: object, url: str, **kwargs: object) -> str:
+        key = url.split("document=")[1].split("&segment=")[0]
+        asked.append(key)
+        if key in served:
+            return served[key]
+        raise ExtractorError(f"HTTP 404 fetching {url}")
+
+    freezer.move_to("2026-12-09 12:00:00+01:00")
+    monkeypatch.setattr(engie, "fetch_pdf_text", _fake_pdf)
+    november = await engie.fetch_for_month(
+        None,  # type: ignore[arg-type]
+        "engie_pro_flow",
+        REGION_WALLONIA,
+        date(2024, 11, 1),
+    )
+    assert asked == [
+        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=25",
+        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24",
+    ]
+    assert november is not None and not november.provisional
+    assert november.publication_label == "Novembre 2024"
+    # "Normal = 3,3056 + (0,1157 x EPEXDAM)" c/kWh excluding VAT, printed at
+    # October's 77,89 as 12,317 and settled at the 108,94 EUR/MWh December's
+    # card names for November. A pro card stays ex VAT.
+    energy = november.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.index_realised == pytest.approx(0.10894)
+    assert energy.formula_factor == pytest.approx(1.157)
+    assert energy.formula_base == pytest.approx(0.033056)
+    assert energy.current == pytest.approx(1.157 * 0.10894 + 0.033056)
+    assert energy.yearly_fixed_fee == pytest.approx(60.0)
+    assert november.taxes.vat_rate == pytest.approx(0.21)
+    # "Normal = 0,0300 + (0,0621 x EPEXDAM)" for the feed-in, settled alike.
+    assert november.injection is not None
+    assert november.injection.current == pytest.approx(0.621 * 0.10894 + 0.0003)
+
+    # December's next card would be January 2025's under "24", which answers
+    # nothing, so December keeps its printed estimate and is asked again.
+    asked.clear()
+    december = await engie.fetch_for_month(
+        None,  # type: ignore[arg-type]
+        "engie_pro_flow",
+        REGION_WALLONIA,
+        date(2024, 12, 1),
+    )
+    assert asked == [
+        "E_FLOW_P_GREEN_C_I_12_W_F&monthOffset=24",
+        "E_FLOW_P_GREEN_C_I_24_W_F&monthOffset=23",
+    ]
+    assert december is not None and december.provisional
+    assert isinstance(december.energy, VariableRates)
+    assert december.energy.current == pytest.approx(0.16042)
+
+    from custom_components.be_electricity_prices.providers.engie import (
+        _CONTRACTS_BY_ID,
+        _document_url,
+    )
+
+    contract = _CONTRACTS_BY_ID["engie_pro_flow"]
+    for region in ("V", "W", "B"):
+        slug = f"E_FLOW_P_GREEN_C_I_{{}}_{region}_F&"
+        assert slug.format("12") in _document_url(
+            contract, region, date(2024, 1, 1), 35
+        )
+        assert slug.format("12") in _document_url(
+            contract, region, date(2024, 12, 31), 24
+        )
+        assert slug.format("24") in _document_url(
+            contract, region, date(2025, 10, 1), 14
+        )
