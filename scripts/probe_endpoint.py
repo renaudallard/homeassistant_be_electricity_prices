@@ -72,6 +72,7 @@ sys.path.insert(0, ".")
 from custom_components.be_electricity_prices.providers._pdf import (
     USER_AGENT,
     checked_request,
+    read_capped,
 )
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 
@@ -140,7 +141,7 @@ async def _attempt(
         ) as resp:
             row["status"] = resp.status
             row["ttfb"] = round(time.monotonic() - start, 3)
-            body = await resp.read()
+            body = await read_capped(resp, url)
             row["total"] = round(time.monotonic() - start, 3)
             row["bytes"] = len(body)
             row["content_type"] = resp.headers.get("Content-Type", "")

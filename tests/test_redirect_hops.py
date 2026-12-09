@@ -58,6 +58,7 @@ from custom_components.be_electricity_prices import (
 )
 from custom_components.be_electricity_prices.providers import dots
 from custom_components.be_electricity_prices.providers._pdf import (
+    MAX_RESPONSE_BYTES,
     _fetch_validated_pdf_bytes,
     checked_request,
     fetch_pdf_text,
@@ -242,6 +243,20 @@ class _Net:
 
         self.routes[where] = answer
 
+    def oversized(self, where: str) -> None:
+        """Declare a body one byte past the card cap, then send a byte and
+        hold the line, so only a reader honouring the declared length stops."""
+
+        async def answer(request: web.Request) -> web.StreamResponse:
+            resp = web.StreamResponse()
+            resp.content_length = MAX_RESPONSE_BYTES + 1
+            await resp.prepare(request)
+            await resp.write(b"x")
+            await asyncio.sleep(10)
+            return resp
+
+        self.routes[where] = answer
+
     async def serve(self, request: web.Request) -> web.StreamResponse:
         where = f"{request.host.split(':')[0]}{request.path}"
         self.asked.append(f"{request.method} {where}")
@@ -276,7 +291,9 @@ async def net(
     net = _Net()
     app = web.Application()
     app.router.add_route("*", "/{tail:.*}", net.serve)
-    runner = web.AppRunner(app, access_log=None)
+    # A handler whose client has gone is cancelled, so the oversized route's
+    # wait does not hold the cleanup for its whole length.
+    runner = web.AppRunner(app, access_log=None, handler_cancellation=True)
     await runner.setup()
     listening = socket.create_server(("127.0.0.1", 0))
     site = web.SockSite(runner, listening, ssl_context=server_context)
@@ -481,6 +498,38 @@ async def test_the_endpoint_probe_still_times_the_connect(net: _Net) -> None:
     assert row["status"] == 200
     assert row["bytes"] == len(b"answer")
     assert isinstance(row["connect"], float)
+
+
+async def test_the_endpoint_probe_refuses_a_body_past_the_card_cap(net: _Net) -> None:
+    """The probe read whatever an endpoint sent; it now stops at the cap the
+    integration reads a card under, and reports a failed attempt."""
+    net.oversized("supplier.test/api")
+    row = await pe._attempt(net.session, "https://supplier.test/api", 10)
+    assert str(row.get("error")).startswith("ExtractorError: refusing")
+    assert "declared" in str(row["error"])
+
+
+async def test_a_kept_card_download_refuses_a_body_past_the_card_cap(
+    net: _Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The replay read a kept copy whole whatever its size, where the walk
+    stored it under the card cap. A larger one is refused like a 404: no
+    retry, and the parser stamp is not held for it."""
+    monkeypatch.setattr(lc, "_RETRY_BACKOFF_S", (0.0,))
+    net.oversized("supplier.test/download/electricity-2026-09/abc.pdf")
+    replay = ac._ReplaySession(
+        net.session,
+        None,
+        "https://supplier.test/download",
+        {"abc": "electricity-2026-09/abc.pdf"},
+    )
+    card = "https://acme.test/card.pdf"
+    replay.pdfs = {card: "abc"}
+    with pytest.raises(aiohttp.ClientConnectionError, match="declared"):
+        async with replay.get(card):
+            pass
+    assert replay.download_failed is False
+    assert net.asked == ["GET supplier.test/download/electricity-2026-09/abc.pdf"]
 
 
 @pytest.mark.parametrize("target", _LAN_TARGETS)

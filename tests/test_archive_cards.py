@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import sys
 import types
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -3379,7 +3379,14 @@ def test_a_kept_card_download_is_retried_before_it_holds_the_stamp(
     monkeypatch.setattr(live_check, "_RETRY_BACKOFF_S", (0.0,))
     answers = [503, 200]
 
+    class _Content:
+        async def iter_chunked(self, _size: int) -> AsyncIterator[bytes]:
+            yield b"%PDF kept"
+
     class _Response:
+        content_length = None
+        content = _Content()
+
         def __init__(self) -> None:
             self.status = answers.pop(0)
 
@@ -3388,9 +3395,6 @@ def test_a_kept_card_download_is_retried_before_it_holds_the_stamp(
 
         async def __aexit__(self, *_exc: object) -> bool:
             return False
-
-        async def read(self) -> bytes:
-            return b"%PDF kept"
 
     class _Session:
         def get(self, _url: str, **_kw: object) -> _Response:

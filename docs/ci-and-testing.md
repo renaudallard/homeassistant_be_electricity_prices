@@ -163,7 +163,7 @@ machinery.
 | `tests/test_window_service.py` | The window search behind the `cheapest_window` and `most_expensive_window` services |
 | `tests/test_pdf_helpers.py` | Shared PDF fetching and text extraction (`providers/_pdf.py`, `providers/_pdf_payload.py`, `providers/_pdf_render.py`) |
 | `tests/test_fixture_text_cache.py` | A fixture text reaches the disk before it takes the card's name in the cache (`fixture_text`, `tests/__init__.py`) |
-| `tests/test_redirect_hops.py` | Every redirect hop is checked before it is asked (`checked_request`, `providers/_pdf.py`), over a local TLS server and a stand-in LAN device that records every connection, and Dots's card redirect is followed on its own site and never off it; the scripts' own requests (the live check's Mega professional HEAD, the endpoint probe, the card archive's kept card download) are held to it too |
+| `tests/test_redirect_hops.py` | Every redirect hop is checked before it is asked (`checked_request`, `providers/_pdf.py`), over a local TLS server and a stand-in LAN device that records every connection, and Dots's card redirect is followed on its own site and never off it; the scripts' own requests (the live check's Mega professional HEAD, the endpoint probe, the card archive's kept card download) are held to it too, and read their bodies under the card cap (`read_capped`) |
 | `tests/test_markup.py` | The tags taken out of a fetched page (`providers/_markup.py`): every real page the suite holds reads as through the plain pattern, and a page of stray brackets costs its length |
 | `tests/test_parse.py` | The shared card readers of `providers/_parse.py` on crafted card text: the Brussels OSP table, the ORES sub-area rows and the degressive excise rows cost the length of the text, and `LINE_BREAK` reads what `\s*\n\s*` reads |
 | `tests/test_link_site.py` | A card link read off Cociter's, Aspiravi's or Trevion's page is followed only on that page's own site, and one read off Ecopower's pages, Eneco's listing, energie.be's APIs or Frank's Sanity answer only on that supplier's card host (`on_page_site`, `on_hosts`, `providers/_links.py`) |
@@ -1445,7 +1445,9 @@ by the stamp and that key alone. A kept card download is retried the way a live 
 is (`_fetch_with_retry`, `scripts/live_check.py`), since a re-render downloads every kept card and
 one blip among them repeated the whole re-render the next day. The download follows a redirect
 only where the extractors would (`checked_request`): a release asset redirects to GitHub's
-storage, and a refused redirect fails like a 404, neither retried nor holding the stamp. One
+storage, and a refused redirect fails like a 404, neither retried nor holding the stamp. The
+body is read under the cap the walk stored it under (`read_capped`, 64 MiB), and a larger one
+fails the same way. One
 that still does not download for a reason unrelated to the card (a network error, a 5xx, a 429, a 408 or a 403) leaves
 `parser.txt` as it was, so the next run replays the rows again: stamping over them had them
 never looked at again until an unrelated parser
@@ -2076,7 +2078,9 @@ Manual dispatch only (`.github/workflows/endpoint_probe.yml`), with `urls`, `att
 runs `scripts/probe_endpoint.py` from a runner and prints the runner's egress address beside the
 timings, so the same command run on a workstation answers the question the live-check report cannot:
 whether a supplier is slow or the runner is being treated differently (see *Telling a slow supplier
-from a blocked runner* above for how to read the two against each other).
+from a blocked runner* above for how to read the two against each other). It reads each body
+under the cap the integration reads a card under (`read_capped`, 64 MiB): a larger one is a failed
+attempt (`test_the_endpoint_probe_refuses_a_body_past_the_card_cap`).
 
 Nothing gates on it, and it is deliberately not scheduled. It answers a question someone is asking,
 and a supplier being slow today is not a reason to fail a workflow.

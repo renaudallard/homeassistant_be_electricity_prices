@@ -167,6 +167,7 @@ from custom_components.be_electricity_prices.providers._pdf import (  # noqa: E4
     fetch_text,
     is_transient_fetch_error,
     memoise_text_fetches,
+    read_capped,
     render_through,
 )
 from custom_components.be_electricity_prices.providers._pdf_render import (  # noqa: E402
@@ -695,7 +696,7 @@ class _ReplaySession:
         try:
             async with checked_request(self._session, source, timeout=60) as resp:
                 status = resp.status
-                payload = await resp.read() if status < 400 else b""
+                payload = await read_capped(resp, source) if status < 400 else b""
         except (aiohttp.ClientError, TimeoutError) as err:
             raise aiohttp.ClientConnectionError(
                 f"network error fetching the kept copy of {url}: {err!r}"
