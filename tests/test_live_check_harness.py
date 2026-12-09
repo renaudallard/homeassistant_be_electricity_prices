@@ -229,7 +229,9 @@ def test_drift_still_fires_for_a_supplier_that_passed() -> None:
     assert len(warnings) == 2
 
 
-def test_an_unreadable_card_is_recorded_as_expected() -> None:
+def test_an_unreadable_card_is_recorded_as_expected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A card with no text layer is a real failure but not a regression, so
     _record must mark it expected.
 
@@ -238,7 +240,12 @@ def test_an_unreadable_card_is_recorded_as_expected() -> None:
     attempt at this was a `cards_unreadable` registry flag, which froze one
     month of observation into source and kept claiming a supplier was
     unreadable after it went back to publishing text.
+
+    No product is withdrawn here: _load_providers fills the registry for the
+    whole process, and Eneco's power_fix, withdrawn since 30 October 2026,
+    then read as expected after any test that had loaded the providers.
     """
+    monkeypatch.setattr(lc, "_WITHDRAWN_CONTRACTS", {})
     lc.CHECKS.clear()
     lc._record(
         "ecofix/ecofix_motion/flanders: fetch",
@@ -1278,9 +1285,16 @@ def test_a_withdrawn_product_is_reported_apart_from_a_supplier_that_left(
     """A withdrawn OCTA+ product was listed under "Withdrawn suppliers", with
     text saying the supplier is past its deprecated_until and its entries
     raise the supplier-deprecated card naming a successor. OCTA+ is still
-    trading and a withdrawn product has no successor."""
-    monkeypatch.setitem(lc._WITHDRAWN_CONTRACTS, "octaplus_fixed", date(2026, 10, 1))
-    monkeypatch.setitem(lc._DEPRECATED_UNTIL, "dats24", date(2026, 8, 31))
+    trading and a withdrawn product has no successor.
+
+    The registries hold only this test's entries: _load_providers fills them
+    for the whole process, and DATS 24's groen variabel, withdrawn with the
+    supplier, then read as a withdrawn product after any test that had
+    loaded the providers."""
+    monkeypatch.setattr(
+        lc, "_WITHDRAWN_CONTRACTS", {"octaplus_fixed": date(2026, 10, 1)}
+    )
+    monkeypatch.setattr(lc, "_DEPRECATED_UNTIL", {"dats24": date(2026, 8, 31)})
     monkeypatch.setattr(lc, "datetime", _FrozenDatetime(date(2026, 11, 3)))
     lc._record("octaplus/octaplus_fixed/flanders: card is recent enough", False, "old")
     lc._record("dats24/dats24_groen_variabel: card fetched", False, "404")
