@@ -26,11 +26,11 @@ from custom_components.be_electricity_prices.const import (
 )
 from custom_components.be_electricity_prices.contract_periods import (
     _with_household_facts,
+    reads_energy_fund_table,
 )
 from custom_components.be_electricity_prices.entry_answers import (
     _domiciled,
     asks_domicile,
-    reads_energy_fund_table,
 )
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
@@ -200,9 +200,48 @@ def test_only_a_flemish_residential_card_asks(
     region: str, supplier: str, contract: str, asked: bool
 ) -> None:
     assert asks_domicile(region, supplier, contract) is asked
-    data = {"region": region, "supplier": supplier, "contract": contract}
-    assert reads_energy_fund_table({**data, CONF_DOMICILED: False}) is asked
-    assert reads_energy_fund_table(data) is False
+
+
+def test_the_table_is_read_where_nobody_is_domiciled() -> None:
+    flemish = {"region": REGION_FLANDERS, "supplier": "engie"}
+    dynamic = {**flemish, "contract": "engie_dynamic"}
+    assert reads_energy_fund_table({**dynamic, CONF_DOMICILED: False})
+    assert not reads_energy_fund_table(dynamic)
+    assert not reads_energy_fund_table(
+        {**dynamic, "region": REGION_WALLONIA, CONF_DOMICILED: False}
+    )
+    # Empty House is sold where nobody is domiciled, and its comparison
+    # quotes bill the rate.
+    assert reads_energy_fund_table({**flemish, "contract": "engie_empty_house"})
+
+
+def test_a_contract_before_a_switch_reads_the_table_for_its_days() -> None:
+    """A second home switching to Empty House, or ticking the box on the new
+    contract, still bills its earlier contract's days at the rate."""
+    earlier = {
+        "region": REGION_FLANDERS,
+        "supplier": "engie",
+        "contract": "engie_dynamic",
+        CONF_DOMICILED: False,
+    }
+    now = {
+        "region": REGION_FLANDERS,
+        "supplier": "mega",
+        "contract": "mega_smart_flex",
+        CONF_DOMICILED: True,
+        "previous_contracts": [{"until": "2026-07-01", "data": earlier}],
+    }
+    assert reads_energy_fund_table(now)
+    assert not reads_energy_fund_table({**now, "previous_contracts": []})
+
+
+def test_an_empty_house_household_is_quoted_as_nobody_domiciled() -> None:
+    """Its own card bills the "sans domicile" row as printed; a residential
+    target quoted for it bills the rate."""
+    entry = _entry({}, contract="engie_empty_house")
+    empty_house = replace(_card(), contract="engie_empty_house")
+    assert _domiciled(entry, empty_house) is True
+    assert _domiciled(entry, _card()) is False
 
 
 def test_an_entry_without_an_answer_is_domiciled() -> None:

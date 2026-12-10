@@ -79,6 +79,7 @@ from .energy_meters import (
     _kwh_sensor_ids,
     _recorder_daily_kwh,
 )
+from .entry_answers import bills_without_domicile
 from .fees import billed_peak_for
 from .flow_contracts import _contract_is_month_indexed
 from .fluvius import ensure_analog_surcharge
@@ -265,6 +266,16 @@ _UNASKED_FACTS = (CONF_DOUBLE_FLOW_METER, CONF_ANALOG_METER, CONF_DOMICILED)
 # and do not change with the supplier, so an answer corrected after a switch
 # is the answer for the months before it too. A switch keeps none in its copy.
 _ENTRY_FACTS = (CONF_DAY_HOURS,)
+
+
+def reads_energy_fund_table(data: Mapping[str, Any]) -> bool:
+    """Whether this entry reads the Flemish energy fund table: its own
+    settings, or those of a contract recorded before a switch, say nobody is
+    domiciled at the connection (``bills_without_domicile``)."""
+    return bills_without_domicile(data) or any(
+        bills_without_domicile(_with_household_facts(settings, data))
+        for _until, settings in recorded_contracts(data)
+    )
 
 
 def _with_household_facts(

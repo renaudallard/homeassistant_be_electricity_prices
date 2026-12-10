@@ -2001,13 +2001,16 @@ gives kept as written, and `ensure_energy_fund_archive` reads it daily beside th
 page, through `archive_table.py`, where the entry lets the card archive be read.
 A year the page gives answers before the archive's.
 
-`ensure_energy_fund` runs in the tick of an entry that bills the rate alone
-(`reads_energy_fund_table`, `entry_answers.py`), before the card is resolved,
-once a day under one lock, so entries ticking together read the page once. A
-failure keeps what is held and is retried after six hours. A page that comes
-back and does not read logs a warning every time, since a new year waits on
-it; one that does not come back logs one only while nothing is held, since the
-card's own figure is billed until a year has been read. A read that holds no rate for the running year, as on a
+`ensure_energy_fund` runs in the tick of an entry that may bill the rate alone
+(`reads_energy_fund_table`, `contract_periods.py`): one whose own settings or a
+contract recorded before a switch say nobody is domiciled at the connection,
+an Engie Empty House entry included, since its comparison quotes bill it. It
+runs before the card is resolved, once a day under one lock, so entries
+ticking together read the page once. A failure keeps what is held and is
+retried after six hours. A page that comes back and does not read logs a
+warning every time, since a new year waits on it; one that does not come back
+logs one only while nothing is held, since the card's own figure is billed
+until a year has been read. A read that holds no rate for the running year, as on a
 1 January before the page lists it, logs a warning as well, once with each
 daily read. The table is held per year for the process, kept in the entry's
 store (the `energy_fund` key) and restored only into a year nothing holds

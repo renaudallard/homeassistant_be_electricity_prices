@@ -49,7 +49,12 @@ from homeassistant.util import dt as dt_util
 from .cohort import ytd_window_start
 from .cohort_green import green_cost_months
 from .const import CONF_CAPACITY_FIXED_KW, CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER
-from .contract_periods import PricedPeriods, priced_from_dict, priced_to_dict
+from .contract_periods import (
+    PricedPeriods,
+    priced_from_dict,
+    priced_to_dict,
+    reads_energy_fund_table,
+)
 from .coordinator_profiles import (
     _load_profile_cache,
     _save_profile_cache,
@@ -58,7 +63,6 @@ from .coordinator_profiles import (
 from .coordinator_spots import _spot_is_sane, _spots_for_local_days
 from .energy_fund import held_table as held_energy_fund_table
 from .energy_fund import restore as restore_energy_fund
-from .entry_answers import reads_energy_fund_table
 from .excise_law import held_table as held_excise_table
 from .excise_law import restore as restore_excise_law
 from .fluvius import held_table as held_fluvius_table

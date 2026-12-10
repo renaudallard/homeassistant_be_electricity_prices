@@ -729,7 +729,8 @@ dropped rather than billed on the new card.
    the figure residential cards print, and the non-residential rate for any
    other connection, a second home for example (10,07 € a month in 2026 and
    10,61 € in 2027, without VAT). Engie Empty House, sold to such a
-   connection, bills that rate already and is not asked. Unticked, the integration reads that rate
+   connection, bills that rate already and is not asked; the comparison
+   page quotes its household that rate on the other residential cards. Unticked, the integration reads that rate
    for each year off the Flemish government's
    [tariff page](https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/energieheffingen/bijdrage-energiefonds-heffing-op-afnamepunten-van-elektriciteit/tarief-van-de-bijdrage-energiefonds)
    once a day and bills it in `energy_fund_eur_per_month` and in every cost,

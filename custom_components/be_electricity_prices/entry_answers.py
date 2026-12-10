@@ -160,14 +160,18 @@ def asks_domicile(
     )
 
 
-def reads_energy_fund_table(data: Mapping[str, Any]) -> bool:
-    """Whether this entry bills the energy fund of a connection nobody is
-    domiciled at, so it reads the Flemish table (energy_fund.py)."""
-    if bool(data.get(CONF_DOMICILED, DEFAULT_DOMICILED)):
+def _domicile_answer(data: Mapping[str, Any]) -> bool:
+    """Whether someone is domiciled at the connection, as the household
+    answered, and not on a product sold where nobody is, which is not asked."""
+    if sold_without_domicile(data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)):
         return False
-    return asks_domicile(
-        data.get(CONF_REGION), data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
-    )
+    return bool(data.get(CONF_DOMICILED, DEFAULT_DOMICILED))
+
+
+def bills_without_domicile(data: Mapping[str, Any]) -> bool:
+    """Whether these settings say nobody is domiciled at a Flemish connection,
+    so the Flemish table is read for them (energy_fund.py)."""
+    return data.get(CONF_REGION) == REGION_FLANDERS and not _domicile_answer(data)
 
 
 def _domiciled(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
@@ -175,9 +179,10 @@ def _domiciled(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
 
     A domicile is a fact about the household, so on the comparison page it
     follows the household onto a target card, asked about the card in hand
-    for the reason :func:`_direct_debit` gives.
+    for the reason :func:`_direct_debit` gives: an Engie Empty House
+    household is quoted a residential target as nobody domiciled.
     """
-    if bool(entry.data.get(CONF_DOMICILED, DEFAULT_DOMICILED)):
+    if _domicile_answer(entry.data):
         return True
     return not asks_domicile(entry.data.get(CONF_REGION), snap.supplier, snap.contract)
 

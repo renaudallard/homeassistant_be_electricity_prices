@@ -71,6 +71,7 @@ from .const import (
 from .contract_periods import (
     PricedPeriods,
     previous_rows,
+    reads_energy_fund_table,
 )
 from .coordinator_costs import TickCosts, held_costs_blob
 from .coordinator_data import (
@@ -90,7 +91,6 @@ from .creg_ev import (
 )
 from .energy_fund import ensure_energy_fund, ensure_energy_fund_archive
 from .energy_meters import noting_failed_reads
-from .entry_answers import reads_energy_fund_table
 from .excise_law import ensure_excise_law
 from .fees import _compute_capacity, _compute_prosumer, bills_capacity
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet

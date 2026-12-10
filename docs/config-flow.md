@@ -362,7 +362,12 @@ and leaves the card's figure where that year has not been read. It runs in
 `_domiciled` (`entry_answers.py`) asks the gate about the CARD IN HAND, so on the
 comparison page the household's answer reaches a Flemish residential target and nowhere
 else, a professional one keeping the rate it prints. `_ask_domicile` pops the answer where
-the step is not asked.
+the step is not asked. An Engie Empty House entry holds none and counts as nobody
+domiciled (`_domicile_answer`), so its comparison quotes bill a residential target the
+non-residential rate, while its own card bills its "sans domicile" row as printed. The
+answer kept with a contract recorded before a switch is billed on that contract's days
+(`_UNASKED_FACTS`, `contract_periods.py`), and `reads_energy_fund_table` reads the table
+for it too.
 
 ### `meter`: type, narrowed by contract kind
 
