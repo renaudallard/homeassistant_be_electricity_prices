@@ -781,6 +781,12 @@ _KNOWN_TAX_BLOCKS: dict[tuple[str, float, float], tuple[date, str]] = {
         "prints the excise and the contribution of before August 2026; both "
         "levies are billed from the law",
     ),
+    ("energyvision", 0.04876, 0.0): (
+        date(2027, 1, 1),
+        "prints October's excise from November 2026, and again on the "
+        "Flemish fixed cards in December after printing November's; both "
+        "levies are billed from the law",
+    ),
 }
 
 

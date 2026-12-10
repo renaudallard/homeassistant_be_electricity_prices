@@ -386,6 +386,12 @@ The energy fund is not looked for: Brussels levies none, that being Flemish, so 
 zero because the levy does not exist rather than because a row went missing. The cards up
 to July 2026 print the federal energy contribution (0,20417 c€/kWh) like the Flemish ones;
 from August it is folded into the excise and the row is gone.
+
+All the December 2026 cards but the Walloon fixed 3 and 5 year ones print October's
+excise, 4,876 c€/kWh, where the law sets 4,4732 from November; the Flemish fixed 3 and 5
+year cards printed 4,4732 in November and went back. The law's rate is billed (`resolve_federal_excise`), and the
+stale figure is listed among the live check's known tax blocks (issue #196).
+
 `_BRUSSELS_GREEN_RE` requires the literal "Kosten" in front, which is what keeps it off the
 page-1 energy rows that name the same product without it.
 
