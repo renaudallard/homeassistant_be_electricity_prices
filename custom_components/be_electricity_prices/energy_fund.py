@@ -35,8 +35,10 @@ one once voted, and an entry whose household says nobody is domiciled at the
 address bills it from there (``resolve_domicile``).
 
 Read once a day by such an entry alone, held for the process, and kept in its
-store so a restart without the network still knows it. Until it has been
-read, and for a year it does not list, the card's own figure is billed.
+store so a restart without the network still knows it. The card archive reads
+the page every day too and keeps every year it gave in ``law.json``, so a
+year the page drops is still known to an entry that lets the archive be read.
+Until a year has been read either way, the card's own figure is billed.
 """
 
 from __future__ import annotations
@@ -53,7 +55,8 @@ from typing import Any, Final
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from .const import ENERGY_FUND_URL
+from .archive_table import ArchiveTable
+from .const import ENERGY_FUND_URL, LAW_TABLE_URL
 from .providers._markup import strip_tags
 from .providers._parse import finite_number, to_float
 from .providers._pdf import fetch_text, shown_text
@@ -86,6 +89,10 @@ _TARIFF: Final = "tarief in euro"
 
 # Year -> the non-residential rate, EUR a month, no VAT.
 _HELD: dict[int, float] = {}
+# The same as the card archive kept it, under this key of law.json, for a
+# year the page no longer lists.
+ARCHIVE_KEY: Final = "energy_fund"
+_ARCHIVED: dict[int, float] = {}
 _fetched_at: datetime | None = None
 _failed_at: datetime | None = None
 # Entries tick together, and one read serves them all.
@@ -162,10 +169,20 @@ def parse(page: str) -> dict[int, float]:
     raise EnergyFundError("no tariff table")
 
 
+async def read_rates(session: aiohttp.ClientSession) -> dict[int, float]:
+    """The table read off the page now. Raises :class:`ExtractorError` where
+    it does not answer or does not read."""
+    return parse(
+        await fetch_text(session, ENERGY_FUND_URL, timeout=15, limit=_MAX_PAGE_BYTES)
+    )
+
+
 def non_residential_fund(year: int) -> float | None:
-    """The non-residential rate of ``year``, EUR a month, or ``None`` when
-    it has not been read. Synchronous, since the resolver cannot await."""
-    return _HELD.get(year)
+    """The non-residential rate of ``year``, EUR a month, off the page or
+    else the card archive, or ``None`` when neither gave it. Synchronous,
+    since the resolver cannot await."""
+    rate = _HELD.get(year)
+    return rate if rate is not None else _ARCHIVED.get(year)
 
 
 def resolve_domicile(
@@ -202,6 +219,28 @@ def _rates(table: Any) -> dict[int, float]:
     return out
 
 
+def hold_read(table: Mapping[int, float]) -> None:
+    """Hold what :func:`parse` read off the page."""
+    _HELD.update(table)
+
+
+def _hold_archive(table: Mapping[str, Any]) -> None:
+    """Hold the years ``law.json`` keeps, replacing what was held, unless it
+    keeps none while something is held."""
+    years = _rates(table.get(ARCHIVE_KEY))
+    if years or not _ARCHIVED:
+        _ARCHIVED.clear()
+        _ARCHIVED.update(years)
+
+
+_ARCHIVE: Final = ArchiveTable(LAW_TABLE_URL, _hold_archive)
+
+
+async def ensure_energy_fund_archive(session: aiohttp.ClientSession) -> None:
+    """Refresh the archived years once a day (archive_table.py)."""
+    await _ARCHIVE.ensure(session)
+
+
 def restore(table: Any) -> None:
     """Hold ``table`` from an entry's store, for a year nothing holds yet:
     another entry may already have read the page."""
@@ -210,8 +249,10 @@ def restore(table: Any) -> None:
 
 
 def held_table() -> dict[str, float]:
-    """What is held, in the shape :func:`restore` reads, for an entry's store."""
-    return {str(year): rate for year, rate in sorted(_HELD.items())}
+    """What is held, the page's year over the archive's, in the shape
+    :func:`restore` reads, for an entry's store."""
+    held = {**_ARCHIVED, **_HELD}
+    return {str(year): rate for year, rate in sorted(held.items())}
 
 
 def _due(now: datetime) -> bool:
@@ -232,11 +273,7 @@ async def ensure_energy_fund(session: aiohttp.ClientSession) -> None:
         if not _due(now):
             return
         try:
-            table = parse(
-                await fetch_text(
-                    session, ENERGY_FUND_URL, timeout=15, limit=_MAX_PAGE_BYTES
-                )
-            )
+            table = await read_rates(session)
         except ExtractorError as err:
             # Only worth a warning while nothing is held: the card's own
             # figure, the domiciled one, is billed until the page reads.
@@ -248,7 +285,7 @@ async def ensure_energy_fund(session: aiohttp.ClientSession) -> None:
             )
             _failed_at = now
             return
-        _HELD.update(table)
+        hold_read(table)
         _fetched_at = now
         _failed_at = None
         year = dt_util.now().year

@@ -1995,6 +1995,12 @@ the page is read under a 1 MiB cap (it runs to 84 KB).
 
 ### Caching and failure
 
+The card archive reads the page in its daily run as well (`read_rates`) and keeps
+every year it gave in `law.json` under `energy_fund`, a year the page no longer
+gives kept as written, and `ensure_energy_fund_archive` reads it daily beside the
+page, through `archive_table.py`, where the entry lets the card archive be read.
+A year the page gives answers before the archive's.
+
 `ensure_energy_fund` runs in the tick of an entry that bills the rate alone
 (`reads_energy_fund_table`, `entry_answers.py`), before the card is resolved,
 once a day under one lock, so entries ticking together read the page once. A

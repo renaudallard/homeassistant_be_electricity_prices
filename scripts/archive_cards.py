@@ -150,6 +150,7 @@ from live_check import (  # type: ignore[import-not-found]  # noqa: E402
 from custom_components.be_electricity_prices import (  # noqa: E402
     brugel,
     cwape,
+    energy_fund,
     excise_law,
     fluvius,
 )
@@ -1638,7 +1639,9 @@ def _write_vat(out: Path) -> None:
 
 def _write_law(out: Path, today: date) -> int:
     """``law.json``: what the integration bills each month on from the excise
-    law, from the first month it does up to this one. Returns the months held.
+    law, from the first month it does up to this one, and the Flemish energy
+    fund of a connection nobody is domiciled at, by year. Returns the months
+    held.
 
     Justel's consolidated text prints only the wording in force, so a month
     the integration still bills from the law, as it reads it now
@@ -1670,7 +1673,16 @@ def _write_law(out: Path, today: date) -> int:
             kept = months.get(label)
             months[label] = {**(kept if isinstance(kept, dict) else {}), **entry}
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    table = {"residential": dict(sorted(months.items()))}
+    table: dict[str, Any] = {"residential": dict(sorted(months.items()))}
+    # Every year the page gave, a year it gives again written again and one
+    # it no longer gives kept (energy_fund.py).
+    kept_fund = held.get(energy_fund.ARCHIVE_KEY) if isinstance(held, dict) else None
+    fund = {
+        **(kept_fund if isinstance(kept_fund, dict) else {}),
+        **energy_fund.held_table(),
+    }
+    if fund:
+        table[energy_fund.ARCHIVE_KEY] = dict(sorted(fund.items()))
     path.write_text(
         json.dumps(table, indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
@@ -2934,6 +2946,16 @@ async def archive(
             excise_law.hold_read(excise_law.parse(page))
         except Exception as err:
             print(f"the excise law could not be read: {type(err).__name__}: {err}")
+        # The Flemish energy fund of a connection nobody is domiciled at, for
+        # law.json the same way, which keeps a year the page later drops.
+        try:
+            energy_fund.hold_read(
+                await _fetch_card(
+                    functools.partial(energy_fund.read_rates, session), sleep
+                )
+            )
+        except Exception as err:
+            print(f"the energy fund could not be read: {type(err).__name__}: {err}")
         # The sheets a custom entry takes its network from, for network.json,
         # read the same way: a sheet that failed costs the cards nothing, and
         # network.json keeps what it held of its months.

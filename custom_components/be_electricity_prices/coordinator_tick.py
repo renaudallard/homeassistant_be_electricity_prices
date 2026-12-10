@@ -88,7 +88,7 @@ from .creg_ev import (
 from .creg_ev import (
     rate_for as ev_rate_for,
 )
-from .energy_fund import ensure_energy_fund
+from .energy_fund import ensure_energy_fund, ensure_energy_fund_archive
 from .energy_meters import noting_failed_reads
 from .entry_answers import reads_energy_fund_table
 from .excise_law import ensure_excise_law
@@ -347,6 +347,9 @@ class _TickMixin:
         # one says so, read before the card is resolved for the same reason.
         if reads_energy_fund_table(self.entry.data):
             await ensure_energy_fund(self._session)
+            # And the years the card archive kept, for one the page dropped.
+            if self.entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE):
+                await ensure_energy_fund_archive(self._session)
         if self.entry.data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
             self._refresh_custom_snapshot()
         else:

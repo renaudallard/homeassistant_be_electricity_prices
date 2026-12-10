@@ -30,6 +30,7 @@ import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
+    energy_fund,
     excise_law,
     fluvius,
     network_archive,
@@ -170,6 +171,15 @@ def law_read() -> Iterator[AsyncMock]:
 # The run's own reader, which the fixture below stands in for in every
 # other test.
 _NETWORK_MONTHS = ac._network_months
+
+
+@pytest.fixture(autouse=True)
+def fund_read() -> Iterator[AsyncMock]:
+    """The run reads the Flemish energy fund off vlaanderen.be; tests read
+    nothing unless they say what the page gives, and hold nothing after."""
+    with patch.object(energy_fund, "read_rates", AsyncMock(return_value={})) as read:
+        yield read
+    energy_fund._HELD.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -395,6 +405,31 @@ _ANTWERPEN = {
     "distribution_single": 0.054269,
     "transport": 0.0,
 }
+
+
+async def test_the_run_keeps_every_year_of_the_energy_fund(
+    tmp_path: Path, fund_read: AsyncMock
+) -> None:
+    """Every year the page gave is written, and a year it no longer gives
+    is kept, as is the table when a read fails."""
+    fund_read.return_value = {2023: 9.54, 2026: 10.07}
+    extractors = [_extractor(_card_fetch("september 2026"))]
+    await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    fund_read.assert_awaited_once()
+    table = json.loads((tmp_path / "law.json").read_text())
+    assert table["energy_fund"] == {"2023": 9.54, "2026": 10.07}
+    energy_fund._HELD.clear()
+    fund_read.return_value = {2026: 10.07, 2027: 10.61}
+    await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    table = json.loads((tmp_path / "law.json").read_text())
+    assert table["energy_fund"] == {"2023": 9.54, "2026": 10.07, "2027": 10.61}
+    energy_fund._HELD.clear()
+    fund_read.side_effect = RuntimeError("a bug in the reader")
+    summary = await ac.archive(
+        tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep
+    )
+    assert summary.failed == []
+    assert json.loads((tmp_path / "law.json").read_text()) == table
 
 
 async def test_the_run_writes_the_network_sheets_table(

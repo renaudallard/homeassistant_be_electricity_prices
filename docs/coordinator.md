@@ -125,7 +125,9 @@ _update_body (coordinator_tick.py)
  │                                       network off a sheet (network_archive.py)
  ├─ ensure_excise_law()                  every entry (excise_law.py)
  ├─ ensure_energy_fund()                 a Flemish residential entry nobody is
- │                                       domiciled at (energy_fund.py)
+ │                                       domiciled at (energy_fund.py), with
+ │                                       ensure_energy_fund_archive() where the
+ │                                       card archive is on
  ├─ _refresh_custom_snapshot() | _maybe_refresh_snapshot()
  │                                       custom formula | probe / TTL / fetch, may adopt sibling cache
  ├─ _reresolve_snapshot()                volume, Brugel term, VREG ceiling, network

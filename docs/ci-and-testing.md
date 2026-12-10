@@ -1575,7 +1575,11 @@ card is, `_fetch_card`, so a network failure is tried again after a pause, then 
 `excise_law.FIRST_MONTH`, October
 2022, up to the current one, the `standard` and `protected` excise `excise_law.py` bills. A month
 it still gives is written again, rate by rate, and one it no longer gives keeps what was written,
-which `law_archive.py` reads for a month the law an installation holds does not give.
+which `law_archive.py` reads for a month the law an installation holds does not give. Under
+`energy_fund` it keeps, per year, the non-residential energy fund `energy_fund.read_rates` read
+off vlaanderen.be in the same run, a year the page gives again written again and one it no
+longer gives kept, which `energy_fund.py` reads for a year the page an installation read does
+not give.
 `_write_network` writes `network.json` after the walk has read the regulators' sheets
 (`_network_months`): every Fluvius area's sheet, Brugel's, and each Walloon operator's CWaPE grid
 with the transport grid, for last year and this one, read with the integration's readers

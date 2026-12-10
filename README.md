@@ -2589,7 +2589,10 @@ read from Justel as an installation reads it, a dropped connection tried
 again. Justel prints only the
 wording in force, so a month it no longer gives keeps what was written,
 and the integration bills it only for a month the law it read does not
-give.
+give. Beside it, per year, the Flemish energy fund of a connection nobody
+is domiciled at, read from vlaanderen.be like an installation reads it; a
+year the page no longer gives keeps what was written, for an entry with
+**Domicile** unticked to bill.
 And it writes `network.json`: for each month of last year and this one, what
 each regulator's sheet gives a custom entry taking its network from it,
 every Fluvius area, Brugel's sheet and each Walloon operator's CWaPE grid

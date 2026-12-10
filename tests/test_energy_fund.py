@@ -60,10 +60,14 @@ def page() -> str:
 def fresh_table() -> Iterator[None]:
     """Nothing held and nothing read, before and after each test."""
     energy_fund._HELD.clear()
+    energy_fund._ARCHIVED.clear()
     energy_fund._fetched_at = None
     energy_fund._failed_at = None
+    energy_fund._ARCHIVE.fetched_at = None
+    energy_fund._ARCHIVE.failed_at = None
     yield
     energy_fund._HELD.clear()
+    energy_fund._ARCHIVED.clear()
     energy_fund._fetched_at = None
     energy_fund._failed_at = None
 
@@ -359,3 +363,31 @@ def test_engie_empty_house_is_flagged_in_the_registry() -> None:
 
     assert sold_without_domicile("engie", "engie_empty_house")
     assert not sold_without_domicile("engie", "engie_dynamic")
+
+
+def test_a_year_the_page_dropped_is_billed_off_the_archive() -> None:
+    energy_fund._hold_archive({"energy_fund": {"2023": 9.54, "2024": 9.57}})
+    energy_fund.hold_read({2024: 9.6, 2026: 10.07})
+    assert energy_fund.non_residential_fund(2023) == 9.54
+    # The page answers before the archive for a year both give.
+    assert energy_fund.non_residential_fund(2024) == 9.6
+    assert energy_fund.held_table() == {"2023": 9.54, "2024": 9.6, "2026": 10.07}
+    # A table keeping no year leaves what is held; one that does replaces it.
+    energy_fund._hold_archive({"residential": {}})
+    assert energy_fund.non_residential_fund(2023) == 9.54
+    energy_fund._hold_archive({"energy_fund": {"2022": 9.0}})
+    assert energy_fund.non_residential_fund(2023) is None
+
+
+async def test_the_archive_is_read_from_the_law_table() -> None:
+    from custom_components.be_electricity_prices import archive_table
+    from custom_components.be_electricity_prices.const import LAW_TABLE_URL
+
+    fetch = AsyncMock(return_value='{"residential": {}, "energy_fund": {"2023": 9.54}}')
+    with patch.object(archive_table, "fetch_text", fetch):
+        await energy_fund.ensure_energy_fund_archive(AsyncMock())
+        await energy_fund.ensure_energy_fund_archive(AsyncMock())
+    assert fetch.await_count == 1
+    assert fetch.await_args is not None
+    assert fetch.await_args.args[1] == LAW_TABLE_URL
+    assert energy_fund.non_residential_fund(2023) == 9.54
