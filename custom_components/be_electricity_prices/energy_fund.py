@@ -275,9 +275,12 @@ async def ensure_energy_fund(session: aiohttp.ClientSession) -> None:
         try:
             table = await read_rates(session)
         except ExtractorError as err:
-            # Only worth a warning while nothing is held: the card's own
-            # figure, the domiciled one, is billed until the page reads.
-            log = _LOGGER.debug if _HELD else _LOGGER.warning
+            # A page that came back and does not read is a layout change or a
+            # bot check, worth a warning whatever is held, since a new year
+            # waits on it. One that did not come back is news only while
+            # nothing is held: the card's own figure is billed until then.
+            unread = isinstance(err, EnergyFundError)
+            log = _LOGGER.debug if _HELD and not unread else _LOGGER.warning
             log(
                 "The Flemish energy fund rates could not be read, so the "
                 "card's own figure is billed until they are: %s",

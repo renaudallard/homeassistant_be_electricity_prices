@@ -292,6 +292,20 @@ async def test_a_failed_read_keeps_what_is_held_and_backs_off(
     assert energy_fund.held_table() == {}
 
 
+async def test_a_page_that_does_not_read_warns_whatever_is_held(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A layout change leaves a new year on the card's figure, held table or
+    not, so it is worth a warning every time."""
+    energy_fund._HELD.update(_PUBLISHED)
+    with (
+        patch.object(energy_fund, "fetch_text", AsyncMock(return_value="<html/>")),
+        caplog.at_level(logging.WARNING),
+    ):
+        await energy_fund.ensure_energy_fund(AsyncMock())
+    assert "energy fund rates could not be read" in caplog.text
+
+
 async def test_a_table_read_after_a_restart_reaches_the_card_in_hand(
     hass: Any,
 ) -> None:
