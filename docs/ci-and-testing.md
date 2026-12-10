@@ -456,6 +456,12 @@ never have lapsed. Professional cards are measured separately, because a degress
 legitimately blends far below the residential rate: every `_pro_` contract in the September 2026 archive
 carries 0,01421 against the residential 0,04876. A tie is not reported: with two suppliers
 disagreeing there is no consensus, and guessing which is right files issues against the correct card.
+The majority is the pair printed in full by the most suppliers, and a card printing it rounded
+half up agrees with it and counts towards it (`_rounded_block`), to four decimals in EUR at least,
+since a step of the excise moves it by 0,2 c/kWh or more: Bolt and Elegant print December 2026's
+4,4732 c/kWh as 4,473 and TotalEnergies as 4,47 (issue #196). Only towards it, since stale pairs
+round one another too: Aspiravi's and Belvus's pre-August blocks are Ecofix's rounded, and
+pooled they could outnumber the cards that are right.
 
 Measured on that archive when the check was added, fourteen residential suppliers agreed exactly
 and three did not: Ecofix and TotalEnergies in every region they sell, Cociter in Wallonia, each

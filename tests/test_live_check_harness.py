@@ -3540,6 +3540,116 @@ def test_a_card_printing_no_federal_levy_is_not_measured(tmp_path: Path) -> None
     assert lc.CHECKS == []
 
 
+def _december_consensus(
+    tmp_path: Path, rows: dict[str, tuple[float, float]]
+) -> list[Any]:
+    """The checks the consensus records over one Flemish row per supplier
+    of December 2026."""
+    lc.CHECKS.clear()
+    lc._CONTRACTS_BY_ID.clear()
+    lc._CONTRACTS_BY_ID.update(
+        {f"{name}_fixed": SimpleNamespace(professional=False) for name in rows}
+    )
+    archive = _federal_archive(
+        tmp_path,
+        {(name, f"{name}_fixed", "flanders"): pair for name, pair in rows.items()},
+        month="2026-12",
+    )
+    lc._check_federal_tax_consensus(archive, today=date(2026, 12, 10))
+    return list(lc.CHECKS)
+
+
+def test_a_card_printing_the_fleets_levy_rounded_agrees(tmp_path: Path) -> None:
+    """Bolt and Elegant print December 2026's 4,4732 as 4,473 and
+    TotalEnergies as 4,47 (issue #196): the right figure, not a stale one,
+    and they count towards the pair they round."""
+    checks = _december_consensus(
+        tmp_path,
+        {
+            "a": (0.044732, 0.0),
+            "b": (0.044732, 0.0),
+            "bolt": (0.04473, 0.0),
+            "totalenergies": (0.0447, 0.0),
+            "stale": (0.04876, 0.0),
+        },
+    )
+    assert [check.label for check in checks] == [
+        "stale/federal tax block disagrees for 2026-12"
+    ]
+    assert "0.044732 + 0.0 on 4 other suppliers" in checks[0].detail
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        # Three decimals in EUR could hide a step of the excise.
+        (0.045, 0.0),
+        # Five decimals, but not the fleet's rounded.
+        (0.04474, 0.0),
+        # The excise rounded beside a contribution the fleet does not print.
+        (0.0447, 0.002),
+    ],
+)
+def test_a_card_printing_another_figure_is_no_rounding(
+    tmp_path: Path, printed: tuple[float, float]
+) -> None:
+    checks = _december_consensus(
+        tmp_path,
+        {"a": (0.044732, 0.0), "b": (0.044732, 0.0), "odd": printed},
+    )
+    assert [check.label for check in checks] == [
+        "odd/federal tax block disagrees for 2026-12"
+    ]
+
+
+@pytest.mark.parametrize("right", [["a", "b"], ["a", "b", "c"]])
+def test_stale_pairs_rounding_one_another_are_not_pooled(
+    tmp_path: Path, right: list[str]
+) -> None:
+    """Aspiravi's and Belvus's pre-August blocks are Ecofix's rounded: pooled,
+    they tied three cards that are right or outnumbered two and filed them."""
+    rows = {name: (0.044732, 0.0) for name in right}
+    rows |= {
+        "ecofix": (0.0503288, 0.0020417),
+        "aspiravi": (0.0503288, 0.002042),
+        "belvus": (0.050329, 0.002042),
+    }
+    checks = _december_consensus(tmp_path, rows)
+    assert sorted(check.label.split("/")[0] for check in checks) == [
+        "aspiravi",
+        "belvus",
+        "ecofix",
+    ]
+    assert all(
+        f"0.044732 + 0.0 on {len(right)} other suppliers" in check.detail
+        for check in checks
+    )
+
+
+def test_a_rounded_card_does_not_break_a_tie(tmp_path: Path) -> None:
+    """One card printing the pair in full against one printing a stale pair
+    is a tie, whoever else prints the first rounded: which is right is not
+    the fleet's to say."""
+    checks = _december_consensus(
+        tmp_path,
+        {"a": (0.044732, 0.0), "bolt": (0.04473, 0.0), "stale": (0.04876, 0.0)},
+    )
+    assert checks == []
+
+
+def test_rounded_block_reads_the_printed_decimals() -> None:
+    assert lc._rounded_block((0.04473, 0.0), (0.044732, 0.0))
+    assert lc._rounded_block((0.0447, 0.0), (0.044732, 0.0))
+    assert lc._rounded_block((0.0488, 0.0), (0.04876, 0.0))
+    assert lc._rounded_block((0.04155, 0.0), (0.041552, 0.0))
+    # Half up, as a card prints it, where half even would give 0,0442.
+    assert lc._rounded_block((0.0443, 0.0), (0.04425, 0.0))
+    assert not lc._rounded_block((0.044732, 0.0), (0.044732, 0.0))
+    assert not lc._rounded_block((0.044732, 0.0), (0.04473, 0.0))
+    assert not lc._rounded_block((0.045, 0.0), (0.044732, 0.0))
+    assert not lc._rounded_block((0.0447, 0.0), (0.044762, 0.0))
+
+
 def _justel(name: str) -> str:
     """A Justel page as the fixtures keep it."""
     path = Path(__file__).resolve().parent / "fixtures" / name

@@ -56,6 +56,7 @@ from contextlib import AbstractContextManager, ExitStack, contextmanager, nullco
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from html import unescape
 from pathlib import Path
@@ -3925,6 +3926,13 @@ def _check_federal_tax_consensus(
     disagreeing there is no consensus to measure against, and guessing which
     is right is how a check starts filing issues against the wrong card.
 
+    The majority is the pair printed in full by the most suppliers, and a
+    card printing it rounded agrees with it and counts towards it
+    (:func:`_rounded_block`). Bolt and Elegant print the household excise
+    to three decimals in c/kWh and TotalEnergies to two, so November 2026's
+    4,4732 filed all three against the fleet on December 2026's first
+    comparison.
+
     Every card agreeing is not enough. With the law read (``law_read``,
     :func:`_check_excise_law`), the pair two suppliers or more print is
     measured against what the integration bills each of them
@@ -3974,9 +3982,30 @@ def _check_federal_tax_consensus(
     measured: list[str] = []
     apart: list[str] = []
     for region, by_pair in sorted(seen.items()):
-        ranked = sorted(by_pair.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-        top_pair, top_suppliers = ranked[0]
-        if len(ranked) > 1 and len(top_suppliers) == len(ranked[1][1]):
+        # The majority is the pair printed in full by the most suppliers, and
+        # a card printing it rounded agrees with it and counts towards it.
+        # Only towards it: stale pairs round one another too, Aspiravi's and
+        # Belvus's that of Ecofix's pre-August block, and pooling them could
+        # outnumber the cards that are right.
+        full = sorted(
+            (
+                pair
+                for pair in by_pair
+                if not any(_rounded_block(pair, other) for other in by_pair)
+            ),
+            key=lambda pair: (-len(by_pair[pair]), pair),
+        )
+        top_pair = full[0]
+        if len(full) > 1 and len(by_pair[full[1]]) == len(by_pair[top_pair]):
+            continue
+        top_suppliers = set(by_pair[top_pair])
+        rivals: list[tuple[float, float]] = []
+        for pair in sorted(by_pair, key=lambda pair: (-len(by_pair[pair]), pair)):
+            if _rounded_block(pair, top_pair):
+                top_suppliers.update(by_pair[pair])
+            elif pair != top_pair:
+                rivals.append(pair)
+        if rivals and len(by_pair[rivals[0]]) >= len(top_suppliers):
             continue
         if billed is not None and len(top_suppliers) >= 2:
             measured.append(region)
@@ -3988,8 +4017,8 @@ def _check_federal_tax_consensus(
         # One row per supplier, each judged on its own allowance: several
         # suppliers can print the same stale pair, and naming the row after the
         # first of them let an allowance granted to one cover the others.
-        for pair, suppliers in ranked[1:]:
-            for supplier in sorted(suppliers):
+        for pair in rivals:
+            for supplier in sorted(by_pair[pair]):
                 detail = (
                     f"{region}: excise {pair[0]} + contribution {pair[1]} against "
                     f"{top_pair[0]} + {top_pair[1]} on {len(top_suppliers)} other "
@@ -4014,6 +4043,34 @@ def _check_federal_tax_consensus(
             else "",
             kind="tax",
         )
+
+
+def _rounded_block(printed: tuple[float, float], exact: tuple[float, float]) -> bool:
+    """Whether the ``printed`` pair is the ``exact`` one with a figure or
+    both rounded half up to fewer decimals.
+
+    Bolt and Elegant print December 2026's 4,4732 c/kWh as 4,473 and
+    TotalEnergies as 4,47: the right figure, and nothing to report. Four
+    decimals in EUR at least, two in c/kWh: a coarser figure could hide a
+    step of the excise, which moves it by 0,2 c/kWh or more.
+    """
+    return printed != exact and all(
+        shown == figure or _rounds_to(shown, figure)
+        for shown, figure in zip(printed, exact, strict=True)
+    )
+
+
+def _rounds_to(shown: float, figure: float) -> bool:
+    """Whether ``shown`` is ``figure`` rounded half up to four decimals or
+    more, but fewer than it has."""
+    printed = Decimal(str(shown)).normalize()
+    exact = Decimal(str(figure)).normalize()
+    if not (printed.is_finite() and exact.is_finite()):
+        return False
+    places = -int(printed.as_tuple().exponent)
+    if not 4 <= places < -int(exact.as_tuple().exponent):
+        return False
+    return exact.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP) == printed
 
 
 def _billed_tax_block(month: str) -> tuple[float, float] | None:
