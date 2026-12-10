@@ -106,6 +106,16 @@
           "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic und „Optie Dynamic Green“ bei Dots Dynamic und Dynamic Insights. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
         }
       },
+      "domicile": {
+        "title": "Hauptwohnsitz (Flandern)",
+        "description": "Flandern berechnet jeden Monat einen Beitrag zum Energiefonds für jeden Stromanschluss. Ein Haushalt mit Hauptwohnsitz an der Adresse zahlt nichts, und das ist der Betrag auf den Tarifkarten für Privatverträge. Jeder andere Anschluss, etwa ein Zweitwohnsitz, zahlt den Tarif für Nicht-Privatkunden.",
+        "data": {
+          "domiciled": "Jemand hat an dieser Adresse seinen Hauptwohnsitz"
+        },
+        "data_description": {
+          "domiciled": "Deaktivieren Sie dies für einen Zweitwohnsitz oder einen Anschluss, an dem niemand seinen Hauptwohnsitz hat. Der Sensor Energiefonds pro Monat und alle Kosten verwenden dann den Tarif für Nicht-Privatkunden, den die flämische Regierung für jedes Jahr auf vlaanderen.be veröffentlicht, statt des Betrags mit Hauptwohnsitz auf der Tarifkarte. Solange diese Seite nicht gelesen wurde, und für ein Jahr, das sie noch nicht nennt, gilt der Betrag der Tarifkarte."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Verteilungstarif (Wallonien)",
         "description": "Wie Ihr Netzbetreiber Ihnen die Netznutzung abrechnet. 'Eintarif' / 'Doppeltarif' folgen der bestehenden Zählerkonvention. 'Tarif Impact' verwendet die 3 CWaPE-Tarifbänder nach Tageszeit (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) und erfordert einen intelligenten Zähler.",
@@ -516,6 +526,16 @@
         },
         "data_description": {
           "green_option": "Wird nur angezeigt, wenn die Tarifkarte die Option berechnet: „Option énergie verte“ („Optie groene stroom“) bei Engie Dynamic und „Optie Dynamic Green“ bei Dots Dynamic und Dynamic Insights. Ihr Preis pro kWh wird von der Tarifkarte jedes Monats gelesen und auf den Energiepreis jeder aus dem Netz bezogenen kWh aufgeschlagen; die Einspeisevergütung ändert sich nicht."
+        }
+      },
+      "domicile": {
+        "title": "Hauptwohnsitz (Flandern)",
+        "description": "Flandern berechnet jeden Monat einen Beitrag zum Energiefonds für jeden Stromanschluss. Ein Haushalt mit Hauptwohnsitz an der Adresse zahlt nichts, und das ist der Betrag auf den Tarifkarten für Privatverträge. Jeder andere Anschluss, etwa ein Zweitwohnsitz, zahlt den Tarif für Nicht-Privatkunden.",
+        "data": {
+          "domiciled": "Jemand hat an dieser Adresse seinen Hauptwohnsitz"
+        },
+        "data_description": {
+          "domiciled": "Deaktivieren Sie dies für einen Zweitwohnsitz oder einen Anschluss, an dem niemand seinen Hauptwohnsitz hat. Der Sensor Energiefonds pro Monat und alle Kosten verwenden dann den Tarif für Nicht-Privatkunden, den die flämische Regierung für jedes Jahr auf vlaanderen.be veröffentlicht, statt des Betrags mit Hauptwohnsitz auf der Tarifkarte. Solange diese Seite nicht gelesen wurde, und für ein Jahr, das sie noch nicht nennt, gilt der Betrag der Tarifkarte."
         }
       },
       "dso_tariff_mode": {

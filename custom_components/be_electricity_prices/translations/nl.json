@@ -106,6 +106,16 @@
           "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic en \"Optie Dynamic Green\" bij Dots Dynamic en Dynamic Insights. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
         }
       },
+      "domicile": {
+        "title": "Domicilie (Vlaanderen)",
+        "description": "Vlaanderen rekent elke maand een bijdrage energiefonds aan op elke elektriciteitsaansluiting. Een gezin dat op het adres gedomicilieerd is, betaalt niets, en dat bedrag staat op de residentiële tariefkaarten. Elke andere aansluiting, een tweede verblijf bijvoorbeeld, betaalt het niet-residentiële tarief.",
+        "data": {
+          "domiciled": "Iemand is op dit adres gedomicilieerd"
+        },
+        "data_description": {
+          "domiciled": "Vink uit voor een tweede verblijf of een aansluiting waar niemand gedomicilieerd is. De sensor Energiefonds per maand en elke kost gebruiken dan het niet-residentiële tarief dat de Vlaamse overheid voor elk jaar op vlaanderen.be publiceert, in plaats van het gedomicilieerde bedrag op de tariefkaart. Zolang die pagina niet gelezen is, en voor een jaar dat ze nog niet vermeldt, geldt het bedrag van de tariefkaart."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Distributietarief (Wallonië)",
         "description": "Hoe je netbeheerder het netgebruik factureert. 'Enkelvoudig' / 'Tweevoudig' volgen de bestaande meterconventie. 'Tarif Impact' gebruikt de 3 CWaPE-tijdvakken (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) en vereist een digitale meter.",
@@ -516,6 +526,16 @@
         },
         "data_description": {
           "green_option": "Wordt enkel getoond wanneer de tariefkaart de optie aanrekent: \"Optie groene stroom\" bij Engie Dynamic en \"Optie Dynamic Green\" bij Dots Dynamic en Dynamic Insights. De prijs per kWh wordt van de kaart van elke maand gelezen en bij de energieprijs van elke afgenomen kWh opgeteld; de injectievergoeding verandert niet."
+        }
+      },
+      "domicile": {
+        "title": "Domicilie (Vlaanderen)",
+        "description": "Vlaanderen rekent elke maand een bijdrage energiefonds aan op elke elektriciteitsaansluiting. Een gezin dat op het adres gedomicilieerd is, betaalt niets, en dat bedrag staat op de residentiële tariefkaarten. Elke andere aansluiting, een tweede verblijf bijvoorbeeld, betaalt het niet-residentiële tarief.",
+        "data": {
+          "domiciled": "Iemand is op dit adres gedomicilieerd"
+        },
+        "data_description": {
+          "domiciled": "Vink uit voor een tweede verblijf of een aansluiting waar niemand gedomicilieerd is. De sensor Energiefonds per maand en elke kost gebruiken dan het niet-residentiële tarief dat de Vlaamse overheid voor elk jaar op vlaanderen.be publiceert, in plaats van het gedomicilieerde bedrag op de tariefkaart. Zolang die pagina niet gelezen is, en voor een jaar dat ze nog niet vermeldt, geldt het bedrag van de tariefkaart."
         }
       },
       "dso_tariff_mode": {

@@ -32,25 +32,36 @@ some cards, asks the registry about the card in hand. Split out of
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from homeassistant.config_entries import ConfigEntry
 
 from .const import (
+    CONF_CONTRACT,
     CONF_CUSTOM_PROFESSIONAL,
     CONF_CUSTOM_VAT_RATE,
     CONF_DIRECT_DEBIT,
+    CONF_DOMICILED,
     CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
     CONF_QUARTER_HOURLY,
+    CONF_REGION,
     CONF_SUPPLIER,
     DEFAULT_DIRECT_DEBIT,
+    DEFAULT_DOMICILED,
     DEFAULT_GREEN_OPTION,
     DEFAULT_INCLUDE_VAT,
+    REGION_FLANDERS,
     SUPPLIER_CUSTOM,
+    SUPPLIER_SOCIAL,
 )
 from .providers import (
+    is_professional,
     offers_direct_debit,
     offers_green_option,
     offers_quarter_hourly,
+    sold_without_domicile,
 )
 from .providers.base import SupplierSnapshot
 
@@ -128,6 +139,47 @@ def _green_option(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
     if not bool(entry.data.get(CONF_GREEN_OPTION, DEFAULT_GREEN_OPTION)):
         return False
     return offers_green_option(snap.supplier, snap.contract)
+
+
+def asks_domicile(
+    region: str | None, supplier: str | None, contract: str | None
+) -> bool:
+    """Whether the energy fund of this card depends on a domicile.
+
+    Only in Flanders, which alone levies the fund, and only on a residential
+    supplier card: a professional one prints the non-residential rate
+    already, and so does a product sold to a connection nobody is domiciled
+    at, the social tariff exempts a protected customer either way, and the
+    custom supplier bills the fund typed on its tax step.
+    """
+    return (
+        region == REGION_FLANDERS
+        and supplier not in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL)
+        and not is_professional(supplier, contract)
+        and not sold_without_domicile(supplier, contract)
+    )
+
+
+def reads_energy_fund_table(data: Mapping[str, Any]) -> bool:
+    """Whether this entry bills the energy fund of a connection nobody is
+    domiciled at, so it reads the Flemish table (energy_fund.py)."""
+    if bool(data.get(CONF_DOMICILED, DEFAULT_DOMICILED)):
+        return False
+    return asks_domicile(
+        data.get(CONF_REGION), data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    )
+
+
+def _domiciled(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
+    """Whether this entry's card bills the domiciled energy fund it prints.
+
+    A domicile is a fact about the household, so on the comparison page it
+    follows the household onto a target card, asked about the card in hand
+    for the reason :func:`_direct_debit` gives.
+    """
+    if bool(entry.data.get(CONF_DOMICILED, DEFAULT_DOMICILED)):
+        return True
+    return not asks_domicile(entry.data.get(CONF_REGION), snap.supplier, snap.contract)
 
 
 def _custom_professional(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:

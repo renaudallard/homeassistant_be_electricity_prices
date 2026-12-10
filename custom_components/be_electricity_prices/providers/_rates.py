@@ -162,6 +162,8 @@ class Contract:
     # ``resolve_green_option``; the live check holds the two to each other,
     # since a flag with no figure asks a question nothing prices.
     green_option: bool = False
+    # Sold where nobody is domiciled and billed so (Engie Empty House): not asked.
+    non_domiciled: bool = False
     # Set when the supplier has stopped selling this product: the first day
     # it was no longer offered. The contract-level twin of a supplier's
     # ``deprecated_until``, though not with its effects: the setup and edit

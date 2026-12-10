@@ -48,6 +48,7 @@ from .const import (
     CONF_REGION,
     CONF_SUPPLIER,
 )
+from .energy_fund import non_residential_fund
 from .excise_law import protected_excise, standard_excise
 from .fluvius import cached_network_ceiling
 from .providers import get as get_extractor
@@ -164,6 +165,7 @@ class _SnapshotMixin:
     _snapshot_network: dict[str, float | None]
     _snapshot_vat: tuple[float, float]
     _snapshot_excise: tuple[float | None, float | None]
+    _snapshot_energy_fund: float | None
     _snapshot_month: tuple[int, int] | None
     _snapshot_fetched_at: datetime | None
     _snapshot_probe_key: str | None
@@ -279,6 +281,7 @@ class _SnapshotMixin:
         )
         vat = _vat_now()
         excise = _excise_now()
+        fund = non_residential_fund(dt_util.now().year)
         month = _month_now()
         if (
             self._snapshot_annual_kwh == annual_kwh
@@ -288,6 +291,7 @@ class _SnapshotMixin:
             and self._snapshot_network == network
             and self._snapshot_vat == vat
             and self._snapshot_excise == excise
+            and self._snapshot_energy_fund == fund
             and self._snapshot_month == month
         ):
             return
@@ -301,6 +305,7 @@ class _SnapshotMixin:
         self._snapshot_network = network
         self._snapshot_vat = vat
         self._snapshot_excise = excise
+        self._snapshot_energy_fund = fund
         self._snapshot_month = month
 
     def _set_snapshot(self, snap: SupplierSnapshot | None) -> None:
@@ -340,6 +345,7 @@ class _SnapshotMixin:
         )
         self._snapshot_vat = _vat_now()
         self._snapshot_excise = _excise_now()
+        self._snapshot_energy_fund = non_residential_fund(dt_util.now().year)
         self._snapshot_month = _month_now()
         # What _save_persistent stamps: the running schema, for every card the
         # running extractor parsed. The replayed blob and an archive row an

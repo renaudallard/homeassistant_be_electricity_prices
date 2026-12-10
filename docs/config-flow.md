@@ -41,7 +41,7 @@ Related docs:
 
 Both flows walk the *same* chain: `supplier/region -> contract -> (settlement) ->
 (signed_rate) -> dso -> meter -> (analog_replaced) -> (professional) ->
-(direct_debit) -> (green_option) -> (dso_tariff_mode) -> (api_key) -> (custom_energy) -> (capacity) ->
+(direct_debit) -> (green_option) -> (domicile) -> (dso_tariff_mode) -> (api_key) -> (custom_energy) -> (capacity) ->
 (connection_power) -> solar -> (custom_injection) -> (injection_api_key) ->
 (custom_dso) -> (custom_tax) -> meters`. The four `custom_*` steps run only for
 the expert custom supplier, which is asked `injection_api_key` after
@@ -75,6 +75,7 @@ the "Shown when" column gives the gate.
 | `professional` | `async_step_professional` (`flow_wizard.py`) | Whether prices include VAT, and the estimated yearly consumption | `CONF_INCLUDE_VAT`, `CONF_ANNUAL_CONSUMPTION_KWH` | Only on a professional contract (`Contract.professional`, through `_contract_is_professional`); runs after `meter`. Not asked means both keys are DROPPED (`_ask_professional`) |
 | `direct_debit` | `async_step_direct_debit` (`flow_card_answers.py`) | Whether this household pays by direct debit | `CONF_DIRECT_DEBIT` | Only on a contract whose card prices a direct-debit payer (`Contract.direct_debit_discount`); runs after `meter` and after the professional step, where nothing downstream reads it. Not asked means the stored key is DROPPED (`_ask_direct_debit`), so an answer given on one contract cannot come back into force on another the day the user switches to a card that does grant a reduction |
 | `green_option` | `async_step_green_option` (`flow_card_answers.py`) | Whether this household took the card's green electricity option | `CONF_GREEN_OPTION` | Only on a contract whose card prices one (`Contract.green_option`); runs right after `direct_debit`'s place in the chain |
+| `domicile` | `async_step_domicile` (`flow_card_answers.py`) | Whether someone is domiciled at the connection | `CONF_DOMICILED` | Only on a Flemish residential supplier card (`asks_domicile`, `entry_answers.py`): not on a professional card, the social tariff or the custom supplier; runs right after `green_option`'s place in the chain, and dropped where not asked |
 | `dso_tariff_mode` | `async_step_dso_tariff_mode` (`flow_wizard.py`) | DSO billing mode (simple/bi/impact) | `CONF_DSO_TARIFF_MODE` | Region == Wallonia AND the contract is not `tou_impact` (`flow_wizard.py`) |
 | `api_key` | `async_step_api_key` (`flow_wizard.py`) | ENTSO-E token, or the keyless box (one of the two required) | `CONF_API_KEY`, `CONF_KEYLESS_SPOTS` | Contract kind == `dynamic` or `spot_monthly` (both are spot-indexed) |
 | `custom_energy` | `async_step_custom_energy` | Commodity formula (mode-dependent fields) | `CONF_CUSTOM_ENERGY_*`, `CONF_CUSTOM_YEARLY_FIXED_FEE` | Custom supplier only, after the energy/api-key step. The peak / off-peak energy boxes carry **no default** (`_add_custom_num(..., fallback=True)`): the pricing engine falls back to the single rate when they are absent, and a `vol.Optional` default is submitted verbatim when the user leaves the box alone, which wrote 0,00 into the entry and billed zero. They are shown for **both** `bi` and `dynamic` meters, matching `bi_capable` in `pricing.py`; gating on `bi` alone billed a fixed contract on a smart meter at the single rate for all 24 hours. A blanked box is popped (`_drop_blanked`), and each of the two steps pops only its own keys (`_CUSTOM_ENERGY_FALLBACK_KEYS` here, `_CUSTOM_DSO_FALLBACK_KEYS` on `custom_dso`), shown or not: popping every absent key from both made `custom_dso` throw away the energy split this step had just stored, so a bi-hourly card billed its single rate every hour. The monthly-average mode adds a factor and base per meter (`CONF_CUSTOM_ENERGY_FACTOR_PEAK`, `CONF_CUSTOM_ENERGY_BASE_PEAK` and their off-peak and exclusive-night twins) under the same meter rule and the same no-default rule, a blank box taking the energy factor or base, and the **Belpex RLP** box (`CONF_CUSTOM_ENERGY_RLP_WEIGHTED`) |
@@ -121,6 +122,10 @@ the "Shown when" column gives the gate.
                                           │
           offers_green_option? ───────────┼── yes → async_step_green_option
                                           │              │
+                          _ask_domicile  ◄──────────────┘
+                                          │
+          asks_domicile? ─────────────────┼── yes → async_step_domicile
+                                          │              │
                           _after_meter  ◄───────────────┘
                                           │  install adds unique-id reject
                                           │
@@ -155,7 +160,7 @@ the "Shown when" column gives the gate.
 
 The branch helpers that join the conditional steps back into the main line are all
 in the mixin: `_after_contract`, `_after_settlement`, `_ask_professional`,
-`_ask_direct_debit`, `_ask_green_option` (`flow_card_answers.py`), `_after_meter` (`flow_wizard.py`), `_after_dso_tariff_mode`
+`_ask_direct_debit`, `_ask_green_option`, `_ask_domicile` (`flow_card_answers.py`), `_after_meter` (`flow_wizard.py`), `_after_dso_tariff_mode`
 (`flow_wizard.py`), `_after_api_key` (`flow_wizard.py`), `_before_solar`
 (`flow_wizard.py`), `_after_solar` and `_after_injection_key` (`flow_wizard.py`).
 
@@ -333,6 +338,31 @@ comparison target whose card prices the option and nowhere else, and `_ask_green
 pops the answer on a contract that prices none. Unticked, the default, bills the card's
 price without the option. The live check holds the flag and the parsed figure to each
 other both ways (`_expect_green_option_registry`).
+
+### `domicile`: whether someone is domiciled at a Flemish connection
+
+Schema `_domicile_schema` (`flow_schemas.py`), one box, ticked by default, gated on
+`asks_domicile` (`entry_answers.py`): Flanders, a supplier card that is neither
+professional, social, the custom supplier nor a product sold to a connection nobody is
+domiciled at (`Contract.non_domiciled`, `sold_without_domicile`: Engie Empty House, whose
+card bills the "sans domicile" row). Only a natural person domiciled at the
+connection is a residential customer for the Flemish energy fund, which is the figure the
+residential cards print (0 since 2023); a second home, the common parts of a building or a
+separate garage connection pays the non-residential rate. A professional card prints that
+rate already, the social tariff exempts a protected customer either way, and the custom
+supplier bills the fund its tax step takes. Its own step, after `green_option`, for the
+reason the direct-debit box has one.
+
+Unticked, `resolve_domicile` (`energy_fund.py`) sets `taxes.energy_fund_eur_per_month` to
+the non-residential rate of the delivery month's year, read off the Flemish government's
+tariff page (see [data-sources.md](data-sources.md#part-9-the-flemish-energy-fund-read-from-vlaanderenbe-energy_fundpy)),
+and leaves the card's figure where that year has not been read. It runs in
+`_resolve_snapshot` beside the direct-debit answer, so every cost path bills one figure;
+`apply_vat` never touches the fund, so its place among the VAT steps does not matter.
+`_domiciled` (`entry_answers.py`) asks the gate about the CARD IN HAND, so on the
+comparison page the household's answer reaches a Flemish residential target and nowhere
+else, a professional one keeping the rate it prints. `_ask_domicile` pops the answer where
+the step is not asked.
 
 ### `meter`: type, narrowed by contract kind
 

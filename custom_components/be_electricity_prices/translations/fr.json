@@ -106,6 +106,16 @@
           "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et « Optie Dynamic Green » sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
         }
       },
+      "domicile": {
+        "title": "Domicile (Flandre)",
+        "description": "La Flandre facture chaque mois une cotisation au Fonds énergie sur chaque raccordement électrique. Un ménage domicilié à l'adresse ne paie rien, et c'est le montant des cartes tarifaires résidentielles. Tout autre raccordement, une résidence secondaire par exemple, paie le tarif non résidentiel.",
+        "data": {
+          "domiciled": "Quelqu'un est domicilié à cette adresse"
+        },
+        "data_description": {
+          "domiciled": "Décochez pour une résidence secondaire ou un raccordement où personne n'est domicilié. Le capteur Fonds énergie par mois et chaque coût utilisent alors le tarif non résidentiel que le gouvernement flamand publie pour chaque année sur vlaanderen.be, au lieu du montant domicilié de la carte tarifaire. Tant que cette page n'a pas été lue, et pour une année qu'elle ne mentionne pas encore, le montant de la carte s'applique."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Tarif de distribution (Wallonie)",
         "description": "Mode de facturation du réseau par votre GRD. 'Simple' / 'Bi-horaire' suivent la convention des types de compteur. 'Tarif Impact' utilise les 3 plages horaires CWaPE selon l'heure de la journée (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) et nécessite un compteur intelligent.",
@@ -516,6 +526,16 @@
         },
         "data_description": {
           "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et « Optie Dynamic Green » sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
+        }
+      },
+      "domicile": {
+        "title": "Domicile (Flandre)",
+        "description": "La Flandre facture chaque mois une cotisation au Fonds énergie sur chaque raccordement électrique. Un ménage domicilié à l'adresse ne paie rien, et c'est le montant des cartes tarifaires résidentielles. Tout autre raccordement, une résidence secondaire par exemple, paie le tarif non résidentiel.",
+        "data": {
+          "domiciled": "Quelqu'un est domicilié à cette adresse"
+        },
+        "data_description": {
+          "domiciled": "Décochez pour une résidence secondaire ou un raccordement où personne n'est domicilié. Le capteur Fonds énergie par mois et chaque coût utilisent alors le tarif non résidentiel que le gouvernement flamand publie pour chaque année sur vlaanderen.be, au lieu du montant domicilié de la carte tarifaire. Tant que cette page n'a pas été lue, et pour une année qu'elle ne mentionne pas encore, le montant de la carte s'applique."
         }
       },
       "dso_tariff_mode": {

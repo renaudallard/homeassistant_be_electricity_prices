@@ -300,6 +300,8 @@ class BePricesCoordinator(
         # The VAT rates the snapshot was resolved at (coordinator_snapshot.py).
         self._snapshot_vat: tuple[float, float] = (0.0, 0.0)
         self._snapshot_excise: tuple[float | None, float | None] = (None, None)
+        # And the non-residential energy fund of the running year (energy_fund.py).
+        self._snapshot_energy_fund: float | None = None
         # And the month, which the resolver reads for the VREG ceiling's
         # year and the federal contribution's gate.
         self._snapshot_month: tuple[int, int] | None = None

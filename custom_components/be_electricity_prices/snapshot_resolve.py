@@ -80,9 +80,11 @@ from .const import (
 )
 from .cwape import cached_network as cached_cwape_network
 from .cwape import ensure_network as ensure_cwape_network
+from .energy_fund import resolve_domicile
 from .entry_answers import (
     _custom_professional,
     _direct_debit,
+    _domiciled,
     _green_option,
     _include_vat,
     _quarter_hourly,
@@ -866,6 +868,9 @@ def _resolve_snapshot(
     # the fee travels across that conversion but a reduction still waiting to
     # be applied would not.
     resolved = resolve_direct_debit(resolved, direct_debit=_direct_debit(entry, snap))
+    # The energy fund of a connection nobody is domiciled at, for the year of
+    # the month billed. Anywhere, since apply_vat never touches the fund.
+    resolved = resolve_domicile(resolved, month, domiciled=_domiciled(entry, snap))
     # Beside the direct-debit answer and for the same reason: which meter the
     # entry has decides whether the card grants the credit at all, and baking
     # it here keeps the six cost paths reading one credit.
@@ -902,9 +907,9 @@ def _proxy_for_month(
 
     ``current`` was resolved for today: no energy contribution from August
     2026 and the flat August excise, which a January to July month did not
-    owe. ``raw`` resolved for that month as a stand-in bills the household
+    owe, and the energy fund of today's year where nobody is domiciled. ``raw`` resolved for that month as a stand-in bills the household
     schedule and contribution the law then set, once its archived wording is
-    read, the card's own until then. Only those two figures are taken from
+    read, the card's own until then. Only those figures are taken from
     it, where they differ from ``raw`` resolved for today, so all else the
     caller applied to ``current`` stands: identity where they match.
 
@@ -922,7 +927,11 @@ def _proxy_for_month(
     month = _resolve_snapshot(entry, raw, delivery_month=year_month, stand_in=True)
     changes = {
         name: getattr(month.taxes, name)
-        for name in ("energy_contribution", "federal_excise")
+        for name in (
+            "energy_contribution",
+            "federal_excise",
+            "energy_fund_eur_per_month",
+        )
         if getattr(month.taxes, name) != getattr(today.taxes, name)
     }
     out = current

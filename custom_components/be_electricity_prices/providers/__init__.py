@@ -244,6 +244,13 @@ def offers_green_option(supplier_id: str | None, contract_id: str | None) -> boo
     return contract is not None and contract.green_option
 
 
+def sold_without_domicile(supplier_id: str | None, contract_id: str | None) -> bool:
+    """True when this product is sold to a connection nobody is domiciled at
+    and its card bills that energy fund, read from the registry."""
+    contract = _contract(supplier_id, contract_id)
+    return contract is not None and contract.non_domiciled
+
+
 def effective_kind(
     supplier_id: str | None, contract_id: str | None, *, quarter_hourly: bool = False
 ) -> str:
@@ -332,5 +339,6 @@ __all__ = [
     "offers_green_option",
     "offers_quarter_hourly",
     "settlement_answer",
+    "sold_without_domicile",
     "takes_signing_rate",
 ]

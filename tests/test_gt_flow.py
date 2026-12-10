@@ -9,6 +9,7 @@ from custom_components.be_electricity_prices.const import (
     DSO_CHOICES,
     SPOT_PRICED_CONTRACT_KINDS,
 )
+from custom_components.be_electricity_prices.entry_answers import asks_domicile
 from custom_components.be_electricity_prices.providers import EXTRACTORS, effective_kind
 
 # Every contract, and both settlements of the ones sold on two: the whole point
@@ -91,6 +92,11 @@ async def test_where_the_flow_lands(
         # Offered only where the card prices a green option, likewise.
         assert contract.green_option, (sid, contract.id)
         result = await cfg(flow, {const.CONF_GREEN_OPTION: True})
+    # Asked on a Flemish residential card, and there always.
+    asked = result.get("step_id") == "domicile"
+    assert asked == asks_domicile(region, sid, contract.id), (sid, contract.id)
+    if asked:
+        result = await cfg(flow, {const.CONF_DOMICILED: False})
     if result.get("step_id") == "dso_tariff_mode":
         result = await cfg(flow, {const.CONF_DSO_TARIFF_MODE: const.DSO_MODE_SIMPLE})
     landed = result.get("step_id")

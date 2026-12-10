@@ -202,6 +202,12 @@ baked with the other annual fees, which charged a professional Flanders entry
 12,18 EUR/month against an invoiced 10,07, about 25 EUR/yr on `current_year_cost`,
 the compare quote and the config-flow estimate alike.
 
+The residential cards print the fund a **domiciled** household pays, 0 since 2023. A
+connection nobody is domiciled at, a second home for one, pays the non-residential rate
+instead, and an entry that says so on the `domicile` step bills it off the Flemish
+government's table for the year of each month billed (`resolve_domicile`,
+`energy_fund.py`; see [config-flow.md](config-flow.md#domicile-whether-someone-is-domiciled-at-a-flemish-connection)).
+
 Injection is the other, and is conditional: residentially it is VAT-exempt and never VAT-scaled,
 but professional cards tax it at 21% (*"Le prix d'injection est soumis a la TVA"*,
 the reverse of the residential wording). An extractor whose card taxes it sets

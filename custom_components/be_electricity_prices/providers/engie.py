@@ -54,6 +54,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from typing import Final
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -153,6 +154,10 @@ class _ContractDef:
     def professional(self) -> bool:
         return self.segment == "P"
 
+
+# The product sold to a connection nobody is domiciled at: its Flemish card
+# bills the energy fund of the "sans domicile" row.
+_NON_DOMICILED: Final = "engie_empty_house"
 
 # Empty House became a three-year product in November 2026 and its code
 # moved from the open-ended "00" to "36". October's card and every one
@@ -671,7 +676,7 @@ def parse_snapshot(
             flanders_renewables = renewables
             energy_fund = _extract_energy_fund(
                 text,
-                sans_domicile=contract_id == "engie_empty_house",
+                sans_domicile=contract_id == _NON_DOMICILED,
                 professional=professional,
             )
         elif region_key == REGION_WALLONIA:
@@ -811,6 +816,7 @@ EXTRACTOR = SupplierExtractor(
             spot_indexed_injection=c.contract_id in _EPEXDAM_INJECTION_CONTRACTS,
             month_indexed_energy=c.contract_id in _EPEXDAM_ENERGY_CONTRACTS,
             green_option=c.kind == "dynamic",
+            non_domiciled=c.contract_id == _NON_DOMICILED,
         )
         for c in _CONTRACTS
     ),

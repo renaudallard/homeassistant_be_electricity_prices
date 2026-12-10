@@ -56,6 +56,9 @@ from .coordinator_profiles import (
     _seed_profile_cache,
 )
 from .coordinator_spots import _spot_is_sane, _spots_for_local_days
+from .energy_fund import held_table as held_energy_fund_table
+from .energy_fund import restore as restore_energy_fund
+from .entry_answers import reads_energy_fund_table
 from .excise_law import held_table as held_excise_table
 from .excise_law import restore as restore_excise_law
 from .fluvius import held_table as held_fluvius_table
@@ -189,6 +192,7 @@ class _PersistMixin:
         if isinstance(excise_table, dict):
             restore_excise_law(excise_table)
         restore_law_table(stored.get("law_archive"))
+        restore_energy_fund(stored.get("energy_fund"))
         restore_network_table(stored.get("network_archive"))
         fluvius_table = stored.get("fluvius_sheets")
         if isinstance(fluvius_table, dict):
@@ -688,6 +692,9 @@ class _PersistMixin:
         # archive kept of it.
         payload["excise_law"] = held_excise_table()
         payload["law_archive"] = held_law_table()
+        # The energy fund rates, where the entry bills them.
+        if reads_energy_fund_table(self.entry.data):
+            payload["energy_fund"] = held_energy_fund_table()
         # What the card archive kept of the network sheets, where the entry
         # may take its network from one.
         if reads_network_sheet(self.entry.data):

@@ -295,6 +295,13 @@ DEFAULT_DIRECT_DEBIT: Final = False
 CONF_GREEN_OPTION: Final = "green_option"
 DEFAULT_GREEN_OPTION: Final = False
 
+# Whether someone is domiciled at this Flemish connection. Only then is the
+# household a residential customer for the energy fund, which is what the
+# residential cards print; a second home pays the non-residential rate
+# (energy_fund.py). Defaults to True: the card as printed.
+CONF_DOMICILED: Final = "domiciled"
+DEFAULT_DOMICILED: Final = True
+
 CONF_API_KEY: Final = "api_key"
 # Price off the keyless day-ahead sources (energy-charts, then SMARD) without
 # an ENTSO-E key. Opt-in: an entry that skipped the key and never ticked this
@@ -719,6 +726,14 @@ EXCISE_LAW_URL: Final = (
 EXCISE_LAW_ARCHIVE_URL: Final = (
     "https://www.ejustice.just.fgov.be/cgi_loi/article.pl"
     "?language=fr&lg_txt=F&cn_search=2004122730&arch=070"
+)
+
+# The Flemish energy fund per calendar year, as the Flemish government
+# publishes it, read by energy_fund.py for a connection nobody is domiciled at.
+ENERGY_FUND_URL: Final = (
+    "https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/"
+    "energieheffingen/bijdrage-energiefonds-heffing-op-afnamepunten-van-elektriciteit/"
+    "tarief-van-de-bijdrage-energiefonds"
 )
 
 # Spot-price grid resolution. ENTSO-E publishes the Belgian day-ahead

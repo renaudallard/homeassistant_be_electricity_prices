@@ -494,7 +494,7 @@ All sensors share one device per config entry.
 | `network_component` | Distribution + transport EUR/kWh now (VAT-inclusive). |
 | `taxes_component` | Levies EUR/kWh now (VAT-inclusive). |
 | `fixed_fee_eur_per_year` | Supplier's flat annual subscription fee (EUR/year), parsed from the tariff card. |
-| `energy_fund_eur_per_month` | Flemish Energiefonds in EUR/month, as the card prints it for your contract (€0 outside Flanders, €0 for a domiciled residential customer in Flanders, and the non-residential figure on a professional contract). |
+| `energy_fund_eur_per_month` | Flemish Energiefonds in EUR/month, as the card prints it for your contract (€0 outside Flanders, €0 for a domiciled residential customer in Flanders, and the non-residential figure on a professional contract). With **Domicile** unticked (setup step 8), the non-residential rate the Flemish government publishes for the year instead. |
 | `current_year_cost` | Running bill **since 1 January**, or since your contract start date if you tick that option. Every kWh is priced at the tariff that applied when you used it: past months bill on their own card where the supplier archives historical cards (Aspiravi / Belvus / Bolt fix / Cociter / DATS 24 / EBEM / Ecopower / Elegant / Eneco / energie.be / Energy Knights / EnergyVision / Engie / Frank / Luminus / Mega / OCTA+ / social tariff / TotalEnergies / Trevion / Wase Wind), and for every supplier from August 2026 on (May 2026 for Ecofix, November 2026 for Dots Energy) through the project's [card archive](#the-card-archive), on the current one as a stand-in where neither has it (with that month's own federal levies), dynamic contracts replay each hour's actual spot, and annual fees pro-rate across the year. Under the Walloon compensation regime injection nets against consumption and the energy term is floored at zero, so a value that stops moving while you keep injecting is that floor rather than a stalled sensor. Changed supplier during the year? Record the switch and each contract is billed on its own supplier's cards for its own days, listed in the `previous_contracts` attribute: see [Switching supplier during the year](#switching-supplier-during-the-year). Configured in the **Energy meters** step. A refresh the recorder does not answer keeps the last figure rather than publish a year priced at fees alone. Coverage and cost attributes (`hours_seen` / `hours_priced` / `hours_elapsed`, `days_seen` / `days_priced` / `days_elapsed`, `injection_hours_uncredited`, `capacity_ytd_eur`, `fees_ytd_eur` and the rest) say how complete the figure is: read them with [When the year-to-date looks too low](#when-the-year-to-date-looks-too-low), and see [docs/entities.md](./docs/entities.md) for the full list. |
 | `current_month_cost` | The same bill as `current_year_cost` over the running month, which is the period a household budgets in and the one an invoice covers. Priced as its own window rather than sliced off the year, so under the Walloon compensation regime it nets **that month's** registers and twelve of these do not add up to the yearly figure; on every other regime they do, a first-year welcome credit included: the month takes the year's credit to date less the year's to the day before the month. What the year prices again on every tick can still set them apart: it bills every month's Flemish capacity charge on today's twelve-month mean where each month kept the mean of its own end, so a household whose peaks rose this year sees its months add up to less than the year, and it reads a volume tier off today's yearly volume and prices a month no card was kept for on the card in hand. Carries the same breakdown attributes as `current_year_cost`, counted over the month only, with `_ytd` in a name read `_mtd` (`consumption_mtd_kwh`, `injection_mtd_kwh`, `capacity_mtd_eur`, `fees_mtd_eur`, `standing_charges_mtd_eur` and the rest). `welcome_credit_eur` is the credit the month's figure carries and `previous_contracts_eur` the earlier contracts' share of the month. Resets on the 1st. See [docs/entities.md](./docs/entities.md). |
 | `tomorrow_prices_available` | Binary sensor. ON when the price table covers at least one hour with tomorrow's local date **and** the supplier's published validity still covers tomorrow. Useful as a trigger for dynamic-tariff automations that should only fire after ENTSO-E publishes the next-day curve (~13:00 CET). For fixed/variable contracts it is ON throughout the month, midnight included, but flips OFF on the last day of a month whose card stops at month-end, since next month's rates are not published yet. A dynamic contract whose card stops at month-end turns ON that day too once ENTSO-E publishes, and on the days after it while next month's card is late, up to the 7 days past its end that make the card stale: its tomorrow is the day-ahead curve on the current card's formula, which next month's card may still change. A card that states no validity date is taken to end with the month its title names (Bolt, TotalEnergies). A product the supplier has withdrawn stays ON on its last card, which is the one every day is priced off. |
@@ -723,7 +723,24 @@ dropped rather than billed on the new card.
    answer, it is hidden on every other contract and dropped when you switch
    to one. Engie's pro Easy and Flow cards up to September 2025 print the
    same option, and a contract signed on one is billed without it.
-8. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
+8. **Domicile** *(Flemish residential contracts only)* — whether someone is
+   domiciled at the address. Flanders charges an energy fund contribution per
+   connection every month: nothing for a household domiciled there, which is
+   the figure residential cards print, and the non-residential rate for any
+   other connection, a second home for example (10,07 € a month in 2026 and
+   10,61 € in 2027, without VAT). Engie Empty House, sold to such a
+   connection, bills that rate already and is not asked. Unticked, the integration reads that rate
+   for each year off the Flemish government's
+   [tariff page](https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/energieheffingen/bijdrage-energiefonds-heffing-op-afnamepunten-van-elektriciteit/tarief-van-de-bijdrage-energiefonds)
+   once a day and bills it in `energy_fund_eur_per_month` and in every cost,
+   each month at its own year's rate; until the page has been read, and for
+   a year it does not list yet, the card's figure is billed and a warning is
+   logged. Ticked, as it is by
+   default, nothing changes. Not asked on a professional card, which prints
+   the non-residential rate already, on the social tariff, which exempts a
+   protected customer, or on the custom supplier, whose tax step takes the
+   fund as typed.
+9. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too
    (Bolt's variable cards, OCTA+ Boost Flex, Eco Boost Flex and Basic Online
@@ -735,7 +752,7 @@ dropped rather than billed on the new card.
    Walloon fixed and variable cards since mid 2025 say it is that day/night rule, so there
    it holds whatever meter you picked, a single-rate one included. TotalEnergies' Walloon cards say their day/night
    split does not apply under Impact and bill the single rate in every band.
-9. **ENTSO-E API key or keyless day-ahead prices** *(dynamic and monthly-indexed contracts, both of
+10. **ENTSO-E API key or keyless day-ahead prices** *(dynamic and monthly-indexed contracts, both of
    which price the commodity off spot; also offered, skippable, right after
    the Solar panels step, to every
    contract whose energy is indexed on the delivery month's mean and whose
@@ -781,7 +798,7 @@ dropped rather than billed on the new card.
    Ecofix's, and on Bolt and ComfyFlex the previous quarter's), until a later card
    settles the closed month or quarter where the supplier prints the index
    it closed at.
-10. **Capacity tariff peak source** *(Flanders only, not asked on an
+11. **Capacity tariff peak source** *(Flanders only, not asked on an
    exclusive-night circuit, whose peak is billed on the main entry: see
    [Exclusive-night meter circuit](#exclusive-night-meter-circuit), nor on an
    analog meter, billed on 2,5 kW)* — a sensor, or a fixed
@@ -809,13 +826,13 @@ dropped rather than billed on the new card.
    twice; the auto-pick refuses non-power sources. It runs at install, or
    when an edit moves the entry into Flanders; a later edit leaves a field
    you cleared empty.
-11. **Connection power** *(Brussels only)* — the contractual connection power
+12. **Connection power** *(Brussels only)* — the contractual connection power
    tier (≤ 1.44 / 1.44-6 / 6-9.6 / 9.6-13 / 13-18 / 18-36 / 36-56 / > 56 kVA).
    Brussels bills a Brugel OSP (Obligations de Service Public) annual fee
    scaled by this tier, and a connection above 13 kVA is billed Sibelga's
    own higher power term in place of the data-management charge; existing
    entries default to the 1.44-6 kVA tier.
-12. **Solar panels** — inverter capacity in kVA + the regime that applies:
+13. **Solar panels** — inverter capacity in kVA + the regime that applies:
    - **No solar panels** *(default)* — no extra sensors.
    - **Compensation regime** — Wallonia only, installations **certified before
      2024-01-01**, valid until 2030-12-31. Needs the inverter capacity, which
@@ -838,7 +855,7 @@ dropped rather than billed on the new card.
      meters and Brussels. Creates `injection_price`, ready for HA Energy,
      `projected_year_injection` and `rolling_year_injection`, plus the day and night
      injection price sensors on a bi-hourly or dynamic meter.
-13. **Energy meters** *(optional, all four / two fields are skippable)* —
+14. **Energy meters** *(optional, all four / two fields are skippable)* —
    feeds the `current_year_cost` sensor. Whichever way you wire it, every
    field wants a **cumulative** kWh reading, one that only ever climbs.
    A sensor that resets, such as a "this year" or "this month" total,

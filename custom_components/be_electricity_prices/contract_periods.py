@@ -60,6 +60,7 @@ from .const import (
     CONF_CONNECTION_KVA_TIER,
     CONF_CONTRACT,
     CONF_DAY_HOURS,
+    CONF_DOMICILED,
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
     CONF_KEYLESS_SPOTS,
@@ -254,9 +255,10 @@ _HOUSEHOLD_BLANKS = (
 
 # Questions a copy recorded before they were asked cannot answer. Whether the
 # meter counts draw and injection apart is the meter's own, and so is whether
-# Fluvius still reads it as analog, so a copy that answers keeps its answer;
-# one that does not say at all takes the entry's.
-_UNASKED_FACTS = (CONF_DOUBLE_FLOW_METER, CONF_ANALOG_METER)
+# Fluvius still reads it as analog, and whether someone was domiciled at the
+# connection may change with a switch too, so a copy that answers keeps its
+# answer; one that does not say at all takes the entry's.
+_UNASKED_FACTS = (CONF_DOUBLE_FLOW_METER, CONF_ANALOG_METER, CONF_DOMICILED)
 
 # Facts every contract takes from the entry, whatever its copy holds. The
 # hours a Flemish day register counts were set when the meter was installed

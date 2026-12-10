@@ -36,13 +36,21 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigFlowResult
 
-from .const import CONF_CONTRACT, CONF_DIRECT_DEBIT, CONF_GREEN_OPTION, CONF_SUPPLIER
-from .flow_schemas import _direct_debit_schema, _green_option_schema
+from .const import (
+    CONF_CONTRACT,
+    CONF_DIRECT_DEBIT,
+    CONF_DOMICILED,
+    CONF_GREEN_OPTION,
+    CONF_REGION,
+    CONF_SUPPLIER,
+)
+from .entry_answers import asks_domicile
+from .flow_schemas import _direct_debit_schema, _domicile_schema, _green_option_schema
 from .providers import offers_direct_debit, offers_green_option
 
 
 class _CardAnswersMixin:
-    """The direct-debit and green option steps of ``_WizardStepsMixin``."""
+    """The direct-debit, green option and domicile steps of ``_WizardStepsMixin``."""
 
     _data: dict[str, Any]
 
@@ -85,7 +93,7 @@ class _CardAnswersMixin:
         ):
             # Dropped for the reason the direct-debit answer is above.
             self._data.pop(CONF_GREEN_OPTION, None)
-            return await self._after_meter()
+            return await self._ask_domicile()
         return await self.async_step_green_option()
 
     async def async_step_green_option(
@@ -93,7 +101,29 @@ class _CardAnswersMixin:
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
-            return await self._after_meter()
+            return await self._ask_domicile()
         return self.async_show_form(
             step_id="green_option", data_schema=_green_option_schema(self._data)
+        )
+
+    async def _ask_domicile(self) -> ConfigFlowResult:
+        """Only a Flemish residential card, whose energy fund depends on it."""
+        if not asks_domicile(
+            self._data.get(CONF_REGION),
+            self._data.get(CONF_SUPPLIER),
+            self._data.get(CONF_CONTRACT),
+        ):
+            # Dropped for the reason the direct-debit answer is above.
+            self._data.pop(CONF_DOMICILED, None)
+            return await self._after_meter()
+        return await self.async_step_domicile()
+
+    async def async_step_domicile(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self._after_meter()
+        return self.async_show_form(
+            step_id="domicile", data_schema=_domicile_schema(self._data)
         )

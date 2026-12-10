@@ -1966,3 +1966,48 @@ records of 2025 to 2027; and on AIESH's 2027 grids of July 2025 and of 30
 November 2026, RESA's new 2027 grid and the two 2025 transport grids as
 served on 2026-12-02, with the listing of that day trimmed to the records of
 2025 to 2029.
+
+## Part 9: the Flemish energy fund, read from vlaanderen.be (`energy_fund.py`)
+
+### Why it exists
+
+Only a natural person domiciled at the connection is a residential customer for
+the Flemish energy fund, and pays nothing. Every other low-voltage connection
+pays the non-residential rate, a second home among them. The residential cards
+print the domiciled figure, so an entry whose household says on the `domicile`
+step that nobody is domiciled at the address (issue #197) needs the other rate.
+Most Flemish cards print it, under as many labels ("sans domicile",
+"niet-gedomicilieerd", "Résidence secondaire", "niet-residentieel"), but Wase
+Wind's print no fund at all and Dots' December 2026 cards still printed 2025's
+9,88 for 2026's 10,07, so it is read from the one publisher instead.
+
+### What it fetches and how
+
+`ENERGY_FUND_URL` (`const.py`), the Flemish government's "Tarief van de
+bijdrage energiefonds" page, a table with a column per calendar year (2023 to
+2027 on 10 December 2026) and a row per category. `parse` finds the table
+holding a header row of "Tarief in euro per maand (YYYY)" cells and the row
+labelled "Niet-residentiële afnemer", and refuses a table where the two do
+not pair up, the years are not ascending or a rate falls outside 1 to 100 EUR
+a month. Tables, rows and cells are split on their opening tags rather than
+matched to their closing ones, so a page of unclosed tags costs one pass, and
+the page is read under a 1 MiB cap (it runs to 84 KB).
+
+### Caching and failure
+
+`ensure_energy_fund` runs in the tick of an entry that bills the rate alone
+(`reads_energy_fund_table`, `entry_answers.py`), before the card is resolved,
+once a day under one lock, so entries ticking together read the page once. A
+failure keeps what is held and is retried after six hours; it logs a warning
+only while nothing is held, since the card's own figure is billed until a year
+has been read. A read that holds no rate for the running year, as on a
+1 January before the page lists it, logs a warning as well, once with each
+daily read. The table is held per year for the process, kept in the entry's
+store (the `energy_fund` key) and restored only into a year nothing holds
+yet. `resolve_domicile` bills the rate of the delivery month's year, so a
+month of 2026 takes 10,07 and one of 2027 10,61, and `_reresolve_snapshot`
+stamps the running year's rate, so a page read after a restart reaches the
+card in hand on the same tick.
+
+The parser is tested on the page as served on 2026-12-10
+(`tests/fixtures/vlaanderen_energiefonds_tarief.html`).

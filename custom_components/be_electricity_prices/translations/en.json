@@ -106,6 +106,16 @@
           "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
         }
       },
+      "domicile": {
+        "title": "Domicile (Flanders)",
+        "description": "Flanders charges an energy fund contribution every month on each electricity connection. A household domiciled at the address pays nothing, which is what residential tariff cards print. Any other connection, a second home for example, pays the non-residential rate.",
+        "data": {
+          "domiciled": "Someone is domiciled at this address"
+        },
+        "data_description": {
+          "domiciled": "Untick for a second home or any connection where nobody has their domicile. The Energy fund per month sensor and every cost then use the non-residential rate the Flemish government publishes for each year on vlaanderen.be, instead of the domiciled figure the card prints. Until that page has been read, and for a year it does not list yet, the card's figure is used."
+        }
+      },
       "dso_tariff_mode": {
         "title": "Distribution tariff (Wallonia)",
         "description": "How your DSO bills you for the network. 'Simple' / 'Bi-hourly' match the existing meter convention. 'Tarif Impact' uses the CWaPE 3-band hour-of-day rates (PIC 17-22, MEDIUM 7-11 + 22-1, ECO 1-7 + 11-17) and requires a smart meter.",
@@ -516,6 +526,16 @@
         },
         "data_description": {
           "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
+        }
+      },
+      "domicile": {
+        "title": "Domicile (Flanders)",
+        "description": "Flanders charges an energy fund contribution every month on each electricity connection. A household domiciled at the address pays nothing, which is what residential tariff cards print. Any other connection, a second home for example, pays the non-residential rate.",
+        "data": {
+          "domiciled": "Someone is domiciled at this address"
+        },
+        "data_description": {
+          "domiciled": "Untick for a second home or any connection where nobody has their domicile. The Energy fund per month sensor and every cost then use the non-residential rate the Flemish government publishes for each year on vlaanderen.be, instead of the domiciled figure the card prints. Until that page has been read, and for a year it does not list yet, the card's figure is used."
         }
       },
       "dso_tariff_mode": {

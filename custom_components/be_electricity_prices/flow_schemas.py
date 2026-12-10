@@ -97,6 +97,7 @@ from .const import (
     CONF_CUSTOM_TAX_REGIONAL_RENEWABLES,
     CONF_DAY_HOURS,
     CONF_DIRECT_DEBIT,
+    CONF_DOMICILED,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_GREEN_OPTION,
@@ -119,6 +120,7 @@ from .const import (
     DEFAULT_ANNUAL_CONSUMPTION_KWH,
     DEFAULT_CONNECTION_KVA_TIER,
     DEFAULT_DIRECT_DEBIT,
+    DEFAULT_DOMICILED,
     DEFAULT_GREEN_OPTION,
     DEFAULT_INCLUDE_VAT,
     DSO_MODE_BI_HORAIRE,
@@ -556,6 +558,19 @@ def _green_option_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_GREEN_OPTION,
                 default=bool(defaults.get(CONF_GREEN_OPTION, DEFAULT_GREEN_OPTION)),
+            ): BooleanSelector()
+        }
+    )
+
+
+def _domicile_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """The one box of the domicile step, its own step for the reason the
+    direct-debit box has one."""
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_DOMICILED,
+                default=bool(defaults.get(CONF_DOMICILED, DEFAULT_DOMICILED)),
             ): BooleanSelector()
         }
     )
