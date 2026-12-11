@@ -4920,7 +4920,7 @@ async def _check_card_freshness(
     if cociter is not None:
         for family, contract_id, head in (
             ("variable", "cociter_variable", "RCVar_YMR"),
-            ("trihoraire", "cociter_variable_impact", "RCVaI_YMR"),
+            ("trihoraire", "cociter_variable_impact", "RCVaI_SM3"),
             ("dynamic", "cociter_dynamic", "RCDyn_SM3"),
         ):
             # \d{2,8} with optional dashed groups, so a dashed or widened

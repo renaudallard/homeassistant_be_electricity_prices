@@ -78,8 +78,8 @@ _OFF_HOST = (
 async def test_a_cociter_card_off_its_site_is_not_followed(
     monkeypatch: pytest.MonkeyPatch, host: str
 ) -> None:
-    real = "https://www.cociter.be/wp-content/uploads/RCVaI_YMR_Coop-2611-fr.pdf"
-    crafted = f'<a href="{host}/wp-content/uploads/RCVaI_YMR_Coop-2612-fr.pdf">x</a>'
+    real = "https://www.cociter.be/wp-content/uploads/RCVaI_SM3_Coop-2611-fr.pdf"
+    crafted = f'<a href="{host}/wp-content/uploads/RCVaI_SM3_Coop-2612-fr.pdf">x</a>'
     page = f'{crafted}<a href="{real}">Novembre 2026</a>'
     monkeypatch.setattr(cociter, "fetch_text", AsyncMock(return_value=page))
     assert await cociter._find_latest(None, cociter._VAI_RE) == (real, "2026-11")  # type: ignore[arg-type]

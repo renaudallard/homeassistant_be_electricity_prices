@@ -572,7 +572,7 @@ def test_a_trihoraire_month_settles_each_band_on_the_next_card() -> None:
     )
     snap = _settle(
         "cociter_variable_impact",
-        "RCVaI_YMR",
+        "RCVaI_SM3",
         {"2608": august, "2609": september},
         date(2026, 8, 1),
     )
@@ -649,7 +649,7 @@ def test_a_month_its_card_prints_capped_settles_on_the_next_card() -> None:
     december = fixture_text("cociter_vai_2612.pdf")
     snap = _settle(
         "cociter_variable_impact",
-        "RCVaI_YMR",
+        "RCVaI_SM3",
         {"2612": december, "2701": _january_from(december)},
         date(2026, 12, 1),
     )
@@ -660,6 +660,25 @@ def test_a_month_its_card_prints_capped_settles_on_the_next_card() -> None:
     assert energy.pic == pytest.approx(0.212, abs=1e-6)
     assert energy.medium == pytest.approx(0.1802, abs=1e-6)
     assert energy.eco == pytest.approx(0.1484, abs=1e-6)
+    assert snap.provisional is False
+
+
+def test_a_listing_with_the_old_trihoraire_name_still_settles() -> None:
+    """Cociter renamed its trihoraire cards from RCVaI_YMR to RCVaI_SM3 on
+    10 December 2026. The archive replays its September to November rows
+    against the listings stored with them, which link only the old name,
+    so a month must still be found and settled from such a listing."""
+    december = fixture_text("cociter_vai_2612.pdf")
+    snap = _settle(
+        "cociter_variable_impact",
+        "RCVaI_YMR",
+        {"2612": december, "2701": _january_from(december)},
+        date(2026, 12, 1),
+    )
+    assert snap is not None
+    assert "RCVaI_YMR_Coop-2612" in snap.source_url
+    assert isinstance(snap.energy, ImpactRates)
+    assert snap.energy.pic == pytest.approx(0.212, abs=1e-6)
     assert snap.provisional is False
 
 

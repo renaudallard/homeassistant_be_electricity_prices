@@ -29,8 +29,9 @@ Cociter publishes monthly tariff cards under predictable filenames at
 https://www.cociter.be/electricite/cartes-tarifaires/:
 
     RCVar_YMR_Coop-YYMM-fr.pdf   - variable contract (BELIX-indexed)
-    RCVaI_YMR_Coop-YYMM-fr.pdf   - variable trihoraire, BELIX-indexed on the
-                                   three CWaPE Impact bands (first card: 09/2026)
+    RCVaI_SM3_Coop-YYMM-fr.pdf   - variable trihoraire, BELIX-indexed on the
+                                   three CWaPE Impact bands (first card: 09/2026,
+                                   named RCVaI_YMR_Coop until 10 December 2026)
     RCDyn_SM3_Coop-YYMM-fr.pdf   - dynamic contract (quarter-hourly BELPEX)
 
 YYMM is e.g. ``2604`` for April 2026. Each card includes the energy
@@ -133,9 +134,13 @@ _DYN_RE = re.compile(
 )
 # The trihoraire family differs from the variable one by a single letter
 # (RCVaI against RCVar), which no amount of case folding can confuse: the
-# patterns are IGNORECASE and "i" is still not "r".
+# patterns are IGNORECASE and "i" is still not "r". On 10 December 2026
+# Cociter renamed every card of the family from RCVaI_YMR to RCVaI_SM3 and
+# took the old files down. The old name stays matched: the archive replays
+# its September to November rows against listings that link only it.
 _VAI_RE = re.compile(
-    r'href="(https?://[^"]*RCVaI_YMR_Coop-(\d{4})-fr(?:-\d+)?\.pdf)"', re.IGNORECASE
+    r'href="(https?://[^"]*RCVaI_(?:YMR|SM3)_Coop-(\d{4})-fr(?:-\d+)?\.pdf)"',
+    re.IGNORECASE,
 )
 
 # Cociter prints one row per Wallonian DSO it serves; the labels are the
@@ -334,6 +339,7 @@ async def probe(
 _DISCOVER_FAMILIES = {
     "RCVar_YMR": "cociter_variable",
     "RCVaI_YMR": "cociter_variable_impact",
+    "RCVaI_SM3": "cociter_variable_impact",
     "RCDyn_SM3": "cociter_dynamic",
 }
 
@@ -342,7 +348,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     """Return contract ids visible in Cociter's monthly card index.
 
     Cociter's listing publishes one PDF per (family, month). Map the
-    family prefix (RCVar_YMR / RCDyn_SM3) back to our contract id and
+    family prefix (RCVar_YMR / RCVaI_SM3 / RCDyn_SM3) back to our contract id and
     surface anything else verbatim: that's the new-product signal.
     """
     try:
