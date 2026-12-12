@@ -282,6 +282,14 @@ _CASES: list[tuple[str, str, Callable[[], SupplierSnapshot]]] = [
         ),
     ),
     (
+        "engie",
+        "engie_pro_direct_online",
+        lambda: engie.parse_snapshot(
+            "engie_pro_direct_online",
+            {REGION_WALLONIA: fixture_text("engie_pro_direct_online_w_2026-12.pdf")},
+        ),
+    ),
+    (
         "eneco",
         "power_flex",
         lambda: eneco.parse_snapshot(

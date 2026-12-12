@@ -65,8 +65,8 @@ one snapshot (`engie.py`).
 
 ## Contracts
 
-Eighteen products are declared in `_CONTRACTS` (`engie.py`): ten
-residential, and eight professional editions of the same families. Every
+Nineteen products are declared in `_CONTRACTS` (`engie.py`): ten
+residential, and nine professional editions of the same families. Every
 `Contract` exposed to the registry (`engie.py`) sets `regions` from the
 contract's `months_per_region` keys (`engie.py`) and `professional` from
 its `segment`; `spot_indexed_injection` and `month_indexed_energy` are both set from `_EPEXDAM_INJECTION_CONTRACTS`,
@@ -90,6 +90,7 @@ them, matching the framework note at `_rates.py`.
 | `engie_empty_house` | Engie Empty House | variable | V, W, B | GREY, I. Mono-only card for vacant homes; bills the `sans domicile` energy fund. Duration slug `36` since November 2026, `00` before (see `renumbered` below). |
 | `engie_pro_easy_fixed` | Engie Easy Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. 12-month in every region, including Brussels. |
 | `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. GREY before October 2025 (see `recoloured` below). |
+| `engie_pro_direct_online` | Engie Direct Online (pro) | variable | V, W, B | GREY, I, `segment=P`, where the residential card is GREEN. 12-month in every region. First card December 2025. |
 | `engie_pro_dynamic` | Engie Dynamic (pro) | dynamic | V, W, B | GREY, I, `segment=P`. Formula not grossed at parse time (the card is ex-VAT throughout). |
 | `engie_pro_empower_fixed` | Engie Empower Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. |
 | `engie_pro_empower_variable` | Engie Empower Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
@@ -110,8 +111,8 @@ only for the feed-in Engie pays a protected customer
 
 ### The professional editions
 
-Engie publishes a professional card for every family except Direct Online and
-Basic Online, at the same endpoint with `segment=P` and `_P_` in the document
+Engie publishes a professional card for every family except Basic Online, at
+the same endpoint with `segment=P` and `_P_` in the document
 slug (`_slug`, `engie.py`). `_ContractDef.segment` carries it and
 `_ContractDef.professional` is derived from it (`engie.py`).
 
@@ -822,6 +823,8 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_pro_easy_fixed_w_2026-11.pdf` | Easy Fixed pro, Wallonia, **November 2026**. |
 | `engie_pro_easy_fixed_b_2025-01.pdf` | Easy Fixed pro, Brussels, **January 2025**, with the `Option énergie verte(4)` column the pro Easy and Flow cards print up to September 2025. |
 | `engie_pro_easy_variable_w_2024-12.pdf` | Easy Variable pro, Wallonia, **December 2024**, the same column, ENDEX101 at 99,61. |
+| `engie_pro_direct_online_w_2025-12.pdf` | Direct Online pro, Wallonia, **December 2025**, the first card ("Direct Online pro Variable 1 an"), printed at November's EPEXDAM (86,19). |
+| `engie_pro_direct_online_w_2026-12.pdf` | Direct Online pro, Wallonia, **December 2026**, printed at November's EPEXDAM (232,86), with the `Option énergie verte(4)` column. |
 | `engie_pro_flow_w_2024-11.pdf` | Flow pro, Wallonia, **November 2024**, under `12` ("FLOW pro Variable 1 an"), printed at October's EPEXDAM (77,89). |
 | `engie_pro_flow_w_2024-12.pdf` | Flow pro, Wallonia, **December 2024**, under `12`, naming November's EPEXDAM (108,94). |
 | `engie_pro_flow_w_2025-01.pdf` | Flow pro, Wallonia, **January 2025**, under GREY `24` ("FLOW pro Variable 2 ans"), naming December's EPEXDAM (105,22). |

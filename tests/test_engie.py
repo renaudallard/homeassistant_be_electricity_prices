@@ -1602,8 +1602,8 @@ def test_pro_contracts_are_registered() -> None:
     assert "engie_pro_easy_variable" in contract_ids
     assert "engie_pro_dynamic" in contract_ids
     assert "engie_pro_empower_flextime" in contract_ids
-    # Direct Online and Basic Online are residential-only.
-    assert "engie_pro_direct_online" not in contract_ids
+    assert "engie_pro_direct_online" in contract_ids
+    # Basic Online is residential-only.
     assert "engie_pro_basic_online" not in contract_ids
 
 
@@ -1624,6 +1624,62 @@ def test_pro_document_url_switches_segment() -> None:
     assert "E_EASY_P_GREEN_C_I_12_B_F" in _document_url(
         _CONTRACTS_BY_ID["engie_pro_easy_variable"], "B", month, 0
     )
+    # The pro Direct Online is GREY where the residential one is GREEN, and
+    # runs 12 months in Brussels too.
+    direct = _CONTRACTS_BY_ID["engie_pro_direct_online"]
+    for region in ("V", "W", "B"):
+        assert f"document=E_DIRECT_ONLINE_P_GREY_C_I_12_{region}_F&" in (
+            _document_url(direct, region, month, 0)
+        )
+
+
+def test_pro_direct_online_card() -> None:
+    """December 2026's Walloon card: "Normal = 1,3423 + (0,1132 x EPEXDAM)"
+    ex VAT on the delivery month's EPEXDAM, printed at November's 232,86 as
+    27,702 c/kWh, and the feed-in "-1,3570 + (0,0487 x EPEXDAM)" as 9,983."""
+    snap = parse_snapshot(
+        "engie_pro_direct_online",
+        {REGION_WALLONIA: fixture_text("engie_pro_direct_online_w_2026-12.pdf")},
+    )
+    assert snap.publication_label == "Décembre 2026"
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed
+    assert energy.current == pytest.approx(0.27702)
+    assert energy.peak == pytest.approx(0.30613)
+    assert energy.offpeak == pytest.approx(0.24474)
+    assert energy.exclusive_night == pytest.approx(0.24474)
+    assert energy.yearly_fixed_fee == pytest.approx(30.0)
+    assert energy.formula_factor == pytest.approx(1.132)
+    assert energy.formula_base == pytest.approx(0.013423)
+    assert energy.current == pytest.approx(1.132 * 0.23286 + 0.013423, abs=1e-5)
+    assert energy.day_night_under_impact
+    assert snap.injection is not None
+    assert snap.injection.month_indexed
+    assert snap.injection.current == pytest.approx(0.09983)
+    assert snap.injection.factor == pytest.approx(0.487)
+    assert snap.injection.base == pytest.approx(-0.01357)
+    assert snap.taxes.vat_rate == pytest.approx(0.21)
+    assert snap.taxes.wallonia_renewables == pytest.approx(0.03)
+    assert snap.taxes.federal_excise_bands == (
+        (20_000.0, pytest.approx(0.0111)),
+        (50_000.0, pytest.approx(0.009)),
+        (1_000_000.0, pytest.approx(0.0083)),
+    )
+    assert set(snap.dsos) == {"aieg", "aiesh", "ores", "resa", "rew"}
+
+    # The first card, December 2025's, headed "Direct Online pro Variable 1
+    # an": "Normal = 1,7972 + (0,1197 x EPEXDAM)" at 86,19 is 12,114.
+    first = parse_snapshot(
+        "engie_pro_direct_online",
+        {REGION_WALLONIA: fixture_text("engie_pro_direct_online_w_2025-12.pdf")},
+    )
+    assert first.publication_label == "Décembre 2025"
+    assert isinstance(first.energy, VariableRates)
+    assert first.energy.current == pytest.approx(0.12114)
+    assert first.energy.formula_factor == pytest.approx(1.197)
+    assert first.energy.formula_base == pytest.approx(0.017972)
+    assert first.taxes.energy_contribution == pytest.approx(0.0019261)
 
 
 def test_a_renumbered_term_keeps_its_old_code_for_the_months_before() -> None:

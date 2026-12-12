@@ -8351,8 +8351,10 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # five to each region's professional static cell. Wase Wind adds
         # Vast-variabel, a month-indexed card that reads in about 0,7 s, and
         # Vast, a fixed card sold from 2027 that reads in about 0,8 s.
+        # Engie's pro Direct Online adds one to each region's professional
+        # static cell, at the 0,3 s an Engie card costs.
         ("flanders", "static", False): 62,
-        ("flanders", "static", True): 25,
+        ("flanders", "static", True): 26,
         # 26 before EnergyVision's tiered range: GS1800V, GSVI3 and GSLP all
         # settle on a monthly index once their tranche is spent, so they land
         # in the spot cell rather than the static one. Re-costed with them:
@@ -8379,7 +8381,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         ("flanders", "slot", False): 2,
         ("flanders", "slot", True): 1,
         ("wallonia", "static", False): 51,
-        ("wallonia", "static", True): 25,
+        ("wallonia", "static", True): 26,
         # 13 before EnergyVision's 1.800 kWh contract gained Wallonia, on
         # the French publication of the same card. Monthly-indexed, so the
         # spot cell. 14 before Eneco Zon & Wind Dynamisch was sold in
@@ -8392,7 +8394,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         ("wallonia", "slot", False): 6,
         ("wallonia", "slot", True): 1,
         ("brussels", "static", False): 27,
-        ("brussels", "static", True): 25,
+        ("brussels", "static", True): 26,
         # 7 before EnergyVision's 1.800 kWh contract gained Brussels, where
         # it is published as Brusol on another site, and 8 before Brusol's
         # own Groene stroom joined it. Both settle on a monthly index, so

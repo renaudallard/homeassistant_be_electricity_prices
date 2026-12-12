@@ -5377,6 +5377,7 @@ _INJECTION_SHAPE: dict[str, str] = {
     "engie_direct_online": "month",
     "engie_basic_online": "month",
     "engie_empty_house": "month",
+    "engie_pro_direct_online": "month",
     "engie_pro_empower_variable": "month",
     "engie_pro_flow": "month",
     "engie_pro_empty_house": "month",

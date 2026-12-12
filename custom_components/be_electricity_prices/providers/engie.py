@@ -286,9 +286,9 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # supplier (social.py), which reads this card only for its feed-in.
     #
     # The professional editions. Engie publishes one for every family
-    # except Direct Online and Basic Online, which are residential-only.
-    # Note the Brussels term differs from the residential catalogue: the
-    # pro cards run 12 / 24 months there too, not 36 / 48.
+    # except Basic Online, which is residential-only. Note the Brussels term
+    # differs from the residential catalogue: the pro cards run 12 / 24
+    # months there too, not 36 / 48.
     _ContractDef(
         contract_id="engie_pro_easy_fixed",
         label="Engie Easy Fixed (pro)",
@@ -310,6 +310,18 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
         recoloured=_PRO_GREY_BEFORE_OCTOBER_2025,
+    ),
+    _ContractDef(
+        # GREY, where the residential card is GREEN. The first card is
+        # December 2025's.
+        contract_id="engie_pro_direct_online",
+        label="Engie Direct Online (pro)",
+        kind="variable",
+        family="DIRECT_ONLINE",
+        color="GREY",
+        rate="I",
+        months_per_region={_V: "12", _W: "12", _B: "12"},
+        segment="P",
     ),
     _ContractDef(
         contract_id="engie_pro_dynamic",
@@ -764,6 +776,7 @@ _EPEXDAM_INJECTION_CONTRACTS: frozenset[str] = frozenset(
         "engie_direct_online",
         "engie_basic_online",
         "engie_empty_house",
+        "engie_pro_direct_online",
         "engie_pro_empower_variable",
         "engie_pro_empower_flextime",
         "engie_pro_flow",
@@ -772,7 +785,7 @@ _EPEXDAM_INJECTION_CONTRACTS: frozenset[str] = frozenset(
 )
 
 # The variable contracts whose ENERGY is indexed on the delivery month's mean.
-# The same ten today, and written OUT rather than derived: the two are
+# The same eleven today, and written OUT rather than derived: the two are
 # independent properties of a card and one set serving both says they cannot
 # move apart. They can. A card may index the feed-in credit on the monthly
 # EPEXDAM and still print an energy rate published in advance, which is
@@ -792,6 +805,7 @@ _EPEXDAM_ENERGY_CONTRACTS: frozenset[str] = frozenset(
         "engie_direct_online",
         "engie_basic_online",
         "engie_empty_house",
+        "engie_pro_direct_online",
         "engie_pro_empower_variable",
         "engie_pro_empower_flextime",
         "engie_pro_flow",
