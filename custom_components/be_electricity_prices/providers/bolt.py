@@ -116,17 +116,13 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import (
-    Contract,
-    TariffKind,
-    VariableRates,
-    vat_basis,
-)
+from ._rates import Contract, TariffKind, VariableRates
 from ._settle import settled_registers, settled_spp_registers, settles_registers
 from ._validity import (
     archive_validity_check,
     parse_valid_until,
 )
+from ._vat_basis import vat_basis
 from .base import (
     CardNotReadableError,
     ExtractorError,

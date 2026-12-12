@@ -109,12 +109,12 @@ from ._rates import (
     TariffKind,
     VariableRates,
     fixed_or_variable_rates,
-    vat_basis,
 )
 from ._validity import (
     archive_validity_check,
     parse_valid_until,
 )
+from ._vat_basis import vat_basis
 from .base import (
     ExtractorError,
     SupplierExtractor,

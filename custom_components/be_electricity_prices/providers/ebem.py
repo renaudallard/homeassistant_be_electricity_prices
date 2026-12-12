@@ -86,19 +86,13 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import (
-    Contract,
-    EnergyRates,
-    InjectionRates,
-    TariffKind,
-    VariableRates,
-    vat_basis,
-)
+from ._rates import Contract, EnergyRates, InjectionRates, TariffKind, VariableRates
 from ._settle import settled_injection
 from ._validity import (
     archive_validity_check,
     scan_month_end,
 )
+from ._vat_basis import vat_basis
 from .base import (
     DsoOverlay,
     ExtractorError,

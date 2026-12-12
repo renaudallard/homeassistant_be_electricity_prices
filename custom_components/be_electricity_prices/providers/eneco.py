@@ -87,13 +87,13 @@ from ._rates import (
     InjectionRates,
     VariableRates,
     last_card_month,
-    vat_basis,
 )
 from ._settle import settled_injection
 from ._validity import (
     archive_validity_check,
     parse_valid_until,
 )
+from ._vat_basis import vat_basis
 from .base import (
     ExtractorError,
     SupplierExtractor,

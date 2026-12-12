@@ -169,7 +169,7 @@ its own basis; `TaxOverlay.card_vat_rate` records it. Three suppliers state none
 (Bolt, energie.be, OCTA+ since June 2026), so their parsers gross the energy formula
 by the residential rate as an assumption, recorded as `TaxOverlay.assumed_vat_rate`.
 `resolve_vat_rate` (`providers/_resolve.py`), the first step of `_resolve_snapshot`,
-moves exactly those coefficients (`_rates.vat_grossed_fields`) onto the rate of the
+moves exactly those coefficients (`_vat_basis.vat_grossed_fields`) onto the rate of the
 month being billed (`vat_rates.residential_vat`), sets an ex-VAT card's assumed
 `vat_rate` to it (Ecopower, were its sentence to go missing), and gives a
 professional card the month's standard rate. The regulated figures published

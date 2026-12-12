@@ -74,9 +74,9 @@ from .providers._rates import (
     EnergyRates,
     InjectionRates,
     SpotMonthlyRates,
-    rescale_vat,
 )
 from .providers._resolve import card_residential_vat, without_welcome_credit
+from .providers._vat_basis import rescale_vat
 from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,

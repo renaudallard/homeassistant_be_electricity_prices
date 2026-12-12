@@ -59,8 +59,8 @@ from ._rates import (
     InjectionRates,
     SpotMonthlyRates,
     VariableRates,
-    rescale_vat,
 )
+from ._vat_basis import rescale_vat
 from .base import DsoOverlay, SupplierSnapshot
 
 

@@ -51,6 +51,8 @@ from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
     SpotMonthlyRates,
+)
+from custom_components.be_electricity_prices.providers._vat_basis import (
     vat_basis,
     vat_grossed_fields,
 )

@@ -58,12 +58,8 @@ import aiohttp
 from ..const import (
     WELCOME_CREDIT_PRO_RATA,
 )
-from ._rates import (
-    Contract,
-    EnergyRates,
-    InjectionRates,
-    vat_basis,
-)
+from ._rates import Contract, EnergyRates, InjectionRates
+from ._vat_basis import vat_basis
 
 
 @dataclass(frozen=True, kw_only=True)

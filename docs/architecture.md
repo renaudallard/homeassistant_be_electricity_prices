@@ -164,6 +164,7 @@ relative to that package directory.
 | `diagnostics.py` | The HA download-diagnostics payload for an entry (config, snapshot metadata, last error), redacting the ENTSO-E key, the household's sensor entity ids and a typed entry title. |
 | `providers/base.py` | The extractor protocol and what a parsed card amounts to: `SupplierExtractor`, `SupplierSnapshot`, `DsoOverlay`, `TaxOverlay`, and the fetch / probe / archive callable types. |
 | `providers/_rates.py` | The shapes a card can print: `Contract`, the six `EnergyRates` shapes and `InjectionRates`. Data only, so an extractor can build one without reaching into the pricing engine. |
+| `providers/_vat_basis.py` | The VAT basis of an energy leg: the fields a parser grosses by the card's VAT rate (`vat_grossed_fields`), moving them onto another rate (`rescale_vat`), and the rate a card states or was assumed at (`vat_basis`). |
 | `providers/_resolve.py` | Turning a published card into the one a given household is billed on: VAT, the excise band, the direct-debit discount, the VREG ceiling, the Brussels power term and the volume tier. |
 | `providers/_settlement_grid.py` | The settlement a household chose on a card sold on two (`resolve_settlement_grid`): Frank's hourly formula moved to quarter-hours, Bolt's variable card read as its dynamic settlement. |
 | `providers/_green_option.py` | The green electricity option a household took (`resolve_green_option`), added to a dynamic card's base on the card's own basis and recorded on the leg for a typed signing base. |
