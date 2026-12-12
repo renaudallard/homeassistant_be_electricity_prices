@@ -149,6 +149,9 @@ class _ContractDef:
     # A colour Engie changed: the first month under the colour above, and
     # the colour the cards carried before it, filed the same way.
     recoloured: tuple[date, str] | None = None
+    # The card prices the green option ("Option énergie verte"), which the
+    # household takes or not.
+    green_option: bool = False
 
     @property
     def professional(self) -> bool:
@@ -228,6 +231,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         color="GREY",
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "36"},
+        green_option=True,
     ),
     _ContractDef(
         contract_id="engie_empower_fixed",
@@ -322,6 +326,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
+        green_option=True,
     ),
     _ContractDef(
         contract_id="engie_pro_dynamic",
@@ -332,6 +337,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
+        green_option=True,
     ),
     _ContractDef(
         contract_id="engie_pro_empower_fixed",
@@ -722,10 +728,13 @@ def parse_snapshot(
             publication_label=publication_label,
             valid_until=parse_valid_until(any_text),
             injection=injection,
-            # Printed beside the formula on the Dynamic cards alone, on the
-            # card's own basis like every figure here.
+            # On the card's own basis like every figure here. The pro Easy and
+            # Flow cards up to September 2025 print it too, and a contract
+            # signed on one is billed without it.
             green_option_eur_per_kwh=(
-                _extract_green_option(any_text) if contract.kind == "dynamic" else None
+                _extract_green_option(any_text, dynamic=contract.kind == "dynamic")
+                if contract.green_option
+                else None
             ),
         ),
         None if professional else printed_vat_rate(any_text, _VAT_RE),
@@ -829,7 +838,7 @@ EXTRACTOR = SupplierExtractor(
             # one set drives both flags.
             spot_indexed_injection=c.contract_id in _EPEXDAM_INJECTION_CONTRACTS,
             month_indexed_energy=c.contract_id in _EPEXDAM_ENERGY_CONTRACTS,
-            green_option=c.kind == "dynamic",
+            green_option=c.green_option,
             non_domiciled=c.contract_id == _NON_DOMICILED,
         )
         for c in _CONTRACTS

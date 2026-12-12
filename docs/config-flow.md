@@ -324,14 +324,15 @@ grants no reduction, the way `_after_contract` pops the settlement answer and
 
 Schema `_green_option_schema` (`flow_schemas.py`), one box, gated on `offers_green_option`
 (`providers/__init__.py`) reading `Contract.green_option`, set on Engie's two Dynamic
-contracts and on Dots' two. Engie's cards print the option per kWh beside the consumption
-formula, "Option énergie verte", and Dots' in a footnote, "Optie Dynamic Green"; each reader
+contracts and its pro Direct Online, and on Dots' two. Engie's cards print the option per
+kWh beside the consumption formula or rates, "Option énergie verte", and Dots' in a footnote, "Optie Dynamic Green"; each reader
 takes it into `SupplierSnapshot.green_option_eur_per_kwh` on the card's own basis. Its own step, after `direct_debit`, for the same reasons.
 
 `resolve_green_option` (`providers/_green_option.py`) adds the figure to the dynamic leg's
-base when the household took it and clears the field either way. It runs first in
-`_resolve_snapshot`, before the VAT steps, so they move it with the base it joins, and it
-records the amount on the leg (`DynamicRates.green_option_base`) so a signing base typed over
+base, or to every rate and formula base of a variable leg, when the household took it and
+clears the field either way. It runs first in `_resolve_snapshot`, before the VAT steps, so
+they move it with the base it joins, and it records the amount on the leg
+(`green_option_base`) so a signing base typed over
 the card's (`_manual_energy_leg`) keeps the option on top. `_green_option`
 (`entry_answers.py`) requires both halves, the answer following the household onto a
 comparison target whose card prices the option and nowhere else, and `_ask_green_option`

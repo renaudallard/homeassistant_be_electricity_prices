@@ -715,23 +715,26 @@ whose card prices it and nowhere else.
 
 Engie's Dynamic cards, residential and pro, print an optional supply of 100% Belgian green
 electricity per kWh beside the consumption formula ("Option énergie verte": 0,530 c€/kWh with
-VAT in December 2023, 1,060 since January 2024, 1,000 without VAT on the pro card). The
-reader keeps it as `SupplierSnapshot.green_option_eur_per_kwh`, the config flow asks the
-household whether it took it (`CONF_GREEN_OPTION`, unticked by default), and
-`resolve_green_option` (`providers/_green_option.py`) adds it to the dynamic leg's base,
-clearing the field either way. It runs first in `_resolve_snapshot`, on the card's own
+VAT in December 2023, 1,060 since January 2024, 1,000 without VAT on the pro card), and the
+pro Direct Online card prints it beside its rates (1,000 without VAT since its first card,
+December 2025). The reader keeps it as `SupplierSnapshot.green_option_eur_per_kwh`, the
+config flow asks the household whether it took it (`CONF_GREEN_OPTION`, unticked by
+default), and `resolve_green_option` (`providers/_green_option.py`) adds it to the dynamic
+leg's base, or on a variable leg to every printed rate and every formula base, so the
+monthly leg a month-indexed card is billed through carries it too, clearing the field
+either way. It runs first in `_resolve_snapshot`, on the card's own
 basis, so every VAT step after it moves the option with the base it joined, and the engine
 grosses a pro card's two alike. Only consumption takes it; the feed-in is untouched.
 Dots' Dynamic and Dynamic Insights cards price their Dynamic Green option the same way
 (0,419 c€/kWh with VAT on the November 2026 cards), read off the footnote both print.
 Engie's pro Easy and Flow cards up to September 2025 print the same option (1,000 c€/kWh
-without VAT) on a fixed or variable leg, which the resolver does not price: the reader
-drops that column, and a contract signed on one bills without it.
+without VAT), but those contracts are not asked: the reader reads no figure on them, and a
+contract signed on one bills without it.
 
-The leg records the amount (`DynamicRates.green_option_base`), as `resolve_volume_tier`
-records the tranche, because a signing base typed on the signed-rate step replaces the
-formula's base: `_manual_energy_leg` lays the typed base under the option rather than
-dropping it. `_green_option` (`entry_answers.py`) gates on the card in hand like
+The leg records the amount (`green_option_base` on the dynamic and variable legs, carried
+onto the monthly one), as `resolve_volume_tier` records the tranche, because a signing base
+typed on the signed-rate step replaces the formula's base: `_manual_energy_leg` lays the
+typed base under the option rather than dropping it. `_green_option` (`entry_answers.py`) gates on the card in hand like
 `_direct_debit`, so the comparison page carries the household's choice onto a target that
 prices the option and nowhere else.
 

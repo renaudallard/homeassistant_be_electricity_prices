@@ -90,7 +90,7 @@ them, matching the framework note at `_rates.py`.
 | `engie_empty_house` | Engie Empty House | variable | V, W, B | GREY, I. Mono-only card for vacant homes; bills the `sans domicile` energy fund. Duration slug `36` since November 2026, `00` before (see `renumbered` below). |
 | `engie_pro_easy_fixed` | Engie Easy Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. 12-month in every region, including Brussels. |
 | `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. GREY before October 2025 (see `recoloured` below). |
-| `engie_pro_direct_online` | Engie Direct Online (pro) | variable | V, W, B | GREY, I, `segment=P`, where the residential card is GREEN. 12-month in every region. First card December 2025. |
+| `engie_pro_direct_online` | Engie Direct Online (pro) | variable | V, W, B | GREY, I, `segment=P`, where the residential card is GREEN. 12-month in every region. First card December 2025. Prices the green option (`green_option`). |
 | `engie_pro_dynamic` | Engie Dynamic (pro) | dynamic | V, W, B | GREY, I, `segment=P`. Formula not grossed at parse time (the card is ex-VAT throughout). |
 | `engie_pro_empower_fixed` | Engie Empower Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. |
 | `engie_pro_empower_variable` | Engie Empower Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
@@ -341,11 +341,12 @@ The pro Easy (fixed and variable) and Flow cards up to September 2025 print one 
 column before the renewables one, headed `Option énergie verte(4)`: an optional 100%
 Belgian green supply, 1,000 c€/kWh ex VAT from January 2024, 0,500 in December 2023. Those
 products were grey then, "Optez pour une électricité 100 % verte et belge", and became
-green in October 2025, when the column went. Where that head is printed over the row
+green in October 2025, when the column went. The pro Direct Online, grey since its first
+card in December 2025, prints the same column at 1,000. Where that head is printed over the row
 (`_GREEN_OPTION_HEAD_RE`, 186 characters ahead at the farthest, within `_HEADER_REACH`),
 the column is dropped before counting, so the four tariffs read as on any other card.
-The option is priced on Dynamic legs only (`resolve_green_option`), so these cards bill
-without it, as a Dynamic card does for a household that did not take it. Until the reader
+Only the pro Direct Online asks the household for it (`resolve_green_option`), so the
+others bill without it, as a Dynamic card does for a household that did not take it. Until the reader
 dropped it, every one of those cards failed on `unexpected price column count for Engie
 variable: 5` (or `fixed: 5`), and the month billed the current card. A head printed over
 a row that lost its figure leaves three prices, which is refused
@@ -429,16 +430,19 @@ naming no month, a missing sentence counts as another unit.
   green, Wallonia green contribution, or Brussels green levy). Mandatory in every
   region (source comment `~1.5-3 c€/kWh`); raises on miss so a levy is never
   silently dropped.
-- `_extract_green_option` (`_engie_overlays.py`): on the Dynamic cards, the middle
-  of the Consommation row's three numbers under the `Option énergie verte(4)` head
-  (its line broken inside the head up to 2025, its words joined by pypdf 6.20),
-  the optional 100% Belgian green electricity priced per kWh: 1,060 c€/kWh with VAT since January 2024, 0,530 in
-  December 2023, and 1,000 / 0,500 without VAT on the pro card. None on a card
-  without the head; raises when the row then holds another count. Read on Dynamic
-  cards only: the pro Easy and Flow cards up to September 2025 print the same head,
-  and their option column is dropped instead (see the column counts above). The household
-  answers whether it took it (`CONF_GREEN_OPTION`) and `resolve_green_option` adds
-  it to the base (see `docs/pricing-model.md`).
+- `_extract_green_option` (`_engie_overlays.py`): the Consommation row's last
+  number but one under the `Option énergie verte(4)` head (its line broken inside
+  the head up to 2025, its words joined by pypdf 6.20), the optional 100% Belgian
+  green electricity priced per kWh: on the Dynamic cards 1,060 c€/kWh with VAT
+  since January 2024, 0,530 in December 2023, and 1,000 / 0,500 without VAT on the
+  pro card; on the pro Direct Online cards 1,000 without VAT. None on a card
+  without the head; raises when the row then holds another count than three on a
+  Dynamic card, or three, six or nine on a variable one. Read only on the
+  contracts flagged `green_option`: the pro Easy and Flow cards up to September
+  2025 print the same head, and their option column is only dropped (see the
+  column counts above). The household answers whether it took it
+  (`CONF_GREEN_OPTION`) and `resolve_green_option` adds it to the base, or to
+  every rate and formula base of a variable leg (see `docs/pricing-model.md`).
 
 ## Energy formula by TariffKind
 

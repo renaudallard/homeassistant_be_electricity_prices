@@ -79,29 +79,31 @@ def _extract_consumption_renewables(text: str) -> float:
     return to_float(nums[-1]) / 100.0
 
 
-# The head of the Dynamic cards' green option column, its footnote's number
-# after it: "Option énergie verte(4)", also printed on the pro Easy and Flow
-# cards up to September 2025, the line broken inside it on the cards up to
-# 2025, and read "énergieverte" by pypdf 6.20, which joins the words as
-# it joins "Typed'usage".
+# The head of the green option column, its footnote's number after it:
+# "Option énergie verte(4)", on the Dynamic and pro Direct Online cards, also
+# printed on the pro Easy and Flow cards up to September 2025, the line broken
+# inside it on the cards up to 2025, and read "énergieverte" by pypdf 6.20,
+# which joins the words as it joins "Typed'usage".
 _GREEN_OPTION_HEAD_RE = re.compile(r"Option\s*[ée]nergie\s*verte\(\d+\)")
 
 
-def _extract_green_option(text: str) -> float | None:
-    """The green option a Dynamic card prices per kWh, or None on a card
-    without the column.
+def _extract_green_option(text: str, *, dynamic: bool) -> float | None:
+    """The green option a card prices per kWh, or None on a card without the
+    column.
 
-    The Consommation row then carries three numbers: the estimated price, the
-    option and the regional renewable surcharge. Any other count is a layout
-    drift and raises, rather than pricing the option off another column.
+    The option is the Consommation row's last figure but one, before the
+    regional renewable surcharge. A Dynamic row carries one price ahead of
+    them, its estimate, and a variable row one, four or seven, as
+    ``_extract_energy`` reads them. Any other count is a layout drift and
+    raises, rather than pricing the option off another column.
     """
     if _GREEN_OPTION_HEAD_RE.search(text) is None:
         return None
     row = re.search(r"Consommation\(2\)([^\n]+)", text)
     nums = re.findall(r"[\d,.]+", row.group(1)) if row else []
-    if len(nums) != 3:
-        raise ExtractorError("Engie: green option column without its three figures")
-    return to_float(nums[1]) / 100.0
+    if len(nums) not in ((3,) if dynamic else (3, 6, 9)):
+        raise ExtractorError("Engie: green option column without its figures")
+    return to_float(nums[-2]) / 100.0
 
 
 def _extract_federal_excise(

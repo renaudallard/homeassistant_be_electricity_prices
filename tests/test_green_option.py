@@ -23,7 +23,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""The green electricity option a dynamic card prices per kWh (issue #183)."""
+"""The green electricity option a card prices per kWh (issue #183)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,10 @@ from typing import Any
 
 import pytest
 
-from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
+from custom_components.be_electricity_prices.cohort_legs import (
+    _cohort_energy_from_archived,
+    _manual_energy_leg,
+)
 from custom_components.be_electricity_prices.const import (
     CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
@@ -51,10 +54,18 @@ from custom_components.be_electricity_prices.providers import (
     dots,
     offers_green_option,
 )
+from custom_components.be_electricity_prices.providers._engie_overlays import (
+    _extract_green_option,
+)
 from custom_components.be_electricity_prices.providers._green_option import (
+    _VARIABLE_FIELDS,
     resolve_green_option,
 )
-from custom_components.be_electricity_prices.providers._rates import DynamicRates
+from custom_components.be_electricity_prices.providers._rates import (
+    DynamicRates,
+    SpotMonthlyRates,
+    VariableRates,
+)
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     SupplierSnapshot,
@@ -69,17 +80,30 @@ from tests import fixture_text
 from tests.harness import MockConfigEntry
 
 # The cards that print the option, and the figure each prints for it: 1,060
-# c€/kWh with VAT on the residential cards and 1,000 without it on the pro one.
+# c€/kWh with VAT on the residential cards and 1,000 without it on the pro ones.
 _CARDS = [
     ("engie_dynamic", "engie_dynamic_v.pdf", REGION_FLANDERS, 0.0106),
     ("engie_dynamic", "engie_dynamic_w.pdf", REGION_WALLONIA, 0.0106),
     ("engie_dynamic", "engie_dynamic_b.pdf", REGION_BRUSSELS, 0.0106),
     ("engie_dynamic", "engie_dynamic_v_2025-09.pdf", REGION_FLANDERS, 0.0106),
     ("engie_pro_dynamic", "engie_pro_dynamic_v.pdf", REGION_FLANDERS, 0.01),
+    (
+        "engie_pro_direct_online",
+        "engie_pro_direct_online_w_2026-12.pdf",
+        REGION_WALLONIA,
+        0.01,
+    ),
+    (
+        "engie_pro_direct_online",
+        "engie_pro_direct_online_w_2025-12.pdf",
+        REGION_WALLONIA,
+        0.01,
+    ),
 ]
 _OFFERED = {
     ("engie", "engie_dynamic"),
     ("engie", "engie_pro_dynamic"),
+    ("engie", "engie_pro_direct_online"),
     ("dots", "dots_dynamic"),
     ("dots", "dots_dynamic_insights"),
 }
@@ -108,7 +132,7 @@ def _entry(
 
 
 @pytest.mark.parametrize(("contract", "fixture", "region", "option"), _CARDS)
-def test_a_dynamic_card_reads_its_green_option(
+def test_a_card_reads_its_green_option(
     contract: str, fixture: str, region: str, option: float
 ) -> None:
     snap = parse_snapshot(contract, {region: fixture_text(fixture)})
@@ -124,6 +148,15 @@ def test_a_dynamic_card_reads_its_green_option(
 )
 def test_a_card_without_the_column_reads_none(contract: str, fixture: str) -> None:
     snap = parse_snapshot(contract, {REGION_FLANDERS: fixture_text(fixture)})
+    assert snap.green_option_eur_per_kwh is None
+
+
+def test_a_contract_not_asked_reads_no_figure() -> None:
+    """The pro Easy Variable's cards up to September 2025 print the column
+    too, and a contract signed on one is billed without it."""
+    text = fixture_text("engie_pro_easy_variable_w_2024-12.pdf")
+    assert _extract_green_option(text, dynamic=False) == pytest.approx(0.01)
+    snap = parse_snapshot("engie_pro_easy_variable", {REGION_WALLONIA: text})
     assert snap.green_option_eur_per_kwh is None
 
 
@@ -158,6 +191,17 @@ def test_a_green_option_column_short_of_its_figures_is_refused() -> None:
         parse_snapshot("engie_dynamic", {REGION_FLANDERS: short})
 
 
+def test_a_variable_row_short_of_its_figures_is_refused() -> None:
+    """Five figures are neither one, four nor seven prices with the option
+    and the renewables cost behind them."""
+    text = fixture_text("engie_pro_direct_online_w_2026-12.pdf")
+    row = "Consommation(2) 27,702 30,613 24,474 24,474 1,000 3,000"
+    assert text.count(row) == 1
+    short = text.replace(row, "Consommation(2) 27,702 30,613 24,474 1,000 3,000")
+    with pytest.raises(ExtractorError, match="green option"):
+        _extract_green_option(short, dynamic=False)
+
+
 def test_only_the_cards_printing_the_option_ask_for_it() -> None:
     offered = {
         (sid, c.id)
@@ -182,6 +226,64 @@ def test_the_option_joins_the_base_and_is_cleared() -> None:
     declined = resolve_green_option(snap, green=False)
     assert declined.energy == snap.energy
     assert declined.green_option_eur_per_kwh is None
+
+
+def _pro_direct_online() -> SupplierSnapshot:
+    return parse_snapshot(
+        "engie_pro_direct_online",
+        {REGION_WALLONIA: fixture_text("engie_pro_direct_online_w_2026-12.pdf")},
+    )
+
+
+def test_the_option_joins_every_rate_of_a_variable_card() -> None:
+    """The pro Direct Online card prints the option beside four rates, each
+    a formula on the delivery month's EPEXDAM: every rate and every base
+    takes it, the factors stay as printed."""
+    snap = _pro_direct_online()
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    took = resolve_green_option(snap, green=True)
+    assert isinstance(took.energy, VariableRates)
+    lifted = 0
+    for name in _VARIABLE_FIELDS:
+        before = getattr(energy, name)
+        if before is None:
+            assert getattr(took.energy, name) is None, name
+            continue
+        assert getattr(took.energy, name) == pytest.approx(before + 0.01), name
+        lifted += 1
+    # current, peak, offpeak, exclusive_night and their four bases.
+    assert lifted == 8
+    assert took.energy.current == pytest.approx(0.28702)
+    assert took.energy.formula_factor == energy.formula_factor
+    assert took.energy.green_option_base == pytest.approx(0.01)
+    assert took.injection == snap.injection
+    assert took.green_option_eur_per_kwh is None
+    assert resolve_green_option(took, green=True) is took
+    declined = resolve_green_option(snap, green=False)
+    assert declined.energy == energy
+
+
+def test_the_monthly_leg_of_a_variable_card_keeps_the_option() -> None:
+    """A month-indexed card is billed through a monthly leg built from it,
+    and a signing base typed over that leg's keeps the option on top."""
+    took = resolve_green_option(_pro_direct_online(), green=True)
+    leg = _cohort_energy_from_archived(took)
+    assert isinstance(leg, SpotMonthlyRates)
+    assert leg.base == pytest.approx(0.013423 + 0.01)
+    assert leg.base_peak == pytest.approx(0.012963 + 0.01)
+    assert leg.green_option_base == pytest.approx(0.01)
+    # At November's 232,86 EUR/MWh the leg gives back the rate with the option.
+    assert leg.factor * 0.23286 + leg.base == pytest.approx(0.28702, abs=1e-5)
+    typed = _manual_energy_leg(_entry({CONF_MANUAL_ENERGY_BASE: 0.012}), leg)
+    assert isinstance(typed, SpotMonthlyRates)
+    assert typed.base == pytest.approx(0.022)
+    plain = _manual_energy_leg(
+        _entry({CONF_MANUAL_ENERGY_BASE: 0.012}),
+        replace(leg, green_option_base=None),
+    )
+    assert isinstance(plain, SpotMonthlyRates)
+    assert plain.base == pytest.approx(0.012)
 
 
 def test_a_card_offering_no_option_is_left_alone() -> None:

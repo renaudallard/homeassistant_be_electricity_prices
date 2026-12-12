@@ -155,8 +155,10 @@ def _manual_energy_leg(
         # (``resolve_volume_tier``), so the typed pair is folded the same way.
         # Replacing the blend with it dropped the tranche: the GS1800V card's
         # own pair typed back in moved a 3.500 kWh year by -24 to +104 EUR.
+        # The green option the household took stays on top of a typed base,
+        # as on the dynamic leg.
         share = energy.tier_formula_share or 1.0
-        lift = energy.tier_base or 0.0
+        lift = (energy.tier_base or 0.0) + (energy.green_option_base or 0.0)
         overrides: dict[str, Any] = {
             "factor": share * float(factor) if factor is not None else energy.factor,
             "base": share * float(base) + lift if base is not None else energy.base,
@@ -392,6 +394,7 @@ def _cohort_energy_from_archived(
             # Impact entry holding a key is routed by its meter again.
             single_under_impact=energy.single_under_impact,
             day_night_under_impact=energy.day_night_under_impact,
+            green_option_base=energy.green_option_base,
         )
     return None
 

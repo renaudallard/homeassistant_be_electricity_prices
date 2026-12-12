@@ -98,12 +98,12 @@
       },
       "green_option": {
         "title": "Green electricity option",
-        "description": "Some dynamic tariff cards price an optional supply of green electricity per kWh, on top of the energy price.",
+        "description": "Some tariff cards price an optional supply of green electricity per kWh, on top of the energy price.",
         "data": {
           "green_option": "I took the green electricity option"
         },
         "data_description": {
-          "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
+          "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and Direct Online (pro), and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
         }
       },
       "domicile": {
@@ -520,12 +520,12 @@
       },
       "green_option": {
         "title": "Green electricity option",
-        "description": "Some dynamic tariff cards price an optional supply of green electricity per kWh, on top of the energy price.",
+        "description": "Some tariff cards price an optional supply of green electricity per kWh, on top of the energy price.",
         "data": {
           "green_option": "I took the green electricity option"
         },
         "data_description": {
-          "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
+          "green_option": "Only shown where the tariff card prices the option: \"Option énergie verte\" (\"Optie groene stroom\") on Engie Dynamic and Direct Online (pro), and \"Optie Dynamic Green\" on Dots Dynamic and Dynamic Insights. Its price per kWh is read off each month's card and added to the energy price of every kWh you take from the grid; the feed-in price does not change."
         }
       },
       "domicile": {

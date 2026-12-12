@@ -157,8 +157,8 @@ class Contract:
     direct_debit_discount: bool = False
     # True when this product's card prices an optional green electricity
     # supplement per kWh, so the config flow asks whether the household took
-    # it: Engie Dynamic's "Option énergie verte" and Dots' "Optie Dynamic
-    # Green". The figure is read off each card and added by
+    # it: Engie Dynamic's and pro Direct Online's "Option énergie verte" and
+    # Dots' "Optie Dynamic Green". The figure is read off each card and added by
     # ``resolve_green_option``; the live check holds the two to each other,
     # since a flag with no figure asks a question nothing prices.
     green_option: bool = False
@@ -385,6 +385,9 @@ class VariableRates:
     # Both: see :class:`FixedRates`.
     single_under_impact: bool = False
     day_night_under_impact: bool = False
+    # The household's green option inside every rate and formula base above,
+    # set by ``resolve_green_option`` as on :class:`DynamicRates`.
+    green_option_base: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -538,6 +541,9 @@ class SpotMonthlyRates:
     # leg nothing was folded into, which is every card as parsed.
     tier_formula_share: float | None = None
     tier_base: float | None = None
+    # Carried from the variable card this leg re-prices: the green option
+    # inside its bases (``VariableRates.green_option_base``).
+    green_option_base: float | None = None
     weekend_rule: WeekendRule = "weekend_offpeak"
     yearly_fixed_fee: float = 0.0
     # Dedicated yearly fixed fee for an exclusive-night meter circuit, carried

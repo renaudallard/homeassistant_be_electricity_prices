@@ -29,9 +29,29 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
-from ._rates import DynamicRates
+from ._rates import DynamicRates, VariableRates
 from .base import SupplierSnapshot
+
+# The per-kWh figures of a variable leg the option is added to: every rate
+# the card prints and every formula base behind one.
+_VARIABLE_FIELDS = (
+    "current",
+    "peak",
+    "offpeak",
+    "exclusive_night",
+    "impact_pic",
+    "impact_medium",
+    "impact_eco",
+    "formula_base",
+    "formula_base_peak",
+    "formula_base_offpeak",
+    "formula_base_exclusive_night",
+    "formula_base_pic",
+    "formula_base_medium",
+    "formula_base_eco",
+)
 
 
 def resolve_green_option(
@@ -39,17 +59,18 @@ def resolve_green_option(
 ) -> SupplierSnapshot:
     """Add the card's green option to the energy price, or not.
 
-    Identity on a card that offers none, which is every card but Engie's and
-    Dots' dynamic ones. Baked into the snapshot once, for the reason
-    ``resolve_direct_debit`` is: every cost path then reads one energy price.
-    The figure is cleared either way, so a snapshot resolved again cannot add
-    it twice.
+    Identity on a card that offers none, which is every card but Engie's
+    Dynamic and pro Direct Online ones and Dots' dynamic ones. Baked into the
+    snapshot once, for the reason ``resolve_direct_debit`` is: every cost path
+    then reads one energy price. The figure is cleared either way, so a
+    snapshot resolved again cannot add it twice.
 
-    The option is printed on dynamic cards alone, beside the consumption
-    formula, so it goes onto the formula's base, on the card's own VAT basis.
-    The amount is kept on the leg (``green_option_base``) for a signing base
-    typed over the card's, which replaces the formula's base and not the
-    option.
+    On a dynamic card the option goes onto the formula's base. On a variable
+    one it goes onto every rate the card prints and every formula base, so a
+    month-indexed leg built from the card carries it too. Either way on the
+    card's own VAT basis. The amount is kept on the leg
+    (``green_option_base``) for a signing base typed over the card's, which
+    replaces the formula's base and not the option.
     """
     option = snapshot.green_option_eur_per_kwh
     if option is None:
@@ -57,4 +78,11 @@ def resolve_green_option(
     energy = snapshot.energy
     if green and isinstance(energy, DynamicRates):
         energy = replace(energy, base=energy.base + option, green_option_base=option)
+    elif green and isinstance(energy, VariableRates):
+        lifted: dict[str, Any] = {
+            name: value + option
+            for name in _VARIABLE_FIELDS
+            if (value := getattr(energy, name)) is not None
+        }
+        energy = replace(energy, **lifted, green_option_base=option)
     return replace(snapshot, energy=energy, green_option_eur_per_kwh=None)
