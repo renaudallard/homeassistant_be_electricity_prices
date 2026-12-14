@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
@@ -56,6 +56,23 @@ from .providers.base import SupplierSnapshot
 from .snapshot_resolve import analog_meter, analog_replaced_on
 
 _LOGGER = logging.getLogger(__name__)
+
+# The months one mean takes, the running one included. Each of the eleven
+# closed months inside it needs a mean of its own (#203), so the store keeps
+# twice as many less one.
+_BILLED_MONTHS: Final = 12
+_KEPT_MONTHS: Final = 2 * _BILLED_MONTHS - 1
+
+
+def _months_before(month: date, months: int) -> date:
+    """The first of the month ``months`` before ``month``'s."""
+    index = month.year * 12 + month.month - 1 - months
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def _months_between(first: date, last: date) -> int:
+    """How many months ``first``'s month is before ``last``'s."""
+    return (last.year - first.year) * 12 + last.month - first.month
 
 
 class _PeakMixin:
@@ -136,21 +153,15 @@ class _PeakMixin:
             if self._peak_month is not None and self._peak_kw > 0.0:
                 self._peak_history[self._peak_month.isoformat()] = self._peak_kw
                 banked = True
-            # Eleven completed months plus the running one make twelve, but
-            # prune by DATE rather than by key count. A month that banked
-            # nothing leaves no key, so counting keys keeps a peak from outside
-            # the window alive and it goes on dragging the Fluvius mean. The
-            # docstring above justifies LEAVING OUT a month with no reading,
-            # which is right and matches how Fluvius estimates it; it does not
-            # justify RETAINING one that has aged out. Measured on a single
-            # month lost inside an outage: +0,48 kW on the billed peak, about
-            # 22 EUR a year, and roughly triple that at three months.
-            months_back = current_month.month - 11
-            year_back = current_month.year
-            while months_back <= 0:
-                months_back += 12
-                year_back -= 1
-            oldest = date(year_back, months_back, 1).isoformat()
+            # Twenty-two completed months plus the running one, the eleven the
+            # running mean takes and the eleven the oldest of those needs for
+            # its own, pruned by DATE rather than by key count. A month that
+            # banked nothing leaves no key, so counting keys keeps a peak from
+            # outside the window alive. The means read their months by date
+            # too (``_window_terms``), so a peak kept for an older month's
+            # mean never drags the running one: one month lost inside an
+            # outage once put 0,48 kW on the billed peak, about 22 EUR a year.
+            oldest = _months_before(current_month, _KEPT_MONTHS - 1).isoformat()
             for stale in [k for k in self._peak_history if k < oldest]:
                 del self._peak_history[stale]
             self._peak_month = current_month
@@ -246,11 +257,81 @@ class _PeakMixin:
         """
         if not self._measures_peak():
             return []
-        replaced = analog_replaced_on(self.entry.data)
-        first = replaced.replace(day=1).isoformat() if replaced else ""
-        peaks = [kw for month, kw in self._peak_history.items() if month >= first]
+        peaks = self._window_terms(self._running_month())
         if self._peak_kw > 0.0:
             peaks.append(self._peak_kw)
+        return peaks
+
+    def _running_month(self) -> date:
+        """The month the running peak belongs to: between the local 1st and
+        the tick that banks it, still the month before."""
+        if self._peak_month is not None:
+            return self._peak_month
+        local_now = dt_util.now()
+        return date(local_now.year, local_now.month, 1)
+
+    def _window_terms(self, month: date) -> list[float]:
+        """The banked peaks of the twelve months to ``month``, itself
+        included, none before the month the analog meter was replaced in.
+        The running month is never banked, so for it these are the eleven
+        before it."""
+        first = _months_before(month, _BILLED_MONTHS - 1)
+        replaced = analog_replaced_on(self.entry.data)
+        if replaced is not None:
+            first = max(first, replaced.replace(day=1))
+        start, end = first.isoformat(), month.isoformat()
+        return [kw for key, kw in self._peak_history.items() if start <= key <= end]
+
+    def _billed_peaks_by_month(self) -> dict[str, float]:
+        """The kW each of the eleven closed months before the running one was
+        billed on, keyed by its first day, as Fluvius billed it: the mean at
+        that month's end (#203). Only those have their whole window kept: an
+        older month's reaches into months the store has pruned. The older
+        months and the running one bill on ``_billed_peak_kw``, and so does
+        every month where no mean is taken (fixed mode, an analog meter, a
+        connection billed none): empty there.
+
+        A window that opens before the first month banked holds months Fluvius
+        measured and this entry did not, the year before it was set up or the
+        months before this release kept them. Each counts at today's mean,
+        the best figure held for a month not seen, so a January banked alone
+        is not billed on its own winter peak. A month missing inside the
+        history is left out instead, as Fluvius leaves out a month it could not
+        read; one missing at the oldest month kept cannot be told from one never
+        seen, and counts at today's mean.
+        """
+        if not self._measures_peak():
+            return {}
+        # The store's keys are read back unchecked: one that is not a date
+        # starts no month.
+        banked: list[date] = []
+        for key in self._peak_history:
+            try:
+                banked.append(date.fromisoformat(key))
+            except ValueError:
+                continue
+        replaced = analog_replaced_on(self.entry.data)
+        if replaced is not None:
+            # The digital meter's months only, which is where its window opens.
+            banked = [day for day in banked if day >= replaced.replace(day=1)]
+        if not banked:
+            return {}
+        oldest = min(banked).replace(day=1)
+        today_kw = self._household_peak_kw()
+        current = self._running_month()
+        month = max(oldest, _months_before(current, _BILLED_MONTHS - 1))
+        peaks: dict[str, float] = {}
+        while month < current:
+            floor = capacity_floor_kw(month.year)
+            terms = [max(kw, floor) for kw in self._window_terms(month)]
+            if terms:
+                first = _months_before(month, _BILLED_MONTHS - 1)
+                if replaced is not None:
+                    first = max(first, replaced.replace(day=1))
+                unseen = max(_months_between(first, oldest), 0)
+                mean = (sum(terms) + unseen * today_kw) / (len(terms) + unseen)
+                peaks[month.isoformat()] = billed_peak_for(self.entry.data, mean)
+            month = _months_before(month, -1)
         return peaks
 
     def _billed_peak_kw(self) -> float:

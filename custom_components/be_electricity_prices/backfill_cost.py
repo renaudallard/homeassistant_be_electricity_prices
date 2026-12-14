@@ -623,8 +623,9 @@ async def _accrue_cost(
     kva = _compensation_kva(entry)
     # The kW the Flemish capacity tariff is charged on. Read from the live
     # coordinator so the backfilled series accrues it exactly as the live
-    # _ytd_capacity does; the rolling mean is not reconstructable per past
-    # month, so both use the current one (see _ytd_capacity). Asked of the
+    # _ytd_capacity does: each closed month on its own mean where the history
+    # holds one, the current mean elsewhere, on every contract, as
+    # price_previous_periods bills an earlier one. Asked of the
     # contract's own settings, as price_previous_periods asks it: one held
     # earlier on an analog meter was billed the flat charge, and so was each
     # day before a recorded replacement of one, asked per day below.
@@ -633,6 +634,7 @@ async def _accrue_cost(
         if region == REGION_FLANDERS
         else 0.0
     )
+    monthly_peaks = coordinator._billed_peaks_by_month() if billed_peak_kw else {}
 
     # One bulk fetch per recorder entity; bin into UTC-hour totals.
     # _recorder_rows treats the start/end arguments as local-day
@@ -871,7 +873,11 @@ async def _accrue_cost(
             annual = _capped_capacity_year_eur(
                 snap_h.dsos.get(dso),
                 entry,
-                billed_peak_on(entry.data, billed_peak_kw, local.date()),
+                billed_peak_on(
+                    entry.data,
+                    monthly_peaks.get(month_first.isoformat(), billed_peak_kw),
+                    local.date(),
+                ),
                 vat_rate=snap_h.taxes.vat_rate,
                 year=local.year,
             )

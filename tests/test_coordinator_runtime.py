@@ -6764,15 +6764,16 @@ async def test_the_peak_window_is_pruned_by_date_not_by_count(
     year, per month lost. Every fixture held eleven months in a row, where
     counting and dating drop the same key, so putting the count back left
     every test green. A May 2026 rollover with February missing keeps March
-    2025 out of a window that starts in June 2025."""
+    2025 out of a window that starts in June 2025. The store keeps it, for
+    the means of the months before (#203), and drops June 2024, older than
+    any of them takes."""
     entity_id = "sensor.dsmr_maximum_demand_current_month"
     entry = _flanders_sensor_entry(entity_id)
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    coord._peak_history = {
+    coord._peak_history = {"2024-06-01": 9.0, "2025-03-01": 9.0} | {
         month: 5.0
         for month in (
-            "2025-03-01",
             "2025-06-01",
             "2025-07-01",
             "2025-08-01",
@@ -6791,8 +6792,10 @@ async def test_the_peak_window_is_pruned_by_date_not_by_count(
     await coord._track_monthly_peak()
 
     assert "2026-04-01" in coord._peak_history
-    assert "2025-03-01" not in coord._peak_history
-    assert min(coord._peak_history) == "2025-06-01"
+    assert "2024-06-01" not in coord._peak_history
+    assert min(coord._peak_history) == "2025-03-01"
+    # The ten months banked from June 2025 to April 2026, none at 9 kW.
+    assert coord._peak_terms() == [5.0] * 9 + [4.0]
 
 
 async def test_a_month_closed_by_failing_ticks_survives_a_restart(
@@ -7229,9 +7232,9 @@ async def test_billed_peak_falls_back_to_the_floor_when_low(
 async def test_month_rollover_banks_the_closed_month_and_prunes(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """The closing month joins the window; only the eleven most recent
-    completed months are kept, so with the running month the mean covers
-    twelve."""
+    """The closing month joins the window, and the mean takes the eleven most
+    recent completed months with the running one. The older months are kept
+    for their own means (#203)."""
     entity_id = "sensor.house_power"
     entry = _flanders_sensor_entry(entity_id)
     entry.add_to_hass(hass)
@@ -7246,10 +7249,125 @@ async def test_month_rollover_banks_the_closed_month_and_prunes(
 
     assert "2025-12-01" in coord._peak_history
     assert coord._peak_history["2025-12-01"] == 7.0
-    assert len(coord._peak_history) == 11  # oldest dropped
-    assert "2025-01-01" not in coord._peak_history
+    assert len(coord._peak_history) == 12
+    assert coord._peak_terms() == [3.0] * 10 + [7.0, 1.0]  # January 2025 out
     assert coord._peak_month == date(2026, 1, 1)
     assert coord._peak_kw == 1.0
+
+
+async def test_each_closed_month_is_billed_on_its_own_mean(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """#203: Fluvius billed November 2026 on the mean of December 2025 to
+    November 2026, each month floored first, not on December's running mean.
+    Only the eleven months before the running one take a mean of their own:
+    an older month's window reaches into months the store has pruned, so it
+    stays on _billed_peak_kw with the running month. A window opening before
+    the first month banked counts each month not seen at today's mean. A key
+    that is not a date starts nothing."""
+    freezer.move_to("2026-12-14 12:00:00+01:00")
+    entry = _flanders_sensor_entry("sensor.house_power")
+    coord = BePricesCoordinator(hass, entry)
+    peaks = [6.0, 5.0, 4.0, 3.0, 3.0, 1.0, 3.0, 3.0, 3.0, 4.0, 5.0, 6.0]
+    months = ["2025-12-01"] + [f"2026-{m:02d}-01" for m in range(1, 12)]
+    coord._peak_history = dict(zip(months, peaks, strict=True)) | {"garbage": 9.0}
+    coord._peak_month = date(2026, 12, 1)
+    coord._peak_kw = 3.0
+
+    billed = coord._billed_peaks_by_month()
+
+    floored = [max(kw, 2.5) for kw in peaks]
+    assert list(billed) == months[1:]
+    assert billed["2026-11-01"] == pytest.approx(sum(floored) / 12)
+    # November 2025 was never banked: it counts at today's mean.
+    today_kw = (sum(floored[1:]) + 3.0) / 12
+    assert billed["2026-10-01"] == pytest.approx((sum(floored[:11]) + today_kw) / 12)
+    # December's running mean leaves December 2025 out and takes its own peak.
+    assert coord._billed_peak_kw() == pytest.approx((sum(floored[1:]) + 3.0) / 12)
+
+
+async def test_the_tick_bills_each_closed_month_on_its_own_peak(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The year and the month to date take each closed month's own mean, as
+    the bill_cost action does, or the bill held against the action would not
+    be the one the sensors show (#203)."""
+    from custom_components.be_electricity_prices.providers.base import DsoOverlay
+
+    freezer.move_to("2026-12-14 12:00:00+01:00")
+    entry = _flanders_sensor_entry("sensor.house_power")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot(
+        dsos={
+            "fluvius_antwerpen": DsoOverlay(
+                distribution_single=0.05, transport=0.0, capacity_eur_per_kw_year=52.0
+            )
+        },
+    )
+    coord._peak_history = {f"2026-{m:02d}-01": 4.0 for m in range(1, 12)}
+    coord._peak_month = date(2026, 12, 1)
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
+    coord._ensure_historical_spots = AsyncMock()  # type: ignore[method-assign]
+    coord._price_previous = AsyncMock()  # type: ignore[method-assign]
+    walk = AsyncMock(return_value=0.0)
+    year_end = AsyncMock(return_value=None)
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs._compute_current_year_cost",
+            walk,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs._compute_projected_year_cost",
+            AsyncMock(return_value=None),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs._compute_year_end_cost",
+            year_end,
+        ),
+        patch.object(coord, "_save_persistent", AsyncMock()),
+    ):
+        await coord._update_body()
+
+    expected = coord._billed_peaks_by_month()
+    assert len(expected) == 11
+    assert walk.call_args_list
+    assert all(c.kwargs["monthly_peaks"] == expected for c in walk.call_args_list)
+    assert year_end.call_args.kwargs["monthly_peaks"] == expected
+
+
+async def test_no_month_has_a_mean_of_its_own_where_none_is_taken(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A fixed peak bills every month on itself, and the months before an
+    analog meter was replaced are billed the minimum per day downstream: no
+    month before the replacement month takes a mean of its own."""
+    freezer.move_to("2026-12-14 12:00:00+01:00")
+    history = {f"2026-{m:02d}-01": 4.0 for m in range(1, 12)}
+    fixed = MockConfigEntry(
+        domain=DOMAIN,
+        data={**_flanders_sensor_entry("sensor.p").data, "capacity_mode": "fixed"},
+    )
+    coord = BePricesCoordinator(hass, fixed)
+    coord._peak_history = dict(history)
+    assert coord._billed_peaks_by_month() == {}
+
+    replaced = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            **_flanders_sensor_entry("sensor.p").data,
+            "analog_meter": False,
+            "analog_meter_replaced": "2026-07-15",
+        },
+    )
+    coord = BePricesCoordinator(hass, replaced)
+    coord._peak_history = dict(history) | {"2026-08-01": 6.0}
+    coord._peak_month = date(2026, 12, 1)
+    billed = coord._billed_peaks_by_month()
+    assert list(billed) == [f"2026-{m:02d}-01" for m in range(7, 12)]
+    assert billed["2026-07-01"] == 4.0
+    assert billed["2026-08-01"] == pytest.approx(5.0)
 
 
 async def test_month_rollover_does_not_bank_a_month_with_no_reading(

@@ -452,12 +452,14 @@ def test_removing_a_switch_keeps_a_day_entered_after_it() -> None:
     assert _remove_last_switch(cleared) == ticked
 
 
+@pytest.mark.parametrize("month_peak", [None, 7.0])
 async def test_the_backfill_bills_the_days_before_the_replacement_as_analog(
-    hass: HomeAssistant,
+    hass: HomeAssistant, month_peak: float | None
 ) -> None:
     """The backfilled series accrues per hour what the live walk bills per
     day, so a meter replaced on 15 January meets it at the end of the month:
-    the analog kWh rate and the minimum peak on the first 14 days."""
+    the analog kWh rate and the minimum peak on the first 14 days. And on a
+    month billed on its own mean (#203), both take that one."""
     from types import SimpleNamespace
 
     from homeassistant.helpers import entity_registry as er
@@ -502,6 +504,7 @@ async def test_the_backfill_bills_the_days_before_the_replacement_as_analog(
         _ensure_spp_weights=AsyncMock(),
         _ensure_rlp_weights=AsyncMock(),
         _billed_peak_kw=lambda: 5.0,
+        _billed_peaks_by_month=lambda: {"2026-01-01": month_peak} if month_peak else {},
     )
     entry.runtime_data = coordinator  # type: ignore[attr-defined]
 
@@ -546,18 +549,23 @@ async def test_the_backfill_bills_the_days_before_the_replacement_as_analog(
             {},
             {},
         )
-        live = await _ytd_until(hass, entry, snap, card)
-        digital = await _ytd_until(hass, _entry(analog_meter=False), snap, card)
+        peaks = coordinator._billed_peaks_by_month()
+        live = await _ytd_until(hass, entry, snap, card, peaks)
+        digital = await _ytd_until(hass, _entry(analog_meter=False), snap, card, peaks)
     assert captured, "the backfill imported nothing"
     assert captured[-1]["sum"] == pytest.approx(live, abs=1e-3)
     # 14 days of the analog rate less 14 days of capacity on 2,5 kW fewer.
     surcharge = _ANTWERPEN_2026 * 1.06 * 14 * 24 * _KWH_PER_HOUR
-    capacity = 2.5 * 52.3679 * 14 / 365
+    capacity = ((month_peak or 5.0) - 2.5) * 52.3679 * 14 / 365
     assert live - digital == pytest.approx(surcharge - capacity, abs=1e-6)
 
 
 async def _ytd_until(
-    hass: HomeAssistant, entry: MockConfigEntry, snap: Any, card: Any
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    snap: Any,
+    card: Any,
+    monthly_peaks: dict[str, float] | None = None,
 ) -> float:
     """The live year to date on ``snap``, inside the caller's patches."""
     total = await ytd_cost._compute_current_year_cost(
@@ -567,6 +575,7 @@ async def _ytd_until(
         snap,
         entry,
         billed_peak_kw=5.0,
+        monthly_peaks=monthly_peaks,
         snapshot_raw=card,
     )
     assert total is not None
@@ -984,6 +993,8 @@ async def test_the_digital_meter_is_billed_on_its_own_months(
         _peak_history=dict(history),
     )
     coord._measures_peak = lambda: _PeakMixin._measures_peak(coord)
+    coord._running_month = lambda: _PeakMixin._running_month(coord)
+    coord._window_terms = lambda month: _PeakMixin._window_terms(coord, month)
     await _PeakMixin._track_monthly_peak(coord)
     assert coord._peak_history == history
     assert _PeakMixin._peak_terms(coord) == [4.6, 5.2, 4.9, 3.8]

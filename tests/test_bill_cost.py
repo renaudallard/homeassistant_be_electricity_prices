@@ -167,6 +167,36 @@ def _walk(hass: HomeAssistant, entry: MockConfigEntry, **window: Any) -> Any:
     )
 
 
+@pytest.mark.parametrize("flemish", [True, False])
+async def test_a_flemish_bill_takes_each_months_own_peak(
+    hass: HomeAssistant, freezer: Any, flemish: bool
+) -> None:
+    """#203: each closed month of the bill is held against the mean Fluvius
+    billed it on, which the coordinator keeps per month, and a bill outside
+    Flanders is handed none."""
+    freezer.move_to("2026-02-10 12:00:00+01:00")
+    seen: list[Any] = []
+
+    async def _capture(*_a: Any, **kwargs: Any) -> float:
+        seen.append(kwargs["monthly_peaks"])
+        return 100.0
+
+    peaks = {"2026-01-01": 3.4}
+    extra = (
+        {"region": "flanders", "dso": "fluvius_antwerpen", "solar_regime": "none"}
+        if flemish
+        else {}
+    )
+    entry = await _entry(hass, **extra)
+    with (
+        _offline({}),
+        patch.object(bill_cost, "_compute_current_year_cost", new=_capture),
+        patch.object(entry.runtime_data, "_billed_peaks_by_month", return_value=peaks),
+    ):
+        await _cost(hass, entry.entry_id, "2026-01-01", "2026-01-31")
+    assert seen == [peaks if flemish else None]
+
+
 async def test_a_bill_across_new_year_nets_once(
     hass: HomeAssistant, hass_admin_user: Any, freezer: Any
 ) -> None:

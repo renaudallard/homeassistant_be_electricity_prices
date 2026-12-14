@@ -184,11 +184,13 @@ async def test_the_year_to_date_walks_the_card_before_the_cohort_splice(
     coord._historical_spots = {dt_util.utcnow() - timedelta(days=1): 0.08}
     entry.runtime_data = coord
     walked: list[Any] = []
+    peaks: list[Any] = []
 
     async def walk(
         _hass: Any, _session: Any, _ext: Any, snap: Any, *_a: Any, **_k: Any
     ) -> float:
         walked.append(snap)
+        peaks.append(_k.get("monthly_peaks"))
         return 100.0
 
     with (
@@ -212,6 +214,8 @@ async def test_the_year_to_date_walks_the_card_before_the_cohort_splice(
     assert len(walked) == 2
     assert walked[0] is coord._snapshot
     assert all(snap.injection != signed for snap in walked)
+    # Both rows on the household's capacity peaks, none in Wallonia (#203).
+    assert peaks == [{}, {}]
 
 
 async def test_a_what_if_into_injection_credits_the_card_s_own_index(

@@ -2282,6 +2282,7 @@ async def test_cost_backfill_caps_the_capacity_charge_on_the_cards_vat_basis(
         _ensure_spp_weights=AsyncMock(),
         _ensure_rlp_weights=AsyncMock(),
         _billed_peak_kw=lambda: 5.0,
+        _billed_peaks_by_month=dict,
     )
     entry.runtime_data = coordinator
 

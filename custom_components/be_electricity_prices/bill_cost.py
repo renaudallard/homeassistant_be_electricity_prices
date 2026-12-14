@@ -352,6 +352,12 @@ async def window_cost(
                 billed_peak_kw=(
                     coordinator._billed_peak_kw() if bills_capacity(entry.data) else 0.0
                 ),
+                # Each closed month on the mean Fluvius billed it on (#203).
+                monthly_peaks=(
+                    coordinator._billed_peaks_by_month()
+                    if bills_capacity(entry.data)
+                    else None
+                ),
                 breakdown=breakdown,
                 window_start_override=start,
                 window_end=end,

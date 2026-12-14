@@ -84,6 +84,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers.base import (
     CardNotReadableError,
+    DsoOverlay,
     ExtractorError,
 )
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
@@ -1362,8 +1363,9 @@ async def test_a_flemish_pricing_is_redone_when_the_billed_peak_moves(
     """The earlier contracts' capacity term is priced on the billed peak. It
     stood for the day, so a peak that moved restated the entry's own days on
     the next tick and the old contract's only at the next day's pricing,
-    then stepped. The pricing stands only on the peak it was priced on; a
-    Walloon one carries no peak and is not redone."""
+    then stepped. The pricing stands only on the peak it was priced on, and
+    on each closed month's own (#203); a Walloon one carries no peak and is
+    not redone."""
     freezer.move_to("2026-10-14 23:30:00+02:00")
     today = date(2026, 10, 14)
     flemish: dict[str, Any] = {"region": "flanders", "dso": "fluvius_imewo"}
@@ -1404,13 +1406,39 @@ async def test_a_flemish_pricing_is_redone_when_the_billed_peak_moves(
         assert coord._previous_pricing is not None
         await coord._previous_pricing
         assert pricing.await_count == 2
+        # A month's own mean moving, at a rollover, is priced again too.
+        coord._billed_peaks_by_month = lambda: {"2026-09-01": 3.9}  # type: ignore[method-assign]
+        coord._schedule_previous_pricing(periods, today)
+        assert coord._previous_pricing is not None
+        await coord._previous_pricing
+        assert pricing.await_count == 3
     assert coord._previous_priced.peak_kw == 3.4
+    assert coord._previous_priced.monthly_peaks == (("2026-09-01", 3.9),)
     # Stored and read back with it; a blob from before it reads no peak.
     stored = priced_to_dict(coord._previous_priced)
     assert priced_from_dict(stored) == coord._previous_priced
-    del stored["peak_kw"]
+    del stored["peak_kw"], stored["monthly_peaks"]
     restored = priced_from_dict(stored)
     assert restored is not None and restored.peak_kw == 0.0
+    assert restored.monthly_peaks == ()
+    # An earlier contract on an analog meter is billed the minimum whatever
+    # the months hold, so they are not watched and a rising peak reprices
+    # nothing (#203).
+    analog = make_entry(
+        **flemish,
+        previous_contracts=[
+            {
+                "until": "2026-03-01",
+                "data": _held("eneco", "power_fix", analog_meter=True, **flemish),
+            }
+        ],
+    )
+    analog.add_to_hass(hass)
+    held = BePricesCoordinator(hass, analog)
+    held._billed_peaks_by_month = lambda: {"2026-09-01": 3.9}  # type: ignore[method-assign]
+    analog_periods = previous_periods(analog.data, date(2026, 1, 1), today)
+    assert held._previous_monthly_peaks(analog_periods) == ()
+    assert coord._previous_monthly_peaks(periods) == (("2026-09-01", 3.9),)
     # Outside Flanders the peak prices nothing and is not watched.
     walloon = make_entry(
         previous_contracts=[
@@ -2188,16 +2216,32 @@ async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
 # The backfill.
 
 
+@pytest.mark.parametrize("flemish", [False, True])
 async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
-    hass: HomeAssistant,
+    hass: HomeAssistant, flemish: bool
 ) -> None:
     """Each hour on the contract that supplied it, one running total across the
-    switch, and the last row equal to the two live windows added up."""
+    switch, and the last row equal to the two live windows added up. In
+    Flanders each contract's closed months bill their own means, as both live
+    windows do: Fluvius bills the connection's peak, whoever supplied it
+    (#203)."""
+    area: dict[str, Any] = (
+        {"region": "flanders", "dso": "fluvius_antwerpen", "solar_regime": "none"}
+        if flemish
+        else {}
+    )
+    dsos = {
+        "fluvius_antwerpen": DsoOverlay(
+            distribution_single=0.05, transport=0.0, capacity_eur_per_kw_year=52.0
+        )
+    }
     old_card = make_snapshot(
-        energy=DynamicRates(factor=1.2, base=0.03, yearly_fixed_fee=60.0)
+        energy=DynamicRates(factor=1.2, base=0.03, yearly_fixed_fee=60.0),
+        dsos=dsos if flemish else None,
     )
     new_card = make_snapshot(
-        energy=DynamicRates(factor=1.0, base=0.02, yearly_fixed_fee=48.0)
+        energy=DynamicRates(factor=1.0, base=0.02, yearly_fixed_fee=48.0),
+        dsos=dsos if flemish else None,
     )
     switch = date(2026, 2, 15)
     entry = make_entry(
@@ -2212,10 +2256,14 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
                     "power_fix",
                     meter="dynamic",
                     consumption_kwh="sensor.cons_total",
+                    **area,
                 ),
             }
         ],
+        **area,
     )
+    peak = 4.0 if flemish else 0.0
+    peaks = {"2026-01-01": 7.0, "2026-02-01": 6.0} if flemish else {}
     entry.add_to_hass(hass)
     er.async_get(hass).async_get_or_create(
         "sensor",
@@ -2247,7 +2295,8 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
         _ensure_historical_spots=AsyncMock(),
         _ensure_spp_weights=AsyncMock(),
         _ensure_rlp_weights=AsyncMock(),
-        _billed_peak_kw=lambda: 0.0,
+        _billed_peak_kw=lambda: peak,
+        _billed_peaks_by_month=lambda: dict(peaks),
     )
     entry.runtime_data = coordinator
     old_entry = cast(
@@ -2337,6 +2386,8 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
             old_card,
             old_entry,
             historical_spots=dict(spots),
+            billed_peak_kw=peak,
+            monthly_peaks=peaks,
             window_start_override=date(2026, 1, 1),
             window_end=switch - timedelta(days=1),
         )
@@ -2347,6 +2398,8 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
             new_card,
             entry,
             historical_spots=dict(spots),
+            billed_peak_kw=peak,
+            monthly_peaks=peaks,
             window_start_override=switch,
         )
     rows = [row for batch in captured for row in batch]

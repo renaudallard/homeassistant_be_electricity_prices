@@ -225,12 +225,15 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
             parsed_snapshot=None,
             quote_entry=entry,
             peak_kw=4.0,
+            monthly_peaks={"2026-01-01": 3.3},
         ),
     }
     seen: list[object] = []
+    peaks: list[object] = []
 
     async def _capture(_hass, _session, _extractor, snapshot, *a, **k):  # type: ignore[no-untyped-def]
         seen.append(snapshot)
+        peaks.append(k.get("monthly_peaks"))
         return 708.11
 
     with (
@@ -251,6 +254,8 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
     assert seen, "the own row's year-to-date was never computed"
     assert seen[0] is raw
     assert seen[0] is not spliced
+    # Each month's own capacity peak, as the sensor bills it (#203).
+    assert peaks[0] == {"2026-01-01": 3.3}
 
 
 async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
@@ -285,6 +290,7 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
             parsed_snapshot=None,
             quote_entry=entry,
             peak_kw=4.0,
+            monthly_peaks={},
         ),
     }
 
@@ -370,6 +376,7 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
         parsed_snapshot=None,
         quote_entry=entry,
         peak_kw=4.0,
+        monthly_peaks={"2026-01-01": 3.3},
         current_meter="dynamic",
         dso_mode="bi_horaire",
         regime="none",
@@ -414,6 +421,8 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
     # Tarif Impact mode for a Tarif Impact card, on the meter its kind forces.
     assert seen["entry"].data["dso_tariff_mode"] == "impact"
     assert seen["meter_override"] == "dynamic"
+    # Billed the household's own capacity peaks, as its own row is (#203).
+    assert seen["monthly_peaks"] is household.monthly_peaks
     # And the card as this entry resolves it, not as the supplier printed it.
     assert seen["snapshot"] == _resolve_snapshot(seen["entry"], raw)
     assert seen["snapshot"] != raw
@@ -489,6 +498,7 @@ async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
         parsed_snapshot=None,
         quote_entry=entry,
         peak_kw=4.0,
+        monthly_peaks={},
         current_meter="mono",
         dso_mode="bi_horaire",
         regime="none",
@@ -626,6 +636,7 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
         parsed_snapshot=None,
         quote_entry=entry,
         peak_kw=4.0,
+        monthly_peaks={},
         current_meter="mono",
         dso_mode="bi_horaire",
         regime="none",
@@ -762,6 +773,7 @@ async def test_the_running_month_does_not_split_the_year_to_date_column(
         parsed_snapshot=None,
         quote_entry=entry,
         peak_kw=4.0,
+        monthly_peaks={},
         current_meter="mono",
         dso_mode="bi_horaire",
         regime="none",
@@ -896,6 +908,7 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
             parsed_snapshot=None,
             quote_entry=entry,
             peak_kw=4.0,
+            monthly_peaks={},
             current_meter="dynamic",
             dso_mode="bi_horaire",
             regime="none",
@@ -2065,6 +2078,7 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
         parsed_snapshot=None,
         quote_entry=entry,
         peak_kw=4.0,
+        monthly_peaks={},
         current_meter="digital",
         dso_mode="bi_horaire",
         regime="none",

@@ -215,6 +215,7 @@ async def _compute_current_year_cost(
     rlp_index_weights: RlpWeights | None = None,
     breakdown: dict[str, float] | None = None,
     billed_peak_kw: float = 0.0,
+    monthly_peaks: Mapping[str, float] | None = None,
     cached_only: bool = False,
     window_start_override: date | None = None,
     window_end: date | None = None,
@@ -491,6 +492,7 @@ async def _compute_current_year_cost(
         meter=meter,
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
+        monthly_peaks=monthly_peaks,
     )
     fees = static_fees.total + prosumer_ytd + capacity_ytd
     # The breakdown when the caller asked for one, a throwaway otherwise. Every

@@ -531,7 +531,8 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
     ran on: the minimum on an analog meter, none on a night circuit or outside
     Flanders, the household's own on a digital one. Billing an analog half-year
     on the 5,2 kW the digital meter after it measures charged 70,70 EUR too
-    much on Fluvius Antwerpen."""
+    much on Fluvius Antwerpen. Each closed month is handed its own mean too,
+    as the entry's own contract bills it (#203), wherever a peak is billed."""
     from datetime import date
     from unittest.mock import patch
 
@@ -542,9 +543,11 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
     freezer.move_to("2026-10-23 13:00:00+02:00")
     card = _card()
     seen: list[float] = []
+    months: list[Any] = []
 
     async def _cost(*_args: Any, **kwargs: Any) -> float:
         seen.append(kwargs["billed_peak_kw"])
+        months.append(kwargs["monthly_peaks"])
         return 0.0
 
     async def _period_card(
@@ -573,6 +576,7 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
             entry.data, date(2026, 1, 1), date(2026, 10, 23)
         )
         seen.clear()
+        months.clear()
         with (
             patch.object(contract_periods, "period_card", new=_period_card),
             patch.object(contract_periods, "_compute_current_year_cost", new=_cost),
@@ -585,6 +589,8 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
                 month_start=date(2026, 10, 1),
             )
         assert seen == [pytest.approx(peak)], held
+        own = coord._billed_peaks_by_month()
+        assert own and months == [own if peak else None], held
         # The one peak watched for a re-pricing is the one each is billed on.
         assert coord._previous_peak_kw(periods) == pytest.approx(peak), held
 
@@ -665,6 +671,7 @@ async def test_the_backfill_bills_a_contract_on_its_own_meters_peak(
         _ensure_rlp_weights=AsyncMock(),
         # What a digital meter measures; the analog contract is billed 2,5 kW.
         _billed_peak_kw=lambda: 5.0,
+        _billed_peaks_by_month=dict,
     )
     entry.runtime_data = coordinator  # type: ignore[misc]
 
@@ -1216,6 +1223,7 @@ async def test_the_backfill_floors_the_ceiling_on_the_billed_years_minimum(
         _ensure_spp_weights=AsyncMock(),
         _ensure_rlp_weights=AsyncMock(),
         _billed_peak_kw=lambda: 5.0,
+        _billed_peaks_by_month=dict,
     )
     entry.runtime_data = coordinator  # type: ignore[misc]
 

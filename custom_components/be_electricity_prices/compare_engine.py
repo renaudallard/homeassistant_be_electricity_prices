@@ -220,6 +220,7 @@ class _SweepEngine(_HouseholdMixin):
                     historical_spots=own_spots,
                     spot_quarters=own_quarters,
                     billed_peak_kw=hh.peak_kw,
+                    monthly_peaks=hh.monthly_peaks,
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
                     # The entry's own blend, so this says the same thing as the
                     # default it would fall back to. Passed anyway, because the
@@ -378,6 +379,7 @@ class _SweepEngine(_HouseholdMixin):
                     historical_spots=hist_spots,
                     spot_quarters=hist_quarters,
                     billed_peak_kw=hh.peak_kw,
+                    monthly_peaks=hh.monthly_peaks,
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
                     rlp_index_weights=_coordinator_rlp_index_weights(
                         self.config_entry, snap, quoted=True

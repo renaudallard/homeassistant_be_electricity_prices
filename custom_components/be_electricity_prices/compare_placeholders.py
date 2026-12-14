@@ -711,6 +711,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 historical_spots=own_day_ahead(current, coord._historical_spots),
                 spot_quarters=own_day_ahead(current, coord._historical_spot_quarters),
                 billed_peak_kw=peak_kw,
+                monthly_peaks=hh.monthly_peaks,
                 rlp_weights=_coordinator_rlp_weights(self.config_entry),
                 rlp_index_weights=_coordinator_rlp_index_weights(
                     self.config_entry, current_snapshot
@@ -838,6 +839,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     historical_spots=hist_spots,
                     spot_quarters=hist_quarters,
                     billed_peak_kw=peak_kw,
+                    monthly_peaks=hh.monthly_peaks,
                     # The household's profile for the load shape, the quoted
                     # card's own blend for the index it settles on. This pair
                     # is the whole point of the argument: the two rows sit side
@@ -881,8 +883,8 @@ class _PlaceholdersMixin(OptionsFlow):
         ):
             # The YTD what-if mirrors the live current_year_cost sensor and
             # the archive YTD path, both of which DO accrue the Flanders
-            # capacity tariff, so it is kept here too and prorated the same
-            # per-month way rather than by the uniform year fraction.
+            # capacity tariff, so it is kept here too, by day of the year as
+            # they bill it.
             #
             # The own row is the household's actual year, so it is priced the
             # way the current_year_cost sensor prices it, on the coordinator's
@@ -900,7 +902,9 @@ class _PlaceholdersMixin(OptionsFlow):
             compare_ytd = _annual_bill(
                 other_snap,
                 target_entry,
-                peak_kw,
+                # The window's peak, each month on its own as the own row's
+                # walk bills it.
+                hh.ytd_peak_kw,
                 other_per_kwh,
                 ytd_kwh,
                 ytd_inj_kwh,

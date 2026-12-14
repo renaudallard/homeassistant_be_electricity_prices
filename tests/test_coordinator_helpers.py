@@ -12864,6 +12864,39 @@ async def test_ytd_capacity_bills_a_month_by_its_days(hass: HomeAssistant) -> No
     assert await _total(date(2028, 2, 1)) == pytest.approx(3.0 * 52.37 * 29 / 366)
 
 
+async def test_ytd_capacity_bills_each_month_on_its_own_peak(
+    hass: HomeAssistant,
+) -> None:
+    """#203: a closed month bills the mean Fluvius took at its end, and a
+    month the history holds none for, the running one here, the current."""
+    from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
+
+    snap = _capacity_snapshot()
+
+    async def _fake_walk(*_a: Any, **_k: Any):
+        yield snap, date(2026, 11, 1), 30, 30
+        # Split by an analog replacement: its key is still the month's.
+        yield snap, date(2026, 12, 1), 31, 10
+        yield snap, date(2026, 12, 11), 31, 4
+
+    with patch(
+        "custom_components.be_electricity_prices.ytd_legs._walk_ytd_months",
+        new=_fake_walk,
+    ):
+        total = await _ytd_capacity(
+            hass,
+            None,  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            snap,
+            _capacity_entry(),
+            date(2026, 12, 14),
+            4.0,
+            window_start=date(2026, 11, 1),
+            monthly_peaks={"2026-10-01": 9.0, "2026-11-01": 3.2},
+        )
+    assert total == pytest.approx(52.37 * (3.2 * 30 + 4.0 * 14) / 365)
+
+
 def test_manual_signing_rate_blank_fields_keep_the_current_card() -> None:
     """The signed_rate step is all-optional and tells the user "leave blank to
     keep using the current published card". Only the headline field means "no

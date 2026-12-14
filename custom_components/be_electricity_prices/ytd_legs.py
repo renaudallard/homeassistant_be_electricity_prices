@@ -34,7 +34,7 @@ the same month list rather than each deciding what a year is.
 from __future__ import annotations
 
 import calendar
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from datetime import date, timedelta
 from typing import NamedTuple
 
@@ -295,6 +295,7 @@ async def _ytd_capacity(
     meter: MeterType | None = None,
     cached_only: bool = False,
     snapshot_raw: SupplierSnapshot | None = None,
+    monthly_peaks: Mapping[str, float] | None = None,
 ) -> float:
     """Sum the Flemish capacity charge across YTD, reading each month's
     archived DSO overlay so a VREG indexation landing mid-year is honoured
@@ -316,13 +317,12 @@ async def _ytd_capacity(
     own. Quoting a meter the household need not have has to cap it on the meter
     the rest of the quote is priced on.
 
-    ``billed_peak_kw`` is the CURRENT gemiddelde maandpiek, applied to every
-    month of the year rather than reconstructed per month. Reconstruction is
-    not available in general: the rolling window holds at most twelve months
-    and an entry installed mid-year has no history for the months before it,
-    where Fluvius billed against meter history we never saw. The current mean
-    is the honest stand-in precisely because it is a twelve-month mean, so it
-    moves slowly and is close to what each month of this year was billed on.
+    ``monthly_peaks`` holds the kW each closed month was billed on, keyed by
+    its first day (``_billed_peaks_by_month``): the gemiddelde maandpiek at
+    that month's end, as Fluvius billed it (#203). A month it does not hold,
+    the running one and those before the history, bills on
+    ``billed_peak_kw``, the CURRENT mean: an entry installed mid-year has no
+    history for the months before it, and a twelve-month mean moves slowly.
     The days before a recorded replacement of an analog meter are billed the
     minimum instead (``billed_peak_on``), and ``billed_peak_kw`` is then the
     new meter's mean, counted from the day the box was unticked.
@@ -346,10 +346,13 @@ async def _ytd_capacity(
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
     ):
+        peak = billed_peak_kw
+        if monthly_peaks:
+            peak = monthly_peaks.get(first.replace(day=1).isoformat(), peak)
         annual = _capped_capacity_year_eur(
             snap_m.dsos.get(dso),
             entry,
-            billed_peak_on(entry.data, billed_peak_kw, first),
+            billed_peak_on(entry.data, peak, first),
             meter,
             snap_m.taxes.vat_rate,
             first.year,

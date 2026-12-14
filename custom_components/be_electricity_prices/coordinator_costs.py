@@ -89,6 +89,7 @@ from .energy_meters import noting_failed_reads
 from .fees import (
     FirstYearVolume,
     billed_peak_for,
+    bills_capacity,
     grants_a_welcome_credit,
     last_credited_day,
 )
@@ -105,6 +106,7 @@ from .providers import (
 )
 from .signing_month import _parse_iso_date
 from .snapshot_months import archived_months_present
+from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
 from .spot_stats import index_window_start, own_day_ahead
 from .synergrid import RlpWeights, SppWeights
@@ -289,6 +291,7 @@ class _CostsMixin:
         async def _ensure_rlp_weights(self, blend: str = "distinct") -> None: ...
         async def async_request_reprice(self) -> None: ...
         def _billed_peak_kw(self) -> float: ...
+        def _billed_peaks_by_month(self) -> dict[str, float]: ...
         def _ytd_months(self, today: date) -> list[date]: ...
         def _year_months(self, today: date) -> list[date]: ...
 
@@ -342,6 +345,8 @@ class _CostsMixin:
         # earlier contract was priced on with its key.
         own_hours = own_day_ahead(self.entry.data, self._historical_spots)
         own_quarters = own_day_ahead(self.entry.data, self._historical_spot_quarters)
+        # Each closed month's own mean, where the tick bills a capacity charge.
+        monthly_peaks = self._billed_peaks_by_month() if billed_peak else {}
         # The one bill, over each window this tick prices it on.
         bill = partial(
             _compute_current_year_cost,
@@ -357,6 +362,7 @@ class _CostsMixin:
                 (self._rlp_weights or None) if (rlp_weighted or allocating) else None
             ),
             billed_peak_kw=billed_peak,
+            monthly_peaks=monthly_peaks,
             cached_only=cached_months_only,
             snapshot_raw=self._snapshot_raw,
             today=window_now.date(),
@@ -531,6 +537,7 @@ class _CostsMixin:
             energy_mean,
             prev_year,
             billed_peak,
+            tuple(sorted(monthly_peaks.items())),
             own_start,
             cached_months_only,
             self._spot_generation,
@@ -574,6 +581,7 @@ class _CostsMixin:
                         else None
                     ),
                     billed_peak_kw=billed_peak,
+                    monthly_peaks=monthly_peaks,
                     cached_only=cached_months_only,
                     window_start_override=own_start if own_start != ytd_start else None,
                     snapshot_raw=self._snapshot_raw,
@@ -751,12 +759,14 @@ class _CostsMixin:
         """
         key = periods_key(periods)
         peak = self._previous_peak_kw(periods)
+        months = self._previous_monthly_peaks(periods)
         priced = self._previous_priced
         if (
             priced is not None
             and priced.key == key
             and priced.day == today
             and priced.peak_kw == peak
+            and priced.monthly_peaks == months
             and all(row.settled for row in priced.rows)
         ):
             return
@@ -764,7 +774,7 @@ class _CostsMixin:
             return
         # The wait is per peak: a new one is priced at once, and a pricing that
         # failed on this one waits like any other.
-        attempt = f"{key} {peak!r}"
+        attempt = f"{key} {peak!r} {months!r}"
         now = dt_util.utcnow()
         tried = self._previous_tried
         if (
@@ -789,6 +799,21 @@ class _CostsMixin:
             (billed_peak_for(p.data, self._billed_peak_kw()) for p in periods),
             default=0.0,
         )
+
+    def _previous_monthly_peaks(
+        self, periods: list[ContractPeriod]
+    ) -> tuple[tuple[str, float], ...]:
+        """Each closed month's own peak the earlier contracts are priced on,
+        watched beside ``_previous_peak_kw``, since a month rolling over or a
+        reset moves it. None where no contract bills the household's own peak:
+        a night circuit bills none and an analog meter the minimum whatever
+        it is handed, so their pricing does not move with these and is not
+        redone each time the running peak rises."""
+        if not any(
+            bills_capacity(p.data) and not analog_meter(p.data) for p in periods
+        ):
+            return ()
+        return tuple(sorted(self._billed_peaks_by_month().items()))
 
     async def _previous_spots_from(self, period: ContractPeriod) -> date:
         """The first day the earlier contracts' day-ahead is fetched from:
@@ -885,6 +910,7 @@ class _CostsMixin:
         # Read before the pricing reads it, so a peak that moves meanwhile is
         # priced again on the next tick rather than taken as priced.
         peak = self._previous_peak_kw(periods)
+        months = self._previous_monthly_peaks(periods)
         try:
             month_start = month_window_start(self.entry, today)
             with noting_failed_reads() as failed:
@@ -919,5 +945,6 @@ class _CostsMixin:
             month=month_start,
             rows=keep_settled(self._previous_priced, key, rows),
             peak_kw=peak,
+            monthly_peaks=months,
         )
         await self.async_request_reprice()

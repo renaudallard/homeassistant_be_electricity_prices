@@ -158,7 +158,8 @@ class PricedPeriods:
     parts belong to. Kept by the coordinator and in its store, so a restart the
     same day serves it rather than fetching the old supplier's cards again.
     ``peak_kw`` is the billed capacity peak a Flemish period was priced on,
-    0.0 when none is: the day's pricing stands only while it holds.
+    0.0 when none is, and ``monthly_peaks`` each closed month's own
+    (``_billed_peaks_by_month``): the day's pricing stands only while both hold.
     """
 
     key: str
@@ -166,6 +167,7 @@ class PricedPeriods:
     month: date
     rows: tuple[PricedPeriod, ...]
     peak_kw: float = 0.0
+    monthly_peaks: tuple[tuple[str, float], ...] = ()
 
 
 def priced_to_dict(priced: PricedPeriods) -> dict[str, Any]:
@@ -174,6 +176,7 @@ def priced_to_dict(priced: PricedPeriods) -> dict[str, Any]:
         "day": priced.day.isoformat(),
         "month": priced.month.isoformat(),
         "peak_kw": priced.peak_kw,
+        "monthly_peaks": dict(priced.monthly_peaks),
         "rows": [
             {
                 "start": row.start.isoformat(),
@@ -216,6 +219,12 @@ def priced_from_dict(blob: Mapping[str, Any]) -> PricedPeriods | None:
             month=date.fromisoformat(blob["month"]),
             rows=rows,
             peak_kw=float(blob.get("peak_kw", 0.0)),
+            monthly_peaks=tuple(
+                sorted(
+                    (str(month), float(kw))
+                    for month, kw in dict(blob.get("monthly_peaks", {})).items()
+                )
+            ),
         )
     except (KeyError, TypeError, ValueError):
         return None
@@ -716,6 +725,11 @@ async def price_previous_periods(
                 if load_profiles and hours and _spp_weighting_enabled(proxy, card):
                     await coordinator._ensure_spp_weights()
                 rlp = getattr(coordinator, "_rlp_weights", None) or None
+                billed = (
+                    billed_peak_for(proxy.data, coordinator._billed_peak_kw())
+                    if proxy.data.get(CONF_REGION) == REGION_FLANDERS
+                    else 0.0
+                )
                 inputs: dict[str, Any] = {
                     "historical_spots": hours,
                     "spot_quarters": quarters,
@@ -730,10 +744,13 @@ async def price_previous_periods(
                     ),
                     # The peak of the meter the contract ran on, not of the
                     # one the household has now (billed_peak_for).
-                    "billed_peak_kw": (
-                        billed_peak_for(proxy.data, coordinator._billed_peak_kw())
-                        if proxy.data.get(CONF_REGION) == REGION_FLANDERS
-                        else 0.0
+                    "billed_peak_kw": billed,
+                    # And each closed month on its own mean, as the entry's
+                    # own contract: Fluvius bills the connection's peak,
+                    # whoever supplied it (#203). An analog meter's days are
+                    # billed the minimum whatever they are handed.
+                    "monthly_peaks": (
+                        coordinator._billed_peaks_by_month() if billed else None
                     ),
                     # A month no archive holds bills its own levies on it.
                     "snapshot_raw": raw,

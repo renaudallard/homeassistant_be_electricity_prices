@@ -32,6 +32,7 @@ card's printed rate.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -101,6 +102,7 @@ async def _compute_year_end_cost(
     spp_weights: SppWeights | None = None,
     rlp_weights: RlpWeights | None = None,
     billed_peak_kw: float = 0.0,
+    monthly_peaks: Mapping[str, float] | None = None,
     cached_only: bool = False,
     window_start_override: date | None = None,
     snapshot_raw: SupplierSnapshot | None = None,
@@ -150,6 +152,7 @@ async def _compute_year_end_cost(
             rlp_weights=rlp_weights,
             breakdown=stats,
             billed_peak_kw=billed_peak_kw,
+            monthly_peaks=monthly_peaks,
             cached_only=cached_only,
             window_start_override=window_start_override,
             window_end=date(today.year, 12, 31),

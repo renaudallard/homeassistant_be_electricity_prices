@@ -1831,8 +1831,10 @@ billed_peak_kw = mean(max(monthly_peak, VREG_CAPACITY_FLOOR_KW) for the last 12)
 ```
 
 `_track_monthly_peak` keeps the running month in `_peak_kw` and banks it into
-`_peak_history` when the local 1st rolls over, pruning to the eleven most recent
-completed months so the running one makes twelve. A month whose peak is still
+`_peak_history` when the local 1st rolls over, keeping the twenty-two most
+recent completed months: the running mean takes the eleven newest and the
+running one, and each of those eleven closed months is billed on the mean of
+its own twelve (`_billed_peaks_by_month`, #203). A month whose peak is still
 `0.0` is not banked: that means no reading was ever collected (fresh entry, or
 HA down throughout), which is not a measured zero and must not drag the mean
 down. The history is persisted alongside the peak and is absent on blobs written

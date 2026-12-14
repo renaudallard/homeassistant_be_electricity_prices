@@ -4600,6 +4600,23 @@ def test_compare_ytd_bills_capacity_per_day_like_the_live_sensor() -> None:
     assert quoted == pytest.approx(225.0 * 59 / 365)
 
 
+def test_the_ytd_quote_takes_each_months_own_peak() -> None:
+    """The year-to-date quote takes one peak, so it is the window's: each day
+    on its month's own mean where the household has one, the current mean on
+    the rest, which is what the walk beside it bills (#203)."""
+    from custom_components.be_electricity_prices.compare_inputs import (
+        _window_peak_kw,
+    )
+
+    peaks = {"2026-01-01": 3.0, "2026-02-01": 5.0}
+    jan, today = date(2026, 1, 1), date(2026, 3, 14)
+    assert _window_peak_kw(peaks, 4.0, jan, today) == (
+        pytest.approx((31 * 3.0 + 28 * 5.0 + 14 * 4.0) / 73)
+    )
+    assert _window_peak_kw(peaks, 4.0, date(2026, 1, 20), date(2026, 1, 31)) == 3.0
+    assert _window_peak_kw({}, 4.0, jan, today) == 4.0
+
+
 def test_compare_injection_credit_weights_slots_by_export_shape() -> None:
     """A per-slot feed-in credit must be weighted by what the panels export.
 
