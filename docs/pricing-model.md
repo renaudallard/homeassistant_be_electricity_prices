@@ -417,8 +417,8 @@ total cannot measure itself against it. `_annual_consumption_kwh` supplies the
 same figure the excise band and the volume tranche resolve against
 (`entry_annual_kwh`: a full year of meter, then the typed figure, then a shorter
 measurement scaled up, then the household default), and
-`_capped_capacity_monthly_eur` divides the capped year back into the month the
-caller is accruing.
+`_capped_capacity_year_eur` returns the capped year, of which the caller bills
+each day its `1 / days_in_year` share.
 
 All three figures have to be on ONE VAT basis, and on a professional card they
 were not. `apply_vat` grosses the overlay's EUR/year fees and leaves every
@@ -1782,14 +1782,19 @@ it.
 The Flanders capaciteitstarief is billed by the coordinator, not folded into the
 per-kWh all-in. It is surfaced on its own `capacity_cost` sensor AND accrued into
 `current_year_cost` through `_ytd_capacity`, so the running bill reflects what
-Fluvius actually charges rather than the energy side alone. Monthly cost (`_compute_capacity`, `fees.py`):
+Fluvius actually charges rather than the energy side alone. Yearly cost (`_compute_capacity`, `fees.py`), and each day's share of it:
 
 ```
-capacity_cost_eur = capped(peak_kw * overlay.capacity_eur_per_kw_year) / 12.0
+capacity_year_eur = capped(peak_kw * overlay.capacity_eur_per_kw_year)
+capacity_day_eur = capacity_year_eur / days_in_year
+capacity_cost_eur = capacity_day_eur * days_in_month
 ```
 
-where `capped` is the VREG network ceiling above, applied to the year and
-divided back, so the sensor and the running bill charge what the card allows.
+where `capped` is the VREG network ceiling above, applied to the year, so the
+sensor and the running bill charge what the card allows. A day is billed
+`1 / days_in_year` (366 in a leap year) rather than a month `1 / 12`: the
+supplier's bill counts it that way (#203, Wase Wind bills November 30/365),
+and Fluvius's facturatiepiek is a mean of the monthly peaks weighted by days.
 
 Returns `0.0` when the entry lost its `CONF_DSO` key, the overlay is missing, or
 `capacity_eur_per_kw_year is None` (`fees.py`). The rate lives on

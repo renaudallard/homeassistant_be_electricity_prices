@@ -357,7 +357,7 @@ async def test_an_analog_meter_is_billed_the_minimum_peak(
         "digital night": 0.0,
     }
     analog = _flemish("mono", analog_meter=True)
-    assert 12 * _compute_capacity(_card(), analog, 2.5) == pytest.approx(130.925)
+    assert _compute_capacity(_card(), analog, 2.5) == pytest.approx(130.925)
 
 
 def test_an_analog_night_meter_gets_no_capacity_sensors_either() -> None:
@@ -373,7 +373,8 @@ async def test_the_tick_reads_the_areas_sheet_and_the_year_before_it(
     """Until Fluvius publishes the year, the year before stands in, and the
     card in hand is re-resolved the moment the rate arrives. The tick asks
     once: the reader finds the stand-in year on the listing it already holds.
-    The tick bills the minimum peak's charge, 130,92 EUR a year."""
+    The tick bills the minimum peak's charge, 130,92 EUR a year, January's
+    31 days of it."""
     from unittest.mock import AsyncMock, patch
 
     from custom_components.be_electricity_prices import fluvius
@@ -423,7 +424,7 @@ async def test_the_tick_reads_the_areas_sheet_and_the_year_before_it(
         0.0535 + _ANTWERPEN_2026 * 1.06
     )
     assert data.capacity_billed_peak_kw == 2.5
-    assert 12 * data.capacity_cost_eur == pytest.approx(130.925)
+    assert data.capacity_cost_eur == pytest.approx(130.925 * 31 / 365)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

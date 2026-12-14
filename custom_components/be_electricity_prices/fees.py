@@ -33,7 +33,7 @@ why they must not be duplicated per caller."""
 
 from __future__ import annotations
 
-from calendar import monthrange
+from calendar import isleap, monthrange
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -137,24 +137,24 @@ def billed_peak_on(data: Mapping[str, Any], peak_kw: float, day: date) -> float:
     return peak_kw
 
 
-def _capacity_monthly_eur(overlay: DsoOverlay | None, peak_kw: float) -> float:
-    """One month of the Flemish capacity charge, or 0.0 when it isn't billed.
+def days_in_year(year: int) -> int:
+    """The days a yearly fee is spread over in ``year``, one share each."""
+    return 366 if isleap(year) else 365
 
-    The annual EUR/kW rate over twelve, with the two "nothing to bill" cases
-    folded in: no overlay for this DSO, or a card that prints no capacity row.
+
+def _capacity_year_eur(overlay: DsoOverlay | None, peak_kw: float) -> float:
+    """A year of the Flemish capacity charge, or 0.0 when it isn't billed:
+    no overlay for this DSO, or a card that prints no capacity row.
 
     The raw rate, before the VREG ceiling. Every path that bills the charge
-    goes through ``_capped_capacity_monthly_eur`` instead, which is the one
-    that must agree across the live tick, the year-to-date walk and the
-    backfill's per-hour accrual. ``_annual_static_fees`` is shared across the
-    same three for the same reason; capacity is the fee that was left out of
-    it, so it drifted here instead. Deliberately region-agnostic: each caller
-    keeps its own Flanders gate, and the peak it passes is 0.0 on a connection
+    goes through ``_capped_capacity_year_eur``, so the live tick, the
+    year-to-date walk and the backfill agree. Region-agnostic: each caller
+    keeps its own Flanders gate and passes a 0.0 peak on a connection
     :func:`bills_capacity` bills nothing.
     """
     if overlay is None or overlay.capacity_eur_per_kw_year is None:
         return 0.0
-    return peak_kw * overlay.capacity_eur_per_kw_year / 12.0
+    return peak_kw * overlay.capacity_eur_per_kw_year
 
 
 def _annual_consumption_kwh(entry: ConfigEntry) -> float:
@@ -173,7 +173,7 @@ def _annual_consumption_kwh(entry: ConfigEntry) -> float:
     return entry_annual_kwh(entry)
 
 
-def _capped_capacity_monthly_eur(
+def _capped_capacity_year_eur(
     overlay: DsoOverlay | None,
     entry: ConfigEntry,
     peak_kw: float,
@@ -181,7 +181,7 @@ def _capped_capacity_monthly_eur(
     vat_rate: float = 0.0,
     year: int | None = None,
 ) -> float:
-    """One month of the Flemish capacity charge after the VREG ceiling.
+    """A year of the Flemish capacity charge after the VREG ceiling.
 
     The cap belongs on every path that BILLS the charge, not only on the ones
     that quote it. It used to sit on the compare page and the projection
@@ -189,29 +189,30 @@ def _capped_capacity_monthly_eur(
     what-if and ignored by the sensor the what-if is meant to match, and a
     low-volume connection was over-billed by the whole gap between them.
 
-    Evaluated annually and divided back, because that is the shape of the
-    rule; the caller then prorates the month it is accruing.
+    A yearly figure, the shape of both the rate and the rule. The caller
+    bills each day ``1 / days_in_year`` of it, as the bill does (#203: Wase
+    Wind charges November 30/365 of the year) and as Fluvius weights the
+    billed peak by days.
 
     ``meter`` overrides the entry's own, for the comparison page quoting a
     meter the household need not have: the headroom is measured against the
     per-kWh network term, and that term follows the meter the rest of the
     quote is priced on.
 
-    ``year`` is the billed month's, whose minimum peak floors the cap; the
+    ``year`` is the billed day's, whose minimum peak floors the cap; the
     running year's by default.
     """
-    monthly = _capacity_monthly_eur(overlay, peak_kw)
-    if not monthly:
+    annual = _capacity_year_eur(overlay, peak_kw)
+    if not annual:
         return 0.0
-    capped = _capped_capacity_annual(
+    return _capped_capacity_annual(
         overlay,
-        12.0 * monthly,
+        annual,
         _annual_consumption_kwh(entry),
         meter or entry.data.get(CONF_METER, METER_MONO),
         vat_rate,
         year,
     )
-    return capped / 12.0
 
 
 def _compute_capacity(
@@ -220,13 +221,13 @@ def _compute_capacity(
     peak_kw: float,
     meter: MeterType | None = None,
 ) -> float:
-    # Read CONF_DSO defensively: a corrupt entry that lost the key
-    # would otherwise KeyError here and tear the whole tick down via
-    # UpdateFailed. _compute_prosumer already takes the same shape.
+    """A year of the capacity charge on ``snapshot``, capped, in EUR. CONF_DSO
+    is read defensively: a corrupt entry that lost the key would otherwise
+    KeyError here and tear the tick down, as _compute_prosumer guards too."""
     dso = entry.data.get(CONF_DSO)
     if dso is None:
         return 0.0
-    return _capped_capacity_monthly_eur(
+    return _capped_capacity_year_eur(
         snapshot.dsos.get(dso), entry, peak_kw, meter, snapshot.taxes.vat_rate
     )
 

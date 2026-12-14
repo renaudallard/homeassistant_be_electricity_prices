@@ -314,10 +314,10 @@ def _months_billed(start: date, today: date) -> float:
     """Months' worth of a MONTHLY fee billed over ``[start, today]``.
 
     Each month contributes the fraction of itself that falls inside the
-    window, which is what ``_ytd_prosumer`` and ``_ytd_capacity`` sum per
-    month, so one number serves the compare page's prosumer and capacity legs
-    alike. Counting whole elapsed months instead was equivalent while every
-    window began on 1 January; it is not once a window can begin mid-month.
+    window, which is what ``_ytd_prosumer`` sums per month for the compare
+    page's prosumer leg. Counting whole elapsed months instead was equivalent
+    while every window began on 1 January; it is not once a window can begin
+    mid-month.
     """
     total = 0.0
     cur = start

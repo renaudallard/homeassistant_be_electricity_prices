@@ -317,13 +317,13 @@ class _HouseholdMixin:
         ).days
         days_elapsed = (today_local - ytd_from).days + 1
         fee_proration = days_elapsed / days_in_year
-        # The prosumer fee and the Flanders capacity tariff are both billed
-        # per-month in the live sensor and backfill (each month's charge
-        # prorated by its OWN days), not by the uniform days_in_year fraction,
-        # so mirror that: sum each month's billed days over its own length.
-        # _ytd_prosumer and _ytd_capacity sum exactly this, which is why one
-        # number serves both, and summing it rather than counting whole
-        # months is what carries a window that starts mid-month.
+        # The prosumer fee is billed per month in the live sensor and
+        # backfill (each month's charge prorated by its OWN days), not by the
+        # uniform days_in_year fraction, so mirror that: sum each month's
+        # billed days over its own length. _ytd_prosumer sums exactly this,
+        # and summing it rather than counting whole months is what carries a
+        # window that starts mid-month. The capacity tariff is billed per day
+        # of the year (#203), which fee_proration already counts.
         month_proration = _months_billed(ytd_from, today_local)
         spot_dict: dict[datetime, float] = (
             dict(coord._spot_cache) if coord._spot_cache else {}

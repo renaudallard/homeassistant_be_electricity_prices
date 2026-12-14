@@ -53,11 +53,12 @@ from .const import (
 )
 from .fees import (
     _annual_static_fees,
-    _capped_capacity_monthly_eur,
+    _capped_capacity_year_eur,
     _compensation_kva,
     _dso_prosumer_monthly_fee,
     _prosumer_monthly_fee,
     billed_peak_on,
+    days_in_year,
 )
 from .pricing import MeterType, yearly_fixed_fee_for_meter
 from .providers.base import SupplierExtractor, SupplierSnapshot
@@ -215,7 +216,7 @@ async def _ytd_static_fees(
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
     ):
-        share = days_in_ytd / (366 if calendar.isleap(month_first.year) else 365)
+        share = days_in_ytd / days_in_year(month_first.year)
         total += _annual_static_fees(snap_m, for_meter, entry, day=month_first) * share
         supplier_fee += (
             float(yearly_fixed_fee_for_meter(snap_m.energy, for_meter) or 0.0) * share
@@ -295,9 +296,13 @@ async def _ytd_capacity(
     cached_only: bool = False,
     snapshot_raw: SupplierSnapshot | None = None,
 ) -> float:
-    """Sum the monthly Flemish capacity charge across YTD, reading each
-    month's archived DSO overlay so a VREG indexation landing mid-year is
-    honoured for the months it applies to.
+    """Sum the Flemish capacity charge across YTD, reading each month's
+    archived DSO overlay so a VREG indexation landing mid-year is honoured
+    for the months it applies to.
+
+    Each day bills its year's charge over the days of that year, as the
+    supplier bills it (#203), so a 30-day month is 30/365 of the year rather
+    than a twelfth.
 
     Each month's charge is held under the VREG network ceiling the Flemish
     cards print as ``maximumtarief``, which caps the capacity term plus the
@@ -329,7 +334,7 @@ async def _ytd_capacity(
         return 0.0
 
     total = 0.0
-    async for snap_m, first, days_in_full_month, days_in_ytd in _walk_ytd_months(
+    async for snap_m, first, _, days_in_ytd in _walk_ytd_months(
         hass,
         session,
         extractor,
@@ -341,7 +346,7 @@ async def _ytd_capacity(
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
     ):
-        monthly = _capped_capacity_monthly_eur(
+        annual = _capped_capacity_year_eur(
             snap_m.dsos.get(dso),
             entry,
             billed_peak_on(entry.data, billed_peak_kw, first),
@@ -349,5 +354,5 @@ async def _ytd_capacity(
             snap_m.taxes.vat_rate,
             first.year,
         )
-        total += monthly * (days_in_ytd / days_in_full_month)
+        total += annual * days_in_ytd / days_in_year(first.year)
     return total

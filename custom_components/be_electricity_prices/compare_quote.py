@@ -112,7 +112,6 @@ def _annual_bill(
     export_per_kwh: float | None = None,
     fee_proration: float = 1.0,
     prosumer_proration: float | None = None,
-    capacity_proration: float | None = None,
     meter: Any = METER_MONO,
     include_capacity: bool = True,
     welcome_credit_eur: float = 0.0,
@@ -133,8 +132,8 @@ def _annual_bill(
     backfill prorate the prosumer fee per-month (each month's fee by its own
     days), so the YTD what-if passes the same per-month factor there to keep
     its absolute figure equal to the live ``current_year_cost`` sensor.
-    ``capacity_proration`` does the same for the Flanders capacity tariff,
-    which the live sensor also accrues per month rather than uniformly.
+    The Flanders capacity tariff needs no such override: the live sensor
+    bills it per day of the year, as ``fee_proration`` counts (#203).
 
     ``include_capacity`` is forwarded to :func:`_annual_fees`; it exists for
     callers that want the per-kWh and fee terms without the Flanders capacity
@@ -182,25 +181,6 @@ def _annual_bill(
         # DSO publishes no prosumer rate, which zeroes the whole term.
         prosumer_annual = 12.0 * _compute_prosumer(snapshot, entry)
         fees += prosumer_annual * (prosumer_proration / 12.0 - fee_proration)
-    if (
-        capacity_proration is not None
-        and include_capacity
-        and entry.data.get(CONF_REGION) == REGION_FLANDERS
-    ):
-        # Same correction for the Flanders capacity tariff, and for the same
-        # reason: _ytd_capacity accrues each month by its OWN length
-        # (days_in_ytd / days_in_full_month), while fee_proration is a uniform
-        # days_elapsed / days_in_year. The two drift inside the year: a
-        # February close measured 36,37 against the live sensor's 37,50, and
-        # the what-if is meant to be comparable to that sensor to the cent.
-        # Counted in MONTHS (0..12), like prosumer_proration.
-        #
-        # The SAME figure _annual_fees prorated, ceiling included. Recomputing
-        # it uncapped left the correction and the term it corrects on two
-        # different numbers, so they no longer cancelled and a capped entry
-        # was quoted about half its capacity leg.
-        capacity_annual = 12.0 * _compute_capacity(snapshot, entry, peak_kw, meter)
-        fees += capacity_annual * (capacity_proration / 12.0 - fee_proration)
     regime = entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE)
     if regime == "compensation":
         # Article 81's cap on a double-flow meter, settled on the same volumes
@@ -377,7 +357,7 @@ def _annual_fees(
     static = _annual_static_fees(snapshot, meter, entry, day=dt_util.now().date())
     capacity = 0.0
     if include_capacity and entry.data.get(CONF_REGION) == REGION_FLANDERS:
-        capacity = 12.0 * _compute_capacity(snapshot, entry, peak_kw, meter)
+        capacity = _compute_capacity(snapshot, entry, peak_kw, meter)
     prosumer = 12.0 * _compute_prosumer(snapshot, entry)
     return static + capacity + prosumer
 

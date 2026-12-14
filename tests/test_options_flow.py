@@ -4567,14 +4567,12 @@ def test_tarif_impact_clamps_the_three_cwape_bands_the_engine_bills() -> None:
     assert banded - _bill("bi", "bi_horaire") == pytest.approx(85.79, abs=0.01)
 
 
-def test_compare_ytd_prorates_capacity_per_month_like_the_live_sensor() -> None:
-    """The Flanders capacity leg accrues per month, not by day-of-year.
+def test_compare_ytd_bills_capacity_per_day_like_the_live_sensor() -> None:
+    """The Flanders capacity leg accrues per day of the year (#203).
 
-    _ytd_capacity sums each month's charge prorated by its OWN days, so at a
-    month end the accrual is a whole number of monthly charges. The what-if
-    scaled the entire fee block by days_elapsed / days_in_year instead, which
-    drifts inside the year against the very sensor it is meant to sit beside.
-    The prosumer term already had this override; capacity was left behind."""
+    _ytd_capacity bills each day its year's charge over the year's days, the
+    days_elapsed / days_in_year the what-if already scales its fee block by,
+    so the two meet without the per-month override the prosumer term needs."""
     from custom_components.be_electricity_prices.compare_quote import _annual_bill
     from custom_components.be_electricity_prices.providers.base import DsoOverlay
     from tests import make_entry, make_snapshot
@@ -4590,26 +4588,16 @@ def test_compare_ytd_prorates_capacity_per_month_like_the_live_sensor() -> None:
     )
     entry = make_entry(region="flanders", dso="fluvius_antwerpen", solar_regime="none")
 
-    def _bill(fee_proration: float, capacity_proration: float | None) -> float:
-        return _annual_bill(
-            snap,
-            entry,
-            4.5,  # billed peak kW
-            0.0,  # per-kWh isolated away
-            0.0,
-            capacity_proration=capacity_proration,
-            fee_proration=fee_proration,
-        )
-
-    # End of February: two whole monthly charges, 2 * 50 * 4.5 / 12 = 37.50.
-    days_elapsed, days_in_year = 59, 365
-    uniform = _bill(days_elapsed / days_in_year, None)
-    per_month = _bill(days_elapsed / days_in_year, 2.0)
-    assert per_month - uniform == pytest.approx(
-        225.0 * (2.0 / 12.0 - days_elapsed / days_in_year)
+    # End of February: 59 days of 50 * 4.5 = 225 EUR a year, 36.37.
+    quoted = _annual_bill(
+        snap,
+        entry,
+        4.5,  # billed peak kW
+        0.0,  # per-kWh isolated away
+        0.0,
+        fee_proration=59 / 365,
     )
-    # And the corrected figure is the live sensor's whole-month accrual.
-    assert per_month == pytest.approx(37.50, abs=0.01)
+    assert quoted == pytest.approx(225.0 * 59 / 365)
 
 
 def test_compare_injection_credit_weights_slots_by_export_shape() -> None:
@@ -5615,11 +5603,11 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
     The per-month proration correction then re-added the UNCAPPED figure, so
     the two terms stopped cancelling and the page quoted about half the
     capacity leg. The ceiling now belongs to _compute_capacity, on the year
-    the entry states, and both terms read the same number.
+    the entry states, and the leg is that year's figure prorated by day.
     """
     from custom_components.be_electricity_prices.compare_quote import _annual_bill
     from custom_components.be_electricity_prices.fees import (
-        _capped_capacity_monthly_eur,
+        _capped_capacity_year_eur,
     )
     from custom_components.be_electricity_prices.providers._rates import FixedRates
     from custom_components.be_electricity_prices.providers.base import (
@@ -5656,7 +5644,7 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
                 "annual_consumption_kwh": annual_kwh,
             },
         )
-        monthly = _capped_capacity_monthly_eur(overlay, entry, peak_kw)
+        annual = _capped_capacity_year_eur(overlay, entry, peak_kw)
         for months in range(1, 13):
             fee_proration = sum(days_in_month[:months]) / 365
             quoted = _annual_bill(
@@ -5667,10 +5655,9 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
                 annual_kwh * months / 12.0,
                 fee_proration=fee_proration,
                 prosumer_proration=float(months),
-                capacity_proration=float(months),
             )
-            # _ytd_capacity accrues each elapsed month whole.
-            assert quoted == pytest.approx(monthly * months), (annual_kwh, months)
+            # _ytd_capacity accrues each elapsed day its share of the year.
+            assert quoted == pytest.approx(annual * fee_proration), (annual_kwh, months)
     # And the small household really is capped, or the loop above proves
     # nothing about the ceiling.
     small = MockConfigEntry(
@@ -5684,7 +5671,7 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
             "annual_consumption_kwh": 400.0,
         },
     )
-    assert _capped_capacity_monthly_eur(overlay, small, peak_kw) < peak_kw * 52.0 / 12.0
+    assert _capped_capacity_year_eur(overlay, small, peak_kw) < peak_kw * 52.0
 
 
 # --- Contract start/end date (discussion #38) ---------------------------------

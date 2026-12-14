@@ -824,7 +824,7 @@ def test_a_card_printing_no_ceiling_stays_capped_into_the_next_year() -> None:
         overlay = resolved.dsos[DSO_FLUVIUS_ANTWERPEN]
         return (
             overlay.network_ceiling_eur_per_kwh,
-            12.0 * _compute_capacity(resolved, entry, 8.0),
+            _compute_capacity(resolved, entry, 8.0),
         )
 
     ceiling, december = billed(date(2026, 12, 1))

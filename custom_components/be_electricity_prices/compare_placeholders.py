@@ -910,7 +910,6 @@ class _PlaceholdersMixin(OptionsFlow):
                 register_rates=other_register_rates,
                 fee_proration=fee_proration,
                 prosumer_proration=month_proration,
-                capacity_proration=month_proration,
                 meter=meter,
                 # Credited as the engine credits a candidate: off the card it
                 # prints today, as if signed when the household signed its

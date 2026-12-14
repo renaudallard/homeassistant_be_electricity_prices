@@ -34,6 +34,7 @@ tick decides stays here: the repairs it raises and the static band rates.
 from __future__ import annotations
 
 import logging
+from calendar import monthrange
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -92,7 +93,7 @@ from .creg_ev import (
 from .energy_fund import ensure_energy_fund, ensure_energy_fund_archive
 from .energy_meters import noting_failed_reads
 from .excise_law import ensure_excise_law
-from .fees import _compute_capacity, _compute_prosumer, bills_capacity
+from .fees import _compute_capacity, _compute_prosumer, bills_capacity, days_in_year
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet
 from .injection import (
     _compute_injection_price,
@@ -461,7 +462,14 @@ class _TickMixin:
         billed_peak = 0.0
         if bills_capacity(self.entry.data):
             billed_peak = self._billed_peak_kw()
-            capacity_cost = _compute_capacity(self._snapshot, self.entry, billed_peak)
+            # The running month's charge, its days' share of the year's, as
+            # the bill and the year-to-date walk count it.
+            today = dt_util.now().date()
+            capacity_cost = (
+                _compute_capacity(self._snapshot, self.entry, billed_peak)
+                * monthrange(today.year, today.month)[1]
+                / days_in_year(today.year)
+            )
 
         prosumer_cost = _compute_prosumer(self._snapshot, self.entry)
         injection_snapshot = self._tick_injection_leg(

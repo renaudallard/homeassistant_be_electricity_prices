@@ -70,13 +70,14 @@ from .coordinator_data import ytd_window_reset
 from .energy_meters import meter_setting, noting_failed_reads
 from .fees import (
     _annual_static_fees,
-    _capped_capacity_monthly_eur,
+    _capped_capacity_year_eur,
     _compensation_kva,
     _prosumer_monthly_fee,
     _welcome_credit_eur,
     billed_peak_for,
     billed_peak_on,
     bills_gross_network,
+    days_in_year,
     first_year_net_kwh,
     gross_network_rebate,
     in_first_contract_year,
@@ -845,44 +846,36 @@ async def _accrue_cost(
         # proration (annual * days_in_ytd / days_in_year). A flat
         # annual/(days_in_year*24) rate accrued 23 or 25 hours' worth on
         # the seam days, drifting from the live sensor at the seam.
-        days_in_year = 366 if calendar.isleap(local.year) else 365
+        year_days = days_in_year(local.year)
         annual_static = _annual_static_fees(snap_h, meter, entry, day=local.date())
-        running_fees += (
-            annual_static / days_in_year / hours_per_local_date[local.date()]
-        )
+        running_fees += annual_static / year_days / hours_per_local_date[local.date()]
         # The supplier's share of that, spread the same way, because a welcome
         # credit may come off the standing charge and off none of the energy
         # fund, data-management or OSP fees accrued beside it.
         running_supplier_fee += (
             float(yearly_fixed_fee_for_meter(snap_h.energy, meter) or 0.0)
-            / days_in_year
+            / year_days
             / hours_per_local_date[local.date()]
         )
 
-        # Flemish capacity tariff, spread per local day like the prosumer fee
-        # below (its monthly charge over that month's days), so the backfill
-        # meets the live _ytd_capacity proration (days_in_ytd /
-        # days_in_full_month) at the seam rather than trailing it.
+        # Flemish capacity tariff, spread per local day like the static fee
+        # above (its year's charge over that year's days), so the backfill
+        # meets the live _ytd_capacity proration (days_in_ytd / days in the
+        # year) at the seam rather than trailing it.
         if billed_peak_kw:
             # With the card's VAT basis, as the live walk passes it: the
             # ceiling headroom is grossed by the same rate as the charge,
             # and without it a professional card billed VAT-inclusive had its
             # headroom a fifth short here and its capped months lower than
             # the live sensor's.
-            monthly = _capped_capacity_monthly_eur(
+            annual = _capped_capacity_year_eur(
                 snap_h.dsos.get(dso),
                 entry,
                 billed_peak_on(entry.data, billed_peak_kw, local.date()),
                 vat_rate=snap_h.taxes.vat_rate,
                 year=local.year,
             )
-            if monthly:
-                days_in_full_month = calendar.monthrange(
-                    month_first.year, month_first.month
-                )[1]
-                running_fees += (
-                    monthly / days_in_full_month / hours_per_local_date[local.date()]
-                )
+            running_fees += annual / year_days / hours_per_local_date[local.date()]
 
         # Compensation is Walloon-only (see fees._compute_prosumer):
         # gate the prosumer accrual to Wallonia so a Flanders entry never

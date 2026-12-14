@@ -728,7 +728,7 @@ def test_a_brussels_connection_above_13_kva_is_billed_its_own_band() -> None:
 
 
 def test_the_three_capacity_paths_share_one_formula() -> None:
-    """peak x rate / 12 was written out in the live tick, the year-to-date walk
+    """peak x rate was written out in the live tick, the year-to-date walk
     and the backfill's per-hour accrual, each with its own spelling of the two
     "nothing to bill" guards.
 
@@ -738,7 +738,7 @@ def test_the_three_capacity_paths_share_one_formula() -> None:
     a card with no capacity row and a DSO missing from the snapshot.
     """
     from custom_components.be_electricity_prices.fees import (
-        _capacity_monthly_eur,
+        _capacity_year_eur,
     )
 
     def overlay(rate: float | None) -> DsoOverlay:
@@ -746,13 +746,13 @@ def test_the_three_capacity_paths_share_one_formula() -> None:
             distribution_single=0.1, transport=0.01, capacity_eur_per_kw_year=rate
         )
 
-    assert _capacity_monthly_eur(overlay(43.5), 6.4) == pytest.approx(23.2)
-    assert _capacity_monthly_eur(overlay(43.5), 2.5) == pytest.approx(9.0625)
+    assert _capacity_year_eur(overlay(43.5), 6.4) == pytest.approx(278.4)
+    assert _capacity_year_eur(overlay(43.5), 2.5) == pytest.approx(108.75)
     # Nothing to bill: no card row, a zero rate, no overlay at all, no peak.
-    assert _capacity_monthly_eur(overlay(None), 6.4) == 0.0
-    assert _capacity_monthly_eur(overlay(0.0), 6.4) == 0.0
-    assert _capacity_monthly_eur(None, 6.4) == 0.0
-    assert _capacity_monthly_eur(overlay(43.5), 0.0) == 0.0
+    assert _capacity_year_eur(overlay(None), 6.4) == 0.0
+    assert _capacity_year_eur(overlay(0.0), 6.4) == 0.0
+    assert _capacity_year_eur(None, 6.4) == 0.0
+    assert _capacity_year_eur(overlay(43.5), 0.0) == 0.0
 
     # The live wrapper keeps its own defensive read of a corrupt entry that
     # lost CONF_DSO; that guard is the wrapper's, not the helper's.
@@ -766,10 +766,10 @@ def test_capacity_returns_zero_when_no_capacity_rate() -> None:
     assert cost == 0.0
 
 
-def test_capacity_monthly_cost() -> None:
-    # 60 EUR/kW/yr x 4 kW peak = 240 EUR/yr -> 20 EUR/month.
+def test_capacity_yearly_cost() -> None:
+    # 60 EUR/kW/yr x 4 kW peak = 240 EUR/yr.
     cost = _compute_capacity(_snapshot(prosumer=None, capacity=60.0), _entry(), 4.0)
-    assert cost == pytest.approx(20.0)
+    assert cost == pytest.approx(240.0)
 
 
 def test_injection_price_returns_none_outside_injection_regime() -> None:
@@ -12648,8 +12648,8 @@ def _capacity_snapshot(rate: float | None = 52.37) -> SupplierSnapshot:
     )
 
 
-async def test_ytd_capacity_accrues_the_monthly_charge(hass: HomeAssistant) -> None:
-    """The capacity term is a EUR/kW/year rate billed monthly on the
+async def test_ytd_capacity_accrues_the_yearly_charge(hass: HomeAssistant) -> None:
+    """The capacity term is a EUR/kW/year rate billed per day on the
     gemiddelde maandpiek, so a full year at 4 kW accrues peak x rate."""
     from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
 
@@ -12675,7 +12675,7 @@ async def test_ytd_capacity_accrues_the_monthly_charge(hass: HomeAssistant) -> N
             4.0,
             window_start=date(2026, 1, 1),
         )
-    # 12 months x (4.0 * 52.37 / 12) == a full year of the annual rate.
+    # 365 days x (4.0 * 52.37 / 365) == a full year of the annual rate.
     assert total == pytest.approx(4.0 * 52.37)
 
 
@@ -12741,8 +12741,8 @@ async def test_ytd_capacity_honours_the_vreg_ceiling(hass: HomeAssistant) -> Non
     )
     assert expected < uncapped, "the ceiling has to bite for this to test it"
     assert total == pytest.approx(expected)
-    # And the live capacity_cost sensor reads the same capped month.
-    assert _compute_capacity(snap, entry, 8.0) == pytest.approx(expected / 12.0)
+    # And the live capacity_cost sensor reads the same capped year.
+    assert _compute_capacity(snap, entry, 8.0) == pytest.approx(expected)
 
 
 async def test_ytd_capacity_is_flanders_only(hass: HomeAssistant) -> None:
@@ -12799,12 +12799,12 @@ async def test_ytd_capacity_skips_months_whose_card_omits_the_rate(
             4.0,
             window_start=date(2026, 1, 1),
         )
-    assert total == pytest.approx(4.0 * 52.37 / 12.0)  # February only
+    assert total == pytest.approx(4.0 * 52.37 * 28 / 365)  # February only
 
 
 async def test_ytd_capacity_prorates_the_running_month(hass: HomeAssistant) -> None:
-    """A part-elapsed month accrues its own fraction, the same proration
-    _ytd_prosumer uses, so the backfill can meet it at the seam."""
+    """A part-elapsed month accrues its days' share of the year, the same
+    proration the backfill accrues per day, so the two meet at the seam."""
     from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
 
     snap = _capacity_snapshot()
@@ -12827,8 +12827,41 @@ async def test_ytd_capacity_prorates_the_running_month(hass: HomeAssistant) -> N
             4.0,
             window_start=date(2026, 1, 1),
         )
-    monthly = 4.0 * 52.37 / 12.0
-    assert total == pytest.approx(monthly * (1 + 14 / 28))
+    assert total == pytest.approx(4.0 * 52.37 * (31 + 14) / 365)
+
+
+async def test_ytd_capacity_bills_a_month_by_its_days(hass: HomeAssistant) -> None:
+    """#203: Wase Wind bills November's capacity term as peak x rate x 30/365,
+    not a twelfth of the year, and the bill_cost window has to agree with it.
+    A leap year spreads the year over 366 days, as the other yearly fees."""
+    from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
+
+    snap = _capacity_snapshot()
+
+    async def _total(month: date) -> float:
+        days = calendar.monthrange(month.year, month.month)[1]
+
+        async def _fake_walk(*_a: Any, **_k: Any):
+            yield snap, month, days, days
+
+        with patch(
+            "custom_components.be_electricity_prices.ytd_legs._walk_ytd_months",
+            new=_fake_walk,
+        ):
+            return await _ytd_capacity(
+                hass,
+                None,  # type: ignore[arg-type]
+                None,  # type: ignore[arg-type]
+                snap,
+                _capacity_entry(),
+                month.replace(day=days),
+                3.0,
+                window_start=month,
+            )
+
+    assert await _total(date(2026, 11, 1)) == pytest.approx(3.0 * 52.37 * 30 / 365)
+    assert await _total(date(2026, 12, 1)) == pytest.approx(3.0 * 52.37 * 31 / 365)
+    assert await _total(date(2028, 2, 1)) == pytest.approx(3.0 * 52.37 * 29 / 366)
 
 
 def test_manual_signing_rate_blank_fields_keep_the_current_card() -> None:

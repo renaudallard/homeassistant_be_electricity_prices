@@ -183,24 +183,24 @@ async def test_a_meter_replaced_on_1_july_bills_the_half_year_before_as_analog(
 ) -> None:
     """Engie Basic Online in Antwerpen, 0,4 kWh an hour, a 5 kW mean on the
     digital meter placed on 1 July. Fluvius billed January to June on the
-    analog meter. Unticked, the whole year was billed digital, 1176,66 EUR:
-    17,96 more than the bill, the 6 months on 5 kW rather than 2,5
-    (65,46) less the analog rate on their 1.737,2 kWh (47,50)."""
+    analog meter. Unticked, the whole year was billed digital, 1176,45 EUR:
+    17,42 more than the bill, the 181 days on 5 kW rather than 2,5
+    (64,92) less the analog rate on their 1.737,2 kWh (47,50)."""
     freezer.move_to("2026-10-24 12:00:00+02:00")
     fluvius._analog[(2026, "fluvius_antwerpen")] = _ANTWERPEN_2026
     replaced = _entry(analog_meter=False, analog_meter_replaced="2026-07-01")
     total, breakdown = await _ytd(hass, replaced, 5.0)
-    assert total == pytest.approx(701.94 + 456.76, abs=0.01)
-    assert total == pytest.approx(1158.70, abs=0.01)
+    assert total == pytest.approx(701.40 + 457.62, abs=0.01)
+    assert total == pytest.approx(1159.03, abs=0.01)
     # 2,5 kW on January to June, 5 kW on July to the 24th of October.
-    rate = 52.3679 / 12.0
+    rate = 52.3679 / 365
     assert breakdown["capacity_ytd_eur"] == pytest.approx(
-        2.5 * rate * 6 + 5.0 * rate * (3 + 24 / 31)
+        2.5 * rate * 181 + 5.0 * rate * (31 + 31 + 30 + 24)
     )
     unticked, _ = await _ytd(hass, _entry(analog_meter=False), 5.0)
-    assert unticked == pytest.approx(1176.66, abs=0.01)
+    assert unticked == pytest.approx(1176.45, abs=0.01)
     surcharge = _ANTWERPEN_2026 * 1.06 * (181 * 24 - 1) * _KWH_PER_HOUR
-    assert unticked - total == pytest.approx(2.5 * rate * 6 - surcharge)
+    assert unticked - total == pytest.approx(2.5 * rate * 181 - surcharge)
 
 
 @pytest.mark.parametrize(
@@ -377,7 +377,7 @@ async def test_the_day_survives_a_restart_and_a_supplier_switch(
         domain=stored.domain, data=dict(stored.data), entry_id="restarted"
     )
     total, _ = await _ytd(hass, restarted, 5.0)
-    assert total == pytest.approx(1158.70, abs=0.01)
+    assert total == pytest.approx(1159.03, abs=0.01)
 
     switched = _record_switch(stored.data, date(2026, 9, 1))
     periods = previous_periods(switched, date(2026, 1, 1), date(2026, 10, 24))
@@ -552,7 +552,7 @@ async def test_the_backfill_bills_the_days_before_the_replacement_as_analog(
     assert captured[-1]["sum"] == pytest.approx(live, abs=1e-3)
     # 14 days of the analog rate less 14 days of capacity on 2,5 kW fewer.
     surcharge = _ANTWERPEN_2026 * 1.06 * 14 * 24 * _KWH_PER_HOUR
-    capacity = 2.5 * 52.3679 / 12.0 * 14 / 31
+    capacity = 2.5 * 52.3679 * 14 / 365
     assert live - digital == pytest.approx(surcharge - capacity, abs=1e-6)
 
 
@@ -641,7 +641,7 @@ async def test_a_meter_only_a_digital_one_carries_asks_the_day_too(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """Picking the smart meter, or switching to a dynamic contract, drops the
-    box with nothing asked, and the year billed all digital again: 17,96 EUR
+    box with nothing asked, and the year billed all digital again: 17,42 EUR
     over the bill on the 1 July case, and a contract kept at the switch analog
     to its last day. A move to another region asks nothing and drops the day."""
     from custom_components.be_electricity_prices.contract_periods import (
@@ -659,7 +659,7 @@ async def test_a_meter_only_a_digital_one_carries_asks_the_day_too(
     assert smart.data["meter"] == "dynamic"
     assert smart.data["analog_meter_replaced"] == "2026-07-01"
     total, _ = await _ytd(hass, smart, 5.0)
-    assert total == pytest.approx(1158.70, abs=0.01)
+    assert total == pytest.approx(1159.03, abs=0.01)
 
     switched = _entry(analog_meter=True)
     switched.add_to_hass(hass)
@@ -869,8 +869,8 @@ async def test_setup_asks_the_day_a_meter_was_replaced(
 ) -> None:
     """The day was asked only once the box had been ticked and saved, so a
     household set up after Fluvius replaced its meter on 1 July billed the
-    half year before it digital: 1176,66 EUR to 24 October at a 5 kW mean,
-    where the bill is 1158,70. Setup asks it wherever the meter is not
+    half year before it digital: 1176,45 EUR to 24 October at a 5 kW mean,
+    where the bill is 1159,03. Setup asks it wherever the meter is not
     analog, the smart meter of a dynamic contract included."""
     freezer.move_to("2026-10-24 12:00:00+02:00")
     fluvius._analog[(2026, "fluvius_antwerpen")] = _ANTWERPEN_2026
@@ -886,7 +886,7 @@ async def test_setup_asks_the_day_a_meter_was_replaced(
     assert data["analog_meter"] is False
     assert data["analog_meter_replaced"] == "2026-07-01"
     total, _ = await _ytd(hass, _entry(**data), 5.0)
-    assert total == pytest.approx(1158.70, abs=0.01)
+    assert total == pytest.approx(1159.03, abs=0.01)
 
     steps, data = await _set_up(
         hass,
@@ -920,7 +920,7 @@ async def test_an_entry_that_never_answered_is_asked_once(
         assert "analog_replaced" in await _walked(hass, entry, day)
         assert entry.data["analog_meter_replaced"] == "2026-07-01"
         total, _ = await _ytd(hass, entry, 5.0)
-        assert total == pytest.approx(1158.70, abs=0.01)
+        assert total == pytest.approx(1159.03, abs=0.01)
         await hass.config_entries.async_remove(entry.entry_id)
 
     blank = _entry()
@@ -929,7 +929,7 @@ async def test_an_entry_that_never_answered_is_asked_once(
     assert blank.data["analog_meter_replaced"] is None
     assert "analog_replaced" not in await _walked(hass, blank, {})
     total, _ = await _ytd(hass, blank, 5.0)
-    assert total == pytest.approx(1176.66, abs=0.01)
+    assert total == pytest.approx(1176.45, abs=0.01)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
