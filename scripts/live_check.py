@@ -2504,8 +2504,15 @@ async def _compare_totalenergies_editions(
     french_error: Exception | None = None
     # The first edition that read, which a known defect is held to.
     card: Any = None
+    # A withdrawn product is read off its last month's copies, so those are
+    # the editions compared.
+    dated = (
+        None
+        if contract.withdrawn is None
+        else totalenergies.last_card_month(contract.withdrawn)
+    )
     for language in ("FR", "NL"):
-        url = totalenergies._document_url(contract, region, language)
+        url = totalenergies._document_url(contract, region, language, dated)
         text = None
         try:
             text = await _fetch_with_retry(
@@ -2668,7 +2675,8 @@ _CATALOG_BASELINES: dict[str, Callable[[types.ModuleType], set[str]]] = {
     "luminus": lambda m: {c.slug for c in m._CONTRACTS},
     # A withdrawn product is left out, so its slug coming back reads as new.
     "eneco": lambda m: set(m._CONTRACT_SLUGS) - set(m._WITHDRAWN),
-    "totalenergies": lambda m: {c.slug for c in m._CONTRACTS},
+    # A withdrawn product is left out, so its slug coming back reads as new.
+    "totalenergies": lambda m: {c.slug for c in m._CONTRACTS if c.withdrawn is None},
     # A withdrawn product is left out, so its slug coming back reads as new.
     "octaplus": lambda m: {c.slug for c in m._CONTRACTS if c.withdrawn is None},
     "cociter": lambda m: set(m._DISCOVER_FAMILIES.values()),

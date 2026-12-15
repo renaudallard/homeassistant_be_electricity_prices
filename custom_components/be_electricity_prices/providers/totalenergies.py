@@ -35,8 +35,12 @@ The ``/latest/`` segment auto-rolls each month so no listing scrape is
 needed, and each month's card is kept beside it, the running month's
 included, as ``<YYYY>_<M>_<PRODUCT>_ELECTRICITY_<REGION>_FR.pdf`` with the
 month not zero-padded: ``fetch_for_month`` reads those, which go back to
-October 2025. All nine residential electricity products are registered, and
+October 2025. Nine residential electricity products are registered, and
 every one but Impact (Wallonia only) is published in all three regions.
+myDrive and Impact were withdrawn from December 2026 and are read off their
+November copies. myComfort Smart and Smart Fixe, sold since December 2026,
+are not registered: their cards price three bands of hours that neither the
+cards nor TotalEnergies' pages define.
 The five professional ones (proComfort, proComfort Fixe, proEssential,
 proEssential Fixe and proDrive) sit under ``b2b/`` instead of ``b2c/``, in
 all three regions, and are read by ``_totalenergies_pro``.
@@ -82,7 +86,13 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import Contract, FixedRates, InjectionRates, VariableRates
+from ._rates import (
+    Contract,
+    FixedRates,
+    InjectionRates,
+    VariableRates,
+    last_card_month,
+)
 from ._settle import settled_energy, settled_injection
 from ._totalenergies_cards import (
     _IMPACT_BANDS,
@@ -210,7 +220,8 @@ async def probe(
     and overwrites in place, so the file's Last-Modified header is the
     right freshness signal. The feed-in card is uploaded on its own, and a
     key from the product card alone would keep a snapshot holding last
-    month's feed-in, or none, until the product card next moved.
+    month's feed-in, or none, until the product card next moved. A
+    withdrawn product's last card never changes, so its key does not either.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if (
@@ -219,6 +230,8 @@ async def probe(
         or region not in contract.regions
     ):
         return None
+    if contract.withdrawn is not None:
+        return f"withdrawn {contract.withdrawn.isoformat()}"
     card = await head_freshness_key(session, _document_url(contract, region))
     if card is None:
         return None
@@ -238,7 +251,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     product of its own. Strip the regulated TARIFF_SOCIAL entry (not a
     residential-market product: the social tariff supplier prices it from the
     CREG's card). live_check
-    diffs the result against ``{c.slug for c in _CONTRACTS}``.
+    diffs the result against the slugs of the products not withdrawn.
     """
     slugs: set[str] = set()
     for url in (_LISTING_URL, _PRO_LISTING_URL):
@@ -267,13 +280,19 @@ async def fetch(
     region: str,
 ) -> SupplierSnapshot:
     """Fetch the configured region's PDF for ``contract_id``, and its
-    feed-in card when the product card prints no feed-in block."""
+    feed-in card when the product card prints no feed-in block.
+
+    A withdrawn product's are the copies kept of the last month it was sold,
+    never the live address, which can be given any other card. Where those
+    copies are gone, the missing card's error has the coordinator keep the
+    last card it read."""
     contract = _contract_in(contract_id, region)
-    snapshot, _text = await _fetch_card(session, contract, region)
+    dated = None if contract.withdrawn is None else last_card_month(contract.withdrawn)
+    snapshot, _text = await _fetch_card(session, contract, region, dated=dated)
     if snapshot.injection is not None:
         return snapshot
     injection, _text = await _fetch_injection(
-        session, contract, region, snapshot.publication_label
+        session, contract, region, snapshot.publication_label, dated=dated
     )
     return snapshot if injection is None else replace(snapshot, injection=injection)
 
@@ -288,6 +307,7 @@ def _card_kept(contract_id: str, region: str, month: date) -> bool:
         and month >= contract.kept_from
         and (region != REGION_WALLONIA or month >= _WALLONIA_READ_FROM)
         and month >= _READ_FROM.get((contract_id, region), contract.kept_from)
+        and (contract.withdrawn is None or month < contract.withdrawn)
     )
 
 
@@ -694,7 +714,11 @@ async def _range_index(
         if (other, where) != (contract, region)
         and other.contract_id in _MONTH_INDEXED_ENERGY
         and where in other.regions
-        and (dated is None or _card_kept(other.contract_id, where, dated))
+        and (
+            other.withdrawn is None
+            if dated is None
+            else _card_kept(other.contract_id, where, dated)
+        )
     ]
     others.sort(
         key=lambda pair: _heard_lately(pair[0].contract_id, pair[1], dated) is None
@@ -825,6 +849,7 @@ EXTRACTOR = SupplierExtractor(
             # BELPEXH energy formula.
             spot_indexed_injection=c.kind != "dynamic",
             month_indexed_energy=c.contract_id in _MONTH_INDEXED_ENERGY,
+            withdrawn=c.withdrawn,
         )
         for c in _CONTRACTS
     ),

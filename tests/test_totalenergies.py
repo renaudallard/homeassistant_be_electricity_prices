@@ -240,7 +240,7 @@ def test_the_archive_covers_each_product_from_its_first_kept_month() -> None:
     layout not read, as do myDynamic's Brussels cards before April 2026 their
     feed-in formula: a month before is neither asked of TotalEnergies nor of
     the repository's archive, and nor is a region the product is not sold
-    in."""
+    in, or a month after a withdrawn product's last card."""
     fetcher = EXTRACTORS["totalenergies"].month_fetcher
     covered = totalenergies.fetch_for_month
     for contract, region, month, kept in (
@@ -258,6 +258,11 @@ def test_the_archive_covers_each_product_from_its_first_kept_month() -> None:
         ("totalenergies_impact", "wallonia", date(2026, 3, 1), False),
         ("totalenergies_impact", "wallonia", date(2026, 4, 1), True),
         ("totalenergies_impact", "flanders", date(2026, 6, 1), False),
+        # Withdrawn from December 2026: November's card was its last.
+        ("totalenergies_impact", "wallonia", date(2026, 11, 1), True),
+        ("totalenergies_impact", "wallonia", date(2026, 12, 1), False),
+        ("totalenergies_mydrive", "brussels", date(2026, 11, 1), True),
+        ("totalenergies_mydrive", "brussels", date(2026, 12, 1), False),
         ("totalenergies_unknown", "flanders", date(2026, 6, 1), False),
     ):
         assert (fetcher(contract, region, month) is covered) is kept, contract
@@ -1656,6 +1661,68 @@ def test_the_probe_covers_the_feed_in_card(monkeypatch: pytest.MonkeyPatch) -> N
     keys["INJECTION_MYCOMFORT_ELECTRICITY_VL_FR.pdf"] = "c"
     assert first is not None
     assert probe() not in (None, first)
+
+
+def test_a_withdrawn_product_is_read_off_its_last_month_s_kept_cards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """myDrive was last published for November 2026 (issue #204), and on 15
+    December its live address still served that card. The copies kept of
+    November are read, never the live address, which could be given any
+    other card. A copy gone is a missing card, on which the coordinator keeps
+    the last card it read, and the probe asks nothing."""
+    from custom_components.be_electricity_prices.providers import totalenergies
+    from custom_components.be_electricity_prices.providers._pdf import (
+        is_missing_card_error,
+    )
+
+    asked: list[str] = []
+    serve = _serve(
+        {
+            "2026_11_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mydrive_v_2026-11.pdf"
+            ),
+            "2026_11_INJECTION_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_injection_mydrive_v_2026-11.pdf"
+            ),
+        }
+    )
+
+    async def text(session: object, url: str) -> str:
+        asked.append(url.removeprefix(_KEPT))
+        return await serve(session, url)  # type: ignore[operator, no-any-return]
+
+    async def head(_session: object, url: str) -> str | None:
+        raise AssertionError(f"{url} is asked")
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", text)
+    monkeypatch.setattr(totalenergies, "head_freshness_key", head)
+    contract = "totalenergies_mydrive"
+    snap = asyncio.run(totalenergies.fetch(None, contract, "flanders"))  # type: ignore[arg-type]
+    assert snap.publication_label == "novembre 2026"
+    assert snap.source_url == _KEPT + "2026_11_MYDRIVE_ELECTRICITY_VL_FR.pdf"
+    assert snap.injection is not None
+    assert snap.injection.factor == pytest.approx(0.3187)
+    assert snap.injection.base == pytest.approx(-0.00502)
+    assert asked == [
+        "2026_11_MYDRIVE_ELECTRICITY_VL_FR.pdf",
+        "2026_11_INJECTION_MYDRIVE_ELECTRICITY_VL_FR.pdf",
+    ]
+    with pytest.raises(ExtractorError) as gone:
+        asyncio.run(totalenergies.fetch(None, contract, "brussels"))  # type: ignore[arg-type]
+    assert is_missing_card_error(str(gone.value))
+    assert not any(url.startswith("latest/") for url in asked)
+    probe = totalenergies.probe(None, contract, "flanders")  # type: ignore[arg-type]
+    assert asyncio.run(probe) == "withdrawn 2026-12-01"
+    withdrawn = {
+        c.id: c.withdrawn
+        for c in EXTRACTORS["totalenergies"].contracts
+        if c.withdrawn is not None
+    }
+    assert withdrawn == {
+        "totalenergies_impact": date(2026, 12, 1),
+        "totalenergies_mydrive": date(2026, 12, 1),
+    }
 
 
 def test_discover_counts_a_feed_in_card_as_its_product(

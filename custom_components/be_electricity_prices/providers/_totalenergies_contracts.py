@@ -34,6 +34,12 @@ from datetime import date
 from ..const import REGION_BRUSSELS, REGION_FLANDERS, REGION_WALLONIA
 from ._rates import ALL_REGIONS, TariffKind
 
+# myDrive and Impact were last published for November 2026: no December card
+# came, and the listing stopped linking both between 13 and 15 December 2026,
+# when myComfort Smart and Smart Fixe were uploaded on the 14th. Their November
+# copies stay up, at the live address as well.
+_DRIVE_AND_IMPACT_WITHDRAWN = date(2026, 12, 1)
+
 _REGION_TO_CODE: dict[str, str] = {
     REGION_FLANDERS: "VL",
     REGION_WALLONIA: "WAL",
@@ -63,6 +69,8 @@ class _ContractDef:
     # card before ``_WALLONIA_READ_FROM`` is read, nor one ``_READ_FROM``
     # leaves out).
     kept_from: date = date(2025, 10, 1)
+    # The first day TotalEnergies no longer sold it; see ``Contract.withdrawn``.
+    withdrawn: date | None = None
 
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
@@ -93,6 +101,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Impact Variabel",
         regions=frozenset({REGION_WALLONIA}),
         kept_from=date(2026, 4, 1),
+        withdrawn=_DRIVE_AND_IMPACT_WITHDRAWN,
     ),
     _ContractDef(
         "totalenergies_mycomfort",
@@ -117,6 +126,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "MYDRIVE",
         "myDrive",
         "myDrive",
+        withdrawn=_DRIVE_AND_IMPACT_WITHDRAWN,
     ),
     _ContractDef(
         "totalenergies_mydynamic",

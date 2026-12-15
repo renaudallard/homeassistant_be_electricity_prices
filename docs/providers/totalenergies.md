@@ -115,16 +115,17 @@ Nine residential electricity products and five professional ones are
 registered (`_CONTRACTS`, `_totalenergies_contracts.py`). The
 `test_totalenergies_is_registered` test asserts the count is exactly 14
 (`tests/test_totalenergies.py`). The professional ones are described under
-[The professional cards](#the-professional-cards).
+[The professional cards](#the-professional-cards). Two of the residential ones
+are withdrawn, see [Withdrawn and unsupported products](#withdrawn-and-unsupported-products).
 
 | Contract id | Label | Kind | Slug | Regions | Notes |
 |---|---|---|---|---|---|
 | `totalenergies_electricite_fixe` | TotalEnergies Electricité Fixe | fixed | `ELECTRICITE-FIXE` | V/W/B | Constant EUR/kWh, optionally bi-hourly |
 | `totalenergies_electricite_variable` | TotalEnergies Electricité Variable | variable | `ELECTRICITE-VARIABLE` | V/W/B | Monthly-indexed (BELPEX_M_RLP) |
-| `totalenergies_impact` | TotalEnergies Impact | variable | `IMPACT` | Wallonia only | CWaPE 3-band; flat supplier energy, band split is DSO-side |
+| `totalenergies_impact` | TotalEnergies Impact | variable | `IMPACT` | Wallonia only | CWaPE 3-band; flat supplier energy, band split is DSO-side; withdrawn 2026-12-01 |
 | `totalenergies_mycomfort` | TotalEnergies myComfort | variable | `MYCOMFORT` | V/W/B | Monthly-indexed |
 | `totalenergies_mycomfort_fixed` | TotalEnergies myComfort Fixe | fixed | `MYCOMFORT-FIXED` | V/W/B | Fixed variant of myComfort |
-| `totalenergies_mydrive` | TotalEnergies myDrive | variable | `MYDRIVE` | V/W/B | Monthly-indexed (EV-oriented) |
+| `totalenergies_mydrive` | TotalEnergies myDrive | variable | `MYDRIVE` | V/W/B | Monthly-indexed (EV-oriented); withdrawn 2026-12-01 |
 | `totalenergies_mydynamic` | TotalEnergies myDynamic | dynamic | `MYDYNAMIC` | V/W/B | `factor * BELPEXH + base`, hourly billing |
 | `totalenergies_myessential` | TotalEnergies myEssential | variable | `MYESSENTIAL` | V/W/B | Monthly-indexed |
 | `totalenergies_myessential_fixed` | TotalEnergies myEssential Fixe | fixed | `MYESSENTIAL-FIXED` | V/W/B | Fixed variant of myEssential |
@@ -167,13 +168,44 @@ Notes on the kind mapping:
   monthly mean the energy leg never fetches, so the flow has to offer the key.
   Only MyDynamic leaves it False, its energy formula collecting one already.
   This said "no contract sets it" long after that derivation landed.
-- No product is retired in the current registry.
+- myDrive and Impact carry `withdrawn` (`_DRIVE_AND_IMPACT_WITHDRAWN`).
 
 The per contract `regions` override exists because TotalEnergies's listing page
 advertises every product in V/W/B, but some only have a Wallonia PDF; the rest
 return a "200 OK" HTML 404 page (`_totalenergies_contracts.py`). `fetch` and `probe`
 both reject a (contract, region) pair that is not in the contract's `regions`
 (`totalenergies.py`).
+
+### Withdrawn and unsupported products
+
+myDrive (three regions) and Impact (Wallonia) were last published for November
+2026. No December card came, and the residential listing stopped linking both
+between the live check runs of 13 and 15 December 2026 (issue #204), while their
+November cards stayed up at the live address and as the kept copies. Both are
+`withdrawn` from 2026-12-01, so the setup picker marks them with a dagger, an
+entry on one raises the `contract_withdrawn` Repairs card and the comparison
+leaves them out (`Contract.withdrawn`). On the TotalEnergies side:
+
+- `fetch` reads the copies kept of the last month sold (`last_card_month`), the
+  feed-in card's too, never the live address, which TotalEnergies could give
+  any other card. A copy gone fails as a missing card, and the coordinator then
+  keeps the last card it read.
+- `probe` answers a fixed key without asking anything: the last card never
+  changes.
+- `_card_kept` ends the archive coverage at the last month sold, and
+  `_range_index` leaves a withdrawn product out of the live range.
+- `live_check` leaves their slugs out of the catalog baseline, so either one
+  coming back to the listing reads as new.
+
+myComfort Smart and myComfort Smart Fixe (`MYCOMFORT-SMART`,
+`MYCOMFORT-SMART-FIXED`) were uploaded on 14 December 2026 for all three regions,
+for households with a communicating digital meter, and are not registered. Their
+energy is priced in three bands, "Heures pleines", "Heures creuses" and "Heures
+super-creuses" (Piekuren, Daluren, Superdaluren), each on its own BELPEX_M_RLP
+formula on Smart and at its own fixed rate on Smart Fixe, but neither the
+cards nor TotalEnergies' pages say which hours fall in which band, and the
+schedules `tou_slot` knows are other suppliers'. Until they do, the catalog
+check reports both as new.
 
 ## Fetch strategy
 
@@ -186,7 +218,8 @@ hot path: the `/latest/` segment guarantees the URL always points at the current
 month (`totalenergies.py`). `fetch_pdf_text_layout` treats an HTTP 200 that
 returns `text/html` (a disguised 404) as a fetch failure, so a product that is
 not actually published in a region raises rather than parsing an HTML error page
-(`_pdf.py`).
+(`_pdf.py`). A withdrawn product is read off its last month's kept copies instead
+(see [Withdrawn and unsupported products](#withdrawn-and-unsupported-products)).
 
 ### Probe (freshness key)
 
@@ -196,7 +229,8 @@ region) URL and returns `head_freshness_key`'s first present header
 each card in place under `/latest/`, `Last-Modified` is the correct freshness
 signal, and the coordinator only re-runs `fetch` when it changes. `probe` returns
 `None` for an unknown contract, an unknown region, or a region the contract does
-not serve; the coordinator then falls back to its time based TTL.
+not serve; the coordinator then falls back to its time based TTL. A withdrawn
+product's key is fixed, `withdrawn <date>`, and nothing is asked.
 
 ### Historical fetch (archive)
 
@@ -249,7 +283,8 @@ pages, the residential one (`_LISTING_URL`) and the professional one
 (`_PRO_LISTING_URL`), and regex-extracts every
 `tariff-card/latest/<SLUG>_ELECTRICITY_(VL|WAL|BXL)_FR` slug, dropping the
 regulated `TARIFF_SOCIAL` entry (not a residential-market product). This is used
-by `live_check` to diff the live catalogue against `{c.slug for c in _CONTRACTS}`;
+by `live_check` to diff the live catalogue against the slugs of the products not
+withdrawn;
 it is not on the runtime fetch path. On a listing fetch error it returns an empty
 set rather than raising. The professional listing names the gas cards too,
 which the `_ELECTRICITY_` part of the pattern leaves out.
@@ -907,6 +942,8 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_mycomfort_v_2026-02.pdf` | the same, February 2026 (formula in decimal commas, block at January's index) |
 | `totalenergies_mydrive_v_2026-02.pdf` | myDrive, Flanders, February 2026 (bases `1,5`, `2,6`, `1` and `1,92`) |
 | `totalenergies_mydrive_v_2025-12.pdf` | myDrive, Flanders, December 2025 (off-peak base `+ 0.95`, below one, on the two-line layout) |
+| `totalenergies_mydrive_v_2026-11.pdf` | myDrive, Flanders, November 2026, its last card, the copy kept beside the live one |
+| `totalenergies_injection_mydrive_v_2026-11.pdf` | myDrive's feed-in card, Flanders, November 2026 (`0.03187 * BELPEXM -0.502`) |
 | `totalenergies_electricite_fixe_v_2026-10.pdf` | Electricité Fixe, Flanders, October 2026 (fee on the consumption row, CEV in the price) |
 | `totalenergies_myessential_fixed_w_2026-10.pdf` | myEssential Fixe, Wallonia, October 2026 (the same layout, no feed-in block) |
 | `totalenergies_electricite_variable_v_2026-10.pdf` | Electricité Variable, Flanders, October 2026 (fee on the row, indicative block at a zero index) |

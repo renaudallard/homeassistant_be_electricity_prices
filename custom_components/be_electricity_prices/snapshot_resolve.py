@@ -243,8 +243,8 @@ def last_card_year(supplier: str | None, contract: str | None) -> int | None:
     ``Contract.withdrawn``, whose month's card is the last one published.
     Every product registered agrees: GS's last card is of September 2025 and
     it was withdrawn on 1 October, DATS 24's is of July 2026 and it was
-    withdrawn on 1 August, and the others were withdrawn on 1 or 30 October
-    or 1 November 2026, after a card of that year. One answer for the
+    withdrawn on 1 August, and the others were withdrawn on 1 or 30 October,
+    1 November or 1 December 2026, after a card of that year. One answer for the
     resolver (:func:`past_last_card`) and the backfill's hold
     (:func:`network_sheet_unread`), which has no card to read a date off."""
     withdrawn = withdrawn_on(supplier, contract)

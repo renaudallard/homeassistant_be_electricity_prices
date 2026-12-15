@@ -8356,8 +8356,10 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # Vast-variabel, a month-indexed card that reads in about 0,7 s, and
         # Vast, a fixed card sold from 2027 that reads in about 0,8 s.
         # Engie's pro Direct Online adds one to each region's professional
-        # static cell, at the 0,3 s an Engie card costs.
-        ("flanders", "static", False): 62,
+        # static cell, at the 0,3 s an Engie card costs. TotalEnergies'
+        # myDrive, withdrawn on 1 December 2026, comes out of each region's
+        # static cell, and Impact, withdrawn the same day, out of Wallonia's.
+        ("flanders", "static", False): 61,
         ("flanders", "static", True): 26,
         # 26 before EnergyVision's tiered range: GS1800V, GSVI3 and GSLP all
         # settle on a monthly index once their tranche is spent, so they land
@@ -8384,7 +8386,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         ("flanders", "spot", True): 6,
         ("flanders", "slot", False): 2,
         ("flanders", "slot", True): 1,
-        ("wallonia", "static", False): 51,
+        ("wallonia", "static", False): 49,
         ("wallonia", "static", True): 26,
         # 13 before EnergyVision's 1.800 kWh contract gained Wallonia, on
         # the French publication of the same card. Monthly-indexed, so the
@@ -8397,7 +8399,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # one fewer for the Fixed Impact they replaced.
         ("wallonia", "slot", False): 6,
         ("wallonia", "slot", True): 1,
-        ("brussels", "static", False): 27,
+        ("brussels", "static", False): 26,
         ("brussels", "static", True): 26,
         # 7 before EnergyVision's 1.800 kWh contract gained Brussels, where
         # it is published as Brusol on another site, and 8 before Brusol's

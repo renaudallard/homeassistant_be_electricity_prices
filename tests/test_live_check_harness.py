@@ -960,6 +960,33 @@ def test_catalog_baseline_ignores_editions_the_listing_never_shows() -> None:
     assert lc._CATALOG_BASELINES["bolt"](bolt) == {"go/fix"}  # type: ignore[arg-type]
 
 
+def test_the_totalenergies_catalog_baseline_leaves_withdrawn_products_out() -> None:
+    """The listing of 15 December 2026 (issue #204) no longer linked myDrive
+    and Impact, withdrawn from December, and linked myComfort Smart and Smart
+    Fixe, not registered: only those two are reported, as new."""
+    from custom_components.be_electricity_prices.providers import totalenergies
+
+    listed = {
+        "ELECTRICITE-FIXE",
+        "ELECTRICITE-VARIABLE",
+        "MYCOMFORT",
+        "MYCOMFORT-FIXED",
+        "MYCOMFORT-SMART",
+        "MYCOMFORT-SMART-FIXED",
+        "MYDYNAMIC",
+        "MYESSENTIAL",
+        "MYESSENTIAL-FIXED",
+        "PROCOMFORT",
+        "PROCOMFORT-FIXED",
+        "PRODRIVE",
+        "PROESSENTIAL",
+        "PROESSENTIAL-FIXED",
+    }
+    baseline = lc._CATALOG_BASELINES["totalenergies"](totalenergies)  # type: ignore[arg-type]
+    assert listed - baseline == {"MYCOMFORT-SMART", "MYCOMFORT-SMART-FIXED"}
+    assert baseline - listed == set()
+
+
 def test_the_aspiravi_catalog_baseline_is_its_registered_contracts() -> None:
     """Aspiravi shipped with no baseline, so the catalog check reported the
     one product it already sells as new at the supplier (issue #110). Every
@@ -4023,7 +4050,7 @@ def test_a_known_card_defect_lapses_with_the_month_of_its_card(
         _LabelledEdition({"single_under_impact": True}, label),
         _LabelledEdition({"single_under_impact": False}, label),
         contract=SimpleNamespace(
-            contract_id="totalenergies_electricite_fixe", slug="TE"
+            contract_id="totalenergies_electricite_fixe", slug="TE", withdrawn=None
         ),
     )
     monkeypatch.setitem(
@@ -5150,12 +5177,16 @@ def _editions(
     french_arrives: bool = True,
     contract: Any = None,
     region: str = "wallonia",
+    asked: list[str] | None = None,
 ) -> list[tuple[str, bool, str]]:
     """Run the edition comparison over two stand-in cards and return the rows
     it recorded. ``french`` and ``dutch`` are a card, or an exception the
-    parse raises. ``french_arrives`` False fails the French card's fetch."""
+    parse raises. ``french_arrives`` False fails the French card's fetch.
+    ``asked`` collects the addresses read."""
 
     async def _text(_session: Any, url: str) -> str:
+        if asked is not None:
+            asked.append(url)
         if not french_arrives and url.endswith("_FR.pdf"):
             raise ValueError("HTTP 404")
         return url
@@ -5167,14 +5198,16 @@ def _editions(
         return card
 
     module = SimpleNamespace(
-        _document_url=lambda contract, region, language: (
+        _document_url=lambda contract, region, language, dated=None: (
+            f"{'' if dated is None else f'{dated:%Y-%m}_'}"
             f"{contract.slug}_{region}_{language}.pdf"
         ),
         fetch_pdf_text_layout=_text,
         parse_snapshot=_parse,
+        last_card_month=lambda withdrawn: date(2026, 11, 1),
     )
     if contract is None:
-        contract = SimpleNamespace(contract_id="te", slug="TE")
+        contract = SimpleNamespace(contract_id="te", slug="TE", withdrawn=None)
     lc.CHECKS.clear()
     original = lc._is_transient_fetch_error
     lc._is_transient_fetch_error = lambda _message: transient  # type: ignore[assignment]
@@ -5320,6 +5353,30 @@ def test_a_cards_two_editions_are_compared_on_what_is_billed() -> None:
     assert _editions(french, other) == [
         (label, False, "fee: French 100.0, Dutch 94.34")
     ]
+
+
+def test_a_withdrawn_product_s_editions_are_its_last_month_s_copies() -> None:
+    """myDrive is read off its November 2026 copies since it was withdrawn,
+    so those are the two editions compared, not the live address the fetch
+    no longer reads."""
+    asked: list[str] = []
+    french = _EditionCard(100.0, _EditionTaxes(0.0, 0.06), "fr")
+    dutch = _EditionCard(94.34, _EditionTaxes(0.0, 0.06), "nl")
+    withdrawn = SimpleNamespace(
+        contract_id="te", slug="TE", withdrawn=date(2026, 12, 1)
+    )
+    rows = _editions(french, dutch, contract=withdrawn, asked=asked)
+    assert asked == ["2026-11_TE_wallonia_FR.pdf", "2026-11_TE_wallonia_NL.pdf"]
+    assert rows == [
+        (
+            "totalenergies/te/wallonia: French and Dutch cards agree",
+            False,
+            "fee: French 100.0, Dutch 94.34",
+        )
+    ]
+    asked.clear()
+    _editions(french, dutch, asked=asked)
+    assert asked == ["TE_wallonia_FR.pdf", "TE_wallonia_NL.pdf"]
 
 
 def test_a_dutch_edition_that_does_not_read_is_reported() -> None:
