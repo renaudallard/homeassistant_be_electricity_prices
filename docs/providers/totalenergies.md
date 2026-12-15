@@ -1,7 +1,8 @@
 # Provider: totalenergies
 
 This document describes the `totalenergies` supplier extractor
-(`providers/totalenergies.py`, with the card readers in `_totalenergies_cards.py`,
+(`providers/totalenergies.py`, with the products registered in
+`_totalenergies_contracts.py`, the card readers in `_totalenergies_cards.py`,
 the units their formulas are read in in `_totalenergies_formulas.py`, the
 regulated overlays in `_totalenergies_overlays.py` and the professional
 cards' readers in `_totalenergies_pro.py`), the code that turns TotalEnergies
@@ -39,7 +40,7 @@ https://totalenergies.be/static/marketing-documents/b2c/tariff-card/latest/
 ```
 
 where `<SLUG>` is the per contract file prefix (see table) and `<REGION>` is one
-of `VL` / `WAL` / `BXL` (`_REGION_TO_CODE`, `totalenergies.py`). All cards
+of `VL` / `WAL` / `BXL` (`_REGION_TO_CODE`, `_totalenergies_contracts.py`). All cards
 are fetched in the French (FR) edition.
 
 When the French card does not parse, `fetch` reads the same card's Dutch
@@ -111,7 +112,7 @@ horizontal text only cards that most other providers parse with pypdf
 ## Contracts
 
 Nine residential electricity products and five professional ones are
-registered (`_CONTRACTS`, `totalenergies.py`). The
+registered (`_CONTRACTS`, `_totalenergies_contracts.py`). The
 `test_totalenergies_is_registered` test asserts the count is exactly 14
 (`tests/test_totalenergies.py`). The professional ones are described under
 [The professional cards](#the-professional-cards).
@@ -170,7 +171,7 @@ Notes on the kind mapping:
 
 The per contract `regions` override exists because TotalEnergies's listing page
 advertises every product in V/W/B, but some only have a Wallonia PDF; the rest
-return a "200 OK" HTML 404 page (`totalenergies.py`). `fetch` and `probe`
+return a "200 OK" HTML 404 page (`_totalenergies_contracts.py`). `fetch` and `probe`
 both reject a (contract, region) pair that is not in the contract's `regions`
 (`totalenergies.py`).
 
@@ -949,7 +950,7 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 Ordered by how likely a card change is to break them:
 
 1. **URL pattern**: `_BASE_URL` / `_card_url` / `_document_url` (`totalenergies.py`)
-   and `_REGION_TO_CODE`. If TotalEnergies renames the `/latest/` path, a product
+   and `_REGION_TO_CODE` (`_totalenergies_contracts.py`). If TotalEnergies renames the `/latest/` path, a product
    slug, or an FR suffix, every fetch and probe 404s; if it renames the
    `<YYYY>_<M>_` copies, every past month is a month with no card.
 2. **Consumption table regex**: `_extract_energy` (`_totalenergies_cards.py`). New
