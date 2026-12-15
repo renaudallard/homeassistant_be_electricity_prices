@@ -2747,6 +2747,38 @@ async def test_band_ratio_refuses_a_once_a_day_sensor(hass: HomeAssistant) -> No
     assert once[day] == meter_daily._default_band_ratio_for(day, "wallonia")
 
 
+async def test_float_noise_does_not_make_a_once_a_day_sensor_move_twice(
+    hass: HomeAssistant,
+) -> None:
+    """A still hour an adjusted sum leaves a float step above zero (issue
+    #205) is no second moving hour: the reading is still refused as a
+    profile, read off the recorder rows as the band ratio reads them."""
+    from custom_components.be_electricity_prices.meter_daily import (
+        _recorder_daily_band_ratio,
+    )
+
+    day = date(2026, 3, 10)
+    midnight = dt_util.start_of_local_day(day).astimezone(UTC)
+    total = 5_000.0
+    rows = [{"start": (midnight - timedelta(hours=1)).timestamp(), "change": 0.0}]
+    for hour in range(24):
+        change = 20.0 if hour == 3 else 2.0**-39 if hour == 15 else 0.0
+        start = (midnight + timedelta(hours=hour)).timestamp()
+        rows.append({"start": start, "change": change})
+    for row in rows:
+        total += row["change"]
+        row["sum"] = total
+
+    async def _rows(*_a: object, **_k: object) -> list[dict[str, float]]:
+        return rows
+
+    with patch.object(energy_meters, "_recorder_rows", new=_rows):
+        got = await _recorder_daily_band_ratio(
+            hass, "sensor.total", day, day, "wallonia"
+        )
+    assert got[day] == meter_daily._default_band_ratio_for(day, "wallonia")
+
+
 async def test_ytd_reports_coverage_against_elapsed_not_against_priced(
     hass: HomeAssistant, freezer: Any
 ) -> None:

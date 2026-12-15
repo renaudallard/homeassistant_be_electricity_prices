@@ -258,7 +258,7 @@ async def _read_deltas(
         if ts is None or delta is None:
             continue
         value = float(delta)
-        if -SUM_NOISE_KWH <= value < 0.0:
+        if abs(value) <= SUM_NOISE_KWH:
             value = 0.0
         if value < 0.0:
             if period == "day":

@@ -184,14 +184,14 @@ async def test_a_first_bucket_dropped_for_what_it_carries_is_noted(
     assert spread_outages(days, restarts) == days
 
 
-async def test_float_noise_below_zero_is_a_measured_zero(
+async def test_float_noise_off_zero_is_a_measured_zero(
     hass: HomeAssistant, caplog: Any
 ) -> None:
-    """Adjusted sums leave a day that did not move a float step below zero,
+    """Adjusted sums leave a day that did not move a float step off zero,
     -2**-39 kWh on a sum near 5000 kWh (issue #205). That day reads zero,
     without a restart or a warning; a real negative change still is one."""
     first = dt_util.start_of_local_day(date(2026, 1, 8)).astimezone(UTC)
-    changes = (24.0, -(2.0**-39), 0.0, 24.0, -40.0)
+    changes = (24.0, -(2.0**-39), 2.0**-39, 24.0, -40.0)
     rows = [
         {"start": (first + timedelta(days=n)).timestamp(), "change": change}
         for n, change in enumerate(changes)

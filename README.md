@@ -1987,8 +1987,8 @@ it is. Five messages are worth searching for:
   credited against no consumption. The rest of the year corrects itself on
   the next refresh, since the year is recomputed from scratch each time, but
   the period around the restart still reads low until its statistics are
-  rebuilt. A change less than a millionth of a kWh below zero is float
-  rounding left by adjusted statistics, not a restart, and is read as zero.
+  rebuilt. A change within a millionth of a kWh of zero is float rounding
+  left by adjusted statistics, not a restart, and is read as zero.
 - **"returned no statistics"** — one half of a day/night register pair is
   wired but produces nothing, so the pair cannot be billed and the running
   cost falls to the fixed fees, unless a totals sensor is wired on the same
