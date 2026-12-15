@@ -1471,7 +1471,9 @@ parser wrote it under, and installations go on reading it; the walk's log alone 
 every row the replay could not read again, each with the reason, a card of `unparsed.json` it
 still cannot read included, less the rows known never to replay (`_KNOWN_UNREPLAYABLE`: two
 EnergyVision rows whose card answered 404 at the first address the parser asks and that hold
-only the upload the walk fell back to), and the `ocr` job files them
+only the upload the walk fell back to, and TotalEnergies myDrive's and Impact's September to
+November 2026 rows, captured at the live address while their withdrawn products are read off the
+copies kept of November), and the `ocr` job files them
 under `archive-cards-unreplayable`,
 fingerprinted on the rows, so the same rows again within the week add nothing and a row fixed or
 newly listed is posted at once (`test_the_rows_the_replay_could_not_read_are_filed`). The body
