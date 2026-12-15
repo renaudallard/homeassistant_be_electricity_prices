@@ -184,6 +184,51 @@ async def test_a_first_bucket_dropped_for_what_it_carries_is_noted(
     assert spread_outages(days, restarts) == days
 
 
+async def test_float_noise_below_zero_is_a_measured_zero(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    """Adjusted sums leave a day that did not move a float step below zero,
+    -2**-39 kWh on a sum near 5000 kWh (issue #205). That day reads zero,
+    without a restart or a warning; a real negative change still is one."""
+    first = dt_util.start_of_local_day(date(2026, 1, 8)).astimezone(UTC)
+    changes = (24.0, -(2.0**-39), 0.0, 24.0, -40.0)
+    rows = [
+        {"start": (first + timedelta(days=n)).timestamp(), "change": change}
+        for n, change in enumerate(changes)
+    ]
+    total = 5_000.0
+    for row in rows:
+        total += max(row["change"], 0.0)
+        row["sum"] = total
+
+    async def recorder_rows(*_args: object, **_kwargs: object) -> list[Any]:
+        return rows
+
+    with (
+        patch.object(energy_meters, "_recorder_rows", new=recorder_rows),
+        noting_restarts() as restarts,
+        caplog.at_level("WARNING"),
+    ):
+        read = await energy_meters._read_deltas(
+            hass, "sensor.a", date(2026, 1, 9), date(2026, 1, 11), "day"
+        )
+    assert [kwh for _when, kwh in read] == [0.0, 0.0, 24.0]
+    assert not restarts
+    assert "negative change" not in caplog.text
+
+    with (
+        patch.object(energy_meters, "_recorder_rows", new=recorder_rows),
+        noting_restarts() as restarts,
+        caplog.at_level("WARNING"),
+    ):
+        read = await energy_meters._read_deltas(
+            hass, "sensor.a", date(2026, 1, 9), date(2026, 1, 12), "day"
+        )
+    assert [kwh for _when, kwh in read] == [0.0, 0.0, 24.0]
+    assert restarts == {date(2026, 1, 12)}
+    assert "reported -40.0 kWh of negative change" in caplog.text
+
+
 async def test_an_hourly_window_needs_the_hour_right_before_it(
     hass: HomeAssistant,
 ) -> None:

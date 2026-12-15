@@ -455,7 +455,8 @@ the window too, and counted it whole and scaled on top. What the meter's
 last day used after it went away sits in those shares, since that day's own
 row stops there. An outage longer
 than `purge_keep_days` has lost its last row: the sum starts over, the first
-day back's negative change is dropped (`_read_deltas` notes the day), and its
+day back's negative change is dropped (`_read_deltas` notes the day, unless it
+is float rounding within `SUM_NOISE_KWH` of zero, a measured zero), and its
 days stay missing and are scaled across as before. So do the days before a
 first row dropped for carrying what came before the read, which is noted the
 same way. Another meter is read as

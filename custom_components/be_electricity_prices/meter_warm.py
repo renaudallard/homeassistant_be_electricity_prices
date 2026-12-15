@@ -55,7 +55,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from . import energy_meters
-from .energy_meters import _bills_injection, _kwh_sensor_ids
+from .energy_meters import SUM_NOISE_KWH, _bills_injection, _kwh_sensor_ids
 
 # Re-read on an ordinary tick from the start of the day before yesterday: an
 # hour Home Assistant compiles late, or recompiles at the edge, is read again
@@ -115,7 +115,7 @@ def _joins(head: list[Any], first: dict[str, Any]) -> bool:
     prev = head[-1].get("sum") if head else None
     if total is None or change is None or prev is None:
         return False
-    return math.isclose(total - change, prev, rel_tol=0.0, abs_tol=1e-6)
+    return math.isclose(total - change, prev, rel_tol=0.0, abs_tol=SUM_NOISE_KWH)
 
 
 async def _spliced(
