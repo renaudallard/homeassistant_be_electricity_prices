@@ -2024,7 +2024,8 @@ it is. Five messages are worth searching for:
   (or to your contract start date) is missing from the recorder: the hour
   right before it for an hourly read, the day before for a daily one. That
   bucket is left out rather than billed, so the year no longer over-bills,
-  but its own energy is lost with it.
+  but its own energy is lost with it. A first bucket that did not move
+  carried nothing and is kept as a zero.
 - **"dropped from the year-to-date figure"** — a past month's archived card
   has no row for your network operator and neither has any other card of
   the same calendar year, or (on a fixed or variable contract) was a

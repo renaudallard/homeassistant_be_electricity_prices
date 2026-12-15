@@ -31,6 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -182,6 +183,39 @@ async def test_a_first_bucket_dropped_for_what_it_carries_is_noted(
     assert restarts == {date(2026, 1, 9)}
     days = {date(2026, 1, 6): 24.0, date(2026, 1, 10): 24.0}
     assert spread_outages(days, restarts) == days
+
+
+@pytest.mark.parametrize("change", [0.0, 2.0**-39, -(2.0**-39)])
+async def test_a_first_bucket_that_did_not_move_is_kept(
+    hass: HomeAssistant, caplog: Any, change: float
+) -> None:
+    """The first change is the sum less the last one before the window, so
+    one within float noise of zero carried nothing from before it: a
+    measured zero, not a bucket to drop with its day noted."""
+    first = dt_util.start_of_local_day(date(2026, 1, 9)).astimezone(UTC)
+    rows = [
+        {"start": first.timestamp(), "sum": 5_000.0 + change, "change": change},
+        {
+            "start": (first + timedelta(days=1)).timestamp(),
+            "sum": 5_024.0,
+            "change": 24.0,
+        },
+    ]
+
+    async def recorder_rows(*_args: object, **_kwargs: object) -> list[Any]:
+        return rows
+
+    with (
+        patch.object(energy_meters, "_recorder_rows", new=recorder_rows),
+        noting_restarts() as restarts,
+        caplog.at_level("WARNING"),
+    ):
+        read = await energy_meters._read_deltas(
+            hass, "sensor.a", date(2026, 1, 9), date(2026, 1, 10), "day"
+        )
+    assert [kwh for _when, kwh in read] == [0.0, 24.0]
+    assert not restarts
+    assert "accumulated before" not in caplog.text
 
 
 async def test_float_noise_off_zero_is_a_measured_zero(

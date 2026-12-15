@@ -231,14 +231,15 @@ async def _read_deltas(
             continue
         if skip_first:
             skip_first = False
-            # Only suspect when a cumulative total already existed: a sensor
-            # whose statistics begin inside the window is seeded from zero, so
-            # its first change is genuinely its own energy.
+            # Only suspect when a cumulative total already existed and moved:
+            # a sensor whose statistics begin inside the window is seeded from
+            # zero, and a first change of float noise carried nothing over.
             total = row.get("sum")
             change = row.get("change")
             if (
                 total is not None
                 and change is not None
+                and abs(float(change)) > SUM_NOISE_KWH
                 and float(change) < float(total)
             ):
                 _LOGGER.warning(
