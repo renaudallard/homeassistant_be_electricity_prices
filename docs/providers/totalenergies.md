@@ -194,6 +194,17 @@ leaves them out (`Contract.withdrawn`). On the TotalEnergies side:
   changes.
 - `_card_kept` ends the archive coverage at the last month sold, and
   `_range_index` leaves a withdrawn product out of the live range.
+- `settle_month` settles the last month sold, which no card of the product's
+  own follows, on myComfort's next cards (`_SETTLES_WITHDRAWN`): every
+  variable card of a month is printed at the same BELPEX_M_RLP and every
+  feed-in card at the same Belpex_M, and myComfort is sold in every region.
+  myDrive's and Impact's November 2026 settles at the indices myComfort's
+  December cards print, on their own formulas: 237,8 EUR/MWh for the energy,
+  232,7 for the feed-in in Flanders and 232,9 in Wallonia and Brussels. Left
+  waiting, the month stayed provisional and was asked again every day. The
+  month cache does not hold it back while the card held is the product's last
+  (`withdrawn_on`, `snapshot_months.py`), though that card ends before the
+  month after it.
 - `live_check` leaves their slugs out of the catalog baseline, so either one
   coming back to the listing reads as new.
 
@@ -944,6 +955,8 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_mydrive_v_2025-12.pdf` | myDrive, Flanders, December 2025 (off-peak base `+ 0.95`, below one, on the two-line layout) |
 | `totalenergies_mydrive_v_2026-11.pdf` | myDrive, Flanders, November 2026, its last card, the copy kept beside the live one |
 | `totalenergies_injection_mydrive_v_2026-11.pdf` | myDrive's feed-in card, Flanders, November 2026 (`0.03187 * BELPEXM -0.502`) |
+| `totalenergies_mycomfort_v_2026-12.pdf` | myComfort, Flanders, December 2026 (printed at 237,8, settling myDrive's November) |
+| `totalenergies_injection_mycomfort_v_2026-12.pdf` | myComfort's feed-in card, Flanders, December 2026 (6,80 c/kWh, a Belpex_M of 232,7) |
 | `totalenergies_electricite_fixe_v_2026-10.pdf` | Electricité Fixe, Flanders, October 2026 (fee on the consumption row, CEV in the price) |
 | `totalenergies_myessential_fixed_w_2026-10.pdf` | myEssential Fixe, Wallonia, October 2026 (the same layout, no feed-in block) |
 | `totalenergies_electricite_variable_v_2026-10.pdf` | Electricité Variable, Flanders, October 2026 (fee on the row, indicative block at a zero index) |

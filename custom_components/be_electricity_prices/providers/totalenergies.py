@@ -154,6 +154,13 @@ _REISSUED: frozenset[date] = frozenset({date(2026, 1, 1)})
 # so kept: before it every product card printed the offer itself, the
 # professional ones included.
 _FEED_IN_CARDS_FROM = date(2026, 10, 1)
+# The product whose next cards settle a withdrawn one's last month, which has
+# no next card of its own: every variable card of a month is printed at the
+# same BELPEX_M_RLP and every feed-in card at the same Belpex_M, and myComfort
+# is sold in every region. Its December 2026 cards print 237,8 EUR/MWh for
+# the energy and 232,7 (Flanders) or 232,9 for the feed-in, at which myDrive's
+# and Impact's November settles.
+_SETTLES_WITHDRAWN = "totalenergies_mycomfort"
 # The Walloon cards before 2026 print their levies in a layout the parser does
 # not read ("federal energy contribution not found"): no month of theirs is
 # asked.
@@ -779,7 +786,10 @@ async def settle_month(
     stays ``provisional`` while the other leg settles. The energy settles on the
     index the range of variable cards agrees on (``_range_index``): this
     card's once another card prints it too, or the one two other cards print
-    where this card is misprinted or its block unread.
+    where this card is misprinted or its block unread. A withdrawn product's
+    last month has no next card of its own and settles on myComfort's
+    (``_SETTLES_WITHDRAWN``): left waiting, it stayed provisional for good and
+    was asked again every day.
     """
     first = date(year_month.year, year_month.month, 1)
     following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
@@ -790,16 +800,18 @@ async def settle_month(
     if dated in _REISSUED:
         return held
     try:
-        contract = _contract_in(contract_id, region)
-        card, text = await _fetch_card(session, contract, region, dated=dated)
-        titled, printed = _heard(contract_id, region, card, text, dated)
+        asked = _contract_in(contract_id, region)
+        if asked.withdrawn is not None and first == last_card_month(asked.withdrawn):
+            asked = _CONTRACTS_BY_ID[_SETTLES_WITHDRAWN]
+        card, text = await _fetch_card(session, asked, region, dated=dated)
+        titled, printed = _heard(asked.contract_id, region, card, text, dated)
         if titled != end_of_month(following.year, following.month):
             return replace(held, provisional=True)
         feed_in, feed_in_text = card.injection, text
         if feed_in is None:
             feed_in, feed_in_text = await _fetch_injection(
                 session,
-                contract,
+                asked,
                 region,
                 card.publication_label,
                 of_month=True,
@@ -815,7 +827,7 @@ async def settle_month(
     energy, injection = held.energy, held.injection
     pending = False
     if getattr(energy, "month_indexed", False):
-        index = await _range_index(session, contract, region, titled, printed, dated)
+        index = await _range_index(session, asked, region, titled, printed, dated)
         pending = index is None
         if index is not None:
             energy = settled_energy(energy, index)

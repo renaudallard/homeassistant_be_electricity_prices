@@ -62,7 +62,7 @@ from .const import (
     DEFAULT_CARD_ARCHIVE,
     SUPPLIER_CUSTOM,
 )
-from .providers import after_last_card
+from .providers import after_last_card, withdrawn_on
 from .providers._pdf import fetch_text, is_transient_fetch_error
 from .providers._settle import indexed_energy, is_settled
 from .providers._validity import names_other_month
@@ -822,9 +822,16 @@ async def _month_row(
             and _settles_after_its_month(snap)
             and not is_settled(snap)
         ):
+            # A withdrawn product's live card is its last, and no card of its
+            # own follows it: its last month settles on another product's
+            # (TotalEnergies' ``_SETTLES_WITHDRAWN``), whatever date the card
+            # held ends on.
             snap = (
                 replace(snap, provisional=True)
-                if next_card_not_out(hass, (extractor.id, contract, region), year_month)
+                if withdrawn_on(extractor.id, contract) is None
+                and next_card_not_out(
+                    hass, (extractor.id, contract, region), year_month
+                )
                 else await _settled_in_place(
                     session, extractor.settle_month, contract, region, year_month, snap
                 )

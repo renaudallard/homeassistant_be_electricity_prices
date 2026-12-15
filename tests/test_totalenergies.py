@@ -1725,6 +1725,128 @@ def test_a_withdrawn_product_is_read_off_its_last_month_s_kept_cards(
     }
 
 
+async def test_a_withdrawn_product_s_last_month_settles_on_mycomfort_s_next_cards(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """myDrive's last card is of November 2026 and no December card of its
+    own will come, so November settles on myComfort's December cards, printed
+    at the same BELPEX_M_RLP as the rest of the range, 237,8 EUR/MWh
+    ((31,18 / 1,06 - 3,97) / 0,107), and with its feed-in at the same Belpex_M,
+    232,7 ((6,80 + 0,5) / 0,03137). myDrive's own formulas are kept."""
+    from custom_components.be_electricity_prices.providers._settle import (
+        is_settled,
+    )
+
+    serve = _serve(
+        {
+            "2026_11_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mydrive_v_2026-11.pdf"
+            ),
+            "2026_11_INJECTION_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_injection_mydrive_v_2026-11.pdf"
+            ),
+            "MYCOMFORT_ELECTRICITY_VL_FR.pdf": "totalenergies_mycomfort_v_2026-12.pdf",
+            "INJECTION_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_injection_mycomfort_v_2026-12.pdf"
+            ),
+            "ELECTRICITE-VARIABLE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_electricite_variable_v_2026-12.pdf"
+            ),
+        }
+    )
+    asked: list[str] = []
+
+    async def text(session: object, url: str) -> str:
+        asked.append(url.removeprefix(_KEPT))
+        return await serve(session, url)  # type: ignore[operator, no-any-return]
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", text)
+    freezer.move_to("2026-12-15 12:00:00+01:00")
+    session: Any = None
+    contract, november = "totalenergies_mydrive", date(2026, 11, 1)
+    held = await totalenergies.fetch_for_month(session, contract, "flanders", november)
+    assert held is not None and held.publication_label == "novembre 2026"
+    assert isinstance(held.energy, VariableRates) and held.injection is not None
+    settled = await totalenergies.settle_month(
+        session, contract, "flanders", november, held
+    )
+    assert is_settled(settled) and not settled.provisional
+    assert isinstance(settled.energy, VariableRates)
+    assert settled.energy.index_realised == pytest.approx(0.2378, abs=1e-4)
+    assert settled.energy.formula_factor == held.energy.formula_factor
+    assert settled.energy.formula_base == held.energy.formula_base
+    assert settled.injection is not None
+    assert settled.injection.index_realised == pytest.approx(0.2327, abs=1e-4)
+    assert settled.injection.factor == held.injection.factor
+    assert not any("MYDRIVE" in url for url in asked if not url.startswith("2026_11_"))
+
+
+async def test_a_withdrawn_product_s_last_month_settles_while_its_card_is_held(
+    hass: Any, monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """In December 2026 the card held for a myDrive entry is November's, its
+    last, which ends before the month after it. That held November back as
+    the estimate it printed until January, though myComfort's December cards
+    it settles on were out: it settles now."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices import snapshot_months
+    from custom_components.be_electricity_prices.snapshot_months import (
+        ArchivedCard,
+        month_card,
+    )
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _shared_snapshots,
+        _SharedSnapshot,
+    )
+
+    serve = _serve(
+        {
+            "2026_11_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_mydrive_v_2026-11.pdf"
+            ),
+            "2026_11_INJECTION_MYDRIVE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_injection_mydrive_v_2026-11.pdf"
+            ),
+            "MYCOMFORT_ELECTRICITY_VL_FR.pdf": "totalenergies_mycomfort_v_2026-12.pdf",
+            "INJECTION_MYCOMFORT_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_injection_mycomfort_v_2026-12.pdf"
+            ),
+            "ELECTRICITE-VARIABLE_ELECTRICITY_VL_FR.pdf": (
+                "totalenergies_electricite_variable_v_2026-12.pdf"
+            ),
+        }
+    )
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", serve)
+    freezer.move_to("2026-12-15 12:00:00+01:00")
+    contract = "totalenergies_mydrive"
+    held = await totalenergies.fetch(None, contract, "flanders")  # type: ignore[arg-type]
+    github = AsyncMock(
+        return_value=ArchivedCard(snapshot=held, read_by_ocr=False, captured_live=True)
+    )
+    shared = _shared_snapshots(hass)
+    shared["totalenergies", contract, "flanders"] = _SharedSnapshot(
+        snapshot=held, fetched_at=dt_util.utcnow()
+    )
+    try:
+        with patch.object(snapshot_months, "_archived_card_from_github", github):
+            out = await month_card(
+                hass,
+                MagicMock(),
+                EXTRACTORS["totalenergies"],
+                contract,
+                "flanders",
+                date(2026, 11, 1),
+            )
+    finally:
+        shared.clear()
+    assert out is not None and not out.provisional
+    assert isinstance(out.energy, VariableRates)
+    assert out.energy.index_realised == pytest.approx(0.2378, abs=1e-4)
+
+
 def test_discover_counts_a_feed_in_card_as_its_product(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
