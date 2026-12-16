@@ -56,8 +56,13 @@ from custom_components.be_electricity_prices.meter_daily import (
 from custom_components.be_electricity_prices.projected_volume import (
     _same_days_last_year,
 )
+from custom_components.be_electricity_prices.providers._rates import FixedRates
+from custom_components.be_electricity_prices.providers.base import DsoOverlay
 from custom_components.be_electricity_prices.year_ahead import YearAhead
-from tests import make_entry, make_snapshot
+from custom_components.be_electricity_prices.year_end_cost import (
+    _compute_year_end_cost,
+)
+from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import async_wait_recording_done
 
 # Importing these hours into a real recorder took about a second on the x86
@@ -343,7 +348,7 @@ async def test_last_years_days_are_measured_through_a_gap_closing_in_january(
     assert last.kwh == pytest.approx(160.0)
     assert last.days_with_data == 16
     strict = await _same_days_last_year(
-        hass, entry, date(2026, 12, 16), side="consumption", past_end=False
+        hass, entry, date(2026, 12, 16), side="consumption", as_recorded=True
     )
     assert strict is None
 
@@ -394,3 +399,75 @@ async def test_a_reading_after_the_window_carrying_its_days_is_logged(
     lines = _warnings(caplog)
     assert len(lines) == 1
     assert "no statistics immediately before 2025-12-16" in lines[0]
+
+
+async def test_an_hourly_walk_is_not_projected_through_a_gap_it_begins_in(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Last year read on 16 November and 1, 16 and 31 December, 10 kWh a
+    day, and on 10 December 2026 the rest of the year is last year's 10 to
+    31 December. Measured, the gap the 16th closes is shared out from the
+    1st, and those days count as covered; the hourly walk reads them as
+    recorded, drops the reading of the 16th as carrying what came before,
+    and billed 150 kWh where 220 were used. So it is not projected, while
+    the per-day walk, which shares the gap out too, is."""
+    await _brussels(hass)
+    days = [
+        date(2025, 11, 16),
+        date(2025, 12, 1),
+        date(2025, 12, 16),
+        date(2025, 12, 31),
+        *_twice_a_month(date(2026, 1, 16), date(2026, 12, 1)),
+    ]
+    await _import(hass, _readings(days, 10.0))
+    freezer.move_to(_hour(date(2026, 12, 10), 12))
+    hourly = make_entry(
+        meter="dynamic",
+        title="impact",
+        solar_regime="none",
+        dso_tariff_mode="impact",
+        consumption_kwh=METER,
+    )
+    hourly.add_to_hass(hass)
+    impact = make_snapshot(
+        energy=FixedRates(single=0.18, yearly_fixed_fee=60.0),
+        dsos={
+            "ores": DsoOverlay(
+                distribution_single=0.10,
+                transport=0.0145,
+                distribution_pic=0.20,
+                distribution_medium=0.10,
+                distribution_eco=0.04,
+            )
+        },
+    )
+    got, diag = await _year_end(hass, hourly, impact)
+    assert got is None
+    assert diag["volume_basis"] == (
+        "not projected: the consumption meter's history does not cover "
+        "2025-12-10 to 2025-12-31"
+    )
+    daily = make_entry(consumption_kwh=METER, solar_regime="none")
+    daily.add_to_hass(hass)
+    got, diag = await _year_end(hass, daily, make_snapshot())
+    assert got is not None, diag
+
+
+async def _year_end(
+    hass: HomeAssistant, entry: Any, snap: Any
+) -> tuple[float | None, dict[str, Any]]:
+    diag: dict[str, Any] = {}
+    got = await _compute_year_end_cost(
+        hass,
+        None,  # type: ignore[arg-type]
+        make_stub_extractor(),
+        snap,
+        entry,
+        snap,
+        dt_util.now().date(),
+        energy_index=None,
+        previous_eur=0.0,
+        breakdown=diag,
+        cached_only=True,
+    )
+    return got, diag

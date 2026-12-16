@@ -53,7 +53,7 @@ from .meter_daily import (
     MeasuredKwh,
     _measured_kwh,
 )
-from .meter_outages import reading_past_end
+from .meter_outages import reading_span
 from .year_ahead import last_year
 
 _PROFILE_NAME = {
@@ -103,16 +103,19 @@ async def _same_days_last_year(
     today: date,
     *,
     side: str,
-    past_end: bool = True,
+    as_recorded: bool = False,
 ) -> MeasuredKwh | None:
     """What ``side`` metered over :func:`_last_year_window`, or ``None``
     when the recorder does not cover it.
 
-    A gap that 31 December ends in is shared out from the reading that
-    closes it in January, unless ``past_end`` is false: history imported
-    from readings weeks apart left the year's last days unmeasured."""
+    A gap the window begins in is shared out from the day on record before
+    it, and one that 31 December ends in from the reading that closes it in
+    January: history imported from readings weeks apart left the year's
+    last days unmeasured. ``as_recorded`` reads the window's days alone, a
+    gap inside them still shared out, as a walk taking them as recorded
+    reads them."""
     start, end = _last_year_window(today)
-    with reading_past_end(past_end):
+    with reading_span(before=not as_recorded, after=not as_recorded):
         last = await _measured_kwh(hass, entry, start, end, side=side)
     if not _covers(last.days_with_data, (end - start).days + 1):
         return None

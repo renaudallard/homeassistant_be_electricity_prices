@@ -422,11 +422,13 @@ index is out, which the live `injection_price` has none of either); unknown
 on a side the bill reads, or no consumption meter is wired. Covered is judged
 as the projected volumes judge it (`_same_days_last_year`, `projected_volume.py`),
 a gap the reading of a January day closes shared out from it
-(`reading_past_end`, `meter_outages.py`), and the per-day walk reads last
+(`reading_span`, `meter_outages.py`), and the per-day walk reads last
 year's days shared out the same way (`_recorder_deltas`). The hourly walks read
-last year's hours as recorded, so after one the days must be covered without
-looking past 31 December (`_uncovered`, `year_end_cost.py`): the energy of
-such a gap would lie outside the hours read. An entry billing
+last year's hours as recorded, so after one the days must be covered read
+alone, neither before nor after them (`_uncovered`, `year_end_cost.py`): the
+first reading inside them, which closes a gap they begin in, is dropped as
+carrying what came before, and the one that closes a gap they end in lies
+after them, so the energy of either gap would be left out of the hours read. An entry billing
 from its contract start covers that window, as `current_year_cost` does, and
 earlier contracts after a recorded switch are added as priced for
 `current_year_cost`, the figure unknown while they are still being priced.
