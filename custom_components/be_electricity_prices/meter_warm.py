@@ -162,7 +162,7 @@ async def warm_meter_reads(
     ``end``, for the reads of the block to come to be answered from.
 
     The hourly rows answer an hourly read of any window inside them and a
-    daily one too (``energy_meters._days_from_hours``), so one read per meter
+    daily one too (``meter_held._days_from_hours``), so one read per meter
     serves the yearly volume, the register check, the year and the month to
     date and both volume projections. Outside a ``memoise_meter_reads`` block
     it would read for nothing, so it does not read at all.
