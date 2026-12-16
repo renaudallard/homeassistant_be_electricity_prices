@@ -240,6 +240,18 @@ async def _read_deltas(
             if (
                 total is not None
                 and change is not None
+                and float(change) == float(total) < -SUM_NOISE_KWH
+            ):
+                # The statistic's first row: Home Assistant counts its change
+                # from zero, and an import worked back from a later row starts
+                # it below. Not a restart, and what it holds is not known: by
+                # the day, the hours of the history's first day with it.
+                if period == "day":
+                    note_restart(_local_day(ts))
+                continue
+            if (
+                total is not None
+                and change is not None
                 and abs(float(change)) > SUM_NOISE_KWH
                 and float(change) < float(total)
             ):

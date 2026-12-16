@@ -48,7 +48,8 @@ The recorder tests that write many statistics are sized on a Raspberry Pi 4 at l
 `tests/recorder/test_meter_tail_reads.py`, two of whose tests record a year and a half of
 hourly statistics (556 s and 278 s there, 97 s and 59 s on the x86 runner at load 6), has
 1200 s; `tests/recorder/test_meter_read_memo.py` (60 s) has 180 s;
-`tests/recorder/test_daily_read_end.py`, `tests/recorder/test_meter_outage.py` and
+`tests/recorder/test_daily_read_end.py`, `tests/recorder/test_meter_outage.py`,
+`tests/recorder/test_imported_history.py` and
 `tests/recorder/test_meter_reset_walk.py` (up to 39 s) have 120 s. They time out with
 pytest-timeout's thread method, which ends the process: a test stopped while a worker thread
 waits on the recorder would otherwise hang in its teardown.
@@ -273,7 +274,9 @@ Almost every backfill test mocks the recorder (`tests/test_backfill.py` patches
 just the backfill→live `sum` seam, which is invisible to a mock, the automatic backfill's probe
 finding the running cost it imported (`tests/recorder/test_backfill_probe.py`), and how a meter
 outage compiles (`tests/recorder/test_meter_outage.py`: a short one lands on the first day back,
-a window beginning in it reads the day before it, a purged one starts the sum over).
+a window beginning in it reads the day before it, a purged one starts the sum over), and
+how a history imported by hand reads (`tests/recorder/test_imported_history.py`: the first
+row of a delta import sits below zero).
 
 ### mypy test-stub convention
 

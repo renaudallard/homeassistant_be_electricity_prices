@@ -459,7 +459,11 @@ day back's negative change is dropped (`_read_deltas` notes the day, unless it
 is float rounding within `SUM_NOISE_KWH` of zero, a measured zero), and its
 days stay missing and are scaled across as before. So do the days before a
 first row dropped for carrying what came before the read, which is noted the
-same way. Another meter is read as
+same way. A statistic's first row, whose change Home Assistant counts from
+zero, is dropped and noted the same way when it is negative, without a
+warning: a history imported as deltas is worked back from a later row and
+starts below zero there, and read by the day the history's first day goes
+with it, since what that day used is not known. Another meter is read as
 recorded, as a `total` starting a new cycle or an imported statistic, and so
 is today, a live reading. The bills read the days as recorded.
 

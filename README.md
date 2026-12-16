@@ -1990,7 +1990,11 @@ it is. Five messages are worth searching for:
   the next refresh, since the year is recomputed from scratch each time, but
   the period around the restart still reads low until its statistics are
   rebuilt. A change within a millionth of a kWh of zero is float rounding
-  left by adjusted statistics, not a restart, and is read as zero.
+  left by adjusted statistics, not a restart, and is read as zero. Nor is
+  the first row of a history imported as deltas, which Home Assistant
+  counts from zero and the import worked back below it: it is left out
+  without a line, and read by the day the history's first day with it,
+  since what that day used is not known.
 - **"returned no statistics"** — one half of a day/night register pair is
   wired but produces nothing, so the pair cannot be billed and the running
   cost falls to the fixed fees, unless a totals sensor is wired on the same
