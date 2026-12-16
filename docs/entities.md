@@ -451,7 +451,10 @@ counted from the day on record before the outage, so such a meter is read
 from 31 days ahead of the window (`LEAD_DAYS`) and only the window's days
 are kept: a window that begins on the outage's first day without a row used
 to find the first day back with nothing before it, holding the days ahead of
-the window too, and counted it whole and scaled on top. What the meter's
+the window too, and counted it whole and scaled on top. Only what the read
+drops of the window is logged, under the window's days: a first bucket from
+the window's first day on, and a restart inside it
+(`reading_for_window`, `meter_outages.py`). What the meter's
 last day used after it went away sits in those shares, since that day's own
 row stops there. An outage longer
 than `purge_keep_days` has lost its last row: the sum starts over, the first

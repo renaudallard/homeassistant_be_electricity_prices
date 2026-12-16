@@ -48,6 +48,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import energy_meters
+from custom_components.be_electricity_prices.meter_daily import _measured_total
 from tests.harness import async_wait_recording_done
 
 # Importing these hours into a real recorder took about a second on the x86
@@ -168,3 +169,95 @@ async def test_the_first_day_of_a_delta_import_is_not_known_by_the_day(
     )
     assert sum(hours.values()) == 120.0
     assert _warnings(caplog) == []
+
+
+def _readings(days: list[date], per_day: float) -> list[Any]:
+    """A reading typed in at midnight on each of ``days``, ``per_day`` kWh a
+    day since the first, each imported as the one row of its hour."""
+    first = days[0]
+    return [(_hour(day), 1000.0 + (day - first).days * per_day) for day in days]
+
+
+def _twice_a_month(first: date, last: date) -> list[date]:
+    out = []
+    day = first
+    while day <= last:
+        if day.day in (1, 16):
+            out.append(day)
+        day += timedelta(days=1)
+    return out
+
+
+async def test_what_the_read_ahead_drops_before_the_window_is_not_logged(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Readings on the 1st and 16th from November, 10 kWh a day. A window
+    from 1 January is read from 1 December, whose bucket carries the second
+    half of November and was logged as energy before the window: it is
+    before it, and the window is measured whole without it, each gap shared
+    out over its days."""
+    await _brussels(hass)
+    await _import(
+        hass, _readings(_twice_a_month(date(2025, 11, 1), date(2026, 3, 1)), 10.0)
+    )
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    caplog.set_level(logging.WARNING)
+    measured = await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 2, 16))
+    assert measured.kwh == pytest.approx(470.0)
+    assert measured.days_with_data == 47
+    assert _warnings(caplog) == []
+
+
+async def test_a_reading_gap_reaching_into_the_window_is_logged(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Readings on 1 November and 20 January only: the read ahead of a window
+    from 1 January finds the 20th first, carrying days of the window, so it
+    is still logged, and named by the window's first day."""
+    await _brussels(hass)
+    await _import(
+        hass, _readings([date(2025, 11, 1), date(2026, 1, 20), date(2026, 2, 1)], 10.0)
+    )
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    caplog.set_level(logging.WARNING)
+    await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 2, 28))
+    lines = _warnings(caplog)
+    assert len(lines) == 1
+    assert "no statistics immediately before 2026-01-01" in lines[0]
+
+
+async def test_a_restart_is_logged_only_inside_the_window(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Sums that start over on 10 December and again on 10 January. A
+    window from 1 January is read from 1 December: the restart before the
+    window is outside it and dropped quietly, the one inside it is logged,
+    between the window's own days."""
+    await _brussels(hass)
+    await _import(
+        hass,
+        [
+            (_hour(date(2025, 12, 5)), 1000.0),
+            (_hour(date(2025, 12, 10)), 100.0),
+            (_hour(date(2025, 12, 20)), 200.0),
+            (_hour(date(2026, 1, 1)), 300.0),
+            (_hour(date(2026, 1, 10)), 50.0),
+            (_hour(date(2026, 1, 20)), 150.0),
+        ],
+    )
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    caplog.set_level(logging.WARNING)
+    await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 1, 31))
+    lines = _warnings(caplog)
+    assert len(lines) == 1
+    assert "reported -250.0 kWh of negative change between 2026-01-01 and" in lines[0]
+    assert "2026-01-31" in lines[0]

@@ -1994,7 +1994,9 @@ it is. Five messages are worth searching for:
   the first row of a history imported as deltas, which Home Assistant
   counts from zero and the import worked back below it: it is left out
   without a line, and read by the day the history's first day with it,
-  since what that day used is not known.
+  since what that day used is not known. A measured volume read from a
+  month before its window names only a restart inside the window, under
+  the window's dates.
 - **"returned no statistics"** — one half of a day/night register pair is
   wired but produces nothing, so the pair cannot be billed and the running
   cost falls to the fixed fees, unless a totals sensor is wired on the same
@@ -2031,7 +2033,10 @@ it is. Five messages are worth searching for:
   right before it for an hourly read, the day before for a daily one. That
   bucket is left out rather than billed, so the year no longer over-bills,
   but its own energy is lost with it. A first bucket that did not move
-  carried nothing and is kept as a zero.
+  carried nothing and is kept as a zero. The measured volumes read from a
+  month before their window, to share out a gap the window begins in, and
+  name only a bucket that carries days of the window, by the window's first
+  day: one dropped before it is outside the window and is not reported.
 - **"dropped from the year-to-date figure"** — a past month's archived card
   has no row for your network operator and neither has any other card of
   the same calendar year, or (on a fixed or variable contract) was a

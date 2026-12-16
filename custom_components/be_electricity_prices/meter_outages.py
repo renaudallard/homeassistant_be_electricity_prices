@@ -76,6 +76,28 @@ def noting_restarts() -> Iterator[set[date]]:
         _RESTARTS.reset(token)
 
 
+# The first and last day of the window a read wider than it is made for:
+# what the read drops outside them is no part of the window, and is not
+# logged.
+_WINDOW: ContextVar[tuple[date, date] | None] = ContextVar("_WINDOW", default=None)
+
+
+@contextmanager
+def reading_for_window(days: tuple[date, date]) -> Iterator[None]:
+    """Read inside this block for the window ``days``, its first and last
+    day: a first bucket dropped before it, or a restart outside it, is not
+    reported (``energy_meters._read_deltas``)."""
+    token = _WINDOW.set(days)
+    try:
+        yield
+    finally:
+        _WINDOW.reset(token)
+
+
+def window_days() -> tuple[date, date] | None:
+    return _WINDOW.get()
+
+
 def note_restart(day: date) -> None:
     restarts = _RESTARTS.get()
     if restarts is not None:

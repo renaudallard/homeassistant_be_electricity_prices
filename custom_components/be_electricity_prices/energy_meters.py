@@ -76,7 +76,12 @@ from .const import (
     SOLAR_REGIME_NONE,
 )
 from .meter_held import _held_rows
-from .meter_outages import note_restart, noting_restarts
+from .meter_outages import (
+    note_restart,
+    noting_restarts,
+    reading_for_window,
+    window_days,
+)
 from .year_ahead import YEAR_AHEAD, YearAhead, last_year
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,7 +165,9 @@ async def _recorder_deltas(
         by_day.setdefault(last_year(day), []).append(day)
         day += timedelta(days=1)
     moved: dict[datetime, float] = {}
-    with noting_restarts() as restarts:
+    # What last year's days drop is logged against them.
+    last_days = (last_year(first), last_year(end))
+    with noting_restarts() as restarts, reading_for_window(last_days):
         deltas = await _read_deltas(
             hass, entity_id, last_year(first), last_year(end), period
         )
@@ -226,6 +233,11 @@ async def _read_deltas(
     out: list[tuple[datetime, float]] = []
     negative = 0.0
     skip_first = not before
+    # A read wider than its window logs only what it drops of the window,
+    # under the window's days (meter_outages.reading_for_window): a first
+    # bucket from its first day on, which carries some of it, and a restart
+    # inside it. Without one, every bucket read is in the window.
+    shown = window_days() or (start, end)
     for row in rows:
         ts = row.get("start")
         if ts is None or ts < window_start.timestamp() or ts >= window_stop:
@@ -255,15 +267,16 @@ async def _read_deltas(
                 and abs(float(change)) > SUM_NOISE_KWH
                 and float(change) < float(total)
             ):
-                _LOGGER.warning(
-                    "the %s meter has no statistics immediately before %s, so "
-                    "its first bucket carries %.1f kWh accumulated before the "
-                    "window; that bucket is ignored rather than billed to this "
-                    "period",
-                    meter_setting(hass, entity_id),
-                    start,
-                    float(change),
-                )
+                if _local_day(ts) >= shown[0]:
+                    _LOGGER.warning(
+                        "the %s meter has no statistics immediately before %s, "
+                        "so its first bucket carries %.1f kWh accumulated "
+                        "before the window; that bucket is ignored rather than "
+                        "billed to this period",
+                        meter_setting(hass, entity_id),
+                        shown[0],
+                        float(change),
+                    )
                 if period == "day":
                     # Nothing of it is known of the days before it either.
                     note_restart(_local_day(ts))
@@ -285,7 +298,8 @@ async def _read_deltas(
             # energy elsewhere in the window and drags the whole bill down.
             # Measured on a real chain restart: 57% of what the meter moved.
             # Dropping it bills the rest honestly; billing it bills a fiction.
-            negative += value
+            if shown[0] <= _local_day(ts) <= shown[1]:
+                negative += value
             continue
         out.append((datetime.fromtimestamp(ts, tz=UTC), value))
     if negative:
@@ -300,8 +314,8 @@ async def _read_deltas(
             "statistics are rebuilt",
             meter_setting(hass, entity_id),
             negative,
-            start,
-            end,
+            shown[0],
+            shown[1],
         )
     return out
 
