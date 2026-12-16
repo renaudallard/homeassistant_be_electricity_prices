@@ -1994,9 +1994,16 @@ it is. Five messages are worth searching for:
   the first row of a history imported as deltas, which Home Assistant
   counts from zero and the import worked back below it: it is left out
   without a line, and read by the day the history's first day with it,
-  since what that day used is not known. A measured volume read from a
-  month before its window names only a restart inside the window, under
-  the window's dates.
+  since what that day used is not known. The same goes for the first row
+  of a history imported with the meter's reading as its sum, which holds
+  the whole register: its state equals its sum, where the first row Home
+  Assistant compiles holds the use since the first reading it saw. A
+  sensor that counts from zero, such as a Riemann integration sensor or a
+  utility meter, has its state equal to its sum too until it resets: its
+  first hour or day with any use is left out with it, and so is the first
+  one back after an outage while it still read zero. A measured volume
+  read from a month before its window names only a restart inside the
+  window, under the window's dates.
 - **"returned no statistics"** — one half of a day/night register pair is
   wired but produces nothing, so the pair cannot be billed and the running
   cost falls to the fixed fees, unless a totals sensor is wired on the same

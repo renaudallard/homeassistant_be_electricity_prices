@@ -88,7 +88,7 @@ def _days_from_hours(rows: list[Any], first: float, stop: float) -> list[Any] | 
     ``first`` to ``stop``, or ``None`` when they cannot say what it would.
 
     Its own two steps, done the same way on the same figures: each local
-    day takes the sum of its last hour (``_reduce_statistics``), and its
+    day takes the sum and state of its last hour (``_reduce_statistics``), and its
     change is that sum less the one before it, the first day's taken from
     the last row before the window (``_augment_result_with_change``). That
     row has to be among the hours: one further back, or none at all, is
@@ -114,6 +114,8 @@ def _days_from_hours(rows: list[Any], first: float, stop: float) -> list[Any] | 
                 }
             )
         days[-1]["sum"] = row["sum"]
+        if "state" in row:
+            days[-1]["state"] = row["state"]
     prev = before[-1]["sum"]
     for day in days:
         day["change"] = day["sum"] - prev

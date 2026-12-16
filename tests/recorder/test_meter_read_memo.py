@@ -133,7 +133,7 @@ async def test_a_narrower_window_reads_as_the_recorder_reads_it(
     assert await async_setup_component(hass, "sensor", {})
     await hass.async_block_till_done()
     await _import(hass)
-    fields = {"change", "sum"}
+    fields = set(em.METER_FIELDS)
 
     direct: dict[tuple[date, date, str], list[Any]] = {}
     for start, end in _windows():

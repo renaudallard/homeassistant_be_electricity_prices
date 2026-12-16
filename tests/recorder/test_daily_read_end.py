@@ -124,7 +124,7 @@ async def test_a_daily_read_ends_on_its_last_day(
     plain = await em._recorder_daily_kwh(hass, CONSUMPTION, start, END)
     with em.memoise_meter_reads({}):
         await em._recorder_rows(
-            hass, CONSUMPTION, FIRST, LAST, "hour", {"change", "sum"}
+            hass, CONSUMPTION, FIRST, LAST, "hour", set(em.METER_FIELDS)
         )
         served = await em._recorder_daily_kwh(hass, CONSUMPTION, start, END)
     assert max(plain) == END

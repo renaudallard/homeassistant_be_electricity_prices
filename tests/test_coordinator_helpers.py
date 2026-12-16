@@ -3276,8 +3276,9 @@ async def test_recorder_requests_change_normalised_to_kwh(
     assert call.args[-2] == {"energy": "kWh"}
     # ``sum`` rides along so the first bucket's provenance can be checked: a
     # change smaller than the running total means a cumulative figure already
-    # existed before the window.
-    assert call.args[-1] == {"change", "sum"}
+    # existed before the window. ``state`` tells a first row that is a
+    # register imported as its sum.
+    assert call.args[-1] == {"change", "sum", "state"}
 
 
 async def test_recorder_daily_kwh_uses_change_not_sum(

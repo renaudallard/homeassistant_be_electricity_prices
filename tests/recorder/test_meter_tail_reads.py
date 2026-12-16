@@ -76,7 +76,7 @@ DAY = "sensor.import_day"
 NIGHT = "sensor.import_night_wh"
 FIRST = date(2024, 9, 20)
 LAST = date(2026, 4, 5)
-FIELDS = frozenset({"change", "sum"})
+FIELDS = em.METER_FIELDS
 ENTRY = SimpleNamespace(
     data={
         CONF_DAY_CONSUMPTION_KWH: DAY,

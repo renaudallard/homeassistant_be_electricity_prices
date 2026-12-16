@@ -87,8 +87,13 @@ async def _brussels(hass: HomeAssistant) -> None:
     await hass.config.async_set_time_zone("Europe/Brussels")
 
 
-async def _import(hass: HomeAssistant, rows: list[tuple[datetime, float]]) -> None:
-    """``rows`` of (hour, sum) as the meter's statistics, the state the sum."""
+async def _import(
+    hass: HomeAssistant, rows: list[tuple[datetime, float]], reading: float = 0.0
+) -> None:
+    """``rows`` of (hour, sum) as the meter's statistics, the state the sum
+    plus ``reading``: an import given the meter's reading as its sum by
+    default, a sensor Home Assistant compiled from a first reading of
+    ``reading`` otherwise."""
     assert await async_setup_component(hass, "sensor", {})
     await hass.async_block_till_done()
     hass.states.async_set(METER, "0", ATTRIBUTES)
@@ -104,7 +109,10 @@ async def _import(hass: HomeAssistant, rows: list[tuple[datetime, float]]) -> No
     async_import_statistics(
         hass,
         meta,
-        [StatisticData(start=when, state=total, sum=total) for when, total in rows],
+        [
+            StatisticData(start=when, state=total + reading, sum=total)
+            for when, total in rows
+        ],
     )
     await async_wait_recording_done(hass)
 
@@ -471,3 +479,94 @@ async def _year_end(
         cached_only=True,
     )
     return got, diag
+
+
+def _daily(first: date, days: int, start_sum: float) -> list[Any]:
+    """A row each midnight from ``first``, 10 kWh a day, the first sum
+    ``start_sum``."""
+    return [
+        (_hour(first + timedelta(days=n)), start_sum + n * 10.0) for n in range(days)
+    ]
+
+
+async def test_a_register_imported_as_the_sum_is_not_billed(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Daily readings from 5 January imported with the meter's reading,
+    5000 kWh, as the sum: the first row's change is the whole register, and
+    January was measured at 5260 kWh where 260 were used after it. Its
+    state is its sum, as no compiled first row's is, and it is dropped
+    quietly, as a delta import's first row is."""
+    await _brussels(hass)
+    await _import(hass, _daily(date(2026, 1, 5), 40, 5000.0))
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    caplog.set_level(logging.WARNING)
+    measured = await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 1, 31))
+    assert measured.kwh == pytest.approx(260.0)
+    assert measured.days_with_data == 26
+    assert _warnings(caplog) == []
+
+
+async def test_a_register_imported_as_the_sum_is_not_billed_by_the_hour(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """The same import an hour at a time, 1 kWh an hour from a register of
+    5000: an hourly read holds the hours after the first."""
+    await _brussels(hass)
+    start = _hour(date(2026, 1, 5))
+    await _import(hass, [(start + timedelta(hours=n), 5000.0 + n) for n in range(48)])
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    deltas = await energy_meters._read_deltas(
+        hass, METER, date(2026, 1, 1), date(2026, 1, 31), "hour"
+    )
+    assert len(deltas) == 47
+    assert sum(kwh for _when, kwh in deltas) == pytest.approx(47.0)
+
+
+async def test_a_meter_compiled_from_its_reading_keeps_its_first_day(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """A P1 meter at 12345 kWh whose statistics Home Assistant starts on 5
+    January: the first row's sum is the day's use since the first reading,
+    10 kWh, its state the reading. It is the meter's use and stays
+    measured."""
+    await _brussels(hass)
+    await _import(hass, _daily(date(2026, 1, 5), 40, 10.0), reading=12345.0)
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    measured = await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 1, 31))
+    assert measured.kwh == pytest.approx(270.0)
+    assert measured.days_with_data == 27
+
+
+async def test_a_sensor_counting_from_zero_loses_its_first_day(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """A sensor that counts from zero, an integration or a utility meter
+    started on 5 January, has its state equal to its sum as an imported
+    register has: its first day of 10 kWh is not measured, the rest is."""
+    await _brussels(hass)
+    await _import(hass, _daily(date(2026, 1, 5), 40, 10.0))
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    measured = await _measured_total(hass, METER, date(2026, 1, 1), date(2026, 1, 31))
+    assert measured.kwh == pytest.approx(260.0)
+    assert measured.days_with_data == 26
+
+
+async def test_a_register_imported_with_readings_weeks_apart_is_not_billed(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Readings on the 1st and 16th from 1 November, the first a register
+    of 1000 kWh imported as its sum, 10 kWh a day after it. The first row
+    holds the register and is dropped, and the window holds what was used
+    after it."""
+    await _brussels(hass)
+    await _import(
+        hass, _readings(_twice_a_month(date(2025, 11, 1), date(2026, 3, 1)), 10.0)
+    )
+    freezer.move_to(_hour(date(2026, 3, 10), 12))
+    measured = await _measured_total(hass, METER, date(2025, 11, 1), date(2026, 2, 28))
+    assert measured.kwh == pytest.approx(1070.0)
+    assert measured.days_with_data == 107

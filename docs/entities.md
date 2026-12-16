@@ -478,7 +478,15 @@ reading used to keep the whole month as one day. A statistic's first row,
 whose change Home Assistant counts from zero, is dropped and noted the same
 way when it is negative, without a warning: a history imported as deltas is
 worked back from a later row and starts below zero there, and read by the day
-the history's first day goes with it, since what that day used is not known. Another meter is read as
+the history's first day goes with it, since what that day used is not known.
+So is a positive one whose `state` equals its `sum` (`_read_deltas`,
+`energy_meters.py`, which reads `state` with the change for this alone): a
+history imported with the meter's reading as its sum, whose first row is the
+whole register. The first row Home Assistant compiles holds the use since the
+first reading it saw, its state the reading, and is kept, unless the sensor
+counts from zero, a Riemann integration sensor or a utility meter, whose first
+hour or day with any use goes with it, the first one back after an outage
+included while it still read zero. Another meter is read as
 recorded, as a `total` starting a new cycle or an imported statistic, and so
 is today, a live reading. The bills read the days as recorded, except the
 days the projected year-end cost reads off last year by the day, which are

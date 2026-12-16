@@ -103,6 +103,10 @@ _RESET_BELOW = 0.9
 # (2**-39 kWh near 5000 kWh, issue #205): a thousandth of a meter's 1 Wh step.
 SUM_NOISE_KWH = 1e-6
 
+# What a meter read asks the recorder for: ``state`` only to tell a first row
+# that is a register imported as its sum (_read_deltas).
+METER_FIELDS = frozenset({"change", "sum", "state"})
+
 
 # The settings that hold one of the household's own sensors: the entity ids
 # diagnostics redact (diagnostics.py), and what a log line names a meter by.
@@ -241,7 +245,7 @@ async def _read_deltas(
     # reported day, leaving the contract's own last day out of the bill.
     window_stop = dt_util.start_of_local_day(end + timedelta(days=1)).timestamp()
     rows = await _recorder_rows(
-        hass, entity_id, start - timedelta(days=1), end, period, {"change", "sum"}
+        hass, entity_id, start - timedelta(days=1), end, period, set(METER_FIELDS)
     )
     # By the hour, only the hour right before the window is its run-up. Any
     # earlier one of the day read ahead let a gap ending inside the first hour
@@ -270,15 +274,28 @@ async def _read_deltas(
             # zero, and a first change of float noise carried nothing over.
             total = row.get("sum")
             change = row.get("change")
+            state = row.get("state")
             if (
                 total is not None
                 and change is not None
-                and float(change) == float(total) < -SUM_NOISE_KWH
+                and float(change) == float(total)
+                and (
+                    float(total) < -SUM_NOISE_KWH
+                    or (
+                        state is not None
+                        and float(total) > SUM_NOISE_KWH
+                        and abs(float(state) - float(total)) <= SUM_NOISE_KWH
+                    )
+                )
             ):
                 # The statistic's first row: Home Assistant counts its change
-                # from zero, and an import worked back from a later row starts
-                # it below. Not a restart, and what it holds is not known: by
-                # the day, the hours of the history's first day with it.
+                # from zero. An import worked back from a later row starts it
+                # below, and one given the meter's reading as its sum holds the
+                # whole register: a compiled first hour's sum is the use since
+                # the first reading seen, never the reading, unless the sensor
+                # counted from zero, whose first hour goes with it. Not a
+                # restart, and what it holds is not known: by the day, the
+                # hours of the history's first day with it.
                 if period == "day":
                     note_restart(_local_day(ts))
                 continue

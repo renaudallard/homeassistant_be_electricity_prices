@@ -55,14 +55,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from . import energy_meters
-from .energy_meters import SUM_NOISE_KWH, _bills_injection, _kwh_sensor_ids
+from .energy_meters import (
+    METER_FIELDS,
+    SUM_NOISE_KWH,
+    _bills_injection,
+    _kwh_sensor_ids,
+)
 
 # Re-read on an ordinary tick from the start of the day before yesterday: an
 # hour Home Assistant compiles late, or recompiles at the edge, is read again
 # for at least two days.
 _TAIL_DAYS = 2
-
-_FIELDS = frozenset({"change", "sum"})
 
 
 @dataclass
@@ -131,7 +134,9 @@ async def _spliced(
     if held is None or held.day != end or held.start != start:
         return None
     first = end - timedelta(days=_TAIL_DAYS)
-    tail = await energy_meters._query_rows(hass, entity_id, first, end, "hour", _FIELDS)
+    tail = await energy_meters._query_rows(
+        hass, entity_id, first, end, "hour", METER_FIELDS
+    )
     if tail is None:
         return None
     cut = dt_util.start_of_local_day(first).timestamp()
@@ -186,7 +191,7 @@ async def warm_meter_reads(
                 rows = await _spliced(hass, entity_id, start, end, kept)
             if rows is None:
                 rows = await energy_meters._query_rows(
-                    hass, entity_id, start, end, "hour", _FIELDS
+                    hass, entity_id, start, end, "hour", METER_FIELDS
                 )
                 if rows is None:
                     energy_meters._note_failed_read(entity_id)
@@ -199,6 +204,6 @@ async def warm_meter_reads(
                         kept.pop(entity_id, None)
                     else:
                         kept[entity_id] = packed
-            memo.setdefault(("rows", entity_id, _FIELDS), []).append(
+            memo.setdefault(("rows", entity_id, METER_FIELDS), []).append(
                 ("hour", start, end, rows)
             )
