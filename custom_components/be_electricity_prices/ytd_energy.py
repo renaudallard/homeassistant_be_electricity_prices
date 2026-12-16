@@ -323,6 +323,9 @@ async def _ytd_hourly_energy(
     # network or tax legs beside it and not the feed-in line either.
     energy_component = 0.0
     green_component = 0.0
+    # The feed-in credit taken off the bill, so a bill can be held against
+    # its feed-in line.
+    injection_credit = 0.0
     # The same component over the contract's own first-year hours alone, and
     # what they drew: the rate a percentage welcome credit is a share of.
     credit_start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
@@ -548,6 +551,7 @@ async def _ytd_hourly_energy(
             )
             if inj_rate is not None:
                 d_cost -= kwh_inj * inj_rate
+                injection_credit += kwh_inj * inj_rate
             elif kwh_inj > 0.0 and snap_h.injection is not None:
                 injection_uncredited += 1
         else:
@@ -593,6 +597,8 @@ async def _ytd_hourly_energy(
         breakdown["injection_ytd_kwh"] = sum(inj_per_hour.values()) - dropped_inj
         breakdown["energy_component_ytd_eur"] = energy_component
         breakdown["green_component_ytd_eur"] = green_component
+        if regime == SOLAR_REGIME_INJECTION:
+            breakdown["injection_credit_ytd_eur"] = injection_credit
         breakdown["credit_energy_component_eur"] = credit_component
         breakdown["credit_consumption_kwh"] = credit_kwh
     return energy_cost

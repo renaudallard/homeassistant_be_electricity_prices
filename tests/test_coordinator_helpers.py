@@ -7730,6 +7730,182 @@ async def test_year_cost_credits_the_mean_of_floored_quarters(
     assert await _cost(None) == pytest.approx(0.0)
 
 
+@pytest.mark.parametrize(
+    ("energy", "injection", "meter", "rate"),
+    [
+        (FixedRates(single=0.18), InjectionRates(current=0.05), "mono", 0.05),
+        (
+            FixedRates(single=0.18, peak=0.20, offpeak=0.16),
+            InjectionRates(current=0.05),
+            "bi",
+            0.05,
+        ),
+        (
+            VariableRates(current=0.16),
+            InjectionRates(factor=0.9, base=-0.01, current=None),
+            "mono",
+            0.9 * 0.10 - 0.01,
+        ),
+        (
+            TimeOfUseRates(peak=0.30, transition=0.20, offpeak=0.10),
+            InjectionRates(current=0.05),
+            "mono",
+            0.05,
+        ),
+        (
+            DynamicRates(factor=1.0, base=0.0),
+            InjectionRates(factor=0.9, base=-0.01),
+            "dynamic",
+            0.9 * 0.10 - 0.01,
+        ),
+    ],
+    ids=["per day", "per day bi", "per day spot credit", "time of use", "dynamic"],
+)
+async def test_the_breakdown_names_the_feed_in_credit(
+    hass: HomeAssistant,
+    freezer: Any,
+    energy: EnergyRates,
+    injection: InjectionRates,
+    meter: str,
+    rate: float,
+) -> None:
+    """``injection_credit_ytd_eur`` is what the feed-in took off the bill, so
+    a bill can be held against its feed-in line (#203): the year less the
+    same year with nothing exported, on the per-day walk, its per-hour spot
+    credit and the hourly walks."""
+    freezer.move_to("2026-05-15 12:00:00+02:00")
+    snap = make_snapshot(energy=energy, injection=injection)
+    # 3 kWh drawn and 8 kWh exported at 13:00 on Tuesday 6 January 2026, the
+    # export split 5 and 3 over the registers of a bi meter.
+    hour = (
+        dt_util.start_of_local_day(datetime(2026, 1, 6)) + timedelta(hours=13)
+    ).astimezone(UTC)
+    kwh: dict[str, float] = {}
+
+    async def _fake_hourly(
+        _hass: object, entity_id: str, _start: date, _end: date
+    ) -> dict[datetime, float]:
+        return {hour: kwh[entity_id]} if entity_id in kwh else {}
+
+    async def _fake_daily(
+        _hass: object, entity_id: str, _start: date, _end: date
+    ) -> dict[date, float]:
+        return {date(2026, 1, 6): kwh[entity_id]} if entity_id in kwh else {}
+
+    costs: dict[float, float | None] = {}
+    breakdowns: dict[float, dict[str, float]] = {}
+    for exported in (8.0, 0.0):
+        kwh.update(
+            {
+                "sensor.cons_total": 3.0,
+                "sensor.inj_total": exported,
+                "sensor.day_cons": 3.0,
+                "sensor.night_cons": 0.0,
+                "sensor.day_inj": exported * 5.0 / 8.0,
+                "sensor.night_inj": exported * 3.0 / 8.0,
+            }
+        )
+        wired = (
+            {
+                "day_consumption_kwh": "sensor.day_cons",
+                "night_consumption_kwh": "sensor.night_cons",
+                "day_injection_kwh": "sensor.day_inj",
+                "night_injection_kwh": "sensor.night_inj",
+            }
+            if meter == "bi"
+            else {
+                "consumption_kwh": "sensor.cons_total",
+                "injection_kwh": "sensor.inj_total",
+            }
+        )
+        entry = _entry(
+            supplier="test",
+            contract="test",
+            meter=meter,
+            solar_regime="injection",
+            **wired,
+        )
+        breakdowns[exported] = {}
+        with (
+            patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly),
+            patch.object(energy_meters, "_recorder_daily_kwh", new=_fake_daily),
+            patch.object(
+                energy_meters, "_live_today_kwh", AsyncMock(return_value=None)
+            ),
+        ):
+            costs[exported] = await _compute_current_year_cost(
+                hass,
+                None,  # type: ignore[arg-type]
+                _stub_extractor(),
+                snap,
+                entry,
+                historical_spots={hour: 0.10},
+                breakdown=breakdowns[exported],
+            )
+    with_feed_in, without = costs[8.0], costs[0.0]
+    assert with_feed_in is not None and without is not None
+    credit = breakdowns[8.0]["injection_credit_ytd_eur"]
+    assert credit == pytest.approx(8.0 * rate)
+    assert without - with_feed_in == pytest.approx(credit)
+    assert breakdowns[0.0]["injection_credit_ytd_eur"] == 0.0
+
+
+@pytest.mark.parametrize("regime", ["compensation", "none"])
+@pytest.mark.parametrize(
+    "energy",
+    [FixedRates(single=0.18), DynamicRates(factor=1.0, base=0.0)],
+    ids=["per day", "dynamic"],
+)
+async def test_no_feed_in_credit_off_the_injection_regime(
+    hass: HomeAssistant, freezer: Any, energy: EnergyRates, regime: str
+) -> None:
+    """A compensation net credits no feed-in line of its own, and an entry
+    with no solar regime credits none at all: neither names one."""
+    freezer.move_to("2026-05-15 12:00:00+02:00")
+    snap = make_snapshot(energy=energy, injection=InjectionRates(current=0.05))
+    hour = (
+        dt_util.start_of_local_day(datetime(2026, 1, 6)) + timedelta(hours=13)
+    ).astimezone(UTC)
+    kwh = {"sensor.cons_total": 3.0, "sensor.inj_total": 8.0}
+
+    async def _fake_hourly(
+        _hass: object, entity_id: str, _start: date, _end: date
+    ) -> dict[datetime, float]:
+        return {hour: kwh[entity_id]} if entity_id in kwh else {}
+
+    async def _fake_daily(
+        _hass: object, entity_id: str, _start: date, _end: date
+    ) -> dict[date, float]:
+        return {date(2026, 1, 6): kwh[entity_id]} if entity_id in kwh else {}
+
+    entry = _entry(
+        supplier="test",
+        contract="test",
+        meter="dynamic" if isinstance(energy, DynamicRates) else "mono",
+        solar_regime=regime,
+        consumption_kwh="sensor.cons_total",
+        injection_kwh="sensor.inj_total",
+    )
+    breakdown: dict[str, float] = {}
+    with (
+        patch.object(energy_meters, "_recorder_hourly_kwh", new=_fake_hourly),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_fake_daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        cost = await _compute_current_year_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            _stub_extractor(),
+            snap,
+            entry,
+            historical_spots={hour: 0.10},
+            breakdown=breakdown,
+        )
+    assert cost is not None
+    assert breakdown["consumption_ytd_kwh"] == pytest.approx(3.0)
+    assert "injection_credit_ytd_eur" not in breakdown
+
+
 async def test_year_cost_spot_injection_credited_on_needs_hourly_path(
     hass: HomeAssistant, freezer: Any
 ) -> None:

@@ -760,6 +760,8 @@ async def _compute_current_year_cost(
     # walk above, which keeps the same running sum for the same reason).
     energy_component = 0.0
     green_component = 0.0
+    # The feed-in credit taken off the bill, as the hourly walk keeps it.
+    injection_credit = 0.0
     # Over the contract's own first-year days alone, as the hourly walk keeps
     # them: the rate a percentage welcome credit is a share of.
     credit_start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
@@ -884,8 +886,10 @@ async def _compute_current_year_cost(
             )
             if day_rate is not None:
                 d_cost -= d_inj * day_rate
+                injection_credit += d_inj * day_rate
             if night_rate is not None:
                 d_cost -= n_inj * night_rate
+                injection_credit += n_inj * night_rate
         else:  # none
             if bi_capable:
                 d_cost = d_cons * peak_bd.all_in + n_cons * offpeak_bd.all_in
@@ -916,7 +920,7 @@ async def _compute_current_year_cost(
         # injection has no monthly indicative), so subtract the per-hour
         # spot-replayed credit
         # here. A no-op (0.0) for every other contract.
-        energy_cost -= await _ytd_spot_injection_credit(
+        spot_credit = await _ytd_spot_injection_credit(
             hass,
             snapshot,
             entry,
@@ -938,6 +942,9 @@ async def _compute_current_year_cost(
             top_up=window_end is None,
             breakdown=stats,
         )
+        energy_cost -= spot_credit
+        injection_credit += spot_credit
+        stats["injection_credit_ytd_eur"] = injection_credit
         # This regime has no compensation clamp, so the billed energy is
         # already the raw energy term.
         energy_ytd_raw = energy_cost

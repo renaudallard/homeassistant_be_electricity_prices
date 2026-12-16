@@ -1934,7 +1934,9 @@ entry's network, an hour has no day-ahead for its energy, or an exported
 hour had no feed-in credit), and the walk's `breakdown`: the kWh billed
 (`consumption_ytd_kwh`, `injection_ytd_kwh`), the supplier's energy component
 and the region's green electricity contribution of those kWh
-(`energy_component_ytd_eur`, `green_component_ytd_eur`), what the kWh cost
+(`energy_component_ytd_eur`, `green_component_ytd_eur`), on the injection
+regime the feed-in credit, the amount taken off `cost`
+(`injection_credit_ytd_eur`), what the kWh cost
 all in, network and taxes included and net of the feed-in credit, before a
 compensation net is held at zero (`energy_ytd_raw_eur`, on the per-day walk
 and on a compensation entry), the fees (`fees_ytd_eur`, made of
