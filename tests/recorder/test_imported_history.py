@@ -261,3 +261,22 @@ async def test_a_restart_is_logged_only_inside_the_window(
     assert len(lines) == 1
     assert "reported -250.0 kWh of negative change between 2026-01-01 and" in lines[0]
     assert "2026-01-31" in lines[0]
+
+
+async def test_readings_a_month_apart_are_shared_from_the_first_read(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Readings on the 20th of each month, 10 kWh a day. A window from 16
+    February is read from 16 January, whose first reading, the 20th, is
+    dropped for what it carried from before the read: the next one, on 20
+    February, kept the month on its own day, 310 kWh, and the window read
+    900 kWh over 60 days. Shared out from the dropped reading's day, the
+    window holds its 640 kWh over 64 days, to the last reading."""
+    await _brussels(hass)
+    days = [date(2025, 12, 20), date(2026, 1, 20), date(2026, 2, 20)]
+    days += [date(2026, 3, 20), date(2026, 4, 20), date(2026, 5, 20)]
+    await _import(hass, _readings(days, 10.0))
+    freezer.move_to(_hour(date(2026, 6, 10), 12))
+    measured = await _measured_total(hass, METER, date(2026, 2, 16), date(2026, 4, 30))
+    assert measured.kwh == pytest.approx(640.0)
+    assert measured.days_with_data == 64

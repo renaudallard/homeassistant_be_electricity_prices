@@ -128,14 +128,18 @@ def spread_outages(
     """``days`` with the energy of each outage shared out over its days.
 
     The first day back's figure is split evenly over the days missing
-    before it and itself. An outage holding a day in ``restarts`` lost its
-    energy and keeps its days missing, as do the days before the first one
-    on record.
+    before it and itself, from the day on record before them. A day in
+    ``restarts`` had a row whose own figure is not known: nothing is shared
+    back across it, since the energy before it is lost, but an outage after
+    it is shared out from it. A read ahead's first reading is such a day,
+    and with readings a month apart it is the only one before the window:
+    the next reading kept the whole month as one day. The days before the
+    first one on record stay missing.
     """
     out = dict(days)
-    for before, after in pairwise(sorted(days)):
+    for before, after in pairwise(sorted({*days, *restarts})):
         missed = (after - before).days - 1
-        if missed <= 0 or any(before < day < after for day in restarts):
+        if missed <= 0 or after not in days:
             continue
         share = days[after] / (missed + 1)
         for n in range(1, missed + 2):

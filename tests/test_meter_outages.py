@@ -54,6 +54,16 @@ def test_the_first_day_back_is_shared_over_the_outage() -> None:
     assert spread_outages(days, set()) == {date(2026, 1, n): 10.0 for n in range(1, 11)}
 
 
+def test_an_outage_is_shared_out_from_a_day_whose_figure_was_dropped() -> None:
+    """A read ahead's first reading is dropped for what it carried from
+    before the read, and with readings a month apart it is the only day on
+    record before the next one, which kept the whole month on its own day.
+    Shared out from it, each day of the month holds its share."""
+    days = {date(2026, 2, 20): 310.0}
+    shared = spread_outages(days, {date(2026, 1, 20)})
+    assert shared == {date(2026, 1, 20) + timedelta(days=n): 10.0 for n in range(1, 32)}
+
+
 def test_an_outage_whose_sum_started_over_stays_missing() -> None:
     """A restart inside the outage lost its energy, and the days before the
     first one on record are none of an outage's."""
