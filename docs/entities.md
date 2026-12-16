@@ -419,7 +419,14 @@ regime, while the running month has no index yet, and while the feed-in credit
 has no rate yet (a month-indexed credit printing no figure, before the month's
 index is out, which the live `injection_price` has none of either); unknown
 (`volume_basis`) when the recorder does not cover last year's remaining days
-on a side the bill reads, or no consumption meter is wired. An entry billing
+on a side the bill reads, or no consumption meter is wired. Covered is judged
+as the projected volumes judge it (`_same_days_last_year`, `projected_volume.py`),
+a gap the reading of a January day closes shared out from it
+(`reading_past_end`, `meter_outages.py`), and the per-day walk reads last
+year's days shared out the same way (`_recorder_deltas`). The hourly walks read
+last year's hours as recorded, so after one the days must be covered without
+looking past 31 December (`_uncovered`, `year_end_cost.py`): the energy of
+such a gap would lie outside the hours read. An entry billing
 from its contract start covers that window, as `current_year_cost` does, and
 earlier contracts after a recorded switch are added as priced for
 `current_year_cost`, the figure unknown while they are still being priced.
@@ -471,7 +478,11 @@ way when it is negative, without a warning: a history imported as deltas is
 worked back from a later row and starts below zero there, and read by the day
 the history's first day goes with it, since what that day used is not known. Another meter is read as
 recorded, as a `total` starting a new cycle or an imported statistic, and so
-is today, a live reading. The bills read the days as recorded.
+is today, a live reading. The bills read the days as recorded, except the
+days the projected year-end cost reads off last year by the day, which are
+shared out the same way. The volume of last year's remaining days is also
+shared out over a gap the window ends in, from the day back up to
+`LEAD_DAYS` after it.
 
 `projected_year_cost` is shown as *Rolling year cost* for the same reason:
 its volume is this rolling year, not the calendar year the `projected_year_*`

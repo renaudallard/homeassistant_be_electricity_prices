@@ -277,7 +277,9 @@ outage compiles (`tests/recorder/test_meter_outage.py`: a short one lands on the
 a window beginning in it reads the day before it, a purged one starts the sum over), and
 how a history imported by hand reads (`tests/recorder/test_imported_history.py`: the first
 row of a delta import sits below zero, readings weeks apart are shared out, from the first
-one a read finds too, and a gap or a restart is logged only inside the window).
+one a read finds too, and a gap or a restart is logged only inside the window, and last
+year's days in a gap that a January reading closes count for the year-end cost and the
+projected volumes).
 
 ### mypy test-stub convention
 

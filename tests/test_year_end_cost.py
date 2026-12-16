@@ -583,6 +583,69 @@ async def test_without_last_years_days_there_is_no_number(
     )
 
 
+def _gap_to_january(entity_id: str, day: date) -> float | None:
+    """10 kWh a day, with last year's 17 to 31 December unread and the
+    reading of 1 January carrying them: history imported from readings
+    weeks apart."""
+    if date(2025, 12, 17) <= day <= date(2025, 12, 31):
+        return None
+    return 160.0 if day == date(2026, 1, 1) else 10.0
+
+
+def _every_day(entity_id: str, day: date) -> float | None:
+    """The same meter with last December read every day, 1 January alike:
+    only the days the gap hid differ."""
+    return 160.0 if day == date(2026, 1, 1) else 10.0
+
+
+async def test_a_gap_closing_in_january_is_projected_on_a_daily_walk(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The per-day walk shares last year's gap out like the volume, so the
+    year ends where it would on a meter read every day. An hourly walk
+    reads the hours as recorded and would bill the gap's days at nothing,
+    so it is still not projected."""
+    freezer.move_to("2026-12-16 12:00:00+01:00")
+    hass.states.async_set(
+        "sensor.cons",
+        "0",
+        {"device_class": "energy", "state_class": "total_increasing"},
+    )
+    entry = make_entry(consumption_kwh="sensor.cons", solar_regime="none")
+    snap = make_snapshot()
+    got, diag = await _year_end(hass, entry, snap, _gap_to_january)
+    full, _ = await _year_end(hass, entry, snap, _every_day)
+    assert got is not None, diag
+    assert got == pytest.approx(full)
+    impact = make_entry(
+        meter="dynamic",
+        title="impact",
+        solar_regime="none",
+        dso_tariff_mode="impact",
+        consumption_kwh="sensor.cons",
+    )
+    impact_snap = make_snapshot(
+        energy=FixedRates(single=0.18, yearly_fixed_fee=60.0),
+        dsos={
+            "ores": DsoOverlay(
+                distribution_single=0.10,
+                transport=0.0145,
+                distribution_pic=0.20,
+                distribution_medium=0.10,
+                distribution_eco=0.04,
+            )
+        },
+    )
+    hourly, diag = await _year_end(hass, impact, impact_snap, _gap_to_january)
+    assert hourly is None
+    assert diag["volume_basis"] == (
+        "not projected: the consumption meter's history does not cover "
+        "2025-12-16 to 2025-12-31"
+    )
+    whole, diag = await _year_end(hass, impact, impact_snap, _every_day)
+    assert whole is not None, diag
+
+
 async def test_the_earlier_contracts_are_added(
     hass: HomeAssistant, freezer: Any
 ) -> None:

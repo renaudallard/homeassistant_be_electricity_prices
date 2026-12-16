@@ -81,7 +81,9 @@ from .meter_outages import (
     LEAD_DAYS,
     carries_outages,
     noting_restarts,
+    past_end,
     reading_for_window,
+    reads_past_end,
     spread_outages,
 )
 from .pricing import MeterType
@@ -477,18 +479,21 @@ async def _daily_kwh(
     Such a meter is read from ``LEAD_DAYS`` before ``start``: an outage the
     window begins in is shared out from the day on record before it, and
     only the window's days are returned, and only what the read drops of
-    the window is logged. Today is a live reading, never the day an
-    outage's energy landed on, and is left as read.
+    the window is logged. Inside ``reading_past_end`` an outage the window
+    ends in is shared out too, from the day back up to ``LEAD_DAYS`` after
+    it, which yesterday bounds (``past_end``). Today is a live reading,
+    never the day an outage's energy landed on, and is left as read.
     """
     if not carries_outages(hass, entity_id):
         return await energy_meters._recorder_daily_kwh(hass, entity_id, start, end)
     lead = start - timedelta(days=LEAD_DAYS)
+    stop = past_end(end) if reads_past_end() else end
     with noting_restarts() as restarts, reading_for_window((start, end)):
-        days = await energy_meters._recorder_daily_kwh(hass, entity_id, lead, end)
-    past = _without_today(days, end)
+        days = await energy_meters._recorder_daily_kwh(hass, entity_id, lead, stop)
+    past = _without_today(days, stop)
     out = spread_outages(past, restarts)
     out.update({day: kwh for day, kwh in days.items() if day not in past})
-    return {day: kwh for day, kwh in out.items() if day >= start}
+    return {day: kwh for day, kwh in out.items() if start <= day <= end}
 
 
 async def _measured_kwh(

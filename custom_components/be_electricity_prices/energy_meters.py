@@ -77,9 +77,13 @@ from .const import (
 )
 from .meter_held import _held_rows
 from .meter_outages import (
+    LEAD_DAYS,
+    carries_outages,
     note_restart,
     noting_restarts,
+    past_end,
     reading_for_window,
+    spread_outages,
     window_days,
 )
 from .year_ahead import YEAR_AHEAD, YearAhead, last_year
@@ -149,6 +153,13 @@ async def _recorder_deltas(
     Each slot keeps its local wall time on the day it lands on. A slot that
     lands twice, the repeated hour of an autumn change or 28 February read
     for a 29th, is summed rather than dropped, so a day keeps its energy.
+
+    Read by the day, a meter that carries its count across an outage has
+    last year's outages shared out over their days, as the measured volumes
+    do (:mod:`meter_outages`): a reading weeks after the last, or one that
+    closes a gap after last year's 31 December, held the energy of days the
+    walk then billed none for. So last year is read from ``LEAD_DAYS``
+    before its first day to ``LEAD_DAYS`` after its last, yesterday bounding.
     """
     ahead = YEAR_AHEAD.get()
     if ahead is None or not _read_ahead(end):
@@ -166,11 +177,21 @@ async def _recorder_deltas(
         day += timedelta(days=1)
     moved: dict[datetime, float] = {}
     # What last year's days drop is logged against them.
-    last_days = (last_year(first), last_year(end))
-    with noting_restarts() as restarts, reading_for_window(last_days):
-        deltas = await _read_deltas(
-            hass, entity_id, last_year(first), last_year(end), period
-        )
+    ahead_first, ahead_end = last_year(first), last_year(end)
+    read_first, read_end = ahead_first, ahead_end
+    spread = period == "day" and carries_outages(hass, entity_id)
+    if spread:
+        read_first -= timedelta(days=LEAD_DAYS)
+        read_end = past_end(ahead_end)
+    with noting_restarts() as restarts, reading_for_window((ahead_first, ahead_end)):
+        deltas = await _read_deltas(hass, entity_id, read_first, read_end, period)
+    if spread:
+        days = {_local_day(when.timestamp()): kwh for when, kwh in deltas}
+        deltas = [
+            (dt_util.start_of_local_day(day).astimezone(UTC), kwh)
+            for day, kwh in sorted(spread_outages(days, restarts).items())
+            if ahead_first <= day <= ahead_end
+        ]
     for when, delta in deltas:
         local = dt_util.as_local(when)
         for target in by_day.get(local.date(), ()):

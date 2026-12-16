@@ -53,6 +53,7 @@ from .meter_daily import (
     MeasuredKwh,
     _measured_kwh,
 )
+from .meter_outages import reading_past_end
 from .year_ahead import last_year
 
 _PROFILE_NAME = {
@@ -97,12 +98,22 @@ def _last_year_window(today: date) -> tuple[date, date]:
 
 
 async def _same_days_last_year(
-    hass: HomeAssistant, entry: ConfigEntry, today: date, *, side: str
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    today: date,
+    *,
+    side: str,
+    past_end: bool = True,
 ) -> MeasuredKwh | None:
     """What ``side`` metered over :func:`_last_year_window`, or ``None``
-    when the recorder does not cover it."""
+    when the recorder does not cover it.
+
+    A gap that 31 December ends in is shared out from the reading that
+    closes it in January, unless ``past_end`` is false: history imported
+    from readings weeks apart left the year's last days unmeasured."""
     start, end = _last_year_window(today)
-    last = await _measured_kwh(hass, entry, start, end, side=side)
+    with reading_past_end(past_end):
+        last = await _measured_kwh(hass, entry, start, end, side=side)
     if not _covers(last.days_with_data, (end - start).days + 1):
         return None
     return last

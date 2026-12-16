@@ -48,7 +48,16 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import energy_meters
-from custom_components.be_electricity_prices.meter_daily import _measured_total
+from custom_components.be_electricity_prices.energy_meters import reading_year_ahead
+from custom_components.be_electricity_prices.meter_daily import (
+    _measured_total,
+    _resolve_daily_kwh,
+)
+from custom_components.be_electricity_prices.projected_volume import (
+    _same_days_last_year,
+)
+from custom_components.be_electricity_prices.year_ahead import YearAhead
+from tests import make_entry, make_snapshot
 from tests.harness import async_wait_recording_done
 
 # Importing these hours into a real recorder took about a second on the x86
@@ -280,3 +289,108 @@ async def test_readings_a_month_apart_are_shared_from_the_first_read(
     measured = await _measured_total(hass, METER, date(2026, 2, 16), date(2026, 4, 30))
     assert measured.kwh == pytest.approx(640.0)
     assert measured.days_with_data == 64
+
+
+async def test_a_restart_read_past_the_window_is_not_logged(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The same readings with the sum starting over on 10 January 2026.
+    Measuring last year's 16 to 31 December reads on into January for the
+    reading that closes the gap, and the restart there is outside the
+    window: the year to date names it, this read does not."""
+    await _brussels(hass)
+    restart = _hour(date(2026, 1, 10))
+    # What the register read on 10 January, less the 50 it starts over at.
+    offset = 1000.0 + (date(2026, 1, 10) - date(2025, 11, 1)).days * 10.0 - 50.0
+    readings = _readings(_twice_a_month(date(2025, 11, 1), date(2026, 12, 1)), 10.0)
+    rows = [
+        (when, total - offset if when > restart else total) for when, total in readings
+    ]
+    rows.append((restart, 50.0))
+    await _import(hass, sorted(rows))
+    freezer.move_to(_hour(date(2026, 12, 16), 12))
+    caplog.set_level(logging.WARNING)
+    entry = make_entry(consumption_kwh=METER, solar_regime="none")
+    last = await _same_days_last_year(
+        hass, entry, date(2026, 12, 16), side="consumption"
+    )
+    assert last is not None
+    assert last.kwh == pytest.approx(160.0)
+    assert _warnings(caplog) == []
+
+
+async def test_last_years_days_are_measured_through_a_gap_closing_in_january(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Readings on the 1st and 16th, 10 kWh a day. On 16 December 2026 the
+    year-end cost needs last year's 16 to 31 December, which sit in the gap
+    the reading of 1 January 2026 closes: read to 31 December only, they had
+    no row, and the year-end cost and the projected volumes stayed unknown.
+    Shared out from that reading, they are 160 kWh over 16 days."""
+    await _brussels(hass)
+    await _import(
+        hass, _readings(_twice_a_month(date(2025, 11, 1), date(2026, 12, 1)), 10.0)
+    )
+    freezer.move_to(_hour(date(2026, 12, 16), 12))
+    entry = make_entry(consumption_kwh=METER, solar_regime="none")
+    last = await _same_days_last_year(
+        hass, entry, date(2026, 12, 16), side="consumption"
+    )
+    assert last is not None
+    assert last.kwh == pytest.approx(160.0)
+    assert last.days_with_data == 16
+    strict = await _same_days_last_year(
+        hass, entry, date(2026, 12, 16), side="consumption", past_end=False
+    )
+    assert strict is None
+
+
+async def test_the_year_end_walk_shares_last_years_gaps_out(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """The same readings: the walk to 31 December reads the rest of the year
+    off last year's days, which it took as recorded and billed at nothing
+    from the 17th. Shared out like the volume, each holds its 10 kWh."""
+    await _brussels(hass)
+    await _import(
+        hass, _readings(_twice_a_month(date(2025, 11, 1), date(2026, 12, 1)), 10.0)
+    )
+    today = date(2026, 12, 16)
+    freezer.move_to(_hour(today, 12))
+    entry = make_entry(consumption_kwh=METER, solar_regime="none")
+    with reading_year_ahead(YearAhead(today, make_snapshot())):
+        days = await _resolve_daily_kwh(
+            hass, entry, date(2026, 12, 31), start=date(2026, 12, 1)
+        )
+    assert days is not None
+    ahead = {day: row[0] for day, row in days.items() if day >= today}
+    assert ahead == pytest.approx({today + timedelta(days=n): 10.0 for n in range(16)})
+
+
+async def test_a_reading_after_the_window_carrying_its_days_is_logged(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Readings on 1 November 2025 and 10 January 2026. Measuring last
+    year's 16 to 31 December reads on into January, whose reading is the
+    first the read finds: it carries the window's days with the rest, so
+    it is dropped and named by the window's first day, though it lies
+    after the window."""
+    await _brussels(hass)
+    days = [date(2025, 11, 1), date(2026, 1, 10), date(2026, 2, 1)]
+    await _import(hass, _readings(days, 10.0))
+    freezer.move_to(_hour(date(2026, 12, 16), 12))
+    caplog.set_level(logging.WARNING)
+    entry = make_entry(consumption_kwh=METER, solar_regime="none")
+    last = await _same_days_last_year(
+        hass, entry, date(2026, 12, 16), side="consumption"
+    )
+    assert last is None
+    lines = _warnings(caplog)
+    assert len(lines) == 1
+    assert "no statistics immediately before 2025-12-16" in lines[0]

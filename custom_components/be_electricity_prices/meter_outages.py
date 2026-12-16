@@ -50,6 +50,7 @@ from itertools import pairwise
 from homeassistant.components.sensor import ATTR_STATE_CLASS, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 # How many days ahead of a measured window are read with it, for the day on
 # record before an outage the window begins in. An outage carried for longer
@@ -96,6 +97,33 @@ def reading_for_window(days: tuple[date, date]) -> Iterator[None]:
 
 def window_days() -> tuple[date, date] | None:
     return _WINDOW.get()
+
+
+# Whether a measured read also looks past its window's end, for the reading
+# that closes a gap the window ends in.
+_PAST_END: ContextVar[bool] = ContextVar("_PAST_END", default=False)
+
+
+@contextmanager
+def reading_past_end(past_end: bool = True) -> Iterator[None]:
+    """Measure inside this block with the days after each window read too,
+    to :func:`past_end` (``meter_daily._daily_kwh``)."""
+    token = _PAST_END.set(past_end)
+    try:
+        yield
+    finally:
+        _PAST_END.reset(token)
+
+
+def reads_past_end() -> bool:
+    return _PAST_END.get()
+
+
+def past_end(end: date) -> date:
+    """The last day a read past ``end`` reaches: ``LEAD_DAYS`` after it,
+    yesterday bounding, and never before ``end``."""
+    yesterday = dt_util.now().date() - timedelta(days=1)
+    return max(end, min(end + timedelta(days=LEAD_DAYS), yesterday))
 
 
 def note_restart(day: date) -> None:
