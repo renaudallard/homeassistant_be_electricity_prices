@@ -23,18 +23,18 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""energie.be's network table reader, split out of ``energiebe.py`` to keep
-it under the package's module size limit.
+"""energie.be's network table and levy readers, split out of
+``energiebe.py`` to keep it under the package's module size limit.
 """
 
 from __future__ import annotations
 
 import re
 
-from ..const import FLUVIUS_CARD_LABELS, FLUVIUS_CARD_TOKENS
-from ._parse import numeric_row, to_float
+from ..const import FLUVIUS_CARD_LABELS, FLUVIUS_CARD_TOKENS, REGION_FLANDERS
+from ._parse import numeric_row, regional_tax_overlay, to_float
 from ._pdf import NUM_NO_THOUSANDS
-from .base import DsoOverlay, ExtractorError
+from .base import DsoOverlay, ExtractorError, TaxOverlay
 
 # Row label prefix (regex-safe, unique) -> DSO key. The card wraps two long
 # labels across the number row ("Fluvius (Halle-\n<numbers>\nVilvoorde)" and
@@ -120,3 +120,66 @@ def _extract_dsos(text: str) -> dict[str, DsoOverlay]:
     if not out:
         raise ExtractorError("energie.be: no DSO row read")
     return out
+
+
+_GSC_RE = re.compile(rf"\bGSC\b\s+{_NUM}")
+# GSC plus WKK, EUR/kWh: 1,56 or 1,59 c€/kWh on every archived card from
+# December 2025 to December 2026, and no Flemish card of any supplier prints
+# more than 2,25. Sized to refuse a feed-in figure read in place of either
+# levy: the December 2026 dynamic card's read as WKK gave 8,17, and on the
+# fixed and variable cards, whose archived feed-in figures run from 2,21 to
+# 4,83, the same misread gives 2,60 or more.
+_MAX_LEVY = 0.025
+_WKK_RE = re.compile(rf"\bWKK\b\s+{_NUM}")
+# Each levy's unit bracket runs to the next label with its bracket at most,
+# which reads the same unit and figure, and a footnote star with the blanks
+# after it is one optional piece. Open to the next closing bracket, a run of
+# labels without one was read to its end again from each; as runs of blanks
+# either side of an optional star, a run of blanks was split between the two
+# in every way.
+_EXCISE_RE = re.compile(
+    r"Bijzondere\s+accijns\s+op\s+Energie\s*\("
+    r"(?:(?!Bijzondere\s+accijns\s+op\s+Energie\s*\()[^)])*"
+    rf"\)\s*(?:\*{{1,2}}\s*)?{_NUM}"
+)
+_CONTRIB_RE = re.compile(
+    r"Bijdrage\s+op\s+de\s+Energie\s*\("
+    rf"(?:(?!Bijdrage\s+op\s+de\s+Energie\s*\()[^)])*\)\s*{_NUM}"
+)
+# Anchored on "Residentieel" right after "Energiefonds"; the sibling
+# "Niet-Residentieel" row (VAT-exempt, non-residential) cannot match.
+_FUND_RE = re.compile(
+    r"Bijdrage\s+Energiefonds\s+Residentieel\s*\("
+    r"(?:(?!Bijdrage\s+Energiefonds\s+Residentieel\s*\()[^)])*"
+    rf"\)\s*(?:\*\s*)?{_NUM}"
+)
+
+
+def _extract_taxes(text: str, levy: float | None = None) -> TaxOverlay:
+    """Every value on the card is VAT-inclusive. ``levy`` is GSC plus WKK,
+    EUR/kWh, where the caller read them off the price row; otherwise their
+    rows are read here.
+
+    The contribution row was mandatory here while Frank and EnergyVision had
+    already made it optional for the 2026-08-01 abolition, so energie.be would
+    have gone offline the moment its card dropped the row the way theirs did.
+    The shared helper holds that policy now.
+
+    GSC plus WKK above _MAX_LEVY is a misread, refused rather than billed.
+    """
+    taxes = regional_tax_overlay(
+        text,
+        supplier="energie.be",
+        region=REGION_FLANDERS,
+        excise=(_EXCISE_RE,),
+        renewables=(_GSC_RE, _WKK_RE),
+        levy=levy,
+        contribution=_CONTRIB_RE,
+        fund=_FUND_RE,
+    )
+    if taxes.flanders_renewables > _MAX_LEVY:
+        raise ExtractorError(
+            f"energie.be: GSC and WKK read as {taxes.flanders_renewables:.4f} "
+            f"EUR/kWh, above {_MAX_LEVY}"
+        )
+    return taxes

@@ -108,7 +108,7 @@ def _pdfplumber_text(
     and rewrap failures uniformly.
 
     ``render`` receives the open pdfplumber document and returns the
-    reconstructed text; ``kind`` ("layout" / "aligned") only shapes the
+    reconstructed text; ``kind`` ("layout" / "aligned" / "words") only shapes the
     :class:`ExtractorError` message. A PDF with pages but no decodable
     text fails loud rather than returning "" and letting every downstream
     regex miss silently (only mandatory fields fail loud; nullable ones
@@ -218,3 +218,31 @@ def extract_pdf_text_aligned(
         return "\f".join(out)
 
     return _pdfplumber_text(payload, "aligned", render, min_chars)
+
+
+def extract_pdf_text_words(
+    payload: bytes, min_chars: int = _MIN_TEXT_LAYER_CHARS
+) -> str:
+    """Each word of the card's first page on a line of its own, as
+    ``<top>\t<x0>\t<text>``, both positions in points to a tenth, in the
+    order pdfplumber gives them. Doubled glyphs are dropped first, as for
+    the layout reading.
+
+    For a card whose columns neither text reading keeps: energie.be's
+    December 2026 fixed card prints its four prices on two lines under one
+    line of heads, so the layout reading cannot say which column a value is
+    in, and the plain one gives the heads out of order. A word's left edge
+    says. The first page alone, which holds the row: every page laid out
+    took 3,1 to 3,5 s of a Pi's time on that card, the first about 1.
+    """
+
+    def render(pdf: Any) -> str:
+        if not pdf.pages:
+            return ""
+        page = pdf.pages[0].dedupe_chars()
+        return "\n".join(
+            f"{float(word['top']):.1f}\t{float(word['x0']):.1f}\t{word['text']}"
+            for word in page.extract_words()
+        )
+
+    return _pdfplumber_text(payload, "words", render, min_chars)

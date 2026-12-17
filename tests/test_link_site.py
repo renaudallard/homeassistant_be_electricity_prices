@@ -216,7 +216,10 @@ async def test_an_energiebe_card_off_its_host_is_not_followed(
     crafted = f"{host.format('energie.blob.core.windows.net')}/cms/assets/x.pdf"
 
     def contract(url: str) -> dict[str, object]:
-        return {"tariffType": "Variable", "contractTypeElRes": {"tariffDocument": url}}
+        return {
+            "tariffType": "Variable",
+            "contractTypeElRes": {"elecAndInjectionCombinedDocument": url},
+        }
 
     answer = {"contracts": [contract(crafted), contract(real)]}
     monkeypatch.setattr(

@@ -23,8 +23,9 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""energie.be's price row on the November 2026 template, split out of
-``energiebe.py`` to keep it under the package's module size limit.
+"""energie.be's price row on the November 2026 template and on the cards
+put up from 16 December 2026, split out of ``energiebe.py`` to keep it under
+the package's module size limit.
 """
 
 from __future__ import annotations
@@ -115,6 +116,111 @@ def price_row(plain: str) -> PriceRow:
         energy=values["Energieprijs"],
         fee=values["Vaste vergoeding"],
         feed_in=parse_sign(row.group(3)) * to_float(row.group(4)),
+        gsc=values["GSC"],
+        wkk=values["WKK"],
+    )
+
+
+# The cards put up on 16 December 2026 print the row without its feed-in,
+# which has a page of its own after the network and the levies, under
+# "Terugleververgoeding":
+#
+#   Energieprijs Vaste vergoeding GSC WKK
+#   20,87 / c€/kWh / 35 / €/jaar / 1,17 / c€/kWh / 0,39 / c€/kWh
+#   ...
+#   Terugleververgoeding / 4,41 / c€/kWh
+#
+# The fixed card prints the levies above the price and the standing charge,
+# which the layout reading gives as two lines with no column to them, while
+# the plain one gives "WKKEnergieprijs" there and "Vaste vergoeding GSC"
+# sixteen lines on. So that row is read off the words' positions: each value
+# and its unit are the first two words under their head, within _COLUMN_X of
+# its left edge (the heads stand 103 points or more apart, a value at most 9
+# off its head's edge) and within _ROW_DEPTH of it.
+_FEED_IN_RE = re.compile(
+    rf"^[ \t]*Terugleve(?:r|rings)vergoeding[ \t]*\n[ \t]*+([{SIGN_CHARS}]?)[ \t]*"
+    rf"({_ROW_VALUE})[ \t]*\n[ \t]*(\S*)",
+    re.MULTILINE,
+)
+_WORD_HEADS = (("Energieprijs",), ("Vaste", "vergoeding"), ("GSC",), ("WKK",))
+_COLUMN_X = 20.0
+_ROW_DEPTH = 60.0
+_ROW_VALUE_RE = re.compile(rf"{_ROW_VALUE}")
+
+
+class _Word(NamedTuple):
+    top: float
+    x0: float
+    text: str
+
+
+def _words_of(words: str) -> list[_Word]:
+    """The words of ``words``, the word-position reading of the first page,
+    split as it was joined: a word holding a character ``splitlines`` breaks
+    on, a form feed or U+2028, stays whole."""
+    out: list[_Word] = []
+    for line in words.split("\n"):
+        try:
+            top, x0, text = line.split("\t", 2)
+            out.append(_Word(float(top), float(x0), text))
+        except ValueError as err:
+            raise ExtractorError(f"energie.be: a word read as {line!r}") from err
+    return out
+
+
+def _head(words: list[_Word], names: tuple[str, ...]) -> _Word:
+    """The first word starting ``names`` with the rest of them after it."""
+    for i, word in enumerate(words):
+        if word.text != names[0]:
+            continue
+        rest = tuple(w.text for w in words[i + 1 : i + len(names)])
+        if rest == names[1:]:
+            return word
+    raise ExtractorError(f"energie.be: price row head {' '.join(names)!r} not found")
+
+
+def price_row_by_position(words: str, plain: str) -> PriceRow:
+    """The price row of a card put up from 16 December 2026: the four
+    prices off ``words``, the card's word-position reading, by their heads'
+    columns, and the feed-in off ``plain``, its plain reading; refused
+    where a head, a value or a unit is not the card's."""
+    page = _words_of(words)
+    heads = {" ".join(names): _head(page, names) for names in _WORD_HEADS}
+    tops = [head.top for head in heads.values()]
+    if max(tops) - min(tops) > 3.0:
+        raise ExtractorError("energie.be: the price row's heads are not on one line")
+    values: dict[str, float] = {}
+    for name, head in heads.items():
+        below = sorted(
+            (
+                w
+                for w in page
+                if abs(w.x0 - head.x0) <= _COLUMN_X
+                and head.top < w.top <= head.top + _ROW_DEPTH
+            ),
+            key=lambda w: w.top,
+        )
+        if len(below) < 2 or not _ROW_VALUE_RE.fullmatch(below[0].text):
+            raise ExtractorError(f"energie.be: no price under {name!r}")
+        unit = below[1].text
+        if not unit.endswith(_ROW_UNITS[name]):
+            raise ExtractorError(
+                f"energie.be: the price row is in {unit!r} for {name}, "
+                f"expected {_ROW_UNITS[name]!r}"
+            )
+        values[name] = to_float(below[0].text)
+    feed_in = _FEED_IN_RE.search(plain)
+    if feed_in is None:
+        raise ExtractorError("energie.be: the feed-in price not found")
+    if feed_in.group(3) != "c€/kWh":
+        raise ExtractorError(
+            f"energie.be: the feed-in price is in {feed_in.group(3)!r}, "
+            "expected 'c€/kWh'"
+        )
+    return PriceRow(
+        energy=values["Energieprijs"],
+        fee=values["Vaste vergoeding"],
+        feed_in=parse_sign(feed_in.group(1)) * to_float(feed_in.group(2)),
         gsc=values["GSC"],
         wkk=values["WKK"],
     )

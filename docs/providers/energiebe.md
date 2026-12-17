@@ -55,7 +55,11 @@ https://www.energie.be/api/v1/data/contracts
 ```
 
 which returns one entry per `tariffType` (`Fixed` / `Variable` / `Dynamic`), each carrying
-a `contractTypeElRes.tariffDocument` blob URL that is replaced in place each month.
+a `contractTypeElRes` blob URL per document that is replaced in place each month. Until
+17 December 2026 that was one `tariffDocument`; since then it is `electricityDocument`,
+`injectionDocument` (variable and dynamic only), `gasDocument` (variable and fixed only) and
+`elecAndInjectionCombinedDocument`, the electricity card with its feed-in page after it,
+which is the one read (`_CARD_DOCUMENT`).
 `_resolve_card_url` takes the `tariffType` and reads that entry's residential document and
 nothing else - `_TARIFF_TYPE` maps the contract id to it. The host matters: the site's front end calls this API on its own origin, and the
 `energie-production-api.azurewebsites.net` host behind it answers `401` on this path.
@@ -156,8 +160,11 @@ variable one), calls `fetch_pdf_text_layout` to download and layout-extract the 
 layout extractor keeps column alignment, important for the DSO table), then
 `parse_snapshot`. When that text shows the November 2026 price row's heading line (see
 below), `_plain` also reads the card's plain text with `fetch_pdf_text`, for the price row
-and the formulas; `fetch_for_month` does the same. Both readings sit inside `download_each_card_once` (`_pdf.py`), so the
-second one takes the bytes the first downloaded instead of downloading the card again,
+and the formulas, and when it shows the heading line of the cards put up on 16 December
+2026 (`_WORD_ROW_HEADS_RE`), `_words` reads the first page's word positions as well, a
+reading of its own off the same download and memo (`extract_pdf_text_words`), for the price
+row; `fetch_for_month` does the same. Every reading sits inside `download_each_card_once` (`_pdf.py`), so a
+later one takes the bytes the first downloaded instead of downloading the card again,
 which had cost about a megabyte on every fetch. Validation is by `%PDF` magic bytes in the
 shared helper (`_pdf.py`), not Content-Type, so the JSON-style API URL and its blob
 redirect work.
@@ -291,6 +298,30 @@ rounded to the cent: the November and December cards agree to 0,001 to 0,008. A 
 an index that does not is a misread of the row or of the formula, and refuses the card.
 - the month comes from the title (`_TITLE_RE`), and a DSO row whose label is printed under
   its figures, Fluvius (West), is joined to them (`_LABEL_BELOW_RE`).
+
+### The cards of 16 December 2026
+
+On 16 December 2026 energie.be put up new December cards, named by the contracts API's new
+document keys (see above) and by the month archive's December row. The price row drops the
+feed-in, "Energieprijs Vaste vergoeding GSC WKK" (`_WORD_ROW_HEADS_RE`), and the feed-in has
+a page of its own after the network and the levies, "Terugleververgoeding" over "4,41" and
+"c€/kWh" (`_FEED_IN_RE`, `_energiebe_row.py`), with its formula sentence below it. The fixed
+card prints "1,17 0,39" over "20,83 35" under the heads on its layout reading, which says
+nothing of their columns, and "WKKEnergieprijs" on its plain reading with "Vaste vergoeding
+GSC" sixteen lines further down. So the row is read off a fourth reading,
+`extract_pdf_text_words` (`_pdf_render.py`), each word of the first page with its position,
+the first page alone because every page laid out took 3,1 to 3,5 s on a Pi and the first about 1:
+each
+value and its unit are the first two words under their head, within 20 points of its left
+edge and 60 below it (`price_row_by_position`). The heads stand 103 points or more apart (Energieprijs to Vaste vergoeding on the dynamic card) and
+a value at most 9 off its head's edge. Read so, the fixed card is the one it replaced, figure
+for figure.
+
+The variable and dynamic cards do not agree with themselves: they print the cards' earlier
+prices, 20,87 and 18,59, worked out at an index of 16,86, but name 15,09 after the formula,
+and the dynamic one a base of 0,49 where the card the document key serves prints 0,34. The
+printed-price check refuses both (`_require_printed_price`), so they keep their last card. The
+dynamic contract still reads the document key, which serves the earlier December card.
 
 A card of the older template parses as before: replaying the archive's 33 energie.be rows
 through the new code gave identical snapshots, and replaying its 36 rows, the three
@@ -546,7 +577,7 @@ had no archive wired up the same frozen number reached every past month of
 
 ## Taxes
 
-`_extract_taxes` (`providers/energiebe.py`) parses four levy rows and builds a
+`_extract_taxes` (`providers/_energiebe_overlays.py`, beside the network table reader) parses four levy rows and builds a
 `TaxOverlay`. All card values are VAT-inclusive (the federal excise and the energy fund are
 VAT-exempt), so `vat_rate=0.0` is set explicitly (`test_taxes_vat_rate_zero`).
 
@@ -554,7 +585,7 @@ VAT-exempt), so `vat_rate=0.0` is set explicitly (`test_taxes_vat_rate_zero`).
 | --- | --- | --- | --- |
 | `federal_excise` | Bijzondere accijns op Energie (c€/kWh) | `_EXCISE_RE` | yes; its footnote said "Degressiviteit van toepassing voor verbruik > 20,000 kWh" until July 2026 without printing the other rates, so no bands are read |
 | `energy_contribution` | Bijdrage op de Energie (c€/kWh) | `_CONTRIB_RE` | no (0.0 default: the levy was abolished on 2026-08-01 and the row may go with it) |
-| `flanders_renewables` | GSC + WKK (c€/kWh) | `_GSC_RE`, `_WKK_RE`, or the November 2026 price row (`price_row`) | yes (both) |
+| `flanders_renewables` | GSC + WKK (c€/kWh) | `_GSC_RE`, `_WKK_RE`, the November 2026 price row (`price_row`), or the row of the cards of 16 December 2026 (`price_row_by_position`) | yes (both) |
 | `energy_fund_eur_per_month` | Bijdrage Energiefonds Residentieel (EUR/maand) | `_FUND_RE` | no (0.0 default) |
 
 Note the label differences from Frank: energie.be prints the unit as `(c€/kWh)` (Frank uses
@@ -691,7 +722,7 @@ tomorrow prices come from the ENTSO-E day-ahead publication rather than the card
   card offline, because a missing indicative is fatal.
 - **`_resolve_card_url` must raise `ExtractorError` and nothing else.** Callers
   catch only that. A well-formed-JSON-but-wrong-shape payload used to escape as a bare
-  `TypeError`, and a non-string `tariffDocument` was `str()`-ed into a nonsense URL and
+  `TypeError`, and a non-string document link was `str()`-ed into a nonsense URL and
   fetched.
 - **Kempen and Midden-Vlaanderen map to non-obvious keys** (`fluvius_iveka`,
   `fluvius_intergem`).
@@ -712,11 +743,14 @@ The fixtures live under `tests/fixtures/`:
 | `energiebe_dynamic_dec.pdf` | the `?key=DynamicTariffs` PDF of December 2026, put up on 2 December at 14:38 UTC, its feed-in figure on the line under the row (issue #188) |
 | `energiebe_variable_dec.pdf` | the residential variable card of December 2026, its feed-in figure under the row and its feed-in formula without the closing parenthesis |
 | `energiebe_fixed_dec.pdf` | the residential fixed card of December 2026, its levies on the first line under the heads |
+| `energiebe_variable_dec_combined.pdf` / `energiebe_fixed_dec_combined.pdf` / `energiebe_dynamic_dec_combined.pdf` | the combined cards the contracts API named on 17 December 2026, put up on 16 December: the price row without its feed-in, the feed-in on page 3 |
+| `tests/fixtures/energiebe_contracts_2026_12_17.json` | the contracts API's answer of 17 December 2026, a document per energy and leg |
 | `tests/fixtures/energiebe_tariff_cards_2026_12_17.json` | the month archive's answer of 17 December 2026, every product's rows whatever `tariffType` asked for |
 
 Tests load them through `fixture_text(..., layout=True)`, matching the layout-preserving
 extraction used in production, and the November and December ones through
-`fixture_text(...)` as well for their plain text. The dynamic fixture is from a different month on purpose: the
+`fixture_text(...)` as well for their plain text, the combined ones also through
+`fixture_text(..., words=True)` for their word positions. The dynamic fixture is from a different month on purpose: the
 August card is the one that prints the post-2026-08-01 tax block (excise 4,8760, federal
 contribution 0), so the pair covers both sides of that change.
 
@@ -728,6 +762,8 @@ contribution 0), so the pair covers both sides of that change.
 | "could not parse energie.be variable energy formula" | `_ENERGY_RE` | same row on the variable card; check the `Belpex_RLP` parameter name first |
 | "could not parse energie.be fixed energy price" | `_FIXED_ENERGY_RE` | the "Energieprijs" column label on the fixed card changed |
 | "price row not found on the plain reading" / "price row heads ..." | `price_row` (`_energiebe_row.py`) | the November 2026 template's row changed its heads, their order or the units printed with its values |
+| "price row head ... not found" / "no price under ..." / "the feed-in price not found" | `price_row_by_position`, `_FEED_IN_RE` (`_energiebe_row.py`) | a card of 16 December 2026 or later moved a head, a value off its column, or renamed the feed-in page's heading |
+| "the price row's heads are not on one line" | `price_row_by_position` (`_energiebe_row.py`) | the heads' tops differ by more than 3 points; the fixed card of 16 December 2026 already differs by 2,1 |
 | "fixed contract served an indexed (variable/dynamic) card" / "does not print a 'vaste prijs'" | `_resolve_card_url` or the card itself | the contracts API pointed the Fixed entry at another product's PDF, or the fixed card started printing a formula |
 | "energie.be: no residential Variable card in contracts API" (or `Fixed`) | `_resolve_card_url` | the contracts API changed its `tariffType` / `contractTypeElRes` shape, or dropped the product |
 | "energie.be contracts API parse error" | `_resolve_card_url` | the endpoint stopped returning JSON (an HTML error page, a login wall) |

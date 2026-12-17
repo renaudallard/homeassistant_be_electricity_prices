@@ -48,6 +48,7 @@ from custom_components.be_electricity_prices.providers._pdf_render import (
     extract_pdf_text,
     extract_pdf_text_aligned,
     extract_pdf_text_layout,
+    extract_pdf_text_words,
 )
 from custom_components.be_electricity_prices.providers._rates import (
     EnergyRates,
@@ -162,13 +163,17 @@ def compare_page_calls(function: str) -> list[tuple[str, ast.Call]]:
 
 
 @cache
-def fixture_text(name: str, *, layout: bool = False, aligned: bool = False) -> str:
+def fixture_text(
+    name: str, *, layout: bool = False, aligned: bool = False, words: bool = False
+) -> str:
     """Read ``tests/fixtures/<name>`` and run it through the PDF extractor.
 
     ``layout=True`` routes through ``extract_pdf_text_layout`` for
     suppliers whose tariff cards rely on column positions (Bolt,
-    DATS 24, Ecopower, TotalEnergies, Trevion), and ``aligned=True`` through
-    ``extract_pdf_text_aligned`` with OCTA+'s word joining. Default is
+    DATS 24, Ecopower, TotalEnergies, Trevion), ``aligned=True`` through
+    ``extract_pdf_text_aligned`` with OCTA+'s word joining, and
+    ``words=True`` through ``extract_pdf_text_words`` (energie.be's cards of
+    16 December 2026). Default is
     ``extract_pdf_text`` (pypdf), which is fine for the rest.
 
     The text is also kept on disk (``_text_cache_dir``), keyed on the PDF's
@@ -184,10 +189,12 @@ def fixture_text(name: str, *, layout: bool = False, aligned: bool = False) -> s
     its old text until the process restarts or ``fixture_text.cache_clear()``
     runs; the copy on disk is keyed on the new bytes and needs nothing.
     """
-    if layout and aligned:
-        raise ValueError("pick one of layout and aligned")
+    if layout + aligned + words > 1:
+        raise ValueError("pick one of layout, aligned and words")
     payload = (FIXTURES / name).read_bytes()
-    mode = "aligned" if aligned else "layout" if layout else "plain"
+    mode = (
+        "aligned" if aligned else "layout" if layout else "words" if words else "plain"
+    )
     kept = _TEXT_CACHE / f"{hashlib.sha256(payload).hexdigest()}.{mode}.txt"
     try:
         return kept.read_bytes().decode("utf-8", "surrogatepass")
@@ -197,6 +204,8 @@ def fixture_text(name: str, *, layout: bool = False, aligned: bool = False) -> s
         text = extract_pdf_text_aligned(payload, x_join_threshold=1.0)
     elif layout:
         text = extract_pdf_text_layout(payload)
+    elif words:
+        text = extract_pdf_text_words(payload)
     else:
         text = extract_pdf_text(payload)
     # Written aside and renamed into place: the xdist workers read and write

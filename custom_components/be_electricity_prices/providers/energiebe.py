@@ -68,13 +68,12 @@ from ..const import (
     REGION_FLANDERS,
     VAT_RATE_REDUCED,
 )
-from ._energiebe_overlays import _extract_dsos
-from ._energiebe_row import PriceRow, price_row
+from ._energiebe_overlays import _extract_dsos, _extract_taxes
+from ._energiebe_row import PriceRow, price_row, price_row_by_position
 from ._links import on_hosts
 from ._parse import (
     SIGN_CHARS,
     parse_sign,
-    regional_tax_overlay,
     require_every_area,
     running_month_short_of_an_area,
     stated_unit,
@@ -83,12 +82,14 @@ from ._parse import (
 from ._pdf import (
     NL_MONTHS,
     NUM_NO_THOUSANDS,
+    _pdf_text,
     download_each_card_once,
     fetch_pdf_text,
     fetch_pdf_text_layout,
     fetch_text,
     is_transient_fetch_error,
 )
+from ._pdf_render import extract_pdf_text_words
 from ._rates import (
     Contract,
     DynamicRates,
@@ -106,7 +107,6 @@ from .base import (
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
-    TaxOverlay,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -123,6 +123,12 @@ _CARD_URL = (
 # the address, not a convenience mirror. The JSON names the CURRENT PDF for
 # every product; the blob it points at is replaced in place each month.
 _CONTRACTS_URL = "https://www.energie.be/api/v1/data/contracts"
+# Each contract's residential entry named its card as tariffDocument until
+# 17 December 2026. It now names one per energy and leg: electricityDocument,
+# injectionDocument (variable and dynamic only), gasDocument (variable and
+# fixed only) and the
+# electricity card with the feed-in page after it, the one read here.
+_CARD_DOCUMENT = "elecAndInjectionCombinedDocument"
 # Where the contracts and archive APIs' documents sit: every card they
 # named in the archive and on 2026-11-06 was a blob on this host.
 _CARD_HOSTS = frozenset({"energie.blob.core.windows.net"})
@@ -141,10 +147,9 @@ _TARIFF_TYPE = {_VARIABLE_ID: "Variable", _FIXED_ID: "Fixed"}
 
 # The month-scoped archive, one PDF per month per product, 34 months back to
 # November 2023 and published in arrears: the "augustus 2026" card appeared on
-# this listing in the first days of September. The running month is therefore
-# never on it, which is what makes a miss for that month mean "not yet" rather
-# than "never" (_snapshot_for_month keeps a None row provisional and asks
-# again). Unlike the contracts API above, this one names every product by the
+# this listing in the first days of September. The running month was
+# therefore not on it, and a miss for that month means "not yet" rather than
+# "never" (_snapshot_for_month keeps a None row provisional and asks again). Unlike the contracts API above, this one names every product by the
 # same tariffType word, the dynamic one included. Since 17 December 2026 it
 # ignores that word and lists every product, each row naming its own in
 # tariffTypeEnumValue, and the running month is on it too.
@@ -234,6 +239,14 @@ _ROW_HEADS_RE = re.compile(
     r"[ \t]+GSC[ \t]+WKK[ \t]*$",
     re.MULTILINE,
 )
+# The cards put up on 16 December 2026 drop the feed-in from that line and
+# print it on a page of its own: their row is read off the word positions
+# (``_energiebe_row.price_row_by_position``), their sentences and the feed-in
+# off the plain reading.
+_WORD_ROW_HEADS_RE = re.compile(
+    r"^Energieprijs[ \t]+Vaste[ \t]+vergoeding[ \t]+GSC[ \t]+WKK[ \t]*$",
+    re.MULTILINE,
+)
 # That card's feed-in formula, by its own sentence: "injectievergoeding op
 # kwartierbasis volgens de formule: (1,01 x Belpex – 0,98)" on the dynamic
 # card, "terugleververgoeding volgens de formule: (0,60 x Belpex_SPP –
@@ -245,7 +258,9 @@ _ROW_HEADS_RE = re.compile(
 # The December 2026 variable card drops the closing parenthesis, "(0,60 x
 # Belpex_SPP – 0,80 c€/kWh.", so the base may end the formula where its unit
 # follows on the same line.
-_INJECTION_WORD = r"(?:injectievergoeding|terugleververgoeding)"
+_INJECTION_WORD = (
+    r"(?:injectievergoeding|terugleververgoeding|terugleveringsvergoeding)"
+)
 _INJECTION_SENTENCE_RE = re.compile(
     rf"{_INJECTION_WORD}(?:(?!{_INJECTION_WORD})[^()])*?"
     r"volgens\s+de\s+formule\s*:\s*"
@@ -345,37 +360,6 @@ _FEE_RE = re.compile(
     r"(?:\n\s*)?\([^()]*jaar",
     re.IGNORECASE,
 )
-_GSC_RE = re.compile(rf"\bGSC\b\s+{_NUM}")
-# GSC plus WKK, EUR/kWh: 1,56 or 1,59 c€/kWh on every archived card from
-# December 2025 to December 2026, and no Flemish card of any supplier prints
-# more than 2,25. Sized to refuse a feed-in figure read in place of either
-# levy: the December 2026 dynamic card's read as WKK gave 8,17, and on the
-# fixed and variable cards, whose archived feed-in figures run from 2,21 to
-# 4,83, the same misread gives 2,60 or more.
-_MAX_LEVY = 0.025
-_WKK_RE = re.compile(rf"\bWKK\b\s+{_NUM}")
-# Each levy's unit bracket runs to the next label with its bracket at most,
-# which reads the same unit and figure, and a footnote star with the blanks
-# after it is one optional piece. Open to the next closing bracket, a run of
-# labels without one was read to its end again from each; as runs of blanks
-# either side of an optional star, a run of blanks was split between the two
-# in every way.
-_EXCISE_RE = re.compile(
-    r"Bijzondere\s+accijns\s+op\s+Energie\s*\("
-    r"(?:(?!Bijzondere\s+accijns\s+op\s+Energie\s*\()[^)])*"
-    rf"\)\s*(?:\*{{1,2}}\s*)?{_NUM}"
-)
-_CONTRIB_RE = re.compile(
-    r"Bijdrage\s+op\s+de\s+Energie\s*\("
-    rf"(?:(?!Bijdrage\s+op\s+de\s+Energie\s*\()[^)])*\)\s*{_NUM}"
-)
-# Anchored on "Residentieel" right after "Energiefonds"; the sibling
-# "Niet-Residentieel" row (VAT-exempt, non-residential) cannot match.
-_FUND_RE = re.compile(
-    r"Bijdrage\s+Energiefonds\s+Residentieel\s*\("
-    r"(?:(?!Bijdrage\s+Energiefonds\s+Residentieel\s*\()[^)])*"
-    rf"\)\s*(?:\*\s*)?{_NUM}"
-)
 # The residential title, "Elektriciteit [dynamisch tarief|vast] particulier
 # online - juni 2026" until September 2026. The October dynamic card dropped
 # "tarief particulier" ("Elektriciteit dynamisch online - oktober 2026"), and
@@ -414,7 +398,11 @@ async def fetch(
     with download_each_card_once():
         text = await fetch_pdf_text_layout(session, url)
         snap = parse_snapshot(
-            text, url, contract_id, plain=await _plain(session, url, text)
+            text,
+            url,
+            contract_id,
+            plain=await _plain(session, url, text),
+            words=await _words(session, url, text),
         )
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("energie.be", snap, FLUVIUS_KEYS)
@@ -455,9 +443,7 @@ async def _resolve_card_url(session: aiohttp.ClientSession, tariff_type: str) ->
         if contract.get("tariffType") != tariff_type:
             continue
         residential = contract.get("contractTypeElRes")
-        url = (
-            residential.get("tariffDocument") if isinstance(residential, dict) else None
-        )
+        url = residential.get(_CARD_DOCUMENT) if isinstance(residential, dict) else None
         # A non-string here would be str()-ed into a nonsense URL and fetched,
         # and a document off _CARD_HOSTS is no card of energie.be's; treat
         # either as a missing card instead.
@@ -499,7 +485,9 @@ async def _resolve_archive_url(
         # row was before the listing answered them all.
         if card.get("tariffTypeEnumValue", tariff_type) != tariff_type:
             continue
-        url = card.get("electricityDocument")
+        # The month's electricity card held the feed-in until the cards of
+        # 16 December 2026, which keep it in the combined one.
+        url = card.get(_CARD_DOCUMENT, card.get("electricityDocument"))
         if isinstance(url, str) and on_hosts(url, _CARD_HOSTS) is not None:
             return url
     return None
@@ -541,7 +529,11 @@ async def fetch_for_month(
         with download_each_card_once():
             text = await fetch_pdf_text_layout(session, url)
             snap = parse_snapshot(
-                text, url, contract_id, plain=await _plain(session, url, text)
+                text,
+                url,
+                contract_id,
+                plain=await _plain(session, url, text),
+                words=await _words(session, url, text),
             )
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
@@ -559,10 +551,25 @@ async def fetch_for_month(
 
 async def _plain(session: aiohttp.ClientSession, url: str, text: str) -> str | None:
     """The plain reading of the card at ``url`` when ``text``, its layout
-    reading, is of the November 2026 template, else None."""
-    if _ROW_HEADS_RE.search(_residential(text)) is None:
+    reading, is of the November 2026 template or a later one, else None."""
+    section = _residential(text)
+    if _ROW_HEADS_RE.search(section) is None and (
+        _WORD_ROW_HEADS_RE.search(section) is None
+    ):
         return None
     return await fetch_pdf_text(session, url)
+
+
+async def _words(session: aiohttp.ClientSession, url: str, text: str) -> str | None:
+    """The word-position reading of the card at ``url`` when ``text``, its
+    layout reading, is of a card put up from 16 December 2026, else None:
+    off the download and memo the other readings share, as their own
+    variant."""
+    if _WORD_ROW_HEADS_RE.search(_residential(text)) is None:
+        return None
+    return await _pdf_text(
+        session, url, variant="words", timeout=30, render=extract_pdf_text_words
+    )
 
 
 def parse_snapshot(
@@ -571,10 +578,13 @@ def parse_snapshot(
     contract_id: str = _CONTRACT_ID,
     publication_label: str = "",
     plain: str | None = None,
+    words: str | None = None,
 ) -> SupplierSnapshot:
     """Parse a card from ``text``, its layout reading. A card of the November
     2026 template also needs ``plain``, its plain reading, where its price
-    row, sentences and formulas come out whole (see ``_energiebe_row.py``)."""
+    row, sentences and formulas come out whole (see ``_energiebe_row.py``),
+    and one put up from 16 December 2026 ``words`` as well, its word-position
+    reading, where its price row is read."""
     section = _residential(text)
     variable = contract_id == _VARIABLE_ID
     fixed = contract_id == _FIXED_ID
@@ -585,6 +595,13 @@ def parse_snapshot(
             raise ExtractorError("energie.be: card read without its plain text")
         formulas = _residential(plain)
         row = price_row(formulas)
+    elif _WORD_ROW_HEADS_RE.search(section) is not None:
+        if plain is None or words is None:
+            raise ExtractorError(
+                "energie.be: card read without its plain text and word positions"
+            )
+        formulas = _residential(plain)
+        row = price_row_by_position(words, formulas)
     if fixed:
         energy: EnergyRates = _extract_fixed_energy(formulas, row)
     else:
@@ -910,36 +927,6 @@ def _extract_sentence_injection(text: str) -> InjectionRates:
         base=parse_sign(m.group(4)) * to_float(m.group(5)) / 100.0,
         formula=_closed(m.group(1)),
     )
-
-
-def _extract_taxes(text: str, levy: float | None = None) -> TaxOverlay:
-    """Every value on the card is VAT-inclusive. ``levy`` is GSC plus WKK,
-    EUR/kWh, where the caller read them off the price row; otherwise their
-    rows are read here.
-
-    The contribution row was mandatory here while Frank and EnergyVision had
-    already made it optional for the 2026-08-01 abolition, so energie.be would
-    have gone offline the moment its card dropped the row the way theirs did.
-    The shared helper holds that policy now.
-
-    GSC plus WKK above _MAX_LEVY is a misread, refused rather than billed.
-    """
-    taxes = regional_tax_overlay(
-        text,
-        supplier="energie.be",
-        region=REGION_FLANDERS,
-        excise=(_EXCISE_RE,),
-        renewables=(_GSC_RE, _WKK_RE),
-        levy=levy,
-        contribution=_CONTRIB_RE,
-        fund=_FUND_RE,
-    )
-    if taxes.flanders_renewables > _MAX_LEVY:
-        raise ExtractorError(
-            f"energie.be: GSC and WKK read as {taxes.flanders_renewables:.4f} "
-            f"EUR/kWh, above {_MAX_LEVY}"
-        )
-    return taxes
 
 
 # ---- EXTRACTOR ---------------------------------------------------------------

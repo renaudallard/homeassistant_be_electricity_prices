@@ -32,7 +32,7 @@ import re
 import time
 from datetime import UTC, date
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -411,10 +411,16 @@ def test_a_crafted_row_is_read_in_time_linear_in_its_length(
     labels, which each cost less: each was read again from every place a
     match could start. A run of letters after the index value, with no slash
     to make it a unit, was split between the unit's two words in every way."""
-    from custom_components.be_electricity_prices.providers import energiebe
+    from custom_components.be_electricity_prices.providers import (
+        _energiebe_overlays,
+        energiebe,
+    )
 
+    # The levy rows' patterns sit beside the network table reader.
+    levies = ("_EXCISE_RE", "_CONTRIB_RE", "_FUND_RE")
+    module = _energiebe_overlays if pattern in levies else energiebe
     started = time.perf_counter()
-    getattr(energiebe, pattern).search(crafted)
+    getattr(module, pattern).search(crafted)
     assert time.perf_counter() - started < 2.0
 
 
@@ -945,9 +951,9 @@ def _resolve(body: str, tariff_type: str = "Variable") -> str:
 
 _GOOD_BODY = (
     '{"contracts": ['
-    '{"tariffType": "Fixed", "contractTypeElRes": {"tariffDocument": "https://energie.blob.core.windows.net/cms/assets/vast.pdf"}},'
-    '{"tariffType": "Variable", "contractTypeElRes": {"tariffDocument": "https://energie.blob.core.windows.net/cms/assets/var.pdf"},'
-    ' "contractTypeElPro": {"tariffDocument": "https://energie.blob.core.windows.net/cms/assets/var-pro.pdf"}}]}'
+    '{"tariffType": "Fixed", "contractTypeElRes": {"elecAndInjectionCombinedDocument": "https://energie.blob.core.windows.net/cms/assets/vast.pdf"}},'
+    '{"tariffType": "Variable", "contractTypeElRes": {"elecAndInjectionCombinedDocument": "https://energie.blob.core.windows.net/cms/assets/var.pdf"},'
+    ' "contractTypeElPro": {"elecAndInjectionCombinedDocument": "https://energie.blob.core.windows.net/cms/assets/var-pro.pdf"}}]}'
 )
 
 
@@ -967,10 +973,10 @@ def test_resolver_picks_the_residential_variable_document() -> None:
         "<html>login</html>",
         '{"contracts": []}',
         '{"contracts": ["Variable"]}',
-        '{"contracts": [{"tariffType": "Fixed", "contractTypeElRes": {"tariffDocument": "https://energie.blob.core.windows.net/cms/assets/a.pdf"}}]}',
+        '{"contracts": [{"tariffType": "Fixed", "contractTypeElRes": {"elecAndInjectionCombinedDocument": "https://energie.blob.core.windows.net/cms/assets/a.pdf"}}]}',
         '{"contracts": [{"tariffType": "Variable", "contractTypeElRes": null}]}',
-        '{"contracts": [{"tariffType": "Variable", "contractTypeElRes": {"tariffDocument": {"u": 1}}}]}',
-        '{"contracts": [{"tariffType": "Variable", "contractTypeElRes": {"tariffDocument": "http://energie.blob.core.windows.net/cms/assets/a.pdf"}}]}',
+        '{"contracts": [{"tariffType": "Variable", "contractTypeElRes": {"elecAndInjectionCombinedDocument": {"u": 1}}}]}',
+        '{"contracts": [{"tariffType": "Variable", "contractTypeElRes": {"elecAndInjectionCombinedDocument": "http://energie.blob.core.windows.net/cms/assets/a.pdf"}}]}',
     ],
 )
 def test_resolver_funnels_every_bad_shape_into_extractor_error(body: str) -> None:
@@ -979,7 +985,7 @@ def test_resolver_funnels_every_bad_shape_into_extractor_error(body: str) -> Non
     A payload that is well-formed JSON but the wrong shape used to walk into
     ``for contract in contracts`` and raise a bare TypeError, which escapes the
     extractor contract and surfaces as an unhandled error rather than a failed
-    fetch. A non-string tariffDocument was worse: ``str()`` turned it into a
+    fetch. A non-string document link was worse: ``str()`` turned it into a
     nonsense URL that was then fetched.
     """
     with pytest.raises(ExtractorError):
@@ -1072,7 +1078,7 @@ def test_resolver_never_falls_back_to_another_card() -> None:
     """
     body = (
         '{"contracts": [{"tariffType": "Dynamic",'
-        ' "contractTypeElRes": {"tariffDocument": "https://energie.blob.core.windows.net/cms/assets/dyn.pdf"}}]}'
+        ' "contractTypeElRes": {"elecAndInjectionCombinedDocument": "https://energie.blob.core.windows.net/cms/assets/dyn.pdf"}}]}'
     )
     with pytest.raises(ExtractorError, match="no residential Variable card"):
         _resolve(body)
@@ -2092,3 +2098,188 @@ def test_a_formula_stated_in_another_unit_is_refused(
     assert (rates.factor, rates.base) == pytest.approx(_UNTOUCHED[card, leg])
     with pytest.raises(ExtractorError, match=f"the {leg} formula's {refusal}"):
         _parse_restated(card, printed, restated)
+
+
+# ---- the cards of 16 December 2026 ----------------------------------------------
+
+
+def _combined(kind: str, **kwargs: Any) -> Any:
+    """The card the contracts API named for ``kind`` on 17 December 2026,
+    the electricity card with its feed-in page after it, read as ``fetch``
+    reads it."""
+    from custom_components.be_electricity_prices.providers import energiebe
+
+    name = f"energiebe_{kind}_dec_combined.pdf"
+    return energiebe.parse_snapshot(
+        fixture_text(name, layout=True),
+        "test://energiebe",
+        f"energiebe_{kind}",
+        plain=fixture_text(name),
+        words=fixture_text(name, words=True),
+        **kwargs,
+    )
+
+
+def test_the_contracts_api_names_the_combined_card() -> None:
+    """On 17 December 2026 each residential entry dropped tariffDocument for
+    one document per energy and leg; the electricity card with the feed-in
+    is the one read."""
+    body = (FIXTURES / "energiebe_contracts_2026_12_17.json").read_text()
+    assert _resolve(body, "Variable") == (
+        _BLOB + "elec_plus_injection_variable_residential_653aaf132d_cfab6c1b95.pdf"
+    )
+    assert _resolve(body, "Fixed") == (
+        _BLOB + "elec_plus_injection_fixed_residential_9935f46e17_482b8e3a93.pdf"
+    )
+
+
+def test_the_archive_reads_the_combined_card_where_a_month_has_one() -> None:
+    """The month's electricity card held the feed-in until December 2026,
+    whose row names the combined card beside it."""
+    import asyncio
+
+    from custom_components.be_electricity_prices.providers import energiebe
+
+    body = (FIXTURES / "energiebe_tariff_cards_2026_12_17.json").read_text()
+
+    async def _month(month: date) -> str | None:
+        with patch.object(energiebe, "fetch_text", AsyncMock(return_value=body)):
+            return await energiebe._resolve_archive_url(None, "Fixed", month)  # type: ignore[arg-type]
+
+    assert asyncio.run(_month(date(2026, 12, 1))) == (
+        _BLOB + "elec_plus_injection_fixed_residential_9935f46e17_482b8e3a93.pdf"
+    )
+    assert asyncio.run(_month(date(2026, 11, 1))) == (
+        _BLOB + "Energie_be_ELEK_Particulier_vast_online_78cec40a19.pdf"
+    )
+
+
+def test_the_december_fixed_card_reads_as_the_one_it_replaced() -> None:
+    """Put up on 16 December 2026, it prints the levies above the price and
+    the standing charge, two lines the layout reading cannot assign to their
+    columns, and its heads out of order on the plain reading. Read off the
+    words' positions it is the card it replaced, figure for figure."""
+    from dataclasses import asdict
+
+    from custom_components.be_electricity_prices.providers import energiebe
+
+    new = _combined("fixed")
+    old = energiebe.parse_snapshot(
+        fixture_text("energiebe_fixed_dec.pdf", layout=True),
+        "test://energiebe",
+        "energiebe_fixed",
+        plain=fixture_text("energiebe_fixed_dec.pdf"),
+    )
+    assert asdict(new) == asdict(old)
+    assert new.energy.single == pytest.approx(0.2083)
+    assert new.injection is not None
+    assert new.injection.current == pytest.approx(0.0441)
+
+
+@pytest.mark.parametrize(
+    ("kind", "printed", "worked"),
+    [("variable", "20.87", "18.76"), ("dynamic", "18.59", "16.83")],
+)
+def test_a_december_indexed_card_whose_price_is_not_its_formula_is_refused(
+    kind: str, printed: str, worked: str
+) -> None:
+    """The variable and dynamic cards put up on 16 December 2026 print the
+    price the cards before them did, at an index of 16,86 c€/kWh, but name
+    15,09 after the formula, and the dynamic one a base of 0,49 for 0,34:
+    the card does not agree with itself and is not billed."""
+    with pytest.raises(
+        ExtractorError,
+        match=f"printed energy price {printed} is not the formula's {worked}",
+    ):
+        _combined(kind)
+
+
+def test_a_december_card_read_without_its_word_positions_is_refused() -> None:
+    from custom_components.be_electricity_prices.providers import energiebe
+
+    name = "energiebe_fixed_dec_combined.pdf"
+    with pytest.raises(ExtractorError, match="without its plain text and word"):
+        energiebe.parse_snapshot(
+            fixture_text(name, layout=True),
+            "test://energiebe",
+            "energiebe_fixed",
+            plain=fixture_text(name),
+        )
+
+
+def test_a_price_off_its_column_or_its_unit_is_refused() -> None:
+    """Each value and its unit are the first two words under their head, so
+    a value moved out of its column or a unit restated is refused."""
+    from custom_components.be_electricity_prices.providers._energiebe_row import (
+        price_row_by_position,
+    )
+
+    name = "energiebe_fixed_dec_combined.pdf"
+    words, plain = fixture_text(name, words=True), fixture_text(name)
+    assert price_row_by_position(words, plain).fee == 35.0
+    with pytest.raises(ExtractorError, match="'€/maand' for Vaste vergoeding"):
+        price_row_by_position(words.replace("\t€/jaar", "\t€/maand", 1), plain)
+    lines = words.splitlines()
+    moved = next(i for i, line in enumerate(lines) if line.endswith("\t35"))
+    top, _x0, text = lines[moved].split("\t")
+    lines[moved] = f"{top}\t600.0\t{text}"
+    with pytest.raises(ExtractorError, match="no price under 'Vaste vergoeding'"):
+        price_row_by_position("\n".join(lines), plain)
+    with pytest.raises(ExtractorError, match="a word read as"):
+        price_row_by_position("not a number\t46.0\tEnergieprijs", plain)
+    with pytest.raises(ExtractorError, match="feed-in price not found"):
+        price_row_by_position(words, plain.replace("Terugleververgoeding", "x"))
+
+
+def test_a_crafted_feed_in_heading_is_read_in_time_linear_in_its_length() -> None:
+    """The feed-in heading's pattern runs over the whole plain reading. A
+    long run of blanks after the heading with no figure, or a long run of
+    headings, must not take time in its square."""
+    from custom_components.be_electricity_prices.providers._energiebe_row import (
+        _FEED_IN_RE,
+    )
+
+    def timed(text: str) -> float:
+        start = time.perf_counter()
+        _FEED_IN_RE.search(text)
+        return time.perf_counter() - start
+
+    for unit in ("Terugleververgoeding\n" + " " * 50, "Terugleververgoeding\n"):
+        small = timed(unit * 2_000)
+        large = timed(unit * 32_000)
+        assert large < max(small, 1e-4) * 64, (unit[:25], small, large)
+
+
+async def test_a_december_card_is_downloaded_once_for_its_three_readings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cards of 16 December 2026 are read laid out, plain and by word
+    position, off the one download, and the fixed one is priced off the
+    contracts API's combined card."""
+    from custom_components.be_electricity_prices.providers import _pdf, energiebe
+
+    name = "energiebe_fixed_dec_combined.pdf"
+    payload = (FIXTURES / name).read_bytes()
+    body = (FIXTURES / "energiebe_contracts_2026_12_17.json").read_text()
+    downloads: list[str] = []
+    variants: list[str] = []
+
+    async def _download(_session: Any, asked: str, **_kw: Any) -> bytes:
+        downloads.append(asked)
+        return payload
+
+    async def _render(variant: str, _url: str, data: bytes, _renderer: Any) -> str:
+        assert data is payload
+        variants.append(variant)
+        return fixture_text(name, layout=variant == "layout", words=variant == "words")
+
+    monkeypatch.setattr(_pdf, "_fetch_validated_pdf_bytes", _download)
+    monkeypatch.setattr(energiebe, "fetch_text", AsyncMock(return_value=body))
+    with _pdf.render_through(_render):
+        snap = await energiebe.fetch(None, "energiebe_fixed", REGION_FLANDERS)  # type: ignore[arg-type]
+    assert downloads == [
+        _BLOB + "elec_plus_injection_fixed_residential_9935f46e17_482b8e3a93.pdf"
+    ]
+    assert variants == ["layout", "plain", "words"]
+    assert isinstance(snap.energy, FixedRates)
+    assert snap.energy.single == pytest.approx(0.2083)
