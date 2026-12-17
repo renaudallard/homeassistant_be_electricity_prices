@@ -174,10 +174,13 @@ There is no probe, and there is an archive:
   `www.energie.be/api/v1/data/tariff-cards?isProfessional=false&tariffType=<Dynamic|Variable|Fixed>`
   (`_ARCHIVE_URL`, `_resolve_archive_url`): 34 months back to November 2023, one PDF per
   month per product, uploaded in arrears in the first days of the following month. The
-  running month is therefore never on it, and a miss comes back as `None` without a PDF
+  running month was therefore not on it, and a miss comes back as `None` without a PDF
   fetch; `_snapshot_for_month` keeps a `None` row provisional and asks again, so the month
   fills in once the card is uploaded. Unlike the contracts API, this listing names the
-  dynamic product by the same `tariffType` word as the other two. The card prints no
+  dynamic product by the same `tariffType` word as the other two. Since 17 December 2026
+  the listing ignores `tariffType` and answers every product, each row naming its own in
+  `tariffTypeEnumValue`, so the row is matched on it (a row naming none is taken as the
+  one asked for); that day it listed the running month too. The card prints no
   validity date, so `archive_validity_check` cross-checks the month name in the title
   (`particulier online - juni 2026`, `dynamisch online - oktober 2026`) through `NL_MONTHS`. The June 2025 card and its
   neighbours are page images and answer `None` (`CardNotReadableError` is an
@@ -709,6 +712,7 @@ The fixtures live under `tests/fixtures/`:
 | `energiebe_dynamic_dec.pdf` | the `?key=DynamicTariffs` PDF of December 2026, put up on 2 December at 14:38 UTC, its feed-in figure on the line under the row (issue #188) |
 | `energiebe_variable_dec.pdf` | the residential variable card of December 2026, its feed-in figure under the row and its feed-in formula without the closing parenthesis |
 | `energiebe_fixed_dec.pdf` | the residential fixed card of December 2026, its levies on the first line under the heads |
+| `tests/fixtures/energiebe_tariff_cards_2026_12_17.json` | the month archive's answer of 17 December 2026, every product's rows whatever `tariffType` asked for |
 
 Tests load them through `fixture_text(..., layout=True)`, matching the layout-preserving
 extraction used in production, and the November and December ones through

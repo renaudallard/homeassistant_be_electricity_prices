@@ -145,7 +145,9 @@ _TARIFF_TYPE = {_VARIABLE_ID: "Variable", _FIXED_ID: "Fixed"}
 # never on it, which is what makes a miss for that month mean "not yet" rather
 # than "never" (_snapshot_for_month keeps a None row provisional and asks
 # again). Unlike the contracts API above, this one names every product by the
-# same tariffType word, the dynamic one included.
+# same tariffType word, the dynamic one included. Since 17 December 2026 it
+# ignores that word and lists every product, each row naming its own in
+# tariffTypeEnumValue, and the running month is on it too.
 _ARCHIVE_URL = (
     "https://www.energie.be/api/v1/data/tariff-cards"
     "?isProfessional=false&tariffType={tariff_type}"
@@ -492,6 +494,10 @@ async def _resolve_archive_url(
     wanted = f"{month_first.year:04d}/{month_first.month:02d}"
     for card in cards:
         if not isinstance(card, dict) or card.get("date") != wanted:
+            continue
+        # A row naming no product is the one tariffType asked for, as every
+        # row was before the listing answered them all.
+        if card.get("tariffTypeEnumValue", tariff_type) != tariff_type:
             continue
         url = card.get("electricityDocument")
         if isinstance(url, str) and on_hosts(url, _CARD_HOSTS) is not None:

@@ -56,7 +56,7 @@ from custom_components.be_electricity_prices.providers.energiebe import (
     _residential,
     parse_snapshot,
 )
-from tests import fixture_text
+from tests import FIXTURES, fixture_text
 
 # Where every card the APIs name sits.
 _BLOB = "https://energie.blob.core.windows.net/cms/assets/"
@@ -1358,6 +1358,38 @@ async def test_a_past_month_keeps_a_short_network_table(
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("contract", "card"),
+    [
+        (
+            "energiebe_dynamic",
+            "Energie_be_ELEK_Particulier_dynamisch_online_6c3d6cd1ad.pdf",
+        ),
+        (
+            "energiebe_variable",
+            "Energie_be_ELEK_Particulier_variabel_online_7be4a2a1f9.pdf",
+        ),
+        ("energiebe_fixed", "Energie_be_ELEK_Particulier_vast_online_78cec40a19.pdf"),
+    ],
+)
+async def test_archive_reads_the_row_of_the_contracts_own_product(
+    monkeypatch: pytest.MonkeyPatch, contract: str, card: str
+) -> None:
+    """On 17 December 2026 the listing answered every product whatever
+    tariffType asked for, the Dynamic row first in November: the first row of
+    the month gave the variable and fixed contracts the dynamic card."""
+    from custom_components.be_electricity_prices.providers import energiebe
+
+    body = (FIXTURES / "energiebe_tariff_cards_2026_12_17.json").read_text()
+    monkeypatch.setattr(energiebe, "fetch_text", AsyncMock(return_value=body))
+    url = await energiebe._resolve_archive_url(
+        None,  # type: ignore[arg-type]
+        energiebe._ARCHIVE_TARIFF_TYPE[contract],
+        date(2026, 11, 1),
+    )
+    assert url == _BLOB + card
 
 
 async def test_archive_answers_none_for_a_month_the_listing_lacks(
