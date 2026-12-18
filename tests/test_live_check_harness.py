@@ -399,39 +399,38 @@ _GBS_PAGE = """
 <a href="https://cdn.example/202608_gbs_inschatting_tariefkaart_ecopower.pdf?x=1">Aug preview</a>
 """
 
-_VERSIONED_PAGE = """
-<a href="https://f.example/pricelists/var/bolt_res_el_fr_9.pdf">old</a>
-<a href="https://f.example/pricelists/var/bolt_res_el_fr_13.pdf">current</a>
+_DAYED_PAGE = """
+<a href="https://f.example/pricelists/2026/bolt_res_el_fr_vlg_20261101.pdf">old</a>
+<a href="https://f.example/pricelists/2026/bolt_res_el_fr_vlg_20261201.pdf">current</a>
 """
 
-_VERSION_RE = r"pricelists/var/bolt_res_el_fr_(\w+)\.pdf"
+_DAY_RE = r"pricelists/[0-9]{4}/bolt_res_el_fr_vlg_(\w+)\.pdf"
 _GBS_RE = r"/(\d{4,8})[a-z]?_gbs_[a-z_]*\.pdf"
 
 
-_version_key = lc._version_key
+_day_key = functools.partial(lc._day_key, today=date(2026, 12, 18))
 
 
 def _date_key(stamp: str) -> int:
     return int(stamp.ljust(8, "0"))
 
 
-def test_freshness_flags_a_superseded_version() -> None:
-    """The Bolt shape: the pinned card still exists and still parses, so
-    only the listing says it has been superseded."""
+def test_freshness_flags_a_superseded_card() -> None:
+    """The Bolt shape: the superseded card still exists and still parses,
+    so only the listing says it has been superseded."""
     lc._expect_newest_card(
-        "bolt/freshness", _VERSIONED_PAGE, _VERSION_RE, "11", key=_version_key
+        "bolt/freshness", _DAYED_PAGE, _DAY_RE, "20261101", key=_day_key
     )
     (row,) = _rows("bolt/freshness")
     assert row.ok is False
-    assert "advertises 13" in row.detail
+    assert "advertises 20261201" in row.detail
 
 
-def test_freshness_compares_versions_numerically() -> None:
-    """A lexical max would rank "9" above "13" and report a current card
-    as stale every time the version crosses a digit boundary."""
-    lc._expect_newest_card(
-        "bolt/freshness", _VERSIONED_PAGE, _VERSION_RE, "13", key=_version_key
-    )
+def test_freshness_passes_the_card_in_force() -> None:
+    """The newest card in force passes, and so it does while Bolt links the
+    next one before its first day: that card does not bill yet."""
+    page = _DAYED_PAGE + '<a href="/pricelists/2027/bolt_res_el_fr_vlg_20270101.pdf">'
+    lc._expect_newest_card("bolt/freshness", page, _DAY_RE, "20261201", key=_day_key)
     assert _rows("bolt/freshness")[0].ok is True
 
 
@@ -515,16 +514,17 @@ def test_the_ecopower_rows_read_the_card_named_with_its_last_day(
     assert current.ok is True
 
 
-def test_freshness_fails_when_the_version_stops_being_numeric() -> None:
-    """The shape change this gate exists to catch. The extractor matches
-    \\d+ and cannot resolve `_13b` at all, so it keeps serving `_13` and
-    every other check passes. Scoring a non-numeric version LOW ranked it
-    below the stale one and let exactly that case through green."""
-    page = '<a href="/pricelists/var/bolt_res_el_fr_13b.pdf">renamed</a>'
-    lc._expect_newest_card("bolt/freshness", page, _VERSION_RE, "13", key=_version_key)
+def test_freshness_fails_when_the_day_stops_being_a_day() -> None:
+    """The shape change this gate exists to catch. The extractor reads an
+    eight digit day and cannot resolve `_2026_12_01` at all, so it would keep
+    serving an older card while every other check passes. Scoring such a
+    stamp LOW ranked it below the stale one and let exactly that case
+    through green."""
+    page = '<a href="/pricelists/2026/bolt_res_el_fr_vlg_2026_12_01.pdf">renamed</a>'
+    lc._expect_newest_card("bolt/freshness", page, _DAY_RE, "20261101", key=_day_key)
     (row,) = _rows("bolt/freshness")
     assert row.ok is False
-    assert "13b" in row.detail
+    assert "2026_12_01" in row.detail
 
 
 def test_freshness_only_forgives_a_page_that_will_not_load() -> None:
@@ -554,9 +554,9 @@ def test_freshness_fails_when_a_fallback_supplier_advertises_nothing() -> None:
     lc._expect_newest_card(
         "bolt/freshness",
         "<p>redesigned</p>",
-        _VERSION_RE,
-        "13",
-        key=_version_key,
+        _DAY_RE,
+        "20261201",
+        key=_day_key,
         empty_is_ok=False,
     )
     (row,) = _rows("bolt/freshness")
@@ -626,7 +626,7 @@ def test_stamp_keys_order_where_a_naive_max_does_not(
         pytest.param(lc._month_year_key, "2026Q3", "08-2026", id="ebem-quarter"),
         pytest.param(lc._frank_month_key, "Q3 2026", "April 2027", id="frank-quarter"),
         pytest.param(lc._mmyy_key, "0826b", "0127", id="energyvision-letter"),
-        pytest.param(lc._version_key, "13b", "13", id="bolt-letter"),
+        pytest.param(lc._day_key, "2026_12_01", "20261201", id="bolt-reshaped"),
         pytest.param(
             lc._ecopower_date_key, "2026-09", "20260801", id="ecopower-dashed"
         ),
@@ -952,12 +952,12 @@ def test_catalog_baseline_ignores_editions_the_listing_never_shows() -> None:
 
     bolt = SimpleNamespace(
         _CONTRACTS=(
-            SimpleNamespace(folder="go", slug="fix", professional=False),
-            SimpleNamespace(folder="go", slug="fix", professional=True),
-            SimpleNamespace(folder="pro", slug="only", professional=True),
+            SimpleNamespace(slug="fix", professional=False),
+            SimpleNamespace(slug="fix", professional=True),
+            SimpleNamespace(slug="only", professional=True),
         )
     )
-    assert lc._CATALOG_BASELINES["bolt"](bolt) == {"go/fix"}  # type: ignore[arg-type]
+    assert lc._CATALOG_BASELINES["bolt"](bolt) == {"fix"}  # type: ignore[arg-type]
 
 
 def test_the_totalenergies_catalog_baseline_leaves_withdrawn_products_out() -> None:
@@ -5797,7 +5797,7 @@ def test_a_row_whose_page_did_not_read_is_left_unjudged(
             "https://bolt/pricelists",
             r"bolt_res_el_fr_(\w+)\.pdf",
             _served,
-            key=lc._version_key,
+            key=lc._day_key,
         )
         ecopower = SimpleNamespace(_DBS_PAGE="https://ecopower/dbs")
         await lc._expect_newest_listed_card(None, ecopower, None, "ecopower/dyn")

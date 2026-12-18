@@ -2249,57 +2249,96 @@ async def _check_luminus(
 
 
 async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) -> None:
-    # Bolt's PDFs are nationwide (one file per contract, all 3 regions
-    # in one document), so we walk every (contract, region) pair just to
-    # verify the parsing path for each region works.
-    # Fetch all six contract PDFs concurrently. Sequential fetches
-    # turned the 240 s per-supplier wallclock cap into the binding
-    # constraint on slow-CDN days (issue #13: 5 contracts each at
-    # 30 s timeout already hit the cap). Concurrent gather makes
-    # max(individual time) the wallclock instead of the sum, so a
-    # 60 s per-request budget still fits comfortably under the cap.
+    # Bolt's PDFs are nationwide (all 3 regions in one document), filed per
+    # region on the listing, and each (contract, region) reads its own
+    # region's card where the listing links one, as fetch() does. The
+    # listing is read once and each distinct card downloaded once: Bolt's
+    # own products are linked under Flanders only, so their three regions
+    # share one card.
+    # The cards are fetched concurrently. Sequential fetches turned the
+    # 240 s per-supplier wallclock cap into the binding constraint on
+    # slow-CDN days (issue #13: 5 contracts each at 30 s timeout already
+    # hit the cap). Concurrent gather makes max(individual time) the
+    # wallclock instead of the sum, so a 60 s per-request budget still fits
+    # comfortably under the cap.
+    regions = ("flanders", "wallonia", "brussels")
+    try:
+        html = await _fetch_with_retry(
+            partial(bolt.fetch_text, session, bolt._LISTING_URL)
+        )
+    except Exception as err:
+        for contract in bolt._CONTRACTS:
+            for region_key in regions:
+                _record(
+                    f"bolt/{contract.contract_id}/{region_key}: fetch",
+                    False,
+                    f"listing: {type(err).__name__}: {err}",
+                )
+        return
+    urls: dict[tuple[str, str], str | BaseException] = {}
+    for contract in bolt._CONTRACTS:
+        for region_key in regions:
+            try:
+                urls[contract.contract_id, region_key] = bolt._in_force(
+                    html, contract, region_key
+                )
+            except Exception as err:
+                urls[contract.contract_id, region_key] = err
+    cards = sorted({url for url in urls.values() if isinstance(url, str)})
     fetch_results = await asyncio.gather(
         *(
-            _fetch_with_retry(partial(bolt._fetch_pdf_text, session, c))
-            for c in bolt._CONTRACTS
+            _fetch_with_retry(
+                partial(bolt.fetch_pdf_text_layout, session, url, timeout=60)
+            )
+            for url in cards
         ),
         return_exceptions=True,
     )
-    fetched = dict(zip(bolt._CONTRACTS, fetch_results, strict=True))
-    for contract, result in fetched.items():
+    texts = dict(zip(cards, fetch_results, strict=True))
+
+    def fetched(cid: str, region_key: str) -> tuple[str, str] | BaseException:
+        url = urls[cid, region_key]
+        if isinstance(url, BaseException):
+            return url
+        text = texts[url]
+        return text if isinstance(text, BaseException) else (url, text)
+
+    dutch: dict[str, str | None] = {}
+    for contract in bolt._CONTRACTS:
         cid = contract.contract_id
-        if isinstance(result, BaseException):
-            for region_key in ("flanders", "wallonia", "brussels"):
-                _record(
-                    f"bolt/{cid}/{region_key}: fetch",
-                    False,
-                    f"{type(result).__name__}: {result}",
-                )
-            continue
-        url, text = result
-        # The card whose formula a contract is billed on is one of the cards
-        # fetched above, so read it from there as fetch() would.
-        reference = bolt._index_card(contract)
-        held = None if reference is None else fetched[reference]
-        index_text = (
-            None if held is None or isinstance(held, BaseException) else held[1]
-        )
-        # And the Dutch edition a professional card's offer is read off, as
-        # fetch() reads it.
-        try:
-            dutch_text = await _fetch_with_retry(
-                partial(bolt._dutch_edition, session, contract, url, text)
-            )
-        except Exception as err:
-            for region_key in ("flanders", "wallonia", "brussels"):
-                _record(
-                    f"bolt/{cid}/{region_key}: fetch",
-                    False,
-                    f"Dutch edition: {type(err).__name__}: {err}",
-                )
-            continue
-        for region_key in ("flanders", "wallonia", "brussels"):
+        for region_key in regions:
             prefix = f"bolt/{cid}/{region_key}"
+            result = fetched(cid, region_key)
+            if isinstance(result, BaseException):
+                _record(f"{prefix}: fetch", False, f"{type(result).__name__}: {result}")
+                continue
+            url, text = result
+            # The card whose formula a contract is billed on is one of the
+            # cards fetched above, so read it from there as fetch() would.
+            reference = bolt._index_card(contract)
+            held = (
+                None
+                if reference is None
+                else fetched(reference.contract_id, region_key)
+            )
+            index_text = (
+                None if held is None or isinstance(held, BaseException) else held[1]
+            )
+            # And the Dutch edition a professional card's offer is read off,
+            # as fetch() reads it, once per card.
+            if url not in dutch:
+                try:
+                    dutch[url] = await _fetch_with_retry(
+                        partial(bolt._dutch_edition, session, contract, url, text)
+                    )
+                except Exception as err:
+                    _record(
+                        f"{prefix}: fetch",
+                        False,
+                        f"Dutch edition: {type(err).__name__}: {err}",
+                    )
+                    continue
+            dutch_text = dutch[url]
             try:
                 snap = bolt.parse_snapshot(
                     cid,
@@ -2668,9 +2707,7 @@ _CATALOG_BASELINES: dict[str, Callable[[types.ModuleType], set[str]]] = {
     "mega": lambda m: {
         c.product_name for c in m._CONTRACTS if c.advertised and c.withdrawn is None
     },
-    "bolt": lambda m: {
-        f"{c.folder}/{c.slug}" for c in m._CONTRACTS if not c.professional
-    },
+    "bolt": lambda m: {c.slug for c in m._CONTRACTS if not c.professional},
     "engie": lambda m: {c.family for c in m._CONTRACTS},
     "luminus": lambda m: {c.slug for c in m._CONTRACTS},
     # A withdrawn product is left out, so its slug coming back reads as new.
@@ -2871,17 +2908,21 @@ def _expect_newest_card(
     _expect(label, False, f"supplier advertises {newest}, extractor resolves {served}")
 
 
-def _version_key(stamp: str) -> int:
-    """Order a Bolt variable-card version.
+def _day_key(stamp: str, today: date | None = None) -> int:
+    """Order a Bolt card's day stamp, "20261201".
 
-    Plain numbers, so "9" must not outrank "13". A version that is NOT
-    purely numeric sorts above every real one on purpose: the extractor
-    matches \\d+ and cannot resolve such a card at all, so it must become
-    the "newest advertised" and fail the comparison. Scoring it low
-    instead made the filename-shape change this gate exists to catch pass
-    green, which is the exact failure mode it was written for.
+    A stamp that is NOT eight digits sorts above every real one on purpose:
+    the extractor cannot resolve such a card at all, so it must become the
+    "newest advertised" and fail the comparison. Scoring it low instead
+    made the filename-shape change this gate exists to catch pass green,
+    which is the exact failure mode it was written for. A card whose day
+    is still to come sorts below every one in force: the extractor bills
+    the card in force, and Bolt may link the next before its first day.
     """
-    return int(stamp) if stamp.isdigit() else 10**9
+    if not re.fullmatch(r"[0-9]{8}", stamp):
+        return 10**9
+    today = today or datetime.now(ZoneInfo("Europe/Brussels")).date()
+    return int(stamp) if int(stamp) <= int(f"{today:%Y%m%d}") else 0
 
 
 # Every stamp format below fails a naive max(), each at a different
@@ -4785,20 +4826,23 @@ async def _check_card_freshness(
     """
     bolt = modules.get("bolt")
     if bolt is not None:
+        # \w+ where the extractor demands a day: a stamp that changes shape
+        # must fail loudly, not resolve to the old card.
+        bolt_pattern = r"pricelists/[0-9]{4}/bolt_res_el_fr_vlg_(\w+)\.pdf"
 
-        async def _bolt_served(_html: str) -> list[str | None]:
+        async def _bolt_served(html: str) -> list[str | None]:
             contract = bolt._CONTRACTS_BY_ID["bolt_variable"]
-            return [await bolt._resolve_variable_suffix(session, contract)]
+            return _stamps_from(
+                bolt_pattern, bolt._in_force(html, contract, "flanders")
+            )
 
         await _freshness_row(
             "bolt/freshness: serving the newest advertised variable card",
             session,
             bolt._LISTING_URL,
-            # \w+ where the extractor demands \d+: a version that grows a
-            # letter must fail loudly, not resolve to the old number.
-            r"pricelists/var/bolt_res_el_fr_(\w+)\.pdf",
+            bolt_pattern,
             _bolt_served,
-            key=_version_key,
+            key=_day_key,
             # Bolt's resolver raises when the listing will not load or lists
             # no such card, so the extractor rows already report it.
         )

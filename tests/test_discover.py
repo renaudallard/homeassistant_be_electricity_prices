@@ -255,7 +255,7 @@ def test_energyknights_discover_reads_the_par_listing_only() -> None:
 def test_bolt_discover_matches_registry() -> None:
     session = _FakeSession(_read("bolt.html"))
     discovered = _run(bolt_mod.discover(session))
-    expected = {f"{c.folder}/{c.slug}" for c in bolt_mod._CONTRACTS}
+    expected = {c.slug for c in bolt_mod._CONTRACTS}
     assert discovered == expected
 
 

@@ -841,7 +841,7 @@ or why a label filed shows passing in the last report. A resolver that fell back
 older card instead would leave every other check green, so for it an unreadable *or* reshaped
 listing would have to be a **failure**, the only signal that would report it; no resolver does
 today, so `_freshness_row` has no such mode.
-Bolt's `_resolve_variable_suffix` used to fall back to a fixed version, `_13`, which by October 2026
+Bolt's variable resolver used to fall back to a fixed version, `_13`, which by October 2026
 was September's card, still served and still parsing; it raises since. A transient blip still files
 nothing, because the workflow only opens an issue for a check that fails every retry.
 
@@ -1052,7 +1052,7 @@ in minutes, for a byte-identical payload, so the alert reports where the run
 executed rather than anything about the cards. Energy Knights joined it on
 2026-08-31 (issue #75) purely because it was added after the others and
 inherited the 90s default. Note that `elapsed_s` is the sum of per-request
-durations, not true wallclock, so a supplier that fetches concurrently (Bolt fetches its six PDFs
+durations, not true wallclock, so a supplier that fetches concurrently (Bolt fetches its cards
 with `asyncio.gather`, `scripts/live_check.py`) records the sum of its parallel fetches; the
 budgets are sized around that. The synthetic `_catalog` bucket is skipped in drift analysis because
 it aggregates every supplier's discovery fetch under one name (`scripts/live_check.py`). When a
@@ -1086,7 +1086,7 @@ which is how Aspiravi's one registered product was filed as a new one (issue #11
 
 Mega and Bolt advertise only their **residential** cards -- Bolt's `discover` filters on the
 `res` segment and Mega's listing carries only `-B2C-` hrefs -- while a professional edition
-reuses the residential product name (Mega) or `folder/slug` (Bolt). Counting the professional
+reuses the residential product name (Mega) or slug (Bolt). Counting the professional
 contracts let a B2B card vouch for a product that had left the residential listing: Mega
 dropped Zen Fixed from the listing for the August 2026 card and put it back in September, and
 the diff stayed quiet through both because `mega_pro_zen_fixed` carried the name the whole

@@ -25,26 +25,30 @@
 
 """Bolt Belgium tariff card extractor.
 
-Bolt publishes tariff cards at predictable URLs:
+Bolt's listing links each current card on its backend CDN, filed by
+year, region and the day the card applies from:
+
+    https://cdn.prod.backend.boltenergie.be/pdf/bolt/pricelists/2026/online_res_el_fr_vlg_20261201.pdf
+
+The card in force is read off the listing on every fetch, the region's
+own where the listing links one, else the Flanders one, which it links
+for every product. Every card up to December 2026 is also filed on the
+old file host, by month for a fixed card and by version for a variable
+one, and a past fixed month is read there:
 
     https://files.boltenergie.be/pricelists/fix/<slug>_res_el_fr_<YYYYMM>.pdf
     https://files.boltenergie.be/pricelists/var/<slug>_res_el_fr_<version>.pdf
 
-Fixed contracts roll monthly via the YYYYMM suffix, and a card reissued
-within its month is filed under the month with a number after it: March
-2026's second card, for the 14th to the 31st, is ``<YYYYMM>_2``. The
-listing links the reissue, which is then the current card, and a past
-month is the card in force on its last day. Variable contracts
-carry a version-number suffix that Bolt bumps in place whenever it
-revises the formula, on no fixed schedule; the superseded files stay
-served, so pinning a version reads a stale card that still answers 200
-and still parses. The version is therefore read from the listing page,
-per (slug, segment), never hardcoded and never as one version across the
-whole family: a pinned ``_11`` kept billing June's formula for ten
-weeks after ``_13`` shipped, and a global maximum would 404 any slug
-whose counter lagged.
+A fixed card reissued within its month is filed there under the month
+with a number after it: March 2026's second card, for the 14th to the
+31st, is ``<YYYYMM>_2``, and a past month is the card in force on its
+last day. Bolt leaves superseded cards served, so a card address held
+from one month to the next reads a stale card that still answers 200
+and still parses: a pinned ``_11`` kept billing June's formula for ten
+weeks after ``_13`` shipped.
 Each PDF covers all three regions in one document - same convention as
-Eneco.
+Eneco, and the copies filed per region were the same file on
+18 December 2026.
 
 Bolt's PDFs are visually rich (5 MB each) with rotated columns and a
 column-major text layout that pypdf can't read. The extractor goes
@@ -90,7 +94,13 @@ from ._bolt_cards import (
     with_spp_registers,
     with_table_figures,
 )
-from ._bolt_days import card_days, card_on_day, card_on_last_day, fixed_suffix
+from ._bolt_days import (
+    card_days,
+    card_in_force,
+    card_on_day,
+    card_on_last_day,
+    fixed_suffix,
+)
 from ._bolt_overlays import (
     _FLANDERS_LABELS,
     _WALLONIA_LABELS,
@@ -124,7 +134,6 @@ from ._validity import (
 )
 from ._vat_basis import vat_basis
 from .base import (
-    CardNotReadableError,
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
@@ -134,28 +143,47 @@ from .base import (
 _LOGGER = logging.getLogger(__name__)
 
 
+# The old file host, where every card up to December 2026 is filed.
 _BASE_URL = "https://files.boltenergie.be/pricelists"
+# Where the listing links the current cards since 18 December 2026.
+_CDN_URL = "https://cdn.prod.backend.boltenergie.be/pdf/bolt/pricelists"
 
 _LISTING_URL = "https://www.boltenergie.be/fr/listes-des-prix"
-# Every card URL on the listing page, as (folder, slug, segment, version).
-# The version group is what keeps the variable family current; ``discover``
-# ignores it, and filters to the residential segment, so it still diffs on
-# folder/slug alone.
+# Every card URL on the listing page, as (year, slug, segment, region, day).
+# ``discover`` reads only the slug and segment, so it still diffs on slugs.
 #
-# The version is \w+ and the match is case-insensitive so that ``discover``
-# keeps seeing a card whose suffix stops being purely numeric or whose
-# extension is uppercased. Pinning \d+ here to serve the resolver narrowed
-# discovery as a side effect, and a slug it cannot see is a new product the
-# catalog diff reports as silence. _resolve_variable_suffix does its own
-# numeric filtering instead, which it needs regardless for max(key=int).
+# The region and day are loose and the match is case-insensitive so that
+# ``discover`` keeps seeing a card whose name changes shape there or whose
+# extension is uppercased: a slug it cannot see is a new product the catalog
+# diff reports as silence. ``card_in_force`` checks the day itself.
 #
 # The file name is one run of word characters ending at ".pdf", which is
 # checked first: split at each "_res_el_fr_" in it, a long name with no
 # ".pdf" after it was read to its end again from every one.
 _CARD_URL_RE = re.compile(
+    r"pricelists/([0-9]{4})/(?=\w*\.pdf)([a-z_]+)_(res|pro)_el_fr_([a-z]+)_(\w+)\.pdf",
+    re.IGNORECASE,
+)
+# Every card URL on the listing up to 17 December 2026, as (folder, slug,
+# segment, version), all on the old file host. The card archive replays its
+# rows of those months on the listing they were read off.
+_FILED_URL_RE = re.compile(
     r"pricelists/(fix|var)/(?=\w*\.pdf)([a-z_]+)_(res|pro)_el_fr_(\w+)\.pdf",
     re.IGNORECASE,
 )
+# The region a card is filed under on the listing.
+_REGION_CODES = {REGION_FLANDERS: "vlg", REGION_WALLONIA: "wal", REGION_BRUSSELS: "bru"}
+# Since December 2026 Bolt sells the quarter-hour settlement of its variable
+# cards as products of their own, on the same card: on 18 December 2026
+# "dynamic_online_res_el_fr_vlg_20261201.pdf" was the very file
+# "online_res_el_fr_vlg_20261201.pdf" is. Every variable contract already
+# asks which settlement it is on, so discovery counts each as its card.
+_SAME_CARD = {
+    "dynamic": "bolt",
+    "dynamic_online": "online",
+    "plenty_dynamic": "plenty",
+    "plenty_dynamic_online": "plenty_online",
+}
 # Bolt's fix cards print "Carte Tarifaire Bolt Fixe <Month> <Year>" in
 # the header but never expose a parseable valid_until, so the archive
 # cross-check falls back to a textual month match on these names.
@@ -279,77 +307,60 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
 _CONTRACTS_BY_ID = {c.contract_id: c for c in _CONTRACTS}
 
 
-def _document_url(contract: _ContractDef, suffix: str | None = None) -> str:
-    if contract.folder == "fix":
-        # Fixed cards roll monthly on the Belgian calendar boundary.
-        # Use Brussels local time so the suffix flips at the same
-        # instant the supplier rotates the URL; UTC would mis-key by
-        # last month for the first 1-2 hours of every Brussels month.
-        suffix = suffix or dt_util.now().strftime("%Y%m")
-    elif suffix is None:
-        # Only the listing knows the current version; see
-        # _resolve_variable_suffix.
-        raise ValueError(f"Bolt: no version given for the {contract.slug} card")
+def _document_url(contract: _ContractDef, suffix: str) -> str:
+    """The address on the old file host of the card filed under ``suffix``:
+    a fixed card's month, "202603", or its reissue, "202603_2"."""
     return (
         f"{_BASE_URL}/{contract.folder}/"
         f"{contract.slug}_{contract.segment}_el_fr_{suffix}.pdf"
     )
 
 
-def _fixed_suffix(listing_html: str, contract: _ContractDef, month: str) -> str:
-    """The suffix of ``contract``'s card in force in ``month``, as the
-    listing links it (``_bolt_days.fixed_suffix``)."""
-    return fixed_suffix(
-        _CARD_URL_RE.findall(listing_html), contract.slug, contract.segment, month
-    )
+def _in_force(html: str, contract: _ContractDef, region: str) -> str:
+    """The address of ``contract``'s card in force today in ``region``
+    among those ``html``, the listing, links (``_bolt_days.card_in_force``).
 
-
-async def _fixed_listing(session: aiohttp.ClientSession) -> str:
-    """The listing a fixed card's reissue is read off, or nothing where it
-    does not load: the card is addressed by its month, and only a reissue
-    needs the listing, so a listing down keeps the month's own card read
-    as before rather than none."""
-    try:
-        return await fetch_text(session, _LISTING_URL)
-    except ExtractorError as err:
-        _LOGGER.debug("Bolt: listing unread, fixed cards by their month (%s)", err)
-        return ""
-
-
-async def _resolve_variable_suffix(
-    session: aiohttp.ClientSession, contract: _ContractDef
-) -> str:
-    """Return the current variable-card version for ``contract``.
-
-    Bolt bumps this suffix in place and leaves every superseded file
-    served, so the old URL keeps answering 200 with a stale card: there
-    is no 404, no expiry and no error to notice. The listing page is the
-    only thing that says which version is current, so read it.
-
-    Resolved PER (slug, segment), not as one version across the whole
-    variable family. The four slugs happen to move in lockstep today, but
-    nothing makes them: taking a global maximum would point a slug whose
-    counter lagged at a file that does not exist, turning a stale card
-    into a 404 for that product.
-
-    Compared numerically, not lexically: ``"9"`` must not outrank
-    ``"13"``.
-
-    Raises when the listing cannot be read, in the fetch helper's words, so
-    a timeout or a 5xx stays transient and the coordinator keeps the card it
-    already holds. There is no version to fall back to: any fixed one is
-    the stale card above, and September's ``_13`` billed October at last
-    quarter's prices whenever the listing failed. A listing that advertises
-    no such card raises too, as the catalog change it is.
+    Today is Brussels local time, so the card turns over at the instant
+    Bolt's does. A listing that links no card on the CDN but some on the
+    old file host is read as it was then (``_filed_suffix``): an old link
+    beside the CDN ones is not read, since that host keeps superseded cards.
+    Raises where the listing links no such card, as the catalog change that
+    is; a pro card never borrows the res one.
     """
-    html = await fetch_text(session, _LISTING_URL)
-    versions: list[str] = [
+    listed = _CARD_URL_RE.findall(html)
+    filed = _FILED_URL_RE.findall(html)
+    if filed and not listed:
+        return _document_url(contract, _filed_suffix(filed, contract))
+    card = card_in_force(
+        listed,
+        contract.slug,
+        contract.segment,
+        _REGION_CODES[region],
+        dt_util.now().date(),
+    )
+    if card is None:
+        raise ExtractorError(
+            f"Bolt: the listing advertises no {contract.slug}/{contract.segment} "
+            "card in force"
+        )
+    year, slug, segment, code, day = card
+    return f"{_CDN_URL}/{year}/{slug}_{segment}_el_fr_{code}_{day}.pdf"
+
+
+def _filed_suffix(
+    filed: list[tuple[str, str, str, str]], contract: _ContractDef
+) -> str:
+    """The suffix of ``contract``'s current card on the old host's listing:
+    a fixed card's month or its reissue (``_bolt_days.fixed_suffix``), a
+    variable card's newest version, compared as a number so "9" does not
+    outrank "13", and per slug and segment, since nothing makes them move
+    in lockstep."""
+    month = dt_util.now().strftime("%Y%m")
+    if contract.folder == "fix":
+        return fixed_suffix(filed, contract.slug, contract.segment, month)
+    versions = [
         version
-        for folder, slug, segment, version in _CARD_URL_RE.findall(html)
-        # isdigit(): the URL builder and max(key=int) below both need a
-        # number. A non-numeric suffix means Bolt reshaped the filename, so
-        # raise rather than crash, and the live-check freshness gate, which
-        # scans with \w+, fails the run so the reshape gets noticed.
+        for folder, slug, segment, version in filed
         if folder.lower() == "var"
         and slug.lower() == contract.slug
         and segment.lower() == contract.segment
@@ -358,28 +369,47 @@ async def _resolve_variable_suffix(
     if not versions:
         raise ExtractorError(
             f"Bolt: the listing advertises no {contract.slug}/{contract.segment} "
-            "variable card"
+            "card in force"
         )
     return max(versions, key=int)
+
+
+async def _card_url(
+    session: aiohttp.ClientSession, contract: _ContractDef, region: str
+) -> str:
+    """The address of ``contract``'s card in force today in ``region``.
+
+    Bolt leaves every superseded card served, so an address held from one
+    month to the next keeps answering 200 with a stale card: there is no
+    404, no expiry and no error to notice. The listing is the only thing
+    that says which card is current, so it is read on every fetch, not
+    cached: it is small next to the card that follows it.
+
+    Raises when the listing cannot be read, in the fetch helper's words, so
+    a timeout or a 5xx stays transient and the coordinator keeps the card
+    it already holds. There is no address to fall back to: any fixed one is
+    the stale card above, and September's ``_13`` billed October at last
+    quarter's prices whenever the listing failed.
+    """
+    return _in_force(await fetch_text(session, _LISTING_URL), contract, region)
 
 
 async def probe(
     session: aiohttp.ClientSession,
     contract_id: str,
-    region: str,  # Bolt's PDFs cover every region.
+    region: str,
 ) -> str | None:
     """Cheap freshness probe: each card read, under its own Last-Modified.
 
-    The address carries a variable card's version and a fixed card's month,
-    so a new card moves the key. The card's own header catches what the
-    address does not: Bolt overwrites a card in place. The October 2026
-    Online card was served from 30 September and replaced on 2 October at
-    the same version. Keyed on the listing's ETag, such a swap went unseen
-    until the listing next changed. A card billed on another's formula
-    keys on both.
+    The address carries the day a card applies from, so a new card moves
+    the key. The card's own header catches what the address does not: Bolt
+    overwrites a card in place. The October 2026 Online card was served from
+    30 September and replaced on 2 October at the same address. Keyed on
+    the listing's ETag, such a swap went unseen until the listing next
+    changed. A card billed on another's formula keys on both.
 
-    None, so the TTL decides, when the listing cannot say which variable
-    card is current or a card answers with no header.
+    None, so the TTL decides, when the listing cannot say which card is
+    current or a card answers with no header.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
@@ -388,16 +418,9 @@ async def probe(
     keys: list[str] = []
     for card in (contract,) if reference is None else (contract, reference):
         try:
-            suffix = (
-                await _resolve_variable_suffix(session, card)
-                if card.folder == "var"
-                else _fixed_suffix(
-                    await _fixed_listing(session), card, dt_util.now().strftime("%Y%m")
-                )
-            )
+            url = await _card_url(session, card, region)
         except ExtractorError:
             return None
-        url = _document_url(card, suffix=suffix)
         key = await head_freshness_key(session, url)
         if key is None:
             return None
@@ -406,20 +429,21 @@ async def probe(
 
 
 async def discover(session: aiohttp.ClientSession) -> set[str]:
-    """Return ``{folder}/{slug}`` for every residential electricity card.
+    """Return the slug of every residential electricity card, a product
+    sold on another's card (``_SAME_CARD``) as that card's.
 
     Bolt's prices listing page links every PDF directly. Filter to
-    residential electricity (``_res_el_fr_``) and extract the
-    ``<folder>/<slug>`` prefix; live_check diffs against the registry's
-    ``{c.folder + '/' + c.slug for c in _CONTRACTS}`` set.
+    residential electricity (``_res_el_fr_``) and extract the slug;
+    live_check diffs against the registry's ``{c.slug for c in _CONTRACTS}``
+    set.
     """
     try:
         html = await fetch_text(session, _LISTING_URL)
     except ExtractorError:
         return set()
     return {
-        f"{folder.lower()}/{slug.lower()}"
-        for folder, slug, segment, _version in _CARD_URL_RE.findall(html)
+        _SAME_CARD.get(slug.lower(), slug.lower())
+        for _year, slug, segment, _region, _day in _CARD_URL_RE.findall(html)
         if segment.lower() == "res"
     }
 
@@ -428,83 +452,26 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
 
 
 async def _fetch_pdf_text(
-    session: aiohttp.ClientSession, contract: _ContractDef
+    session: aiohttp.ClientSession, contract: _ContractDef, region: str
 ) -> tuple[str, str]:
-    """Fetch the latest PDF text for ``contract``, applying the
-    fixed-card fallback. Returns ``(url, text)``.
+    """Fetch the text of ``contract``'s card in force today in ``region``.
+    Returns ``(url, text)``.
 
-    Lifted out of :func:`fetch` so the live-check script can fetch
-    once per contract and parse three region-specific snapshots from
-    the same text: Bolt's PDFs cover all regions, so doing it
-    per-(contract, region) wastes a 5+ MB round-trip twice.
+    No card stands in for one that does not read: the address is one the
+    listing links, so a failure is Bolt's or the network's, and the
+    coordinator keeps the card it holds. Up to December 2026 a fixed card
+    was addressed by its month, and the month before's stood in for one
+    answering 404 on the 1st. The listing now says which card is current,
+    and the CDN answered a card it does not hold with a 403 on 18 December
+    2026, which reads as transient.
     """
-    # Bolt's tariff PDFs are ~5 MB each and the CDN occasionally needs
-    # well over the shared 30 s default to deliver one (issue #13:
-    # all six fetches timed out for ~25 minutes on 2026-05-09 while
-    # the URLs themselves were healthy). Use a 60 s budget so a 2-3x
-    # CDN slowdown still yields a snapshot instead of UpdateFailed.
-    pdf_timeout = 60
-    if contract.folder == "var":
-        # Resolved per fetch rather than cached: the listing is small
-        # next to the 5 MB card that follows it, and the same
-        # fetch-the-index-then-the-card shape is what Ecopower already
-        # does. A cache here would only add a staleness window to the
-        # very thing that exists to prevent staleness.
-        suffix = await _resolve_variable_suffix(session, contract)
-        listing = ""
-    else:
-        listing = await _fixed_listing(session)
-        suffix = _fixed_suffix(listing, contract, dt_util.now().strftime("%Y%m"))
-    url = _document_url(contract, suffix=suffix)
-    try:
-        return url, await fetch_pdf_text_layout(session, url, timeout=pdf_timeout)
-    except ExtractorError as primary_err:
-        # Fixed cards may not be published yet on the 1st of the month;
-        # fall back to the previous month so the user keeps seeing
-        # plausible prices instead of UpdateFailed. Bolt cards expose no
-        # parseable valid_until, so the fallback can't signal staleness
-        # through it; the warning logged below is the only trace that
-        # last month's card is being served.
-        #
-        # Which makes it critical that ONLY an unpublished card takes this
-        # path. Two things that are not one:
-        #  * a card that downloaded fine and carries no text layer, and
-        #  * a fetch that failed transiently - a timeout, a 5xx, a 403.
-        # Either would serve last month's prices with no Repairs card and no
-        # staleness signal (the successful fallback fetch resets the snapshot
-        # age), which is worse than the loud failure it replaces. A transient
-        # error means THIS month's card is probably fine and simply did not
-        # arrive, so the right move is to fail and let the coordinator keep
-        # the snapshot it already has - which is this month's.
-        # An unpublished card answers 404, which is classified permanent, so
-        # the 1st-of-month case this exists for still works.
-        # Live-check run 32223861276 is what this cost: a runner-wide network
-        # slowdown timed out three fixed contracts, each silently fell back a
-        # month, and the card-period gate reported nine stale-card failures
-        # against a supplier that was publishing normally.
-        if (
-            contract.folder != "fix"
-            or isinstance(primary_err, CardNotReadableError)
-            or is_transient_fetch_error(str(primary_err))
-        ):
-            raise
-        # Same Brussels-local anchor as ``_document_url``: the
-        # "previous month" boundary follows local time so we don't
-        # accidentally roll back two months on the new-month UTC seam.
-        previous = (dt_util.now().replace(day=1) - timedelta(days=1)).strftime("%Y%m")
-        fallback_url = _document_url(
-            contract, suffix=_fixed_suffix(listing, contract, previous)
-        )
-        _LOGGER.warning(
-            "Bolt %s: current-month PDF unavailable (%s); "
-            "falling back to previous-month card %s",
-            contract.contract_id,
-            primary_err,
-            fallback_url,
-        )
-        return fallback_url, await fetch_pdf_text_layout(
-            session, fallback_url, timeout=pdf_timeout
-        )
+    # Bolt's tariff PDFs are several MB each and the CDN occasionally needs
+    # well over the shared 30 s default to deliver one (issue #13: all six
+    # fetches timed out for ~25 minutes on 2026-05-09 while the URLs
+    # themselves were healthy). Use a 60 s budget so a 2-3x CDN slowdown
+    # still yields a snapshot instead of UpdateFailed.
+    url = await _card_url(session, contract, region)
+    return url, await fetch_pdf_text_layout(session, url, timeout=60)
 
 
 async def _dutch_edition(
@@ -556,12 +523,14 @@ async def fetch(
     contract_id: str,
     region: str,
 ) -> SupplierSnapshot:
-    """Fetch the latest Bolt PDF for ``contract_id`` (covers every region)."""
+    """Fetch ``contract_id``'s Bolt card in force today in ``region``."""
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "Bolt")
-    url, text = await _fetch_pdf_text(session, contract)
+    url, text = await _fetch_pdf_text(session, contract, region)
     reference = _index_card(contract)
     index_text = (
-        None if reference is None else (await _fetch_pdf_text(session, reference))[1]
+        None
+        if reference is None
+        else (await _fetch_pdf_text(session, reference, region))[1]
     )
     dutch_text = await _dutch_edition(session, contract, url, text)
     snap = parse_snapshot(
@@ -590,10 +559,10 @@ async def fetch_for_month(
     """Fetch a past month's Bolt fix-family card (returns ``None`` for
     products without a date-keyed archive).
 
-    Bolt's fix folder is archived monthly under the ``YYYYMM`` suffix going
-    back to 2024-01, and that is the whole folder: ``fix`` and ``plenty_fix``,
-    residential and professional alike, all four address their current card by
-    month too. The variable folder uses a stable version-number suffix
+    The old file host's fix folder is archived monthly under the ``YYYYMM``
+    suffix from 2024-01 to 2026-12, and that is the whole folder: ``fix`` and
+    ``plenty_fix``, residential and professional alike. Whether Bolt files
+    later months there is not known yet. The variable folder uses a stable version-number suffix
     (``bolt_res_el_fr_13.pdf``), so older months can't be addressed there,
     those return ``None`` and the YTD path falls back to the current snapshot
     as a proxy. A variable month the card archive holds settles in place
@@ -723,7 +692,7 @@ async def settle_month(
         return held
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "Bolt")
     try:
-        _url, text = await _fetch_pdf_text(session, contract)
+        _url, text = await _fetch_pdf_text(session, contract, region)
     except ExtractorError as err:
         if is_transient_fetch_error(str(err)):
             raise

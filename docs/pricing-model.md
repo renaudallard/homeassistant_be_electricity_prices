@@ -1075,7 +1075,7 @@ cost on it, signed when the household signed its own. The annual column credits 
 candidate what a customer signing it today is granted over the coming year
 (`_year_ahead_welcome_credit`: 365 days plus the day a lump paid *"na een jaar"* lands on),
 and nothing where the card names another signing month (`_candidate_welcome_credit`):
-Bolt serves the previous month's card on the 1st while the new one is unpublished.
+a supplier still serving the previous month's card on the 1st, while the new one is unpublished.
 The household's own row carries whatever is left of its first year (`_own_welcome_credit`,
 on what that year metered once it has closed). `_annual_welcome_credit` re-walks the
 energy leg on its `energy` component for the cap, and `_annual_bill` takes the credit off

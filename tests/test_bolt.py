@@ -78,11 +78,19 @@ from tests import FIXTURES, fixture_text
 pytestmark = pytest.mark.timeout(600)
 
 
+# Every card link the listing carried on 18 December 2026, the anchors and the
+# page's own table, which alone links the Plenty cards of Brussels and
+# Wallonia.
+_DECEMBER_LISTING = (FIXTURES / "discover" / "bolt.html").read_text(encoding="utf-8")
+
+
 @pytest.fixture(autouse=True)
-def _listing_links_no_reissue(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fixed card's fetch reads the listing for a reissue of its month;
-    unless a test says otherwise, it links none."""
-    monkeypatch.setattr(bolt_mod, "_fixed_listing", AsyncMock(return_value=""))
+def _listing_of_december_2026(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every fetch reads the listing for the card in force; unless a test
+    says otherwise, it is the one of 18 December 2026."""
+    monkeypatch.setattr(
+        bolt_mod, "fetch_text", AsyncMock(return_value=_DECEMBER_LISTING)
+    )
 
 
 def test_bolt_is_registered() -> None:
@@ -715,45 +723,136 @@ def test_pro_document_url_swaps_the_segment() -> None:
     )
 
 
-# Deliberately a version ahead of any card the tests below read, so only a
-# working resolver satisfies them.
-_LISTING_HTML = """
-<a href="https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202608.pdf">fix</a>
-<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_9.pdf">old</a>
-<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_14.pdf">current</a>
-<a href="https://files.boltenergie.be/pricelists/var/bolt_pro_el_fr_14.pdf">pro</a>
-<a href="https://files.boltenergie.be/pricelists/var/online_res_el_fr_14.pdf">online</a>
-"""
-
-# The four variable slugs move in lockstep today, but nothing makes them.
-_LISTING_HTML_LAGGING = """
-<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_13.pdf">bolt</a>
-<a href="https://files.boltenergie.be/pricelists/var/online_res_el_fr_12.pdf">online</a>
-<a href="https://files.boltenergie.be/pricelists/var/plenty_res_el_fr_11.pdf">plenty</a>
-"""
+_CDN = "https://cdn.prod.backend.boltenergie.be/pdf/bolt/pricelists"
 
 
-def _var(contract_id: str) -> bolt_mod._ContractDef:
+def _linked(*paths: str) -> str:
+    """A listing linking the cards at ``paths`` on Bolt's CDN."""
+    return "".join(f'<a href="{_CDN}/{path}">card</a>' for path in paths)
+
+
+def _contract(contract_id: str) -> bolt_mod._ContractDef:
     return bolt_mod._CONTRACTS_BY_ID[contract_id]
 
 
-def test_variable_suffix_is_resolved_numerically_from_the_listing() -> None:
-    # Bolt bumps the variable version in place and leaves every superseded
-    # file served, so the stale URL keeps answering 200 with an old card.
-    # The listing is the only signal, and "9" must not outrank "13".
-    async def _run() -> None:
-        with patch.object(
-            bolt_mod, "fetch_text", new=AsyncMock(return_value=_LISTING_HTML)
-        ):
-            suffix = await bolt_mod._resolve_variable_suffix(
-                None,  # type: ignore[arg-type]
-                _var("bolt_variable"),
-            )
-            assert suffix == "14"
+@pytest.mark.parametrize(
+    ("contract_id", "region", "path"),
+    [
+        ("bolt_online", "flanders", "2026/online_res_el_fr_vlg_20261201.pdf"),
+        ("bolt_online", "wallonia", "2026/online_res_el_fr_vlg_20261201.pdf"),
+        ("bolt_pro_fix", "brussels", "2026/fix_pro_el_fr_vlg_20261201.pdf"),
+        ("bolt_plenty", "wallonia", "2026/plenty_res_el_fr_wal_20261201.pdf"),
+        ("bolt_plenty_fix", "brussels", "2026/plenty_fix_res_el_fr_bru_20261201.pdf"),
+        (
+            "bolt_pro_plenty_online",
+            "flanders",
+            "2026/plenty_online_pro_el_fr_vlg_20261201.pdf",
+        ),
+    ],
+)
+async def test_the_card_in_force_is_read_off_the_listing(
+    freezer: Any, contract_id: str, region: str, path: str
+) -> None:
+    """Bolt's listing stopped linking files.boltenergie.be between 17 and 18
+    December 2026 (issue #210): each card is on its CDN under the region
+    and the day it applies from, and every fetch failed on "the listing
+    advertises no online/res variable card". The region's own card is read
+    where the listing links one, which it does for Plenty, else the
+    Flanders one, which it links for every product."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    url = await bolt_mod._card_url(None, _contract(contract_id), region)  # type: ignore[arg-type]
+    assert url == f"{_CDN}/{path}"
 
-    asyncio.run(_run())
+
+@pytest.mark.parametrize(
+    ("now", "day"),
+    [
+        ("2026-11-30 23:30:00+01:00", "20261101"),
+        ("2026-12-18 12:00:00+01:00", "20261201"),
+        ("2027-01-01 00:30:00+01:00", "20270101"),
+    ],
+    ids=["before", "running", "next-linked-early"],
+)
+async def test_the_latest_card_in_force_is_read(
+    freezer: Any, now: str, day: str
+) -> None:
+    """Bolt leaves superseded cards served, so the newest card in force is
+    the one billed; one linked before its first day does not bill yet. The
+    day turns over at midnight in Brussels."""
+    freezer.move_to(now)
+    page = _linked(
+        "2026/online_res_el_fr_vlg_20261101.pdf",
+        "2026/online_res_el_fr_vlg_20261201.pdf",
+        "2027/online_res_el_fr_vlg_20270101.pdf",
+    )
+    with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)):
+        url = await bolt_mod._card_url(None, _contract("bolt_online"), "flanders")  # type: ignore[arg-type]
+    assert url.endswith(f"_vlg_{day}.pdf")
 
 
+@pytest.mark.parametrize(
+    ("now", "day"),
+    [
+        ("2026-03-13 23:00:00+01:00", "20260301"),
+        ("2026-03-14 00:30:00+01:00", "20260314"),
+    ],
+    ids=["first-card", "reissue"],
+)
+async def test_a_fixed_card_reissued_within_its_month_is_read_from_its_day(
+    freezer: Any, now: str, day: str
+) -> None:
+    """March 2026's fixed cards were for the 1st to the 13th and the 14th to
+    the 31st. Under their day on the CDN, the reissue bills from its own."""
+    freezer.move_to(now)
+    page = _linked(
+        "2026/fix_res_el_fr_vlg_20260301.pdf", "2026/fix_res_el_fr_vlg_20260314.pdf"
+    )
+    with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)):
+        url = await bolt_mod._card_url(None, _contract("bolt_fix"), "flanders")  # type: ignore[arg-type]
+    assert url == f"{_CDN}/2026/fix_res_el_fr_vlg_{day}.pdf"
+
+
+@pytest.mark.parametrize(
+    ("contract_id", "day"),
+    [("bolt_variable", "20261201"), ("bolt_online", "20261101")],
+)
+async def test_the_card_is_read_per_slug(
+    freezer: Any, contract_id: str, day: str
+) -> None:
+    """Nothing makes the products move together: a slug whose card lags is
+    read at its own card, not at a day it has no card for."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    page = _linked(
+        "2026/bolt_res_el_fr_vlg_20261201.pdf", "2026/online_res_el_fr_vlg_20261101.pdf"
+    )
+    with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)):
+        url = await bolt_mod._card_url(None, _contract(contract_id), "flanders")  # type: ignore[arg-type]
+    assert url.endswith(f"_vlg_{day}.pdf")
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        _linked("2026/bolt_res_el_fr_vlg_20261201.pdf"),
+        _linked("2026/bolt_pro_el_fr_vlg_2026-12-01.pdf"),
+        _linked("2026/bolt_pro_el_fr_vlg_20261301.pdf"),
+        _linked("2026/bolt_pro_el_fr_vlg_20270101.pdf"),
+        _linked("2026/bolt_pro_ng_fr_vlg_20261201.pdf"),
+    ],
+    ids=["other-segment", "reshaped-day", "no-such-day", "future", "gas"],
+)
+async def test_no_card_in_force_raises(freezer: Any, page: str) -> None:
+    """A pro card missing from the listing fails, not silently take the res
+    one, and so does a day that no calendar has, or one still to come."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    with (
+        patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)),
+        pytest.raises(ExtractorError, match="no bolt/pro card in force"),
+    ):
+        await bolt_mod._card_url(None, _contract("bolt_pro_variable"), "flanders")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("contract_id", ["bolt_variable", "bolt_fix"])
 @pytest.mark.parametrize(
     ("listing", "transient"),
     [
@@ -766,20 +865,19 @@ def test_variable_suffix_is_resolved_numerically_from_the_listing() -> None:
             id="unreadable",
         ),
         pytest.param(
-            "<a href='/pricelists/fix/fix_res_el_fr_202608.pdf'>f</a>",
-            False,
-            id="no-var-card",
+            _linked("2026/plenty_res_el_fr_vlg_20261201.pdf"), False, id="no-card"
         ),
     ],
 )
-def test_variable_suffix_raises_when_the_listing_gives_nothing(
-    listing: str | ExtractorError, transient: bool
+def test_the_fetch_raises_when_the_listing_gives_nothing(
+    listing: str | ExtractorError, transient: bool, contract_id: str
 ) -> None:
     """A listing outage used to fall back to a fixed version, "13", which on
     1 October 2026 was September's card: Bolt leaves superseded cards served,
     so the fetch succeeded and billed last quarter's prices, 14,18 c/kWh
     where October's card prints 19,05. The outage now fails the fetch the way
-    a supplier outage does, so the coordinator keeps the card it holds."""
+    a supplier outage does, so the coordinator keeps the card it holds, and
+    a fixed card too: its address is the listing's since December 2026."""
     mock = (
         AsyncMock(side_effect=listing)
         if isinstance(listing, ExtractorError)
@@ -796,7 +894,7 @@ def test_variable_suffix_raises_when_the_listing_gives_nothing(
             patch.object(bolt_mod, "fetch_text", new=mock),
             patch.object(bolt_mod, "fetch_pdf_text_layout", new=_capture),
         ):
-            await bolt_mod.fetch(None, "bolt_variable", "flanders")  # type: ignore[arg-type]
+            await bolt_mod.fetch(None, contract_id, "flanders")  # type: ignore[arg-type]
 
     with pytest.raises(ExtractorError) as caught:
         asyncio.run(_run())
@@ -804,50 +902,10 @@ def test_variable_suffix_raises_when_the_listing_gives_nothing(
     assert seen == []
 
 
-@pytest.mark.parametrize(
-    ("contract_id", "expected"),
-    [
-        pytest.param("bolt_variable", "13", id="leading-slug"),
-        pytest.param("bolt_online", "12", id="lagging-slug"),
-        pytest.param("bolt_plenty", "11", id="furthest-behind-slug"),
-    ],
-)
-def test_variable_suffix_is_resolved_per_slug(contract_id: str, expected: str) -> None:
-    # A global max across the variable family would hand a lagging slug a
-    # version that does not exist for it, turning a stale card into a 404
-    # for that product.
-    async def _run() -> None:
-        with patch.object(
-            bolt_mod, "fetch_text", new=AsyncMock(return_value=_LISTING_HTML_LAGGING)
-        ):
-            resolved = await bolt_mod._resolve_variable_suffix(
-                None,  # type: ignore[arg-type]
-                _var(contract_id),
-            )
-            assert resolved == expected
-
-    asyncio.run(_run())
-
-
-def test_variable_suffix_does_not_borrow_the_other_segment() -> None:
-    # res and pro are separate files at the same path. A pro card missing
-    # from the listing must fail, not silently take the res version.
-    res_only = '<a href="/pricelists/var/bolt_res_el_fr_13.pdf">res</a>'
-
-    async def _run() -> None:
-        with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=res_only)):
-            await bolt_mod._resolve_variable_suffix(
-                None,  # type: ignore[arg-type]
-                _var("bolt_pro_variable"),
-            )
-
-    with pytest.raises(ExtractorError, match="no bolt/pro variable card"):
-        asyncio.run(_run())
-
-
-def test_variable_fetch_uses_the_resolved_version_not_a_pin() -> None:
-    # Regression: a hardcoded _VARIABLE_SUFFIX billed June's formula for
-    # ten weeks after Bolt shipped _13, with no error to notice.
+def test_the_fetch_reads_the_card_the_listing_links(freezer: Any) -> None:
+    """Regression: a hardcoded _VARIABLE_SUFFIX billed June's formula for
+    ten weeks after Bolt shipped _13, with no error to notice."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
     text = fixture_text("bolt_variable.pdf", layout=True)
     seen: list[str] = []
 
@@ -856,17 +914,30 @@ def test_variable_fetch_uses_the_resolved_version_not_a_pin() -> None:
         return text
 
     async def _run() -> None:
-        with (
-            patch.object(
-                bolt_mod, "fetch_text", new=AsyncMock(return_value=_LISTING_HTML)
-            ),
-            patch.object(bolt_mod, "fetch_pdf_text_layout", new=_capture),
-        ):
+        with patch.object(bolt_mod, "fetch_pdf_text_layout", new=_capture):
             await bolt_mod.fetch(None, "bolt_variable", "flanders")  # type: ignore[arg-type]
 
     asyncio.run(_run())
-    assert seen == ["https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_14.pdf"]
+    assert seen == [f"{_CDN}/2026/bolt_res_el_fr_vlg_20261201.pdf"]
 
+
+# The old file host's listing, as the card archive holds it for the rows it
+# read up to 17 December 2026. A version ahead of any card the tests read, so
+# only a working resolver satisfies them.
+_LISTING_HTML = """
+<a href="https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202608.pdf">fix</a>
+<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_9.pdf">old</a>
+<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_14.pdf">current</a>
+<a href="https://files.boltenergie.be/pricelists/var/bolt_pro_el_fr_14.pdf">pro</a>
+<a href="https://files.boltenergie.be/pricelists/var/online_res_el_fr_14.pdf">online</a>
+"""
+
+# The four variable slugs moved in lockstep, but nothing made them.
+_LISTING_HTML_LAGGING = """
+<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_13.pdf">bolt</a>
+<a href="https://files.boltenergie.be/pricelists/var/online_res_el_fr_12.pdf">online</a>
+<a href="https://files.boltenergie.be/pricelists/var/plenty_res_el_fr_11.pdf">plenty</a>
+"""
 
 _REISSUED = (
     '<a href="https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202603.pdf">fix</a>'
@@ -876,69 +947,88 @@ _REISSUED = (
 
 
 @pytest.mark.parametrize(
-    ("listing", "suffix"),
+    ("listing", "contract_id", "suffix"),
     [
-        (_REISSUED, "202603_2"),
-        (_REISSUED.replace("fix_res_el_fr_202603.pdf", "x.pdf"), "202603_2"),
-        (_REISSUED.replace("202603_2", "202602_2"), "202603"),
-        ("", "202603"),
+        pytest.param(
+            _LISTING_HTML, "bolt_variable", "var/bolt_res_el_fr_14", id="9-13"
+        ),
+        pytest.param(
+            _LISTING_HTML, "bolt_pro_variable", "var/bolt_pro_el_fr_14", id="pro"
+        ),
+        pytest.param(
+            _LISTING_HTML_LAGGING,
+            "bolt_online",
+            "var/online_res_el_fr_12",
+            id="lagging",
+        ),
+        pytest.param(
+            _LISTING_HTML_LAGGING,
+            "bolt_plenty",
+            "var/plenty_res_el_fr_11",
+            id="furthest",
+        ),
+        pytest.param(_REISSUED, "bolt_fix", "fix/fix_res_el_fr_202603_2", id="reissue"),
+        pytest.param(
+            _REISSUED.replace("fix_res_el_fr_202603.pdf", "x.pdf"),
+            "bolt_fix",
+            "fix/fix_res_el_fr_202603_2",
+            id="reissue-only",
+        ),
+        pytest.param(
+            _REISSUED.replace("202603_2", "202602_2"),
+            "bolt_fix",
+            "fix/fix_res_el_fr_202603",
+            id="other-month",
+        ),
+        pytest.param(
+            _LISTING_HTML, "bolt_fix", "fix/fix_res_el_fr_202603", id="by-month"
+        ),
     ],
-    ids=["both", "reissue-only", "other-month", "no-listing"],
 )
-async def test_a_fixed_card_reissued_within_its_month_is_the_current_one(
-    monkeypatch: pytest.MonkeyPatch, freezer: Any, listing: str, suffix: str
+async def test_the_old_hosts_listing_is_read_as_it_was(
+    freezer: Any, listing: str, contract_id: str, suffix: str
 ) -> None:
-    """Bolt filed the second card of March 2026 under the month with "_2",
-    for the 14th to the 31st, and the listing linked it: the fetch read the
-    month's first card instead. The highest reissue of the month the listing
-    links is the current card; a listing that does not load, or links none,
-    leaves the month's own card read."""
+    """The card archive replays every row it read up to 17 December 2026 on
+    the listing it read then, which linked files.boltenergie.be: a variable
+    card at its newest version, compared as a number and per slug, a fixed
+    one at its month or the highest reissue of it the listing links. Read
+    the new way only, the 144 live rows of September to December 2026 no
+    longer replayed, and a row that does not replay is not settled in
+    place."""
     freezer.move_to("2026-03-20 12:00:00+01:00")
-    monkeypatch.setattr(bolt_mod, "_fixed_listing", AsyncMock(return_value=listing))
-    read: list[str] = []
-
-    async def text(_session: object, url: str, **_kw: object) -> str:
-        read.append(url)
-        return "card"
-
-    monkeypatch.setattr(bolt_mod, "fetch_pdf_text_layout", text)
-    url, _text = await bolt_mod._fetch_pdf_text(
-        None,  # type: ignore[arg-type]
-        bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
-    )
-    assert url == f"{bolt_mod._BASE_URL}/fix/fix_res_el_fr_{suffix}.pdf"
-    assert read == [url]
-    seen: list[str] = []
-
-    async def head(_session: object, url: str, **_kw: object) -> str:
-        seen.append(url)
-        return "Fri, 13 Mar 2026 10:47:19 GMT"
-
-    monkeypatch.setattr(bolt_mod, "head_freshness_key", head)
-    key = await bolt_mod.probe(None, "bolt_fix", "flanders")  # type: ignore[arg-type]
-    assert seen == [url] and key == f"{url} Fri, 13 Mar 2026 10:47:19 GMT"
+    with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=listing)):
+        url = await bolt_mod._card_url(None, _contract(contract_id), "wallonia")  # type: ignore[arg-type]
+    assert url == f"{bolt_mod._BASE_URL}/{suffix}.pdf"
 
 
-async def test_the_listing_down_leaves_a_fixed_card_read_by_its_month(
-    monkeypatch: pytest.MonkeyPatch, freezer: Any
-) -> None:
-    """Only a reissue needs the listing: one that does not load is no reason
-    to read no fixed card at all."""
-    freezer.move_to("2026-03-20 12:00:00+01:00")
-    monkeypatch.undo()
-    monkeypatch.setattr(
-        bolt_mod,
-        "fetch_text",
-        AsyncMock(side_effect=ExtractorError("HTTP 503 fetching x")),
-    )
-    monkeypatch.setattr(
-        bolt_mod, "fetch_pdf_text_layout", AsyncMock(return_value="card")
-    )
-    url, _text = await bolt_mod._fetch_pdf_text(
-        None,  # type: ignore[arg-type]
-        bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
-    )
-    assert url.endswith("/fix/fix_res_el_fr_202603.pdf")
+async def test_the_old_hosts_listing_without_the_card_raises() -> None:
+    """A version that is no number, or a pro card the listing does not link,
+    is the catalog change it is, as it was then."""
+    for listing, contract_id in (
+        (
+            '<a href="/pricelists/var/bolt_res_el_fr_11b.pdf">reshaped</a>',
+            "bolt_variable",
+        ),
+        (
+            '<a href="/pricelists/var/bolt_res_el_fr_13.pdf">res</a>',
+            "bolt_pro_variable",
+        ),
+    ):
+        with (
+            patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=listing)),
+            pytest.raises(ExtractorError, match="card in force"),
+        ):
+            await bolt_mod._card_url(None, _contract(contract_id), "flanders")  # type: ignore[arg-type]
+
+
+async def test_an_old_link_beside_the_cdn_ones_is_not_read(freezer: Any) -> None:
+    """The old host keeps every superseded card served, so a stray link to
+    it on a listing that links the CDN must not take the card's place."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    page = _DECEMBER_LISTING + _LISTING_HTML
+    with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)):
+        url = await bolt_mod._card_url(None, _contract("bolt_variable"), "flanders")  # type: ignore[arg-type]
+    assert url == f"{_CDN}/2026/bolt_res_el_fr_vlg_20261201.pdf"
 
 
 @pytest.mark.parametrize(
@@ -1222,20 +1312,17 @@ async def test_a_march_2026_signer_is_billed_the_card_of_their_day(
     assert legs.card == card
 
 
-def test_probe_keys_on_the_card_and_its_own_freshness() -> None:
+def test_probe_keys_on_the_card_and_its_own_freshness(freezer: Any) -> None:
     """Bolt overwrites a card in place: the October 2026 Online card was
     served from 30 September and replaced on 2 October at the same version.
     The probe keyed on the listing's ETag, which did not move, so the first
     edition was held until the listing next changed. The key is now the card
     the fetch reads and its own Last-Modified, the Online card's too for
-    Plenty Online, which is billed on its formula."""
-    listing = (
-        _LISTING_HTML
-        + '<a href="https://files.boltenergie.be/pricelists/var/'
-        + 'plenty_online_res_el_fr_14.pdf">plenty online</a>'
-    )
-    online = f"{bolt_mod._BASE_URL}/var/online_res_el_fr_14.pdf"
-    plenty = f"{bolt_mod._BASE_URL}/var/plenty_online_res_el_fr_14.pdf"
+    Plenty Online, which is billed on its formula, each the region's own."""
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    listing = _DECEMBER_LISTING
+    online = f"{_CDN}/2026/online_res_el_fr_vlg_20261201.pdf"
+    plenty = f"{_CDN}/2026/plenty_online_res_el_fr_vlg_20261201.pdf"
     stamps = {
         bolt_mod._LISTING_URL: '"listing"',
         online: "Wed, 30 Sep 2026 12:37:55 GMT",
@@ -1261,13 +1348,13 @@ def test_probe_keys_on_the_card_and_its_own_freshness() -> None:
     stamps[online] = "Fri, 02 Oct 2026 08:40:44 GMT"
     assert asyncio.run(key("bolt_online")) != first
     assert asyncio.run(key("bolt_plenty_online")) != first_plenty
-    # A fixed card is the month's address where the listing links no reissue.
-    fixed = bolt_mod._document_url(bolt_mod._CONTRACTS_BY_ID["bolt_fix"])
-    stamps[fixed] = "Fri, 02 Oct 2026 08:39:10 GMT"
-    assert asyncio.run(key("bolt_fix", "")) == f"{fixed} Fri, 02 Oct 2026 08:39:10 GMT"
+    fixed = f"{_CDN}/2026/fix_res_el_fr_vlg_20261201.pdf"
+    stamps[fixed] = "Tue, 15 Dec 2026 15:28:06 GMT"
+    assert asyncio.run(key("bolt_fix")) == f"{fixed} Tue, 15 Dec 2026 15:28:06 GMT"
     # No signal, so the TTL decides: no card on the listing, a card that
     # answers with no header, an unknown contract.
     assert asyncio.run(key("bolt_online", "")) is None
+    assert asyncio.run(key("bolt_fix", "")) is None
     assert asyncio.run(key("bolt_variable")) is None
     assert asyncio.run(key("unknown")) is None
 
@@ -1519,16 +1606,16 @@ def _textless_pdf() -> bytes:
 
 
 async def test_a_textless_card_is_not_treated_as_an_unpublished_one() -> None:
-    """Bolt's fix-family fallback exists for a card that is not published
-    yet on the 1st of the month. A card that downloaded fine and carries no
-    text layer is a different thing and must NOT take that path.
+    """A card that downloaded fine and carries no text layer fails, and no
+    other card is read in its place.
 
-    Letting it through was a real regression: CardNotReadableError subclasses
-    ExtractorError, so the `except ExtractorError` here swallowed it and
-    served last month's card with no Repairs card and no staleness signal
-    (the successful fetch resets the snapshot age, and live-check only
-    asserts a non-empty publication label). The loud failure it replaced was
-    strictly better.
+    Up to December 2026 a fixed card that was not up yet on the 1st was
+    stood in for by last month's, and letting a textless card through that
+    was a real regression: CardNotReadableError subclasses ExtractorError, so
+    the `except ExtractorError` there swallowed it and served last month's
+    card with no Repairs card and no staleness signal (the successful fetch
+    resets the snapshot age, and live-check only asserts a non-empty
+    publication label).
     """
     from unittest.mock import patch
 
@@ -1548,35 +1635,36 @@ async def test_a_textless_card_is_not_treated_as_an_unpublished_one() -> None:
         await bolt_mod._fetch_pdf_text(
             None,  # type: ignore[arg-type]
             bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
+            "flanders",
         )
     # One fetch only: it must not even try the previous month.
     assert len(served) == 1
 
 
-async def test_an_unpublished_card_still_falls_back_to_last_month() -> None:
-    """The other direction: the fallback the fix above narrows must keep
-    working for the case it was written for, a 404 on the 1st."""
+async def test_a_listed_card_that_is_not_there_is_not_stood_in_for() -> None:
+    """The listing says which card is current, so a card it links that
+    answers 404 is Bolt's fault, not one put up late: last month's card no
+    longer stands in for it, and the coordinator keeps the card it holds."""
     from unittest.mock import patch
 
     from custom_components.be_electricity_prices.providers import _pdf
 
-    real = (FIXTURES / "bolt_fix.pdf").read_bytes()
     served: list[str] = []
 
     async def _serve(session: object, url: str, **_kw: object) -> bytes:
         served.append(url)
-        if len(served) == 1:
-            raise ExtractorError(f"HTTP 404 fetching {url}")
-        return real
+        raise ExtractorError(f"HTTP 404 fetching {url}")
 
-    with patch.object(_pdf, "_fetch_validated_pdf_bytes", _serve):
-        url, text = await bolt_mod._fetch_pdf_text(
+    with (
+        patch.object(_pdf, "_fetch_validated_pdf_bytes", _serve),
+        pytest.raises(ExtractorError, match="HTTP 404"),
+    ):
+        await bolt_mod._fetch_pdf_text(
             None,  # type: ignore[arg-type]
             bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
+            "flanders",
         )
-    assert len(text) > 1000
-    assert url == served[-1]
-    assert len(served) == 2
+    assert len(served) == 1
 
 
 @pytest.mark.parametrize(
@@ -1593,11 +1681,11 @@ async def test_a_transient_failure_is_not_treated_as_an_unpublished_card(
     """Same rule as the textless card, for the other thing that is not an
     unpublished card: a fetch that failed transiently.
 
-    This month's card is probably fine and simply did not arrive, so falling
-    back would serve last month's prices with no Repairs card and no
-    staleness signal - the successful fallback fetch resets the snapshot age.
-    Failing instead lets the coordinator keep the snapshot it already has,
-    which IS this month's.
+    This month's card is probably fine and simply did not arrive, so the
+    fallback to last month's card served last month's prices with no
+    Repairs card and no staleness signal - the successful fallback fetch
+    reset the snapshot age. Failing instead lets the coordinator keep the
+    snapshot it already has, which IS this month's.
 
     Measured on live-check run 32223861276: a runner-wide network slowdown
     timed out three fixed contracts, each quietly fell back a month, and the
@@ -1621,45 +1709,54 @@ async def test_a_transient_failure_is_not_treated_as_an_unpublished_card(
         await bolt_mod._fetch_pdf_text(
             None,  # type: ignore[arg-type]
             bolt_mod._CONTRACTS_BY_ID["bolt_fix"],
+            "flanders",
         )
     # One fetch only: it must not even try the previous month.
     assert len(served) == 1
 
 
 def test_discover_still_sees_a_reshaped_or_uppercased_card_url() -> None:
-    # _CARD_URL_RE is shared with the version resolver. Pinning its version
-    # group to \d+ for the resolver's benefit silently narrowed discovery,
+    # _CARD_URL_RE is shared with the card resolver. Pinning its day group
+    # to a date for the resolver's benefit would silently narrow discovery,
     # and a slug discover() cannot see is a new product the catalog diff
     # reports as silence rather than as a finding.
-    listing = (
-        '<a href="https://files.boltenergie.be/pricelists/var/bolt_res_el_fr_13.pdf">a</a>'
-        '<a href="https://files.boltenergie.be/pricelists/var/newprod_res_el_fr_11b.pdf">b</a>'
-        '<a href="https://files.boltenergie.be/pricelists/fix/fix_res_el_fr_202608.PDF">c</a>'
+    listing = _linked(
+        "2026/bolt_res_el_fr_vlg_20261201.pdf",
+        "2026/newprod_res_el_fr_vlg_2026_12.pdf",
+        "2026/fix_res_el_fr_bxl_20261201.PDF",
+        "2026/otherprod_pro_el_fr_vlg_20261201.pdf",
     )
 
     async def _run() -> None:
         with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=listing)):
             found = await bolt_mod.discover(None)  # type: ignore[arg-type]
-        assert found == {"var/bolt", "var/newprod", "fix/fix"}
+        assert found == {"bolt", "newprod", "fix"}
 
     asyncio.run(_run())
 
 
-def test_a_non_numeric_version_does_not_break_the_resolver() -> None:
-    # The resolver needs a number for the URL and for max(key=int), so it
-    # filters rather than crashing on the wider pattern discover() needs, and
-    # reports the card it can no longer find.
-    listing = '<a href="/pricelists/var/bolt_res_el_fr_11b.pdf">reshaped</a>'
+def test_discover_counts_a_dynamic_product_as_its_card() -> None:
+    """Bolt sells the quarter-hour settlement of its four variable cards as
+    "Dynamique" products since December 2026, on the very same files: on 18
+    December 2026 every dynamic card had the ETag of the card it is named
+    after, in every region and both segments. Each variable contract already
+    asks which settlement it is on, so none is a new product."""
 
-    async def _run() -> None:
+    async def _run(listing: str) -> set[str]:
         with patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=listing)):
-            await bolt_mod._resolve_variable_suffix(
-                None,  # type: ignore[arg-type]
-                _var("bolt_variable"),
-            )
+            return await bolt_mod.discover(None)  # type: ignore[arg-type]
 
-    with pytest.raises(ExtractorError, match="no bolt/res variable card"):
-        asyncio.run(_run())
+    assert asyncio.run(
+        _run(
+            _linked(
+                "2026/dynamic_res_el_fr_vlg_20261201.pdf",
+                "2026/dynamic_online_res_el_fr_vlg_20261201.pdf",
+                "2026/plenty_dynamic_res_el_fr_wal_20261201.pdf",
+                "2026/plenty_dynamic_online_res_el_fr_bru_20261201.pdf",
+            )
+        )
+    ) == {"bolt", "online", "plenty", "plenty_online"}
+    assert asyncio.run(_run(_DECEMBER_LISTING)) == {c.slug for c in bolt_mod._CONTRACTS}
 
 
 def test_wallonia_impact_energy_bands_are_derived_from_the_formula() -> None:
@@ -2175,9 +2272,15 @@ def _renewables_of(text: str) -> None:
         ),
         pytest.param(
             lambda: bolt_mod._CARD_URL_RE.findall(
-                "pricelists/fix/bolt" + "_res_el_fr_" * 9_000
+                "pricelists/2026/bolt" + "_res_el_fr_" * 9_000 + ".pdf"
             ),
             id="listing",
+        ),
+        pytest.param(
+            lambda: bolt_mod._FILED_URL_RE.findall(
+                "pricelists/fix/bolt" + "_res_el_fr_" * 9_000 + ".pdf"
+            ),
+            id="old listing",
         ),
     ],
 )

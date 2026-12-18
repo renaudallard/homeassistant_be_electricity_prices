@@ -35,20 +35,53 @@ caller asked for.
 
 ### Source URL pattern
 
-Two folder families, one filename convention (`bolt.py`):
+Since 18 December 2026 the listing `https://www.boltenergie.be/fr/listes-des-prix` (`_LISTING_URL`,
+`bolt.py`) links each current card on Bolt's backend CDN (issue #210):
+
+```
+https://cdn.prod.backend.boltenergie.be/pdf/bolt/pricelists/<YYYY>/<slug>_<res|pro>_el_fr_<vlg|bru|wal>_<YYYYMMDD>.pdf
+```
+
+The date is the day the card applies from. The page links Bolt's own products (`bolt`, `online`,
+`fix`) under Flanders only and the Plenty ones under each region, the Brussels and Walloon ones only
+in the page's own `__NEXT_DATA__` table, which `_CARD_URL_RE` (`bolt.py`) reads like the anchors.
+On 18 December 2026 every regional copy had the ETag of the Flanders one, and each still prints all
+three regions. The card read is the newest one in force today, Brussels time, for the slug and
+segment: the region's own where the listing links one, else the Flanders one (`card_in_force`,
+`providers/_bolt_days.py`; `_in_force`, `bolt.py`). A card linked before its first day does not
+bill yet, and a pro card never borrows the res one. The CDN held only the December cards on
+18 December 2026 and answered any other with a 403, which `is_transient_fetch_error` reads as
+transient.
+
+Bolt also sells four "Dynamique" products since December 2026 (`dynamic`, `dynamic_online`,
+`plenty_dynamic`, `plenty_dynamic_online`). On 18 December 2026 each was the very file of the
+variable card it is named after, same ETag in every region and both segments, sold on the
+quarter-hour settlement every variable contract already asks about. `discover` counts each as that
+card's slug (`_SAME_CARD`, `bolt.py`), and no contract was added for them.
+
+Up to 17 December 2026 the listing linked the old file host, where every card up to December 2026
+is still filed:
 
 ```
 fix cards:  https://files.boltenergie.be/pricelists/fix/<slug>_res_el_fr_<YYYYMM>.pdf
 var cards:  https://files.boltenergie.be/pricelists/var/<slug>_res_el_fr_<version>.pdf
 ```
 
-Fixed cards roll monthly via a `YYYYMM` suffix, and a card Bolt reissues within its month is filed
-under the month with a number after it: March 2026's first cards are for the 1st to the 13th and
-say so in their title (`01/03/2026-13/03/2026 - résidentiel`), and `<YYYYMM>_2` is the card for the
-14th to the 31st (15,61 c€/kWh on Bolt Fixe where the first card prints 12,98; 14,93 against 12,45
-on the professional cards). The fetch and the probe read the listing for a fixed card too and take
-the highest reissue of the month it links (`_fixed_suffix`, `bolt.py`); a listing that does not
-load, or links none, leaves the month's own card read, as before (`_fixed_listing`). A past month
+A listing that links that host and no card on the CDN is still read as it was then (`_FILED_URL_RE`
+and `_filed_suffix`, `bolt.py`); an old link beside CDN ones is not read, since that host keeps
+superseded cards. The card archive replays every row it read up to 17 December 2026 on the listing
+it read then, and the 144 live rows of September to December 2026 would otherwise no longer replay.
+A row that does not replay is not settled in place either. Past fixed months and days are read on
+that host (`_document_url`); whether Bolt files the months after December 2026 there is not known
+yet.
+
+There, fixed cards roll monthly via a `YYYYMM` suffix, and a card Bolt reissues within its month is
+filed under the month with a number after it: March 2026's first cards are for the 1st to the 13th
+and say so in their title (`01/03/2026-13/03/2026 - résidentiel`), and `<YYYYMM>_2` is the card for
+the 14th to the 31st (15,61 c€/kWh on Bolt Fixe where the first card prints 12,98; 14,93 against
+12,45 on the professional cards). The old listing is read for the highest reissue of the month it
+links (`fixed_suffix`, `providers/_bolt_days.py`); on the CDN a reissue is simply the card filed
+under its own first day. A past month
 is the card in force on its last day (`card_on_last_day`, `providers/_bolt_days.py`): a card naming days that end before the
 month does is passed over for its `_2` reissue, which is what the fetch read as the month ended.
 The card archive's March 2026 row is the first card, so with the archive on a contract signed that
@@ -69,23 +102,23 @@ or off. The day's card is not settled in place as a month's row is, since the co
 its rates and its feed-in coefficients off it. Variable cards are not read by the day: Bolt put up
 two June 2026 versions, `_11` on 4 June and `_12` on 22 June, and `_12` prints only the Walloon
 and Brussels columns of its tax table, which the reader, built for three, does not parse.
-Variable cards carry a version number that Bolt
-bumps in place on no fixed schedule, leaving every superseded file served, so a pinned version
-keeps returning 200 and parsing cleanly while billing an old formula. `_resolve_variable_suffix`
-(`bolt.py`) therefore reads the version off the listing on every fetch rather than trusting a
-constant. A pinned `_11` billed June's formula for ten weeks after `_13` shipped on 2026-08-01.
+On the old host variable cards carried a version number that Bolt
+bumped in place on no fixed schedule, leaving every superseded file served, so a pinned version
+kept returning 200 and parsing cleanly while billing an old formula. `_card_url` (`bolt.py`)
+therefore reads the card off the listing on every fetch rather than trusting a constant, and
+compares an old listing's versions as numbers. A pinned `_11` billed June's formula for ten weeks
+after `_13` shipped on 2026-08-01.
 When the listing cannot be read the fetch fails in the fetch helper's words, so a timeout or a
 5xx stays transient and the coordinator keeps the card it holds; a listing that advertises no
 such card fails as the catalog change it is. Up to 0.34.8 both fell back to a fixed version,
 `_13`, which on 1 October 2026 was September's card: still served, still parsing, and billing
 last quarter's 14,18 c/kWh where October's card prints 19,05.
 
-The version is resolved **per (slug, segment)**, not once for the whole variable family. The four
-slugs and both segments happen to sit on the same version today, but nothing enforces that, and a
-global maximum would build a URL that does not exist for any slug whose counter lagged - trading a
-stale card for a 404 on that product. The `_fr_` token means the French-language card;
-all three regions still live inside that one French document. The listing page
-`https://www.boltenergie.be/fr/listes-des-prix` (`bolt.py`) links every current PDF directly.
+The card is resolved **per (slug, segment)**, not once for the whole family. The slugs and both
+segments happened to move together, but nothing enforces that, and a global maximum would build a
+URL that does not exist for any slug whose card lagged - trading a stale card for a missing one on
+that product. The `_fr_` token means the French-language card; all three regions still live inside
+that one French document.
 
 ## Contracts
 
@@ -223,7 +256,7 @@ most two line breaks on.
 ### The professional editions
 
 Bolt publishes each product twice at the same path, with `_res_` or `_pro_` in the filename, so the
-pro lane is just `_ContractDef.segment` feeding `_document_url`. Three things differ on the card:
+pro lane is just `_ContractDef.segment` feeding `_in_force` and `_document_url`. Three things differ on the card:
 
 - **It prices excluding VAT at 21%**, so the snapshot carries `vat_rate=0.21`. The distribution
   block is still headed `TTC`, but its numbers match the other suppliers' ex-VAT tables to the
@@ -331,68 +364,58 @@ the printed indicative kept as the fallback for an entry with no ENTSO-E key. Bo
 ### `fetch` (current snapshot)
 
 `fetch(session, contract_id, region)` (`bolt.py`) validates the contract id, calls the shared
-`_fetch_pdf_text` to get `(url, text)`, then hands off to `parse_snapshot`. The download is factored
-into `_fetch_pdf_text` (`bolt.py`) precisely so `live_check.py` can fetch a card once and parse
-three region-specific snapshots from the same 5 MB text instead of paying for the round-trip three
-times.
+`_fetch_pdf_text` to get `(url, text)` of the region's card, then hands off to `parse_snapshot`.
+`live_check.py` reads the listing once, resolves each (contract, region) with `_in_force`, and
+downloads each distinct card once: Bolt's own products share one card across the three regions,
+the Plenty ones read a card per region.
 
-Two timing decisions live in this path:
+Two decisions live in this path:
 
 - **60 s PDF timeout** (`bolt.py`). The shared default is 30 s, but Bolt's CDN occasionally
-  needs well over that to deliver one 5 MB card. Issue #13 records all six fetches timing out for
+  needs well over that to deliver one card. Issue #13 records all six fetches timing out for
   around 25 minutes on 2026-05-09 while the URLs themselves were healthy. The 60 s budget lets a
   2-3x CDN slowdown still yield a snapshot instead of an `UpdateFailed`.
-- **Fixed-card previous-month fallback** (`bolt.py`). Fixed cards may not be published yet on
-  the 1st of the month, so for a `fix`-folder contract the extractor retries the previous month's
-  URL and the user keeps seeing plausible prices. The month boundary is computed in Brussels local
-  time (`dt_util.now()`), matching `_document_url`, so it never rolls back two months on the
-  new-month UTC seam. Bolt cards expose no parseable `valid_until`, so this fallback cannot signal
-  staleness through it; the `_LOGGER.warning` at `bolt.py` is the only trace that last month's
-  card is being served. Variable-folder contracts do not get it at all (they re-raise,
-  `bolt.py`).
+- **No card stands in for one that does not read.** The address is the one the listing links, so
+  a failure is Bolt's or the network's, and the coordinator keeps the card it holds. A listing
+  that cannot be read fails the fetch in the fetch helper's words, a fixed card's too.
 
-  Because that trace is so thin, the path is narrow on purpose: **only a card that is genuinely
-  absent may take it.** Two things that are not absent cards re-raise instead — a card that
-  downloaded fine and carries no text layer (`CardNotReadableError`), and a fetch that failed
-  transiently (`is_transient_fetch_error`: a timeout, a 5xx, a 403). Either would serve last
-  month's prices with no Repairs card and no staleness signal, since the successful fallback fetch
-  resets the snapshot age. A transient error means this month's card is probably fine and simply
-  did not arrive, so failing lets the coordinator keep the snapshot it already holds — which is
-  this month's. An unpublished card answers 404, classified permanent, so the case the fallback
-  exists for still works.
+  Up to December 2026 a fixed card was addressed by its month on the old host, and a card that
+  answered 404 on the 1st was stood in for by the previous month's, with a `_LOGGER.warning` as the
+  only trace. The path was narrow on purpose: a card that downloaded fine and carried no text layer
+  (`CardNotReadableError`) and a fetch that failed transiently (a timeout, a 5xx, a 403) re-raised,
+  since either served last month's prices with no Repairs card and no staleness signal. Live-check
+  run 32223861276 is what the transient hole cost: a runner-wide network slowdown timed out three
+  fixed contracts, each quietly fell back a month, and the card-period gate then reported nine
+  stale-card failures against a supplier that was publishing normally. The CDN answers a card it
+  does not hold with a 403, so that path could no longer be taken at all, and it went.
 
-  Live-check run 32223861276 is what the transient hole cost: a runner-wide network slowdown timed
-  out three fixed contracts, each quietly fell back a month, and the card-period gate then reported
-  nine stale-card failures against a supplier that was publishing normally.
-
-The month suffix in `_document_url` is deliberately `dt_util.now()` (Brussels local) and not UTC
-(`bolt.py`): UTC would mis-key by last month for the first 1-2 Brussels hours of every month.
+"Today" is `dt_util.now()` (Brussels local) and not UTC (`bolt.py`), so the card turns over at the
+instant Bolt's does.
 
 ### `probe` (freshness)
 
-`probe` (`bolt.py`) resolves the card `fetch` reads, a variable card's version off the listing
-and a fixed card's month off the clock, with the reissue of it the listing links, and keys on its address and its own `Last-Modified`
-through `head_freshness_key` (`_pdf.py`). Plenty Online adds the Online card's, the one its formula
-is read off. The address moves with a new version or month; the header moves when Bolt overwrites
-a card in place, which it does: the October 2026 Online card was served from 30 September and
-replaced on 2 October at the same version. The probe used to key on the listing's `ETag`, which
-saw no such swap until the listing next changed. The key ignores `region` and is `None` for an
-unknown contract id, when the listing cannot be read, and when a card's HEAD fails or carries no
-header (a fixed card not yet published on the 1st answers 404): the coordinator's time-based TTL
-takes over.
+`probe` (`bolt.py`) resolves the card `fetch` reads in the entry's region off the listing
+(`_card_url`), and keys on its address and its own `Last-Modified` through `head_freshness_key`
+(`_pdf.py`). Plenty Online adds the Online card's, the one its formula is read off. The address
+moves with a new card; the header moves when Bolt overwrites a card in place, which it does: the
+October 2026 Online card was served from 30 September and replaced on 2 October at the same
+version. The probe used to key on the listing's `ETag`, which saw no such swap until the listing
+next changed. The key is `None` for an unknown contract id, when the listing cannot be read or
+links no such card, and when a card's HEAD fails or carries no header: the coordinator's
+time-based TTL takes over.
 
 ### `discover` (live-check coverage)
 
-`discover` (`bolt.py`) GETs the listing HTML and returns the set of `<folder>/<slug>` prefixes
-it links for residential electricity, matching `_CARD_URL_RE` (`bolt.py`) and filtering to the
-`res` segment, so it still diffs on folder/slug alone. That pattern is shared with the version
-resolver, and keeping it usable by both is why the version group is `\w+` and the match is
-case-insensitive: pinning it to `\d+` for the resolver's benefit silently narrowed discovery, and a
+`discover` (`bolt.py`) GETs the listing HTML and returns the slugs it links for residential
+electricity, matching `_CARD_URL_RE` (`bolt.py`) and filtering to the `res` segment, a Dynamique
+product counted as the card it is (`_SAME_CARD`). That pattern is shared with the card resolver,
+and keeping it usable by both is why the region and day groups are loose and the match is
+case-insensitive: pinning them for the resolver's benefit would silently narrow discovery, and a
 slug this pattern cannot see is a new product the catalog diff reports as silence. The file name is
 checked to end at `.pdf` before it is split, so a long name with no `.pdf` is read once. `live_check.py`
-diffs that against the registry's `{c.folder + '/' + c.slug for c in _CONTRACTS}` set, so a new Bolt
-product or a renamed slug surfaces as a coverage gap. On fetch failure it returns an empty set
-rather than raising.
+diffs that against the registry's `{c.slug for c in _CONTRACTS}` set, so a new Bolt product or a
+renamed slug surfaces as a coverage gap. On fetch failure it returns an empty set rather than
+raising.
 
 ### `fetch_for_month` (archive / YTD backfill)
 
@@ -930,12 +953,13 @@ Ordered by likelihood of breaking when Bolt re-renders or restructures a card:
 6. **`_extract_taxes` / `_extract_renewables`** (`_bolt_overlays.py`). Federal levy and
    certificats-verts misses raise; the connection-fee footnote `{0,4}` cap may need widening if Bolt
    adds markers.
-7. **URL construction** (`_document_url` `bolt.py`, `_resolve_variable_suffix` `bolt.py`).
-   A variable-version bump now resolves itself off the listing, and the live-check freshness gate
+7. **URL construction** (`_in_force` and `_document_url`, `bolt.py`; `card_in_force`,
+   `_bolt_days.py`). A new card resolves itself off the listing, and the live-check freshness gate
    fails the run if it ever stops doing so. What still needs a code change is a change in the
-   filename *shape* -- a version that grows a letter, or a folder or slug rename -- which
-   `_CARD_URL_RE` (`bolt.py`) would stop matching; `discover` (`bolt.py`) plus the
-   live-check coverage diff flag that case.
+   filename *shape* -- a day that stops being eight digits, a new region code, a host or slug
+   rename -- which `_CARD_URL_RE` (`bolt.py`) would stop matching, as the move to the CDN did on
+   18 December 2026 (issue #210); `discover` (`bolt.py`) plus the live-check coverage diff flag
+   that case.
 
 
 ### Wallonia Tarif Impact

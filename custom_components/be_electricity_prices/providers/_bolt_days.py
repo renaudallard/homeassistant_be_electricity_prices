@@ -23,13 +23,15 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Bolt's fixed cards: which one a month, or a day, is on.
+"""Bolt's cards: which one is in force today, and which one a past fixed
+month, or day, is on.
 
-A fixed card is filed under its month, and a card reissued within it under
-the month with "_2". The first card of March 2026 is for the 1st to the 13th
-and says so in its title ("01/03/2026-13/03/2026 - résidentiel"), and its
-reissue is for the 14th on ("14/03/2026 - 31/03/2026"). No other card on file
-names its days.
+The listing links each current card under the day it applies from. On the
+old file host a fixed card is filed under its month, and a card reissued
+within it under the month with "_2". The first card of March 2026 is for the
+1st to the 13th and says so in its title ("01/03/2026-13/03/2026 -
+résidentiel"), and its reissue is for the 14th on ("14/03/2026 -
+31/03/2026"). No other card on file names its days.
 
 The functions take the reader and the address builder from ``bolt.py``, so
 the card is read through the same fetch helper the rest of the provider uses.
@@ -49,8 +51,15 @@ TextReader = Callable[[str], Awaitable[str]]
 # The address of the card filed under a suffix: "202603", "202603_2".
 CardUrl = Callable[[str], str]
 
-# A fixed card's suffix on the listing: its month, and the number of a card
-# reissued within it ("202603_2" from 14 March 2026).
+# A card the listing links, as year, slug, segment, region and the day it
+# applies from: ("2026", "online", "res", "vlg", "20261201").
+Listed = tuple[str, str, str, str, str]
+
+# The day a listed card applies from.
+_DAY_RE = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})")
+
+# A fixed card's suffix on the old host's listing: its month, and the number
+# of a card reissued within it ("202603_2" from 14 March 2026).
 _FIXED_SUFFIX_RE = re.compile(r"(\d{6})(?:_(\d+))?")
 
 # The days a card is for, where its title names them.
@@ -60,13 +69,48 @@ _CARD_DAYS_RE = re.compile(
 )
 
 
+def _first_day(stamp: str) -> date | None:
+    """The day ``stamp``, "20261201", names, or None for a stamp that is no
+    day."""
+    found = _DAY_RE.fullmatch(stamp)
+    if found is None:
+        return None
+    try:
+        return date(*map(int, found.groups()))
+    except ValueError:
+        return None
+
+
+def card_in_force(
+    listed: Iterable[Listed], slug: str, segment: str, region: str, today: date
+) -> Listed | None:
+    """The card of ``slug`` and ``segment`` in force on ``today`` among those
+    the listing links: the latest to apply from ``today`` or before, filed
+    under ``region`` where the listing links one there, else under Flanders
+    ("vlg"), the only region it links Bolt's own products under. None where
+    it links neither. A card linked before its first day is not in force
+    yet: the card before it still bills."""
+    in_force = [
+        card
+        for card in listed
+        if card[1].lower() == slug
+        and card[2].lower() == segment
+        and (first := _first_day(card[4])) is not None
+        and first <= today
+    ]
+    filed = [card for card in in_force if card[3].lower() == region] or [
+        card for card in in_force if card[3].lower() == "vlg"
+    ]
+    return max(filed, key=lambda card: card[4]) if filed else None
+
+
 def fixed_suffix(
     listed: Iterable[tuple[str, str, str, str]], slug: str, segment: str, month: str
 ) -> str:
-    """``month``, or its highest reissue among the cards the listing links
-    (``listed``, as folder, slug, segment and version) for the fixed card of
-    ``slug`` and ``segment``, "202603_2" where it links that: the card in
-    force."""
+    """``month``, or its highest reissue among the cards the old host's
+    listing links (``listed``, as folder, slug, segment and version) for the
+    fixed card of ``slug`` and ``segment``, "202603_2" where it links that:
+    the card in force."""
     reissues = [
         int(found.group(2))
         for folder, card_slug, card_segment, version in listed
