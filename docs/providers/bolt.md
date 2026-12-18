@@ -1129,6 +1129,12 @@ up to 0.42.1 every month of the first half of 2026 was credited the third quarte
 / -0,43: about 45 EUR too much for a modelled household exporting 3.246 kWh from January to
 September.
 
+A variable card keeps its title until Bolt retitles or replaces it: version 12, put up on 22 June
+2026 titled June and never rewritten since, was current until version 13 on 1 August, so no card
+was ever titled July. The archive files such a card, which has no end date, under each month it is seen in
+force in as well as the month it names, marked as a copy (`_seen_in_force`, `_copy_of`,
+`scripts/archive_cards.py`), so from now on a month like those has a row of its own card.
+
 The fixed cards print the same SPP-weighted table for the quarter before theirs, the single row
 of three indices before April 2026 (`quarter_injection_indices`), are archived by month, and carry
 the figures their table stands for (`with_table_figures`, `_bolt_cards.py`), which the fixed card

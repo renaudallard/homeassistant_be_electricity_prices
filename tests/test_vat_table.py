@@ -89,6 +89,27 @@ def test_the_table_is_written_from_the_rows_by_card_month(tmp_path: Path) -> Non
     assert (tmp_path / "vat.json").read_bytes() == before
 
 
+def test_a_card_seen_in_force_after_its_month_states_no_rate_for_it(
+    tmp_path: Path,
+) -> None:
+    """The archive files a card with no end date under each month it was
+    seen in force in as well. The rate it states is its own month's, so it
+    does not count toward the later month's."""
+    for supplier in ("eneco", "luminus", "ebem"):
+        _row(tmp_path, supplier, "x", "2027-01", 0.21)
+    _row(tmp_path, "bolt", "bolt_variable", "2027-01", 0.06)
+    copy = tmp_path / "cards/bolt/bolt_variable/flanders/2027-01.json"
+    row = json.loads(copy.read_text())
+    row.update(publication_label="Decembre 2026", valid_until=None, _copy_of="2026-12")
+    copy.write_text(json.dumps(row))
+    ac._write_vat(tmp_path)
+    table = json.loads((tmp_path / "vat.json").read_text())
+    assert table["residential"]["2027-01"] == {
+        "rate": 0.21,
+        "suppliers": ["ebem", "eneco", "luminus"],
+    }
+
+
 # The reader.
 
 

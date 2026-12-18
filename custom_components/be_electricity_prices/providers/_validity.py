@@ -327,3 +327,9 @@ def names_other_month(label: str, month: date) -> bool:
     """Whether a publication label names a month, and not ``month``'s."""
     end = label_month_end(label)
     return end is not None and (end.year, end.month) != (month.year, month.month)
+
+
+def names_earlier_month(label: str, month: date) -> bool:
+    """Whether a publication label names a month before ``month``'s."""
+    end = label_month_end(label)
+    return end is not None and (end.year, end.month) < (month.year, month.month)

@@ -3452,7 +3452,7 @@ def _check_vreg_ceiling_consensus(
         return
     rows = [
         row
-        for row in sorted(archive.glob("cards/*/*/flanders/????-??.json"))
+        for row in card_rows(archive, "cards/*/*/flanders/????-??.json")
         if (registered := _CONTRACTS_BY_ID.get(row.parts[-3])) is not None
         and not getattr(registered, "professional", False)
         and row.parts[-4] not in _OFF_MARKET_SUPPLIERS
@@ -3998,7 +3998,7 @@ def _check_federal_tax_consensus(
     """
     if archive is None:
         return
-    rows = sorted(archive.glob("cards/*/*/*/????-??.json"))
+    rows = card_rows(archive, "cards/*/*/*/????-??.json")
     residential = [
         row
         for row in rows
@@ -4190,7 +4190,7 @@ def _check_vat_consensus(archive: Path | None, today: date | None = None) -> Non
     """
     if archive is None:
         return
-    rows = sorted(archive.glob("cards/*/*/*/????-??.json"))
+    rows = card_rows(archive, "cards/*/*/*/????-??.json")
     residential = [
         row
         for row in rows
@@ -4400,7 +4400,8 @@ def _check_archive_row_months(archive: Path | None) -> None:
     happened to compare October rows that day. A row mirrored from a
     supplier's archive answers for the month it was asked for, whatever its
     title says, so it is left out: Ecopower's dynamic card stays in force
-    across months.
+    across months. So is a card with no end date naming an earlier month,
+    filed under each month it was seen in force in as well (``copied_row``).
     """
     if archive is None:
         return
@@ -4412,6 +4413,8 @@ def _check_archive_row_months(archive: Path | None) -> None:
         except (OSError, ValueError):
             continue
         if not isinstance(data, Mapping) or data.get("_via", "live") != "live":
+            continue
+        if copied_row(data, row.stem):
             continue
         label = str(data.get("publication_label") or "")
         named = label_month(label)
@@ -4466,7 +4469,7 @@ def _network_votes(
     """
     rows = [
         row
-        for row in sorted(archive.glob("cards/*/*/*/????-??.json"))
+        for row in card_rows(archive, "cards/*/*/*/????-??.json")
         if row.parts[-4] not in _OFF_MARKET_SUPPLIERS | _SHEET_NETWORK_SUPPLIERS
     ]
     month = _consensus_month(rows, today)
@@ -5775,6 +5778,40 @@ def label_month(label: str) -> tuple[int, int] | None:
         if num:
             return int(m.group(2)), num
     return None
+
+
+def copied_row(held: object, month: str) -> bool:
+    """Whether ``held``, the archive's row for ``month``, is a copy of an
+    earlier month's card, filed there for being seen in force in it
+    (``_seen_in_force``, scripts/archive_cards.py), not a card published for
+    that month: a live card with no end date, marked as a copy of the month
+    its label names."""
+    if not isinstance(held, Mapping) or held.get("_via", "live") != "live":
+        return False
+    label = held.get("publication_label")
+    named = label_month(label) if isinstance(label, str) else None
+    copy_of = held.get("_copy_of")
+    return (
+        held.get("valid_until") is None
+        and named is not None
+        and copy_of == f"{named[0]:04d}-{named[1]:02d}"
+        and copy_of < month
+    )
+
+
+def card_rows(archive: Path, pattern: str) -> list[Path]:
+    """The archive's rows ``pattern`` matches, less those :func:`copied_row`
+    names: the checks comparing a month's cards compare the cards published
+    for it."""
+    rows = []
+    for row in sorted(archive.glob(pattern)):
+        try:
+            held = json.loads(row.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            held = None
+        if not copied_row(held, row.stem):
+            rows.append(row)
+    return rows
 
 
 def _expect_card_period(prefix: str, contract_id: str, snap: object) -> None:

@@ -733,7 +733,10 @@ async def test_a_dropped_connection_to_justel_is_tried_again(
 async def test_a_card_is_filed_under_the_month_its_label_names(tmp_path: Path) -> None:
     """Seen in September, labelled August: filed under August, as a supplier
     publishing in arrears needs, while the text it read is kept under the
-    month it was seen in and the card points at it."""
+    month it was seen in and the card points at it. It has no end date, and
+    is filed under September as well only at a supplier whose card stays in
+    force past the month it names: Ecopower's, published after its month
+    with that month's realised index, bills no month after it."""
     summary = await ac.archive(
         tmp_path,
         extractors=[_extractor(_card_fetch("augustus 2026"))],
@@ -744,6 +747,7 @@ async def test_a_card_is_filed_under_the_month_its_label_names(tmp_path: Path) -
     card = json.loads(
         (tmp_path / "cards/acme/acme_fix/wallonia/2026-08.json").read_text()
     )
+    assert not (tmp_path / "cards/acme/acme_fix/wallonia/2026-09.json").exists()
     assert card["publication_label"] == "augustus 2026"
     assert card["_seen_on"] == "2026-09-11"
     assert card["energy"]["single"] == 0.2
@@ -3195,6 +3199,478 @@ async def test_a_retried_card_is_filed_under_the_month_it_names(
     assert json.loads((tmp_path / "unparsed.json").read_text()) == {
         "acme/acme_flex/wallonia/2026-10": held
     }
+
+
+def _titled_fetch(
+    session: _PdfSession,
+    valid_until: date | None = None,
+    supplier: str = "bolt",
+    index_realised: float | None = None,
+) -> Fetch:
+    """A fetch reading its card through the PDF seam, titled with what the
+    card's bytes say after "%PDF ", so a replay off the kept copy reads the
+    same title; a card saying "unreadable" downloads and does not parse."""
+
+    def render(payload: bytes) -> str:
+        return payload.decode()
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        replaying = isinstance(_session, ac._ReplaySession)
+        reader = session if PDF_URL in session.pdfs and not replaying else _session
+        text = await _pdf._pdf_text(
+            reader,  # type: ignore[arg-type]
+            PDF_URL,
+            variant="plain",
+            timeout=5,
+            render=render,
+        )
+        if "unreadable" in text:
+            raise ExtractorError("no rates on the card")
+        energy = (
+            FixedRates(single=0.2)
+            if index_realised is None
+            else VariableRates(
+                current=0.2,
+                formula_factor=0.5,
+                formula_base=0.085,
+                month_indexed=True,
+                index_realised=index_realised,
+            )
+        )
+        return make_snapshot(
+            supplier=supplier,
+            contract=contract,
+            energy=energy,
+            publication_label=text.removeprefix("%PDF "),
+            source_url=PDF_URL,
+            valid_until=valid_until,
+        )
+
+    return fetch
+
+
+JULY = datetime(2026, 7, 15, 6, 0, tzinfo=UTC)
+_BOLT_ROWS = "cards/bolt/acme_fix/wallonia"
+
+
+def _bolt(fetch: Fetch, **kwargs: Any) -> SupplierExtractor:
+    return _extractor(fetch, sid="bolt", **kwargs)
+
+
+def _row_of(out: Path, month: str) -> dict[str, Any]:
+    return dict(json.loads((out / _BOLT_ROWS / f"{month}.json").read_text()))
+
+
+def _label(out: Path, month: str) -> str:
+    return str(_row_of(out, month)["publication_label"])
+
+
+async def test_bolt_s_card_is_filed_under_the_month_it_is_seen_in_force(
+    tmp_path: Path,
+) -> None:
+    """Bolt's variable card of 22 June 2026, titled June, was current until
+    1 August, and filed under June alone July would hold no row. A
+    Bolt card with no end date naming an earlier month is filed under the
+    month it is seen in as well, marked as a copy of the month it names. A
+    card naming that month replaces it, and the earlier card seen again does
+    not go back over that."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    extractors = [_bolt(_titled_fetch(session))]
+    summary = await ac.archive(
+        out, extractors=extractors, pdf_dir=pdfs, now=JULY, sleep=_no_sleep
+    )
+    assert (summary.stored, summary.failed) == (2, [])
+    assert (out / "coverage/bolt.md").read_text().count("(copy of 2026-06)") == 1
+    june, copy = _row_of(out, "2026-06"), _row_of(out, "2026-07")
+    assert "_copy_of" not in june
+    assert copy.pop("_copy_of") == "2026-06"
+    assert copy == june
+    assert june["_seen_on"] == "2026-07-15"
+
+    session.pdfs[PDF_URL] = b"%PDF juillet 2026"
+    await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        now=JULY.replace(day=20),
+        sleep=_no_sleep,
+    )
+    assert (_label(out, "2026-06"), _label(out, "2026-07")) == (
+        "juin 2026",
+        "juillet 2026",
+    )
+    assert "_copy_of" not in _row_of(out, "2026-07")
+
+    session.pdfs[PDF_URL] = b"%PDF juin 2026"
+    await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        now=JULY.replace(day=25),
+        sleep=_no_sleep,
+    )
+    assert _label(out, "2026-07") == "juillet 2026"
+
+
+@pytest.mark.parametrize(
+    ("extractor", "copied"),
+    [
+        pytest.param(lambda fetch: _bolt(fetch), True, id="bolt"),
+        pytest.param(lambda fetch: _extractor(fetch), False, id="another supplier"),
+    ],
+)
+async def test_only_bolt_s_open_ended_card_is_copied(
+    tmp_path: Path, extractor: Callable[[Fetch], SupplierExtractor], copied: bool
+) -> None:
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    ex = extractor(_titled_fetch(session))
+    await ac.archive(tmp_path, extractors=[ex], now=JULY, sleep=_no_sleep)
+    rows = tmp_path / f"cards/{ex.id}/acme_fix/wallonia"
+    assert sorted(p.name for p in rows.iterdir()) == (
+        ["2026-06.json", "2026-07.json"] if copied else ["2026-06.json"]
+    )
+
+
+async def test_a_bolt_card_with_an_end_date_or_withdrawn_is_filed_alone(
+    tmp_path: Path,
+) -> None:
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    ended = _bolt(_titled_fetch(session, valid_until=date(2026, 6, 30)))
+    await ac.archive(tmp_path / "a", extractors=[ended], now=JULY, sleep=_no_sleep)
+    assert sorted(p.name for p in (tmp_path / "a" / _BOLT_ROWS).iterdir()) == [
+        "2026-06.json"
+    ]
+    # A product withdrawn by then bills every later month on its last card.
+    withdrawn = _bolt(_titled_fetch(session))
+    withdrawn = replace(
+        withdrawn,
+        contracts=tuple(
+            replace(c, withdrawn=date(2026, 7, 1)) for c in withdrawn.contracts
+        ),
+    )
+    await ac.archive(tmp_path / "b", extractors=[withdrawn], now=JULY, sleep=_no_sleep)
+    assert sorted(p.name for p in (tmp_path / "b" / _BOLT_ROWS).iterdir()) == [
+        "2026-06.json"
+    ]
+
+
+async def test_a_month_an_unreadable_card_was_current_in_is_not_filed_on_the_one_before(
+    tmp_path: Path,
+) -> None:
+    """Bolt's version 12 of 22 June 2026 does not parse, its tax table
+    printing two of the three regions, and a copy of version 11 would have
+    billed July on the card before it. Whether
+    the unreadable card was seen before the earlier card came back or after,
+    the month is left without a row. A run that read no bytes keeps the
+    copy."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    v12 = hashlib.sha256(b"%PDF unreadable").hexdigest()
+    key = "bolt/acme_fix/wallonia/2026-07"
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    extractors = [_bolt(_titled_fetch(session))]
+
+    # Seen first: named on the sheet by an earlier run.
+    out.mkdir()
+    (out / "unparsed.json").write_text(
+        json.dumps({key: [{"url": PDF_URL, "pdf": v12}]})
+    )
+    await ac.archive(
+        out, extractors=extractors, pdf_dir=pdfs, now=JULY, sleep=_no_sleep
+    )
+    assert (out / _BOLT_ROWS / "2026-06.json").exists()
+    assert not (out / _BOLT_ROWS / "2026-07.json").exists()
+    assert json.loads((out / "unparsed.json").read_text()) == {
+        key: [{"url": PDF_URL, "pdf": v12}]
+    }
+
+    # Seen after: the copy goes, though nothing else does.
+    (out / "unparsed.json").unlink()
+    await ac.archive(
+        out, extractors=extractors, pdf_dir=pdfs, now=JULY, sleep=_no_sleep
+    )
+    assert (out / _BOLT_ROWS / "2026-07.json").exists()
+    session.pdfs.clear()
+    await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        now=JULY.replace(day=16),
+        sleep=_no_sleep,
+    )
+    assert (out / _BOLT_ROWS / "2026-07.json").exists()
+    session.pdfs[PDF_URL] = b"%PDF unreadable"
+    summary = await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        now=JULY.replace(day=20),
+        sleep=_no_sleep,
+    )
+    assert summary.failed
+    assert (out / _BOLT_ROWS / "2026-06.json").exists()
+    assert not (out / _BOLT_ROWS / "2026-07.json").exists()
+
+
+async def test_a_failed_read_of_the_card_a_copy_holds_keeps_it(tmp_path: Path) -> None:
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    await ac.archive(
+        out,
+        extractors=[_bolt(_titled_fetch(session))],
+        pdf_dir=pdfs,
+        now=JULY,
+        sleep=_no_sleep,
+    )
+
+    async def fails(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        await _titled_fetch(session)(_session, contract, region)
+        raise ExtractorError("the index card did not read")
+
+    summary = await ac.archive(
+        out,
+        extractors=[_bolt(fails)],
+        pdf_dir=pdfs,
+        now=JULY.replace(day=16),
+        sleep=_no_sleep,
+    )
+    assert summary.failed
+    assert (out / _BOLT_ROWS / "2026-07.json").exists()
+
+
+async def test_a_settled_copy_gives_way_to_the_card_naming_its_month(
+    tmp_path: Path,
+) -> None:
+    """A copy carries the index its month settled at once settled, as any
+    row settled in place does, and that kept a row the walk must not write
+    an estimate over. A copy is not the month's card, so the card naming the
+    month replaces it whenever it is seen."""
+    out = tmp_path / "out"
+    session = _PdfSession({PDF_URL: b"%PDF octobre 2026"})
+    await ac.archive(
+        out,
+        extractors=[_bolt(_titled_fetch(session, index_realised=0.17))],
+        now=datetime(2026, 11, 20, 6, tzinfo=UTC),
+        sleep=_no_sleep,
+    )
+    assert _row_of(out, "2026-11")["_copy_of"] == "2026-10"
+    session.pdfs[PDF_URL] = b"%PDF novembre 2026"
+    await ac.archive(
+        out,
+        extractors=[_bolt(_titled_fetch(session, index_realised=0.2378))],
+        now=datetime(2026, 12, 1, 6, tzinfo=UTC),
+        sleep=_no_sleep,
+    )
+    november = _row_of(out, "2026-11")
+    assert november["publication_label"] == "novembre 2026"
+    assert "_copy_of" not in november
+    assert _row_of(out, "2026-12")["_copy_of"] == "2026-11"
+
+
+async def test_the_replay_keeps_a_copy_on_the_card_it_was_copied_from(
+    tmp_path: Path,
+) -> None:
+    """A copy replays under its month, marked as it was, and one whose card
+    now reads as another month's than the one it was copied from is kept as
+    it was, as a row filed under its title is."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    extractors = [_bolt(_titled_fetch(session))]
+    await ac.archive(
+        out, extractors=extractors, pdf_dir=pdfs, now=JULY, sleep=_no_sleep
+    )
+    session.pdfs.clear()
+    copy = out / _BOLT_ROWS / "2026-07.json"
+    before = copy.read_text()
+    summary = await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        reparse=True,
+        now=JULY.replace(day=16),
+        sleep=_no_sleep,
+    )
+    assert summary.unreplayable == []
+    assert copy.read_text() == before
+
+    row = json.loads(before)
+    row["_copy_of"] = "2026-05"
+    copy.write_text(json.dumps(row))
+    summary = await ac.archive(
+        out,
+        extractors=extractors,
+        pdf_dir=pdfs,
+        reparse=True,
+        now=JULY.replace(day=17),
+        sleep=_no_sleep,
+    )
+    assert summary.unreplayable == [
+        "bolt/acme_fix/wallonia/2026-07: reads 2026-06's card now, kept as it was"
+    ]
+    assert _row_of(out, "2026-07")["_copy_of"] == "2026-05"
+
+
+async def _no_settlement(
+    _session: Any, _contract: str, _region: str, _month: date, held: SupplierSnapshot
+) -> SupplierSnapshot:
+    return held
+
+
+@pytest.mark.parametrize("answer", ["juillet 2026", None])
+@pytest.mark.parametrize("settles_in_place", [False, True])
+async def test_the_supplier_archive_is_asked_over_a_copy(
+    tmp_path: Path, answer: str | None, settles_in_place: bool
+) -> None:
+    """A copy is the card before the month's, so the supplier's own archive
+    is asked for the month over it, as for a month with no row, at a supplier
+    that settles its months in place too; an archive with no card for it
+    leaves the copy."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
+    asked: list[date] = []
+
+    async def fetch_for_month(
+        _session: Any, contract: str, _region: str, month: date
+    ) -> SupplierSnapshot | None:
+        asked.append(month)
+        if answer is None or month != date(2026, 7, 1):
+            return None
+        return make_snapshot(
+            supplier="bolt",
+            contract=contract,
+            energy=FixedRates(single=0.24),
+            publication_label=answer,
+        )
+
+    extractor = replace(
+        _bolt(_titled_fetch(session)),
+        fetch_for_month=fetch_for_month,
+        settle_month=_no_settlement if settles_in_place else None,
+        settles_on_next_card=settles_in_place,
+    )
+    await ac.archive(
+        out, extractors=[extractor], pdf_dir=pdfs, now=JULY, sleep=_no_sleep
+    )
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        pdf_dir=pdfs,
+        backfill_months=1,
+        now=JULY.replace(month=8),
+        sleep=_no_sleep,
+    )
+    assert date(2026, 7, 1) in asked
+    july = _row_of(out, "2026-07")
+    if answer is None:
+        assert (july["publication_label"], july["_via"], july["_copy_of"]) == (
+            "juin 2026",
+            "live",
+            "2026-06",
+        )
+    else:
+        assert (july["publication_label"], july["_via"]) == (answer, "archive")
+        assert "_copy_of" not in july
+        assert summary.settled == 1
+
+
+async def test_a_copy_settled_in_place_stays_a_copy(tmp_path: Path) -> None:
+    """Bolt's variable months settle in place, a copy as any row held for
+    its month: the index it settled at is written on it, and it stays marked
+    as the copy it is."""
+    out = tmp_path / "out"
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        return make_snapshot(
+            supplier="bolt",
+            contract=contract,
+            energy=VariableRates(
+                current=0.2, formula_factor=0.5, formula_base=0.085, month_indexed=True
+            ),
+            publication_label="juin 2026",
+        )
+
+    async def settle(
+        _session: Any, _contract: str, _region: str, month: date, held: SupplierSnapshot
+    ) -> SupplierSnapshot:
+        assert month == date(2026, 7, 1)
+        assert isinstance(held.energy, VariableRates)
+        return replace(held, energy=replace(held.energy, index_realised=0.21))
+
+    extractor = replace(_bolt(fetch), settle_month=settle, settles_on_next_card=True)
+    await ac.archive(out, extractors=[extractor], now=JULY, sleep=_no_sleep)
+    summary = await ac.archive(
+        out,
+        extractors=[extractor],
+        backfill_months=1,
+        now=JULY.replace(month=8),
+        sleep=_no_sleep,
+    )
+    assert summary.settled == 1
+    july = _row_of(out, "2026-07")
+    assert (july["energy"]["index_realised"], july["_copy_of"]) == (0.21, "2026-06")
+
+
+async def test_a_retried_open_ended_card_is_filed_under_the_month_it_was_seen_in(
+    tmp_path: Path,
+) -> None:
+    """A Bolt card with no end date that no reader could read in October,
+    titled September, was in force in October: once read it is filed under
+    both, the October row as a copy, though not over a row either month
+    already has."""
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        return make_snapshot(
+            supplier="bolt",
+            contract=contract,
+            energy=FixedRates(single=0.21),
+            publication_label="septembre 2026",
+        )
+
+    held = [{"url": CARD_URL, "pdf": "abc"}]
+    (tmp_path / "unparsed.json").write_text(
+        json.dumps(
+            {
+                "bolt/acme_fix/wallonia/2026-10": held,
+                "bolt/acme_flex/wallonia/2026-10": held,
+            }
+        )
+    )
+    flex_september = tmp_path / "cards/bolt/acme_flex/wallonia/2026-09.json"
+    ac._write_card(
+        tmp_path,
+        "bolt",
+        "acme_flex",
+        "wallonia",
+        "2026-09",
+        make_snapshot(
+            supplier="bolt",
+            contract="acme_flex",
+            energy=FixedRates(single=0.25),
+            publication_label="septembre 2026",
+        ),
+        [],
+        NOW,
+        "live",
+    )
+    before = flex_september.read_text()
+    replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
+    summary = ac._Summary()
+    await ac._retry_unparsed(
+        tmp_path,
+        {"bolt": _bolt(fetch, contracts=("acme_fix", "acme_flex"))},
+        ac._Cards(tmp_path, None, "2026-10"),
+        replay,
+        NOW,
+        summary,
+    )
+    rows = tmp_path / "cards/bolt"
+    for month, copy_of in (("2026-09", None), ("2026-10", "2026-09")):
+        fix = json.loads((rows / f"acme_fix/wallonia/{month}.json").read_text())
+        assert (fix["energy"]["single"], fix.get("_copy_of")) == (0.21, copy_of)
+    flex = json.loads((rows / "acme_flex/wallonia/2026-10.json").read_text())
+    assert (flex["energy"]["single"], flex["_copy_of"]) == (0.21, "2026-09")
+    assert flex_september.read_text() == before
+    assert summary.replayed == 3
 
 
 def test_a_misread_card_another_month_s_row_reads_leaves_the_sheet(

@@ -9,6 +9,15 @@ filed under the month its own publication label names, so a supplier
 publishing in arrears (Ecopower's definitive card lands at the end of the
 month it covers) or ahead of time is filed where its card says; only a
 card whose label cannot be read is filed under the month it was seen in.
+A Bolt card with no end date whose label names an earlier month is in
+force in the month it is seen in as well (its variable card titled June
+2026 was current through July), so it is filed there too, marked as a copy
+of the month it names (``_copy_of``), unless that month holds a card naming
+it or one no reader could read was current in it. A card naming the month
+replaces it, a supplier's own archive is asked over it, and the checks
+comparing a month's cards leave it out (``copied_row``,
+scripts/live_check.py). Not every supplier's: Ecopower's card, published
+after its month with the index that month realised, bills no month after.
 
 Run daily by .github/workflows/archive_cards.yml against the card archive
 in ``be_price_cards``, which the integration reads for any month a
@@ -143,6 +152,7 @@ from homeassistant.helpers.json import json_dumps  # noqa: E402
 from live_check import (  # type: ignore[import-not-found]  # noqa: E402
     _fetch_with_retry,
     brussels_clock,
+    copied_row,
     escape_stdout,
     label_month,
 )
@@ -250,8 +260,9 @@ _LEGEND = (
     "was read, and `json` the card as the integration parsed it, both in this repository.",
     "A month marked `(mirror)` was copied from the supplier's own archive rather than",
     "captured while it was current; a month marked `(not parsed)` is a card the archive",
-    "holds but no reader could read, so there is no JSON to link; a blank cell is a",
-    "month the archive does not hold.",
+    "holds but no reader could read, so there is no JSON to link; a month marked",
+    "`(copy of YYYY-MM)` holds that earlier month's card, still in force in it; a blank",
+    "cell is a month the archive does not hold.",
 )
 # What a parse depends on: the extractors, the shared readers and rate
 # dataclasses beside them, the constants they key on, the codec the rows
@@ -877,6 +888,69 @@ def _card_month(snap: SupplierSnapshot, today: date) -> str:
     return _month_id(*named)
 
 
+# The suppliers whose card stays in force, under the month it names, until
+# another replaces it: Bolt's variable card of 22 June 2026, titled June, was
+# current until version 13 on 1 August. Not every card with no end date is
+# one: Ecopower publishes its card after its month, with the index that month
+# realised, which bills no month after it.
+_COPIED_SUPPLIERS = frozenset({"bolt"})
+
+
+def _seen_in_force(
+    ex: SupplierExtractor, contract: str, snap: SupplierSnapshot, seen_on: date
+) -> str | None:
+    """The month of ``seen_on`` where a card of ``_COPIED_SUPPLIERS`` with no
+    end date names an earlier month, else None.
+
+    Filed under the month it names alone, such a month holds no row, and
+    once the card is replaced no supplier serves it, so the live
+    card is filed under the month it was seen in as well, marked as a copy
+    (``_copy_of``), until a card naming that month comes. Not for a product
+    withdrawn by then, whose last card bills every later month as it is.
+    """
+    if ex.id not in _COPIED_SUPPLIERS or snap.valid_until is not None:
+        return None
+    withdrawn = next((c.withdrawn for c in ex.contracts if c.id == contract), None)
+    if withdrawn is not None and seen_on >= withdrawn:
+        return None
+    seen = _month_id(seen_on.year, seen_on.month)
+    return seen if _card_month(snap, seen_on) < seen else None
+
+
+def _named_month(row: dict[str, Any] | None) -> str | None:
+    """The month a held row's card names, or None where it names none."""
+    label = row.get("publication_label") if row is not None else None
+    named = label_month(label) if isinstance(label, str) else None
+    return _month_id(*named) if named is not None else None
+
+
+def _another_card(
+    read: Iterable[dict[str, str]], sources: Iterable[dict[str, str]]
+) -> bool:
+    """Whether the unreadable cards ``read`` name one ``sources`` do not.
+
+    Such a card was current in the month, which is then not the earlier
+    card's alone: a row :func:`_seen_in_force` filed there would bill the
+    month on the card before it. It would also take the unreadable card out
+    of unparsed.json, which drops an entry whose month has a row. So no such
+    row is written, and one held goes.
+    """
+    held = {digest_of(s["pdf"]) for s in sources if s.get("pdf")}
+    return any(digest_of(s["pdf"]) not in held for s in read if s.get("pdf"))
+
+
+def _drop_seen_in_force(path: Path, read: list[dict[str, str]]) -> None:
+    """Remove the row at ``path`` if :func:`_seen_in_force` filed it and
+    :func:`_another_card`, unreadable, was current in its month."""
+    row = _read_row(path)
+    if (
+        row is not None
+        and copied_row(row, path.stem)
+        and _another_card(read, row.get("_sources", []))
+    ):
+        path.unlink()
+
+
 # A card handed over inside a document rather than downloaded on its own:
 # OCTA+'s archive answers with {"TariffSheet":"data:application/pdf;base64,..."}.
 # The bytes are kept as a release asset like any other card, so storing the
@@ -1054,6 +1128,7 @@ def _write_card(
     now: datetime,
     via: str,
     seen_on: date | None = None,
+    copy_of: str | None = None,
 ) -> bool:
     """Write the card's month file; True when the file changed.
 
@@ -1063,7 +1138,8 @@ def _write_card(
     line so a day's diff on the archive is readable. ``via`` records which
     path produced it, ``live`` (today's card, filed by its label) or
     ``archive`` (the supplier's own archive, filed by the month asked for).
-    A replay passes the day the row was first captured as ``seen_on``.
+    A replay passes the day the row was first captured as ``seen_on``, and
+    ``copy_of`` is the month a card :func:`_seen_in_force` files names.
 
     A card read off its pixels is marked on the SOURCE that names it, by
     ``_source_entry``, not on the row: a row can read two documents and only
@@ -1081,6 +1157,8 @@ def _write_card(
     card["_seen_on"] = today.isoformat()
     card["_sources"] = sources
     card["_via"] = via
+    if copy_of is not None:
+        card["_copy_of"] = copy_of
     path = out / _ROWS / supplier / contract / region / f"{month_id}.json"
     existing = _read_row(path)
     if _same_card(existing, card):
@@ -1278,6 +1356,8 @@ class _Held:
     page: str | None
     # None for a card the archive holds but could not parse: there is no row.
     path: str | None
+    # The month a copy's card names (_seen_in_force), for a copy.
+    copy_of: str | None = None
 
 
 def _kept_rows(
@@ -1301,6 +1381,7 @@ def _kept_rows(
                 [digest_of(s["pdf"]) for s in sources if "pdf" in s],
                 pages[0] if pages else None,
                 path.relative_to(out).as_posix(),
+                row["_copy_of"] if copied_row(row, path.stem) else None,
             )
         )
     manifest = out / _MANIFEST
@@ -1355,6 +1436,8 @@ def _cell(
     parts.append(_link("json", archive_base_url, held.path))
     if held.via == "archive":
         parts.append("(mirror)")
+    if held.copy_of is not None:
+        parts.append(f"(copy of {held.copy_of})")
     return " ".join(parts)
 
 
@@ -1620,6 +1703,9 @@ def _write_vat(out: Path) -> None:
     }
     for path in sorted(out.glob(f"{_ROWS}/*/*/*/????-??.json")):
         row = _read_row(path)
+        if copied_row(row, path.stem):
+            # The card of an earlier month, which states that month's rate.
+            continue
         rate = (row or {}).get("taxes", {}).get("card_vat_rate")
         if not isinstance(rate, (int, float)):
             continue
@@ -2259,7 +2345,12 @@ async def _replay_row(
         summary.unreplayable.append(f"{label}: the archive path no longer settles it")
         return
     named = _card_month(snap, seen_on)
-    if row.get("_via", "live") == "live" and named != path.stem:
+    # Or a copy, still of the month it was copied from.
+    copy_of = row.get("_copy_of")
+    in_force = (
+        _seen_in_force(extractor, contract, snap, seen_on) if copy_of == named else None
+    )
+    if row.get("_via", "live") == "live" and path.stem not in (named, in_force):
         # The walk files a live card under the month it names, so a replay
         # reading another month's card read one the row never held: a resolver
         # fixed since the capture day asked an address the row never named,
@@ -2301,6 +2392,7 @@ async def _replay_row(
             now,
             row.get("_via", "live"),
             seen_on,
+            named if path.stem == in_force else None,
         ),
     )
     if changed is None:
@@ -2399,35 +2491,42 @@ async def _retry_unparsed(
         if snap is None or snap.provisional:
             continue
         captured = date(int(month[:4]), int(month[5:]), 15)
+        # The month it names, unless that one has a row, and the month it was
+        # captured in, where a card with no end date was in force too.
         named = _card_month(snap, captured)
-        if (
-            named != month
-            and (out / _ROWS / supplier / contract / region / f"{named}.json").exists()
-        ):
-            continue
-        read = _sources_of(memo, cards, out, month)
-        changed = _stored(
-            summary.unreplayable,
-            label,
-            functools.partial(
-                _write_card,
-                out,
-                supplier,
-                contract,
-                region,
-                named,
-                snap,
-                read,
-                now,
-                "live",
-                captured,
-            ),
-        )
-        if changed is None:
-            continue
-        summary.replayed += 1
-        if changed:
-            summary.reparsed += 1
+        filed_under = [
+            filed
+            for filed in (named, _seen_in_force(extractor, contract, snap, captured))
+            if filed is not None
+            and not (
+                out / _ROWS / supplier / contract / region / f"{filed}.json"
+            ).exists()
+        ]
+        read = _sources_of(memo, cards, out, month) if filed_under else []
+        for filed in filed_under:
+            changed = _stored(
+                summary.unreplayable,
+                label,
+                functools.partial(
+                    _write_card,
+                    out,
+                    supplier,
+                    contract,
+                    region,
+                    filed,
+                    snap,
+                    read,
+                    now,
+                    "live",
+                    captured,
+                    None if filed == named else named,
+                ),
+            )
+            if changed is None:
+                break
+            summary.replayed += 1
+            if changed:
+                summary.reparsed += 1
 
 
 def _rendered_afresh(
@@ -2587,6 +2686,8 @@ async def archive(
     # The cards a past month's fetch downloaded and answered None for, by
     # the month asked (_name_refused).
     refused: dict[str, list[dict[str, str]]] = {}
+    # What earlier runs could not read, by the same keys.
+    held_unreadable = _read_unparsed(out)
     stamp = out / _PARSER_STAMP
     parser = _parser_digest()
     stamped = _read_stamp(stamp, parser)
@@ -2599,6 +2700,10 @@ async def archive(
                 if ex.id in patience.given_up:
                     continue
                 label = f"{ex.id}/{contract}/{region}"
+                key = _unparsed_key(ex.id, contract, region, seen_month)
+                this_month = (
+                    out / _ROWS / ex.id / contract / region / f"{seen_month}.json"
+                )
                 memo.touched.clear()
                 cards.calls.clear()
                 _forget_earlier_reads()
@@ -2615,9 +2720,8 @@ async def archive(
                         summary.ocr_failed.append(line)
                     read = _unparsed_sources(cards)
                     if read:
-                        unreadable[
-                            _unparsed_key(ex.id, contract, region, seen_month)
-                        ] = read
+                        unreadable[key] = read
+                        _drop_seen_in_force(this_month, read)
                     if patience.note(ex.id, err):
                         summary.given_up.append(ex.id)
                     continue
@@ -2630,6 +2734,7 @@ async def archive(
                 if (
                     month_id < seen_month
                     and held is not None
+                    and not copied_row(held, month_id)
                     and (held.get("_via") == "archive" or _settled_row(held))
                 ):
                     # A closed month the supplier's archive has answered for,
@@ -2638,35 +2743,65 @@ async def archive(
                     # card has not moved on yet: the estimate it prints must
                     # not go back over the settled row.
                     summary.unchanged += 1
-                    cards.file(month_id, (s["pdf"] for s in sources if "pdf" in s))
-                    continue
-                changed = _stored(
-                    summary.failed,
-                    label,
-                    functools.partial(
-                        _write_card,
-                        out,
-                        ex.id,
-                        contract,
-                        region,
-                        month_id,
-                        snap,
-                        sources,
-                        now,
-                        "live",
-                    ),
-                )
-                if changed is None:
-                    _name_misread(
-                        unreadable,
-                        _unparsed_key(ex.id, contract, region, seen_month),
+                else:
+                    changed = _stored(
+                        summary.failed,
+                        label,
+                        functools.partial(
+                            _write_card,
+                            out,
+                            ex.id,
+                            contract,
+                            region,
+                            month_id,
+                            snap,
+                            sources,
+                            now,
+                            "live",
+                        ),
+                    )
+                    if changed is None:
+                        _name_misread(unreadable, key, sources)
+                        _drop_seen_in_force(this_month, unreadable.get(key, []))
+                        continue
+                    if changed:
+                        summary.stored += 1
+                    else:
+                        summary.unchanged += 1
+                # The month the card was seen in force in, unless a card
+                # naming it is held there or one no reader could read was
+                # current in it, by this run or an earlier one.
+                if (
+                    _seen_in_force(ex, contract, snap, today) is not None
+                    and _named_month(_read_row(this_month)) != seen_month
+                    and not _another_card(
+                        [
+                            *_as_sources(held_unreadable.get(key, [])),
+                            *unreadable.get(key, []),
+                        ],
                         sources,
                     )
-                    continue
-                if changed:
-                    summary.stored += 1
-                else:
-                    summary.unchanged += 1
+                ):
+                    copied = _stored(
+                        summary.failed,
+                        label,
+                        functools.partial(
+                            _write_card,
+                            out,
+                            ex.id,
+                            contract,
+                            region,
+                            seen_month,
+                            snap,
+                            sources,
+                            now,
+                            "live",
+                            None,
+                            month_id,
+                        ),
+                    )
+                    if copied:
+                        summary.stored += 1
                 cards.file(month_id, (s["pdf"] for s in sources if "pdf" in s))
             # What a held row is read again with before it is settled in place
             # (_reparsed): the kept cards, as the replay has them.
@@ -2696,10 +2831,15 @@ async def archive(
                     # nothing else would ever download that card again, and
                     # the upload is only ever offered what a run downloaded.
                     reoffer = cards.missing(held)
-                    if held is not None and not (
-                        ex.settles_on_next_card
-                        and _awaits_settlement(held, in_place=settle is not None)
-                    ):
+                    awaits = ex.settles_on_next_card and _awaits_settlement(
+                        held, in_place=settle is not None
+                    )
+                    # A copy filed for being seen in force (_seen_in_force) is
+                    # the card before the month's, so the supplier's own
+                    # archive is asked over it, as over a month with no row,
+                    # unless it is still to be settled in place.
+                    copy = copied_row(held, month_id) and not awaits
+                    if held is not None and not (copy or awaits):
                         if not reoffer:
                             continue
                         settle = None
@@ -2708,6 +2848,8 @@ async def archive(
                     first = date(int(month_id[:4]), int(month_id[5:]), 1)
                     fetch_for_month = ex.month_fetcher(contract, region, first)
                     fetch: Callable[[], Awaitable[SupplierSnapshot | None]]
+                    if copy:
+                        settle = None
                     if settle is not None and (
                         fetch_for_month is not None or (held is not None and back == 1)
                     ):
@@ -2808,13 +2950,15 @@ async def archive(
                     # still asked again; written now, the leg that settled
                     # outlives the next card being the live one.
                     sources = _sources_of(memo, cards, out, seen_month)
-                    via, seen = "archive", None
+                    via, seen, copy_of = "archive", None, None
                     if settle is not None and held is not None:
                         # The card's own sources: the next card only named an
                         # index, which the row now carries, and under the live
-                        # address it would replay as this month's card.
+                        # address it would replay as this month's card. A copy
+                        # stays one.
                         sources = held.get("_sources", [])
                         via = held.get("_via", "live")
+                        copy_of = held.get("_copy_of")
                         if held.get("_seen_on"):
                             seen = date.fromisoformat(held["_seen_on"])
                     written = _stored(
@@ -2832,6 +2976,7 @@ async def archive(
                             now,
                             via,
                             seen,
+                            copy_of,
                         ),
                     )
                     if written is None:

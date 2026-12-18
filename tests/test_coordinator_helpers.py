@@ -5431,28 +5431,43 @@ async def test_an_archive_row_says_whether_it_was_caught_live(
 
 
 @pytest.mark.parametrize(
-    ("label", "via", "taken"),
+    ("label", "via", "valid_until", "taken"),
     [
-        ("november 2026", {"_via": "live"}, False),
-        ("november 2026", {}, False),
-        ("oktober 2026", {"_via": "live"}, True),
+        ("november 2026", {"_via": "live"}, None, False),
+        ("november 2026", {}, None, False),
+        ("oktober 2026", {"_via": "live"}, None, True),
         # A card mirrored from a supplier's archive answers for the month it
         # was asked for: Ecopower's dynamic card stays in force across months.
-        ("november 2026", {"_via": "archive"}, True),
+        ("november 2026", {"_via": "archive"}, None, True),
         # A title naming no month says nothing either way.
-        ("Q4 2026", {"_via": "live"}, True),
+        ("Q4 2026", {"_via": "live"}, None, True),
+        # A copy of an earlier month's card with no end date, which the
+        # archive files under each month it was seen in force in: Bolt's
+        # variable card of June 2026 was current through July.
+        ("september 2026", {"_via": "live", "_copy_of": "2026-09"}, None, True),
+        # Not one unmarked, nor one with an end date.
+        ("september 2026", {"_via": "live"}, None, False),
+        (
+            "september 2026",
+            {"_via": "live", "_copy_of": "2026-09"},
+            date(2026, 9, 30),
+            False,
+        ),
     ],
 )
 async def test_an_archive_row_naming_another_month_is_not_taken(
-    label: str, via: dict[str, str], taken: bool
+    label: str, via: dict[str, str], valid_until: date | None, taken: bool
 ) -> None:
     """The archive files a live card under the month its title names, so a
     live row naming another month was written over, and would bill its month
     on that month's card: the replay of 3 November 2026 put Elegant's
     November card, 21,90 c€/kWh, in its October rows, where October's card
     printed 19,87 (issue #156). Such a row reads as one never written, so
-    the supplier's own archive answers for the month instead."""
-    row = _snapshot_to_dict(_archive_snapshot(label), dt_util.utcnow())
+    the supplier's own archive answers for the month instead. A copy of an
+    earlier month's card with no end date was in force in the month it is
+    filed under, and is taken."""
+    snapshot = replace(_archive_snapshot(label), valid_until=valid_until)
+    row = _snapshot_to_dict(snapshot, dt_util.utcnow())
     row.update(via)
 
     async def _body(*_args: object, **_kw: object) -> str:
