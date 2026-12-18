@@ -976,6 +976,17 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "contribution blank; the Dutch card is billed",
     ),
     (
+        "energiebe/energiebe_variable: fetch",
+        "ExtractorError: energie.be: the printed energy price 20.87 is not the "
+        "formula's 18.76 at the index it names",
+    ): (
+        date(2027, 1, 1),
+        "the card the contracts API has named since 17 December 2026 prints its "
+        "energy and feed-in prices at the indices of the 2 December card, 16,86 "
+        "and 8,68, but names 15,09 and 7,05 (issue #211); the formula is the "
+        "2 December card's, which entries keep billing",
+    ),
+    (
         "totalenergies/totalenergies_pro_proessential/flanders: French and Dutch "
         "cards agree",
         "the Dutch card does not read: ExtractorError: TotalEnergies: the first "
