@@ -5795,18 +5795,16 @@ def copied_row(held: object, month: str) -> bool:
     """Whether ``held``, the archive's row for ``month``, is a copy of an
     earlier month's card, filed there for being seen in force in it
     (``_seen_in_force``, scripts/archive_cards.py), not a card published for
-    that month: a live card with no end date, marked as a copy of the month
-    its label names."""
+    that month. Known by its shape, as in the gas archive: a live card with
+    no end date whose label names an earlier month."""
     if not isinstance(held, Mapping) or held.get("_via", "live") != "live":
         return False
     label = held.get("publication_label")
     named = label_month(label) if isinstance(label, str) else None
-    copy_of = held.get("_copy_of")
     return (
         held.get("valid_until") is None
         and named is not None
-        and copy_of == f"{named[0]:04d}-{named[1]:02d}"
-        and copy_of < month
+        and f"{named[0]:04d}-{named[1]:02d}" < month
     )
 
 

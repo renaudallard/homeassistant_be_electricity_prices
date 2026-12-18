@@ -2529,8 +2529,8 @@ three ids the integration uses, which are the directory names under
    `.xlsx` back. A card is filed under the month its
 own label names, which is what a supplier publishing in arrears (Ecopower's
 definitive card) or ahead needs. A Bolt card still current after the month it
-names is filed under each month it is seen in as well, marked as a copy, as
-its variable card titled June 2026 was through July, until a card
+names is filed under each month it is seen in as well, as its variable card
+titled June 2026 was through July, until a card
 naming that month comes. A month is rewritten only when the parse
 changed, and months more than 36 before the running one are dropped.
 

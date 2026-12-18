@@ -11,13 +11,15 @@ month it covers) or ahead of time is filed where its card says; only a
 card whose label cannot be read is filed under the month it was seen in.
 A Bolt card with no end date whose label names an earlier month is in
 force in the month it is seen in as well (its variable card titled June
-2026 was current through July), so it is filed there too, marked as a copy
-of the month it names (``_copy_of``), unless that month holds a card naming
-it or one no reader could read was current in it. A card naming the month
-replaces it, a supplier's own archive is asked over it, and the checks
-comparing a month's cards leave it out (``copied_row``,
-scripts/live_check.py). Not every supplier's: Ecopower's card, published
-after its month with the index that month realised, bills no month after.
+2026 was current through July), so it is filed there too, unless that month
+holds a card naming it or one no reader could read was current in it. Not
+every supplier's card is copied: Ecopower's, published after its month with
+the index that month realised, bills no month after. A card naming the month
+replaces such a copy, a supplier's own archive is asked over it, and the
+checks comparing a month's cards leave it out. A copy is known by its shape,
+as in the gas archive: a live card with no end date filed under a later
+month than the one it names (``copied_row``, scripts/live_check.py), whoever
+the supplier.
 
 Run daily by .github/workflows/archive_cards.yml against the card archive
 in ``be_price_cards``, which the integration reads for any month a
@@ -904,8 +906,8 @@ def _seen_in_force(
 
     Filed under the month it names alone, such a month holds no row, and
     once the card is replaced no supplier serves it, so the live
-    card is filed under the month it was seen in as well, marked as a copy
-    (``_copy_of``), until a card naming that month comes. Not for a product
+    card is filed under the month it was seen in as well, until a card naming
+    that month comes. Not for a product
     withdrawn by then, whose last card bills every later month as it is.
     """
     if ex.id not in _COPIED_SUPPLIERS or snap.valid_until is not None:
@@ -1128,7 +1130,6 @@ def _write_card(
     now: datetime,
     via: str,
     seen_on: date | None = None,
-    copy_of: str | None = None,
 ) -> bool:
     """Write the card's month file; True when the file changed.
 
@@ -1138,8 +1139,7 @@ def _write_card(
     line so a day's diff on the archive is readable. ``via`` records which
     path produced it, ``live`` (today's card, filed by its label) or
     ``archive`` (the supplier's own archive, filed by the month asked for).
-    A replay passes the day the row was first captured as ``seen_on``, and
-    ``copy_of`` is the month a card :func:`_seen_in_force` files names.
+    A replay passes the day the row was first captured as ``seen_on``.
 
     A card read off its pixels is marked on the SOURCE that names it, by
     ``_source_entry``, not on the row: a row can read two documents and only
@@ -1157,8 +1157,6 @@ def _write_card(
     card["_seen_on"] = today.isoformat()
     card["_sources"] = sources
     card["_via"] = via
-    if copy_of is not None:
-        card["_copy_of"] = copy_of
     path = out / _ROWS / supplier / contract / region / f"{month_id}.json"
     existing = _read_row(path)
     if _same_card(existing, card):
@@ -1356,7 +1354,7 @@ class _Held:
     page: str | None
     # None for a card the archive holds but could not parse: there is no row.
     path: str | None
-    # The month a copy's card names (_seen_in_force), for a copy.
+    # The month a copy's card names (copied_row), for a copy.
     copy_of: str | None = None
 
 
@@ -1381,7 +1379,7 @@ def _kept_rows(
                 [digest_of(s["pdf"]) for s in sources if "pdf" in s],
                 pages[0] if pages else None,
                 path.relative_to(out).as_posix(),
-                row["_copy_of"] if copied_row(row, path.stem) else None,
+                _named_month(row) if copied_row(row, path.stem) else None,
             )
         )
     manifest = out / _MANIFEST
@@ -2345,10 +2343,11 @@ async def _replay_row(
         summary.unreplayable.append(f"{label}: the archive path no longer settles it")
         return
     named = _card_month(snap, seen_on)
-    # Or a copy, still of the month it was copied from.
-    copy_of = row.get("_copy_of")
+    # Or a copy, still of the month its row's card names.
     in_force = (
-        _seen_in_force(extractor, contract, snap, seen_on) if copy_of == named else None
+        _seen_in_force(extractor, contract, snap, seen_on)
+        if named == _named_month(row)
+        else None
     )
     if row.get("_via", "live") == "live" and path.stem not in (named, in_force):
         # The walk files a live card under the month it names, so a replay
@@ -2392,7 +2391,6 @@ async def _replay_row(
             now,
             row.get("_via", "live"),
             seen_on,
-            named if path.stem == in_force else None,
         ),
     )
     if changed is None:
@@ -2519,7 +2517,6 @@ async def _retry_unparsed(
                     now,
                     "live",
                     captured,
-                    None if filed == named else named,
                 ),
             )
             if changed is None:
@@ -2796,8 +2793,6 @@ async def archive(
                             sources,
                             now,
                             "live",
-                            None,
-                            month_id,
                         ),
                     )
                     if copied:
@@ -2950,15 +2945,13 @@ async def archive(
                     # still asked again; written now, the leg that settled
                     # outlives the next card being the live one.
                     sources = _sources_of(memo, cards, out, seen_month)
-                    via, seen, copy_of = "archive", None, None
+                    via, seen = "archive", None
                     if settle is not None and held is not None:
                         # The card's own sources: the next card only named an
                         # index, which the row now carries, and under the live
-                        # address it would replay as this month's card. A copy
-                        # stays one.
+                        # address it would replay as this month's card.
                         sources = held.get("_sources", [])
                         via = held.get("_via", "live")
-                        copy_of = held.get("_copy_of")
                         if held.get("_seen_on"):
                             seen = date.fromisoformat(held["_seen_on"])
                     written = _stored(
@@ -2976,7 +2969,6 @@ async def archive(
                             now,
                             via,
                             seen,
-                            copy_of,
                         ),
                     )
                     if written is None:

@@ -7485,9 +7485,10 @@ def test_an_archive_row_holding_another_months_card_is_reported(
     with no mark being a live one. A row mirrored from a supplier's archive
     answers for its month whatever its title says, as Ecopower's dynamic card
     does across months, and a title naming no month says nothing. Nor does a
-    copy of an earlier month's card with no end date, which the archive files
-    under each month it was seen in force in as well; an earlier month's
-    card that is not marked a copy, or has an end date, is reported."""
+    card with no end date naming an earlier month, which the archive files
+    under each month it was seen in force in as well, known by that shape as
+    in the gas archive, whoever the supplier: an Ecopower card filed under
+    the month after it would pass too. One with an end date is reported."""
 
     def row(path: str, label: str, via: str | None = None, **extra: Any) -> None:
         target = tmp_path / "cards" / path
@@ -7505,25 +7506,18 @@ def test_an_archive_row_holding_another_months_card_is_reported(
     row("acme/acme_fix/flanders/2026-10.json", "november 2026")
     row("ecopower/ecopower_dbs/flanders/2025-02.json", "2025-01", "archive")
     row("social/social_engie/flanders/2026-10.json", "Q4 2026", "live")
-    row(
-        "bolt/bolt_variable/flanders/2026-07.json",
-        "Juin 2026",
-        "live",
-        _copy_of="2026-06",
-    )
+    row("bolt/bolt_variable/flanders/2026-07.json", "Juin 2026", "live")
     row("ecopower/ecopower_burgerstroom/flanders/2026-12.json", "2026-11", "live")
     row(
         "bolt/bolt_fix/flanders/2026-07.json",
         "juin 2026",
         None,
         valid_until="2026-06-30",
-        _copy_of="2026-06",
     )
     lc._check_archive_row_months(tmp_path)
     assert sorted(c.label for c in lc.CHECKS if not c.ok) == [
         "_archive: acme/acme_fix/flanders/2026-10 holds its month's card",
         "_archive: bolt/bolt_fix/flanders/2026-07 holds its month's card",
-        "_archive: ecopower/ecopower_burgerstroom/flanders/2026-12 holds its month's card",
         "_archive: elegant/elegant_flex/flanders/2026-10 holds its month's card",
     ]
     assert all(c.kind == "extractor" for c in lc.CHECKS)
@@ -7531,7 +7525,6 @@ def test_an_archive_row_holding_another_months_card_is_reported(
     for name in ("elegant/elegant_flex", "acme/acme_fix"):
         (tmp_path / "cards" / name / "flanders" / "2026-10.json").unlink()
     (tmp_path / "cards/bolt/bolt_fix/flanders/2026-07.json").unlink()
-    (tmp_path / "cards/ecopower/ecopower_burgerstroom/flanders/2026-12.json").unlink()
     lc._check_archive_row_months(tmp_path)
     assert [(c.ok, c.label) for c in lc.CHECKS] == [
         (True, "_archive: every live row holds its month's card")
@@ -7551,14 +7544,13 @@ def test_a_card_seen_in_force_after_its_month_votes_for_its_own_month(
         {c: SimpleNamespace(professional=False) for c in ("a_var", "b_var", "c_var")},
     )
 
-    def row(path: str, label: str, rate: float, copy_of: str | None = None) -> None:
+    def row(path: str, label: str, rate: float) -> None:
         target = tmp_path / "cards" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         data = {
             "publication_label": label,
             "valid_until": None,
             "taxes": {"card_vat_rate": rate},
-            **({"_copy_of": copy_of} if copy_of else {}),
         }
         target.write_text(json.dumps(data), encoding="utf-8")
 
@@ -7566,12 +7558,7 @@ def test_a_card_seen_in_force_after_its_month_votes_for_its_own_month(
         row(f"{supplier}/{supplier}_var/flanders/2026-12.json", "december 2026", 0.06)
     row("a/a_var/flanders/2027-01.json", "januari 2027", 0.21)
     for supplier in ("b", "c"):
-        row(
-            f"{supplier}/{supplier}_var/flanders/2027-01.json",
-            "december 2026",
-            0.06,
-            "2026-12",
-        )
+        row(f"{supplier}/{supplier}_var/flanders/2027-01.json", "december 2026", 0.06)
     today = date(2027, 1, 5)
     every = sorted(tmp_path.glob("cards/*/*/*/????-??.json"))
     rows = lc.card_rows(tmp_path, "cards/*/*/*/????-??.json")

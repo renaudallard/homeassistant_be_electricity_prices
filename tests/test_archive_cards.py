@@ -3271,9 +3271,8 @@ async def test_bolt_s_card_is_filed_under_the_month_it_is_seen_in_force(
     """Bolt's variable card of 22 June 2026, titled June, was current until
     1 August, and filed under June alone July would hold no row. A
     Bolt card with no end date naming an earlier month is filed under the
-    month it is seen in as well, marked as a copy of the month it names. A
-    card naming that month replaces it, and the earlier card seen again does
-    not go back over that."""
+    month it is seen in as well. A card naming that month replaces it, and
+    the earlier card seen again does not go back over that."""
     out, pdfs = tmp_path / "out", tmp_path / "pdfs"
     session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
     extractors = [_bolt(_titled_fetch(session))]
@@ -3283,8 +3282,6 @@ async def test_bolt_s_card_is_filed_under_the_month_it_is_seen_in_force(
     assert (summary.stored, summary.failed) == (2, [])
     assert (out / "coverage/bolt.md").read_text().count("(copy of 2026-06)") == 1
     june, copy = _row_of(out, "2026-06"), _row_of(out, "2026-07")
-    assert "_copy_of" not in june
-    assert copy.pop("_copy_of") == "2026-06"
     assert copy == june
     assert june["_seen_on"] == "2026-07-15"
 
@@ -3300,7 +3297,6 @@ async def test_bolt_s_card_is_filed_under_the_month_it_is_seen_in_force(
         "juin 2026",
         "juillet 2026",
     )
-    assert "_copy_of" not in _row_of(out, "2026-07")
 
     session.pdfs[PDF_URL] = b"%PDF juin 2026"
     await ac.archive(
@@ -3453,7 +3449,7 @@ async def test_a_settled_copy_gives_way_to_the_card_naming_its_month(
         now=datetime(2026, 11, 20, 6, tzinfo=UTC),
         sleep=_no_sleep,
     )
-    assert _row_of(out, "2026-11")["_copy_of"] == "2026-10"
+    assert _label(out, "2026-11") == "octobre 2026"
     session.pdfs[PDF_URL] = b"%PDF novembre 2026"
     await ac.archive(
         out,
@@ -3461,18 +3457,16 @@ async def test_a_settled_copy_gives_way_to_the_card_naming_its_month(
         now=datetime(2026, 12, 1, 6, tzinfo=UTC),
         sleep=_no_sleep,
     )
-    november = _row_of(out, "2026-11")
-    assert november["publication_label"] == "novembre 2026"
-    assert "_copy_of" not in november
-    assert _row_of(out, "2026-12")["_copy_of"] == "2026-11"
+    assert _label(out, "2026-11") == "novembre 2026"
+    assert _label(out, "2026-12") == "novembre 2026"
 
 
 async def test_the_replay_keeps_a_copy_on_the_card_it_was_copied_from(
     tmp_path: Path,
 ) -> None:
-    """A copy replays under its month, marked as it was, and one whose card
-    now reads as another month's than the one it was copied from is kept as
-    it was, as a row filed under its title is."""
+    """A copy replays under its month, and one whose card now reads as
+    another month's than its row names is kept as it was, as a row filed
+    under its title is."""
     out, pdfs = tmp_path / "out", tmp_path / "pdfs"
     session = _PdfSession({PDF_URL: b"%PDF juin 2026"})
     extractors = [_bolt(_titled_fetch(session))]
@@ -3494,7 +3488,7 @@ async def test_the_replay_keeps_a_copy_on_the_card_it_was_copied_from(
     assert copy.read_text() == before
 
     row = json.loads(before)
-    row["_copy_of"] = "2026-05"
+    row["publication_label"] = "mai 2026"
     copy.write_text(json.dumps(row))
     summary = await ac.archive(
         out,
@@ -3507,7 +3501,7 @@ async def test_the_replay_keeps_a_copy_on_the_card_it_was_copied_from(
     assert summary.unreplayable == [
         "bolt/acme_fix/wallonia/2026-07: reads 2026-06's card now, kept as it was"
     ]
-    assert _row_of(out, "2026-07")["_copy_of"] == "2026-05"
+    assert _label(out, "2026-07") == "mai 2026"
 
 
 async def _no_settlement(
@@ -3562,21 +3556,16 @@ async def test_the_supplier_archive_is_asked_over_a_copy(
     assert date(2026, 7, 1) in asked
     july = _row_of(out, "2026-07")
     if answer is None:
-        assert (july["publication_label"], july["_via"], july["_copy_of"]) == (
-            "juin 2026",
-            "live",
-            "2026-06",
-        )
+        assert (july["publication_label"], july["_via"]) == ("juin 2026", "live")
     else:
         assert (july["publication_label"], july["_via"]) == (answer, "archive")
-        assert "_copy_of" not in july
         assert summary.settled == 1
 
 
 async def test_a_copy_settled_in_place_stays_a_copy(tmp_path: Path) -> None:
     """Bolt's variable months settle in place, a copy as any row held for
-    its month: the index it settled at is written on it, and it stays marked
-    as the copy it is."""
+    its month: the index it settled at is written on it, and it stays the
+    copy it is, the June card."""
     out = tmp_path / "out"
 
     async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
@@ -3607,7 +3596,11 @@ async def test_a_copy_settled_in_place_stays_a_copy(tmp_path: Path) -> None:
     )
     assert summary.settled == 1
     july = _row_of(out, "2026-07")
-    assert (july["energy"]["index_realised"], july["_copy_of"]) == (0.21, "2026-06")
+    assert (july["energy"]["index_realised"], july["publication_label"]) == (
+        0.21,
+        "juin 2026",
+    )
+    assert ac.copied_row(july, "2026-07")
 
 
 async def test_a_retried_open_ended_card_is_filed_under_the_month_it_was_seen_in(
@@ -3615,8 +3608,7 @@ async def test_a_retried_open_ended_card_is_filed_under_the_month_it_was_seen_in
 ) -> None:
     """A Bolt card with no end date that no reader could read in October,
     titled September, was in force in October: once read it is filed under
-    both, the October row as a copy, though not over a row either month
-    already has."""
+    both, though not over a row either month already has."""
 
     async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
         return make_snapshot(
@@ -3664,11 +3656,11 @@ async def test_a_retried_open_ended_card_is_filed_under_the_month_it_was_seen_in
         summary,
     )
     rows = tmp_path / "cards/bolt"
-    for month, copy_of in (("2026-09", None), ("2026-10", "2026-09")):
+    for month in ("2026-09", "2026-10"):
         fix = json.loads((rows / f"acme_fix/wallonia/{month}.json").read_text())
-        assert (fix["energy"]["single"], fix.get("_copy_of")) == (0.21, copy_of)
+        assert fix["energy"]["single"] == 0.21
     flex = json.loads((rows / "acme_flex/wallonia/2026-10.json").read_text())
-    assert (flex["energy"]["single"], flex["_copy_of"]) == (0.21, "2026-09")
+    assert flex["energy"]["single"] == 0.21
     assert flex_september.read_text() == before
     assert summary.replayed == 3
 

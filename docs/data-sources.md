@@ -642,8 +642,8 @@ not hold (`names_other_month`, `providers/_validity.py`): the archive files a li
 the month its title names, so such a row was written over, as the replay of 3 November 2026
 did to four October rows with November's cards (issue #156). A row mirrored from a supplier's
 archive is not held to it, since Ecopower's dynamic card stays in force across months, nor
-is a copy of an earlier month's card with no end date (`_copy_of`, `names_earlier_month`),
-which the archive files under each month a Bolt card was seen in force in as well.
+is a card with no end date naming an earlier month (`names_earlier_month`), which the archive
+files under each month a Bolt card was seen in force in as well.
 A row holding a figure that is not a finite number of its unit's size counts as one the
 archive does not hold too (`_archived_snapshot_from_dict`, `snapshot_codec.py`): the archive is
 billed as it reads, and a broken or tampered row would bill a NaN, a string or 987 EUR/kWh. A

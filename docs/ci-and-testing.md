@@ -540,7 +540,8 @@ federal check above happened to catch, comparing October rows that day. Each suc
 under the extractor kind. A row mirrored from a supplier's archive answers for the month asked
 whatever its title says (Ecopower's dynamic card stays in force across months), and a title
 naming no month (the social tariff's "Q4 2026") says nothing, so neither is held to it, nor
-is a copy of an earlier month's card the archive marked as one (`copied_row`).
+is a card with no end date naming an earlier month, the shape of a copy the archive files
+under a month the card was seen in force in (`copied_row`).
 
 Three figures differ from the fleet by the card's structure and are left out of the vote
 (`_NETWORK_STRUCTURAL`): Bolt's
@@ -1326,16 +1327,17 @@ Three design points:
   covers, under the wrong month, and a supplier publishing ahead would overwrite the running
   month with next month's card. Only a label the function cannot read files under the day's
   month. A Bolt card with no end date whose label names an earlier month is filed under the
-  day's month as well (`_seen_in_force`, `_COPIED_SUPPLIERS`), marked `_copy_of` the month it
-  names: its variable card titled June 2026 was current through July, which would otherwise
-  hold no row. Ecopower's card has no end date either, but it lands after its month
-  with that month's realised index, so a copy of it would bill the month after as settled. Not
+  day's month as well (`_seen_in_force`, `_COPIED_SUPPLIERS`): its variable card titled June
+  2026 was current through July, which would otherwise hold no row. Ecopower's card has no end
+  date either, but it lands after its month with that month's realised index, so a copy of it
+  would bill the month after as settled. Not
   for a product withdrawn by then, not over a row whose card names that month, nor while
   `unparsed.json` or the run names another card for it that did not read (`_another_card`), and
   a copy goes when such a card turns up (`_drop_seen_in_force`). A card naming the month replaces
   a copy, settled or not, the backfill asks a supplier's own archive over a copy that awaits no
   settlement in place, and the checks comparing a month's cards leave copies out (`copied_row`,
-  `card_rows`, `scripts/live_check.py`).
+  `card_rows`, `scripts/live_check.py`). A copy is known by its shape, as in the gas archive: a
+  live card with no end date filed under a later month than its label names.
 - **What each parse read is kept too.** The run shares one text memo
   (`memoise_text_fetches`) so a listing page or a shared card is fetched and parsed once, and a
   small recording dict (`_RecordingMemo`, `scripts/archive_cards.py`) notes which memo

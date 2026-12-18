@@ -328,14 +328,13 @@ async def _archived_card_from_github(
         return None
     # A live row is filed under the month its card names, so one naming
     # another was written over (issue #156): the month is asked elsewhere.
-    # Not a copy of an earlier month's card with no end date, which the
-    # archive files under each month it was seen in force in as well.
+    # Not a card with no end date naming an earlier month, which the archive
+    # files under each month it was seen in force in as well.
     if (
         row.get("_via", "live") == "live"
         and names_other_month(snapshot.publication_label, year_month)
         and not (
-            isinstance(row.get("_copy_of"), str)
-            and snapshot.valid_until is None
+            snapshot.valid_until is None
             and names_earlier_month(snapshot.publication_label, year_month)
         )
     ):

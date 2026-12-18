@@ -5441,18 +5441,11 @@ async def test_an_archive_row_says_whether_it_was_caught_live(
         ("november 2026", {"_via": "archive"}, None, True),
         # A title naming no month says nothing either way.
         ("Q4 2026", {"_via": "live"}, None, True),
-        # A copy of an earlier month's card with no end date, which the
-        # archive files under each month it was seen in force in: Bolt's
-        # variable card of June 2026 was current through July.
-        ("september 2026", {"_via": "live", "_copy_of": "2026-09"}, None, True),
-        # Not one unmarked, nor one with an end date.
-        ("september 2026", {"_via": "live"}, None, False),
-        (
-            "september 2026",
-            {"_via": "live", "_copy_of": "2026-09"},
-            date(2026, 9, 30),
-            False,
-        ),
+        # An earlier month's card with no end date, which the archive files
+        # under each month it was seen in force in: Bolt's variable card of
+        # June 2026 was current through July. Not one with an end date.
+        ("september 2026", {"_via": "live"}, None, True),
+        ("september 2026", {"_via": "live"}, date(2026, 9, 30), False),
     ],
 )
 async def test_an_archive_row_naming_another_month_is_not_taken(
@@ -5463,9 +5456,9 @@ async def test_an_archive_row_naming_another_month_is_not_taken(
     on that month's card: the replay of 3 November 2026 put Elegant's
     November card, 21,90 c€/kWh, in its October rows, where October's card
     printed 19,87 (issue #156). Such a row reads as one never written, so
-    the supplier's own archive answers for the month instead. A copy of an
-    earlier month's card with no end date was in force in the month it is
-    filed under, and is taken."""
+    the supplier's own archive answers for the month instead. An earlier
+    month's card with no end date was in force in the month it is filed
+    under, and is taken."""
     snapshot = replace(_archive_snapshot(label), valid_until=valid_until)
     row = _snapshot_to_dict(snapshot, dt_util.utcnow())
     row.update(via)

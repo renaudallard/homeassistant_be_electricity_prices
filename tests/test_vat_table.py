@@ -100,7 +100,7 @@ def test_a_card_seen_in_force_after_its_month_states_no_rate_for_it(
     _row(tmp_path, "bolt", "bolt_variable", "2027-01", 0.06)
     copy = tmp_path / "cards/bolt/bolt_variable/flanders/2027-01.json"
     row = json.loads(copy.read_text())
-    row.update(publication_label="Decembre 2026", valid_until=None, _copy_of="2026-12")
+    row.update(publication_label="Decembre 2026", valid_until=None)
     copy.write_text(json.dumps(row))
     ac._write_vat(tmp_path)
     table = json.loads((tmp_path / "vat.json").read_text())
