@@ -2157,6 +2157,18 @@ def test_an_answer_of_before_17_december_still_names_its_card() -> None:
     )
 
 
+def test_a_card_the_older_answer_names_off_energie_be_s_host_is_none() -> None:
+    """The old key is held to the card host as the new one is: a document
+    it names elsewhere is no card of energie.be's."""
+    import json
+
+    old = json.loads((FIXTURES / "energiebe_contracts_2026_11.json").read_text())
+    for contract in old["contracts"]:
+        contract["contractTypeElRes"]["tariffDocument"] = "https://evil.test/card.pdf"
+    with pytest.raises(ExtractorError, match="no residential Variable card"):
+        _resolve(json.dumps(old), "Variable")
+
+
 def test_the_archive_reads_the_combined_card_where_a_month_has_one() -> None:
     """The month's electricity card held the feed-in until December 2026,
     whose row names the combined card beside it."""
