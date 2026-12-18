@@ -2133,6 +2133,30 @@ def test_the_contracts_api_names_the_combined_card() -> None:
     )
 
 
+def test_an_answer_of_before_17_december_still_names_its_card() -> None:
+    """The card archive's rows of September to mid-December 2026 hold the
+    contracts API's answer as it was, each entry naming its card as
+    tariffDocument; their replay reads the card that answer named. A key of
+    the 17 December shape wins where an entry names both."""
+    import json
+
+    body = (FIXTURES / "energiebe_contracts_2026_11.json").read_text()
+    assert _resolve(body, "Variable") == (
+        _BLOB + "Energie_be_Elek_Particulier_845a8a2ff1.pdf"
+    )
+    assert _resolve(body, "Fixed") == (
+        _BLOB + "VAST_Energie_be_RES_ELEK_pdf_f716a0f366.pdf"
+    )
+    both = json.loads((FIXTURES / "energiebe_contracts_2026_12_17.json").read_text())
+    for contract in both["contracts"]:
+        contract["contractTypeElRes"]["tariffDocument"] = (
+            _BLOB + "Energie_be_Elek_Particulier_845a8a2ff1.pdf"
+        )
+    assert _resolve(json.dumps(both), "Variable") == (
+        _BLOB + "elec_plus_injection_variable_residential_653aaf132d_cfab6c1b95.pdf"
+    )
+
+
 def test_the_archive_reads_the_combined_card_where_a_month_has_one() -> None:
     """The month's electricity card held the feed-in until December 2026,
     whose row names the combined card beside it."""

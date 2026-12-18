@@ -59,7 +59,9 @@ a `contractTypeElRes` blob URL per document that is replaced in place each month
 17 December 2026 that was one `tariffDocument`; since then it is `electricityDocument`,
 `injectionDocument` (variable and dynamic only), `gasDocument` (variable and fixed only) and
 `elecAndInjectionCombinedDocument`, the electricity card with its feed-in page after it,
-which is the one read (`_CARD_DOCUMENT`).
+which is the one read (`_CARD_DOCUMENT`). An entry naming no card by that key is read by
+`tariffDocument` (`_FORMER_CARD_DOCUMENT`): the card archive's rows of September to
+15 December 2026 hold the answer of before, and their replay reads the card it named.
 `_resolve_card_url` takes the `tariffType` and reads that entry's residential document and
 nothing else - `_TARIFF_TYPE` maps the contract id to it. The host matters: the site's front end calls this API on its own origin, and the
 `energie-production-api.azurewebsites.net` host behind it answers `401` on this path.

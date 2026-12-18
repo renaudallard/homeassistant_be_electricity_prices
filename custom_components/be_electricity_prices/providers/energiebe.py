@@ -129,6 +129,9 @@ _CONTRACTS_URL = "https://www.energie.be/api/v1/data/contracts"
 # fixed only) and the
 # electricity card with the feed-in page after it, the one read here.
 _CARD_DOCUMENT = "elecAndInjectionCombinedDocument"
+# The key it was named by before, which the card archive's rows of September
+# to mid-December 2026 hold, read where the entry names no card by the new one.
+_FORMER_CARD_DOCUMENT = "tariffDocument"
 # Where the contracts and archive APIs' documents sit: every card they
 # named in the archive and on 2026-11-06 was a blob on this host.
 _CARD_HOSTS = frozenset({"energie.blob.core.windows.net"})
@@ -443,7 +446,11 @@ async def _resolve_card_url(session: aiohttp.ClientSession, tariff_type: str) ->
         if contract.get("tariffType") != tariff_type:
             continue
         residential = contract.get("contractTypeElRes")
-        url = residential.get(_CARD_DOCUMENT) if isinstance(residential, dict) else None
+        url = (
+            residential.get(_CARD_DOCUMENT) or residential.get(_FORMER_CARD_DOCUMENT)
+            if isinstance(residential, dict)
+            else None
+        )
         # A non-string here would be str()-ed into a nonsense URL and fetched,
         # and a document off _CARD_HOSTS is no card of energie.be's; treat
         # either as a missing card instead.
