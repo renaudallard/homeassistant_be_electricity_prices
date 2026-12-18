@@ -1722,6 +1722,12 @@ the Repairs cards' retry fetch every time.
 | `entry_id` | every entry | Refresh only this config entry. An id that matches no loaded entry is refused with an error. |
 | `clear_history` | `false` | Also discard the cached **past** hourly prices that `current_year_cost` replays, and re-fetch them. Off by default because it re-fetches every day since 1 January (or since the first day of the quarter your contract started in, if you bill from the contract start) against a rate-limited endpoint. Only those days come back: the days before them, which `projected_year_cost` and the comparison pages credit a per-slot feed-in on, are not fetched again, so that credit is left out until a full year of day-ahead is held again. |
 
+The entry's **Refresh tariff card** button, under its device's diagnostic
+entities, fetches the card again and nothing else: the month cards and
+day-ahead prices this action drops are left alone. Any user can press it, so it
+fetches at most once a quarter of an hour and otherwise says when the next
+check can start.
+
 Without `clear_history` the past day-ahead cache is left alone, which is worth
 knowing when a year-to-date figure looks wrong: an ordinary refresh will not
 correct a wrong hourly price in it. Little else repairs that cache either, since a

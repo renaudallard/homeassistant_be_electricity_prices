@@ -949,6 +949,9 @@
     },
     "window_before_switch": {
       "message": "The days start before {switched}, the day the current contract took over: only its own days are priced."
+    },
+    "refresh_pressed_recently": {
+      "message": "The tariff was last checked at {last}; the next check can start from {next}."
     }
   },
   "issues": {
@@ -1186,6 +1189,11 @@
     "binary_sensor": {
       "tomorrow_prices_available": {
         "name": "Tomorrow prices available"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh tariff card"
       }
     }
   }

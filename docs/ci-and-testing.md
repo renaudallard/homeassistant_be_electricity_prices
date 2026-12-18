@@ -74,6 +74,7 @@ machinery.
 | `tests/test_aspiravi.py` | Aspiravi Energy extractor |
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
+| `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
 | `tests/test_cociter.py` | Cociter extractor |
 | `tests/test_custom.py` | Expert custom-formula supplier: its config flow, snapshot build and pricing |
 | `tests/test_custom_monthly_meters.py` | The custom monthly-average mode's formula per meter and its Belpex RLP index, on TotalEnergies' group-purchase card |

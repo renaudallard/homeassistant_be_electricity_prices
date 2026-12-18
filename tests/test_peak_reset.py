@@ -77,7 +77,8 @@ async def test_the_reset_clears_the_banked_months_once_confirmed(
 ) -> None:
     """The step names how many months go and clears nothing until it is
     submitted; then the running peak and every banked month are gone, on
-    disk too, and there is no button entity left to press."""
+    disk too, and there is no reset button left to press: the entry's one
+    button refreshes the tariff card."""
     entry = _flemish()
     entry.add_to_hass(hass)
     with ExitStack() as stack:
@@ -85,7 +86,9 @@ async def test_the_reset_clears_the_banked_months_once_confirmed(
             stack.enter_context(p)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        assert not hass.states.async_entity_ids("button")
+        assert hass.states.async_entity_ids("button") == [
+            "button.eneco_flanders_refresh_tariff_card"
+        ]
         coord = entry.runtime_data
         coord._peak_history = dict(_BANKED)
         coord._peak_kw = 4.2
@@ -185,7 +188,9 @@ async def test_setup_removes_the_old_reset_button(hass: HomeAssistant) -> None:
         await hass.async_block_till_done()
         assert all(entry.runtime_data for entry in entries)
         assert [registry.async_get(row.entity_id) for row in rows] == [None, None]
-        assert not [e for e in registry.entities.values() if e.domain == "button"]
+        assert {
+            e.unique_id for e in registry.entities.values() if e.domain == "button"
+        } == {f"{entry.entry_id}_refresh" for entry in entries}
         for entry in entries:
             await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

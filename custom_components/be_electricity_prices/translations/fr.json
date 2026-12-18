@@ -949,6 +949,9 @@
     },
     "window_before_switch": {
       "message": "Ces jours commencent avant le {switched}, jour où le contrat actuel a pris le relais : seuls ses propres jours sont calculés."
+    },
+    "refresh_pressed_recently": {
+      "message": "Le tarif a été vérifié pour la dernière fois à {last} ; la prochaine vérification peut commencer à partir de {next}."
     }
   },
   "issues": {
@@ -1186,6 +1189,11 @@
     "binary_sensor": {
       "tomorrow_prices_available": {
         "name": "Prix de demain disponibles"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Actualiser la carte tarifaire"
       }
     }
   }

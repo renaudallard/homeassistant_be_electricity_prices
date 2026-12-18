@@ -90,6 +90,11 @@
       "tomorrow_prices_available": {
         "default": "mdi:calendar-clock"
       }
+    },
+    "button": {
+      "refresh": {
+        "default": "mdi:refresh"
+      }
     }
   },
   "services": {

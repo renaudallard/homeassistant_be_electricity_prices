@@ -949,6 +949,9 @@
     },
     "window_before_switch": {
       "message": "Die dagen beginnen vóór {switched}, de dag waarop het huidige contract het overnam: alleen de eigen dagen ervan worden berekend."
+    },
+    "refresh_pressed_recently": {
+      "message": "Het tarief werd het laatst gecontroleerd om {last}; vanaf {next} kan het opnieuw worden gecontroleerd."
     }
   },
   "issues": {
@@ -1186,6 +1189,11 @@
     "binary_sensor": {
       "tomorrow_prices_available": {
         "name": "Prijzen voor morgen beschikbaar"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Tariefkaart vernieuwen"
       }
     }
   }

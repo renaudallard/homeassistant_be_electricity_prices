@@ -949,6 +949,9 @@
     },
     "window_before_switch": {
       "message": "Diese Tage beginnen vor dem {switched}, dem Tag, an dem der aktuelle Vertrag übernommen hat: nur seine eigenen Tage werden berechnet."
+    },
+    "refresh_pressed_recently": {
+      "message": "Der Tarif wurde zuletzt um {last} geprüft; ab {next} kann er erneut geprüft werden."
     }
   },
   "issues": {
@@ -1186,6 +1189,11 @@
     "binary_sensor": {
       "tomorrow_prices_available": {
         "name": "Preise für morgen verfügbar"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Tarifkarte aktualisieren"
       }
     }
   }

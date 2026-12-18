@@ -1,7 +1,7 @@
 # Entities, diagnostics, services
 
-This document covers the read-side of the integration: the sensor and
-binary_sensor entities that surface `coordinator.data` to Home
+This document covers the read-side of the integration: the sensor,
+binary_sensor and button entities that surface `coordinator.data` to Home
 Assistant, the diagnostics dump a bug reporter downloads, the five services
 (`refresh`, `cheapest_window`, `most_expensive_window`, `backfill_statistics`,
 `bill_cost`),
@@ -31,17 +31,24 @@ exactly one device carrying every entity below. Names come from
 
 ## Platform registration
 
-`const.py` lists the two entity platforms HA forwards the entry to:
+`const.py` lists the three entity platforms HA forwards the entry to:
 
 ```python
-PLATFORMS = ("sensor", "binary_sensor")
+PLATFORMS = ("sensor", "binary_sensor", "button")
 ```
 
-There used to be a button platform as well, holding one diagnostic button that
-reset the Flemish monthly peak. Any user allowed to press a button could press
-it and lose up to eleven banked months for good, so the reset is now an
-options-flow step, which only an administrator can open (see
-[Monthly peak reset](#monthly-peak-reset)).
+The button platform holds one diagnostic button, Refresh tariff card
+(`button.py`, unique id `{entry_id}_refresh`), as in the gas integration. It
+fetches the card again and nothing else (`async_refetch_card`): the month cards
+and day-ahead prices the `refresh` action drops stay with administrators. Any
+user allowed to press a button can press it, so a press within
+`MIN_FETCH_INTERVAL` (a quarter of an hour) of the last full tick, or of the
+last press, is refused with `refresh_pressed_recently`, which says when it can
+fetch again. It stays available, since pressing it is how an entry whose card
+cannot be read is retried. The platform once held a button that reset the
+Flemish monthly peak: any user could press it and lose up to eleven banked
+months for good, so that reset is an options-flow step, which only an
+administrator can open (see [Monthly peak reset](#monthly-peak-reset)).
 
 Services are registered once per HA process in `async_setup` (not per entry);
 see [Services](#services).
@@ -1004,7 +1011,7 @@ Top-level keys in `strings.json`:
 | `services` | names and field descriptions for the five services |
 | `exceptions` | `ServiceValidationError` messages |
 | `issues` | Repairs cards: `snapshot_stale`, `extractor_failed`, `extractor_unreachable`, `extractor_card_missing`, `extractor_unreadable`, `extractor_unreadable_no_prices`, `card_read_by_ocr`, `entsoe_auth_failed`, `supplier_deprecated`, `supplier_deprecated_no_successor`, `supplier_deprecated_ended`, `supplier_deprecated_ended_no_successor`, `contract_withdrawn`, `contract_withdrawn_no_spots`, `exclusive_night_rate_missing`, `impact_rates_missing`, `prosumer_tariff_missing`, `feed_in_uncredited`, `compensation_kva_missing`, `connection_fee_missing`, `brussels_power_term_missing`, `excise_law_unread`, `recorder_missing`, `direct_debit_unanswered`, `register_pair_incomplete`, `register_pair_covered`, `brussels_power_term_indicative`, `federal_levies_unread`, `bill_check_off` |
-| `entity` | entity names under `sensor.*` and `binary_sensor.*` |
+| `entity` | entity names under `sensor.*`, `binary_sensor.*` and `button.*` |
 
 Entity names are resolved by `translation_key`, which each description sets equal
 to its `key`, so a new sensor `key` must have a matching entry under

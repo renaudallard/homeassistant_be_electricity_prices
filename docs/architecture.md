@@ -159,6 +159,7 @@ relative to that package directory.
 | `sensor.py` | The sensor platform: current price, next-hour price, year-to-date cost, injection price, fixed-fee and energy-fund sensors, and diagnostic sensors. |
 | `sensor_values.py` | What the price sensors read off `CoordinatorData`: the current and next slot, the day's and tomorrow's average, minimum and maximum, the cheapest and dearest hours, and the today / tomorrow tables. |
 | `binary_sensor.py` | The `tomorrow_prices_available` binary sensor (ON once ENTSO-E has published the next-day curve). |
+| `button.py` | The diagnostic Refresh tariff card button: fetches the card again, at most once a quarter of an hour (`MIN_FETCH_INTERVAL`), since any user may press it. |
 | `icons.json` | The icons of the entities and services; an entity with a device class keeps the icon Home Assistant gives it. |
 | `markdown_text.py` | `escape_markdown`: text from outside the integration, such as what a supplier's server answered, made safe to place in a Repairs card, a fix flow, an options-flow page or an abort reason, which Home Assistant renders as markdown. |
 | `repairs.py` | The fix flow of the `snapshot_stale` Repairs card (`RetryFetchFlow`): fetches the entry's card again now and closes the card only when that cleared it. |
@@ -337,7 +338,7 @@ injection is VAT-exempt, so `InjectionRates` values are never VAT-inclusive
    |     +-- CoordinatorData(hourly={slot: PriceBreakdown}, resolution, ...)  coordinator.py
    |
    async_create_background_task(refresh)             # the refresh that reads the meters
-   async_forward_entry_setups(entry, PLATFORMS)      # sensor, binary_sensor
+   async_forward_entry_setups(entry, PLATFORMS)      # sensor, binary_sensor, button
    async_track_time_change(...) -> push at slot boundaries   __init__.py
    async_create_background_task(backfill_if_missing) # recorder backfill
         |
