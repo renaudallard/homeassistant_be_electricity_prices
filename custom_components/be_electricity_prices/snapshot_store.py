@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -53,7 +54,12 @@ from .const import (
     DOMAIN,
 )
 from .providers._pdf import is_transient_fetch_error, shown_text
-from .providers._validity import card_valid_until
+from .providers._validity import (
+    ahead_in_belgium,
+    card_valid_until,
+    label_month_end,
+    names_other_month,
+)
 from .providers.base import (
     CardNotReadableError,
     SupplierExtractor,
@@ -201,6 +207,9 @@ def _row_is_fresh(
     "octobre 2026", and were held on age alone.
     """
     if probe_key is not None:
+        key, held, month = (row.probe_key or "").partition(_HELD_IN)
+        if held:
+            return key == probe_key and month == f"{now.astimezone(_BELGIUM):%Y-%m}"
         return row.probe_key == probe_key
     age = now - row.fetched_at
     valid_until = card_valid_until(
@@ -225,7 +234,8 @@ def _adopted(
     """
     if probe_key is None:
         return row
-    return _SharedSnapshot(snapshot=row.snapshot, fetched_at=now, probe_key=probe_key)
+    kept = row.probe_key if row.probe_key and _HELD_IN in row.probe_key else probe_key
+    return _SharedSnapshot(snapshot=row.snapshot, fetched_at=now, probe_key=kept)
 
 
 async def fetch_shared(
@@ -313,6 +323,9 @@ async def fetch_shared(
 
     shared = cache.get(key)
     if not force and shared is not None and _row_is_fresh(shared, probe_key, now, ttl):
+        if _holds(shared.snapshot, None if local_is_stale else local):
+            assert local is not None
+            return SharedFetch(local, "local", probe_key, confirmed)
         row = _adopted(shared, probe_key, now)
         cache[key] = row
         return SharedFetch(row, "shared", probe_key, confirmed)
@@ -330,7 +343,7 @@ async def fetch_shared(
             cache[key] = _SharedSnapshot(
                 snapshot=row.snapshot,
                 fetched_at=row.fetched_at,
-                probe_key=probe_key if probe_key is not None else local.probe_key,
+                probe_key=row.probe_key if probe_key is not None else local.probe_key,
             )
         return SharedFetch(row, "local", probe_key, confirmed)
 
@@ -378,6 +391,9 @@ async def fetch_shared(
             and shared is not None
             and _row_is_fresh(shared, probe_key, locked_now, ttl)
         ):
+            if _holds(shared.snapshot, None if local_is_stale else local):
+                assert local is not None
+                return SharedFetch(local, "local", probe_key, confirmed)
             row = _adopted(shared, probe_key, locked_now)
             cache[key] = row
             return SharedFetch(row, "shared", probe_key, confirmed)
@@ -411,9 +427,27 @@ async def fetch_shared(
                 raise TimeoutError(
                     f"{supplier}: no card within {_CARD_FETCH_BUDGET_S} s"
                 ) from err
+            # A card put up before its month is not in force yet: the running
+            # month's own card stands in where the supplier's archive has it,
+            # read outside the budget, which the card online has spent.
+            running = (
+                await _running_month_card(session, extractor, contract, region)
+                if _not_begun(snap)
+                else None
+            )
             fetched_at = dt_util.utcnow()
-            row = _SharedSnapshot(
-                snapshot=snap, fetched_at=fetched_at, probe_key=probe_key
+            # Under the early card's key held to the running month alone: the
+            # key alone would vouch for the stand-in after its month.
+            row = (
+                _SharedSnapshot(
+                    snapshot=snap, fetched_at=fetched_at, probe_key=probe_key
+                )
+                if running is None
+                else _SharedSnapshot(
+                    snapshot=running,
+                    fetched_at=fetched_at,
+                    probe_key=_held_key(probe_key, fetched_at),
+                )
             )
             # Do not write the cache if the tuple was evicted mid-fetch (entry
             # removed, or supplier swapped). The row is still useful to the
@@ -422,6 +456,20 @@ async def fetch_shared(
                 cache[key] = row
                 failed.pop(key, None)
                 unreadable.pop(key, None)
+            if _holds(row.snapshot, None if local_is_stale else local):
+                # Else the card held, which bills today: kept, so a caller
+                # holding nothing still reads the early card, and taken by
+                # everyone once its month has begun. The supplier answered,
+                # so this is the fetch made.
+                assert local is not None
+                _LOGGER.debug(
+                    "%s/%s: %r is not in force yet, keeping %r",
+                    supplier,
+                    contract,
+                    row.snapshot.publication_label,
+                    local.snapshot.publication_label,
+                )
+                return SharedFetch(local, "fetch", probe_key, confirmed)
             return SharedFetch(row, "fetch", probe_key, confirmed)
         except Exception as err:  # handed back as a value
             # Any failure populates the negative cache so siblings back off.
@@ -453,6 +501,79 @@ async def fetch_shared(
             return SharedFetch(
                 None, "failed", probe_key, confirmed, err, message, fail_count
             )
+
+
+# "2026-12", which label_month_end leaves alone: Ecopower dates its card by the
+# month its index settled, an earlier one, so it says nothing here, where only
+# a month after today's counts.
+_ISO_MONTH_RE = re.compile(r"\s*(\d{4})-(0[1-9]|1[0-2])\s*")
+
+
+def _not_begun(snapshot: SupplierSnapshot) -> bool:
+    """Whether the card is put up before its month began: its title names a
+    month after today's in Belgium. EBEM, Dots, Frank and Trevion put their
+    next card up on the last day of the month before."""
+    label = snapshot.publication_label
+    end = label_month_end(label)
+    if end is not None:
+        return ahead_in_belgium(end.replace(day=1))
+    iso = _ISO_MONTH_RE.fullmatch(label)
+    return iso is not None and ahead_in_belgium(
+        date(int(iso.group(1)), int(iso.group(2)), 1)
+    )
+
+
+# What a stand-in's probe key carries after the probe's answer: the running
+# month it holds within, so the early card's key vouches for the running
+# month's card until that month is over and no further.
+_HELD_IN = "|held in "
+
+
+def _held_key(probe_key: str | None, now: datetime) -> str | None:
+    """The probe key a running month's stand-in is kept under."""
+    if probe_key is None:
+        return None
+    return f"{probe_key}{_HELD_IN}{now.astimezone(_BELGIUM):%Y-%m}"
+
+
+def _in_force(snapshot: SupplierSnapshot) -> bool:
+    """Whether the card bills today: its month has begun and it has not run
+    out (``card_valid_until``)."""
+    if _not_begun(snapshot):
+        return False
+    until = card_valid_until(snapshot.valid_until, snapshot.publication_label)
+    return until is None or until >= dt_util.now(_BELGIUM).date()
+
+
+def _holds(row: SupplierSnapshot, local: _SharedSnapshot | None) -> bool:
+    """Whether ``local``, the caller's own card, bills today in place of
+    ``row``, a card put up before its month."""
+    return _not_begun(row) and local is not None and _in_force(local.snapshot)
+
+
+async def _running_month_card(
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+) -> SupplierSnapshot | None:
+    """The running month's own card from the supplier's archive, or None
+    where it has none for the month, cannot be reached or answers another
+    month's."""
+    first = dt_util.now(_BELGIUM).date().replace(day=1)
+    fetch_for_month = extractor.month_fetcher(contract, region, first)
+    if fetch_for_month is None:
+        return None
+    try:
+        # Bounded as the card online is: it runs under the tuple's lock.
+        async with asyncio.timeout(_CARD_FETCH_BUDGET_S):
+            card = await fetch_for_month(session, contract, region, first)
+    except Exception as err:  # the card online still answers
+        _LOGGER.debug("%s card for %s not read: %s", extractor.id, first, err)
+        return None
+    if card is None or names_other_month(card.publication_label, first):
+        return None
+    return card
 
 
 def _shared_unreadable(

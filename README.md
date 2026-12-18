@@ -1339,6 +1339,9 @@ back a contract you left before the year began.
   give (Mega's professional cards, EnergyVision's Brussels cards), fall back
   to a 24 h time-based TTL,
   shortened to an hour once the card's own validity has run out.
+  A card a supplier puts up before its month (EBEM and Dots do on the
+  last day of the month before) waits for its month: the running month is
+  billed on its own card until midnight.
   Multiple entries pointing at the same
   `(supplier, contract, region)` tuple share their fetched snapshot
   through an in-memory cache, so the same PDF is never polled twice.
