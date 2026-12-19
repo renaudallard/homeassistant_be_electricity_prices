@@ -429,7 +429,7 @@ def indexed(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
     }
     monkeypatch.setattr(idx, "index_files", AsyncMock(return_value=files))
     # The products the script of 25 November lists, as a read of it holds.
-    monkeypatch.setattr(idx._HELD, "listed", frozenset(idx._PRODUCT_RE.findall(SCRIPT)))
+    monkeypatch.setattr(idx._HELD, "listed", idx.listed_products(SCRIPT))
     read: dict[str, list[str]] = {"cards": []}
     texts = {
         idx.SITE + V1: "energyvision_tiered_1800_dec.pdf",
@@ -734,3 +734,56 @@ async def test_a_document_filed_off_the_site_is_no_card_but_no_failure(
     assert held.complete
     assert 8586 not in files
     assert held.walked_to == 8586
+
+
+def test_the_script_lists_its_products_by_code_and_language() -> None:
+    listed = idx.listed_products(SCRIPT)
+    assert len(listed) == 29
+    assert ("GS1800V", "nl") in listed and ("GS1800V-WAL", "fr") in listed
+    assert ("GGS", "nl") not in listed
+
+
+async def test_an_unlisted_product_is_not_failed_by_the_index(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Goedkope groene stroom is never looked up in the index, so an index
+    whose walk fails, once the script told what it lists, fails it no more
+    than it did before the index was read at all."""
+    contract = ev._CONTRACTS_BY_ID["energyvision_goedkope_groene_stroom"]
+    card = contract.card("flanders")
+    tiered = ev._CONTRACTS_BY_ID[GS1800V]
+    tiered_card = tiered.card("flanders")
+    assert card is not None and tiered_card is not None
+
+    async def failing(_session: Any, url: str) -> str | None:
+        raise ExtractorError(f"HTTP 503 fetching {url}")
+
+    monkeypatch.setattr(idx, "_document", failing)
+    session: Any = None
+    assert await idx.index_of(session, contract, card) is None
+    assert idx._HELD.listed
+    assert await idx.index_of(session, contract, card) is None
+    with pytest.raises(ExtractorError, match="503"):
+        await idx.index_of(session, tiered, tiered_card)
+
+
+async def test_a_rebuilt_snapshot_drops_what_a_walk_held_under_it(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read again, a script whose snapshot now reaches past what a walk
+    held speaks for those ids: a document gone from it is gone."""
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert 8562 in held.walked
+    assert held.script_at is not None
+    held.script_at -= idx._SCRIPT_TTL_S
+    rebuilt = SCRIPT.replace("docSnapshot:{max:8490,", "docSnapshot:{max:8570,")
+    assert rebuilt != SCRIPT
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        return {idx.LISTING_URL: LISTING, SCRIPT_URL: rebuilt}[url]
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert 8562 not in files
+    assert all(doc > 8570 for doc in held.walked)

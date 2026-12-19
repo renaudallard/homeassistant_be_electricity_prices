@@ -90,8 +90,10 @@ NAME_RE = re.compile(
 )
 # The longest path a card's file is looked for in.
 _MAX_PATH = 512
-# Each product the script lists, by its code and language.
-_PRODUCT_RE = re.compile(r'code:"([^"<>\n]{1,40})",lang:"(nl|fr)"')
+# Each product the script lists, its code and its other fields, which name
+# its language (``energyvision._listed_codes`` reads the region and end).
+PRODUCT_RE = re.compile(r'\{code:"([A-Z0-9-]+)",([^{}]*)')
+_LANG_RE = re.compile(r'lang:"(nl|fr)"')
 # Where the files of the index sit: a path anywhere else is not a card.
 _FILES = "/sites/default/files/"
 _MAX_VERSION = 9
@@ -190,6 +192,15 @@ def replayed_index(paths: Iterable[str]) -> Iterator[None]:
         _REPLAYED.reset(token)
 
 
+def listed_products(script: str) -> frozenset[tuple[str, str]]:
+    """The code and language of each product the listing's script lists."""
+    return frozenset(
+        (code, lang.group(1))
+        for code, fields in PRODUCT_RE.findall(script)
+        if (lang := _LANG_RE.search(fields)) is not None
+    )
+
+
 def _setting(script: str, name: str, default: str) -> str:
     found = re.search(_SETTING_RE.format(name=name), script)
     return default if found is None else found.group(1)
@@ -225,7 +236,7 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
         raise ExtractorError(
             "EnergyVision: the listing script holds no document snapshot"
         )
-    listed = frozenset(_PRODUCT_RE.findall(script))
+    listed = listed_products(script)
     if not listed:
         raise ExtractorError("EnergyVision: the listing script lists no product")
     files_path = _setting(script, "filesPath", _FILES)
@@ -375,8 +386,16 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
                 await _read_script(session, held)
                 held.script_at = now
                 # Walked again from the snapshot: an id walked before may name
-                # another file now, and one passed over may answer.
+                # another file now, and one passed over may answer. What a walk
+                # held at or under the snapshot is the snapshot's to say, or an
+                # unlisted product's, which the index is not asked for.
                 held.walked_to, held.walked_at = held.snapshot_max, None
+                held.walked = {
+                    doc: path
+                    for doc, path in held.walked.items()
+                    if doc > held.snapshot_max
+                }
+                held.pending = {doc for doc in held.pending if doc > held.snapshot_max}
             if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
                 await _walk(session, held)
                 held.walked_at = now
@@ -471,7 +490,21 @@ async def index_of(
     names = indexed_as(contract, card)
     if names is None:
         return None
-    files = await index_files(session)
+
+    def unlisted() -> bool:
+        # Known once a script was read, a walk after it failing or not.
+        return (
+            _REPLAYED.get() is None and bool(_HELD.listed) and names not in _HELD.listed
+        )
+
+    if unlisted():
+        return None
+    try:
+        files = await index_files(session)
+    except ExtractorError:
+        if unlisted():
+            return None
+        raise
     if _REPLAYED.get() is None and names not in _HELD.listed:
         return None
     return build_index(files), *names

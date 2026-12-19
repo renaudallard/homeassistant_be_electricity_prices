@@ -132,6 +132,7 @@ from ._energyvision_contracts import (
     _ContractDef,
 )
 from ._energyvision_index import (
+    PRODUCT_RE,
     has_later_versions,
     index_of,
     indexed_url,
@@ -564,7 +565,6 @@ def _card_href_re(code: str, token: str) -> re.Pattern[str]:
 # and then taken whole: split around the folder name, a value naming it over
 # and over was read to its end again from each.
 _SCRIPT_SRC_RE = re.compile(r'src="((?=[^"]*/tariefkaarten)[^"]*)"')
-_PRODUCT_RE = re.compile(r'\{code:"([A-Z0-9-]+)",([^{}]*)')
 _SOLD_REGION_RE = re.compile(r'region:"(?:vlaanderen|wallonie)"')
 
 
@@ -586,7 +586,7 @@ async def _listed_codes(session: aiohttp.ClientSession) -> set[str]:
         return set()
     return {
         code.removesuffix("-WAL")
-        for code, fields in _PRODUCT_RE.findall(script)
+        for code, fields in PRODUCT_RE.findall(script)
         if 'end:"' not in fields and _SOLD_REGION_RE.search(fields)
     }
 
