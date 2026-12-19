@@ -1889,6 +1889,18 @@ out of the backfill, and `clear` leaves what it holds alone; once it is enabled
 or recorded again, a service call fills its history, and the next start fills
 that of `current_year_cost` by itself.
 
+An indexed contract's price history holds what the sensors showed at the
+time: while a month, or a quarter, is still running its index is not out, so
+they show the provisional rate, and that is what the recorder keeps. Once the
+index is published, `current_year_cost` and the `energy_rate` action bill the
+settled price, but the price history is not written again by itself. Run this
+action again over those months, without `clear`, and it overwrites them with
+the settled price. An Eneco contract signed on a Flex card from before April 2023,
+for instance, is billed on the quarter's Belpex-RLP, which Eneco lists only
+once the quarter is over, so its months show the card's printed rate until
+then. For months of last year, end the window on 1 January, so only the price
+sensors are rebuilt.
+
 States history (the per-entity timeline shown in the **History**
 view) is append-only by design and is not affected; only the
 long-term statistics tables are written.
