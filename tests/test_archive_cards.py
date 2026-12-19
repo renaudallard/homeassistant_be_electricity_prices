@@ -7358,3 +7358,53 @@ async def test_a_card_with_a_text_layer_that_fails_is_not_the_ocr_s(
     )
     assert len(summary.failed) == 1
     assert summary.ocr_failed == []
+
+
+def test_an_energyvision_replay_reads_its_row_s_cards_as_the_index() -> None:
+    """Only an EnergyVision row's replay gets an index, from the cards of
+    its own sources on the site; another supplier's replay reads none."""
+    from custom_components.be_electricity_prices.providers import (
+        _energyvision_index as idx,
+    )
+
+    own = [
+        {
+            "url": "https://www.energyvision.be/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412_1.pdf"
+        },
+        {"url": "https://www.energyvision.be/nl-be/tariefkaart"},
+        {
+            "url": "https://elsewhere.test/sites/default/files/2026-12/EV-1226-GS1800V-nl.pdf"
+        },
+    ]
+    with ac._row_index("energyvision", own):
+        assert idx._REPLAYED.get() == {
+            1: "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412_1.pdf"
+        }
+    assert idx._REPLAYED.get() is None
+    with ac._row_index("acme", own):
+        assert idx._REPLAYED.get() is None
+
+
+async def test_the_replay_enters_the_row_s_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``_replay_row`` reads the row inside ``_row_index``, with the row's
+    supplier and its own sources."""
+    aug = "https://acme.test/2608.pdf"
+    path = _settling_rows(tmp_path, monkeypatch, [(aug, "plain", "august card")], [])
+    entered: list[tuple[str, list[str]]] = []
+    real = ac._row_index
+
+    def row_index(supplier: str, own: list[dict[str, Any]]) -> Any:
+        entered.append((supplier, [s["url"] for s in own]))
+        return real(supplier, own)
+
+    monkeypatch.setattr(ac, "_row_index", row_index)
+
+    async def fetch_for_month(
+        session: Any, _contract: str, _region: str, _month: date
+    ) -> SupplierSnapshot | None:
+        return _settled("index=0.1")
+
+    await _replay_one(tmp_path, path, fetch_for_month)
+    assert entered == [("acme", [aug])]

@@ -554,3 +554,35 @@ async def test_without_the_index_a_month_is_asked_again(
     with pytest.raises(ExtractorError, match="network error fetching"):
         await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 12, 1))  # type: ignore[arg-type]
     assert archived.await_count == 0
+
+
+async def test_a_replay_reads_the_row_s_own_cards_as_the_index(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """The card archive's replay reads no listing: inside ``replayed_index``
+    the index is the row's own cards, so a row read on December's second
+    version reads it again, one read on the first does not meet the second,
+    and the site is never asked."""
+    monkeypatch.setattr(idx, "index_files", INDEX_FILES)
+    asked = AsyncMock(side_effect=AssertionError("the site was asked"))
+    monkeypatch.setattr(idx, "fetch_text", asked)
+    monkeypatch.setattr(idx, "_document", asked)
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    contract = ev._CONTRACTS_BY_ID[GS1800V]
+    card = contract.card("flanders")
+    assert card is not None
+    session: Any = None
+    with idx.replayed_index([V2, "/sites/default/files/2026-11/Persbericht.pdf"]):
+        assert await idx.index_files(session) == {1: V2}
+        later = await idx.later_card(
+            session, contract, card, date(2026, 12, 1), date(2026, 12, 18)
+        )
+        assert later == idx.SITE + V2
+    with idx.replayed_index([V1]):
+        assert (
+            await idx.later_card(
+                session, contract, card, date(2026, 12, 1), date(2026, 12, 18)
+            )
+            is None
+        )
+    asked.assert_not_awaited()

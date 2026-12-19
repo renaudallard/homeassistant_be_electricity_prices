@@ -247,7 +247,10 @@ signing day is asked again. The day printed beside a later version's product nam
 ("V04/12/2026") is taken out before the card's validity is read (`_VERSION_STAMP_RE`),
 since `parse_valid_until` would read it as the day the card runs to. A Brusol card, and a
 product named another way (`_ContractDef.file_name`), is not looked up in the index
-(`indexed_as`).
+(`indexed_as`). The card archive's replay reads no listing: inside `replayed_index`, which
+`scripts/archive_cards.py` enters for an EnergyVision row (`_row_index`), the index is the
+cards the row was read on, so a row read on a later version reads it again and one read on
+the first does not meet a version found since.
 
 ### Probe
 

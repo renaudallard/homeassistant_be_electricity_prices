@@ -57,6 +57,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date
 from typing import NamedTuple
@@ -140,12 +143,36 @@ class _Held:
 
 
 _HELD = _Held()
+# The index a replay of a stored row reads (``replayed_index``).
+_REPLAYED: ContextVar[dict[int, str] | None] = ContextVar(
+    "energyvision_replayed_index", default=None
+)
 
 
 def forget() -> None:
     """Drop the index held, for a test."""
     global _HELD
     _HELD = _Held()
+
+
+@contextmanager
+def replayed_index(paths: Iterable[str]) -> Iterator[None]:
+    """Inside this block the index is the card files among ``paths``, the
+    ones a stored row was read on, in their order, and the site is not asked.
+
+    For the card archive's replay, which reads no listing: the live index
+    held for the run answered a row of an earlier day with a version it did
+    not hold, and a row read on a later version found none to read."""
+    files = {
+        doc: card
+        for doc, path in enumerate(paths, start=1)
+        if (card := _card_path(path)) is not None
+    }
+    token = _REPLAYED.set(files)
+    try:
+        yield
+    finally:
+        _REPLAYED.reset(token)
 
 
 def _setting(script: str, name: str, default: str) -> str:
@@ -293,6 +320,9 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
     served until the next is due. Before a walk has run to its end it raises
     ExtractorError, and while one waits after a failure, what that failure
     raised."""
+    replayed = _REPLAYED.get()
+    if replayed is not None:
+        return dict(replayed)
     held = _HELD
     loop = asyncio.get_running_loop()
     if held.lock is None or held.loop is not loop:

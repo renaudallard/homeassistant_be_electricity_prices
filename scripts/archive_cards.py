@@ -175,6 +175,9 @@ from custom_components.be_electricity_prices.providers import (  # noqa: E402
     frank,
     is_professional,
 )
+from custom_components.be_electricity_prices.providers._energyvision_index import (  # noqa: E402
+    replayed_index,
+)
 from custom_components.be_electricity_prices.providers._pdf import (  # noqa: E402
     checked_request,
     fetch_text,
@@ -2183,6 +2186,22 @@ def _relisted(
     ]
 
 
+def _row_index(
+    supplier: str, own: list[dict[str, Any]]
+) -> AbstractContextManager[None]:
+    """The document index a replay of ``supplier``'s row reads: for an
+    EnergyVision row, the cards the row was read on (``replayed_index``),
+    so a row read on a later version of its month's card reads it again and
+    one read on the first does not meet a version found since."""
+    if supplier != "energyvision":
+        return nullcontext()
+    return replayed_index(
+        urlsplit(source["url"]).path
+        for source in own
+        if urlsplit(source["url"]).hostname == "www.energyvision.be"
+    )
+
+
 async def _replay_row(
     path: Path,
     extractors: dict[str, SupplierExtractor],
@@ -2313,7 +2332,11 @@ async def _replay_row(
     first = date(int(path.stem[:4]), int(path.stem[5:]), 1)
     session: Any = replay
     held: HeldSettlement | None = None
-    with memoise_text_fetches(memo), render_through(cards.render):
+    with (
+        memoise_text_fetches(memo),
+        render_through(cards.render),
+        _row_index(supplier, own),
+    ):
         try:
             if row.get("_via") == "archive":
                 fetch_for_month = extractor.month_fetcher(contract, region, first)
