@@ -241,6 +241,9 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     listed = listed_products(script)
     if not listed:
         raise ExtractorError("EnergyVision: the listing script lists no product")
+    # Known before the rest is checked, so a product it does not list is not
+    # failed by a script whose snapshot no longer reads.
+    held.listed = listed
     files_path = _setting(script, "filesPath", _FILES)
     documents = _setting(script, "documentPath", "/nl-be/document/")
     gap = _setting(script, "documentGap", "12")
@@ -250,7 +253,6 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
         if (path := _card_path(files_path + rel)) is not None
     }
     held.snapshot_max = int(snapshot.group(1))
-    held.listed = listed
     if documents.startswith("/") and not documents.startswith("//"):
         held.documents = SITE + documents
     held.gap = int(gap) if gap.isdigit() and 0 < int(gap) <= 100 else 12
@@ -393,15 +395,9 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
                 held.script_at = now
                 # Walked again from the snapshot: an id walked before may name
                 # another file now, and one passed over may answer. What a walk
-                # held at or under the snapshot is the snapshot's to say, or an
-                # unlisted product's, which the index is not asked for.
+                # held at or under a rebuilt snapshot stays: its window may
+                # have moved past a later version found before.
                 held.walked_to, held.walked_at = held.snapshot_max, None
-                held.walked = {
-                    doc: path
-                    for doc, path in held.walked.items()
-                    if doc > held.snapshot_max
-                }
-                held.pending = {doc for doc in held.pending if doc > held.snapshot_max}
             if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
                 await _walk(session, held)
                 held.walked_at = now

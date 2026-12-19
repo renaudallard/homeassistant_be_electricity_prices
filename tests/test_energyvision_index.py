@@ -847,25 +847,8 @@ async def test_an_unlisted_product_is_not_failed_by_the_index(
     assert await idx.index_of(session, contract, card) is None
     with pytest.raises(ExtractorError, match="503"):
         await idx.index_of(session, tiered, tiered_card)
-
-
-async def test_a_rebuilt_snapshot_drops_what_a_walk_held_under_it(
-    site: _Site, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Read again, a script whose snapshot now reaches past what a walk
-    held speaks for those ids: a document gone from it is gone."""
-    await idx.index_files(None)  # type: ignore[arg-type]
-    held = idx._HELD
-    assert 8562 in held.walked
-    assert held.script_at is not None
-    held.script_at -= idx._SCRIPT_TTL_S
-    rebuilt = SCRIPT.replace("docSnapshot:{max:8490,", "docSnapshot:{max:8570,")
-    assert rebuilt != SCRIPT
-
-    async def text(_session: Any, url: str, **_k: Any) -> str:
-        return {idx.LISTING_URL: LISTING, SCRIPT_URL: rebuilt}[url]
-
-    monkeypatch.setattr(idx, "fetch_text", text)
-    files = await idx.index_files(None)  # type: ignore[arg-type]
-    assert 8562 not in files
-    assert all(doc > 8570 for doc in held.walked)
+    # Known unlisted, it does not read the index at all.
+    unread = AsyncMock(side_effect=AssertionError("the index was read"))
+    monkeypatch.setattr(idx, "index_files", unread)
+    assert await idx.index_of(session, contract, card) is None
+    unread.assert_not_awaited()
