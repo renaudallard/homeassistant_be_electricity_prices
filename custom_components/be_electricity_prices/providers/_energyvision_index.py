@@ -401,7 +401,8 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
                 held.walked_at = now
                 held.complete = True
         except ExtractorError as err:
-            held.failed_at, held.error = now, str(err)
+            # When it failed, not when it began: a timeout takes its 30 s.
+            held.failed_at, held.error = loop.time(), str(err)
             if not held.complete:
                 raise
             _LOGGER.debug("EnergyVision: document index not read again: %s", err)

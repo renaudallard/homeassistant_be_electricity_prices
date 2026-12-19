@@ -736,6 +736,46 @@ async def test_a_document_filed_off_the_site_is_no_card_but_no_failure(
     assert held.walked_to == 8586
 
 
+async def test_a_slow_failure_stands_for_the_cards_waiting_on_it(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window a failure stands for opens when it fails: a timeout takes
+    longer than the window, and every card of the tick waiting on the lock
+    read the listing again, one after another."""
+    monkeypatch.setattr(idx, "_UNREAD_RETRY_S", 0.2)
+    reads: list[str] = []
+
+    async def slow(_session: Any, url: str, **_k: Any) -> str:
+        reads.append(url)
+        await asyncio.sleep(0.3)
+        raise ExtractorError(f"network error fetching {url}: TimeoutError")
+
+    monkeypatch.setattr(idx, "fetch_text", slow)
+    session: Any = None
+    answers = await asyncio.gather(
+        *(idx.index_files(session) for _ in range(5)), return_exceptions=True
+    )
+    assert all(isinstance(a, ExtractorError) for a in answers)
+    assert reads == [idx.LISTING_URL]
+
+
+async def test_a_held_index_is_served_for_the_hour_after_a_failed_walk(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.walked_at is not None
+    held.walked_at -= idx._WALK_TTL_S
+    failing = AsyncMock(side_effect=ExtractorError("HTTP 503 fetching"))
+    monkeypatch.setattr(idx, "_document", failing)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    asked = failing.await_count
+    assert held.failed_at is not None
+    held.failed_at -= 10 * idx._UNREAD_RETRY_S
+    assert await idx.index_files(None) == files  # type: ignore[arg-type]
+    assert failing.await_count == asked
+
+
 def test_the_script_lists_its_products_by_code_and_language() -> None:
     listed = idx.listed_products(SCRIPT)
     assert len(listed) == 29
