@@ -82,10 +82,16 @@ _SCRIPT_RE = re.compile(r'src="([^"]*/tariefkaarten[^"/]*\.js[^"]*)"')
 _SNAPSHOT_RE = re.compile(r"docSnapshot:\{max:(\d+),files:\{(.*?)\}\}", re.S)
 _SNAPSHOT_FILE_RE = re.compile(r'(\d+):"([^"]+)"')
 _SETTING_RE = '{name}:"?([^",}}]+)"?[,}}]'
-# The script's own pattern for a card's file.
+# The script's own pattern for a card's file, held to the file's name: tried
+# from every "/EV-" of a long path, its ".+" took the square of its length,
+# 2,2 s for 40.000 characters.
 NAME_RE = re.compile(
-    r"/EV-(\d{2})(\d{2})-(.+)-(nl|fr)(?:-(\d+)(?:_(\d{2})(\d{2}))?)?(?:_(\d{1,2}))?\.pdf$"
+    r"^EV-(\d{2})(\d{2})-(.+)-(nl|fr)(?:-(\d+)(?:_(\d{2})(\d{2}))?)?(?:_(\d{1,2}))?\.pdf$"
 )
+# The longest path a card's file is looked for in.
+_MAX_PATH = 512
+# Each product the script lists, by its code and language.
+_PRODUCT_RE = re.compile(r'code:"([^"<>\n]{1,40})",lang:"(nl|fr)"')
 # Where the files of the index sit: a path anywhere else is not a card.
 _FILES = "/sites/default/files/"
 _MAX_VERSION = 9
@@ -132,6 +138,8 @@ class _Held:
     walked_to: int = 0
     documents: str = f"{SITE}/nl-be/document/"
     gap: int = 12
+    # The (code, language) of each product the script lists.
+    listed: frozenset[tuple[str, str]] = frozenset()
     script_at: float | None = None
     walked_at: float | None = None
     failed_at: float | None = None
@@ -180,10 +188,17 @@ def _setting(script: str, name: str, default: str) -> str:
     return default if found is None else found.group(1)
 
 
+def card_name(path: str) -> re.Match[str] | None:
+    """The card's name ``path`` ends in, or None."""
+    if len(path) > _MAX_PATH:
+        return None
+    return NAME_RE.match(path[path.rfind("/") + 1 :])
+
+
 def _card_path(path: str) -> str | None:
     """``path`` where it is a card's file, else None."""
     path = unquote(path)
-    return path if path.startswith(_FILES) and NAME_RE.search(path) else None
+    return path if path.startswith(_FILES) and card_name(path) else None
 
 
 async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
@@ -203,6 +218,9 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
         raise ExtractorError(
             "EnergyVision: the listing script holds no document snapshot"
         )
+    listed = frozenset(_PRODUCT_RE.findall(script))
+    if not listed:
+        raise ExtractorError("EnergyVision: the listing script lists no product")
     files_path = _setting(script, "filesPath", _FILES)
     documents = _setting(script, "documentPath", "/nl-be/document/")
     gap = _setting(script, "documentGap", "12")
@@ -212,6 +230,7 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
         if (path := _card_path(files_path + rel)) is not None
     }
     held.snapshot_max = int(snapshot.group(1))
+    held.listed = listed
     if documents.startswith("/") and not documents.startswith("//"):
         held.documents = SITE + documents
     held.gap = int(gap) if gap.isdigit() and 0 < int(gap) <= 100 else 12
@@ -280,6 +299,10 @@ async def _walk_on(session: aiohttp.ClientSession, held: _Held) -> list[int]:
             else:
                 misses = 0
                 _found(held, n, answer)
+                continue
+            # Asked again from the snapshot, a document gone is no card.
+            if not isinstance(answer, ExtractorError):
+                held.walked.pop(n, None)
     return failed
 
 
@@ -333,11 +356,14 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
         if held.failed_at is not None and now - held.failed_at < _WALK_TTL_S:
             if not held.complete:
                 raise ExtractorError(held.error)
-            return held.snapshot | held.walked
+            return held.walked | held.snapshot
         try:
             if held.script_at is None or now - held.script_at >= _SCRIPT_TTL_S:
                 await _read_script(session, held)
                 held.script_at = now
+                # Walked again from the snapshot: an id walked before may name
+                # another file now, and one passed over may answer.
+                held.walked_to, held.walked_at = held.snapshot_max, None
             if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
                 await _walk(session, held)
                 held.walked_at = now
@@ -349,7 +375,7 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
             _LOGGER.debug("EnergyVision: document index not read again: %s", err)
         else:
             held.failed_at = None
-        return held.snapshot | held.walked
+        return held.walked | held.snapshot
 
 
 def build_index(files: dict[int, str]) -> dict[Key, Indexed]:
@@ -359,7 +385,7 @@ def build_index(files: dict[int, str]) -> dict[Key, Indexed]:
     the card's is not one of its versions."""
     index: dict[Key, Indexed] = {}
     for doc, path in files.items():
-        name = NAME_RE.search(path)
+        name = card_name(path)
         if name is None:
             continue
         month, year, code, lang, version, day, day_month, _upload = name.groups()
@@ -425,11 +451,17 @@ async def index_of(
     session: aiohttp.ClientSession, contract: _ContractDef, card: _CardDef
 ) -> tuple[dict[Key, Indexed], str, str] | None:
     """The document index, with the code and language it files ``card``
-    under, or None for a card it does not hold. A failure raises."""
+    under, or None for a card it does not hold: one of a product the script
+    does not list, whose documents its snapshot leaves out, so their later
+    versions would go unseen once the script is built again. A failure
+    raises."""
     names = indexed_as(contract, card)
     if names is None:
         return None
-    return build_index(await index_files(session)), *names
+    files = await index_files(session)
+    if _REPLAYED.get() is None and names not in _HELD.listed:
+        return None
+    return build_index(files), *names
 
 
 def indexed_url(indexed: Indexed) -> str:

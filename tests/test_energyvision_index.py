@@ -418,6 +418,8 @@ def indexed(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
         **{doc: path for doc, path in WALK.items() if path and idx._card_path(path)},
     }
     monkeypatch.setattr(idx, "index_files", AsyncMock(return_value=files))
+    # The products the script of 25 November lists, as a read of it holds.
+    monkeypatch.setattr(idx._HELD, "listed", frozenset(idx._PRODUCT_RE.findall(SCRIPT)))
     read: dict[str, list[str]] = {"cards": []}
     texts = {
         idx.SITE + V1: "energyvision_tiered_1800_dec.pdf",
@@ -586,3 +588,72 @@ async def test_a_replay_reads_the_row_s_own_cards_as_the_index(
             is None
         )
     asked.assert_not_awaited()
+
+
+async def test_the_daily_script_read_walks_again_from_the_snapshot(
+    site: _Site,
+) -> None:
+    """Read again, the script walks the documents after its snapshot again:
+    an id walked before may name another file now, or none, and the
+    snapshot's own files win over what a walk held for their ids."""
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    asked = len(site.documents)
+    assert held.script_at is not None
+    held.script_at -= idx._SCRIPT_TTL_S
+    renamed = "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412_2.pdf"
+    site.walk = {**WALK, 8562: renamed, 8510: None}
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert site.documents[asked : asked + 8] == list(range(8491, 8499))
+    assert files[8562] == renamed
+    assert 8510 not in files
+    # A walked file under an id a rebuilt snapshot names gives way to it.
+    held.walked[8188] = "/sites/default/files/2026-08/EV-0926-GS1800V-nl_9.pdf"
+    assert (await idx.index_files(None))[8188].endswith("EV-0926-GS1800V-nl.pdf")  # type: ignore[arg-type]
+
+
+def test_a_card_s_name_is_read_off_the_file_alone() -> None:
+    import time
+
+    assert idx.card_name("/sites/default/files/2026-12/EV-1226-GS1800V-nl.pdf")
+    # A folder named as a card is no card.
+    assert idx._card_path("/sites/default/files/EV-1226-GS1800V-nl.pdf/x.pdf") is None
+    assert (
+        idx._card_path("/sites/default/files/" + "a" * 600 + "/EV-1226-GS-nl.pdf")
+        is None
+    )
+    hostile = "/sites/default/files/" + "/EV-1226-a" * 4_000
+    started = time.perf_counter()
+    assert idx._card_path(hostile) is None
+    assert idx.card_name("/x/EV-1226-" + "-nl" * 160 + ".pdf.x") is None
+    assert time.perf_counter() - started < 0.5
+
+
+async def test_a_product_the_script_does_not_list_is_found_by_name(
+    indexed: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Goedkope groene stroom is in neither the script's products nor its
+    snapshot, so a version of it seen past the snapshot would be lost once
+    the script is built again: it is not looked up in the index at all."""
+    contract = ev._CONTRACTS_BY_ID["energyvision_goedkope_groene_stroom"]
+    card = contract.card("flanders")
+    assert card is not None
+    assert idx.indexed_as(contract, card) == ("GGS", "nl")
+    assert await idx.index_of(None, contract, card) is None  # type: ignore[arg-type]
+    tiered = ev._CONTRACTS_BY_ID[GS1800V]
+    tiered_card = tiered.card("flanders")
+    assert tiered_card is not None
+    assert await idx.index_of(None, tiered, tiered_card) is not None  # type: ignore[arg-type]
+
+
+async def test_a_script_that_lists_no_product_is_not_read(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bare = SCRIPT.replace('code:"', 'kode:"')
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        return {idx.LISTING_URL: LISTING, SCRIPT_URL: bare}[url]
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    with pytest.raises(ExtractorError, match="lists no product"):
+        await idx.index_files(None)  # type: ignore[arg-type]

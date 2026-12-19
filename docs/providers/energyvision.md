@@ -214,7 +214,16 @@ after it are asked eight at a time at `/nl-be/document/<id>`, each redirecting t
 until twelve in a row answer nothing. `index_files` keeps the snapshot and the documents
 walked for the process, as the script keeps them in the browser: it walks again at most
 once an hour (`_WALK_TTL_S`), from the last document it found on, about twelve HEAD
-requests when nothing is new, and reads the script again once a day (`_SCRIPT_TTL_S`).
+requests when nothing is new, and reads the script again once a day (`_SCRIPT_TTL_S`),
+walking again from the snapshot then: an id walked before may name another file, or none,
+and the snapshot's own files win over a walk's for their ids. A script listing no product
+(`products`, read as each `code` and `lang`, `_PRODUCT_RE`) is not read; only a listed
+product is looked up in the index (`index_of`), since the snapshot holds the listed
+products' documents alone and an unlisted one's later version, seen past it, would be lost
+once the script is built again: Goedkope groene stroom (`GGS`) is found by name only. A
+card's name is read off the file's name alone, in a path of at most 512 characters
+(`card_name`): tried from every `/EV-` of a long path, the script's pattern took the square
+of its length.
 The script must be on `www.energyvision.be` and every document's redirect is held to it; a
 file outside `/sites/default/files/` or not named as a card is dropped. Only a 404 or a 410
 says no document is filed at an id (`_MISSING`): any other refusal, a 403 or a 429, or a
