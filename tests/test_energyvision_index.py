@@ -852,3 +852,17 @@ async def test_an_unlisted_product_is_not_failed_by_the_index(
     monkeypatch.setattr(idx, "index_files", unread)
     assert await idx.index_of(session, contract, card) is None
     unread.assert_not_awaited()
+
+
+async def test_an_unlisted_product_is_not_indexed_on_the_first_read(
+    site: _Site,
+) -> None:
+    """Before any script was read the products are not known: the first read
+    tells them, and an unlisted product is then left to its name."""
+    contract = ev._CONTRACTS_BY_ID["energyvision_goedkope_groene_stroom"]
+    card = contract.card("flanders")
+    assert card is not None
+    assert not idx._HELD.listed
+    session: Any = None
+    assert await idx.index_of(session, contract, card) is None
+    assert site.pages == [idx.LISTING_URL, SCRIPT_URL]
