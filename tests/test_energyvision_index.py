@@ -789,6 +789,35 @@ async def test_a_document_the_walk_answers_is_asked_no_more(
     assert held.complete and not held.pending
 
 
+class _Redirecting:
+    """A session answering a document with a redirect to ``location``, as
+    ``checked_request`` asks it, hop by hop."""
+
+    def __init__(self, location: str) -> None:
+        self.location = location
+
+    def head(self, url: Any, **_k: Any) -> _Request:
+        answer = _Answer(302, URL(str(url)).path)
+        answer.headers = {"Location": self.location}  # type: ignore[attr-defined]
+        return _Request(answer)
+
+
+async def test_only_a_redirect_off_the_site_is_no_card() -> None:
+    """Refused by ``checked_request`` itself: a redirect off the site's hosts
+    is a document that is no card. One refused for anything else, to http or
+    to the LAN, says the site is wrong, and fails as before."""
+    url = f"{idx.SITE}/nl-be/document/8586"
+    session: Any = _Redirecting("https://elsewhere.example/file.pdf")
+    assert await DOCUMENT(session, url) == ""
+    for location in (
+        "http://www.energyvision.be/sites/default/files/2026-12/EV-1226-GS-nl.pdf",
+        "https://192.168.1.1/x.pdf",
+    ):
+        bad: Any = _Redirecting(location)
+        with pytest.raises(ExtractorError, match="refusing"):
+            await DOCUMENT(bad, url)
+
+
 def test_the_script_lists_its_products_by_code_and_language() -> None:
     listed = idx.listed_products(SCRIPT)
     assert len(listed) == 29

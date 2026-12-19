@@ -104,6 +104,8 @@ _BATCH = 8
 # or a timeout, is asked again: counted as missing, as the browser's script
 # counts it, it ended a walk early or passed over a card for good.
 _MISSING = frozenset({404, 410})
+# How ``checked_request`` refuses a redirect off the hosts it is held to.
+_OFF_SITE = "its redirect is off the supplier's site"
 _MAX_WALK = 3000
 _TIMEOUT = 30
 # How long the walk and the script are held.
@@ -268,8 +270,9 @@ async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
                 raise ExtractorError(f"HTTP {resp.status} fetching {shown_text(url)}")
             return resp.url.path
     except ExtractorError as err:
-        # Its redirect was refused: a document, but none of the site's files.
-        if str(err).startswith("refusing "):
+        # Its redirect leaves the site: a document, but none of its files.
+        # Any other refusal, to http or to the LAN, says the site is wrong.
+        if str(err).endswith(_OFF_SITE):
             return ""
         raise
     except (aiohttp.ClientError, TimeoutError) as err:

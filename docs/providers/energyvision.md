@@ -235,8 +235,9 @@ document found then walks on from it. The ids that failed are kept with the inde
 walk asks them again after walking on, before it counts as complete, and an id it answers
 on its way is asked no more. One failing again with a document found after it is passed
 over and asked again by the next walk; one past the last document found leaves the walk
-short of where they end, so the walk fails. A document whose redirect leaves the site is
-refused, as every hop is, and counts as a document that is no card. The browser's script counts every refusal as missing, which ended a walk
+short of where they end, so the walk fails. A document whose redirect leaves the site's
+hosts is refused, as every hop is, and counts as a document that is no card (`_OFF_SITE`);
+a redirect refused for anything else, to http or to the LAN, fails the walk. The browser's script counts every refusal as missing, which ended a walk
 early, or passed over a card for good, on a 429. The walk goes no further than three
 thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
 as read once a walk has run to its end (`_Held.complete`): a walk cut short holds part of
