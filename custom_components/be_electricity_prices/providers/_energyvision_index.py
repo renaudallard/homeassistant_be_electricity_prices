@@ -150,6 +150,9 @@ class _Held:
     # A walk has run to its end, and what the last failed read raised.
     complete: bool = False
     error: str = ""
+    # The ids that failed and are to be asked again, kept here so a walk cut
+    # off before its end does not lose them.
+    pending: set[int] = field(default_factory=set)
     lock: asyncio.Lock | None = None
     loop: asyncio.AbstractEventLoop | None = None
 
@@ -242,7 +245,8 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
 
 async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
     """The path ``url`` redirects to, or None where nothing is filed there
-    (``_MISSING``); any other answer raises."""
+    (``_MISSING``), and an empty path for a document filed off the site,
+    which is no card; any other answer raises."""
     try:
         async with checked_request(
             session, url, timeout=_TIMEOUT, head=True, hosts=_HOSTS
@@ -252,6 +256,11 @@ async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
             if resp.status >= 400:
                 raise ExtractorError(f"HTTP {resp.status} fetching {shown_text(url)}")
             return resp.url.path
+    except ExtractorError as err:
+        # Its redirect was refused: a document, but none of the site's files.
+        if str(err).startswith("refusing "):
+            return ""
+        raise
     except (aiohttp.ClientError, TimeoutError) as err:
         raise ExtractorError(
             f"network error fetching {shown_text(url)}: {error_text(err)}"
@@ -282,61 +291,59 @@ def _found(held: _Held, doc: int, path: str) -> None:
         held.walked[doc] = card
 
 
-async def _walk_on(session: aiohttp.ClientSession, held: _Held) -> list[int]:
+async def _walk_on(session: aiohttp.ClientSession, held: _Held) -> None:
     """Ask the documents after the last one ``held`` knows of, as the
-    listing's script does, keeping the cards' files, and return the ids
-    that failed. A failure counts towards the misses that end the walk."""
+    listing's script does, keeping the cards' files and the ids that failed
+    (``_Held.pending``). A failure counts towards the misses that end the
+    walk."""
     # Three thousand past the snapshot, all walks together, as the script
     # bounds its own from the snapshot it holds.
     doc = max(held.snapshot_max, held.walked_to) + 1
     misses = 0
-    failed: list[int] = []
     while misses < held.gap and doc - held.snapshot_max <= _MAX_WALK:
         batch = list(range(doc, doc + _BATCH))
         doc += _BATCH
         for n, answer in zip(batch, await _asked(session, held, batch), strict=True):
             if isinstance(answer, ExtractorError):
-                failed.append(n)
+                held.pending.add(n)
                 misses += 1
             elif answer is None:
                 misses += 1
+                # Asked again from the snapshot, a document gone is no card.
+                held.walked.pop(n, None)
             else:
                 misses = 0
                 _found(held, n, answer)
-                continue
-            # Asked again from the snapshot, a document gone is no card.
-            if not isinstance(answer, ExtractorError):
-                held.walked.pop(n, None)
-    return failed
 
 
 async def _walk(session: aiohttp.ClientSession, held: _Held) -> None:
-    """Walk on from the last document ``held`` knows of, asking the ids that
-    failed once more at the end, and walking on again from a document found
-    then. An id failing twice with a document found after it is passed over;
-    one past the last document found leaves the walk short of where the
-    documents end, so it fails."""
+    """Walk on from the last document ``held`` knows of, then ask the ids
+    that failed, in this walk or one cut off before, once more, walking on
+    again from a document found then. An id still failing with a document
+    found after it is passed over and asked again by the next walk; one past
+    the last document found leaves the walk short of where the documents
+    end, so it fails."""
     while True:
-        failed = await _walk_on(session, held)
-        if not failed:
+        await _walk_on(session, held)
+        if not held.pending:
             return
         before = held.walked_to
-        answers = await _asked(session, held, failed)
-        for n, answer in zip(failed, answers, strict=True):
-            if isinstance(answer, str):
+        ids = sorted(held.pending)
+        errors: dict[int, ExtractorError] = {}
+        for n, answer in zip(ids, await _asked(session, held, ids), strict=True):
+            if isinstance(answer, ExtractorError):
+                errors[n] = answer
+                continue
+            held.pending.discard(n)
+            if answer is None:
+                held.walked.pop(n, None)
+            else:
                 _found(held, n, answer)
-        still = [
-            (n, answer)
-            for n, answer in zip(failed, answers, strict=True)
-            if isinstance(answer, ExtractorError)
-        ]
-        past = [answer for n, answer in still if n > held.walked_to]
+        past = [errors[n] for n in sorted(errors) if n > held.walked_to]
         if past:
             raise past[0]
-        if still:
-            _LOGGER.debug(
-                "EnergyVision: documents %s passed over", [n for n, _ in still]
-            )
+        if errors:
+            _LOGGER.debug("EnergyVision: documents %s passed over", sorted(errors))
         if held.walked_to <= before:
             return
 

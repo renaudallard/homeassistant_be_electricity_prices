@@ -29,6 +29,7 @@ the documents after its snapshot as read on 18 December 2026."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock
@@ -666,3 +667,70 @@ async def test_a_script_that_lists_no_product_is_not_read(
     monkeypatch.setattr(idx, "fetch_text", text)
     with pytest.raises(ExtractorError, match="lists no product"):
         await idx.index_files(None)  # type: ignore[arg-type]
+
+
+async def test_a_walk_cut_off_asks_its_failed_documents_first_next_time(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A walk cancelled by the card's time budget after December's second
+    version failed once: kept with the index, that document is asked again
+    before the next walk counts as complete, and found."""
+    walk = site.document
+
+    async def cut_off(session: Any, url: str) -> str | None:
+        doc = int(url.rsplit("/", 1)[1])
+        if doc == 8562:
+            raise ExtractorError(f"network error fetching {url}: TimeoutError")
+        if doc >= 8580:
+            raise asyncio.CancelledError
+        return await walk(session, url)
+
+    monkeypatch.setattr(idx, "_document", cut_off)
+    with pytest.raises(asyncio.CancelledError):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.pending == {8562}
+    assert not held.complete
+    monkeypatch.setattr(idx, "_document", walk)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert held.complete and not held.pending
+
+
+async def test_a_document_passed_over_is_asked_again_by_the_next_walk(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(idx, "_document", DOCUMENT)
+    monkeypatch.setattr(idx, "checked_request", _answering({8562: [503, 503]}))
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert 8562 not in files
+    held = idx._HELD
+    assert held.complete and held.pending == {8562}
+    assert held.walked_at is not None
+    held.walked_at -= idx._WALK_TTL_S
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert not held.pending
+
+
+async def test_a_document_filed_off_the_site_is_no_card_but_no_failure(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A redirect the site's hosts do not hold is refused, as every hop is:
+    the id holds a document, which is no card, and the walk goes on."""
+
+    def request(_session: Any, url: str, **_k: Any) -> Any:
+        doc = int(url.rsplit("/", 1)[1])
+        if doc == 8586:
+            raise ExtractorError(
+                f"refusing {url}: its redirect is off the supplier's site"
+            )
+        return _answering({})(_session, url)
+
+    monkeypatch.setattr(idx, "_document", DOCUMENT)
+    monkeypatch.setattr(idx, "checked_request", request)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.complete
+    assert 8586 not in files
+    assert held.walked_to == 8586
