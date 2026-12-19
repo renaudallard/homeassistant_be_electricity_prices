@@ -216,15 +216,17 @@ walked for the process, as the script keeps them in the browser: it walks again 
 once an hour (`_WALK_TTL_S`), from the last document it found on, about twelve HEAD
 requests when nothing is new, and reads the script again once a day (`_SCRIPT_TTL_S`),
 walking again from the snapshot then: an id walked before may name another file, or none,
-and the snapshot's own files win over a walk's for their ids. What a walk held at or under
-a rebuilt snapshot is kept, since its window may have moved past a later version found
-before. A script listing no product (`listed_products`, each `code` and
+and the snapshot's own files win over a walk's for their ids. Under a rebuilt snapshot a
+walked card of a month it covers that it does not name is dropped, as taken down or
+replaced, and so is an id still to be asked under it (`_under_the_snapshot`); a later
+version of a month its window has moved past is kept, since nothing would find it again. A script listing no product (`listed_products`, each `code` and
 `lang` of `PRODUCT_RE`, the pattern `_listed_codes` reads the catalogue with too) is not
 read; only a listed product is looked up in the index (`index_of`), since the snapshot
 holds the listed products' documents alone and an unlisted one's later version, seen past
 it, would be lost once the script is built again: Goedkope groene stroom (`GGS`) is found
-by name only, and once a script was read, its products known before its snapshot is
-checked, an index that fails does not fail it. A
+by name only: the products are taken before the snapshot is checked, so once a script
+was read an index that fails does not fail it, and the list is read again with the
+script's daily read even where no listed card asks. A
 card's name is read off the file's name alone, in a path of at most 512 characters
 (`card_name`): tried from every `/EV-` of a long path, the script's pattern took the square
 of its length.

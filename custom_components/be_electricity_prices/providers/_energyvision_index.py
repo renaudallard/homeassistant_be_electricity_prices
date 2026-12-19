@@ -258,6 +258,27 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     held.gap = int(gap) if gap.isdigit() and 0 < int(gap) <= 100 else 12
 
 
+def _under_the_snapshot(held: _Held) -> None:
+    """Drop what a walk held at or under a rebuilt snapshot where the
+    snapshot speaks for it: a walked card of a month it covers that it does
+    not name was taken down or replaced, and an id still to be asked under it
+    is its to say. A later version of a month its window has moved past is
+    kept, since nothing would find it again."""
+    covered = {
+        name.group(1, 2)
+        for path in held.snapshot.values()
+        if (name := card_name(path)) is not None
+    }
+    held.walked = {
+        doc: path
+        for doc, path in held.walked.items()
+        if doc > held.snapshot_max
+        or (name := card_name(path)) is None
+        or name.group(1, 2) not in covered
+    }
+    held.pending = {doc for doc in held.pending if doc > held.snapshot_max}
+
+
 async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
     """The path ``url`` redirects to, or None where nothing is filed there
     (``_MISSING``), and an empty path for a document filed off the site,
@@ -394,10 +415,9 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
                 await _read_script(session, held)
                 held.script_at = now
                 # Walked again from the snapshot: an id walked before may name
-                # another file now, and one passed over may answer. What a walk
-                # held at or under a rebuilt snapshot stays: its window may
-                # have moved past a later version found before.
+                # another file now, and one passed over may answer.
                 held.walked_to, held.walked_at = held.snapshot_max, None
+                _under_the_snapshot(held)
             if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
                 await _walk(session, held)
                 held.walked_at = now

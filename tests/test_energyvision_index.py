@@ -909,3 +909,31 @@ async def test_an_unlisted_product_reads_the_list_again_once_a_day(
     held.script_at -= idx._SCRIPT_TTL_S
     assert await idx.index_of(session, contract, card) is None
     assert site.pages[read:] == [idx.LISTING_URL, SCRIPT_URL]
+
+
+async def test_a_rebuilt_snapshot_speaks_for_the_months_it_covers(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read again, a script whose snapshot reaches past what a walk held
+    drops a walked card of a month the snapshot covers but does not name, and
+    the ids still to be asked under it; it keeps December's second version,
+    a month its window does not reach, which nothing would find again."""
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.walked[8562] == V2
+    gone = "/sites/default/files/2026-10/EV-1126-GS3JV-nl-2_0511.pdf"
+    held.walked[8500] = gone
+    held.pending.update({8505, 8580})
+    assert held.script_at is not None
+    held.script_at -= idx._SCRIPT_TTL_S
+    rebuilt = SCRIPT.replace("docSnapshot:{max:8490,", "docSnapshot:{max:8570,")
+    assert rebuilt != SCRIPT
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        return {idx.LISTING_URL: LISTING, SCRIPT_URL: rebuilt}[url]
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert 8500 not in files
+    assert 8505 not in held.pending
