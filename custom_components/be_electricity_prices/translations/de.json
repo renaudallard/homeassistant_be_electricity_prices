@@ -902,6 +902,24 @@
           "description": "Der letzte abgerechnete Tag, vor heute, höchstens zwei Jahre nach dem Start."
         }
       }
+    },
+    "energy_rate": {
+      "name": "Energiepreis",
+      "description": "Gibt den Energiepreis jedes Monats an, Register für Register, nach der MwSt.-Regelung des Eintrags, wie der Vertrag auf seinen Tarifkarten und seinem Index abgerechnet wird, um die kommende Rechnung eines Lieferanten hochzurechnen. Ein Preis, der sich innerhalb eines Registers ändert, wird mit dem Lastprofil gewichtet. Ein Monat, dessen Index oder Day-Ahead-Preise noch nicht alle veröffentlicht sind, wird mit denen des letzten vollständigen Monats berechnet und als vorläufig markiert. Nennt die Jahre, deren eigenes Lastprofil gerade nicht gelesen werden konnte, und den Monat der Vertragsunterzeichnung, wenn dessen Karte gerade nicht gelesen werden konnte.",
+      "fields": {
+        "entry_id": {
+          "name": "Entry-ID",
+          "description": "Der Eintrag, dessen Preise verwendet werden."
+        },
+        "start": {
+          "name": "Erster Monat",
+          "description": "Ein Tag im ersten Monat. Nicht vor dem 1. Januar vor zwei Jahren und nicht vor dem zuletzt erfassten Vertragswechsel."
+        },
+        "end": {
+          "name": "Letzter Monat",
+          "description": "Ein Tag im letzten Monat, höchstens 14 Monate nach diesem."
+        }
+      }
     }
   },
   "exceptions": {
@@ -952,6 +970,15 @@
     },
     "refresh_pressed_recently": {
       "message": "Der Tarif wurde zuletzt um {last} geprüft; ab {next} kann er erneut geprüft werden."
+    },
+    "bill_start_too_early": {
+      "message": "Das Startdatum darf nicht vor dem {earliest} liegen: für die Hochrechnung einer Jahresrechnung braucht es keine älteren Monate."
+    },
+    "rate_end_too_late": {
+      "message": "Der letzte Monat darf nicht nach {latest} liegen: so weit lässt sich kein Preis hochrechnen."
+    },
+    "window_not_priced": {
+      "message": "Diese Monate konnten nicht berechnet werden: {error}"
     }
   },
   "issues": {

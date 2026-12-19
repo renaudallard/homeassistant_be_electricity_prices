@@ -87,6 +87,7 @@ from .services import (
     _async_backfill_service,
     _async_bill_cost_service,
     _async_cheapest_window_service,
+    _async_energy_rate_service,
     _async_most_expensive_window_service,
     _async_refresh_service,
 )
@@ -134,6 +135,7 @@ SERVICE_CHEAPEST_WINDOW = "cheapest_window"
 SERVICE_MOST_EXPENSIVE_WINDOW = "most_expensive_window"
 SERVICE_BACKFILL_STATISTICS = "backfill_statistics"
 SERVICE_BILL_COST = "bill_cost"
+SERVICE_ENERGY_RATE = "energy_rate"
 
 WINDOW_SCHEMA = vol.Schema(
     {
@@ -247,6 +249,16 @@ async def async_setup(
         DOMAIN,
         SERVICE_BILL_COST,
         _async_bill_cost_service,
+        schema=BILL_COST_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    # Administrators only, as bill_cost is: it fetches the cards and the
+    # day-ahead prices of the months asked.
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_ENERGY_RATE,
+        _async_energy_rate_service,
         schema=BILL_COST_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )

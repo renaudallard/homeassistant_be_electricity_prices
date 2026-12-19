@@ -902,6 +902,24 @@
           "description": "De laatste gefactureerde dag, vóór vandaag, hoogstens twee jaar na de start."
         }
       }
+    },
+    "energy_rate": {
+      "name": "Energieprijs",
+      "description": "Geeft de energieprijs van elke maand, register per register, volgens de btw-regeling van de invoer, zoals het contract op zijn tariefkaarten en index gefactureerd wordt, om de komende factuur van een leverancier te ramen. Een prijs die binnen een register varieert, wordt gewogen met het verbruiksprofiel. Een maand waarvan de index of de day-ahead-prijzen nog niet allemaal gepubliceerd zijn, krijgt die van de laatste volledige maand en is voorlopig. Noemt de jaren waarvan het eigen verbruiksprofiel zonet niet gelezen kon worden, en de maand waarin het contract werd ondertekend als de kaart daarvan zonet niet gelezen kon worden.",
+      "fields": {
+        "entry_id": {
+          "name": "Entry-ID",
+          "description": "De invoer waarvan de prijzen gebruikt worden."
+        },
+        "start": {
+          "name": "Eerste maand",
+          "description": "Een dag in de eerste maand. Niet vroeger dan 1 januari twee jaar terug, noch dan de laatst vastgelegde contractwissel."
+        },
+        "end": {
+          "name": "Laatste maand",
+          "description": "Een dag in de laatste maand, hoogstens 14 maanden na deze."
+        }
+      }
     }
   },
   "exceptions": {
@@ -952,6 +970,15 @@
     },
     "refresh_pressed_recently": {
       "message": "Het tarief werd het laatst gecontroleerd om {last}; vanaf {next} kan het opnieuw worden gecontroleerd."
+    },
+    "bill_start_too_early": {
+      "message": "De startdatum mag niet vroeger zijn dan {earliest}: een jaarfactuur ramen vraagt geen oudere maanden."
+    },
+    "rate_end_too_late": {
+      "message": "De laatste maand mag niet later zijn dan {latest}: zo ver kan geen prijs geraamd worden."
+    },
+    "window_not_priced": {
+      "message": "Die maanden konden niet berekend worden: {error}"
     }
   },
   "issues": {

@@ -42,6 +42,7 @@ from .backfill import backfill_range
 from .bill_cost import window_cost
 from .const import DOMAIN, RESOLUTION_HOURLY
 from .coordinator import BePricesCoordinator
+from .energy_rate import energy_rates
 from .pricing import PriceBreakdown, slot_delta, slot_start, slots_per_hour
 
 if TYPE_CHECKING:
@@ -358,3 +359,11 @@ async def _async_bill_cost_service(call: ServiceCall) -> ServiceResponse:
     ``end`` at, for a supplier's bill to be held against."""
     coordinator = _resolve_target_coordinator(call)
     return await window_cost(coordinator, call.data["start"], call.data["end"])
+
+
+async def _async_energy_rate_service(call: ServiceCall) -> ServiceResponse:
+    """The targeted entry's energy price of each month from ``start``'s to
+    ``end``'s, register by register, for a supplier's coming bill to be
+    projected with."""
+    coordinator = _resolve_target_coordinator(call)
+    return await energy_rates(coordinator, call.data["start"], call.data["end"])

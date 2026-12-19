@@ -242,3 +242,39 @@ bill_cost:
       example: "2026-01-31"
       selector:
         date:
+energy_rate:
+  name: Energy rate
+  description: >-
+    Give the energy price of each month, register by register, on the
+    entry's VAT basis, the way the contract is billed on its cards and
+    index, to project a supplier's coming bill with. A rate that moves
+    within a register is weighted on the load profile. A month whose
+    index or day-ahead prices are not all out yet is priced on the last full
+    month's and marked provisional. Names the years whose own load profile
+    could not be read just now, and the month the contract was signed in
+    when its card could not be read just now.
+  fields:
+    entry_id:
+      name: Entry ID
+      description: The entry whose prices are used.
+      required: true
+      example: 4f3c8...
+      selector:
+        config_entry:
+          integration: be_electricity_prices
+    start:
+      name: First month
+      description: >-
+        A day in the first month. No earlier than 1 January two years
+        back, nor than the last recorded change of contract.
+      required: true
+      example: "2026-02-01"
+      selector:
+        date:
+    end:
+      name: Last month
+      description: A day in the last month, at most 14 months after this one.
+      required: true
+      example: "2027-01-31"
+      selector:
+        date:

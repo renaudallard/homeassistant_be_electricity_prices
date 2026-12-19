@@ -1960,6 +1960,46 @@ network and the taxes of the kWh are not split out. A start before
 and so is a window of more than two years: past a year, a day of the
 profile weights both of its dates on the later one's curve.
 
+### `be_electricity_prices.energy_rate` service
+
+For projecting a supplier's coming bill: the energy price of each month,
+register by register, as this entry bills it. It only answers, and changes
+nothing but the day-ahead prices and load profiles it fetches, kept as the
+other actions keep them; only an administrator can call it, as `bill_cost`.
+
+```yaml
+service: be_electricity_prices.energy_rate
+data:
+  entry_id: 01H...
+  start: "2026-02-01"   # a day in the first month
+  end: "2027-01-31"     # a day in the last month
+```
+
+Each month is priced on its own card, the signing cohort spliced in, as the
+year-to-date bills it, and a month after this one on the card in hand. Only
+the energy component is given, on the entry's VAT basis: no network, levies,
+green energy cost or fixed fees. Each register the meter bills (`single`,
+`peak` and `offpeak` for day and night, `night` on an exclusive-night meter,
+the band under Impact comptage) has its own price per kWh. A price that
+moves within a register, a dynamic contract's by the hour, a time-of-use
+card's by the slot, an index weighted on the load profile, is the mean of
+the register's hours weighted on the Synergrid load profile, the same for
+every household; a year whose own profile could not be read just now is
+weighted on another year's where one is held, else on none, and listed in
+`profiles_not_read`. An hour still to come with no day-ahead price, or a
+month whose index is not out yet, takes the last closed month's price of its
+register, not that of the running month's first days. Each month in `months` has
+`month`, `registers`, `provisional` (true for such a month, for a closed
+one whose day-ahead is not all held, priced on the hours that are, and for
+a month after this one on a card that is not fixed) and `stand_in_card`
+(a closed month no card of its own was found for, priced on the current
+card). `signing_month_not_read` names the month the contract was signed in
+when its card could not be read just now. The first month can be no earlier
+than 1 January two years back, nor than the last recorded change of
+contract, and the last at most 14 months after this one. A month no hour of
+which can be priced, a card without the entry's network or a dynamic month
+with no day-ahead held at all to price it on, fails the call.
+
 ### Diagnostics
 
 **Settings → Devices & services → Belgian Electricity Prices →** three-dot

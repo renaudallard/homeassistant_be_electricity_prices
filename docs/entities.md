@@ -2,9 +2,9 @@
 
 This document covers the read-side of the integration: the sensor,
 binary_sensor and button entities that surface `coordinator.data` to Home
-Assistant, the diagnostics dump a bug reporter downloads, the five services
+Assistant, the diagnostics dump a bug reporter downloads, the six services
 (`refresh`, `cheapest_window`, `most_expensive_window`, `backfill_statistics`,
-`bill_cost`),
+`bill_cost`, `energy_rate`),
 and the `strings.json` translation catalog that names all of them. Their icons
 are in `icons.json`: every entity has one, except the cost and saving sensors,
 the monthly peak and the contract end date, which keep their device class's
@@ -710,6 +710,7 @@ any entry finishes loading. Names and field descriptions are declared in
 | `most_expensive_window` | `_async_most_expensive_window_service` (`services.py`) | `ONLY` | optional `entry_id` |
 | `backfill_statistics` | `_async_backfill_service` (`services.py`) | `OPTIONAL` | optional `entry_id` |
 | `bill_cost` | `_async_bill_cost_service` (`services.py`) | `ONLY` | required `entry_id` |
+| `energy_rate` | `_async_energy_rate_service` (`services.py`) | `ONLY` | required `entry_id` |
 
 ### `refresh`
 
@@ -878,6 +879,26 @@ walk took the fees floor with no day counted), named in `meters_silent` with
 the days it did not report, and the answer is not covered. A meter whose read failed is named in
 `meters_not_read` instead.
 
+### `energy_rate`
+
+The entry's energy price of each month from `start`'s to `end`'s (both
+required, dates), register by register, for a supplier's coming bill to be
+projected with (`energy_rates`, `energy_rate.py`). Registered with
+`async_register_admin_service` and response-only, as `bill_cost`. Every hour
+of the months is walked as the year-to-date walk prices it: the month's card
+from `_month_snapshot_cache` (`cohort.py`), the card in hand for a month
+after this one, the hour's spot or month index from `_hour_spot` and its
+register from `_register_for` (`spot_stats.py`), and its energy from
+`compute_breakdown` (`pricing.py`), weighted on the load profile only where
+a register's price moves within its month (`_varies`). The profile is the
+one the entry's tick holds, else the installation's shared curves, so a call
+never loads one into the entry. An hour to come with no day-ahead, and a
+month whose index is not out yet, take the last closed month's spot of
+their register (`_later_spot`), which is walked for that even when the
+window starts later and fails nothing. The window is refused by `check_months`, and a
+month that cannot be priced fails with `window_not_priced`. The answer's
+keys are described in the README's energy_rate section.
+
 ### Service exceptions
 
 All handlers raise localized `ServiceValidationError`s keyed under
@@ -895,11 +916,14 @@ All handlers raise localized `ServiceValidationError`s keyed under
 | `snapshot_not_loaded` | backfill called before the first snapshot loaded |
 | `datetime_out_of_range` | a window service's datetime too far in the past or the future to convert (`services.py`) |
 | `backfill_start_too_early` | a backfill `start` before the first month any card read reaches (`backfill_window.py`) |
-| `window_reversed` | `bill_cost` end before its start (`check_window`, `bill_cost.py`) |
+| `window_reversed` | `bill_cost` or `energy_rate` end before its start (`check_window`, `bill_cost.py`; `check_months`, `energy_rate.py`) |
 | `window_not_closed` | `bill_cost` end not before today |
 | `window_too_early` | `bill_cost` start before the first month any card read reaches |
 | `window_too_long` | `bill_cost` window longer than `MAX_DAYS` |
-| `window_before_switch` | `bill_cost` start before the last recorded supplier switch |
+| `window_before_switch` | `bill_cost` or `energy_rate` start before the last recorded supplier switch |
+| `bill_start_too_early` | `energy_rate` start before 1 January two years back (`earliest_month`, `energy_rate.py`) |
+| `rate_end_too_late` | `energy_rate` end more than `MONTHS_AHEAD` (14) months after this one |
+| `window_not_priced` | `energy_rate` month no hour of which could be priced, or on a card without the entry's network (a `HomeAssistantError`) |
 
 ## Diagnostics (`diagnostics.py`)
 

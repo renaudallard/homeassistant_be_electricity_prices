@@ -902,6 +902,24 @@
           "description": "Le dernier jour facturé, avant aujourd'hui, au plus deux ans après le début."
         }
       }
+    },
+    "energy_rate": {
+      "name": "Prix de l'énergie",
+      "description": "Donne le prix de l'énergie de chaque mois, registre par registre, selon le régime de TVA de l'entrée, tel que le contrat est facturé sur ses cartes et son index, pour projeter la prochaine facture d'un fournisseur. Un prix qui varie au sein d'un registre est pondéré sur le profil de consommation. Un mois dont l'index ou les prix day-ahead ne sont pas encore tous publiés est calculé sur ceux du dernier mois complet et marqué provisoire. Indique les années dont le profil de consommation propre n'a pas pu être lu à l'instant, et le mois où le contrat a été signé si sa carte n'a pas pu être lue à l'instant.",
+      "fields": {
+        "entry_id": {
+          "name": "ID de l'entrée",
+          "description": "L'entrée dont les prix sont utilisés."
+        },
+        "start": {
+          "name": "Premier mois",
+          "description": "Un jour du premier mois. Pas avant le 1er janvier d'il y a deux ans, ni avant le dernier changement de contrat enregistré."
+        },
+        "end": {
+          "name": "Dernier mois",
+          "description": "Un jour du dernier mois, au plus 14 mois après celui-ci."
+        }
+      }
     }
   },
   "exceptions": {
@@ -952,6 +970,15 @@
     },
     "refresh_pressed_recently": {
       "message": "Le tarif a été vérifié pour la dernière fois à {last} ; la prochaine vérification peut commencer à partir de {next}."
+    },
+    "bill_start_too_early": {
+      "message": "La date de début ne peut pas précéder le {earliest} : projeter une facture annuelle ne demande pas de mois plus anciens."
+    },
+    "rate_end_too_late": {
+      "message": "Le dernier mois ne peut pas dépasser {latest} : aucun prix ne peut être projeté aussi loin."
+    },
+    "window_not_priced": {
+      "message": "Ces mois n'ont pas pu être calculés : {error}"
     }
   },
   "issues": {

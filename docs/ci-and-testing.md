@@ -83,6 +83,7 @@ machinery.
 | `tests/test_dots.py` | Dots Energy extractor |
 | `tests/test_early_card.py` | A card put up before its month (`snapshot_store._not_begun`): the running month's own card from the supplier's archive stands in, else the card held until midnight, else the early card; ISO titles read, a held card of a month not begun keeps nothing back |
 | `tests/test_ebem.py` | EBEM extractor |
+| `tests/test_energy_rate.py` | The energy_rate action (`energy_rate.py`): each register's price per month on its own card or the card in hand, a dynamic or month-indexed time-of-use month weighted on the load profile per register, each year on its own curve, the last closed month's spot or index for the hours and months still to come, which a broken card of that month does not fail, `provisional` and `stand_in_card`, the months it refuses or cannot price, and a profile read without loading it into the entry |
 | `tests/test_ecofix.py` | Ecofix extractor |
 | `tests/test_ecopower.py` | Ecopower extractor |
 | `tests/test_elegant.py` | Elegant extractor |
