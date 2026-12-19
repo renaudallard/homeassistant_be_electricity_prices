@@ -235,8 +235,10 @@ early, or passed over a card for good, on a 429. The walk goes no further than t
 thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
 as read once a walk has run to its end (`_Held.complete`): a walk cut short holds part of
 what came after the snapshot, and a version past the cut would read as none. Until then a
-read raises, and while it waits an hour after a failure it raises what that failure did,
-so a network error stays one that passes. Once read, a read that fails leaves the index
+read raises, and for the few seconds after a failure (`_UNREAD_RETRY_S`, the cards of one
+tick asking together) it raises what that failure did, so a network error stays one that
+passes and a retry a little later, as the live check and the card archive make, reads
+again. Once read, a read that fails leaves the index
 held, served until the next is due. `build_index` keeps per month, product, language and
 version the newest document, a dated name over one without, as the script does.
 

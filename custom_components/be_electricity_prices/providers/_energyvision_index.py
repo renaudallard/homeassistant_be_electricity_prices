@@ -107,6 +107,10 @@ _TIMEOUT = 30
 # How long the walk and the script are held.
 _WALK_TTL_S = 3600.0
 _SCRIPT_TTL_S = 86400.0
+# How long a failure stands for an index never read: every card of a tick, and
+# a retry seconds later, would walk again; a retry a little later, as the live
+# check and the card archive make, reads again.
+_UNREAD_RETRY_S = 5.0
 
 
 class Key(NamedTuple):
@@ -352,8 +356,10 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
         held.lock, held.loop = asyncio.Lock(), loop
     async with held.lock:
         now = loop.time()
-        # After a read that failed, the next waits as long as a walk does.
-        if held.failed_at is not None and now - held.failed_at < _WALK_TTL_S:
+        # After a read that failed, the next waits as long as a walk does,
+        # where an index is held to serve meanwhile.
+        wait = _WALK_TTL_S if held.complete else _UNREAD_RETRY_S
+        if held.failed_at is not None and now - held.failed_at < wait:
             if not held.complete:
                 raise ExtractorError(held.error)
             return held.walked | held.snapshot

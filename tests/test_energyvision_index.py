@@ -158,10 +158,19 @@ async def test_a_first_read_that_fails_raises_for_an_hour(
     monkeypatch.setattr(idx, "fetch_text", failing)
     with pytest.raises(ExtractorError, match="503"):
         await idx.index_files(None)  # type: ignore[arg-type]
-    # Held for the hour as what it was, so a 503 stays a failure that passes.
+    # Held as what it was, so a 503 stays a failure that passes, for the
+    # few seconds every card of a tick asks within.
     with pytest.raises(ExtractorError, match="HTTP 503 fetching"):
         await idx.index_files(None)  # type: ignore[arg-type]
     assert failing.await_count == 1
+    # A retry a little later, as the live check and the card archive make,
+    # reads again: with no index held, an hour's wait failed every one.
+    held = idx._HELD
+    assert held.failed_at is not None
+    held.failed_at -= idx._UNREAD_RETRY_S
+    with pytest.raises(ExtractorError, match="503"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    assert failing.await_count == 2
 
 
 async def test_a_walk_cut_short_is_no_index(
@@ -184,7 +193,7 @@ async def test_a_walk_cut_short_is_no_index(
         await idx.index_files(None)  # type: ignore[arg-type]
     held = idx._HELD
     assert not held.complete and held.failed_at is not None
-    held.failed_at -= idx._WALK_TTL_S
+    held.failed_at -= idx._UNREAD_RETRY_S
     monkeypatch.setattr(idx, "_document", walk)
     files = await idx.index_files(None)  # type: ignore[arg-type]
     assert held.complete
