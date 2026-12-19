@@ -8381,8 +8381,10 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # about 1,5 s each, and Belvus Dynamisch one more at about 0,5 s.
         # Wase Wind adds Vol dynamisch and Vast-dynamisch at about 0,7 s.
         # EnergyVision's Goedkope groene stroom adds one more tiered card,
-        # inside the supplier's 9,1 s reservation.
-        ("flanders", "spot", False): 48,
+        # inside the supplier's 9,1 s reservation. Wase Wind's Vol dynamisch
+        # energiedelen adds one more, two cards read in about 3,6 s, so the
+        # supplier's reservation moved from 0,9 s to 4,0.
+        ("flanders", "spot", False): 49,
         ("flanders", "spot", True): 6,
         ("flanders", "slot", False): 2,
         ("flanders", "slot", True): 1,

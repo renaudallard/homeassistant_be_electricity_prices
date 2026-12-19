@@ -48,6 +48,11 @@ published before it starts (``2700`` in November 2026).
   and night registers and for an exclusive-night one, and a fixed feed-in.
   Until its year starts, an entry on it prices on the card published ahead
   of it.
+- Vol dynamisch energiedelen (``DYE``), sold from 2027 to a connection in an
+  energy community, the meter of Vol dynamisch: ``0,106 x Belpex kwartier +
+  2,15`` c€/kWh, the certificates included, and the feed-in of Vol
+  dynamisch. Its offtake and its feed-in are two cards,
+  ``WW-DYE-HH-A-<YYMM>`` and ``WW-DYE-HH-I-<YYMM>``, read as one.
 
 Every figure is printed in c€/kWh including the 6% VAT the card states, the
 feed-in without VAT. Each formula is held to the price the card prints for
@@ -64,9 +69,9 @@ year's sheets, the year before's stands in and the card says so
 read. The federal levies are the law's (``federal_levies_unread``), and the
 Flemish energy fund is not charged to a household in 2026.
 
-Not modelled: the Energiedelen fee (136,98 € a year, only while sharing),
-and the analog-meter forfait of Vast-variabel and Vast, which is read but
-billed only under the Walloon compensation regime.
+Not modelled: Vol dynamisch's Energiedelen fee (136,98 € a year, only while
+sharing), and the analog-meter forfait of Vast-variabel and Vast, which is
+read but billed only under the Walloon compensation regime.
 """
 
 from __future__ import annotations
@@ -131,6 +136,8 @@ class _Product:
     kind: TariffKind
     # The first year the product is sold.
     since: int = 2026
+    # Its offtake and its feed-in printed on two cards, WW-<code>-HH-A and -I.
+    split: bool = False
 
 
 _PRODUCTS: Final = (
@@ -144,6 +151,15 @@ _PRODUCTS: Final = (
         "wasewind_vast_variabel", "Vast-variabel", "vast-variabel", "VV", "variable"
     ),
     _Product("wasewind_vast", "Vast", "vast", "V", "fixed", since=2027),
+    _Product(
+        "wasewind_vol_dynamisch_energiedelen",
+        "Vol dynamisch energiedelen",
+        "vol-dynamisch-energiedelen",
+        "DYE",
+        "dynamic",
+        since=2027,
+        split=True,
+    ),
 )
 _BY_ID: Final = {p.contract_id: p for p in _PRODUCTS}
 _BY_SLUG: Final = {p.slug: p.contract_id for p in _PRODUCTS}
@@ -152,8 +168,10 @@ _BY_SLUG: Final = {p.slug: p.contract_id for p in _PRODUCTS}
 _HREF_RE: Final = re.compile(r'href="([^"<>\s]{1,300})"')
 _CARD_PATH_RE: Final = re.compile(
     r"/frontend/files/userfiles/files/(?:[A-Za-z0-9%._-]{1,40}/){0,3}"
-    r"Tariefkaart%20WW-([A-Z]{1,2})-HH-(\d{2})(\d{2})(?:\(\d{1,2}\))?\.pdf"
+    r"Tariefkaart%20WW-([A-Z]{1,3})-HH-(?:([AI])-)?(\d{2})(\d{2})(?:\(\d{1,2}\))?\.pdf"
 )
+# The part of a split product's card: the offtake, then the feed-in.
+_PARTS: Final = ("A", "I")
 # A product page the year's household tariffs page links.
 _PRODUCT_PATH_RE: Final = re.compile(
     r"/klant-worden/gezin/tarieven/tarieven-(\d{4})-gezin/"
@@ -188,8 +206,11 @@ _PERIOD_RE: Final = re.compile(
     r"periode[ \t]+(?:van[ \t]+)?0?1/0?1/(\d{4}|\d{2})[ \t]+tot[ \t]+0?1/0?1/(\d{4}|\d{2})\b",
     re.IGNORECASE,
 )
+# "Tariefkaart Vol dynamisch", the name of the energiedelen cards going on
+# to a line of its own in lower case.
 _TITLE_RE: Final = re.compile(
-    r"^Tariefkaart(?:[ \t]+20\d{2})?\s+([A-Za-z][A-Za-z -]{2,30}?)[ \t]*$",
+    r"^Tariefkaart(?:[ \t]+20\d{2})?\s+([A-Za-z][A-Za-z -]{2,30}?)[ \t]*"
+    r"(?:\n([a-z]{3,20})[ \t]*)?$",
     re.MULTILINE,
 )
 # "Particulier incl. 6% btw", and only that: the Energiedelen fee is
@@ -216,6 +237,11 @@ _FEE_RE: Final = re.compile(
 )
 _CERTIFICATES_RE: Final = re.compile(
     r"^Bijdrage certificaten[^\n]*c€/kWh", re.MULTILINE
+)
+# The energiedelen card's energy price holds the certificates.
+_CERTIFICATES_INCLUDED_RE: Final = re.compile(
+    r"^Tarieven inclusief certificaten groene stroom en warmtekracht\.?[ \t]*$",
+    re.MULTILINE,
 )
 _GSC_RE: Final = re.compile(
     rf"^Groene stroom certificaten[ \t]+({_NUM})[ \t]*$", re.MULTILINE
@@ -258,19 +284,22 @@ def _listing_url(product: _Product, year: int) -> str:
     return f"{_SITE}/tariefkaarten-{year}-incl.-btw-{product.slug}"
 
 
-def listed_cards(page: str, product: _Product, year: int) -> dict[date, str]:
+def listed_cards(
+    page: str, product: _Product, year: int, part: str | None = None
+) -> dict[date, str]:
     """The product's cards of ``year`` a listing links, by the month each
-    prices. The card of a year published before it starts prices January
-    until that month's own is out."""
+    prices, of one ``part`` of a split product's (``_PARTS``). The card of a
+    year published before it starts prices January until that month's own
+    is out."""
     out: dict[date, str] = {}
     early: str | None = None
     for href in _HREF_RE.findall(page):
         match = _CARD_PATH_RE.fullmatch(href)
-        if match is None or match.group(1) != product.code:
+        if match is None or match.group(1) != product.code or match.group(2) != part:
             continue
-        if 2000 + int(match.group(2)) != year:
+        if 2000 + int(match.group(3)) != year:
             continue
-        number = int(match.group(3))
+        number = int(match.group(4))
         url = f"{_SITE}{href}"
         if number == 0:
             early = url
@@ -281,14 +310,33 @@ def listed_cards(page: str, product: _Product, year: int) -> dict[date, str]:
     return out
 
 
+def listed_card_files(
+    page: str, product: _Product, year: int
+) -> dict[date, tuple[str, ...]]:
+    """The files of each month's card a listing links (``listed_cards``): a
+    split product's offtake card and the newest feed-in card up to its
+    month, a month with none left out."""
+    if not product.split:
+        return {m: (url,) for m, url in listed_cards(page, product, year).items()}
+    offtake, feed_in = (listed_cards(page, product, year, part) for part in _PARTS)
+    out: dict[date, tuple[str, ...]] = {}
+    for month, url in offtake.items():
+        held = [m for m in feed_in if m <= month]
+        if held:
+            out[month] = (url, feed_in[max(held)])
+    return out
+
+
 async def _listed(
     session: aiohttp.ClientSession, product: _Product, year: int
-) -> dict[date, str]:
+) -> dict[date, tuple[str, ...]]:
     page = await fetch_text(session, _listing_url(product, year))
-    return listed_cards(page, product, year)
+    return listed_card_files(page, product, year)
 
 
-def _running(cards: dict[date, str], product: _Product, month: date) -> date:
+def _running(
+    cards: dict[date, tuple[str, ...]], product: _Product, month: date
+) -> date:
     """The newest card's month up to ``month``."""
     months = [m for m in cards if m <= month]
     if not months:
@@ -322,17 +370,26 @@ async def _network(
 
 
 async def _read(
-    session: aiohttp.ClientSession, product: _Product, url: str, month: date
+    session: aiohttp.ClientSession,
+    product: _Product,
+    files: tuple[str, ...],
+    month: date,
 ) -> tuple[SupplierSnapshot, str]:
-    """The card at ``url``, read as ``month``'s."""
-    text = await fetch_pdf_text_layout(session, url, min_text_chars=MIN_TEXT_CHARS)
+    """The card in ``files``, its offtake first, read as ``month``'s: a split
+    product's two are read as one card."""
+    text = "\n".join(
+        [
+            await fetch_pdf_text_layout(session, url, min_text_chars=MIN_TEXT_CHARS)
+            for url in files
+        ]
+    )
     year = _card_year(text)
     network, network_year = await _network(session, year)
     snap = parse_snapshot(
         product.contract_id,
         text,
         network,
-        url,
+        files[0],
         network_year=network_year,
         listed_month=month,
     )
@@ -376,10 +433,10 @@ async def fetch_for_month(
     if month.year < product.since:
         return None
     try:
-        url = (await _listed(session, product, month.year)).get(month)
-        if url is None:
+        files = (await _listed(session, product, month.year)).get(month)
+        if files is None:
             return None
-        snap, text = await _read(session, product, url, month)
+        snap, text = await _read(session, product, files, month)
         return archive_validity_check(snap, text, month)
     except ExtractorError as err:
         # A timeout, a 5xx or an unread network sheet says nothing about the
@@ -394,7 +451,7 @@ async def fetch_for_month(
 async def probe(
     session: aiohttp.ClientSession, contract_id: str, region: str
 ) -> str | None:
-    """The address of the card ``fetch`` reads, which a new month's card
+    """The addresses of the card ``fetch`` reads, which a new month's card
     changes, and for a fixed product the month ``fetch`` reads it as: its
     one card a year is the running month's, so a new month fetches it again.
     None on a failed read, so the TTL takes over."""
@@ -404,7 +461,7 @@ async def probe(
     month = _fetched_month(product)
     try:
         cards = await _listed(session, product, month.year)
-        url = cards[_running(cards, product, month)]
+        url = " ".join(cards[_running(cards, product, month)])
     except ExtractorError:
         return None
     return f"{url} {month:%Y-%m}" if product.kind == "fixed" else url
@@ -468,7 +525,7 @@ def parse_snapshot(
     ``listed_month``, the month the listing gives it, or January where none
     is given."""
     product = _product(contract_id, REGION_FLANDERS)
-    titles = {_title(m) for m in _TITLE_RE.findall(text)}
+    titles = {_title(f"{name} {more}") for name, more in _TITLE_RE.findall(text)}
     if titles != {_title(product.label)}:
         raise ExtractorError(f"{_LABEL}: card is not the {product.label} card")
     if product.kind == "fixed":
@@ -695,17 +752,27 @@ def _overlay(terms: AreaTerms, vat: float) -> DsoOverlay:
 
 
 def _taxes(text: str) -> TaxOverlay:
-    """The certificates, the only levy the card prints. The federal ones are
-    the law's, and the energy fund is not charged to a household."""
-    if _CERTIFICATES_RE.search(text) is None:
+    """The certificates, the only levy the card prints, or none where its
+    energy price holds them. The federal ones are the law's, and the energy
+    fund is not charged to a household."""
+    listed = _CERTIFICATES_RE.search(text) is not None
+    included = _CERTIFICATES_INCLUDED_RE.search(text) is not None
+    if included:
+        if listed:
+            raise ExtractorError(f"{_LABEL}: certificates both listed and included")
+        certificates = 0.0
+    elif not listed:
         raise ExtractorError(f"{_LABEL}: certificates not in c€/kWh")
-    green, chp = _GSC_RE.search(text), _WKK_RE.search(text)
-    if green is None or chp is None:
-        raise ExtractorError(f"{_LABEL}: certificates not found")
+    else:
+        green, chp = _GSC_RE.search(text), _WKK_RE.search(text)
+        if green is None or chp is None:
+            raise ExtractorError(f"{_LABEL}: certificates not found")
+        certificates = (to_float(green.group(1)) + to_float(chp.group(1))) / 100.0
     return TaxOverlay(
         federal_excise=0.0,
         energy_contribution=0.0,
-        flanders_renewables=(to_float(green.group(1)) + to_float(chp.group(1))) / 100.0,
+        flanders_renewables=certificates,
+        renewables_in_energy=included,
         federal_levies_unread=True,
         vat_rate=0.0,
     )
@@ -714,9 +781,9 @@ def _taxes(text: str) -> TaxOverlay:
 EXTRACTOR = SupplierExtractor(
     id=_SUPPLIER,
     label=_LABEL,
-    # 0,79 s to read the slowest of the cards, Vast's 2027 one, on a
-    # Raspberry Pi 4, plus 10%.
-    sweep_cost_s=0.9,
+    # 3,6 s to read the slowest card, Vol dynamisch energiedelen's two (0,74
+    # and 2,8 s), on a Raspberry Pi 4, plus 10%.
+    sweep_cost_s=4.0,
     contracts=tuple(
         Contract(
             id=product.contract_id,

@@ -62,15 +62,25 @@ _VOL = "wasewind_vol_dynamisch"
 _VAST_DYNAMISCH = "wasewind_vast_dynamisch"
 _VAST_VARIABEL = "wasewind_vast_variabel"
 _VAST = "wasewind_vast"
+_ENERGIEDELEN = "wasewind_vol_dynamisch_energiedelen"
 _NAMES = {
     _VOL: "vol_dynamisch",
     _VAST_DYNAMISCH: "vast_dynamisch",
     _VAST_VARIABEL: "vast_variabel",
     _VAST: "vast",
+    _ENERGIEDELEN: "vol_dynamisch_energiedelen",
 }
 
 
+def _part(contract: str, month: str, part: str) -> str:
+    return fixture_text(f"wasewind_{_NAMES[contract]}_{month}_{part}.pdf", layout=True)
+
+
 def _card(contract: str, month: str) -> str:
+    """The card's text, a split product's two read as one, as ``_read``
+    joins them."""
+    if wasewind._BY_ID[contract].split:
+        return "\n".join(_part(contract, month, part) for part in wasewind._PARTS)
     return fixture_text(f"wasewind_{_NAMES[contract]}_{month}.pdf", layout=True)
 
 
@@ -82,7 +92,7 @@ def _snap(contract: str, month: str) -> SupplierSnapshot:
     return wasewind.parse_snapshot(contract, _card(contract, month), _network(), "t://")
 
 
-def test_wase_wind_sells_four_flemish_contracts() -> None:
+def test_wase_wind_sells_five_flemish_contracts() -> None:
     extractor = EXTRACTORS["wasewind"]
     assert extractor.label == "Wase Wind"
     by_id = {c.id: c for c in extractor.contracts}
@@ -91,12 +101,19 @@ def test_wase_wind_sells_four_flemish_contracts() -> None:
     assert by_id[_VAST_DYNAMISCH].label == "Vast-dynamisch"
     assert by_id[_VAST_VARIABEL].label == "Vast-variabel"
     assert by_id[_VAST].label == "Vast"
-    assert by_id[_VOL].kind == by_id[_VAST_DYNAMISCH].kind == "dynamic"
+    assert by_id[_ENERGIEDELEN].label == "Vol dynamisch energiedelen"
+    assert (
+        by_id[_VOL].kind
+        == by_id[_VAST_DYNAMISCH].kind
+        == by_id[_ENERGIEDELEN].kind
+        == "dynamic"
+    )
     assert by_id[_VAST_VARIABEL].kind == "variable"
     assert by_id[_VAST].kind == "fixed"
     assert not by_id[_VAST].month_indexed_energy
     assert by_id[_VAST_VARIABEL].month_indexed_energy
     assert not by_id[_VOL].month_indexed_energy
+    assert not by_id[_ENERGIEDELEN].month_indexed_energy
     for contract in by_id.values():
         assert contract.regions == frozenset({REGION_FLANDERS})
         assert contract.earlier_network_cards
@@ -211,6 +228,67 @@ def test_the_2027_cards_are_read_in_their_new_layout() -> None:
     assert feed_in.current == pytest.approx(0.049122)
 
 
+def test_vol_dynamisch_energiedelen() -> None:
+    """Sold from 2027 to a connection in an energy community, on two cards:
+    0,106 x Belpex kwartier + 2,15 c€/kWh with the certificates in it, which
+    is Vol dynamisch's 0,69 and its 1,46 of certificates, and Vol
+    dynamisch's feed-in."""
+    snap = _snap(_ENERGIEDELEN, "2027-01")
+    assert isinstance(snap.energy, DynamicRates)
+    assert (snap.energy.factor, snap.energy.base) == pytest.approx((1.06, 0.0215))
+    assert snap.energy.quarter_hourly
+    assert snap.energy.yearly_fixed_fee == 185.0
+    assert snap.injection is not None
+    assert (snap.injection.factor, snap.injection.base) == pytest.approx((1.0, -0.015))
+    assert snap.injection.current is None
+    assert snap.taxes.flanders_renewables == 0.0
+    assert snap.taxes.renewables_in_energy
+    assert snap.taxes.federal_levies_unread
+    assert snap.taxes.card_vat_rate == 0.06
+    assert snap.publication_label == "januari 2027"
+    assert snap.valid_until == date(2027, 1, 31)
+    vol = _snap(_VOL, "2027-00")
+    assert isinstance(vol.energy, DynamicRates)
+    assert snap.energy.base == pytest.approx(
+        vol.energy.base + vol.taxes.flanders_renewables
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            (
+                "Tarieven inclusief certificaten groene stroom en warmtekracht.",
+                "Bijdrage certificaten c€/kWh",
+            ),
+            "certificates not found",
+        ),
+        (
+            (
+                "Tarieven inclusief certificaten groene stroom en warmtekracht.",
+                "Tarieven inclusief certificaten groene stroom en warmtekracht.\n"
+                "Bijdrage certificaten c€/kWh",
+            ),
+            "both listed and included",
+        ),
+        (
+            ("Tarieven inclusief certificaten groene stroom en warmtekracht.", ""),
+            "certificates not in c€/kWh",
+        ),
+        (("Vol dynamisch\nenergiedelen", "Vol dynamisch"), "not the Vol dynamisch e"),
+        (("+ 2,15", "+ 0,69"), "does not give the price printed"),
+    ],
+)
+def test_an_energiedelen_card_that_does_not_read_is_refused(
+    change: tuple[str, str], message: str
+) -> None:
+    text = _card(_ENERGIEDELEN, "2027-01")
+    assert change[0] in text
+    with pytest.raises(ExtractorError, match=message):
+        wasewind.parse_snapshot(_ENERGIEDELEN, text.replace(*change, 1), _network())
+
+
 def test_vast() -> None:
     """Sold from 2027: fixed prices for the single, day and night registers
     and an exclusive-night one, and a fixed feed-in, for the whole year."""
@@ -292,6 +370,7 @@ def test_the_network_is_fluvius_s_sheet_on_the_card_s_basis() -> None:
 def test_the_levies_are_the_certificates_and_the_law_s() -> None:
     taxes = _snap(_VOL, "2026-11").taxes
     assert taxes.flanders_renewables == pytest.approx(0.0146)
+    assert not taxes.renewables_in_energy
     assert taxes.federal_levies_unread
     assert taxes.federal_excise == taxes.energy_contribution == 0.0
     assert taxes.energy_fund_eur_per_month == 0.0
@@ -345,6 +424,10 @@ def test_another_product_s_card_is_refused() -> None:
         wasewind.parse_snapshot(_VAST, _card(_VAST_DYNAMISCH, "2027-00"), _network())
     with pytest.raises(ExtractorError, match="not the Vast-variabel card"):
         wasewind.parse_snapshot(_VAST_VARIABEL, _card(_VAST, "2027-00"), _network())
+    with pytest.raises(ExtractorError, match="not the Vol dynamisch card"):
+        wasewind.parse_snapshot(_VOL, _card(_ENERGIEDELEN, "2027-01"), _network())
+    with pytest.raises(ExtractorError, match="not the Vol dynamisch energiedelen"):
+        wasewind.parse_snapshot(_ENERGIEDELEN, _card(_VOL, "2027-00"), _network())
 
 
 def test_a_network_short_of_an_area_is_refused() -> None:
@@ -378,6 +461,51 @@ def test_the_card_published_before_its_year_prices_january() -> None:
     cards = wasewind.listed_cards(_listing(2027), product, 2027)
     assert list(cards) == [date(2027, 1, 1)]
     assert cards[date(2027, 1, 1)].endswith("Tariefkaart%20WW-VD-HH-2700.pdf")
+
+
+def test_a_split_product_s_listing_gives_both_of_its_cards() -> None:
+    """Vol dynamisch energiedelen's offtake card and its feed-in card, in two
+    folders, the offtake first; neither is another product's."""
+    product = wasewind._BY_ID[_ENERGIEDELEN]
+    listing = _listing(2027, "vol_dynamisch_energiedelen")
+    site = "https://www.wasewind.be/frontend/files/userfiles/files"
+    assert wasewind.listed_card_files(listing, product, 2027) == {
+        date(2027, 1, 1): (
+            f"{site}/Tariefkaarten/Tarieven%202027/Tariefkaart%20WW-DYE-HH-A-2701.pdf",
+            f"{site}/Tariefkaart%20WW-DYE-HH-I-2701.pdf",
+        )
+    }
+    assert wasewind.listed_card_files(listing, wasewind._BY_ID[_VOL], 2027) == {}
+    # A plain product's code with a part is not its card.
+    vol = listing.replace("WW-DYE-HH-", "WW-DY-HH-")
+    assert wasewind.listed_card_files(vol, wasewind._BY_ID[_VOL], 2027) == {}
+
+
+def test_a_split_product_s_month_needs_a_feed_in_card() -> None:
+    """A month's offtake card takes the newest feed-in card up to it, and
+    with none is no card at all."""
+    product = wasewind._BY_ID[_ENERGIEDELEN]
+    listing = _listing(2027, "vol_dynamisch_energiedelen")
+    later = listing.replace("WW-DYE-HH-A-2701", "WW-DYE-HH-A-2703")
+    files = wasewind.listed_card_files(later, product, 2027)
+    assert list(files) == [date(2027, 3, 1)]
+    assert files[date(2027, 3, 1)][1].endswith("WW-DYE-HH-I-2701.pdf")
+    # Of two feed-in cards up to the month, the newer.
+    both = later.replace(
+        "Tariefkaart%20WW-DYE-HH-I-2701.pdf",
+        'Tariefkaart%20WW-DYE-HH-I-2701.pdf"></a><a href="'
+        "/frontend/files/userfiles/files/Tariefkaart%20WW-DYE-HH-I-2702.pdf",
+    )
+    newest = wasewind.listed_card_files(both, product, 2027)[date(2027, 3, 1)]
+    assert newest[1].endswith("WW-DYE-HH-I-2702.pdf")
+    # A card of its code with no part is neither of its two.
+    whole = listing.replace("WW-DYE-HH-A-", "WW-DYE-HH-")
+    assert wasewind.listed_card_files(whole, product, 2027) == {}
+    none = listing.replace("WW-DYE-HH-I-2701", "WW-DYE-HH-I-2703")
+    assert (
+        wasewind.listed_card_files(none.replace("-A-2701", "-A-2702"), product, 2027)
+        == {}
+    )
 
 
 def _hold_network(year: int) -> None:
@@ -524,6 +652,49 @@ async def test_vast_prices_on_its_first_card_before_its_year(freezer: Any) -> No
     assert listing.await_count == 2
 
 
+async def test_energiedelen_reads_both_cards_before_its_year(freezer: Any) -> None:
+    """In December 2026 an entry on it reads January 2027's two cards, the
+    offtake card first and named the source, and its probe names both."""
+    freezer.move_to("2026-12-19 12:00:00+01:00")
+    _hold_network(2026)
+    listing = AsyncMock(return_value=_listing(2027, "vol_dynamisch_energiedelen"))
+
+    def card(_session: object, url: str, **_kwargs: object) -> str:
+        part = "A" if "-A-" in url else "I"
+        return _part(_ENERGIEDELEN, "2027-01", part)
+
+    pdf = AsyncMock(side_effect=card)
+    with (
+        patch.object(wasewind, "fetch_text", listing),
+        patch.object(wasewind, "fetch_pdf_text_layout", pdf),
+        patch.object(wasewind, "ensure_area_terms", AsyncMock()),
+    ):
+        snap = await wasewind.fetch(None, _ENERGIEDELEN, REGION_FLANDERS)  # type: ignore[arg-type]
+        probed = await wasewind.probe(None, _ENERGIEDELEN, REGION_FLANDERS)  # type: ignore[arg-type]
+        january = await wasewind.fetch_for_month(
+            None,  # type: ignore[arg-type]
+            _ENERGIEDELEN,
+            REGION_FLANDERS,
+            date(2027, 1, 1),
+        )
+    asked = [c.args[1] for c in pdf.call_args_list]
+    assert [url.rsplit("/", 1)[1] for url in asked] == [
+        "Tariefkaart%20WW-DYE-HH-A-2701.pdf",
+        "Tariefkaart%20WW-DYE-HH-I-2701.pdf",
+    ] * 2
+    assert (
+        listing.call_args_list[0]
+        .args[1]
+        .endswith("/tariefkaarten-2027-incl.-btw-vol-dynamisch-energiedelen")
+    )
+    assert snap.source_url == asked[0]
+    assert probed == f"{asked[0]} {asked[1]}"
+    assert snap.publication_label == "januari 2027"
+    assert snap.network_year == 2026
+    assert january is not None
+    assert january.energy == snap.energy
+
+
 async def test_vast_reads_its_one_card_as_the_running_month(freezer: Any) -> None:
     """Vast's card names no month, only its year. With the card published for
     January the only one listed, February reads it as February's, so it is
@@ -598,7 +769,8 @@ def _gezin(year: int) -> str:
 
 async def test_discover_reads_the_year_s_household_tariffs(freezer: Any) -> None:
     """The running year's page, and the next year's once it is up: in
-    November 2026 Vast is listed only on the 2027 page."""
+    November 2026 Vast is listed only on the 2027 page, and Vol dynamisch
+    energiedelen from 19 December."""
     freezer.move_to("2026-11-14 12:00:00+01:00")
 
     def page(_session: object, url: str) -> str:
@@ -611,7 +783,7 @@ async def test_discover_reads_the_year_s_household_tariffs(freezer: Any) -> None
         assert await wasewind.discover(None) == set(_NAMES)  # type: ignore[arg-type]
     # The next year's page not up yet.
     with patch.object(wasewind, "fetch_text", AsyncMock(return_value=_gezin(2026))):
-        assert await wasewind.discover(None) == set(_NAMES) - {_VAST}  # type: ignore[arg-type]
+        assert await wasewind.discover(None) == set(_NAMES) - {_VAST, _ENERGIEDELEN}  # type: ignore[arg-type]
     freezer.move_to("2027-02-01 12:00:00+01:00")
     with patch.object(wasewind, "fetch_text", AsyncMock(side_effect=page)):
         assert await wasewind.discover(None) == set(_NAMES)  # type: ignore[arg-type]
@@ -639,6 +811,19 @@ async def test_discover_reads_the_year_s_household_tariffs(freezer: Any) -> None
         pytest.param(
             lambda: wasewind._TITLE_RE.search("Tariefkaart" + " " * 200_000 + "1"),
             id="title blanks",
+        ),
+        pytest.param(
+            lambda: wasewind._TITLE_RE.search(
+                "Tariefkaart Vol dynamisch\n" + "a" * 200_000 + "1"
+            ),
+            id="title continued",
+        ),
+        pytest.param(
+            lambda: wasewind._CARD_PATH_RE.fullmatch(
+                "/frontend/files/userfiles/files/Tariefkaart%20WW-DYE-HH-A-"
+                + "1" * 200_000
+            ),
+            id="card part",
         ),
         pytest.param(
             lambda: wasewind._HREF_RE.findall('href="' * 40_000),

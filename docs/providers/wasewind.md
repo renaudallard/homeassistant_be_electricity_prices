@@ -4,8 +4,8 @@ This document is the maintainer reference for the Wase Wind tariff-card
 extractor (`providers/wasewind.py`). Wase Wind cv, of Sint-Gillis-Waas, is a
 cooperative selling the power of its wind parks to households in eighteen
 municipalities of East Flanders and Antwerp's left bank (listed on
-`/klant-worden/gezin`), with three residential products in 2026 and a fourth,
-Vast, from 2027. Read this
+`/klant-worden/gezin`), with three residential products in 2026 and two more
+from 2027, Vast and Vol dynamisch energiedelen. Read this
 alongside the framework and pricing references:
 
 - [../provider-framework.md](../provider-framework.md): the `SupplierExtractor`
@@ -21,11 +21,11 @@ alongside the framework and pricing references:
 | Extractor id | `wasewind` | `wasewind.py` |
 | Label | `Wase Wind` | `wasewind.py` |
 | Region(s) served | Flanders only | `EXTRACTOR`, `wasewind.py` |
-| Publication form | One PDF card per product and month, read layout-preserving | `fetch` |
+| Publication form | One PDF card per product and month, two for Vol dynamisch energiedelen, read layout-preserving | `fetch` |
 | Text-layer floor | 480 characters, its own (`MIN_TEXT_CHARS`): the one-page 2027 Vast card gives 979, under twice the readers' default of 600 | `_read` |
 | Listing | `https://www.wasewind.be/tariefkaarten-<year>-incl.-btw-<product>`, one page per product and year | `_listing_url` |
 | Archive | Every card of the year the listing links | `fetch_for_month` |
-| Probe | The address of the card `fetch` reads, and on Vast the month it reads it as | `probe` |
+| Probe | The addresses of the card `fetch` reads, and on Vast the month it reads it as | `probe` |
 | Discovery | The product pages `/klant-worden/gezin/tarieven/tarieven-<year>-gezin` links, for the running year and the next one once its page is up | `discover` |
 
 The listing links each month's card as
@@ -41,6 +41,15 @@ prices January until January's own is listed. A product not sold yet (Vast,
 (`_fetched_month`), so an entry on it in November 2026 prices on the January
 2027 card, and `fetch_for_month` has no card for a month before it.
 
+Vol dynamisch energiedelen (`split=True`) prints its offtake and its feed-in on
+two cards, `WW-DYE-HH-A-<YYMM>` and `WW-DYE-HH-I-<YYMM>`, in two folders
+(`Tariefkaarten/Tarieven 2027/` and none in December 2026). A month's card is
+its offtake card and the newest feed-in card up to that month, a month with
+no feed-in card having none (`listed_card_files`); the two are read one after
+the other into one text, the offtake first, and parsed as one card (`_read`),
+the offtake card its source. A code with a part is never a plain product's
+card, nor one without a part a split product's.
+
 ## Contracts
 
 | Contract id | Label | Code | Kind | Injection shape |
@@ -49,13 +58,17 @@ prices January until January's own is listed. A product not sold yet (Vast,
 | `wasewind_vast_dynamisch` | Vast-dynamisch | `VD` | `dynamic`, quarter-hourly | fixed (a quarter-hourly formula from 2027) |
 | `wasewind_vast_variabel` | Vast-variabel | `VV` | `variable`, month-indexed | fixed (a month formula from 2027) |
 | `wasewind_vast` | Vast | `V` | `fixed`, from 2027 | fixed |
+| `wasewind_vol_dynamisch_energiedelen` | Vol dynamisch energiedelen | `DYE` | `dynamic`, quarter-hourly, from 2027 | quarter-hourly formula |
 
 Vol dynamisch and Vast-dynamisch are for a digital meter on meetregime 3 and
 price each quarter hour on its Belpex Day Ahead price; Vast-variabel takes any
 meter and the delivery month's mean of the day-ahead prices
 (`month_indexed`, the plain mean). Vast takes an analog meter or a digital one
-on SMR1 or SMR3. A connection that shares energy is always on Vol dynamisch,
-which the other cards say.
+on SMR1 or SMR3. In 2026 a connection that shares energy is on Vol dynamisch,
+which the other cards say. From 2027 the household tariffs page puts it on Vol
+dynamisch energiedelen ("Energiedelen: enkel mogelijk in combinatie met tarief
+Vol dynamisch energiedelen"), on the meter of Vol dynamisch, though Vol
+dynamisch's 2027 card still prints its Energiedelen fee.
 
 ## Energy and feed-in
 
@@ -92,6 +105,14 @@ and the feed-in of Vast-dynamisch and Vast-variabel on a formula
 (`0,05 x Belpex kwartier + 2` and `0,02 x Belpex maand + 2`). They are read
 the same way, and a month formula for the feed-in is `month_indexed`.
 
+Vol dynamisch energiedelen's two cards of January 2027 print "Enkelvoudig, piek
+en dal 0,106 x Belpex kwartier + 2,15" and Vol dynamisch's feed-in, "Alle
+meetmomenten 0,1 x Belpex kwartier - 1,5". Its title runs over two lines
+("Tariefkaart Vol dynamisch" and "energiedelen"), read as one (`_TITLE_RE`).
+Its prices hold the certificates ("Tarieven inclusief certificaten groene
+stroom en warmtekracht"): 2,15 is Vol dynamisch's 0,69 and its 1,46 of
+certificates.
+
 Vast's 2027 card prints its prices and no formula: "Enkelvoudig, piek en dal
 20,00" and "Uitsluitend nacht 16,00" under "Energiekost in c€/kWh", and the
 feed-in "Alle meetmomenten 4,00" under "Injectievergoeding in c€/kWh". Each is
@@ -112,7 +133,7 @@ period it applies to ("in de periode 01/01/2026 tot 01/01/2027", "01/01/27 TOT
 01/01/28"). An estimate of the year before is the card published ahead of its
 year, which prices January.
 
-The subscription is 65 € a year on all four, and the "Tariefelement analoge
+The subscription is 65 € a year on all four, 185 € on Vol dynamisch energiedelen, and the "Tariefelement analoge
 meter + pv" of 30 € per kVA a year Vast-variabel and Vast print is read into
 `supplier_prosumer_eur_per_kva_year`, which is billed only under the Walloon
 compensation regime, as Elegant's is.
@@ -146,12 +167,15 @@ exclusief netkosten, heffingen en toeslagen". So:
   entry publishes nothing, with the `excise_law_unread` Repairs card in its own
   wording.
 - **Certificates.** "Groene stroom certificaten 1,13" and "Warmtekracht
-  certificaten 0,33" c€/kWh, VAT included, into `flanders_renewables`.
+  certificaten 0,33" c€/kWh, VAT included, into `flanders_renewables`. On
+  Vol dynamisch energiedelen they are in the energy price, so the figure is 0
+  with `renewables_in_energy`, as on Luminus's cards; a card both listing and
+  including them is refused.
 - **Energy fund.** Not printed, and 0 €/month: the Flemish fund charges a
   domiciled household nothing in 2026, as every Flemish card that prints the
   row says.
 
-The live check reads all four cards daily, and expects Vast-dynamisch's and
+The live check reads all five products' cards daily, and expects Vast-dynamisch's and
 Vast-variabel's feed-in in the shape of the card's year
 (`_INJECTION_SHAPE_FROM_YEAR`). The rows of these cards cast no
 vote in the network consensus (`_SHEET_NETWORK_SUPPLIERS`), since they carry
@@ -160,22 +184,26 @@ not print.
 
 ## Not modelled
 
-- Energiedelen, 136,98 € a year including 21% VAT, billed pro rata only while
-  the connection shares energy.
+- Energiedelen on Vol dynamisch, 136,98 € a year including 21% VAT, billed pro
+  rata only while the connection shares energy.
 
 ## Tests
 
-`tests/test_wasewind.py` reads ten cards (`tests/fixtures/wasewind_*.pdf`):
+`tests/test_wasewind.py` reads twelve cards (`tests/fixtures/wasewind_*.pdf`):
 Vol dynamisch of January and November 2026, Vast-dynamisch of November 2026,
-Vast-variabel of January, June and November 2026, and the four 2027 cards. It
+Vast-variabel of January, June and November 2026, the four 2027 cards and Vol
+dynamisch energiedelen's two of January 2027. It
 holds every formula to the price printed, the network to the eight 2026 area
 sheets (`tests/fixtures/fluvius_*_2026.xlsx`), the levies to the law on a
 resolved card, the refusals (another product's card, a formula off its price,
 no VAT rate, no feed-in basis, an index not in EUR/MWh, no certificates or
 fee, a short network, and on Vast a formula, a missing price, a unit other
-than c€/kWh or a period of more than a year), the listing of
-Vast-dynamisch's 2026 and 2027 pages and Vast's 2027 one, the month `fetch`
-and `fetch_for_month` read, Vast's first card read before its year, the
+than c€/kWh or a period of more than a year, and on Vol dynamisch
+energiedelen certificates both listed and included, or neither, and a title on
+one line), the listing of Vast-dynamisch's 2026 and 2027 pages, Vast's 2027 one
+and Vol dynamisch energiedelen's two cards, a month of it with no feed-in card,
+the month `fetch` and `fetch_for_month` read, Vast's and Vol dynamisch
+energiedelen's first cards read before their year, the
 year-before network, `discover` on the 2026 and 2027 household tariffs pages,
 and the time of every pattern on crafted text. `tests/test_archive_cards.py`
 replays the archive's Vol dynamisch row of November 2026

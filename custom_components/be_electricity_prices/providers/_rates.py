@@ -401,7 +401,7 @@ class DynamicRates:
     Engie, Cociter, EBEM, Ecofix, OCTA+, Ecopower (Dynamische
     Burgerstroom), Bolt (Dynamisch), energie.be, EnergyVision, Energy Knights
     (Agilior Online), Dots Energy, Belvus (Dynamisch) and Wase Wind (Vol
-    dynamisch, Vast-dynamisch) bill per quarter-hour
+    dynamisch, Vol dynamisch energiedelen, Vast-dynamisch) bill per quarter-hour
     (their cards multiply the 15-minute Belpex / eSpot_15 / Epex 15 / EPEX DA /
     Belpex_15M spot); those
     extractors set this True so the live price table, current /
