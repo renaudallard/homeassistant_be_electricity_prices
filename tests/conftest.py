@@ -166,6 +166,24 @@ def _forget_heard_totalenergies_range() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _energyvision_index_holds_nothing() -> Iterator[None]:
+    """EnergyVision's document index is read over the network and held for
+    the process. Tests that are not about it get an index that holds
+    nothing, so every card is the first version found by its name; a test
+    about it patches the same name itself and its patch wins."""
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.be_electricity_prices.providers import (
+        _energyvision_index,
+    )
+
+    _energyvision_index.forget()
+    with patch.object(_energyvision_index, "index_files", AsyncMock(return_value={})):
+        yield
+    _energyvision_index.forget()
+
+
+@pytest.fixture(autouse=True)
 def _card_archive_holds_nothing() -> Iterator[None]:
     """The month cache asks the repository's card archive first for every
     closed month, over the network. Tests that are not about that tier get a

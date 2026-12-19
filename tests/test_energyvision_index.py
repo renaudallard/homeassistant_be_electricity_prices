@@ -1,0 +1,457 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""EnergyVision's document index and the versions of a month's card it
+gives (``providers/_energyvision_index.py``), on the listing, its script and
+the documents after its snapshot as read on 18 December 2026."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+from yarl import URL
+
+from custom_components.be_electricity_prices.providers import (
+    _energyvision_index as idx,
+)
+from custom_components.be_electricity_prices.providers import energyvision as ev
+from custom_components.be_electricity_prices.providers.base import ExtractorError
+from tests import FIXTURES, fixture_text
+
+# The reader itself: the suite's autouse fixture stands an empty one in.
+INDEX_FILES = idx.index_files
+DOCUMENT = idx._document
+LISTING = (FIXTURES / "energyvision_tariefkaart.html").read_text()
+SCRIPT = (FIXTURES / "energyvision_tariefkaarten_2_29.js").read_text()
+SCRIPT_URL = f"{idx.SITE}/sites/default/files/ftp/tariefkaarten-new.min.js?v=2.29"
+# What each document after the snapshot answered: its file, or 404.
+WALK = {
+    int(doc): (None if status == "404" else URL(url).path)
+    for doc, status, url in (
+        line.split()
+        for line in (FIXTURES / "energyvision_document_walk.txt")
+        .read_text()
+        .splitlines()
+    )
+}
+V1 = "/sites/default/files/2026-12/EV-1226-GS1800V-nl.pdf"
+V2 = "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412_1.pdf"
+GS1800V = "energyvision_tiered_1800"
+
+
+class _Site:
+    """The listing, its script and the documents, as they answered, with
+    what was asked."""
+
+    def __init__(self, walk: dict[int, str | None] | None = None) -> None:
+        self.walk = WALK if walk is None else walk
+        self.pages: list[str] = []
+        self.documents: list[int] = []
+
+    async def text(self, _session: Any, url: str, **_k: Any) -> str:
+        self.pages.append(url)
+        return {idx.LISTING_URL: LISTING, SCRIPT_URL: SCRIPT}[url]
+
+    async def document(self, _session: Any, url: str) -> str | None:
+        doc = int(url.rsplit("/", 1)[1])
+        self.documents.append(doc)
+        return self.walk.get(doc)
+
+
+@pytest.fixture
+def site(monkeypatch: pytest.MonkeyPatch) -> _Site:
+    held = _Site()
+    monkeypatch.setattr(idx, "index_files", INDEX_FILES)
+    monkeypatch.setattr(idx, "fetch_text", held.text)
+    monkeypatch.setattr(idx, "_document", held.document)
+    return held
+
+
+async def test_the_index_is_the_snapshot_and_the_documents_after_it(
+    site: _Site,
+) -> None:
+    """The snapshot's files, then every document after it until twelve in
+    a row answer nothing, eight at a time; only cards are kept."""
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert site.pages == [idx.LISTING_URL, SCRIPT_URL]
+    # 8586 to 8597 answered nothing: the batch holding the twelfth ends it.
+    assert site.documents == list(range(8491, 8603))
+    assert files[8562] == V2
+    assert files[8510] == V1
+    assert 8494 not in files  # a press release
+    assert all(path.startswith("/sites/default/files/") for path in files.values())
+    # The snapshot built into the script is kept too.
+    assert files[8188] == "/sites/default/files/2026-08/EV-0926-GS1800V-nl.pdf"
+
+
+async def test_the_index_is_asked_again_from_where_it_stopped(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Held for an hour, then walked from the last document found on; the
+    script is read again once a day."""
+    await idx.index_files(None)  # type: ignore[arg-type]
+    asked = len(site.documents)
+    await idx.index_files(None)  # type: ignore[arg-type]
+    assert len(site.documents) == asked
+    held = idx._HELD
+    assert held.walked_to == 8585
+    assert held.walked_at is not None and held.script_at is not None
+    held.walked_at -= idx._WALK_TTL_S
+    site.walk = {**WALK, 8590: "/sites/default/files/2026-12/EV-0127-GSDYN-nl.pdf"}
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert site.documents[asked:] == list(range(8586, 8610))
+    assert files[8590].endswith("EV-0127-GSDYN-nl.pdf")
+    assert site.pages == [idx.LISTING_URL, SCRIPT_URL]
+    held.script_at -= idx._SCRIPT_TTL_S
+    await idx.index_files(None)  # type: ignore[arg-type]
+    assert site.pages[2:] == [idx.LISTING_URL, SCRIPT_URL]
+
+
+async def test_a_failed_walk_serves_what_was_held(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A walk that fails leaves the index held, served until the next walk
+    is due, which waits an hour rather than coming on every call."""
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.walked_at is not None
+    held.walked_at -= idx._WALK_TTL_S
+    failing = AsyncMock(side_effect=ExtractorError("HTTP 503 fetching"))
+    monkeypatch.setattr(idx, "_document", failing)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    asked = failing.await_count
+    assert await idx.index_files(None) == files  # type: ignore[arg-type]
+    assert failing.await_count == asked
+
+
+async def test_a_first_read_that_fails_raises_for_an_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(idx, "index_files", INDEX_FILES)
+    failing = AsyncMock(side_effect=ExtractorError("HTTP 503 fetching"))
+    monkeypatch.setattr(idx, "fetch_text", failing)
+    with pytest.raises(ExtractorError, match="503"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    with pytest.raises(ExtractorError, match="not read"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    assert failing.await_count == 1
+
+
+async def test_a_refused_document_is_a_miss(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A document answering 403 is counted as missing, as the listing's
+    script counts it, and the walk goes on past it."""
+
+    class _Answer:
+        def __init__(self, status: int, path: str) -> None:
+            self.status = status
+            self.url = URL(idx.SITE + path)
+
+    class _Request:
+        def __init__(self, answer: _Answer) -> None:
+            self.answer = answer
+
+        async def __aenter__(self) -> _Answer:
+            return self.answer
+
+        async def __aexit__(self, *_a: object) -> None:
+            return None
+
+    def request(_session: Any, url: str, **_k: Any) -> _Request:
+        doc = int(url.rsplit("/", 1)[1])
+        if doc == 8495:
+            return _Request(_Answer(403, "/nl-be/document/8495"))
+        path = WALK.get(doc)
+        return _Request(_Answer(404, "/x") if path is None else _Answer(200, path))
+
+    monkeypatch.setattr(idx, "_document", DOCUMENT)
+    monkeypatch.setattr(idx, "checked_request", request)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert idx._HELD.walked_to == 8585
+
+
+async def test_the_walk_stops_three_thousand_past_the_snapshot(
+    site: _Site,
+) -> None:
+    """Where every id answers, all walks together go no further than three
+    thousand ids past the snapshot, as the listing's script bounds its own."""
+    site.walk = {
+        doc: "/sites/default/files/2026-12/Persbericht.pdf"
+        for doc in range(8491, 20000)
+    }
+    await idx.index_files(None)  # type: ignore[arg-type]
+    first = len(site.documents)
+    assert idx._HELD.walked_to <= 8490 + idx._MAX_WALK
+    held = idx._HELD
+    assert held.walked_at is not None
+    held.walked_at -= idx._WALK_TTL_S
+    await idx.index_files(None)  # type: ignore[arg-type]
+    assert len(site.documents) == first
+
+
+async def test_a_script_off_the_site_is_refused(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = LISTING.replace(
+        'src="/sites/default/files/ftp/tariefkaarten-new.min.js',
+        'src="https://cdn.example/tariefkaarten-new.min.js',
+    )
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        assert url == idx.LISTING_URL
+        return elsewhere
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    with pytest.raises(ExtractorError, match="not on its site"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+
+
+def test_only_a_card_in_the_files_folder_is_a_path() -> None:
+    assert idx._card_path(V2) == V2
+    assert idx._card_path("/sites/default/files/2026-12/EV-1226-GS3JV%26GSG-nl.pdf")
+    assert idx._card_path("/elsewhere/EV-1226-GS1800V-nl.pdf") is None
+    assert idx._card_path("/sites/default/files/2026-11/Persbericht.pdf") is None
+
+
+def test_the_index_keeps_the_newest_document_of_each_version() -> None:
+    """Per month, product, language and version: a dated name over one
+    without, else the newest document; a day of another month is none of
+    the card's versions."""
+    index = idx.build_index(
+        {
+            1: "/sites/default/files/2026-12/EV-1226-GS1800V-nl.pdf",
+            2: "/sites/default/files/2026-12/EV-1226-GS1800V-nl_0.pdf",
+            3: "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412.pdf",
+            4: "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2.pdf",
+            5: "/sites/default/files/2026-12/EV-1226-GS1800V-nl-3_0511.pdf",
+            6: "/sites/default/files/2026-12/EV-1226-GS1800V-WAL-fr-2_1012.pdf",
+        }
+    )
+    assert index[idx.Key("2026-12", "GS1800V", "nl", 1)].doc == 2
+    assert index[idx.Key("2026-12", "GS1800V", "nl", 2)] == idx.Indexed(
+        "/sites/default/files/2026-12/EV-1226-GS1800V-nl-2_0412.pdf", 4, 3
+    )
+    assert idx.Key("2026-12", "GS1800V", "nl", 3) not in index
+    assert index[idx.Key("2026-12", "GS1800V-WAL", "fr", 2)].day == 10
+
+
+async def test_a_later_version_is_in_force_from_its_day(site: _Site) -> None:
+    """December's second GS1800V version is sold from the 4th: before it
+    the first is, and once December has passed the second stands for it."""
+    index = idx.build_index(await idx.index_files(None))  # type: ignore[arg-type]
+    december = date(2026, 12, 1)
+
+    def later(day: date) -> str | None:
+        found = idx.later_version(index, "GS1800V", "nl", december, day)
+        return None if found is None else found.path
+
+    assert later(date(2026, 12, 3)) is None
+    assert later(date(2026, 12, 4)) == V2
+    assert later(date(2027, 1, 15)) == V2
+    assert later(date(2026, 11, 30)) is None
+    assert idx.has_later_versions(index, "GS1800V", "nl", december)
+    assert not idx.has_later_versions(index, "GSDYN", "nl", december)
+    # November's Flemish one-year group buy is only up under its dated name.
+    november = date(2026, 11, 1)
+    found = idx.later_version(index, "GGS1JVG-PRO", "nl", november, date(2026, 11, 30))
+    assert found is not None and found.path.endswith("-nl-2_1011_1.pdf")
+
+
+def test_a_card_is_named_in_the_index_as_its_file_is() -> None:
+    contract = ev._CONTRACTS_BY_ID[GS1800V]
+    flanders = contract.card("flanders")
+    brussels = contract.card("brussels")
+    assert flanders is not None and brussels is not None
+    assert idx.indexed_as(contract, flanders) == ("GS1800V", "nl")
+    assert idx.indexed_as(contract, brussels) is None
+    walloon = next(
+        (c, card)
+        for c in ev._CONTRACTS
+        for region, card in c.cards.items()
+        if region == "wallonia" and card.index_url is None
+    )
+    assert idx.indexed_as(*walloon) == (f"{walloon[0].code}-WAL", "fr")
+
+
+def test_the_version_day_is_not_the_end_of_the_card() -> None:
+    """The second December version prints "V04/12/2026" in its title: it
+    still runs to the end of December, and grants no welcome discount."""
+    first = ev.parse_snapshot(
+        GS1800V,
+        fixture_text("energyvision_tiered_1800_dec.pdf", layout=True),
+        idx.SITE + V1,
+        region="flanders",
+    )
+    second = ev.parse_snapshot(
+        GS1800V,
+        fixture_text("energyvision_tiered_1800_dec_v2.pdf", layout=True),
+        idx.SITE + V2,
+        region="flanders",
+    )
+    assert first.valid_until == second.valid_until == date(2026, 12, 31)
+    assert (first.welcome_credit_eur, second.welcome_credit_eur) == (35.0, 0.0)
+    assert first.energy == second.energy
+
+
+@pytest.fixture
+def indexed(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+    """The index as read on 18 December, and the cards read by address:
+    either December GS1800V version, as its text."""
+    files = {
+        **{doc: path for doc, path in WALK.items() if path and idx._card_path(path)},
+    }
+    monkeypatch.setattr(idx, "index_files", AsyncMock(return_value=files))
+    read: dict[str, list[str]] = {"cards": []}
+    texts = {
+        idx.SITE + V1: "energyvision_tiered_1800_dec.pdf",
+        idx.SITE + V2: "energyvision_tiered_1800_dec_v2.pdf",
+    }
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        read["cards"].append(url)
+        return fixture_text(texts[url], layout=True)
+
+    monkeypatch.setattr(ev, "fetch_pdf_text_layout", text)
+    return read
+
+
+async def test_todays_card_is_the_version_in_force(
+    indexed: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """From the 4th the listing shows December's second version: fetched
+    and probed so, its first found by name before."""
+
+    async def head(_session: Any, url: str, **_k: Any) -> str:
+        if url == idx.SITE + V1:
+            return "Mon, 30 Nov 2026 10:00:00 GMT"
+        raise ExtractorError(f"HTTP 404 fetching {url}")
+
+    monkeypatch.setattr(ev, "head_or_raise", head)
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    snap = await ev.fetch(None, GS1800V, "flanders")  # type: ignore[arg-type]
+    assert snap.source_url == idx.SITE + V2
+    assert snap.welcome_credit_eur == 0.0
+    assert await ev.probe(None, GS1800V, "flanders") == f"{idx.SITE + V2} None"  # type: ignore[arg-type]
+    freezer.move_to("2026-12-03 12:00:00+01:00")
+    assert await ev.probe(None, GS1800V, "flanders") == (  # type: ignore[arg-type]
+        f"{idx.SITE + V1} Mon, 30 Nov 2026 10:00:00 GMT"
+    )
+
+
+async def test_without_the_index_the_first_version_stands(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    monkeypatch.setattr(
+        idx, "index_files", AsyncMock(side_effect=ExtractorError("HTTP 503 fetching"))
+    )
+    monkeypatch.setattr(ev, "head_or_raise", AsyncMock(return_value=None))
+    freezer.move_to("2026-12-18 12:00:00+01:00")
+    key = await ev.probe(None, GS1800V, "flanders")  # type: ignore[arg-type]
+    assert key is not None and "GS1800V-nl" in key and "-2_" not in key
+
+
+async def test_the_signing_day_picks_its_version(
+    indexed: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """A household signing on 3 December signed the first version, with its
+    welcome discount; one signing on the 4th the second, without. A month
+    with one version has no day's card: the month's stands."""
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    archived = AsyncMock(
+        return_value=ev.parse_snapshot(
+            GS1800V,
+            fixture_text("energyvision_tiered_1800_dec.pdf", layout=True),
+            idx.SITE + V1,
+            region="flanders",
+        )
+    )
+    monkeypatch.setattr(ev, "_archived_card", archived)
+    third = await ev.fetch_on_day(None, GS1800V, "flanders", date(2026, 12, 3))  # type: ignore[arg-type]
+    assert third is not None and third.welcome_credit_eur == 35.0
+    assert archived.await_args is not None
+    assert archived.await_args.args[4] == date(2026, 12, 1)
+    fourth = await ev.fetch_on_day(None, GS1800V, "flanders", date(2026, 12, 4))  # type: ignore[arg-type]
+    assert fourth is not None and fourth.source_url == idx.SITE + V2
+    assert fourth.welcome_credit_eur == 0.0
+    assert (
+        await ev.fetch_on_day(None, GS1800V, "flanders", date(2026, 10, 9))  # type: ignore[arg-type]
+        is None
+    )
+    assert (
+        await ev.fetch_on_day(None, GS1800V, "brussels", date(2026, 12, 9))  # type: ignore[arg-type]
+        is None
+    )
+    assert ev.EXTRACTOR.fetch_on_day is ev.fetch_on_day
+
+
+async def test_a_day_whose_card_does_not_read_raises(
+    indexed: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    monkeypatch.setattr(ev, "_archived_card", AsyncMock(return_value=None))
+    with pytest.raises(ExtractorError, match="in force on 2026-12-02"):
+        await ev.fetch_on_day(None, GS1800V, "flanders", date(2026, 12, 2))  # type: ignore[arg-type]
+
+
+async def test_a_closed_month_is_its_last_days_version(
+    indexed: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """December as the listing showed it when it closed: the second
+    version, without asking the first's uploads."""
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    archived = AsyncMock(return_value=None)
+    monkeypatch.setattr(ev, "_archived_card", archived)
+    snap = await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 12, 1))  # type: ignore[arg-type]
+    assert snap is not None and snap.source_url == idx.SITE + V2
+    assert archived.await_count == 0
+    # A month with no later version is read as before.
+    await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 10, 1))  # type: ignore[arg-type]
+    assert archived.await_count == 1
+
+
+async def test_without_the_index_a_month_is_its_first_version(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """An index never read leaves every month to its first version's
+    uploads, as before the listing kept one: no month fails with it."""
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    monkeypatch.setattr(
+        idx,
+        "index_files",
+        AsyncMock(side_effect=ExtractorError("network error fetching")),
+    )
+    archived = AsyncMock(return_value=None)
+    monkeypatch.setattr(ev, "_archived_card", archived)
+    assert (
+        await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 3, 1))  # type: ignore[arg-type]
+        is None
+    )
+    assert archived.await_count == 1

@@ -605,14 +605,18 @@ dropped rather than billed on the new card.
    are billed. A product the supplier no longer
    sells is still listed, marked †, for a household whose contract still runs
    on it: it bills on the last card published for it, or with a start date on
-   the card of the month signed. On Bolt the step also offers **The "Tariff
-   card month" field holds the day I signed**: ticked, with the day you signed
-   in that field, the contract is priced on the card in force that day
-   once that month is over (while it runs, on the month's current card),
-   which differs only in a month Bolt reissued its card in. Its fixed cards of
-   March 2026 are 12,98 c/kWh up to the 13th and 15,61 from the 14th; unticked,
-   a March signer gets one card for the whole month, the first with the card
-   archive on. Bolt's variable cards are not read by the day. Where the integration reads only some of a
+   the card of the month signed. On Bolt and EnergyVision the step also
+   offers **The "Tariff card month" field holds the day I signed**: ticked,
+   with the day you signed in that field, the contract is priced on the card
+   in force that day once that month is over (while it runs, on the month's
+   current card), which differs only in a month the supplier reissued its
+   card in. Bolt's fixed cards of March 2026 are 12,98 c/kWh up to the 13th
+   and 15,61 from the 14th; unticked, a March signer gets one card for the
+   whole month, the first with the card archive on. Bolt's variable cards are
+   not read by the day. EnergyVision put its Flemish 1.800 kWh card of
+   December 2026 up again for the households signing from the 4th, its
+   welcome discount 0 EUR where the first version's is 35; a month's card is
+   the version in force on its last day, and today's the one in force today. Where the integration reads only some of a
    withdrawn product's cards (DATS 24's), a signing month outside them is
    refused, with the months it reads: no card would be read for it, and each
    month would bill on its own card's formulas without a word. Home

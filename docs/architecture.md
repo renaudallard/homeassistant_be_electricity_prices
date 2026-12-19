@@ -201,7 +201,9 @@ table alone. Some keep a further piece apart. EnergyVision has
 `_energyvision_wallonia.py`, because its Walloon card is a different document in
 a different language rather than a variant of the Dutch one, and
 `_energyvision_contracts.py`, which holds its contract registry, as Mega's
-`_mega_contracts.py` and TotalEnergies' `_totalenergies_contracts.py` do.
+`_mega_contracts.py` and TotalEnergies' `_totalenergies_contracts.py` do, and
+`_energyvision_index.py`, the listing's document index the later versions of a
+month's card are found through.
 Bolt, Ecofix, Energy Knights, OCTA+ and TotalEnergies keep their formulas,
 and the units their cards state them in, in `_<supplier>_formulas.py`, and
 Luminus keeps there the check that a formula still gives the price its card

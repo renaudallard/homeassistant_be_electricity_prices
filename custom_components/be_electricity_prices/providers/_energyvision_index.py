@@ -1,0 +1,359 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""EnergyVision's document index: which version of a month's card is in
+force on a day.
+
+Since its script of 25 November 2026 (``tariefkaarten-new.min.js``, v2.29)
+https://www.energyvision.be/nl-be/tariefkaart finds a month's card through
+a document index: the document ids and files of a snapshot built into the
+script, and the ids after it, each ``/nl-be/document/<id>`` redirecting to
+its file, asked eight at a time until twelve in a row answer nothing. A
+card's file is ``EV-<MMYY>-<code>-<nl|fr>[-<N>[_<DD><MM>]][_<k>].pdf``:
+``N`` a later version of the card, from 2, with the day of the month it is
+sold from, and ``_k`` Drupal's re-upload suffix. Per month, product and
+version the index keeps the newest document, one with a day over one
+without.
+
+A later version is a new product version for the households signing from
+its day: the Flemish 1.800 kWh card of December 2026 went up again on the
+4th as ``EV-1226-GS1800V-nl-2_0412_1.pdf``, its welcome discount 0 EUR
+where the first version gives 35. The first version is found by its name
+(``energyvision._newest_upload``); this module gives the later ones.
+
+The index is held for the process and asked again at most once an hour,
+from the last document it holds on, as the listing's own script keeps it in
+the browser: about twelve HEAD requests when nothing is new. The script
+itself, whose snapshot moves when EnergyVision rebuilds it, is read again
+once a day.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from typing import NamedTuple
+from urllib.parse import unquote
+
+import aiohttp
+from yarl import URL
+
+from ._energyvision_contracts import _CardDef, _ContractDef
+from ._pdf import checked_request, error_text, fetch_text, shown_text
+from .base import ExtractorError
+
+_LOGGER = logging.getLogger(__name__)
+
+SITE = "https://www.energyvision.be"
+LISTING_URL = f"{SITE}/nl-be/tariefkaart"
+_HOSTS = (URL(SITE).host or "",)
+
+_SCRIPT_RE = re.compile(r'src="([^"]*/tariefkaarten[^"/]*\.js[^"]*)"')
+_SNAPSHOT_RE = re.compile(r"docSnapshot:\{max:(\d+),files:\{(.*?)\}\}", re.S)
+_SNAPSHOT_FILE_RE = re.compile(r'(\d+):"([^"]+)"')
+_SETTING_RE = '{name}:"?([^",}}]+)"?[,}}]'
+# The script's own pattern for a card's file.
+NAME_RE = re.compile(
+    r"/EV-(\d{2})(\d{2})-(.+)-(nl|fr)(?:-(\d+)(?:_(\d{2})(\d{2}))?)?(?:_(\d{1,2}))?\.pdf$"
+)
+# Where the files of the index sit: a path anywhere else is not a card.
+_FILES = "/sites/default/files/"
+_MAX_VERSION = 9
+# The script asks eight ids at a time and stops after twelve misses in a
+# row, or three thousand ids past where it started.
+_BATCH = 8
+_MAX_WALK = 3000
+_TIMEOUT = 30
+# How long the walk and the script are held.
+_WALK_TTL_S = 3600.0
+_SCRIPT_TTL_S = 86400.0
+
+
+class Key(NamedTuple):
+    """A card of the index: its month, product code, language and version."""
+
+    month: str
+    code: str
+    lang: str
+    version: int
+
+
+@dataclass(frozen=True)
+class Indexed:
+    """The document the index keeps for a month, product and version."""
+
+    path: str
+    day: int | None
+    doc: int
+
+
+@dataclass
+class _Held:
+    """The index as last read: the script's snapshot and the documents
+    walked after it, and when each was read on the event loop's clock."""
+
+    snapshot: dict[int, str] = field(default_factory=dict)
+    snapshot_max: int = 0
+    walked: dict[int, str] = field(default_factory=dict)
+    walked_to: int = 0
+    documents: str = f"{SITE}/nl-be/document/"
+    gap: int = 12
+    script_at: float | None = None
+    walked_at: float | None = None
+    failed_at: float | None = None
+    lock: asyncio.Lock | None = None
+    loop: asyncio.AbstractEventLoop | None = None
+
+
+_HELD = _Held()
+
+
+def forget() -> None:
+    """Drop the index held, for a test."""
+    global _HELD
+    _HELD = _Held()
+
+
+def _setting(script: str, name: str, default: str) -> str:
+    found = re.search(_SETTING_RE.format(name=name), script)
+    return default if found is None else found.group(1)
+
+
+def _card_path(path: str) -> str | None:
+    """``path`` where it is a card's file, else None."""
+    path = unquote(path)
+    return path if path.startswith(_FILES) and NAME_RE.search(path) else None
+
+
+async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
+    """Read the listing's script into ``held``: its snapshot and settings."""
+    listing = await fetch_text(session, LISTING_URL, timeout=_TIMEOUT)
+    linked = _SCRIPT_RE.search(listing)
+    if linked is None:
+        raise ExtractorError(
+            f"EnergyVision: no listing script linked from {LISTING_URL}"
+        )
+    script_url = URL(LISTING_URL).join(URL(linked.group(1)))
+    if script_url.host not in _HOSTS:
+        raise ExtractorError("EnergyVision: the listing script is not on its site")
+    script = await fetch_text(session, str(script_url), timeout=_TIMEOUT)
+    snapshot = _SNAPSHOT_RE.search(script)
+    if snapshot is None:
+        raise ExtractorError(
+            "EnergyVision: the listing script holds no document snapshot"
+        )
+    files_path = _setting(script, "filesPath", _FILES)
+    documents = _setting(script, "documentPath", "/nl-be/document/")
+    gap = _setting(script, "documentGap", "12")
+    held.snapshot = {
+        int(doc): path
+        for doc, rel in _SNAPSHOT_FILE_RE.findall(snapshot.group(2))
+        if (path := _card_path(files_path + rel)) is not None
+    }
+    held.snapshot_max = int(snapshot.group(1))
+    if documents.startswith("/") and not documents.startswith("//"):
+        held.documents = SITE + documents
+    held.gap = int(gap) if gap.isdigit() and 0 < int(gap) <= 100 else 12
+
+
+async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
+    """The path ``url`` redirects to, or None where nothing is filed there."""
+    try:
+        async with checked_request(
+            session, url, timeout=_TIMEOUT, head=True, hosts=_HOSTS
+        ) as resp:
+            # Any other refusal is a document missing too, as the listing's
+            # script counts it.
+            if 400 <= resp.status < 500:
+                return None
+            if resp.status >= 500:
+                raise ExtractorError(f"HTTP {resp.status} fetching {shown_text(url)}")
+            return resp.url.path
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise ExtractorError(
+            f"network error fetching {shown_text(url)}: {error_text(err)}"
+        ) from err
+
+
+async def _walk(session: aiohttp.ClientSession, held: _Held) -> None:
+    """Ask the documents after the last one ``held`` knows of, as the
+    listing's script does, keeping the cards' files."""
+    # Three thousand past the snapshot, all walks together, as the script
+    # bounds its own from the snapshot it holds.
+    start = max(held.snapshot_max, held.walked_to)
+    doc = start + 1
+    misses = 0
+    while misses < held.gap and doc - held.snapshot_max <= _MAX_WALK:
+        batch = range(doc, doc + _BATCH)
+        doc += _BATCH
+        paths = await asyncio.gather(
+            *(_document(session, f"{held.documents}{n}") for n in batch)
+        )
+        for n, path in zip(batch, paths, strict=True):
+            if path is None:
+                misses += 1
+                continue
+            misses = 0
+            held.walked_to = max(held.walked_to, n)
+            card = _card_path(path)
+            if card is not None:
+                held.walked[n] = card
+
+
+async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
+    """Every card file the listing's index holds, by document id, read
+    again where it is due. A read that fails leaves what was held, which is
+    served until the next is due; with nothing held yet it raises
+    ExtractorError."""
+    held = _HELD
+    loop = asyncio.get_running_loop()
+    if held.lock is None or held.loop is not loop:
+        held.lock, held.loop = asyncio.Lock(), loop
+    async with held.lock:
+        now = loop.time()
+        # After a read that failed, the next waits as long as a walk does.
+        if held.failed_at is not None and now - held.failed_at < _WALK_TTL_S:
+            if held.script_at is None:
+                raise ExtractorError("EnergyVision: document index not read")
+            return held.snapshot | held.walked
+        try:
+            if held.script_at is None or now - held.script_at >= _SCRIPT_TTL_S:
+                await _read_script(session, held)
+                held.script_at = now
+            if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
+                await _walk(session, held)
+                held.walked_at = now
+        except ExtractorError as err:
+            held.failed_at = now
+            if held.script_at is None:
+                raise
+            _LOGGER.debug("EnergyVision: document index not read again: %s", err)
+        else:
+            held.failed_at = None
+        return held.snapshot | held.walked
+
+
+def build_index(files: dict[int, str]) -> dict[Key, Indexed]:
+    """The index the script builds of ``files``, a path by document id: per
+    month, product code, language and version, the newest document, one
+    whose name carries a day over one without. A day of another month than
+    the card's is not one of its versions."""
+    index: dict[Key, Indexed] = {}
+    for doc, path in files.items():
+        name = NAME_RE.search(path)
+        if name is None:
+            continue
+        month, year, code, lang, version, day, day_month, _upload = name.groups()
+        if day is not None and int(day_month) != int(month):
+            continue
+        key = Key(f"20{year}-{month}", code, lang, int(version) if version else 1)
+        held = index.get(key)
+        dated = day is not None
+        if (
+            held is None
+            or (dated and held.day is None)
+            or (dated == (held.day is not None) and doc > held.doc)
+        ):
+            index[key] = Indexed(path, int(day) if dated else None, doc)
+    return index
+
+
+def later_version(
+    index: dict[Key, Indexed], code: str, lang: str, month: date, day: date
+) -> Indexed | None:
+    """The version after the first of ``month``'s card in force on ``day``,
+    or None where the first is: the highest up from the second, each one
+    with a day only from that day in its month. A month after ``day``'s has
+    none in force."""
+    label = f"{month:%Y-%m}"
+    found: Indexed | None = None
+    for version in range(2, _MAX_VERSION + 1):
+        held = index.get(Key(label, code, lang, version))
+        if (
+            held is None
+            or month > day.replace(day=1)
+            or (
+                month == day.replace(day=1)
+                and held.day is not None
+                and held.day > day.day
+            )
+        ):
+            break
+        found = held
+    return found
+
+
+def has_later_versions(
+    index: dict[Key, Indexed], code: str, lang: str, month: date
+) -> bool:
+    """Whether ``month``'s card has a version after its first."""
+    return Key(f"{month:%Y-%m}", code, lang, 2) in index
+
+
+def indexed_as(contract: _ContractDef, card: _CardDef) -> tuple[str, str] | None:
+    """The product code and language EnergyVision's document index files
+    ``card`` under, or None where the card is not found through it: a Brusol
+    card, or a product whose files are named another way."""
+    if card.index_url is not None or not contract.file_name.startswith(
+        "EV-{month}-{code}-{token}"
+    ):
+        return None
+    region, _, lang = card.token.rpartition("-")
+    return (f"{contract.code}-{region}" if region else contract.code), lang
+
+
+async def index_of(
+    session: aiohttp.ClientSession, contract: _ContractDef, card: _CardDef
+) -> tuple[dict[Key, Indexed], str, str] | None:
+    """The document index, with the code and language it files ``card``
+    under, or None for a card it does not hold. A failure raises."""
+    names = indexed_as(contract, card)
+    if names is None:
+        return None
+    return build_index(await index_files(session)), *names
+
+
+def indexed_url(indexed: Indexed) -> str:
+    """The address of ``indexed``'s file."""
+    return str(URL(SITE).with_path(indexed.path))
+
+
+async def later_card(
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    card: _CardDef,
+    first: date,
+    day: date,
+) -> str | None:
+    """The address of the version after the first of the card of the month
+    starting ``first`` in force on ``day``, or None where the first is."""
+    found = await index_of(session, contract, card)
+    if found is None:
+        return None
+    later = later_version(*found, first, day)
+    return None if later is None else indexed_url(later)

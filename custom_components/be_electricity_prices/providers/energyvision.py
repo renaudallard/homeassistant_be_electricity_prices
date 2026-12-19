@@ -99,6 +99,7 @@ the model.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
@@ -130,6 +131,13 @@ from ._energyvision_contracts import (
     DISCOVER_IDS,
     _CardDef,
     _ContractDef,
+)
+from ._energyvision_index import (
+    has_later_versions,
+    index_of,
+    indexed_url,
+    later_card,
+    later_version,
 )
 from ._energyvision_overlays import (
     _DSO_ROWS,
@@ -173,6 +181,8 @@ from .base import (
 )
 from .energiebe import _NUM
 
+_LOGGER = logging.getLogger(__name__)
+
 # The supplier's months end at midnight in Brussels, whatever zone Home
 # Assistant runs in.
 _BRUSSELS = ZoneInfo("Europe/Brussels")
@@ -211,6 +221,9 @@ _ANNIVERSARY_RE = re.compile(
 _LUMP_CAP_RE = re.compile(r"korting\s+beperkt\s+tot\s+maximaal", re.IGNORECASE)
 
 
+# The day a later version of a card is sold from, printed in its title and
+# beside the product's name ("V04/12/2026"): not a day the card runs to.
+_VERSION_STAMP_RE = re.compile(r"\bV\d{2}/\d{2}/\d{4}\b")
 _LABEL_RE = re.compile(r"Tariefkaart\s+([A-Za-z]+\s+20\d{2})", re.IGNORECASE)
 
 # ---- Wallonia (French card) --------------------------------------------------
@@ -331,7 +344,54 @@ async def fetch_for_month(
         # Its other issues are not read (``_ContractDef.last_card``): the
         # month is billed on the last card standing in.
         return None
+    # The version in force on the month's last day, or today in the running
+    # month, as the listing showed it then.
+    following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    last_day = min(following - timedelta(days=1), dt_util.now().date())
+    try:
+        later = await later_card(session, contract, card, first, last_day)
+    except ExtractorError as err:
+        # Never read yet: the first version stands, as before the listing
+        # kept an index, rather than every month failing with it.
+        _LOGGER.debug("EnergyVision: document index not read: %s", err)
+        later = None
+    if later is not None:
+        snap = await _month_card_at(session, contract_id, region, later, first)
+        if snap is not None:
+            return snap
     return await _archived_card(session, contract_id, card, region, first)
+
+
+async def fetch_on_day(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    day: date,
+) -> SupplierSnapshot | None:
+    """The card in force on ``day``, for a month EnergyVision put a later
+    version of its card up in, or None for a month with one version: the
+    month's card stands. A later version is sold from its day on, the first
+    before it. Any failure raises, a card that does not read included, so the
+    day is asked again rather than settled on the month's card."""
+    contract = _CONTRACTS_BY_ID.get(contract_id)
+    card = None if contract is None else contract.card(region)
+    if contract is None or card is None or contract.last_card is not None:
+        return None
+    found = await index_of(session, contract, card)
+    first = day.replace(day=1)
+    if found is None or not has_later_versions(*found, first):
+        return None
+    index, code, lang = found
+    later = later_version(index, code, lang, first, day)
+    if later is None:
+        snap = await _archived_card(session, contract_id, card, region, first)
+    else:
+        snap = await _month_card_at(
+            session, contract_id, region, indexed_url(later), first
+        )
+    if snap is None:
+        raise ExtractorError(f"EnergyVision: the card in force on {day} did not read")
+    return snap
 
 
 async def _archived_card(
@@ -346,32 +406,44 @@ async def _archived_card(
     contract = _CONTRACTS_BY_ID[contract_id]
     for plain in _archive_card_urls(contract, card, first):
         for url in await _uploads_newest_first(session, plain, first):
-            try:
-                text = await fetch_pdf_text_layout(session, url)
-                snap = parse_snapshot(contract_id, text, url, region=region)
-            except ExtractorError as err:
-                # A timeout, a reset or a 5xx says nothing about the month:
-                # raise, so the month cache retries it instead of caching it
-                # as absent.
-                if is_transient_fetch_error(str(err)):
-                    raise
-                continue
-            # Every card prints "geldig ... tot en met" so valid_until is
-            # parsed and the authoritative tier of the cross-check applies. It
-            # is what catches a CDN serving the current card under an archived
-            # name. A candidate that turns out to hold another month's card is
-            # not the end of the search: try the next one before giving the
-            # month up.
-            checked = archive_validity_check(snap, text, first)
-            if checked is None:
-                continue
-            # The running month's card is held to every area, as ``fetch``
-            # holds the live one, and an earlier upload of it is tried as a
-            # card that did not read would be.
-            if running_month_short_of_an_area(checked.dsos, _areas(region), first):
-                continue
-            return checked
+            checked = await _month_card_at(session, contract_id, region, url, first)
+            if checked is not None:
+                return checked
     return None
+
+
+async def _month_card_at(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    url: str,
+    first: date,
+) -> SupplierSnapshot | None:
+    """The card at ``url`` where it is the card of the month starting
+    ``first``, else None."""
+    try:
+        text = await fetch_pdf_text_layout(session, url)
+        snap = parse_snapshot(contract_id, text, url, region=region)
+    except ExtractorError as err:
+        # A timeout, a reset or a 5xx says nothing about the month: raise,
+        # so the month cache retries it instead of caching it as absent.
+        if is_transient_fetch_error(str(err)):
+            raise
+        return None
+    # Every card prints "geldig ... tot en met" so valid_until is parsed and
+    # the authoritative tier of the cross-check applies. It is what catches a
+    # CDN serving the current card under an archived name. A candidate that
+    # turns out to hold another month's card is not the end of the search:
+    # the caller tries the next one before giving the month up.
+    checked = archive_validity_check(snap, text, first)
+    if checked is None:
+        return None
+    # The running month's card is held to every area, as ``fetch`` holds the
+    # live one, and an earlier upload of it is tried as a card that did not
+    # read would be.
+    if running_month_short_of_an_area(checked.dsos, _areas(region), first):
+        return None
+    return checked
 
 
 # Where the walk up the dedup suffixes gives up. The most measured is eight
@@ -664,13 +736,25 @@ async def _current_upload(
     told its card is not out yet, and one on a withdrawn product keeps the
     last card it holds.
     """
-    first = dt_util.now().date().replace(day=1)
+    today = dt_util.now().date()
+    first = today.replace(day=1)
     months: tuple[date, ...] = (first, (first - timedelta(days=1)).replace(day=1))
     asked = f"{first:%Y-%m} or the month before"
     if contract.last_card is not None:
         months = (contract.last_card,)
         asked = f"{contract.last_card:%Y-%m}, its last"
     for month in months:
+        if contract.last_card is None:
+            # A later version in force today, which the listing shows over
+            # the first. Without the index the first stands, as it did
+            # before the listing kept one.
+            try:
+                later = await later_card(session, contract, card, month, today)
+            except ExtractorError as err:
+                _LOGGER.debug("EnergyVision: document index not read: %s", err)
+                later = None
+            if later is not None:
+                return later, None
         for url in _archive_card_urls(contract, card, month):
             found = await _newest_upload(session, url)
             if found is not None:
@@ -765,7 +849,7 @@ def parse_snapshot(
             taxes=_extract_brussels_taxes(text) if brussels else _extract_taxes(text),
             source_url=source_url,
             publication_label=publication_label or _publication_label(text),
-            valid_until=parse_valid_until(text),
+            valid_until=parse_valid_until(_VERSION_STAMP_RE.sub("", text)),
             injection=injection,
             welcome_credit_eur=welcome,
             welcome_credit_kind=kind,
@@ -860,6 +944,7 @@ EXTRACTOR = SupplierExtractor(
     fetch=fetch,
     probe=probe,
     fetch_for_month=fetch_for_month,
+    fetch_on_day=fetch_on_day,
 )
 
 
@@ -869,6 +954,7 @@ __all__ = [
     "discover",
     "fetch",
     "fetch_for_month",
+    "fetch_on_day",
     "parse_snapshot",
     "probe",
 ]

@@ -86,9 +86,9 @@ be a draft. Since 30 October 2026 the tariefkaart listing
 `/sites/default/files/ftp/tariefkaarten-new.min.js` since 25 November 2026
 (`tariefkaarten.min.js` before), builds the names for the month and shows the newest
 upload that answers. Its 25 November version also shows a later version of a card, filed
-as `-N` with an optional DDMM suffix for the day it applies from, off an index of the site's
-documents rather than by name; no electricity card had one on 3 December 2026, and the
-integration does not read them. The fetch finds the current card the same way, by
+as `-N` with an optional DDMM suffix for the day it is sold from, off an index of the
+site's documents rather than by name, and the integration reads them off the same index
+(see "Later versions" below). The fetch finds a card's first version the same way, by
 name, and reads Brusol's cards off the pages that link them. Since the script's version
 of 2 November 2026 it asks Drupal's upload folders first, the delivery month's and then
 the month before's, and `inline-files` last, taking the first folder that holds an
@@ -202,6 +202,42 @@ cards while the October ones had sat in its `2026-09` folder since the day befor
 the linked file's `EV-<MMYY>` names a month before the running one, `fetch` first asks
 `_archived_card`, the lookup `fetch_for_month` uses, for the running month's card, and
 serves the linked card only when nothing is filed there yet or that lookup fails.
+
+### Later versions (`_energyvision_index.py`)
+
+A later version of a month's card is a new product version for the households signing
+from its day: the Flemish 1.800 kWh card of December 2026 went up again on the 4th as
+`EV-1226-GS1800V-nl-2_0412_1.pdf`, its welcome discount 0 EUR where the first version's is
+35, its prices the same. Only the listing's document index finds such a file: the script
+holds a snapshot of the site's documents (`docSnapshot`, `max` and `files`), and the ids
+after it are asked eight at a time at `/nl-be/document/<id>`, each redirecting to its file,
+until twelve in a row answer nothing. `index_files` keeps the snapshot and the documents
+walked for the process, as the script keeps them in the browser: it walks again at most
+once an hour (`_WALK_TTL_S`), from the last document it found on, about twelve HEAD
+requests when nothing is new, and reads the script again once a day (`_SCRIPT_TTL_S`).
+The script must be on `www.energyvision.be` and every document's redirect is held to it; a
+file outside `/sites/default/files/` or not named as a card is dropped. A document that
+answers 4xx counts as missing, as the script counts it, and the walk goes no further than
+three thousand ids past the snapshot (`_MAX_WALK`), all walks together. A read that fails
+leaves the index held, served until the next is due; only a first read that fails raises,
+and then today's card and a month's are the first version, while a signing day is asked
+again. `build_index` keeps per month, product, language and
+version the newest document, a dated name over one without, as the script does.
+
+`later_version` gives the version after the first in force on a day: the highest up from
+the second, a dated one only from its day in its month. `_current_upload` takes it over
+the first for today's card, and the probe key moves with it; without the index (a failure
+is logged at debug) the first version stands, as before the listing kept one.
+`fetch_for_month` reads a month as the listing showed it when it closed, the version in
+force on its last day, or today's in the running month, and the first version's uploads
+otherwise. `fetch_on_day` (`EXTRACTOR.fetch_on_day`) gives the card a household signed on,
+for a month with a later version: the first before its day, else the one in force; a
+month with one version answers None, so its card stands, and a failure raises, so the
+signing day is asked again. The day printed beside a later version's product name
+("V04/12/2026") is taken out before the card's validity is read (`_VERSION_STAMP_RE`),
+since `parse_valid_until` would read it as the day the card runs to. A Brusol card, and a
+product named another way (`_ContractDef.file_name`), is not looked up in the index
+(`indexed_as`).
 
 ### Probe
 
