@@ -216,9 +216,14 @@ walked for the process, as the script keeps them in the browser: it walks again 
 once an hour (`_WALK_TTL_S`), from the last document it found on, about twelve HEAD
 requests when nothing is new, and reads the script again once a day (`_SCRIPT_TTL_S`).
 The script must be on `www.energyvision.be` and every document's redirect is held to it; a
-file outside `/sites/default/files/` or not named as a card is dropped. A document that
-answers 4xx counts as missing, as the script counts it, and the walk goes no further than
-three thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
+file outside `/sites/default/files/` or not named as a card is dropped. Only a 404 or a 410
+says no document is filed at an id (`_MISSING`): any other refusal, a 403 or a 429, or a
+timeout, counts towards the misses that end the walk but is asked again at its end, and a
+document found then walks on from it. One failing twice with a document found after it is
+passed over; one past the last document found leaves the walk short of where they end, so
+the walk fails. The browser's script counts every refusal as missing, which ended a walk
+early, or passed over a card for good, on a 429. The walk goes no further than three
+thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
 as read once a walk has run to its end (`_Held.complete`): a walk cut short holds part of
 what came after the snapshot, and a version past the cut would read as none. Until then a
 read raises, and while it waits an hour after a failure it raises what that failure did,

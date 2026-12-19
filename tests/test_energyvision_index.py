@@ -191,36 +191,97 @@ async def test_a_walk_cut_short_is_no_index(
     assert files[8562] == V2
 
 
-async def test_a_refused_document_is_a_miss(
-    site: _Site, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A document answering 403 is counted as missing, as the listing's
-    script counts it, and the walk goes on past it."""
+class _Answer:
+    def __init__(self, status: int, path: str) -> None:
+        self.status = status
+        self.url = URL(idx.SITE + path)
 
-    class _Answer:
-        def __init__(self, status: int, path: str) -> None:
-            self.status = status
-            self.url = URL(idx.SITE + path)
 
-    class _Request:
-        def __init__(self, answer: _Answer) -> None:
-            self.answer = answer
+class _Request:
+    def __init__(self, answer: _Answer) -> None:
+        self.answer = answer
 
-        async def __aenter__(self) -> _Answer:
-            return self.answer
+    async def __aenter__(self) -> _Answer:
+        return self.answer
 
-        async def __aexit__(self, *_a: object) -> None:
-            return None
+    async def __aexit__(self, *_a: object) -> None:
+        return None
+
+
+def _answering(statuses: dict[int, list[int]]) -> Any:
+    """Each document answering as it did on 18 December, but for those
+    given, which answer each status of their list in turn, then as they did."""
+    asked: dict[int, int] = {}
 
     def request(_session: Any, url: str, **_k: Any) -> _Request:
         doc = int(url.rsplit("/", 1)[1])
-        if doc == 8495:
-            return _Request(_Answer(403, "/nl-be/document/8495"))
+        turn = asked.get(doc, 0)
+        asked[doc] = turn + 1
+        given = statuses.get(doc, [])
+        if turn < len(given):
+            return _Request(_Answer(given[turn], f"/nl-be/document/{doc}"))
         path = WALK.get(doc)
         return _Request(_Answer(404, "/x") if path is None else _Answer(200, path))
 
+    return request
+
+
+async def test_a_refusal_that_passes_is_asked_again(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 429 or a 403 on December's second version is no missing document:
+    asked again at the walk's end, it answers, and the version is found."""
     monkeypatch.setattr(idx, "_document", DOCUMENT)
-    monkeypatch.setattr(idx, "checked_request", request)
+    monkeypatch.setattr(idx, "checked_request", _answering({8562: [429], 8495: [403]}))
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert idx._HELD.walked_to == 8585
+    assert idx._HELD.complete
+
+
+async def test_a_document_refused_twice_is_passed_over(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refused again, a document with documents found after it is passed
+    over and the index stands; a 410 is a document gone."""
+    monkeypatch.setattr(idx, "_document", DOCUMENT)
+    monkeypatch.setattr(
+        idx, "checked_request", _answering({8495: [403, 403], 8496: [410]})
+    )
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert files[8562] == V2
+    assert 8495 not in files
+    assert idx._HELD.complete
+
+
+async def test_a_site_that_does_not_answer_fails_the_walk(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(_session: Any, url: str) -> str | None:
+        raise ExtractorError(f"network error fetching {url}: TimeoutError")
+
+    monkeypatch.setattr(idx, "_document", down)
+    with pytest.raises(ExtractorError, match="network error fetching"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    assert not idx._HELD.complete
+
+
+async def test_a_run_of_timeouts_ends_no_walk_early(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Twelve timeouts in a row end a walk as twelve misses do, but they are
+    asked again, and a document found then walks on from it."""
+    walk = site.document
+    failed: set[int] = set()
+
+    async def timing_out(session: Any, url: str) -> str | None:
+        doc = int(url.rsplit("/", 1)[1])
+        if 8540 <= doc < 8560 and doc not in failed:
+            failed.add(doc)
+            raise ExtractorError(f"network error fetching {url}: TimeoutError")
+        return await walk(session, url)
+
+    monkeypatch.setattr(idx, "_document", timing_out)
     files = await idx.index_files(None)  # type: ignore[arg-type]
     assert files[8562] == V2
     assert idx._HELD.walked_to == 8585

@@ -89,6 +89,10 @@ _MAX_VERSION = 9
 # The script asks eight ids at a time and stops after twelve misses in a
 # row, or three thousand ids past where it started.
 _BATCH = 8
+# What says no document is filed at an id. Any other refusal, a 403 or a 429,
+# or a timeout, is asked again: counted as missing, as the browser's script
+# counts it, it ended a walk early or passed over a card for good.
+_MISSING = frozenset({404, 410})
 _MAX_WALK = 3000
 _TIMEOUT = 30
 # How long the walk and the script are held.
@@ -187,16 +191,15 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
 
 
 async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
-    """The path ``url`` redirects to, or None where nothing is filed there."""
+    """The path ``url`` redirects to, or None where nothing is filed there
+    (``_MISSING``); any other answer raises."""
     try:
         async with checked_request(
             session, url, timeout=_TIMEOUT, head=True, hosts=_HOSTS
         ) as resp:
-            # Any other refusal is a document missing too, as the listing's
-            # script counts it.
-            if 400 <= resp.status < 500:
+            if resp.status in _MISSING:
                 return None
-            if resp.status >= 500:
+            if resp.status >= 400:
                 raise ExtractorError(f"HTTP {resp.status} fetching {shown_text(url)}")
             return resp.url.path
     except (aiohttp.ClientError, TimeoutError) as err:
@@ -205,29 +208,83 @@ async def _document(session: aiohttp.ClientSession, url: str) -> str | None:
         ) from err
 
 
-async def _walk(session: aiohttp.ClientSession, held: _Held) -> None:
+async def _asked(
+    session: aiohttp.ClientSession, held: _Held, ids: list[int]
+) -> list[str | ExtractorError | None]:
+    """What each of ``ids`` answered, eight at a time, a failure as such."""
+
+    async def one(doc: int) -> str | ExtractorError | None:
+        try:
+            return await _document(session, f"{held.documents}{doc}")
+        except ExtractorError as err:
+            return err
+
+    answers: list[str | ExtractorError | None] = []
+    for at in range(0, len(ids), _BATCH):
+        answers += await asyncio.gather(*(one(doc) for doc in ids[at : at + _BATCH]))
+    return answers
+
+
+def _found(held: _Held, doc: int, path: str) -> None:
+    held.walked_to = max(held.walked_to, doc)
+    card = _card_path(path)
+    if card is not None:
+        held.walked[doc] = card
+
+
+async def _walk_on(session: aiohttp.ClientSession, held: _Held) -> list[int]:
     """Ask the documents after the last one ``held`` knows of, as the
-    listing's script does, keeping the cards' files."""
+    listing's script does, keeping the cards' files, and return the ids
+    that failed. A failure counts towards the misses that end the walk."""
     # Three thousand past the snapshot, all walks together, as the script
     # bounds its own from the snapshot it holds.
-    start = max(held.snapshot_max, held.walked_to)
-    doc = start + 1
+    doc = max(held.snapshot_max, held.walked_to) + 1
     misses = 0
+    failed: list[int] = []
     while misses < held.gap and doc - held.snapshot_max <= _MAX_WALK:
-        batch = range(doc, doc + _BATCH)
+        batch = list(range(doc, doc + _BATCH))
         doc += _BATCH
-        paths = await asyncio.gather(
-            *(_document(session, f"{held.documents}{n}") for n in batch)
-        )
-        for n, path in zip(batch, paths, strict=True):
-            if path is None:
+        for n, answer in zip(batch, await _asked(session, held, batch), strict=True):
+            if isinstance(answer, ExtractorError):
+                failed.append(n)
                 misses += 1
-                continue
-            misses = 0
-            held.walked_to = max(held.walked_to, n)
-            card = _card_path(path)
-            if card is not None:
-                held.walked[n] = card
+            elif answer is None:
+                misses += 1
+            else:
+                misses = 0
+                _found(held, n, answer)
+    return failed
+
+
+async def _walk(session: aiohttp.ClientSession, held: _Held) -> None:
+    """Walk on from the last document ``held`` knows of, asking the ids that
+    failed once more at the end, and walking on again from a document found
+    then. An id failing twice with a document found after it is passed over;
+    one past the last document found leaves the walk short of where the
+    documents end, so it fails."""
+    while True:
+        failed = await _walk_on(session, held)
+        if not failed:
+            return
+        before = held.walked_to
+        answers = await _asked(session, held, failed)
+        for n, answer in zip(failed, answers, strict=True):
+            if isinstance(answer, str):
+                _found(held, n, answer)
+        still = [
+            (n, answer)
+            for n, answer in zip(failed, answers, strict=True)
+            if isinstance(answer, ExtractorError)
+        ]
+        past = [answer for n, answer in still if n > held.walked_to]
+        if past:
+            raise past[0]
+        if still:
+            _LOGGER.debug(
+                "EnergyVision: documents %s passed over", [n for n, _ in still]
+            )
+        if held.walked_to <= before:
+            return
 
 
 async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
