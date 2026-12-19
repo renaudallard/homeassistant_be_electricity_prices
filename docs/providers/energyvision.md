@@ -218,19 +218,24 @@ requests when nothing is new, and reads the script again once a day (`_SCRIPT_TT
 The script must be on `www.energyvision.be` and every document's redirect is held to it; a
 file outside `/sites/default/files/` or not named as a card is dropped. A document that
 answers 4xx counts as missing, as the script counts it, and the walk goes no further than
-three thousand ids past the snapshot (`_MAX_WALK`), all walks together. A read that fails
-leaves the index held, served until the next is due; only a first read that fails raises,
-and then today's card and a month's are the first version, while a signing day is asked
-again. `build_index` keeps per month, product, language and
+three thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
+as read once a walk has run to its end (`_Held.complete`): a walk cut short holds part of
+what came after the snapshot, and a version past the cut would read as none. Until then a
+read raises, and while it waits an hour after a failure it raises what that failure did,
+so a network error stays one that passes. Once read, a read that fails leaves the index
+held, served until the next is due. `build_index` keeps per month, product, language and
 version the newest document, a dated name over one without, as the script does.
 
 `later_version` gives the version after the first in force on a day: the highest up from
 the second, a dated one only from its day in its month. `_current_upload` takes it over
-the first for today's card, and the probe key moves with it; without the index (a failure
-is logged at debug) the first version stands, as before the listing kept one.
-`fetch_for_month` reads a month as the listing showed it when it closed, the version in
-force on its last day, or today's in the running month, and the first version's uploads
-otherwise. `fetch_on_day` (`EXTRACTOR.fetch_on_day`) gives the card a household signed on,
+the first for today's card, and the probe key moves with it. An index that cannot be read
+fails the fetch rather than leave the first version in its place: the entry keeps the card
+it holds and the card archive the row it has, since the first version, read on a day a
+later one is in force, would have been filed as that month's card. The probe answers None
+then, and the TTL takes over. `fetch_for_month` reads a month as the listing showed it when
+it closed, the version in force on its last day, or today's in the running month, and the
+first version's uploads where it has none; an index that cannot be read raises there too,
+so the month cache asks again. `fetch_on_day` (`EXTRACTOR.fetch_on_day`) gives the card a household signed on,
 for a month with a later version: the first before its day, else the one in force; a
 month with one version answers None, so its card stands, and a failure raises, so the
 signing day is asked again. The day printed beside a later version's product name

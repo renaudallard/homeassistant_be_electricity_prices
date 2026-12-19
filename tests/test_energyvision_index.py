@@ -158,9 +158,37 @@ async def test_a_first_read_that_fails_raises_for_an_hour(
     monkeypatch.setattr(idx, "fetch_text", failing)
     with pytest.raises(ExtractorError, match="503"):
         await idx.index_files(None)  # type: ignore[arg-type]
-    with pytest.raises(ExtractorError, match="not read"):
+    # Held for the hour as what it was, so a 503 stays a failure that passes.
+    with pytest.raises(ExtractorError, match="HTTP 503 fetching"):
         await idx.index_files(None)  # type: ignore[arg-type]
     assert failing.await_count == 1
+
+
+async def test_a_walk_cut_short_is_no_index(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The script read, the walk failing on its way: the snapshot and part of
+    what came after it would give December no second version, so the read
+    raises until a walk has run to its end, and is served from then on."""
+    walk = site.document
+
+    async def failing_from_8530(session: Any, url: str) -> str | None:
+        if int(url.rsplit("/", 1)[1]) >= 8530:
+            raise ExtractorError(f"network error fetching {url}: TimeoutError")
+        return await walk(session, url)
+
+    monkeypatch.setattr(idx, "_document", failing_from_8530)
+    with pytest.raises(ExtractorError, match="network error fetching"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    with pytest.raises(ExtractorError, match="network error fetching"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert not held.complete and held.failed_at is not None
+    held.failed_at -= idx._WALK_TTL_S
+    monkeypatch.setattr(idx, "_document", walk)
+    files = await idx.index_files(None)  # type: ignore[arg-type]
+    assert held.complete
+    assert files[8562] == V2
 
 
 async def test_a_refused_document_is_a_miss(
@@ -366,16 +394,28 @@ async def test_todays_card_is_the_version_in_force(
     )
 
 
-async def test_without_the_index_the_first_version_stands(
+async def test_without_the_index_today_s_card_is_not_taken_for_the_first(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
+    """An index that cannot be read fails the fetch as a failure that passes:
+    the entry keeps the card it holds and the card archive the row it has,
+    where the first version would have stood in for a later one. The probe
+    gives no key, so the TTL takes over."""
+    from custom_components.be_electricity_prices.providers._pdf import (
+        is_transient_fetch_error,
+    )
+
     monkeypatch.setattr(
-        idx, "index_files", AsyncMock(side_effect=ExtractorError("HTTP 503 fetching"))
+        idx,
+        "index_files",
+        AsyncMock(side_effect=ExtractorError("HTTP 503 fetching the listing")),
     )
     monkeypatch.setattr(ev, "head_or_raise", AsyncMock(return_value=None))
     freezer.move_to("2026-12-18 12:00:00+01:00")
-    key = await ev.probe(None, GS1800V, "flanders")  # type: ignore[arg-type]
-    assert key is not None and "GS1800V-nl" in key and "-2_" not in key
+    assert await ev.probe(None, GS1800V, "flanders") is None  # type: ignore[arg-type]
+    with pytest.raises(ExtractorError) as raised:
+        await ev.fetch(None, GS1800V, "flanders")  # type: ignore[arg-type]
+    assert is_transient_fetch_error(str(raised.value))
 
 
 async def test_the_signing_day_picks_its_version(
@@ -437,21 +477,19 @@ async def test_a_closed_month_is_its_last_days_version(
     assert archived.await_count == 1
 
 
-async def test_without_the_index_a_month_is_its_first_version(
+async def test_without_the_index_a_month_is_asked_again(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    """An index never read leaves every month to its first version's
-    uploads, as before the listing kept one: no month fails with it."""
+    """An index that cannot be read raises for a closed month too, so the
+    month cache asks again rather than file it on its first version."""
     freezer.move_to("2027-01-10 12:00:00+01:00")
     monkeypatch.setattr(
         idx,
         "index_files",
-        AsyncMock(side_effect=ExtractorError("network error fetching")),
+        AsyncMock(side_effect=ExtractorError("network error fetching the listing")),
     )
     archived = AsyncMock(return_value=None)
     monkeypatch.setattr(ev, "_archived_card", archived)
-    assert (
-        await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 3, 1))  # type: ignore[arg-type]
-        is None
-    )
-    assert archived.await_count == 1
+    with pytest.raises(ExtractorError, match="network error fetching"):
+        await ev.fetch_for_month(None, GS1800V, "flanders", date(2026, 12, 1))  # type: ignore[arg-type]
+    assert archived.await_count == 0

@@ -99,7 +99,6 @@ the model.
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
@@ -180,8 +179,6 @@ from .base import (
     with_vat_basis,
 )
 from .energiebe import _NUM
-
-_LOGGER = logging.getLogger(__name__)
 
 # The supplier's months end at midnight in Brussels, whatever zone Home
 # Assistant runs in.
@@ -348,13 +345,10 @@ async def fetch_for_month(
     # month, as the listing showed it then.
     following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
     last_day = min(following - timedelta(days=1), dt_util.now().date())
-    try:
-        later = await later_card(session, contract, card, first, last_day)
-    except ExtractorError as err:
-        # Never read yet: the first version stands, as before the listing
-        # kept an index, rather than every month failing with it.
-        _LOGGER.debug("EnergyVision: document index not read: %s", err)
-        later = None
+    # An index that could not be read raises, a network error as one the
+    # month cache asks again: taking the first version for it filed the
+    # month on a card its last day may not have shown.
+    later = await later_card(session, contract, card, first, last_day)
     if later is not None:
         snap = await _month_card_at(session, contract_id, region, later, first)
         if snap is not None:
@@ -746,13 +740,10 @@ async def _current_upload(
     for month in months:
         if contract.last_card is None:
             # A later version in force today, which the listing shows over
-            # the first. Without the index the first stands, as it did
-            # before the listing kept one.
-            try:
-                later = await later_card(session, contract, card, month, today)
-            except ExtractorError as err:
-                _LOGGER.debug("EnergyVision: document index not read: %s", err)
-                later = None
+            # the first. An index that could not be read raises: the entry
+            # keeps the card it holds, and the card archive the row it has,
+            # rather than take the first version in its place.
+            later = await later_card(session, contract, card, month, today)
             if later is not None:
                 return later, None
         for url in _archive_card_urls(contract, card, month):

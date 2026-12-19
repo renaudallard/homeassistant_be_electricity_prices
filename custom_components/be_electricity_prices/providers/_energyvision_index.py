@@ -47,7 +47,9 @@ The index is held for the process and asked again at most once an hour,
 from the last document it holds on, as the listing's own script keeps it in
 the browser: about twelve HEAD requests when nothing is new. The script
 itself, whose snapshot moves when EnergyVision rebuilds it, is read again
-once a day.
+once a day. It counts as read only once a walk has run to its end: a walk cut
+short holds the snapshot and part of what came after it, and a version past
+the cut would read as none, so until then a read raises, as a failed one does.
 """
 
 from __future__ import annotations
@@ -126,6 +128,9 @@ class _Held:
     script_at: float | None = None
     walked_at: float | None = None
     failed_at: float | None = None
+    # A walk has run to its end, and what the last failed read raised.
+    complete: bool = False
+    error: str = ""
     lock: asyncio.Lock | None = None
     loop: asyncio.AbstractEventLoop | None = None
 
@@ -228,8 +233,9 @@ async def _walk(session: aiohttp.ClientSession, held: _Held) -> None:
 async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
     """Every card file the listing's index holds, by document id, read
     again where it is due. A read that fails leaves what was held, which is
-    served until the next is due; with nothing held yet it raises
-    ExtractorError."""
+    served until the next is due. Before a walk has run to its end it raises
+    ExtractorError, and while one waits after a failure, what that failure
+    raised."""
     held = _HELD
     loop = asyncio.get_running_loop()
     if held.lock is None or held.loop is not loop:
@@ -238,8 +244,8 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
         now = loop.time()
         # After a read that failed, the next waits as long as a walk does.
         if held.failed_at is not None and now - held.failed_at < _WALK_TTL_S:
-            if held.script_at is None:
-                raise ExtractorError("EnergyVision: document index not read")
+            if not held.complete:
+                raise ExtractorError(held.error)
             return held.snapshot | held.walked
         try:
             if held.script_at is None or now - held.script_at >= _SCRIPT_TTL_S:
@@ -248,9 +254,10 @@ async def index_files(session: aiohttp.ClientSession) -> dict[int, str]:
             if held.walked_at is None or now - held.walked_at >= _WALK_TTL_S:
                 await _walk(session, held)
                 held.walked_at = now
+                held.complete = True
         except ExtractorError as err:
-            held.failed_at = now
-            if held.script_at is None:
+            held.failed_at, held.error = now, str(err)
+            if not held.complete:
                 raise
             _LOGGER.debug("EnergyVision: document index not read again: %s", err)
         else:
