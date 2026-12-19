@@ -96,7 +96,8 @@ async def _entry(
     from custom_components.be_electricity_prices import async_setup
 
     assert await async_setup(hass, {})
-    entry = make_entry(**({"solar_regime": "none", CONF_KEYLESS_SPOTS: True} | extra))
+    data: dict[str, Any] = {"solar_regime": "none", CONF_KEYLESS_SPOTS: True}
+    entry = make_entry(**(data | extra))
     entry.add_to_hass(hass)
     coordinator = BePricesCoordinator(hass, entry)
     coordinator._set_snapshot(card)
