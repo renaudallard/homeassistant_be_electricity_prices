@@ -889,3 +889,23 @@ async def test_an_unlisted_product_outlives_a_snapshot_that_no_longer_reads(
     assert await idx.index_of(session, contract, card) is None
     with pytest.raises(ExtractorError, match="no document snapshot"):
         await idx.index_of(session, tiered, tiered_card)
+
+
+async def test_an_unlisted_product_reads_the_list_again_once_a_day(
+    site: _Site,
+) -> None:
+    """An entry on Goedkope groene stroom alone reads the script again once
+    a day, and so finds its product the day the script lists it."""
+    contract = ev._CONTRACTS_BY_ID["energyvision_goedkope_groene_stroom"]
+    card = contract.card("flanders")
+    assert card is not None
+    session: Any = None
+    assert await idx.index_of(session, contract, card) is None
+    read = len(site.pages)
+    assert await idx.index_of(session, contract, card) is None
+    assert len(site.pages) == read
+    held = idx._HELD
+    assert held.script_at is not None
+    held.script_at -= idx._SCRIPT_TTL_S
+    assert await idx.index_of(session, contract, card) is None
+    assert site.pages[read:] == [idx.LISTING_URL, SCRIPT_URL]

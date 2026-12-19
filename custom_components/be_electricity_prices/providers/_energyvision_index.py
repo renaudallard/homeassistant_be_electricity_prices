@@ -500,7 +500,15 @@ async def index_of(
             _REPLAYED.get() is None and bool(_HELD.listed) and names not in _HELD.listed
         )
 
-    if unlisted():
+    held = _HELD
+    # Not read again while its script is not due: an entry on no listed card
+    # would otherwise keep the first list it saw, though a later one may list
+    # its product.
+    due = held.script_at is None or (
+        held.loop is asyncio.get_running_loop()
+        and held.loop.time() - held.script_at >= _SCRIPT_TTL_S
+    )
+    if unlisted() and not due:
         return None
     try:
         files = await index_files(session)
