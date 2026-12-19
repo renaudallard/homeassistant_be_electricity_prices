@@ -233,17 +233,17 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     if script_url.host not in _HOSTS:
         raise ExtractorError("EnergyVision: the listing script is not on its site")
     script = await fetch_text(session, str(script_url), timeout=_TIMEOUT)
+    listed = listed_products(script)
+    if not listed:
+        raise ExtractorError("EnergyVision: the listing script lists no product")
+    # Known before the snapshot is checked, so a product it does not list is
+    # not failed by a script whose snapshot no longer reads.
+    held.listed = listed
     snapshot = _SNAPSHOT_RE.search(script)
     if snapshot is None:
         raise ExtractorError(
             "EnergyVision: the listing script holds no document snapshot"
         )
-    listed = listed_products(script)
-    if not listed:
-        raise ExtractorError("EnergyVision: the listing script lists no product")
-    # Known before the rest is checked, so a product it does not list is not
-    # failed by a script whose snapshot no longer reads.
-    held.listed = listed
     files_path = _setting(script, "filesPath", _FILES)
     documents = _setting(script, "documentPath", "/nl-be/document/")
     gap = _setting(script, "documentGap", "12")

@@ -866,3 +866,26 @@ async def test_an_unlisted_product_is_not_indexed_on_the_first_read(
     session: Any = None
     assert await idx.index_of(session, contract, card) is None
     assert site.pages == [idx.LISTING_URL, SCRIPT_URL]
+
+
+async def test_an_unlisted_product_outlives_a_snapshot_that_no_longer_reads(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A script still listing its products but no longer holding a snapshot
+    this reads fails every listed product, and none it does not list."""
+    broken = SCRIPT.replace("docSnapshot:", "documentSnapshot:")
+    assert broken != SCRIPT
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        return {idx.LISTING_URL: LISTING, SCRIPT_URL: broken}[url]
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    contract = ev._CONTRACTS_BY_ID["energyvision_goedkope_groene_stroom"]
+    card = contract.card("flanders")
+    tiered = ev._CONTRACTS_BY_ID[GS1800V]
+    tiered_card = tiered.card("flanders")
+    assert card is not None and tiered_card is not None
+    session: Any = None
+    assert await idx.index_of(session, contract, card) is None
+    with pytest.raises(ExtractorError, match="no document snapshot"):
+        await idx.index_of(session, tiered, tiered_card)
