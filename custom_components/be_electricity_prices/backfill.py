@@ -405,6 +405,7 @@ async def backfill_range(
     *,
     clear: bool = False,
     retry_later: bool = False,
+    prices_only: bool = False,
 ) -> dict[str, Any]:
     """Backfill long-term statistics for ``entry`` over ``[start, end)``.
 
@@ -424,6 +425,11 @@ async def backfill_range(
     read it is priced or chained from, which ``skipped`` says. The automatic
     backfill then keeps the last day, or the first one left out when it is
     earlier: the run that writes the series writes it whole.
+
+    ``prices_only`` writes the price sensors alone, for a month whose price
+    settled after the sensors showed it (``price_history``): the running cost
+    already bills it. Days left out are then only listed under ``retry``,
+    since the caller asks again the next day.
     """
     coordinator = getattr(entry, "runtime_data", None)
     if not isinstance(coordinator, BePricesCoordinator):
@@ -442,7 +448,7 @@ async def backfill_range(
     coordinator._spot_prune_holds += 1
     try:
         return await _backfill_range(
-            hass, entry, coordinator, start, end, clear, retry_later
+            hass, entry, coordinator, start, end, clear, retry_later, prices_only
         )
     finally:
         coordinator._spot_prune_holds -= 1
@@ -456,6 +462,7 @@ async def _backfill_range(
     end: datetime | date | None,
     clear: bool,
     retry_later: bool,
+    prices_only: bool = False,
 ) -> dict[str, Any]:
     start_utc, end_utc = _normalize_window(start, end, ytd_window_reset(entry))
     # Never into an hour the recorder has still to compile, which after a
@@ -505,7 +512,7 @@ async def _backfill_range(
     # this window used to have.
     this_year_anchor_utc = _floor_to_hour_utc(ytd_window_reset(entry))
     skip_cost = end_utc <= this_year_anchor_utc
-    if skip_cost:
+    if skip_cost and not prices_only:
         _LOGGER.warning(
             "backfill for %s covers %s..%s, which ends on or before %s, where "
             "the cost sensor starts accumulating: rebuilding the cost sensor "
@@ -524,11 +531,14 @@ async def _backfill_range(
     # left out of the price series for a later run to write. The cost series
     # is one running total, and a day missing from it would carry every later
     # hour short, so it is written whole and the next run writes it again.
+    # The price window alone where the cost is not written.
+    first_utc = start_utc if prices_only else min(start_utc, cost_anchor_utc)
+    skip_cost = skip_cost or prices_only
     spans = await _stand_in_spans(
         hass,
         entry,
         coordinator,
-        dt_util.as_local(min(start_utc, cost_anchor_utc)).date(),
+        dt_util.as_local(first_utc).date(),
         dt_util.as_local(end_utc - timedelta(hours=1)).date(),
     )
     retry = [span for span in spans if span[3]]
@@ -571,7 +581,7 @@ async def _backfill_range(
     # so the dynamic price rows AND the cost sensor's pre-start
     # accumulation both have spots (a no-op for non-dynamic suppliers).
     spots, quarters = await _ensure_dynamic_spots(
-        coordinator, entry, min(start_utc, cost_anchor_utc), end_utc
+        coordinator, entry, first_utc, end_utc
     )
     hours = [
         hour
@@ -655,7 +665,7 @@ async def _backfill_range(
         # The hours the cost series could not price, when there were any.
         **gaps,
     }
-    if skip_cost:
+    if skip_cost and not prices_only:
         anchor = dt_util.as_local(this_year_anchor_utc).date().isoformat()
         result["skipped"] = (
             f"cost: a window ending on or before {anchor}, where the cost "
@@ -682,7 +692,7 @@ async def _backfill_range(
                 entry.entry_id,
                 why,
             )
-    if retry and retry_later:
+    if retry and (retry_later or prices_only):
         result["retry"] = [f"{first}..{last}: {why}" for first, last, why, _ in retry]
         _LOGGER.info(
             "backfill for %s left out %s until it runs again",
@@ -705,7 +715,8 @@ async def _backfill_range(
             f"{first}..{last}: {why}, billed on today's card"
             for first, last, why, _failed in stand_ins
         ]
-        _LOGGER.warning(
+        # Said once, by the run a person or setup started.
+        (_LOGGER.info if prices_only else _LOGGER.warning)(
             "backfill for %s billed on today's card the days no archive kept a"
             " card of their own for: %s",
             entry.entry_id,

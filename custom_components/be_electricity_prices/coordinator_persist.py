@@ -129,6 +129,10 @@ class _PersistMixin:
     _annual_kwh_day: date | None
     _annual_kwh_full_year: bool
     _backfill_retry_from: date | None
+    _price_history: dict[str, str]
+    _price_history_day: date | None
+    _price_history_since: date | None
+    _price_history_settings: str
     _held_costs: dict[str, Any] | None
     _historical_spot_quarters: dict[datetime, list[float]]
     _historical_spots: dict[datetime, float]
@@ -476,6 +480,13 @@ class _PersistMixin:
                 self._backfill_retry_from = date.fromisoformat(retry_from)
             except ValueError:
                 self._backfill_retry_from = None
+        # The price history check, outside the tuple gate as well, since it
+        # minds the settings itself: stored under others, its months were
+        # priced under them, so the watch begins with the first month the
+        # present ones cover whole rather than write them again on these.
+        history = stored.get("price_history")
+        if isinstance(history, dict):
+            self._restore_price_history(history)
         # A blob written before the profiles moved to the shared store carries
         # them still, and adopting those is what keeps an upgrade from
         # downloading again what this entry already had. Irrespective of the
@@ -543,6 +554,31 @@ class _PersistMixin:
                 else date(cur.year, cur.month + 1, 1)
             )
         return months
+
+    def _restore_price_history(self, history: dict[str, Any]) -> None:
+        """Adopt the stored price history check (``price_history.py``)."""
+
+        def _date(value: Any) -> date | None:
+            try:
+                return date.fromisoformat(value) if isinstance(value, str) else None
+            except ValueError:
+                return None
+
+        self._price_history_day = _date(history.get("day"))
+        if self._price_history_day is None:
+            return
+        if history.get("settings") != self._price_history_settings:
+            # An edit reloads the entry, and the running month was partly
+            # priced on the settings before it.
+            running = dt_util.now().date().replace(day=1)
+            self._price_history_since = (running + timedelta(days=31)).replace(day=1)
+            return
+        self._price_history_since = _date(history.get("since"))
+        months = history.get("months")
+        if isinstance(months, dict):
+            self._price_history = {
+                str(k): v for k, v in months.items() if isinstance(v, str)
+            }
 
     async def _save_persistent(self) -> None:
         # Removal/unload guard: a tick resuming after the entry was removed
@@ -686,6 +722,17 @@ class _PersistMixin:
             payload["previous_contracts"] = priced_to_dict(self._previous_priced)
         if self._backfill_retry_from is not None:
             payload["backfill_retry_from"] = self._backfill_retry_from.isoformat()
+        if self._price_history_day is not None:
+            payload["price_history"] = {
+                "day": self._price_history_day.isoformat(),
+                "settings": self._price_history_settings,
+                "since": (
+                    None
+                    if self._price_history_since is None
+                    else self._price_history_since.isoformat()
+                ),
+                "months": dict(self._price_history),
+            }
         meter_day = self._meter_day_to_store()
         if meter_day is not None:
             payload["meter_day"] = meter_day

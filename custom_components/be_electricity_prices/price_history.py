@@ -1,0 +1,366 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""The price history written again once a month's index has settled.
+
+The price sensors' long-term statistics hold what the sensors showed at the
+time. While a month, or a quarter, runs, an indexed contract shows a
+provisional rate: the card's printed one, or the day-ahead's mean to date,
+until the supplier publishes the index (Eneco lists a quarter's Belpex-RLP
+only once it is over). The year-to-date walk and the backfill then bill the
+settled price, and the recorder kept the provisional one.
+
+Once a day each closed month of the last twelve whose energy or feed-in is
+indexed is checked, on the cards the backfill prices it on
+(``_month_snapshot_cache``, the signing cohort spliced in). A month whose
+every indexed leg now carries what its period settled at (``is_settled``, the
+rule the month cache asks again by), and whose settlement (``settlement``,
+those figures alone) is not the one its history was last written on, has its
+price sensors written again by the backfill, where the recorder holds rows
+for it; the running cost already bills the settled price and is left alone.
+Some cards never name what their month settled at: a feed-in on the month's
+solar-weighted mean (OCTA+, Frank, Energy Knights), which the integration
+works out from the day-ahead itself. So a month still to settle two weeks
+after it closed is written on what is known then, and again once it settles;
+a month written settled is never written back to a provisional rate (an index
+list that did not read after a restart). A mean the integration works out is
+taken as written only once the day-ahead the write fetched covers the month,
+so a month written while the transparency platform lacked some of it is
+written again the next day. A feed-in leg counts only
+on an entry on the injection regime, the only one with a feed-in price. The
+figures are kept once the month's price sensor is written for every hour of
+it, with no day left out.
+
+Only the months on the entry's present terms are written: none before the
+watch began (the running month when it first ran, or the month after any
+setting was edited), nor before the first whole month of the contract (its
+start date, the card it was signed on, the last switch recorded). A month
+billed on today's card standing in for its own is never written: today's card
+says nothing of it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from . import energy_meters
+from .backfill import _PRICE_SENSOR_KEYS, backfill_range
+from .backfill_cost import _compiled
+from .backfill_window import (
+    _BACKFILL_FIRST_MONTH,
+    _existing_stat_window,
+    _stat_id,
+)
+from .bill_check import has_own_card
+from .cohort import _month_snapshot_cache
+from .const import (
+    CONF_CONTRACT,
+    CONF_CONTRACT_START_DATE,
+    CONF_REGION,
+    CONF_SIGNED_ON_CARD_DATE,
+    CONF_SOLAR_REGIME,
+    CONF_SUPPLIER,
+    CONF_TARIFF_CARD_DATE,
+    DOMAIN,
+    SOLAR_REGIME_INJECTION,
+)
+from .contract_periods import current_period_start
+from .providers import get as get_extractor
+from .providers._rates import SpotMonthlyRates
+from .providers._settle import has_unsettled_index, is_settled
+from .providers.base import SupplierSnapshot
+from .snapshot_stand_ins import month_before
+from .spot_stats import spots_available
+
+if TYPE_CHECKING:
+    from .coordinator import BePricesCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+# The closed months watched: a quarter's index comes out in the weeks after
+# it, so a year covers it whatever month it closes in.
+WATCHED_MONTHS = 12
+# How long after its end a month still to settle waits before it is written
+# on what is known: the next card names a month's index in its first days.
+UNSETTLED_AFTER = timedelta(days=14)
+# How many of a month's hours may lack a day-ahead price, as the transparency
+# platform leaves an hour out now and then, for a mean worked out on it to
+# stand.
+DAY_AHEAD_SHORT = 6
+# The marks a month's figures are kept under.
+_SETTLED, _OPEN = "settled ", "open "
+
+
+def month_after(month: date) -> date:
+    """The first day of the month after ``month``'s."""
+    return (month.replace(day=1) + timedelta(days=31)).replace(day=1)
+
+
+def first_whole_month(day: date) -> date:
+    """The first month ``day`` covers whole."""
+    return day if day.day == 1 else month_after(day)
+
+
+def watched_months(today: date, since: date | None = None) -> list[date]:
+    """The closed months checked on ``today``, oldest first, none before
+    ``since``."""
+    first = max(_BACKFILL_FIRST_MONTH, since or _BACKFILL_FIRST_MONTH)
+    months: list[date] = []
+    month = today.replace(day=1)
+    while len(months) < WATCHED_MONTHS:
+        month = month_before(month)
+        if month < first:
+            break
+        months.append(month)
+    return months[::-1]
+
+
+def _date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def terms_start(data: Mapping[str, Any]) -> date:
+    """The first month the entry's present contract covers whole: after its
+    start date, the card it was signed on (the month of the tariff card date,
+    or its day where the entry signed on that day) and the last switch
+    recorded."""
+    days = [current_period_start(data, _BACKFILL_FIRST_MONTH)]
+    start = _date(data.get(CONF_CONTRACT_START_DATE))
+    if start is not None:
+        days.append(start)
+    card = _date(data.get(CONF_TARIFF_CARD_DATE))
+    if card is not None:
+        days.append(card if data.get(CONF_SIGNED_ON_CARD_DATE) else card.replace(day=1))
+    return first_whole_month(max(days))
+
+
+def priced_legs(card: SupplierSnapshot, feed_in: bool) -> SupplierSnapshot:
+    """``card`` as the entry's price sensors read it: without its feed-in
+    where the entry has no feed-in price."""
+    return card if feed_in or card.injection is None else replace(card, injection=None)
+
+
+def indexed(card: SupplierSnapshot) -> bool:
+    """Whether ``card`` bills a leg its month or quarter settles: one on an
+    index the supplier names (``_settle``), or on the day-ahead's mean."""
+    return (
+        isinstance(card.energy, SpotMonthlyRates)
+        or is_settled(card)
+        or has_unsettled_index(card)
+    )
+
+
+def settled(card: SupplierSnapshot) -> bool:
+    """Whether every leg ``card`` indexes carries what its period settled at;
+    a leg on the day-ahead's mean alone is, its month being closed."""
+    return is_settled(card) or not has_unsettled_index(card)
+
+
+def on_day_ahead(card: SupplierSnapshot) -> bool:
+    """Whether a leg of ``card`` is priced on a mean the integration works
+    out from the day-ahead itself, which no settled figure stands for."""
+    energy, injection = card.energy, card.injection
+    return (isinstance(energy, SpotMonthlyRates) and energy.index_realised is None) or (
+        injection is not None
+        and (injection.spp_indexed or injection.month_indexed)
+        and injection.index_realised is None
+    )
+
+
+def day_ahead_hours(spots: Mapping[datetime, float], month: date) -> int:
+    """How many of ``month``'s hours have a day-ahead price held."""
+    start = dt_util.start_of_local_day(month).astimezone(UTC)
+    end = dt_util.start_of_local_day(month_after(month)).astimezone(UTC)
+    return sum(1 for hour in spots if start <= hour < end)
+
+
+def settlement(cards: list[SupplierSnapshot]) -> str:
+    """What each of ``cards`` settled at: its energy leg's kind and realised
+    index, and its feed-in's, with the mark of feed-in figures per register."""
+    return json.dumps(
+        [
+            [
+                type(card.energy).__name__,
+                getattr(card.energy, "index_realised", None),
+                None if card.injection is None else card.injection.index_realised,
+                None if card.injection is None else card.injection.spp_settled,
+            ]
+            for card in cards
+        ]
+    )
+
+
+def schedule_price_history(coordinator: BePricesCoordinator) -> None:
+    """Start the day's check in the background, at most once a day."""
+    today = dt_util.now().date()
+    if coordinator._price_history_day == today or coordinator._snapshot is None:
+        return
+    running = coordinator._price_history_task
+    if running is not None and not running.done():
+        return
+    coordinator._price_history_day = today
+    if coordinator._price_history_since is None:
+        # The watch begins now: the months before were written by setup's
+        # own backfill, or by the live sensors, and are left as they are.
+        # The tick saves it straight after (``_update_body``).
+        coordinator._price_history_since = today.replace(day=1)
+        return
+    coordinator._price_history_task = coordinator.entry.async_create_background_task(
+        coordinator.hass,
+        settle_price_history(coordinator, today),
+        f"{DOMAIN}_price_history_{coordinator.entry.entry_id}",
+    )
+
+
+async def _held_in(
+    hass: HomeAssistant, sid: str, month: date, end: datetime
+) -> bool | None:
+    """Whether the recorder holds rows of ``sid`` at either end of ``month``,
+    or None where it did not answer. A month it holds none of is not written
+    into: the history is the one it has."""
+    first = dt_util.start_of_local_day(month).astimezone(UTC)
+    found = await _existing_stat_window(hass, sid, end - timedelta(days=2))
+    if found is False:
+        found = await _existing_stat_window(hass, sid, first)
+    return found
+
+
+async def settle_price_history(coordinator: BePricesCoordinator, today: date) -> int:
+    """Write again the price history of each watched month whose index
+    settled since, and return how many months were written."""
+    hass, entry = coordinator.hass, coordinator.entry
+    snapshot = coordinator._snapshot
+    if snapshot is None or not energy_meters.recorder_loaded(hass):
+        return 0
+    # The automatic backfill still has days to write, which it writes whole.
+    if coordinator._backfill_retry_from is not None:
+        return 0
+    sid = next(
+        (
+            series
+            for key in _PRICE_SENSOR_KEYS
+            if (series := _stat_id(hass, entry, key)) is not None
+            and _compiled(hass, series)
+        ),
+        None,
+    )
+    if sid is None:
+        return 0
+    card_for = _month_snapshot_cache(
+        hass,
+        coordinator._session,
+        get_extractor(entry.data[CONF_SUPPLIER]),
+        entry.data[CONF_CONTRACT],
+        entry.data.get(CONF_REGION, ""),
+        snapshot,
+        entry,
+        current_raw=coordinator._snapshot_raw,
+    )
+    since = max(coordinator._price_history_since or today, terms_start(entry.data))
+    feed_in = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
+    months = watched_months(today, since)
+    held = coordinator._price_history
+    kept = {f"{m:%Y-%m}" for m in months}
+    for key in [key for key in held if key not in kept]:
+        del held[key]
+    written = 0
+    noted = False
+    for month in months:
+        if coordinator._unloaded:
+            break
+        key = f"{month:%Y-%m}"
+        following = month_after(month)
+        cards: list[SupplierSnapshot] = []
+        day = month
+        while day < following:
+            # Each part of a month on another meter has its own card.
+            card = await card_for(day)
+            if not any(card is seen for seen in cards):
+                cards.append(card)
+            day += timedelta(days=1)
+        legs = [priced_legs(card, feed_in) for card in cards]
+        if not any(indexed(card) for card in legs):
+            continue
+        figures = settlement(legs)
+        if all(settled(card) for card in legs):
+            figures = _SETTLED + figures
+        elif held.get(key, "").startswith(_SETTLED) or (
+            today < following + UNSETTLED_AFTER
+        ):
+            # Still to settle: written two weeks on, on what is known, and
+            # never over a month written settled.
+            continue
+        else:
+            figures = _OPEN + figures
+        if held.get(key) == figures or not await has_own_card(coordinator, month):
+            continue
+        end = dt_util.start_of_local_day(following).astimezone(UTC)
+        found = await _held_in(hass, sid, month, end)
+        if found is None:
+            continue
+        if not found:
+            held[key] = figures
+            noted = True
+            continue
+        if coordinator._unloaded:
+            break
+        result = await backfill_range(hass, entry, month, following, prices_only=True)
+        # Kept only once the price sensor is written for each of the month's
+        # hours: days left out on a failed read are missing from it too.
+        hours = (end - dt_util.start_of_local_day(month).astimezone(UTC)) // timedelta(
+            hours=1
+        )
+        if result.get("sensors", {}).get(sid) != hours:
+            continue
+        # A mean the integration works out stood on the day-ahead the write
+        # has just fetched: short of the month's hours, it is another mean
+        # once they are in, so the month is not taken as written.
+        if (
+            spots_available(entry.data)
+            and any(on_day_ahead(card) for card in legs)
+            and day_ahead_hours(coordinator._historical_spots, month)
+            < hours - DAY_AHEAD_SHORT
+        ):
+            continue
+        written += 1
+        held[key] = figures
+        _LOGGER.debug("price history of %s written again for %s", key, entry.entry_id)
+        # Kept month by month: a restart midway does not write them again.
+        await coordinator._save_persistent()
+        noted = False
+    if noted:
+        await coordinator._save_persistent()
+    return written

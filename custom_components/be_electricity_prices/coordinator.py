@@ -68,7 +68,7 @@ from .coordinator_data import (
 from .coordinator_issues import _IssuesMixin
 from .coordinator_meters import _MeterReadsMixin
 from .coordinator_peak import _PeakMixin
-from .coordinator_persist import _PersistMixin
+from .coordinator_persist import _PersistMixin, settings_digest
 from .coordinator_prices import _PricesMixin
 from .coordinator_snapshot import _SnapshotMixin
 from .coordinator_spots import _SpotsMixin
@@ -445,6 +445,20 @@ class BePricesCoordinator(
         # retry is pending. Persisted, so a restart during the wait still
         # runs it.
         self._backfill_retry_from: date | None = None
+        # What each watched closed month settled at when its price history was
+        # last written, the day it was last checked, persisted
+        # (``price_history``); the check running, if one is.
+        self._price_history: dict[str, str] = {}
+        self._price_history_day: date | None = None
+        # The first month watched: the running one when the check first ran,
+        # the next one after the supplier, contract or region changed. The
+        # months before are never written again.
+        self._price_history_since: date | None = None
+        # The settings this coordinator prices under, as the check is stored
+        # with them: read live at a save, an edit that has not reloaded the
+        # entry yet would be stored with the watch of the settings before it.
+        self._price_history_settings = settings_digest(entry)
+        self._price_history_task: asyncio.Task[int] | None = None
         # The unique_ids each platform's setup is about to add, by platform,
         # recorded before it adds them. What the settings create, as opposed
         # to what got added: Home Assistant swallows a platform that fails to

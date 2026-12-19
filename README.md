@@ -1891,15 +1891,30 @@ that of `current_year_cost` by itself.
 
 An indexed contract's price history holds what the sensors showed at the
 time: while a month, or a quarter, is still running its index is not out, so
-they show the provisional rate, and that is what the recorder keeps. Once the
-index is published, `current_year_cost` and the `energy_rate` action bill the
-settled price, but the price history is not written again by itself. Run this
-action again over those months, without `clear`, and it overwrites them with
-the settled price. An Eneco contract signed on a Flex card from before April 2023,
-for instance, is billed on the quarter's Belpex-RLP, which Eneco lists only
-once the quarter is over, so its months show the card's printed rate until
-then. For months of last year, end the window on 1 January, so only the price
-sensors are rebuilt.
+they show the provisional rate, and that is what the recorder keeps. An Eneco
+contract signed on a Flex card from before April 2023, for instance, is billed
+on the quarter's Belpex-RLP, which Eneco lists only once the quarter is over.
+Once a day the integration checks the last twelve closed months of such a
+contract, energy or feed-in: a month whose index has settled (the supplier
+published it, or the next card names it) has its price sensors written again
+on the settled price, as this action writes them, and again only if that
+figure is later revised; `current_year_cost` already bills it and is left
+alone. A month still to settle two weeks after it closed is written on what
+is known then (OCTA+'s, Frank's and Energy Knights' cards never name the
+solar-weighted mean their feed-in is credited on, which the integration works
+out itself), and again once it settles; a month written settled never goes
+back to a provisional rate. A mean worked out on the day-ahead counts only
+once the month's prices are in. A feed-in counts only on the injection regime,
+the only one with a feed-in price. It never writes a
+month before it began watching (the month this version first ran in, or the
+month after any setting was edited), nor one before the first whole month of your
+present contract (its start date, the card it was signed on, the last supplier
+switch recorded), nor a month billed on today's card because no archive kept
+its own, nor one the recorder holds no history for at either end of the
+month. A month a card read failed on, or whose price sensor came out an hour
+short, is tried again the next day. History older than that, the months
+before the update included, stays as it is: run this action again over those
+months, without `clear`, and it overwrites them with the settled price.
 
 States history (the per-entity timeline shown in the **History**
 view) is append-only by design and is not affected; only the

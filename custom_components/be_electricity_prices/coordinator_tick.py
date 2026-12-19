@@ -507,6 +507,15 @@ class _TickMixin:
             else:
                 self._held_costs = held_costs_blob(self.entry, costs, inputs)
         self.meter_reads_pending = deferred
+        # Setup's own tick stays light; the next one starts the day's check,
+        # before the save below, which keeps the month its first run begins
+        # the watch with.
+        if not deferred:
+            # Local: the backfill it runs imports the coordinator this mixin
+            # is part of.
+            from .price_history import schedule_price_history
+
+            schedule_price_history(self)  # type: ignore[arg-type]
 
         await self._save_persistent()
 

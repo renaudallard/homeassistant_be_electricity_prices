@@ -465,6 +465,43 @@ async def test_setup_reads_no_meter_and_the_figures_follow(
         assert f"{DOMAIN}_costs_{entry.entry_id}" not in hass_storage
 
 
+async def test_setup_s_own_tick_leaves_the_price_history_check_to_the_next(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Setup's own tick stays light: the refresh it asks for afterwards starts
+    the day's price history check, whose first run on a new entry only begins
+    the watch with the running month."""
+    from custom_components.be_electricity_prices import price_history
+
+    freezer.move_to("2026-06-20 10:30:00+02:00")
+    recorder = _Recorder()
+    calls: list[bool] = []
+    real = price_history.schedule_price_history
+
+    def _schedule(coordinator: Any) -> None:
+        # Whether setup's own refresh is the one asking, as the recorder
+        # stub tells a read made under it.
+        stack = [frame.name for frame in traceback.extract_stack()]
+        calls.append("async_setup_entry" in stack)
+        real(coordinator)
+
+    with (
+        _a_fixed_entry(hass, recorder) as entry,
+        patch.object(price_history, "schedule_price_history", new=_schedule),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await _settle(hass, freezer)
+        assert calls
+        assert True not in calls
+        coordinator = entry.runtime_data
+        assert coordinator._price_history_since == date(2026, 6, 1)
+        assert coordinator._price_history_task is None
+        # Kept by the same tick's save, so an edit straight after does not
+        # begin the watch again.
+        stored = hass_storage[coordinator._store.key]["data"]["price_history"]
+        assert stored["since"] == "2026-06-01"
+
+
 async def test_the_year_end_walk_reads_no_meter_again(
     hass: HomeAssistant, freezer: Any
 ) -> None:

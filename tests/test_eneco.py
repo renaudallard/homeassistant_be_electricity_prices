@@ -2134,6 +2134,36 @@ def test_a_quarter_not_yet_published_bills_as_the_quarter_logic_does(
     )
 
 
+def test_a_published_quarter_moves_the_month_s_settlement(freezer: Any) -> None:
+    """The price history check writes a month again once what it settled at
+    moves. September 2026's quarter is on the document and settles the month,
+    which it does not while the document cannot be read; October's is on
+    neither, so its month does not move. A renewal on 1 November moves the
+    months before it too, which the check leaves out (``terms_start``)."""
+    from custom_components.be_electricity_prices.const import CONF_TARIFF_CARD_DATE
+    from custom_components.be_electricity_prices.price_history import (
+        indexed,
+        settlement,
+        terms_start,
+    )
+
+    freezer.move_to("2026-11-24 12:00:00+01:00")
+    months = [date(2026, 9, 1), date(2026, 10, 1)]
+    read = _billed_on_the_october_2022_card(months, {})
+    unread = _billed_on_the_october_2022_card(
+        months, {}, failing="indexatieparameters-elek.pdf"
+    )
+    september, october = months
+    assert all(indexed(card) for card in (*read.values(), *unread.values()))
+    assert settlement([read[september]]) != settlement([unread[september]])
+    assert settlement([read[october]]) == settlement([unread[october]])
+    renewed = _billed_on_the_october_2022_card(
+        months, {CONF_TARIFF_CARD_DATE: "2026-11-01"}
+    )
+    assert settlement([renewed[september]]) != settlement([read[september]])
+    assert terms_start({CONF_TARIFF_CARD_DATE: "2026-11-01"}) > september
+
+
 def test_the_published_quarter_is_held_to_the_months_own_card(freezer: Any) -> None:
     """The document prints no unit. Its Belpex-RLP-M for the month has to be
     the one the month's card footnotes in €/MWh, or nothing on it is billed:

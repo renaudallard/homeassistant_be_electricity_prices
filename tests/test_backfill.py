@@ -552,6 +552,47 @@ async def test_backfill_range_writes_one_mean_row_per_hour_per_price_sensor(
 
 
 @pytest.mark.freeze_time("2026-05-01 12:30:00+02:00")
+async def test_a_prices_only_backfill_leaves_the_running_cost_alone(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The month the price history check writes again: the price sensors over
+    the month alone, no cost row, no day-ahead asked before the month, and
+    nothing said about a skipped cost."""
+    freezer.move_to(_AUG_5_2026)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    ids = _register_sensors(hass, entry, ["current_price", "current_year_cost"])
+    coordinator = await _make_coordinator(entry)
+    entry.runtime_data = coordinator
+    captured: dict[str, list[Any]] = {}
+
+    def _fake_import(_hass: HomeAssistant, metadata: Any, statistics: Any) -> None:
+        captured[metadata["statistic_id"]] = list(statistics)
+
+    spots = AsyncMock(return_value=({}, {}))
+    with (
+        patch.object(bf, "BePricesCoordinator", SimpleNamespace),
+        patch.object(bf, "_ensure_dynamic_spots", new=spots),
+        patch(
+            "homeassistant.components.recorder.statistics.async_import_statistics",
+            new=_fake_import,
+        ),
+        patch(
+            "homeassistant.components.recorder.get_instance",
+            return_value=make_recorder(),
+        ),
+    ):
+        result = await bf.backfill_range(
+            hass, entry, date(2026, 6, 1), date(2026, 7, 1), prices_only=True
+        )
+    assert set(captured) == {ids["current_price"]}
+    assert len(captured[ids["current_price"]]) == 30 * 24
+    assert "skipped" not in result
+    assert spots.await_args is not None
+    first = spots.await_args.args[2]
+    assert first == dt_util.start_of_local_day(date(2026, 6, 1)).astimezone(UTC)
+
+
 async def test_backfill_range_stops_at_the_newest_hour_the_recorder_compiled(
     hass: HomeAssistant,
 ) -> None:
