@@ -232,10 +232,11 @@ says no document is filed at an id (`_MISSING`): any other refusal, a 403 or a 4
 timeout, counts towards the misses that end the walk but is asked again at its end, and a
 document found then walks on from it. The ids that failed are kept with the index
 (`_Held.pending`), so a walk cut off by a card's time budget does not lose them: the next
-walk asks them first. One failing again with a document found after it is passed over and
-asked again by the next walk; one past the last document found leaves the walk short of
-where they end, so the walk fails. A document whose redirect leaves the site is refused, as
-every hop is, and counts as a document that is no card. The browser's script counts every refusal as missing, which ended a walk
+walk asks them again after walking on, before it counts as complete, and an id it answers
+on its way is asked no more. One failing again with a document found after it is passed
+over and asked again by the next walk; one past the last document found leaves the walk
+short of where they end, so the walk fails. A document whose redirect leaves the site is
+refused, as every hop is, and counts as a document that is no card. The browser's script counts every refusal as missing, which ended a walk
 early, or passed over a card for good, on a 429. The walk goes no further than three
 thousand ids past the snapshot (`_MAX_WALK`), all walks together. The index counts
 as read once a walk has run to its end (`_Held.complete`): a walk cut short holds part of

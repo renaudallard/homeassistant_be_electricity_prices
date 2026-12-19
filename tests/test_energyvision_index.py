@@ -669,12 +669,12 @@ async def test_a_script_that_lists_no_product_is_not_read(
         await idx.index_files(None)  # type: ignore[arg-type]
 
 
-async def test_a_walk_cut_off_asks_its_failed_documents_first_next_time(
+async def test_a_walk_cut_off_keeps_its_failed_documents_for_the_next(
     site: _Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A walk cancelled by the card's time budget after December's second
     version failed once: kept with the index, that document is asked again
-    before the next walk counts as complete, and found."""
+    by the next walk before it counts as complete, and found."""
     walk = site.document
 
     async def cut_off(session: Any, url: str) -> str | None:
@@ -774,6 +774,19 @@ async def test_a_held_index_is_served_for_the_hour_after_a_failed_walk(
     held.failed_at -= 10 * idx._UNREAD_RETRY_S
     assert await idx.index_files(None) == files  # type: ignore[arg-type]
     assert failing.await_count == asked
+
+
+async def test_a_document_the_walk_answers_is_asked_no_more(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An id left pending by a walk before is answered by this one, and so
+    not asked again at its end, where a refusal would have failed it."""
+    monkeypatch.setattr(idx, "_document", DOCUMENT)
+    monkeypatch.setattr(idx, "checked_request", _answering({8590: [404, 429]}))
+    idx._HELD.pending.add(8590)
+    await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert held.complete and not held.pending
 
 
 def test_the_script_lists_its_products_by_code_and_language() -> None:

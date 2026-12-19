@@ -318,7 +318,10 @@ async def _walk_on(session: aiohttp.ClientSession, held: _Held) -> None:
             if isinstance(answer, ExtractorError):
                 held.pending.add(n)
                 misses += 1
-            elif answer is None:
+                continue
+            # Answered now, it is asked no more.
+            held.pending.discard(n)
+            if answer is None:
                 misses += 1
                 # Asked again from the snapshot, a document gone is no card.
                 held.walked.pop(n, None)
