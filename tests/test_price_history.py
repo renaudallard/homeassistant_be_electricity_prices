@@ -87,6 +87,7 @@ def _coordinator(hass: HomeAssistant, entry: Any) -> Any:
         _price_history={},
         _price_history_day=None,
         _price_history_since=_SINCE,
+        _price_history_indexed=None,
         _price_history_task=None,
         _unloaded=False,
         _save_persistent=AsyncMock(),
@@ -515,6 +516,7 @@ async def test_the_check_is_kept_across_a_restart(hass: HomeAssistant) -> None:
     entry.runtime_data = coordinator
     coordinator._price_history_day = date(2026, 12, 19)
     coordinator._price_history_since = date(2026, 3, 1)
+    coordinator._price_history_indexed = date(2026, 11, 1)
     coordinator._price_history = {"2026-09": "abc", "2026-10": "def"}
     saved: dict[str, Any] = {}
 
@@ -528,6 +530,7 @@ async def test_the_check_is_kept_across_a_restart(hass: HomeAssistant) -> None:
         await fresh.async_load_persistent()
     assert fresh._price_history_day == date(2026, 12, 19)
     assert fresh._price_history_since == date(2026, 3, 1)
+    assert fresh._price_history_indexed == date(2026, 11, 1)
     assert fresh._price_history == {"2026-09": "abc", "2026-10": "def"}
     other = BePricesCoordinator(hass, entry)
     moved = dict(saved)
@@ -714,6 +717,11 @@ async def test_a_contract_with_nothing_indexed_reads_no_card(
     fixed = make_snapshot(energy=FixedRates(single=0.2))
     coordinator._snapshot = fixed
     read = AsyncMock()
+    # Off the injection regime a feed-in indexed on the month moves no price.
+    coordinator._priced = make_snapshot(
+        energy=FixedRates(single=0.2),
+        injection=InjectionRates(factor=1.0, base=-0.01, spp_indexed=True),
+    )
     with (
         _world(_open_year()) as backfill,
         patch.object(ph, "_month_snapshot_cache", new=read),
@@ -780,6 +788,32 @@ async def test_a_recorder_silent_for_one_series_asks_again_tomorrow(
         assert await ph.settle_price_history(coordinator, _TODAY) == 0
     backfill.assert_not_awaited()
     assert coordinator._price_history == {}
+
+
+async def test_a_card_that_stops_being_indexed_leaves_its_months_watched(
+    hass: HomeAssistant,
+) -> None:
+    """Mega Pro Smart Flex stopped printing its formula from October 2026:
+    the months before, still to settle, stay watched until the last month
+    its leg was indexed has left the twelve, and then nothing is read."""
+    coordinator = _coordinator(hass, _entry())
+    coordinator._price_history_since = date(2026, 9, 1)
+    coordinator._priced = _card()
+    with _world(_open_year()):
+        await ph.settle_price_history(coordinator, date(2026, 11, 20))
+    assert coordinator._price_history_indexed == date(2026, 11, 1)
+    coordinator._priced = make_snapshot(energy=FixedRates(single=0.2))
+    coordinator._price_history = {}
+    with _world(_open_year()) as backfill:
+        assert await ph.settle_price_history(coordinator, _TODAY) == 3
+    assert _written(backfill) == [date(2026, m, 1) for m in (9, 10, 11)]
+    read = AsyncMock()
+    with (
+        _world(_open_year()) as backfill,
+        patch.object(ph, "_month_snapshot_cache", new=read),
+    ):
+        assert await ph.settle_price_history(coordinator, date(2027, 12, 2)) == 0
+    read.assert_not_called()
 
 
 async def test_a_feed_in_held_alone_is_not_done_with_days_left_out(

@@ -132,6 +132,7 @@ class _PersistMixin:
     _price_history: dict[str, str]
     _price_history_day: date | None
     _price_history_since: date | None
+    _price_history_indexed: date | None
     _price_history_settings: str
     _held_costs: dict[str, Any] | None
     _historical_spot_quarters: dict[datetime, list[float]]
@@ -574,6 +575,7 @@ class _PersistMixin:
             self._price_history_since = (running + timedelta(days=31)).replace(day=1)
             return
         self._price_history_since = _date(history.get("since"))
+        self._price_history_indexed = _date(history.get("indexed"))
         months = history.get("months")
         if isinstance(months, dict):
             self._price_history = {
@@ -730,6 +732,11 @@ class _PersistMixin:
                     None
                     if self._price_history_since is None
                     else self._price_history_since.isoformat()
+                ),
+                "indexed": (
+                    None
+                    if self._price_history_indexed is None
+                    else self._price_history_indexed.isoformat()
                 ),
                 "months": dict(self._price_history),
             }

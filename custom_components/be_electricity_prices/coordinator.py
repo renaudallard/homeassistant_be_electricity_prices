@@ -454,6 +454,9 @@ class BePricesCoordinator(
         # the next one after the supplier, contract or region changed. The
         # months before are never written again.
         self._price_history_since: date | None = None
+        # The last month the leg the tick prices was indexed, so a card that
+        # stops being so leaves the months before it watched.
+        self._price_history_indexed: date | None = None
         # The settings this coordinator prices under, as the check is stored
         # with them: read live at a save, an edit that has not reloaded the
         # entry yet would be stored with the watch of the settings before it.

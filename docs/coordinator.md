@@ -686,8 +686,11 @@ The price sensors' history is what they showed at the time, and an indexed
 contract shows a provisional rate until its month or quarter settles, so once
 a day the tick (not setup's own) starts `settle_price_history`
 (`price_history.py`) as an entry-tied background task, which returns at once
-where the leg the tick prices (`_priced`, the signing cohort spliced in) has
-nothing indexed: a fixed-price entry reads no month's card for it. Each of the last twelve
+where the leg the tick prices (`_priced`, the signing cohort spliced in, the
+feed-in only on the injection regime) has had nothing indexed since before
+the months watched (`_price_history_indexed`, the last month it was): such
+an entry reads no month's card for it, and a card that stops being indexed
+while watched leaves the months before it to settle. Each of the last twelve
 closed months whose cards bill an indexed leg (`indexed`: energy or feed-in
 on an index `providers/_settle.py` knows, the solar-weighted feed-in and
 Bolt's figures per register included, or on the day-ahead's mean) is read on

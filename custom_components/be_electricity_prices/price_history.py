@@ -285,9 +285,16 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         return 0
     feed_in = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
     # A contract whose leg the tick prices, its signing terms spliced in, has
-    # nothing indexed has no month to settle: no card is read for it, nor a
-    # month the cache holds as absent asked again each day.
-    if not indexed(priced_legs(coordinator._priced or snapshot, feed_in)):
+    # had nothing indexed for longer than the months watched has no month to
+    # settle: no card is read for it, nor a month the cache holds as absent
+    # asked again each day. A card that stopped printing its formula while
+    # watched (Mega Pro Smart Flex from October 2026) leaves the months
+    # before it to settle still.
+    if indexed(priced_legs(coordinator._priced or snapshot, feed_in)):
+        coordinator._price_history_indexed = today.replace(day=1)
+    last = coordinator._price_history_indexed
+    watched = watched_months(today)
+    if last is None or not watched or last < watched[0]:
         return 0
     # Every price series the backfill writes, each probed on its own: one
     # enabled after a month holds none of it while the others hold its
