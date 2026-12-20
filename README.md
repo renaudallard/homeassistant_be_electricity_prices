@@ -1895,7 +1895,7 @@ they show the provisional rate, and that is what the recorder keeps. An Eneco
 contract signed on a Flex card from before April 2023, for instance, is billed
 on the quarter's Belpex-RLP, which Eneco lists only once the quarter is over.
 Once a day the integration checks the last twelve closed months of such a
-contract, energy or feed-in: a month whose index has settled (the supplier
+contract, energy or feed-in (a fixed-price contract is not checked at all): a month whose index has settled (the supplier
 published it, or the next card names it) has its price sensors written again
 on the settled price, as this action writes them, and again only if that
 figure is later revised; `current_year_cost` already bills it and is left

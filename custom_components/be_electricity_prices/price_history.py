@@ -268,6 +268,12 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
     # The automatic backfill still has days to write, which it writes whole.
     if coordinator._backfill_retry_from is not None:
         return 0
+    feed_in = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
+    # A contract whose leg the tick prices, its signing terms spliced in, has
+    # nothing indexed has no month to settle: no card is read for it, nor a
+    # month the cache holds as absent asked again each day.
+    if not indexed(priced_legs(coordinator._priced or snapshot, feed_in)):
+        return 0
     sid = next(
         (
             series
@@ -290,7 +296,6 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         current_raw=coordinator._snapshot_raw,
     )
     since = max(coordinator._price_history_since or today, terms_start(entry.data))
-    feed_in = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
     months = watched_months(today, since)
     held = coordinator._price_history
     kept = {f"{m:%Y-%m}" for m in months}

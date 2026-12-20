@@ -79,6 +79,7 @@ def _coordinator(hass: HomeAssistant, entry: Any) -> Any:
         hass=hass,
         entry=entry,
         _snapshot=_card(),
+        _priced=None,
         _snapshot_raw=None,
         _session=None,
         _backfill_retry_from=None,
@@ -687,3 +688,25 @@ async def test_a_month_on_the_day_ahead_counts_once_its_spots_are_in(
     keyless._price_history_since = november
     with _world(cards):
         assert await ph.settle_price_history(keyless, _TODAY) == 1
+
+
+async def test_a_contract_with_nothing_indexed_reads_no_card(
+    hass: HomeAssistant,
+) -> None:
+    """A fixed-price contract has no month to settle: the check returns
+    before any month's card is read. The leg the tick prices counts, the
+    signing terms in it, so a fixed card signed on indexed terms is checked."""
+    coordinator = _coordinator(hass, _entry())
+    fixed = make_snapshot(energy=FixedRates(single=0.2))
+    coordinator._snapshot = fixed
+    read = AsyncMock()
+    with (
+        _world(_open_year()) as backfill,
+        patch.object(ph, "_month_snapshot_cache", new=read),
+    ):
+        assert await ph.settle_price_history(coordinator, _TODAY) == 0
+    read.assert_not_called()
+    backfill.assert_not_awaited()
+    coordinator._priced = _card()
+    with _world(_open_year()) as backfill:
+        assert await ph.settle_price_history(coordinator, _TODAY) == 11
