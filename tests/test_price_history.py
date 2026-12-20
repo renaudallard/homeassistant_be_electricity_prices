@@ -780,3 +780,22 @@ async def test_a_recorder_silent_for_one_series_asks_again_tomorrow(
         assert await ph.settle_price_history(coordinator, _TODAY) == 0
     backfill.assert_not_awaited()
     assert coordinator._price_history == {}
+
+
+async def test_a_feed_in_held_alone_is_not_done_with_days_left_out(
+    hass: HomeAssistant,
+) -> None:
+    """With the feed-in price the only series holding a month, its rows
+    alone cannot tell a write with days left out on a failed read."""
+    november = date(2026, 11, 1)
+    entry = make_entry(contract="power_flex", solar_regime="injection")
+    coordinator = _coordinator(hass, entry)
+    coordinator._price_history_since = november
+    rows: dict[str, bool | None] = {f"sensor.eneco_{key}": False for key in _SERIES}
+    left_out = {
+        "retry": ["2026-11-03..2026-11-04: read failed"],
+        "sensors": {"sensor.eneco_injection_price": 400},
+    }
+    with _world(_open_year(), rows=rows, result=left_out):
+        assert await ph.settle_price_history(coordinator, _TODAY) == 0
+    assert "2026-11" not in coordinator._price_history

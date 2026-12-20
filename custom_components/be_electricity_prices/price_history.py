@@ -48,10 +48,10 @@ a month written settled is never written back to a provisional rate (an index
 list that did not read after a restart). A mean the integration works out is
 taken as written only once the day-ahead the write fetched covers the month,
 so a month written while the transparency platform lacked some of it is
-written again the next day. A feed-in leg counts only
-on an entry on the injection regime, the only one with a feed-in price. The
-figures are kept once the month's price sensor is written for every hour of
-it, with no day left out.
+written again the next day. A feed-in leg counts only on an entry on the
+injection regime, the only one with a feed-in price. The figures are kept
+once each price series holding the month is written for every hour of it,
+with no day left out.
 
 Only the months on the entry's present terms are written: none before the
 watch began (the running month when it first ran, or the month after any
@@ -359,14 +359,14 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
             break
         result = await backfill_range(hass, entry, month, following, prices_only=True)
         # Kept only once each series holding the month is written for every
-        # hour of it: days left out on a failed read are missing from them
-        # too. The feed-in price has no row for an hour with no day-ahead
-        # price to credit it on, so it only needs rows.
+        # hour of it, no day left out on a failed read. The feed-in price has
+        # no row for an hour with no day-ahead price to credit it on, so it
+        # only needs rows, and the days left out are what tells for it.
         hours = (end - dt_util.start_of_local_day(month).astimezone(UTC)) // timedelta(
             hours=1
         )
         counts = result.get("sensors", {})
-        if not all(
+        if "retry" in result or not all(
             counts.get(sid, 0) > 0
             if series_key == _INJECTION_PRICE_SENSOR_KEY
             else counts.get(sid) == hours
