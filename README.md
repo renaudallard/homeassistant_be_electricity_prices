@@ -1910,9 +1910,10 @@ month before it began watching (the month this version first ran in, or the
 month after any setting was edited), nor one before the first whole month of your
 present contract (its start date, the card it was signed on, the last supplier
 switch recorded), nor a month billed on today's card because no archive kept
-its own, nor one the recorder holds no history for at either end of the
-month. A month a card read failed on, or whose price sensor came out an hour
-short, is tried again the next day. History older than that, the months
+its own, nor one no price sensor holds history for at either end of the month;
+each price sensor is looked at on its own, so one enabled later does not keep
+the others on their provisional rate. A month a card read failed on, or whose
+price sensors came out an hour short, is tried again the next day. History older than that, the months
 before the update included, stays as it is: run this action again over those
 months, without `clear`, and it overwrites them with the settled price.
 

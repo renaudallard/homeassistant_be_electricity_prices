@@ -74,7 +74,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from . import energy_meters
-from .backfill import _PRICE_SENSOR_KEYS, backfill_range
+from .backfill import _INJECTION_PRICE_SENSOR_KEY, _PRICE_SENSOR_KEYS, backfill_range
 from .backfill_cost import _compiled
 from .backfill_window import (
     _BACKFILL_FIRST_MONTH,
@@ -245,6 +245,21 @@ def schedule_price_history(coordinator: BePricesCoordinator) -> None:
     )
 
 
+async def _holding(
+    hass: HomeAssistant, series: list[tuple[str, str]], month: date, end: datetime
+) -> list[tuple[str, str]] | None:
+    """The ``series`` the recorder holds rows of in ``month``, or None where
+    it did not answer for one."""
+    holding: list[tuple[str, str]] = []
+    for key, sid in series:
+        found = await _held_in(hass, sid, month, end)
+        if found is None:
+            return None
+        if found:
+            holding.append((key, sid))
+    return holding
+
+
 async def _held_in(
     hass: HomeAssistant, sid: str, month: date, end: datetime
 ) -> bool | None:
@@ -274,16 +289,16 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
     # month the cache holds as absent asked again each day.
     if not indexed(priced_legs(coordinator._priced or snapshot, feed_in)):
         return 0
-    sid = next(
-        (
-            series
-            for key in _PRICE_SENSOR_KEYS
-            if (series := _stat_id(hass, entry, key)) is not None
-            and _compiled(hass, series)
-        ),
-        None,
-    )
-    if sid is None:
+    # Every price series the backfill writes, each probed on its own: one
+    # enabled after a month holds none of it while the others hold its
+    # provisional rows.
+    keys = [*_PRICE_SENSOR_KEYS, *([_INJECTION_PRICE_SENSOR_KEY] if feed_in else [])]
+    series = [
+        (key, sid)
+        for key in keys
+        if (sid := _stat_id(hass, entry, key)) is not None and _compiled(hass, sid)
+    ]
+    if not series:
         return 0
     card_for = _month_snapshot_cache(
         hass,
@@ -333,22 +348,30 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         if held.get(key) == figures or not await has_own_card(coordinator, month):
             continue
         end = dt_util.start_of_local_day(following).astimezone(UTC)
-        found = await _held_in(hass, sid, month, end)
-        if found is None:
+        holding = await _holding(hass, series, month, end)
+        if holding is None:
             continue
-        if not found:
+        if not holding:
             held[key] = figures
             noted = True
             continue
         if coordinator._unloaded:
             break
         result = await backfill_range(hass, entry, month, following, prices_only=True)
-        # Kept only once the price sensor is written for each of the month's
-        # hours: days left out on a failed read are missing from it too.
+        # Kept only once each series holding the month is written for every
+        # hour of it: days left out on a failed read are missing from them
+        # too. The feed-in price has no row for an hour with no day-ahead
+        # price to credit it on, so it only needs rows.
         hours = (end - dt_util.start_of_local_day(month).astimezone(UTC)) // timedelta(
             hours=1
         )
-        if result.get("sensors", {}).get(sid) != hours:
+        counts = result.get("sensors", {})
+        if not all(
+            counts.get(sid, 0) > 0
+            if series_key == _INJECTION_PRICE_SENSOR_KEY
+            else counts.get(sid) == hours
+            for series_key, sid in holding
+        ):
             continue
         # A mean the integration works out stood on the day-ahead the write
         # has just fetched: short of the month's hours, it is another mean

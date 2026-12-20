@@ -698,8 +698,9 @@ the month cache asks again by, `_settle.is_settled`) and whose figures
 realised index and register mark) are not the ones its history was last written on; it is written by
 `backfill_range(prices_only=True)`, the price sensors over that month alone,
 and its figures are stored once it was written to its last hour with no day
-left out, which is the probed price sensor written for every hour of the
-month. A month still to settle two weeks after it closed (`UNSETTLED_AFTER`:
+left out: every price series holding the month (`_holding`, each probed at
+both ends on its own) written for each of its hours, the feed-in price only
+needing rows, since an hour with no day-ahead price has none. A month still to settle two weeks after it closed (`UNSETTLED_AFTER`:
 a feed-in on the month's solar-weighted mean, OCTA+'s, Frank's or Energy
 Knights', never names a settled figure, the integration working it out from
 the day-ahead) is written on what is known, marked open, and again once it
@@ -717,7 +718,7 @@ after any edit of the entry's settings, which the store's `settings_digest`
 tells), one before the present contract's first whole month (`terms_start`:
 its start date, the month of its tariff card or the day it signed on, the
 last switch recorded), one billed on today's card because no archive kept its
-own (`has_own_card`), one the recorder holds no row of at either end, and none
+own (`has_own_card`), one no price series holds a row of at either end, and none
 while the automatic backfill has a retry pending.
 
 ## 8. Injection taxonomy and the spot-gating invariant

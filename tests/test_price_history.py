@@ -94,6 +94,11 @@ def _coordinator(hass: HomeAssistant, entry: Any) -> Any:
 
 
 _SID = "sensor.eneco_energy_component"
+_SERIES = ("current_price", "energy_component", "network_component", "taxes_component")
+
+
+def _series_id(_hass: Any, _entry: Any, key: str) -> str:
+    return f"sensor.eneco_{key}"
 
 
 def _hours(month: date, following: date) -> int:
@@ -103,7 +108,12 @@ def _hours(month: date, following: date) -> int:
 
 
 def _whole(month: date, following: date) -> dict[str, Any]:
-    return {"sensors": {_SID: _hours(month, following)}}
+    """Every price series written for each hour of the month, the feed-in
+    price on all but the hours with no day-ahead price."""
+    hours = _hours(month, following)
+    sensors = {f"sensor.eneco_{key}": hours for key in _SERIES}
+    sensors["sensor.eneco_injection_price"] = hours - 30
+    return {"sensors": sensors}
 
 
 @contextmanager
@@ -125,8 +135,11 @@ def _world(
 
         return card_for
 
-    async def probe(_hass: Any, _sid: str, anchor: datetime) -> bool | None:
+    async def probe(_hass: Any, sid: str, anchor: datetime) -> bool | None:
         month = dt_util.as_local(anchor).date().replace(day=1)
+        if isinstance(rows, dict) and sid in rows:
+            answer: bool | None = rows[sid]
+            return answer
         return rows.get(month, True) if isinstance(rows, dict) else rows
 
     async def has_own(_coordinator: Any, month: date) -> bool:
@@ -141,7 +154,7 @@ def _world(
         patch.object(ph, "_existing_stat_window", new=probe),
         patch.object(ph, "has_own_card", new=has_own),
         patch.object(ph, "backfill_range", new=backfill),
-        patch.object(ph, "_stat_id", return_value=_SID),
+        patch.object(ph, "_stat_id", new=_series_id),
         patch.object(ph, "_compiled", return_value=True),
         patch.object(ph.energy_meters, "recorder_loaded", return_value=True),
     ):
@@ -584,7 +597,8 @@ async def test_a_month_held_at_its_start_alone_is_written(hass: HomeAssistant) -
         patch.object(ph, "_existing_stat_window", new=probe),
     ):
         assert await ph.settle_price_history(coordinator, _TODAY) == 1
-    assert asked == [date(2026, 11, 29), date(2026, 11, 1)]
+    # Each series asked at both ends, the end first.
+    assert asked == [date(2026, 11, 29), date(2026, 11, 1)] * len(_SERIES)
     assert _written(backfill) == [date(2026, 11, 1)]
 
 
@@ -710,3 +724,59 @@ async def test_a_contract_with_nothing_indexed_reads_no_card(
     coordinator._priced = _card()
     with _world(_open_year()) as backfill:
         assert await ph.settle_price_history(coordinator, _TODAY) == 11
+
+
+async def test_every_price_series_is_probed_on_its_own(hass: HomeAssistant) -> None:
+    """A series enabled after the month holds none of it, while the others
+    hold its provisional rows: the month is written all the same, and done
+    once every series holding it was written for each hour."""
+    coordinator = _coordinator(hass, _entry())
+    coordinator._price_history_since = date(2026, 11, 1)
+    rows = {"sensor.eneco_current_price": False}
+    asked: list[str] = []
+    with _world(_open_year(), rows=rows) as backfill:
+        real = ph._existing_stat_window
+
+        async def recording(hass_: Any, sid: str, anchor: datetime) -> Any:
+            asked.append(sid)
+            return await real(hass_, sid, anchor)
+
+        with patch.object(ph, "_existing_stat_window", new=recording):
+            assert await ph.settle_price_history(coordinator, _TODAY) == 1
+    assert _written(backfill) == [date(2026, 11, 1)]
+    assert {f"sensor.eneco_{key}" for key in _SERIES} <= set(asked)
+    assert "sensor.eneco_injection_price" not in asked
+
+
+async def test_a_month_is_done_only_once_each_series_holding_it_is_whole(
+    hass: HomeAssistant,
+) -> None:
+    """One series an hour short is not done; the feed-in price, which has no
+    row for an hour without a day-ahead price, needs rows, not every hour."""
+    november = date(2026, 11, 1)
+    hours = _hours(november, date(2026, 12, 1))
+    entry = make_entry(contract="power_flex", solar_regime="injection")
+    whole = _whole(november, date(2026, 12, 1))["sensors"]
+    for sensors, done in (
+        ({**whole, "sensor.eneco_taxes_component": hours - 1}, False),
+        ({**whole, "sensor.eneco_injection_price": 0}, False),
+        ({**whole, "sensor.eneco_injection_price": 5}, True),
+    ):
+        coordinator = _coordinator(hass, entry)
+        coordinator._price_history_since = november
+        with _world(_open_year(), result={"sensors": sensors}):
+            assert await ph.settle_price_history(coordinator, _TODAY) == int(done)
+        assert ("2026-11" in coordinator._price_history) is done
+
+
+async def test_a_recorder_silent_for_one_series_asks_again_tomorrow(
+    hass: HomeAssistant,
+) -> None:
+    coordinator = _coordinator(hass, _entry())
+    coordinator._price_history_since = date(2026, 11, 1)
+    with _world(
+        _open_year(), rows={"sensor.eneco_network_component": None}
+    ) as backfill:
+        assert await ph.settle_price_history(coordinator, _TODAY) == 0
+    backfill.assert_not_awaited()
+    assert coordinator._price_history == {}
