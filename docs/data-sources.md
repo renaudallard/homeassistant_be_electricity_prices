@@ -957,7 +957,7 @@ recorder.
 safe (`backfill.py`). `backfill_if_missing` avoids redundant work by probing
 the recorder itself rather than persisting a separate "backfill done" flag that
 would go stale across DB resets or supplier changes. `_existing_stat_window`
-(`backfill.py`) queries `statistics_during_period` over a 2-day window from
+(`backfill_window.py`) queries `statistics_during_period` over a 2-day window from
 the Jan 1 anchor: a single-hour probe could read empty when a dynamic contract
 genuinely lacks the Jan 1 00:00 spot and would then re-run the whole-year
 backfill on every restart, whereas a short window still reads empty after a real
