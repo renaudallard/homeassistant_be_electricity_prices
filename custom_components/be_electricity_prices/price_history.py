@@ -254,6 +254,11 @@ async def _holding(
     for key, sid in series:
         found = await _held_in(hass, sid, month, end)
         if found is None:
+            _LOGGER.debug(
+                "price history for %s waits: the recorder did not answer for %s",
+                month.strftime("%Y-%m"),
+                sid,
+            )
             return None
         if found:
             holding.append((key, sid))

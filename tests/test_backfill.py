@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import math
 import subprocess
 import sys
@@ -411,7 +412,7 @@ async def test_existing_stat_window_probes_a_multiday_window(
 
 
 async def test_existing_stat_window_swallows_recorder_exceptions(
-    hass: HomeAssistant,
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     instance = MagicMock()
     instance.async_add_executor_job = AsyncMock(side_effect=RuntimeError("boom"))
@@ -419,13 +420,18 @@ async def test_existing_stat_window_swallows_recorder_exceptions(
         "homeassistant.components.recorder.get_instance",
         return_value=instance,
     ):
+        caplog.set_level(logging.DEBUG, logger=backfill_window.__name__)
         present = await bf._existing_stat_window(
             hass, "sensor.x", datetime(2026, 1, 1, tzinfo=UTC)
         )
     # Swallowed, so a recorder hiccup does not block entry setup, but neither
     # answer: taken for no rows, a busy database at setup started a whole
-    # year's backfill over the rows it had.
+    # year's backfill over the rows it had. Logged with what the recorder
+    # raised, since a read that keeps failing holds a month back for good.
     assert present is None
+    (record,) = [r for r in caplog.records if "recorder read" in r.getMessage()]
+    assert record.getMessage() == "recorder read of sensor.x failed"
+    assert record.exc_info is not None and str(record.exc_info[1]) == "boom"
 
 
 # ---- end-to-end backfill_range ------------------------------------------------

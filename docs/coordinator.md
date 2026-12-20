@@ -703,7 +703,10 @@ realised index and register mark) are not the ones its history was last written 
 and its figures are stored once it was written to its last hour with no day
 left out: every price series holding the month (`_holding`, each probed at
 both ends on its own) written for each of its hours, the feed-in price only
-needing rows, since an hour with no day-ahead price has none. A month still to settle two weeks after it closed (`UNSETTLED_AFTER`:
+needing rows, since an hour with no day-ahead price has none. A month the
+recorder did not answer for, on any series, waits for the next day's check,
+logged at debug with the error the read raised (`_existing_stat_window`). A
+month still to settle two weeks after it closed (`UNSETTLED_AFTER`:
 a feed-in on the month's solar-weighted mean, OCTA+'s, Frank's or Energy
 Knights', never names a settled figure, the integration working it out from
 the day-ahead) is written on what is known, marked open, and again once it

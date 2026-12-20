@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -36,6 +37,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -374,15 +376,21 @@ async def test_a_month_not_written_whole_is_tried_again(hass: HomeAssistant) -> 
 
 
 async def test_a_month_the_recorder_holds_nothing_of_is_left_alone(
-    hass: HomeAssistant,
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A month the recorder holds no row of keeps the history it has, none;
-    one it did not answer for is asked again the next day."""
+    one it did not answer for is asked again the next day, and says so."""
     coordinator = _coordinator(hass, _entry())
     rows: dict[date, bool | None] = {date(2026, m, 1): False for m in range(1, 7)}
     rows[date(2026, 10, 1)] = None
+    caplog.set_level(logging.DEBUG, logger=ph.__name__)
     with _world(_open_year(), rows=rows) as backfill:
         assert await ph.settle_price_history(coordinator, _TODAY) == 4
+    waits = [r.getMessage() for r in caplog.records if "waits" in r.getMessage()]
+    assert waits == [
+        "price history for 2026-10 waits: the recorder did not answer for "
+        f"sensor.eneco_{ph._PRICE_SENSOR_KEYS[0]}"
+    ]
     assert _written(backfill) == [
         date(2026, 7, 1),
         date(2026, 8, 1),

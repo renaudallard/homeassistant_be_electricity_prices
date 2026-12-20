@@ -34,6 +34,7 @@ backfill are built on this, and neither of them owns it.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -109,6 +110,8 @@ from .spot_stats import (
     spots_available,
 )
 from .synergrid import RlpWeights, SppWeights
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _stat_id(hass: HomeAssistant, entry: ConfigEntry, key: str) -> str | None:
@@ -337,6 +340,7 @@ async def _existing_stat_window(
             {"mean"},
         )
     except Exception:  # recorder may surface anything
+        _LOGGER.debug("recorder read of %s failed", statistic_id, exc_info=True)
         return None
     return bool(rows.get(statistic_id))
 
