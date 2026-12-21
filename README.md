@@ -2462,7 +2462,10 @@ and backfill data sources, the provider framework, and one reference page per
 supplier that publishes a card. Start with [`docs/README.md`](./docs/README.md).
 
 ```bash
-pip install -r requirements-dev.txt
+# Under the pinned Home Assistant's own constraints, as CI installs them
+ha=$(sed -n 's/^homeassistant==//p' requirements-dev.txt)
+pip install -r requirements-dev.txt \
+  -c "https://raw.githubusercontent.com/home-assistant/core/$ha/homeassistant/package_constraints.txt"
 scripts/install_requirements.sh newest   # the integration's own, as Home Assistant installs them
 ruff check .
 ruff format --check .

@@ -54,7 +54,7 @@ jobs:
           # Under the pinned Home Assistant's own constraints, as an
           # installation resolves them: unconstrained, pip takes whatever a
           # loose requirement of the harness allows (habluetooth 10 broke
-          # its bluetooth fixture).
+          # its bluetooth fixture in test-current-ha below).
           ha=$(sed -n 's/^homeassistant==//p' requirements-dev.txt)
           pip install -r requirements-dev.txt \
             -c "https://raw.githubusercontent.com/home-assistant/core/$ha/homeassistant/package_constraints.txt"
