@@ -697,6 +697,36 @@ lost up to eleven banked months. `_remove_peak_reset_button` (`__init__.py`)
 drops that button's registry row, `{entry_id}_reset_monthly_peak`, at every
 setup, disabled or not, so no unavailable entity is left behind.
 
+## Past monthly peaks
+
+An entry averages only the months it banked itself, so for its first year
+`capacity_cost` takes fewer months than Fluvius bills on (#222). The options
+menu's `load_monthly_peaks` step (`async_step_load_monthly_peaks`,
+`config_flow.py`) fills those months from the recorder's long-term statistics,
+and is offered only where the peak sensor is the dsmr integration's
+`maximum_demand_current_month` entity, matched on the registry's
+`translation_key` (`reads_dsmr_monthly_peak`, `peak_statistics.py`), on a
+Flemish entry billed the charge in sensor mode, not on an analog meter. That
+sensor only rises within a month, so the last hourly maximum of a month is
+the meter's quarter-hour peak for it; an instantaneous power sensor gives a
+spike there, which overstates the peak, so it is not offered.
+
+`recorded_peaks` (`coordinator_peak.py`) reads the hourly maxima in kW of the
+22 closed months `_peak_history` keeps, none before the month the analog meter
+was replaced in, through `recorded_monthly_peaks` (`peak_statistics.py`), and
+keeps the months with no banked peak. Each month takes its last hour, not its
+highest: the recorder starts each period on the last state it holds and,
+after an unclean stop, fills the periods Home Assistant was down for (up to
+its `keep_days`) from the state before the outage, so after a power cut over
+the 1st every hour until the meter's next reading holds the month before's
+maximum. The first hour is left out for the same reason, and a month whose
+every hour holds the last maximum read before it, in the latest earlier month
+with any hour, is left out as never measured, since the meter resets each
+month. The step lists the
+months and banks nothing until it is submitted; `bank_recorded_peaks` then
+adds those still unbanked and kept, never replacing a month the entry measured,
+saves and asks for a reprice.
+
 ## Services
 
 Registered once in `async_setup` (`__init__.py`), so they exist even before

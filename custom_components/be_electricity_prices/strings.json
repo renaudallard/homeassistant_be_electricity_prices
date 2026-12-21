@@ -314,7 +314,10 @@
       "compare_all_unknown_contract": "This entry's contract is no longer in the supplier's catalogue, so it cannot be placed against the others. Re-pick it under Edit settings first.",
       "compare_all_entry_reloading": "The entry is still loading. Try again in a moment.",
       "no_switch_recorded": "No supplier switch is recorded on this entry for this year.",
-      "monthly_peak_reset": "The monthly peak and the months banked before it are cleared. The twelve-month mean starts over from the next reading."
+      "monthly_peak_reset": "The monthly peak and the months banked before it are cleared. The twelve-month mean starts over from the next reading.",
+      "monthly_peaks_loaded": "Monthly peaks banked from the meter's statistics: {months}. The capacity cost is priced again with them.",
+      "monthly_peaks_unreadable": "The recorder did not answer. Try again in a moment.",
+      "no_recorded_peaks": "Your meter's statistics hold no peak for a month that has none banked yet, so there is nothing to add."
     },
     "error": {
       "invalid_api_key": "[%key:component::be_electricity_prices::config::error::invalid_api_key%]",
@@ -351,6 +354,7 @@
           "compare": "Compare another supplier (one-off quote)",
           "compare_all": "Compare every contract of your kind (ranked)",
           "reset_monthly_peak": "Reset the monthly peak",
+          "load_monthly_peaks": "Load past monthly peaks",
           "bill": "Check an Eneco bill"
         }
       },
@@ -370,7 +374,11 @@
       },
       "reset_monthly_peak": {
         "title": "Reset the monthly peak",
-        "description": "This drops this month's running peak, which the next reading of the peak sensor rebuilds, and every monthly peak banked before it ({months} now), so the twelve-month mean the capacity cost is billed on starts over. Use it after a misconfigured sensor inflated the peak, or to drop months banked at a fixed peak you have changed since. The months cleared do not come back. Submit to reset."
+        "description": "This drops this month's running peak, which the next reading of the peak sensor rebuilds, and every monthly peak banked before it ({months} now), so the twelve-month mean the capacity cost is billed on starts over. Use it after a misconfigured sensor inflated the peak, or to drop months banked at a fixed peak you have changed since. The months cleared do not come back, unless Load past monthly peaks finds them in the meter's statistics. Submit to reset."
+      },
+      "load_monthly_peaks": {
+        "title": "Load past monthly peaks",
+        "description": "Your meter's monthly peak sensor recorded these peaks for months that have none banked yet:\n\n{peaks}\n\nSubmit to bank them, so the capacity cost is billed on them as if the entry had measured them. The months banked already are kept as they are."
       },
       "edit": {
         "title": "[%key:component::be_electricity_prices::config::step::user::title%]",

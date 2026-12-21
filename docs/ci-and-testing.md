@@ -154,6 +154,7 @@ machinery.
 | `tests/test_bi_hourly_sensors.py` | The static peak and off-peak price sensors (pull request #98) |
 | `tests/test_reminder_sensor.py` | The contract end date renewal reminder sensor |
 | `tests/test_peak_reset.py` | The Flemish monthly peak reset: offered in the options flow only where a peak is billed, reached by administrators only, cleared once confirmed, and the old button's registry row removed at setup |
+| `tests/test_peak_statistics.py` | Past monthly peaks off a DSMR meter's statistics: each month's last hour, the month before's carried-over maximum and unmeasured months left out, offered only on the dsmr monthly peak entity, and banked once confirmed without replacing a measured month |
 | `tests/test_api.py` | Day-ahead clients: ENTSO-E, energy-charts, SMARD and the fallback chain (`api.py`) |
 | `tests/test_keyless_spots.py` | The keyless setting: no-key fetches, the backfill, and every branch that asks `spots_available` |
 | `tests/test_backfill.py` | Recorder cost-statistics backfill |

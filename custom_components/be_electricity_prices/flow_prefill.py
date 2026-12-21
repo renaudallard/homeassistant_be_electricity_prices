@@ -51,6 +51,7 @@ from .const import (
     CONF_NIGHT_CONSUMPTION_KWH,
     CONF_NIGHT_INJECTION_KWH,
 )
+from .peak_statistics import is_dsmr_monthly_peak
 
 _DAY_TARIFF_TOKENS = frozenset({"peak", "day", "jour", "dag", "piek"})
 _NIGHT_TARIFF_TOKENS = frozenset({"night", "nuit", "nacht", "dal"})
@@ -300,12 +301,7 @@ def _dsmr_monthly_peak_sensor(hass: HomeAssistant) -> str | None:
 
     registry = er.async_get(hass)
     for entry in registry.entities.values():
-        if (
-            entry.domain == "sensor"
-            and entry.platform == "dsmr"
-            and entry.translation_key == "maximum_demand_current_month"
-            and not entry.disabled
-        ):
+        if is_dsmr_monthly_peak(entry) and not entry.disabled:
             return entry.entity_id
     return None
 

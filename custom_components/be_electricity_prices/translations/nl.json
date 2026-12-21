@@ -314,7 +314,10 @@
       "compare_all_unknown_contract": "Het contract van deze invoer staat niet meer in de catalogus van de leverancier en kan dus niet naast de andere worden geplaatst. Kies het eerst opnieuw bij Instellingen wijzigen.",
       "compare_all_entry_reloading": "De invoer wordt nog geladen. Probeer het zo meteen opnieuw.",
       "no_switch_recorded": "Er is dit jaar geen leverancierswissel geregistreerd voor deze invoer.",
-      "monthly_peak_reset": "De maandpiek en de maanden die daarvoor bewaard werden zijn gewist. Het gemiddelde over twaalf maanden begint opnieuw bij de volgende meting."
+      "monthly_peak_reset": "De maandpiek en de maanden die daarvoor bewaard werden zijn gewist. Het gemiddelde over twaalf maanden begint opnieuw bij de volgende meting.",
+      "monthly_peaks_loaded": "Maandpieken bewaard uit de statistieken van de meter: {months}. De capaciteitskost wordt ermee opnieuw berekend.",
+      "monthly_peaks_unreadable": "De recorder antwoordde niet. Probeer het zo meteen opnieuw.",
+      "no_recorded_peaks": "De statistieken van je meter bevatten geen piek voor een maand waarvoor nog geen piek bewaard is, dus er is niets toe te voegen."
     },
     "error": {
       "invalid_api_key": "ENTSO-E heeft deze token geweigerd. Controleer de waarde op transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
@@ -351,6 +354,7 @@
           "compare": "Andere leverancier vergelijken (eenmalige offerte)",
           "compare_all": "Alle contracten van je soort vergelijken (rangschikking)",
           "reset_monthly_peak": "Maandpiek resetten",
+          "load_monthly_peaks": "Eerdere maandpieken laden",
           "bill": "Een Eneco-factuur controleren"
         }
       },
@@ -370,7 +374,11 @@
       },
       "reset_monthly_peak": {
         "title": "Maandpiek resetten",
-        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die je sindsdien hebt gewijzigd. De gewiste maanden komen niet terug. Bevestig om te resetten."
+        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die je sindsdien hebt gewijzigd. De gewiste maanden komen niet terug, tenzij Eerdere maandpieken laden ze in de statistieken van de meter vindt. Bevestig om te resetten."
+      },
+      "load_monthly_peaks": {
+        "title": "Eerdere maandpieken laden",
+        "description": "De maandpiek-sensor van je meter registreerde deze pieken voor maanden waarvoor nog geen piek bewaard is:\n\n{peaks}\n\nBevestig om ze te bewaren, zodat de capaciteitskost erop wordt aangerekend alsof de invoer ze zelf had gemeten. De maanden die al bewaard zijn blijven zoals ze zijn."
       },
       "edit": {
         "title": "Belgische elektriciteitsprijzen",

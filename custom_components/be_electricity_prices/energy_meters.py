@@ -422,9 +422,13 @@ async def _query_rows(
     end: date,
     period: str,
     fields: frozenset[str],
+    units: Mapping[str, str] | None = None,
 ) -> list[Any] | None:
     """:func:`_recorder_rows` without the memo: ``None`` when the recorder
-    could not answer, so a failure is not kept as an answer."""
+    could not answer, so a failure is not kept as an answer.
+
+    ``units`` names the unit each unit class is converted to, energy in kWh
+    by default; the monthly peaks read power in kW."""
     try:
         # mypy --strict flags both names because the recorder module
         # does not re-export them via __all__; they're public per HA's
@@ -455,7 +459,7 @@ async def _query_rows(
             end_dt,
             {entity_id},
             period,
-            {"energy": "kWh"},
+            dict(units or {"energy": "kWh"}),
             set(fields),
         )
     except Exception:  # recorder may surface anything

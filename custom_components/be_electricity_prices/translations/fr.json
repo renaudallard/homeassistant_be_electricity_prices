@@ -314,7 +314,10 @@
       "compare_all_unknown_contract": "Le contrat de cette entrée ne figure plus au catalogue du fournisseur, il ne peut donc pas être situé par rapport aux autres. Re-sélectionnez-le d'abord dans Modifier les paramètres.",
       "compare_all_entry_reloading": "L'entrée est encore en cours de chargement. Réessayez dans un instant.",
       "no_switch_recorded": "Aucun changement de fournisseur n'est enregistré sur cette entrée pour cette année.",
-      "monthly_peak_reset": "Le pic mensuel et les mois conservés avant lui sont effacés. La moyenne sur douze mois repart de la prochaine lecture."
+      "monthly_peak_reset": "Le pic mensuel et les mois conservés avant lui sont effacés. La moyenne sur douze mois repart de la prochaine lecture.",
+      "monthly_peaks_loaded": "Pics mensuels conservés depuis les statistiques du compteur : {months}. Le coût capacitaire est recalculé avec eux.",
+      "monthly_peaks_unreadable": "L'enregistreur n'a pas répondu. Réessayez dans un instant.",
+      "no_recorded_peaks": "Les statistiques de votre compteur ne contiennent aucun pic pour un mois qui n'en a encore aucun de conservé : il n'y a rien à ajouter."
     },
     "error": {
       "invalid_api_key": "ENTSO-E a rejeté ce jeton. Vérifiez la valeur sur transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
@@ -351,6 +354,7 @@
           "compare": "Comparer un autre fournisseur (devis ponctuel)",
           "compare_all": "Comparer tous les contrats de votre type (classement)",
           "reset_monthly_peak": "Réinitialiser le pic mensuel",
+          "load_monthly_peaks": "Charger les pics mensuels passés",
           "bill": "Contrôler une facture Eneco"
         }
       },
@@ -370,7 +374,11 @@
       },
       "reset_monthly_peak": {
         "title": "Réinitialiser le pic mensuel",
-        "description": "Ceci efface le pic du mois en cours, que la prochaine lecture du capteur de pic reconstruit, ainsi que chaque pic mensuel conservé avant lui ({months} à ce jour), de sorte que la moyenne sur douze mois sur laquelle le coût capacitaire est facturé repart de zéro. Utilisez-le après qu'un capteur mal configuré a gonflé le pic, ou pour écarter des mois conservés avec un pic fixe que vous avez modifié depuis. Les mois effacés ne reviennent pas. Validez pour réinitialiser."
+        "description": "Ceci efface le pic du mois en cours, que la prochaine lecture du capteur de pic reconstruit, ainsi que chaque pic mensuel conservé avant lui ({months} à ce jour), de sorte que la moyenne sur douze mois sur laquelle le coût capacitaire est facturé repart de zéro. Utilisez-le après qu'un capteur mal configuré a gonflé le pic, ou pour écarter des mois conservés avec un pic fixe que vous avez modifié depuis. Les mois effacés ne reviennent pas, sauf si Charger les pics mensuels passés les retrouve dans les statistiques du compteur. Validez pour réinitialiser."
+      },
+      "load_monthly_peaks": {
+        "title": "Charger les pics mensuels passés",
+        "description": "Le capteur de pic mensuel de votre compteur a enregistré ces pics pour des mois qui n'en ont encore aucun de conservé :\n\n{peaks}\n\nValidez pour les conserver, afin que le coût capacitaire soit facturé sur eux comme si l'entrée les avait mesurés. Les mois déjà conservés restent tels quels."
       },
       "edit": {
         "title": "Prix de l'électricité en Belgique",

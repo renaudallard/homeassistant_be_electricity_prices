@@ -314,7 +314,10 @@
       "compare_all_unknown_contract": "Der Vertrag dieses Eintrags steht nicht mehr im Katalog des Anbieters und kann daher nicht eingeordnet werden. Wählen Sie ihn zuerst unter Einstellungen bearbeiten neu aus.",
       "compare_all_entry_reloading": "Der Eintrag wird noch geladen. Bitte gleich erneut versuchen.",
       "no_switch_recorded": "Für diesen Eintrag ist in diesem Jahr kein Lieferantenwechsel erfasst.",
-      "monthly_peak_reset": "Die Monatsspitze und die zuvor gespeicherten Monate sind gelöscht. Der Zwölfmonatsmittelwert beginnt mit dem nächsten Messwert neu."
+      "monthly_peak_reset": "Die Monatsspitze und die zuvor gespeicherten Monate sind gelöscht. Der Zwölfmonatsmittelwert beginnt mit dem nächsten Messwert neu.",
+      "monthly_peaks_loaded": "Aus der Statistik des Zählers gespeicherte Monatsspitzen: {months}. Die Kapazitätskosten werden damit neu berechnet.",
+      "monthly_peaks_unreadable": "Der Recorder hat nicht geantwortet. Bitte gleich erneut versuchen.",
+      "no_recorded_peaks": "Die Statistik Ihres Zählers enthält keine Spitze für einen Monat, für den noch keine gespeichert ist, es gibt also nichts hinzuzufügen."
     },
     "error": {
       "invalid_api_key": "ENTSO-E hat diesen Token abgelehnt. Prüfen Sie den Wert auf transparency.entsoe.eu (My Account Settings -> Web API Security Token).",
@@ -351,6 +354,7 @@
           "compare": "Anderen Lieferanten vergleichen (einmaliges Angebot)",
           "compare_all": "Alle Verträge Ihrer Art vergleichen (Rangliste)",
           "reset_monthly_peak": "Monatsspitze zurücksetzen",
+          "load_monthly_peaks": "Frühere Monatsspitzen laden",
           "bill": "Eine Eneco-Rechnung prüfen"
         }
       },
@@ -370,7 +374,11 @@
       },
       "reset_monthly_peak": {
         "title": "Monatsspitze zurücksetzen",
-        "description": "Dies löscht die laufende Spitze dieses Monats, die der nächste Messwert des Spitzensensors neu aufbaut, und jede zuvor gespeicherte Monatsspitze ({months} derzeit), sodass der Zwölfmonatsmittelwert, auf dem die Kapazitätskosten berechnet werden, neu beginnt. Verwenden Sie dies, nachdem ein falsch eingerichteter Sensor die Spitze aufgebläht hat, oder um Monate zu verwerfen, die mit einem inzwischen geänderten festen Spitzenwert gespeichert wurden. Die gelöschten Monate kommen nicht zurück. Bestätigen Sie, um zurückzusetzen."
+        "description": "Dies löscht die laufende Spitze dieses Monats, die der nächste Messwert des Spitzensensors neu aufbaut, und jede zuvor gespeicherte Monatsspitze ({months} derzeit), sodass der Zwölfmonatsmittelwert, auf dem die Kapazitätskosten berechnet werden, neu beginnt. Verwenden Sie dies, nachdem ein falsch eingerichteter Sensor die Spitze aufgebläht hat, oder um Monate zu verwerfen, die mit einem inzwischen geänderten festen Spitzenwert gespeichert wurden. Die gelöschten Monate kommen nicht zurück, es sei denn, Frühere Monatsspitzen laden findet sie in der Statistik des Zählers. Bestätigen Sie, um zurückzusetzen."
+      },
+      "load_monthly_peaks": {
+        "title": "Frühere Monatsspitzen laden",
+        "description": "Der Monatsspitzen-Sensor Ihres Zählers hat diese Spitzen für Monate aufgezeichnet, für die noch keine Spitze gespeichert ist:\n\n{peaks}\n\nBestätigen Sie, um sie zu speichern, damit die Kapazitätskosten auf ihnen berechnet werden, als hätte der Eintrag sie selbst gemessen. Die bereits gespeicherten Monate bleiben unverändert."
       },
       "edit": {
         "title": "Belgische Strompreise",

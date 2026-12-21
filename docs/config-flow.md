@@ -37,7 +37,7 @@ Related docs:
 | --- | --- | --- |
 | `_WizardStepsMixin` | - | The shared step chain (`async_step_contract` through `async_step_meters`) plus the branch helpers (`flow_wizard.py`) |
 | `BePricesConfigFlow` | `_WizardStepsMixin, ConfigFlow` | Install-time flow; entry step `async_step_user`, finalizes with `async_create_entry` (`config_flow.py`) |
-| `BePricesOptionsFlow` | `_WizardStepsMixin, _SweepStepsMixin, OptionsFlow` | Post-install; menu -> `edit` (re-runs the chain pre-filled), `switch` (records a supplier switch, then re-runs the chain), `remove_switch` (only while a switch from the running year is recorded), `compare` (throwaway quote), `compare_all` (ranking), `reset_monthly_peak` (only where a Flemish capacity charge is billed) or `bill` (only on an Eneco entry) (`config_flow.py`). `_SweepStepsMixin` (`compare_sweep_flow.py`) extends `_CompareStepsMixin` |
+| `BePricesOptionsFlow` | `_WizardStepsMixin, _SweepStepsMixin, OptionsFlow` | Post-install; menu -> `edit` (re-runs the chain pre-filled), `switch` (records a supplier switch, then re-runs the chain), `remove_switch` (only while a switch from the running year is recorded), `compare` (throwaway quote), `compare_all` (ranking), `reset_monthly_peak` (only where a Flemish capacity charge is billed), `load_monthly_peaks` (only where that peak is read off a DSMR meter's monthly peak entity) or `bill` (only on an Eneco entry) (`config_flow.py`). `_SweepStepsMixin` (`compare_sweep_flow.py`) extends `_CompareStepsMixin` |
 
 Both flows walk the *same* chain: `supplier/region -> contract -> (settlement) ->
 (signed_rate) -> dso -> meter -> (analog_replaced) -> (professional) ->
@@ -814,7 +814,8 @@ stale stored value never renders as an invalid pre-selection:
 `BePricesOptionsFlow` (`config_flow.py`) opens on `async_step_init`
 (`config_flow.py`) with a menu (`async_show_menu`) of four items, one more while
 a switch is recorded in the running year, one more on an entry billed the
-Flemish capacity charge and one more on an Eneco entry:
+Flemish capacity charge, another when its peak sensor is a DSMR meter's monthly
+peak, and one more on an Eneco entry:
 
 | Menu option | Step | Effect |
 | --- | --- | --- |
@@ -824,6 +825,7 @@ Flemish capacity charge and one more on an Eneco entry:
 | `compare` | `async_step_compare` (`compare_flow.py`) | One-off quote against another supplier; nothing saved |
 | `compare_all` | `async_step_compare_all` (`compare_sweep_flow.py`) | Rank every candidate card for the household; the ranking branch below |
 | `reset_monthly_peak` | `async_step_reset_monthly_peak` (`config_flow.py`) | Only offered where `bills_capacity` (`fees.py`) holds. Names how many monthly peaks are banked and, on submit, calls `reset_monthly_peak` (`coordinator_peak.py`) and aborts `monthly_peak_reset`; aborts `compare_all_entry_reloading` while the entry has no coordinator. It replaces the diagnostic button any user could press: the options flow is for administrators only |
+| `load_monthly_peaks` | `async_step_load_monthly_peaks` (`config_flow.py`) | Only offered where `_loads_monthly_peaks` holds: `bills_capacity`, sensor mode, not `analog_meter`, and a peak sensor that is the dsmr integration's `maximum_demand_current_month` entity (`reads_dsmr_monthly_peak`, `peak_statistics.py`). Lists what `recorded_peaks` (`coordinator_peak.py`) finds for the closed months with none banked and, on submit, calls `bank_recorded_peaks` and aborts `monthly_peaks_loaded`; aborts `monthly_peaks_unreadable` when the recorder does not answer, `no_recorded_peaks` when there is nothing to add, and `compare_all_entry_reloading` while the entry has no coordinator |
 | `bill` | `async_step_bill` (`config_flow.py`) | Only offered on an Eneco entry. Picks the eneco_be integration's Last yearly bill sensor, `CONF_ENECO_BILL`, held to a last bill sensor of an electricity meter on submit (`_not_a_bill`, `flow_schemas_meters.py`), or clears it; saves straight back to `entry.data`. It creates the `bill_check` sensor (`bill_check.py`). The meters step drops it on an entry that leaves Eneco |
 
 Menu labels live in `options.step.init.menu_options` (`strings.json`).
