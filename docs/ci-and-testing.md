@@ -1830,6 +1830,12 @@ take the harness's helpers from `tests/harness.py`, which imports them from whic
 That job runs no type check: 2026.11 types its schemas with probatio, which the integration is not
 written against yet.
 
+Every job installs the harness under its Home Assistant's own package constraints file, fetched
+from core at that release's tag, as an installation resolves it. A plain `pip install` takes
+whatever the harness's loose requirements allow: habluetooth 10, released on 20 December 2026, has
+no `habluetooth.util.recover_adapter` for the harness's autouse bluetooth fixture to patch, and
+every test errored at setup on 2026.11.3.
+
 ### validate.yml - Validate
 
 Runs on push to `main`, on pull requests, on a daily `cron: "17 6 * * *"`, and on manual dispatch

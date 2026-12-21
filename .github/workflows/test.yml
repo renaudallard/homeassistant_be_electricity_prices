@@ -51,7 +51,13 @@ jobs:
         id: install
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          # Under the pinned Home Assistant's own constraints, as an
+          # installation resolves them: unconstrained, pip takes whatever a
+          # loose requirement of the harness allows (habluetooth 10 broke
+          # its bluetooth fixture).
+          ha=$(sed -n 's/^homeassistant==//p' requirements-dev.txt)
+          pip install -r requirements-dev.txt \
+            -c "https://raw.githubusercontent.com/home-assistant/core/$ha/homeassistant/package_constraints.txt"
           scripts/install_requirements.sh ${{ matrix.requirements }}
           # What the fixture texts below are keyed on: the readers' releases
           # move without a change here.
@@ -126,8 +132,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
+          # Under this Home Assistant's own constraints, as above.
           pip install "homeassistant==$HA_VERSION" \
-            "pytest-homeassistant==$HA_VERSION" pytest-timeout==2.4.0
+            "pytest-homeassistant==$HA_VERSION" pytest-timeout==2.4.0 \
+            -c "https://raw.githubusercontent.com/home-assistant/core/$HA_VERSION/homeassistant/package_constraints.txt"
           scripts/install_requirements.sh newest
       - name: Tests
         # respx's own plugin would import httpx before Home Assistant
