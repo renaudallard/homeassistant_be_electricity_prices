@@ -1873,7 +1873,8 @@ leaves the mean unchanged.
 measurement, and the floor is a billing rule that belongs on the billed quantity.
 The `capacity_cost` sensor carries `billed_peak_kw` and `months_counted`
 attributes so the two numbers can be told apart, the latter reaching 12 once a
-full year of history has accumulated. Where the peak sensor is a DSMR meter's
+full year of history has accumulated, and `monthly_peaks_kw`, the months the
+mean is taken over with each one's peak as measured. Where the peak sensor is a DSMR meter's
 monthly peak entity, the options menu's `load_monthly_peaks` step can bank the
 months before the entry's first from the recorder's statistics (see
 [entities.md](entities.md#past-monthly-peaks)).

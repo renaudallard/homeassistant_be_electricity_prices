@@ -994,7 +994,8 @@ async def test_the_digital_meter_is_billed_on_its_own_months(
     )
     coord._measures_peak = lambda: _PeakMixin._measures_peak(coord)
     coord._running_month = lambda: _PeakMixin._running_month(coord)
-    coord._window_terms = lambda month: _PeakMixin._window_terms(coord, month)
+    coord._window_peaks = lambda month: _PeakMixin._window_peaks(coord, month)
+    coord._peak_window = lambda: _PeakMixin._peak_window(coord)
     await _PeakMixin._track_monthly_peak(coord)
     assert coord._peak_history == history
     assert _PeakMixin._peak_terms(coord) == [4.6, 5.2, 4.9, 3.8]

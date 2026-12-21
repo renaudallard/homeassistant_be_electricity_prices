@@ -7200,6 +7200,56 @@ async def test_months_counted_matches_the_months_actually_averaged(
     assert coord._billed_peak_kw() == pytest.approx(2.5)
 
 
+async def test_the_peak_window_lists_the_months_averaged(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """monthly_peaks_kw names each month the mean takes, in date order and as
+    measured (#222): a month out of the twelve is left out, one below the
+    floor shows its own reading, and the running month joins once it has
+    one."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    entry = _flanders_sensor_entry("sensor.house_power")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._peak_month = date(2026, 12, 1)
+    # Out of order, as a store written by hand may be.
+    coord._peak_history = {
+        "2026-11-01": 12.1,
+        "2025-12-01": 9.0,
+        "2026-01-01": 1.8,
+        "2026-08-01": 4.2,
+    }
+    coord._peak_kw = 0.0
+    assert coord._peak_window() == {
+        "2026-01-01": 1.8,
+        "2026-08-01": 4.2,
+        "2026-11-01": 12.1,
+    }
+    coord._peak_kw = 6.3
+    window = coord._peak_window()
+    assert list(window) == ["2026-01-01", "2026-08-01", "2026-11-01", "2026-12-01"]
+    assert window["2026-12-01"] == 6.3
+    assert coord._peak_terms() == list(window.values())
+    assert coord._billed_peak_kw() == pytest.approx((2.5 + 4.2 + 12.1 + 6.3) / 4)
+
+    # A running month found banked too, as after the clock was set back a
+    # month and forward again, counts once, at the running reading.
+    coord._peak_history["2026-12-01"] = 5.0
+    assert coord._peak_window()["2026-12-01"] == 6.3
+    assert coord._billed_peak_kw() == pytest.approx((2.5 + 4.2 + 12.1 + 6.3) / 4)
+
+    # Fixed mode takes no mean and lists no month.
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            "capacity_mode": "fixed",
+            "capacity_fixed_kw": 5.0,
+        },
+    )
+    assert coord._peak_window() == {}
+
+
 async def test_billed_peak_of_a_brand_new_entry_is_the_floor(
     hass: HomeAssistant, freezer: Any
 ) -> None:

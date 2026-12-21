@@ -305,11 +305,18 @@ class _PeakMixin:
         did so on the analog meter, which Fluvius bills the minimum, and only
         the digital meter's own months go into its mean.
         """
+        return list(self._peak_window().values())
+
+    def _peak_window(self) -> dict[str, float]:
+        """The months ``_peak_terms`` averages, keyed by their first day, in
+        date order, as measured: the ``monthly_peaks_kw`` attribute, so the
+        mean can be checked month by month."""
         if not self._measures_peak():
-            return []
-        peaks = self._window_terms(self._running_month())
+            return {}
+        month = self._running_month()
+        peaks = self._window_peaks(month)
         if self._peak_kw > 0.0:
-            peaks.append(self._peak_kw)
+            peaks[month.isoformat()] = self._peak_kw
         return peaks
 
     def _running_month(self) -> date:
@@ -325,12 +332,20 @@ class _PeakMixin:
         included, none before the month the analog meter was replaced in.
         The running month is never banked, so for it these are the eleven
         before it."""
+        return list(self._window_peaks(month).values())
+
+    def _window_peaks(self, month: date) -> dict[str, float]:
+        """``_window_terms`` keyed by each month's first day, in date order."""
         first = _months_before(month, _BILLED_MONTHS - 1)
         replaced = analog_replaced_on(self.entry.data)
         if replaced is not None:
             first = max(first, replaced.replace(day=1))
         start, end = first.isoformat(), month.isoformat()
-        return [kw for key, kw in self._peak_history.items() if start <= key <= end]
+        return {
+            key: kw
+            for key, kw in sorted(self._peak_history.items())
+            if start <= key <= end
+        }
 
     def _billed_peaks_by_month(self) -> dict[str, float]:
         """The kW each of the eleven closed months before the running one was

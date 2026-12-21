@@ -653,6 +653,47 @@ def test_month_cost_carries_its_own_breakdown() -> None:
     assert _attrs("current_month_cost", CoordinatorData()) == {}
 
 
+def test_capacity_cost_lists_the_months_it_averages() -> None:
+    """#222: monthly_peaks_kw shows the months behind billed_peak_kw, oldest
+    first and rounded as billed_peak_kw is, and stays out of history since
+    billed_peak_kw is recorded."""
+    from types import SimpleNamespace
+
+    from custom_components.be_electricity_prices.sensor import (
+        CAPACITY_SENSORS,
+        BePriceSensor,
+    )
+
+    data = CoordinatorData(
+        capacity_billed_peak_kw=6.61249,
+        capacity_peak_months=3,
+        capacity_peak_window={
+            "2026-01-01": 1.8,
+            "2026-11-01": 12.10049,
+            "2026-12-01": 6.3,
+        },
+    )
+    sensor = BePriceSensor(
+        SimpleNamespace(  # type: ignore[arg-type]
+            data=data,
+            entry=SimpleNamespace(entry_id="x", data={}, title="t"),
+            last_update_success=True,
+        ),
+        next(d for d in CAPACITY_SENSORS if d.key == "capacity_cost"),
+    )
+    attrs = sensor.extra_state_attributes
+    assert attrs["billed_peak_kw"] == 6.612
+    assert attrs["months_counted"] == 3
+    assert attrs["monthly_peaks_kw"] == {
+        "2026-01-01": 1.8,
+        "2026-11-01": 12.1,
+        "2026-12-01": 6.3,
+    }
+    assert list(attrs["monthly_peaks_kw"]) == sorted(attrs["monthly_peaks_kw"])
+    assert "monthly_peaks_kw" in BePriceSensor._unrecorded_attributes
+    assert "billed_peak_kw" not in BePriceSensor._unrecorded_attributes
+
+
 def test_every_month_breakdown_key_is_unrecorded() -> None:
     """Each year-to-date key the bill writes is kept out of history under its
     month-to-date name too, or current_month_cost records a states row every

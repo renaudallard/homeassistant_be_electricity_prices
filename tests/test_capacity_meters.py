@@ -367,6 +367,48 @@ def test_an_analog_night_meter_gets_no_capacity_sensors_either() -> None:
     )
 
 
+async def test_the_tick_publishes_the_months_it_averages(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The tick hands the capacity sensor the months the billed peak is the
+    mean of (#222), the running one at the meter's reading and none out of
+    the twelve."""
+    from datetime import date
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.be_electricity_prices.cohort import _CohortLegs
+
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    entry = _flemish("mono", capacity_mode="sensor", capacity_peak_sensor=_PEAK)
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._set_snapshot(_card())
+    coord._peak_month = date(2026, 12, 1)
+    coord._peak_history = {"2025-12-01": 9.0, "2026-08-01": 4.2, "2026-11-01": 12.1}
+    hass.states.async_set(_PEAK, "6.3", {"unit_of_measurement": "kW"})
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_tick._cohort_legs",
+            AsyncMock(return_value=_CohortLegs(None, None)),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs."
+            "_compute_current_year_cost",
+            AsyncMock(return_value=0.0),
+        ),
+        patch.object(coord, "_save_persistent", AsyncMock()),
+    ):
+        data = await coord._update_body()
+    assert data.capacity_peak_window == {
+        "2026-08-01": 4.2,
+        "2026-11-01": 12.1,
+        "2026-12-01": 6.3,
+    }
+    assert data.capacity_peak_months == 3
+    assert data.capacity_billed_peak_kw == pytest.approx((4.2 + 12.1 + 6.3) / 3)
+
+
 async def test_the_tick_reads_the_areas_sheet_and_the_year_before_it(
     hass: HomeAssistant, freezer: Any
 ) -> None:

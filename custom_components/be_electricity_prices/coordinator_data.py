@@ -126,6 +126,9 @@ class CoordinatorData:
     # history has accumulated).
     capacity_billed_peak_kw: float = 0.0
     capacity_peak_months: int = 0
+    # The months that mean is taken over, keyed by their first day, as
+    # measured (not floored), oldest first.
+    capacity_peak_window: dict[str, float] = field(default_factory=dict)
     capacity_cost_eur: float = 0.0
     prosumer_cost_eur: float = 0.0
     # EUR/kWh injection price for the slot this tick ran in. The sensor reads

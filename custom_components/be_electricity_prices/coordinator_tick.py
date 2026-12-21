@@ -173,7 +173,7 @@ class _TickMixin:
         async def _save_persistent(self) -> None: ...
         async def _track_monthly_peak(self) -> None: ...
         def _billed_peak_kw(self) -> float: ...
-        def _peak_terms(self) -> list[float]: ...
+        def _peak_window(self) -> dict[str, float]: ...
         def _refresh_custom_snapshot(self) -> None: ...
         def _reresolve_snapshot(self) -> None: ...
         def _snapshot_age_hours(self) -> float: ...
@@ -471,6 +471,7 @@ class _TickMixin:
                 / days_in_year(today.year)
             )
 
+        peak_window = self._peak_window()
         prosumer_cost = _compute_prosumer(self._snapshot, self.entry)
         injection_snapshot = self._tick_injection_leg(
             priced, spot_prices, plain_mean, spp_weighted
@@ -626,7 +627,8 @@ class _TickMixin:
             monthly_peak_kw=self._peak_kw,
             monthly_peak_month=self._peak_month,
             capacity_billed_peak_kw=billed_peak,
-            capacity_peak_months=len(self._peak_terms()),
+            capacity_peak_months=len(peak_window),
+            capacity_peak_window=peak_window,
             capacity_cost_eur=capacity_cost,
             prosumer_cost_eur=prosumer_cost,
             injection_price_eur_per_kwh=injection_price,

@@ -571,6 +571,8 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             "net_network_mtd_eur",
             "gross_network_mtd_eur",
             "standing_charges_mtd_eur",
+            # The months behind billed_peak_kw, which is recorded itself.
+            "monthly_peaks_kw",
         }
     )
     entity_description: BePriceSensorDescription
@@ -694,9 +696,15 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             # monthly_peak_kw sensor sitting next to it. months_counted says how
             # far the window has filled: it reaches 12 after a full year, and
             # until then the mean covers only what has been measured.
+            # monthly_peaks_kw lists those months, as measured, so the mean
+            # can be checked month by month.
             return {
                 "billed_peak_kw": round(data.capacity_billed_peak_kw, 3),
                 "months_counted": data.capacity_peak_months,
+                "monthly_peaks_kw": {
+                    month: round(kw, 3)
+                    for month, kw in data.capacity_peak_window.items()
+                },
             }
         if self.entity_description.key == "current_month_cost":
             # The yearly breakdown below over the month's own window, with
