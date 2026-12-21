@@ -7251,10 +7251,8 @@ BYTES_WARN_THRESHOLD = 5_000_000
 #     but one; the withdrawn one-year Walloon contract's October card,
 #     236 KB; and two Brusol pages. The daily total rose from 4.4 MB on 1
 #     November to 6.43 MB on the 6th. Allow 8 MB, which still holds a
-#     November card in place of the withdrawn one. Latency stays on the 90 s
-#     default: from 1 to 6 November the pass summed 24-66 s on every run but
-#     the 5th's, whose 103-116 s came with failing fetches, so the drift
-#     check skipped it.
+#     November card in place of the withdrawn one. Its latency
+#     override below is for the index walk added since.
 _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     # bolt, engie and mega each gained a professional edition of most of
     # their catalogue (August 2026), which roughly doubles the number of
@@ -7316,6 +7314,12 @@ _LATENCY_BUDGET_OVERRIDES: dict[str, float] = {
     # off the slow-day max rather than the one attempt the issue happens to
     # report, which showed 1 failure where the run had 13 (issue #75).
     "energyknights": 150.0,
+    # EnergyVision walks its document index since 19 December 2026 for the
+    # later versions of each card: 285 requests where it made 98, for the
+    # same 7.1 MB. On GitHub runners they summed to 137-212 s across the
+    # attempts of the 20 and 21 December runs, against 44-89 s for the 98
+    # earlier in December (issue #219).
+    "energyvision": 270.0,
     "engie": 260.0,
     # See the EBEM note above.
     "luminus": 210.0,
