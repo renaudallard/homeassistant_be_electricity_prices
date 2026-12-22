@@ -1791,16 +1791,19 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
     assert all(spots == (expected if typed else {}) for spots in target)
 
 
+@pytest.mark.parametrize("held", [False, True])
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_compare_borrows_the_window_from_the_first_day_of_its_quarter(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, held: bool
 ) -> None:
     """A household billing its year from 20 May borrows the day-ahead for the
     target from 1 April, the first day of the window's quarter, as the tick
     fetches its own: a target indexed on the month or the quarter reads the
     whole period the window opens in, and borrowed from the start date its
-    May was the mean of 20 to 31 May."""
+    May was the mean of 20 to 31 May. So does one holding the days from the
+    start date that an earlier contract's key fetched."""
     from dataclasses import replace
+    from datetime import timedelta
 
     freezer.move_to("2026-06-15 12:00:00+02:00")
 
@@ -1830,6 +1833,11 @@ async def test_compare_borrows_the_window_from_the_first_day_of_its_quarter(
         hass, entry, _stub_snapshot("mega", "mega_online_fixed", 0.18)
     )
     entry.runtime_data = coord
+    if held:
+        opened = dt_util.start_of_local_day(date(2026, 5, 20)).astimezone(UTC)
+        coord._historical_spots = {
+            opened + timedelta(hours=h): 0.1 for h in range(27 * 24)
+        }
     other_snap = make_snapshot(
         supplier="cociter",
         contract="cociter_variable",

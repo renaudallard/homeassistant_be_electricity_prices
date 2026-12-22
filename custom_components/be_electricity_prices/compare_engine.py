@@ -78,7 +78,7 @@ from .providers import offers_direct_debit, settlement_answer
 from .providers._pdf import memoise_text_fetches
 from .providers._rates import SpotMonthlyRates
 from .providers._settle import has_unsettled_index
-from .spot_stats import own_day_ahead, spots_available
+from .spot_stats import own_day_ahead, quarter_start, spots_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -193,11 +193,13 @@ class _SweepEngine(_HouseholdMixin):
         # (own_day_ahead). The candidates read the cache, the same Belgian
         # day-ahead whoever fetched it, unless it is stale: an entry with no
         # source cannot bring it up to date, and it would credit their
-        # spot-indexed feed-in only up to the day it stops.
+        # spot-indexed feed-in only up to the day it stops. Asked from the
+        # first day of the window's quarter, which a candidate indexed on the
+        # month or the quarter the window opens in reads from.
         own_spots = own_day_ahead(current, cache)
         own_quarters = own_day_ahead(current, cache_quarters)
         hist_spots, hist_quarters = cache, cache_quarters
-        if _keyless_stale_spots(current, cache, hh.ytd_from, today):
+        if _keyless_stale_spots(current, cache, quarter_start(hh.ytd_from), today):
             hist_spots, hist_quarters = {}, {}
         own_ytd: float | None = None
         own_start = current_period_start(current, hh.ytd_from)

@@ -824,8 +824,9 @@ class _CostsMixin:
         An entry holding a source of its own fetches the year from 1 January
         and covers that month; one holding none fetched it from the start
         date a contract billed its year from, and a card indexed on the month
-        averaged that month from there. The comparison pages read no other
-        card on such an entry's cache (``_keyless_stale_spots``). A start on
+        averaged that month from there. The comparison pages read another card
+        on such an entry's cache only where it covers the quarter their window
+        opens in (``_keyless_stale_spots``). A start on
         the first day of a quarter, 1 January included, is the answer either
         way and asks for no card.
         """

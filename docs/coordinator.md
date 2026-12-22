@@ -600,7 +600,9 @@ the card with its cohort spliced handed to `index_window_start`, the rule the
 backfill applies to its own contract). An entry holding a source of its own
 fetches the year from 1 January and covers that month; one holding none fetched
 it from the start date a contract billed its year from, and a card indexed on
-the month averaged that month from there. The result is kept as
+the month averaged that month from there. It closes on the last day of the quarter
+the latest of them was left in, or today, since a month or quarter index is the
+mean of the whole of it. The result is kept as
 `PricedPeriods` with `periods_key`, the days and settings it was priced for,
 and served only for those. Each period's capacity term is billed on the peak of
 the meter it ran on, asked of its own settings (`billed_peak_for`, `fees.py`):

@@ -780,7 +780,11 @@ class _PlaceholdersMixin(OptionsFlow):
             # credit is left out whole. The own row reads none of it whatever
             # is typed: it is priced on the entry's own day-ahead, as the
             # current_year_cost sensor is (``_own_year``, ``own_day_ahead``).
-            stale = _keyless_stale_spots(current, hist_spots, ytd_from, today_local)
+            # Asked from the first day of the window's quarter, as it is
+            # fetched below: an index reads the whole period the window opens in.
+            stale = _keyless_stale_spots(
+                current, hist_spots, quarter_start(ytd_from), today_local
+            )
             # A key typed on the page, or the keyless setting ticked there.
             typed = bool(
                 self._compare.get(CONF_API_KEY) or self._compare.get(CONF_KEYLESS_SPOTS)

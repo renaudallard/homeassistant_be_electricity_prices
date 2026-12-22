@@ -835,21 +835,29 @@ def _one_hour_a_day(first: date, last: date) -> dict[datetime, float]:
 
 
 @pytest.mark.parametrize(
-    ("key", "covering", "handed"),
+    ("key", "covering", "opens", "handed"),
     [
         # An entry with a key keeps its cache current: handed as held, even
         # when ENTSO-E left a day out.
-        ("k", False, True),
+        ("k", False, date(2026, 1, 1), True),
         # A keyless entry holding what an earlier key left: stale, so the
         # candidates read it as no cache, the state a never-keyed entry is
         # priced in.
-        (None, False, False),
+        (None, False, date(2026, 1, 1), False),
         # Keyless, but the cache still reaches yesterday: still good.
-        (None, True, True),
+        (None, True, date(2026, 1, 1), True),
+        # Covers a window opening on 20 May from that day only: a candidate
+        # indexed on the month or the quarter reads from 1 April.
+        (None, True, date(2026, 5, 20), False),
     ],
 )
 async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
-    hass: HomeAssistant, freezer: Any, key: str | None, covering: bool, handed: bool
+    hass: HomeAssistant,
+    freezer: Any,
+    key: str | None,
+    covering: bool,
+    opens: date,
+    handed: bool,
 ) -> None:
     """A spot-indexed feed-in is dropped whole, not approximated, without them.
 
@@ -870,7 +878,7 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
     # 1 or 2 January that window is a day or less and the same cache covers it.
     freezer.move_to("2026-06-15 12:00:00+02:00")
     today = dt_util.now().date()
-    ytd_from = date(today.year, 1, 1)
+    ytd_from = opens
     last = today - timedelta(days=1) if covering else ytd_from
     spots = _one_hour_a_day(ytd_from, last)
     handed_to: dict[str, Any] = {}
