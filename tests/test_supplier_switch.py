@@ -932,8 +932,40 @@ async def test_an_old_dynamic_contract_fills_the_spots_with_the_key_it_kept(
     with patch(f"{_COSTS}.price_previous_periods", AsyncMock(return_value=[])):
         await coord._price_previous(periods, date(2026, 9, 24))
     fill.assert_awaited_once_with(
-        date(2026, 1, 1), date(2026, 6, 14), "OLDKEY", keyless=False
+        date(2026, 1, 1), date(2026, 6, 30), "OLDKEY", keyless=False
     )
+
+
+@pytest.mark.parametrize(
+    ("until", "today", "last"),
+    [
+        # Left mid-month: the month's index, and the quarter's, are the means
+        # of days the household was no longer on the contract.
+        ("2026-05-16", date(2026, 12, 21), date(2026, 6, 30)),
+        ("2026-12-10", date(2026, 12, 21), date(2026, 12, 21)),
+        ("2026-10-01", date(2026, 12, 21), date(2026, 9, 30)),
+    ],
+)
+async def test_an_earlier_contract_s_day_ahead_covers_the_quarter_it_was_left_in(
+    hass: HomeAssistant, freezer: Any, until: str, today: date, last: date
+) -> None:
+    """Cut at the switch, a closed month of a Bolt variable contract went back
+    to the quarter's figures and any month index was a part of its mean."""
+    freezer.move_to(f"{today} 12:00:00+01:00")
+    held = _held("bolt", "bolt_variable", api_key="OLDKEY")
+    entry = make_entry(previous_contracts=[{"until": until, "data": held}])
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot(energy=FixedRates(single=0.30))
+    coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
+    fill = AsyncMock()
+    coord._ensure_historical_spots = fill  # type: ignore[method-assign]
+    coord._ensure_rlp_weights = AsyncMock()  # type: ignore[method-assign]
+    periods = previous_periods(entry.data, date(2026, 1, 1), today)
+    with patch(f"{_COSTS}.price_previous_periods", AsyncMock(return_value=[])):
+        await coord._price_previous(periods, today)
+    assert fill.await_args is not None
+    assert fill.await_args.args[1] == last
 
 
 @pytest.mark.parametrize(
@@ -986,7 +1018,7 @@ async def test_an_old_contract_the_walk_reprices_on_the_day_ahead_fills_the_spot
     if fetched:
         fill.assert_awaited_once_with(
             date(2026, 1, 1),
-            date(2026, 6, 14),
+            date(2026, 6, 30),
             held.get("api_key"),
             keyless=bool(held.get("keyless_spots")),
         )

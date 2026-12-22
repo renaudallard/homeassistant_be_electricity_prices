@@ -108,7 +108,7 @@ from .signing_month import _parse_iso_date
 from .snapshot_months import archived_months_present
 from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
-from .spot_stats import index_window_start, own_day_ahead
+from .spot_stats import index_window_start, own_day_ahead, quarter_start
 from .synergrid import RlpWeights, SppWeights
 from .year_end_cost import _compute_year_end_cost
 from .ytd_cost import _compute_current_year_cost, window_welcome_credit
@@ -886,10 +886,14 @@ class _CostsMixin:
                 d.get(CONF_KEYLESS_SPOTS)
                 for d in (self.entry.data, *(p.data for p in periods))
             )
+            # To the end of the quarter the last one was left in, or today: a
+            # month or a quarter index is the mean of the whole of it, not of
+            # the days up to the switch. An hourly contract reads its own days.
+            following = quarter_start(periods[-1].end) + timedelta(days=95)
             try:
                 await self._ensure_historical_spots(
                     await self._previous_spots_from(periods[0]),
-                    periods[-1].end,
+                    min(quarter_start(following) - timedelta(days=1), today),
                     api_key,
                     keyless=keyless,
                 )
