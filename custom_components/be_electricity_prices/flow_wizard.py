@@ -75,6 +75,7 @@ from .const import (
     SPOT_PRICED_CONTRACT_KINDS,
     SUPPLIER_CUSTOM,
     SUPPLIER_ENECO,
+    SUPPLIER_SOCIAL,
 )
 from .fees import bills_capacity, compensation_lacks_kva
 from .flow_card_answers import _CardAnswersMixin
@@ -127,9 +128,9 @@ from .flow_switch import (
     _CONTRACT_DATE_KEYS,
     _MANUAL_RATE_KEYS,
     _REMOVE_DATES,
-    _another_contract,
     _carried_card_month,
     _drop_left_contract_answers,
+    _left_signing_rate,
     _signing_cards_placeholders,
     _validate_contract_dates,
     _without_dates,
@@ -138,7 +139,6 @@ from .providers import (
     offers_quarter_hourly,
     reads_cards_by_day,
     settlement_answer,
-    takes_signing_rate,
 )
 from .snapshot_resolve import analog_meter, analog_replaced_on, offers_analog_meter
 
@@ -329,7 +329,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
         # contract's coefficients. Asked on another supplier, contract or
         # region, it was pre-filled as this contract's own and, submitted as
         # shown, billed the old rate and fee on the new card.
-        if not ask or (stored is not None and _another_contract(stored, self._data)):
+        if not ask or _left_signing_rate(stored, self._data):
             for key in _MANUAL_RATE_KEYS:
                 self._data.pop(key, None)
         if ask:
@@ -347,8 +347,10 @@ class _WizardStepsMixin(_CardAnswersMixin):
 
     def _needs_manual_rate(self) -> bool:
         """Offer the signing-rate override for a start date or a tariff card
-        month on a fixed, dynamic or spot-monthly contract
-        (``takes_signing_rate``) of a real (non-custom) supplier.
+        month on a contract of a real supplier: its rates and yearly fee on a
+        fixed, dynamic or spot-monthly one (``takes_signing_rate``), the fee
+        alone on any other (``_signed_rate_schema``). The social tariff is one
+        card for everybody, and a custom entry types its own figures.
 
         Offered whether or not the supplier keeps an archive: the archive only
         ever knew the published card, so a promotional, brokered or negotiated
@@ -356,21 +358,16 @@ class _WizardStepsMixin(_CardAnswersMixin):
         (``_manual_energy_leg``), which is the only reason it is worth asking
         an archive supplier's customer at all.
         """
-        if self._data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
+        if self._data.get(CONF_SUPPLIER) in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL):
             return False
         # Either date puts the entry on a signing cohort, so either one is
         # reason to offer the rate that cohort actually signed at. Gating on
         # the start date alone would skip the step for a household that knows
         # its card month and not the day supply began.
-        if not self._data.get(CONF_CONTRACT_START_DATE) and not self._data.get(
-            CONF_TARIFF_CARD_DATE
-        ):
-            return False
-        # A spot-monthly card is a coefficient pair like a dynamic one, so a
-        # negotiated factor / base is just as typeable, and just as invisible
-        # to the integration otherwise. The rule is shared with the runtime,
-        # which must not bill a rate the step would not have asked for.
-        return takes_signing_rate(self._data)
+        return bool(
+            self._data.get(CONF_CONTRACT_START_DATE)
+            or self._data.get(CONF_TARIFF_CARD_DATE)
+        )
 
     async def _after_contract(self) -> ConfigFlowResult:
         if offers_quarter_hourly(

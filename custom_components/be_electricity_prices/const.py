@@ -227,8 +227,9 @@ CONF_PREVIOUS_CONTRACTS: Final = "previous_contracts"
 CONF_SWITCH_DATE: Final = "switch_date"
 
 # Optional manual signing-rate override, offered on the config flow when a
-# start date or a tariff card month is set on a fixed, dynamic or spot-monthly
-# contract (``takes_signing_rate``). Each box filled in replaces that field of
+# start date or a tariff card month is set. A fixed, dynamic or spot-monthly
+# contract (``takes_signing_rate``) is asked for all of it, any other for the
+# yearly fee alone. Each box filled in replaces that field of
 # the cohort energy leg, on the archived signing-month card where an archive
 # holds it and on the current card otherwise: an archive only knows the
 # published card, and only the user knows what they locked in
@@ -245,6 +246,17 @@ CONF_MANUAL_ENERGY_OFFPEAK: Final = "manual_energy_offpeak"
 CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT: Final = "manual_energy_exclusive_night"
 CONF_MANUAL_ENERGY_FACTOR: Final = "manual_energy_factor"
 CONF_MANUAL_ENERGY_BASE: Final = "manual_energy_base"
+# The per-kWh boxes, every one but the yearly fee. A contract asked for the
+# fee alone holds none of its own, so a fee stored beside one is the fee of
+# the contract the entry left.
+MANUAL_PER_KWH_KEYS: Final = (
+    CONF_MANUAL_ENERGY_SINGLE,
+    CONF_MANUAL_ENERGY_PEAK,
+    CONF_MANUAL_ENERGY_OFFPEAK,
+    CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,
+    CONF_MANUAL_ENERGY_FACTOR,
+    CONF_MANUAL_ENERGY_BASE,
+)
 CONF_MANUAL_YEARLY_FEE: Final = "manual_yearly_fee"
 
 CONF_METER: Final = "meter"

@@ -143,7 +143,7 @@ from .flow_contracts import (
 )
 from .flow_decimal import DecimalSelector, decimal_text
 from .flow_switch import _REMOVE_DATES, _add_contract_date_fields
-from .providers import reads_cards_by_day
+from .providers import reads_cards_by_day, takes_signing_rate
 from .snapshot_resolve import analog_answer, offers_analog_meter
 
 
@@ -315,8 +315,10 @@ def _signed_rate_schema(defaults: dict[str, Any]) -> vol.Schema:
 
     Dynamic contracts collect factor / base (which a Belgian formula can drive
     negative); fixed contracts collect single, peak, off-peak and the
-    exclusive-night circuit's own rate. Every field is optional and overrides
-    only itself: leave one blank to keep the retrieved card's value for it, or
+    exclusive-night circuit's own rate; any other kind only the yearly fee,
+    since its prices follow an index or a schedule no single figure states
+    (``takes_signing_rate``, the rule the runtime bills by). Every field is
+    optional and overrides only itself: leave one blank to keep the retrieved card's value for it, or
     the whole step blank to price entirely off the card. The meter step comes
     later in the wizard, so the rate boxes for every meter shape are offered
     here regardless of which one the user will pick.
@@ -332,7 +334,7 @@ def _signed_rate_schema(defaults: dict[str, Any]) -> vol.Schema:
     if kind in SPOT_PRICED_CONTRACT_KINDS:
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_FACTOR, negative=True)
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_BASE, negative=True)
-    else:
+    elif takes_signing_rate(defaults):
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_SINGLE)
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_PEAK)
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_OFFPEAK)

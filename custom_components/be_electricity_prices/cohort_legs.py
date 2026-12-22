@@ -51,6 +51,7 @@ from .const import (
     CONF_MANUAL_YEARLY_FEE,
     CONF_METER,
     DSO_MODE_BI_HORAIRE,
+    MANUAL_PER_KWH_KEYS,
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
 )
@@ -58,6 +59,7 @@ from .entry_answers import _include_vat
 from .injection import _register_coefficients, _slot_coefficients
 from .month_registers import on_indices_of
 from .pricing import _bills_pair
+from .providers import takes_signing_rate
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -110,15 +112,12 @@ def _manual_energy_leg(
     # override at all": no single box is a master switch, so a bi-hourly
     # customer who has no mono rate to type keeps their day / night rates,
     # and a fee-only override applies on its own.
-    fee_raw = entry.data.get(CONF_MANUAL_YEARLY_FEE)
-    fee = float(fee_raw) if fee_raw is not None else energy.yearly_fixed_fee
-    if fee_raw is not None and card_vat_rate and not _include_vat(entry):
-        # This entry bills ex-VAT; the box asked for a gross figure.
-        fee /= 1.0 + card_vat_rate
+    typed_fee = _typed_yearly_fee(entry, card_vat_rate)
+    fee = energy.yearly_fixed_fee if typed_fee is None else typed_fee
     if isinstance(energy, DynamicRates):
         factor = entry.data.get(CONF_MANUAL_ENERGY_FACTOR)
         base = entry.data.get(CONF_MANUAL_ENERGY_BASE)
-        if factor is None and base is None and fee_raw is None:
+        if factor is None and base is None and typed_fee is None:
             return None
         # A typed base is the formula's, as the contract states it, and the
         # green option the household took stays on top of it.
@@ -137,7 +136,7 @@ def _manual_energy_leg(
         # at a negotiated coefficient had nowhere to put it.
         factor = entry.data.get(CONF_MANUAL_ENERGY_FACTOR)
         base = entry.data.get(CONF_MANUAL_ENERGY_BASE)
-        if factor is None and base is None and fee_raw is None:
+        if factor is None and base is None and typed_fee is None:
             return None
         # Everything the step cannot collect is carried through, the same rule
         # the fixed branch below follows: a typed box replaces its own field
@@ -199,7 +198,7 @@ def _manual_energy_leg(
             and peak is None
             and offpeak is None
             and night is None
-            and fee_raw is None
+            and typed_fee is None
         ):
             return None
         return FixedRates(
@@ -215,12 +214,51 @@ def _manual_energy_leg(
             # which would swallow a typed fee on an exclusive-night entry. A
             # signed fee is the whole standing charge, whatever the circuit.
             yearly_fixed_fee_exclusive_night=(
-                None if fee_raw is not None else energy.yearly_fixed_fee_exclusive_night
+                None
+                if typed_fee is not None
+                else energy.yearly_fixed_fee_exclusive_night
             ),
             single_under_impact=energy.single_under_impact,
             day_night_under_impact=energy.day_night_under_impact,
         )
     return None
+
+
+def _typed_yearly_fee(entry: ConfigEntry, card_vat_rate: float) -> float | None:
+    """The yearly fee typed on the signing-rate step, on the VAT basis this
+    entry bills on, or ``None`` for a box left blank. 0 is a fee."""
+    fee = entry.data.get(CONF_MANUAL_YEARLY_FEE)
+    if fee is None:
+        return None
+    if card_vat_rate and not _include_vat(entry):
+        # This entry bills ex-VAT; the box asked for a gross figure.
+        return float(fee) / (1.0 + card_vat_rate)
+    return float(fee)
+
+
+def _signed_fee_alone(entry: ConfigEntry, card_vat_rate: float) -> float | None:
+    """The typed yearly fee of a contract asked for nothing else (#224), or
+    ``None``: a variable, time-of-use or Tarif Impact card, whose prices no
+    signing rate can replace but whose fee follows no index.
+
+    Never beside a typed per-kWh figure. The step clears those on such a
+    contract, so an entry holding one was moved here from a fixed or dynamic
+    contract before the flow dropped them, and the fee is that contract's.
+    """
+    if takes_signing_rate(entry.data) or any(
+        entry.data.get(key) is not None for key in MANUAL_PER_KWH_KEYS
+    ):
+        return None
+    return _typed_yearly_fee(entry, card_vat_rate)
+
+
+def _with_yearly_fee(energy: EnergyRates, fee: float) -> EnergyRates:
+    """``energy`` billing ``fee`` as its whole standing charge, whatever the
+    circuit: a card's own exclusive-night one would be billed instead of it."""
+    fees: dict[str, Any] = {"yearly_fixed_fee": fee}
+    if hasattr(energy, "yearly_fixed_fee_exclusive_night"):
+        fees["yearly_fixed_fee_exclusive_night"] = None
+    return replace(energy, **fees)
 
 
 def _typed_every_billed_rate(entry: ConfigEntry, leg: EnergyRates) -> bool:

@@ -563,8 +563,9 @@ Belgian cards print them.
 
 The signing-rate step appears on a fixed, dynamic or monthly-indexed contract
 (a Bolt variable card billed per quarter-hour counts as dynamic) when you set a
-contract start date or a tariff card month; variable, time-of-use and Impact
-contracts never ask for one. It is only for a contract whose figures differ from the
+contract start date or a tariff card month. On a variable, time-of-use or Tarif
+Impact contract it asks for the yearly fee alone, 0 for one you do not pay, and
+the prices keep following the card. It is only for a contract whose figures differ from the
 supplier's published card. Many offers, promotions sold through comparison
 sites among them, have a card of their own, which is already read: leave the
 step empty then. A spot factor multiplies the market price in EUR/kWh and a

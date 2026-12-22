@@ -5766,7 +5766,8 @@ def test_validate_contract_dates_helper() -> None:
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_options_flow_contract_dates_round_trip(hass: HomeAssistant) -> None:
-    """Start/end dates entered at the contract step persist on the entry."""
+    """Start/end dates entered at the contract step persist on the entry, and
+    so does a yearly fee of 0, all a variable contract is asked to sign (#224)."""
     entry = _make_entry()
     entry.add_to_hass(hass)
 
@@ -5782,6 +5783,13 @@ async def test_options_flow_contract_dates_round_trip(hass: HomeAssistant) -> No
             "contract_start_date": "2025-11-15",
             "contract_end_date": "2027-11-14",
         },
+    )
+    assert result["step_id"] == "signed_rate"
+    schema = result["data_schema"]
+    assert schema is not None
+    assert [str(key) for key in schema.schema] == ["manual_yearly_fee"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"manual_yearly_fee": "0"}
     )
     assert result["step_id"] == "dso"
     result = await hass.config_entries.options.async_configure(
@@ -5807,19 +5815,21 @@ async def test_options_flow_contract_dates_round_trip(hass: HomeAssistant) -> No
 
     assert entry.data["contract_start_date"] == "2025-11-15"
     assert entry.data["contract_end_date"] == "2027-11-14"
+    assert entry.data["manual_yearly_fee"] == 0.0
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_a_signing_rate_is_dropped_when_the_new_contract_skips_the_step(
+async def test_a_signing_rate_is_dropped_when_the_new_contract_is_variable(
     hass: HomeAssistant,
 ) -> None:
     """A rate typed for a fixed or dynamic contract belongs to that contract.
 
-    Moving the entry to a variable card skips the signing-rate step, and
-    nothing popped the keys: only the step itself does. The variable card's
+    Moving the entry to a variable card used to skip the signing-rate step,
+    and nothing popped the keys: only the step itself did. The variable card's
     signing cohort is re-priced to a spot-monthly leg, which the old rate then
     overlaid, billing a Mega Smart Flex household on its old Mega Dynamic
-    coefficients."""
+    coefficients. The step now asks for the yearly fee, not offering the old
+    contract's."""
     entry = make_entry(
         manual_energy_factor=1.05,
         manual_energy_base=0.0135,
@@ -5836,7 +5846,12 @@ async def test_a_signing_rate_is_dropped_when_the_new_contract_skips_the_step(
         result["flow_id"],
         {"contract": "cociter_variable", "contract_start_date": "2026-03-01"},
     )
-    # A variable card: no signing-rate step.
+    assert result["step_id"] == "signed_rate"
+    schema = result["data_schema"]
+    assert schema is not None
+    [fee] = schema.schema
+    assert fee == "manual_yearly_fee" and fee.description is None
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "dso"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"dso": "ores"}

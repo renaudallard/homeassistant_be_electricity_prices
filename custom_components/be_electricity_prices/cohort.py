@@ -56,9 +56,11 @@ from .cohort_legs import (
     _month_indexed_leg,
     _on_settled_quarter,
     _settled_index,
+    _signed_fee_alone,
     _typed_every_billed_rate,
     _with_billed_impact_rule,
     _with_standing_charge,
+    _with_yearly_fee,
 )
 from .const import (
     CONF_CONTRACT,
@@ -163,6 +165,9 @@ class _CohortLegs(NamedTuple):
     # green energy cost in its energy row, so a card printing the cost beside
     # its energy row bills none there (``taxes_on``).
     green_in_rate: bool = False
+    # The yearly fee typed on a contract that takes no other signing figure,
+    # already on ``energy``; for the month whose card stands in its place.
+    yearly_fee: float | None = None
 
     def energy_on(
         self, snapshot: SupplierSnapshot, delivery_month: date
@@ -528,6 +533,10 @@ async def _cohort_legs(
         energy = _with_standing_charge(
             (month_snapshot or current_snapshot).energy, unindexed
         )
+    # The fee follows no index, so one typed on a contract whose prices no
+    # signing rate replaces goes onto whichever leg bills, the card's own where
+    # nothing is re-priced, and moves nothing else.
+    yearly_fee = _signed_fee_alone(entry, taxes.published_vat_rate or taxes.vat_rate)
     if manual is not None:
         source = "hand-entered signing rate"
     elif archived is not None:
@@ -621,6 +630,11 @@ async def _cohort_legs(
             start,
         )
     )
+    if yearly_fee is not None:
+        energy = _with_yearly_fee(
+            (month_snapshot or current_snapshot).energy if energy is None else energy,
+            yearly_fee,
+        )
     return _CohortLegs(
         energy=energy,
         injection=injection,
@@ -635,6 +649,7 @@ async def _cohort_legs(
         green_cost=green_cost,
         green_unread=green_unread,
         green_in_rate=green_in_rate,
+        yearly_fee=yearly_fee,
     )
 
 
@@ -849,12 +864,14 @@ async def _effective_snapshot_for_month(
     # month settled at (Mega, whose figures are the next card's formulas at
     # the month's index), keyed or not: the coefficients it locks apply from
     # the month after. Only a variable card is so settled, and a variable
-    # card takes no typed signing rate.
+    # card takes no typed signing rate but the yearly fee.
     signed = year_month == _tariff_card_month(entry)
     changes: dict[str, object] = {}
     energy = legs.energy_on(snap_m, year_month)
     if signed and getattr(snap_m.energy, "settled_as_stated", False):
         energy = None
+        if legs.yearly_fee is not None:
+            changes["energy"] = _with_yearly_fee(snap_m.energy, legs.yearly_fee)
     if energy is not None:
         if isinstance(energy, SpotMonthlyRates) and not on_published_quarters(
             extractor, energy, snap_m

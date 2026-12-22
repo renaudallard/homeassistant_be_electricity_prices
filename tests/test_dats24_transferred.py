@@ -225,6 +225,8 @@ async def test_an_entry_kept_on_an_unread_card_month_still_saves_an_edit(
         result["flow_id"],
         {const.CONF_CONTRACT: _CONTRACT, const.CONF_TARIFF_CARD_DATE: "2023-01-01"},
     )
+    assert result["step_id"] == "signed_rate", result
+    result = await configure(result["flow_id"], {})
     assert result["step_id"] == "dso", result
     result = await configure(
         result["flow_id"], {const.CONF_DSO: const.DSO_FLUVIUS_WEST}

@@ -50,12 +50,6 @@ from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_END_DATE,
     CONF_CONTRACT_START_DATE,
-    CONF_MANUAL_ENERGY_BASE,
-    CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,
-    CONF_MANUAL_ENERGY_FACTOR,
-    CONF_MANUAL_ENERGY_OFFPEAK,
-    CONF_MANUAL_ENERGY_PEAK,
-    CONF_MANUAL_ENERGY_SINGLE,
     CONF_MANUAL_YEARLY_FEE,
     CONF_PREVIOUS_CONTRACTS,
     CONF_QUARTER_HOURLY,
@@ -65,8 +59,9 @@ from .const import (
     CONF_SWITCH_DATE,
     CONF_TARIFF_CARD_DATE,
     CONF_YTD_FROM_CONTRACT_START,
+    MANUAL_PER_KWH_KEYS,
 )
-from .providers import signing_cards
+from .providers import signing_cards, takes_signing_rate
 from .snapshot_resolve import analog_meter
 
 # The three optional dates the contract step asks.
@@ -241,15 +236,7 @@ def _signing_cards_placeholders(data: Mapping[str, Any]) -> dict[str, str] | Non
     return {"first_card": f"{window[0]:%m/%Y}", "last_card": f"{window[1]:%m/%Y}"}
 
 
-_MANUAL_RATE_KEYS: tuple[str, ...] = (
-    CONF_MANUAL_ENERGY_SINGLE,
-    CONF_MANUAL_ENERGY_PEAK,
-    CONF_MANUAL_ENERGY_OFFPEAK,
-    CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT,
-    CONF_MANUAL_ENERGY_FACTOR,
-    CONF_MANUAL_ENERGY_BASE,
-    CONF_MANUAL_YEARLY_FEE,
-)
+_MANUAL_RATE_KEYS: tuple[str, ...] = (*MANUAL_PER_KWH_KEYS, CONF_MANUAL_YEARLY_FEE)
 
 
 def _another_contract(stored: Mapping[str, Any], data: Mapping[str, Any]) -> bool:
@@ -259,6 +246,18 @@ def _another_contract(stored: Mapping[str, Any], data: Mapping[str, Any]) -> boo
     return any(
         data.get(key) != stored.get(key)
         for key in (CONF_SUPPLIER, CONF_CONTRACT, CONF_REGION)
+    )
+
+
+def _left_signing_rate(
+    stored: Mapping[str, Any] | None, data: Mapping[str, Any]
+) -> bool:
+    """Whether the signing figures in ``data`` are of a contract the entry has
+    left: it moved off the ``stored`` one, or it is asked for the yearly fee
+    alone and holds per-kWh figures. Offered there, the fee beside them would
+    be saved without them and pass for this contract's own."""
+    return (stored is not None and _another_contract(stored, data)) or (
+        not takes_signing_rate(data) and any(key in data for key in MANUAL_PER_KWH_KEYS)
     )
 
 
