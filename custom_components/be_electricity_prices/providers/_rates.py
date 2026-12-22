@@ -627,10 +627,6 @@ class TimeOfUseRates:
     # Same meaning as ``VariableRates.rlp_indexed`` and ``rlp_blend``.
     rlp_indexed: bool = False
     rlp_blend: RlpBlend = "distinct"
-    # True when the printed bands are the contract's for its term
-    # (TotalEnergies Smart Fixe), so a signing cohort keeps its card's.
-    # False says they are republished each month, as on every indexed card.
-    fixed_for_term: bool = False
     # A fourth band, printed by Luminus SmartFlex from October 2026: "Happy
     # Sunday", Sundays 11:00-17:00 from 21 March to 20 September, priced
     # "Prelevement Happy Sunday = 0 x Belpex + 0". The rate and its monthly

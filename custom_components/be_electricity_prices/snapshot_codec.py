@@ -662,9 +662,8 @@ _ENERGY_OPTIONAL_KEYS = (
 # The RLP pair is optional on the banded legs alone: VariableRates and
 # SpotMonthlyRates have carried it since before the archive went live, and
 # every row of theirs holds it, while ImpactRates gained it for Mega's
-# Off-peak Impact index and TimeOfUseRates for TotalEnergies' Smart cards,
-# with the mark of the fixed one.
-_BANDED_OPTIONAL_KEYS = ("rlp_indexed", "rlp_blend", "fixed_for_term")
+# Off-peak Impact index and TimeOfUseRates for TotalEnergies' Smart card.
+_BANDED_OPTIONAL_KEYS = ("rlp_indexed", "rlp_blend")
 
 
 def _injection_to_dict(inj: InjectionRates) -> dict[str, Any]:

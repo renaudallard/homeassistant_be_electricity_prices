@@ -170,16 +170,22 @@ def _by_month(got: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {row["month"]: row for row in got["months"]}
 
 
-@pytest.mark.parametrize("fixed", [True, False])
+@pytest.mark.parametrize(
+    ("supplier", "contract", "fixed"),
+    [
+        ("totalenergies", "totalenergies_mycomfort_smart_fixed", True),
+        ("totalenergies", "totalenergies_mycomfort_smart", False),
+    ],
+)
 async def test_a_month_ahead_is_final_on_bands_fixed_for_the_term(
-    hass: HomeAssistant, freezer: Any, fixed: bool
+    hass: HomeAssistant, freezer: Any, supplier: str, contract: str, fixed: bool
 ) -> None:
     """TotalEnergies Smart Fixe: its bands are as fixed as a fixed card's."""
     freezer.move_to(NOW)
     card = make_snapshot(
-        energy=TimeOfUseRates(
-            peak=0.3, transition=0.25, offpeak=0.2, fixed_for_term=fixed
-        )
+        supplier=supplier,
+        contract=contract,
+        energy=TimeOfUseRates(peak=0.3, transition=0.25, offpeak=0.2),
     )
     entry = await _entry(hass, card, meter="dynamic")
     with _offline(card):

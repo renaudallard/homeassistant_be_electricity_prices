@@ -108,7 +108,7 @@ def test_each_band_is_read_with_its_formula(
         [(rate - cev) / 100 for rate in printed]
     )
     assert energy.yearly_fixed_fee == 90.0
-    assert energy.month_indexed and energy.rlp_indexed and not energy.fixed_for_term
+    assert energy.month_indexed and energy.rlp_indexed
     assert energy.weekend_rule == "daily_bands" and energy.rlp_blend == "columns"
     assert monthly_index(_text(name)) == pytest.approx(0.2378, abs=0.0001)
     taxes = snap.taxes
@@ -149,7 +149,6 @@ def test_the_fixed_card_s_bands_are_the_term_s(
         offpeak=1.0,
         yearly_fixed_fee=90.0,
         weekend_rule="daily_bands",
-        fixed_for_term=True,
     )
     assert monthly_index(_text(name)) is None
 
@@ -388,7 +387,7 @@ def test_a_row_of_another_banded_card_gains_no_field() -> None:
         ),
         fetched_at=datetime.now(_BRUSSELS),
     )
-    assert not {"rlp_indexed", "rlp_blend", "fixed_for_term"} & set(row["energy"])
+    assert not {"rlp_indexed", "rlp_blend"} & set(row["energy"])
 
 
 @pytest.mark.parametrize(

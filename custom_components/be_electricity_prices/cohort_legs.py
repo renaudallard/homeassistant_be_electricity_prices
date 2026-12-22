@@ -59,7 +59,7 @@ from .entry_answers import _include_vat
 from .injection import _register_coefficients, _slot_coefficients
 from .month_registers import on_indices_of
 from .pricing import _bills_pair
-from .providers import takes_signing_rate
+from .providers import bands_are_fixed, takes_signing_rate
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -319,8 +319,8 @@ def _cohort_energy_from_archived(
     index at all.
     ``None`` when the archived card exposes no re-priceable rate (a variable
     card whose coefficients couldn't be parsed, a TOU / Impact card that
-    prints resolved bands without a monthly formula behind them, or a
-    variable card whose Impact bands are resolved rates beside its formula),
+    prints resolved bands without a monthly formula behind them, unless its
+    contract fixes them (``bands_are_fixed``), or a variable card whose Impact bands are resolved rates beside its formula),
     and for a card indexed on a forward price, which each month's card names
     and :func:`_at_forward_index` re-prices on: a mean of spot prices is a
     different index altogether.
@@ -367,7 +367,9 @@ def _cohort_energy_from_archived(
             rlp_blend=energy.rlp_blend,
             yearly_fixed_fee=energy.yearly_fixed_fee,
         )
-    if isinstance(energy, TimeOfUseRates) and energy.fixed_for_term:
+    if isinstance(energy, (TimeOfUseRates, ImpactRates)) and bands_are_fixed(
+        archived.supplier, archived.contract
+    ):
         return energy
     if isinstance(energy, (FixedRates, DynamicRates, SpotMonthlyRates)):
         # SpotMonthlyRates is already the right shape to carry forward: the

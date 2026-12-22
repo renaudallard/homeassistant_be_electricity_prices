@@ -239,8 +239,8 @@ Impact network rates.
   the other cards (`_without_renewables`). The Dutch Smart cards word that footnote
   their own way ("de Groene Energiebijdrage (CEV)"), which `in_french` maps too.
 - Smart Fixe prints no formula to check its row by, so its bands must not rise from
-  the dearest to the cheapest. They are marked `fixed_for_term`, so a contract keeps those of the card
-  it was signed on.
+  the dearest to the cheapest. A contract keeps those of the card it was
+  signed on (`bands_are_fixed`, `providers/__init__.py`).
 - The feed-in card is "Injection myComfort Smart", the same file for both, one formula
   whatever the hour. The French Walloon one of December 2026 prints its monthly block
   under the Dutch heading; unread, 5,21 c/kWh was credited where it prints 9,34.

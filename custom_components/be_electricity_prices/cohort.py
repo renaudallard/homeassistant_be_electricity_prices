@@ -363,12 +363,12 @@ async def _cohort_legs(
     # rate overlays onto. Fixed / dynamic re-price from its leg directly (the
     # locked value); variable re-prices from the cohort's parsed coefficients
     # against the current month's mean (see _cohort_energy_from_archived).
-    # A TOU / Impact card printing resolved bands and neither a formula nor
-    # that they hold for the term is not re-priced. Signed this month (the step accepts
-    # any date up to today) or dated in the future: the current card already
-    # is the signing-month card, so there is nothing to retrieve. A typed
-    # signing rate still applies, and used to sit unread until the month
-    # rolled over and the price jumped under the user.
+    # A TOU / Impact card indexed on the month that prints no formula is not
+    # re-priced; one of a contract fixing its bands is held to them. Signed
+    # this month (the step accepts any date up to today) or dated in the
+    # future: the current card already is the signing-month card, so there is
+    # nothing to retrieve. A typed signing rate still applies, and used to sit
+    # unread until the month rolled over and the price jumped under the user.
     archived: EnergyRates | None = None
     archived_snap: SupplierSnapshot | None = None
     # A signed leg left unbilled for want of an index, whose standing charge
@@ -509,7 +509,8 @@ async def _cohort_legs(
         # archive does not hold, and a card that WAS retrieved but exposes no
         # re-priceable leg (_cohort_energy_from_archived returns None for a
         # variable card whose coefficients would not parse and for a TOU or
-        # Impact card printing resolved bands with no formula behind them, and
+        # Impact card printing resolved bands with no formula behind them,
+        # unless its contract fixes them (bands_are_fixed), and
         # a spot-monthly leg is dropped above without a key in a month that
         # has not settled).
         #

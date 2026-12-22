@@ -34,12 +34,13 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import fields
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from homeassistant.core import HomeAssistant
 
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
@@ -443,6 +444,94 @@ def test_fixed_impact_extracts_three_cwape_bands() -> None:
     ores = snap.dsos["ores"]
     assert ores.distribution_pic is not None
     assert ores.distribution_eco is not None
+
+
+@pytest.mark.parametrize("month", [None, date(2026, 11, 1)])
+@pytest.mark.parametrize(
+    "contract",
+    ["octaplus_boostfix_impact", "octaplus_ecoboostfix_impact"],
+)
+async def test_a_fixed_impact_contract_keeps_the_bands_it_was_signed_at(
+    hass: HomeAssistant, freezer: Any, contract: str, month: date | None
+) -> None:
+    """On the live tick and on a past month. It moved with every new card,
+    where Boost Fix off the same document kept its rates. The signing card
+    is a stored one: no row written before says its bands are fixed."""
+    from dataclasses import replace
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from custom_components.be_electricity_prices.cohort import (
+        _cohort_legs,
+        _effective_snapshot_for_month,
+    )
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+    from custom_components.be_electricity_prices.providers._rates import ImpactRates
+    from custom_components.be_electricity_prices.snapshot_codec import (
+        _snapshot_from_dict,
+        _snapshot_to_dict,
+    )
+    from tests import make_entry
+
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    card = parse_snapshot(contract, _text("octaplus_boostfix_w_oct.pdf"), "wallonia")
+    signed = _snapshot_from_dict(_snapshot_to_dict(card, fetched_at=datetime.now(UTC)))
+    assert isinstance(signed.energy, ImpactRates)
+    later = replace(
+        signed,
+        dsos={"ores": replace(signed.dsos["ores"], distribution_pic=0.5)},
+        taxes=replace(signed.taxes, federal_excise=0.09),
+        energy=replace(
+            signed.energy, pic=0.9, medium=0.8, eco=0.7, yearly_fixed_fee=1.0
+        ),
+    )
+    entry = make_entry(
+        supplier="octaplus",
+        contract=contract,
+        contract_start_date="2026-10-05",
+        dso_tariff_mode="impact",
+    )
+    args = (hass, MagicMock(), EXTRACTORS["octaplus"], contract, "wallonia")
+    with (
+        patch(
+            "custom_components.be_electricity_prices.cohort.month_card",
+            AsyncMock(return_value=signed),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.cohort._snapshot_for_month",
+            AsyncMock(return_value=later),
+        ),
+    ):
+        if month is None:
+            legs = await _cohort_legs(*args, entry, later)
+            billed = legs.splice(later)
+            assert legs.card == "10/2026"
+        else:
+            billed = await _effective_snapshot_for_month(*args, month, later, entry)
+    assert billed.energy == signed.energy
+    # The network and the taxes are the delivery month's.
+    assert (billed.dsos, billed.taxes) == (later.dsos, later.taxes)
+    assert billed.dsos != signed.dsos and billed.taxes != signed.taxes
+
+
+def test_only_the_contracts_with_fixed_bands_are_held_to_them() -> None:
+    from custom_components.be_electricity_prices.providers import (
+        EXTRACTORS,
+        bands_are_fixed,
+    )
+
+    held = {
+        contract.id
+        for extractor in EXTRACTORS.values()
+        for contract in extractor.contracts
+        if bands_are_fixed(extractor.id, contract.id)
+    }
+    assert held == {
+        "octaplus_fixed_impact",
+        "octaplus_boostfix_impact",
+        "octaplus_ecoboostfix_impact",
+        "totalenergies_mycomfort_smart_fixed",
+    }
+    assert not bands_are_fixed("octaplus", "gone") and not bands_are_fixed(None, None)
 
 
 def test_the_october_2026_range_parses_on_the_same_template() -> None:

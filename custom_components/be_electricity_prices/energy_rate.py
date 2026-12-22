@@ -89,6 +89,7 @@ from .month_registers import (
     walk_registers,
 )
 from .pricing import DsoTariffMode, MeterType, compute_breakdown
+from .providers import bands_are_fixed
 from .providers import get as get_extractor
 from .providers._pdf import shown_text
 from .providers._rates import (
@@ -389,7 +390,7 @@ async def energy_rates(
                 or (
                     month > running
                     and not isinstance(card.energy, FixedRates)
-                    and not getattr(card.energy, "fixed_for_term", False)
+                    and not bands_are_fixed(card.supplier, card.contract)
                 ),
                 "stand_in_card": month < running
                 and not await has_own_card(coordinator, month),

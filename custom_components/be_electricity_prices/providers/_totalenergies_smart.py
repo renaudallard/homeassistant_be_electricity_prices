@@ -166,7 +166,6 @@ def extract_smart_energy(text: str, *, fixed: bool) -> TimeOfUseRates:
             offpeak=offpeak,
             yearly_fixed_fee=fee,
             weekend_rule="daily_bands",
-            fixed_for_term=True,
         )
     assert pairs is not None
     (fp, bp), (ft, bt), (fo, bo) = pairs

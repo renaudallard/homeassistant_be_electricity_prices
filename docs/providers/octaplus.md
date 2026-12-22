@@ -247,7 +247,10 @@ By kind:
   `Impact Medium`, `Impact Eco` (c€/kWh) off the Fixed card and returns
   `ImpactRates`. Missing any band raises. Illustrative expected
   values in `test_fixed_impact_extracts_three_cwape_bands`: eco 0.1284, medium
-  0.1683, pic 0.1972.
+  0.1683, pic 0.1972. All three contracts guarantee those bands
+  for at least the first 12 months of supply, as the meter rates beside them, so one with a
+  contract start date is billed the card it was signed on (`bands_are_fixed`,
+  `providers/__init__.py`); until 2026.12.40 it moved with every new card.
 - **`fixed` / `variable`**: reads the aligned meter table via `_meter_value`
 , which matches `<label> <value>` and divides by 100 (c€ to EUR):
   `Compteur monohoraire` (single/current), `Heures pleines` (peak), `Heures

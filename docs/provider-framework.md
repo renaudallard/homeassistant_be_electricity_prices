@@ -317,9 +317,11 @@ schedule:
 - `daily_bands` (TotalEnergies myComfort Smart and Smart Fixe): the CWaPE bands every
   day; peak 17:00-22:00, transition 07:00-11:00 + 22:00-01:00, off-peak the rest.
 
-A card whose bands are the contract's for its term sets `fixed_for_term`, so a signing
-cohort keeps its own card's; one weighting its index by the load profile sets
-`rlp_indexed` and `rlp_blend`, as on `VariableRates`.
+A card weighting its index by the load profile sets `rlp_indexed` and `rlp_blend`, as
+on `VariableRates`. A `tou` or `tou_impact` contract registered without
+`month_indexed_energy` fixes its bands for the term, so a signing cohort keeps those of
+its own card (`bands_are_fixed`, `providers/__init__.py`): OCTA+'s fixed Impact
+contracts and TotalEnergies' Smart Fixe.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -330,7 +332,6 @@ cohort keeps its own card's; one weighting its index by the load profile sets
 | `formula` | `str \| None` | `None` | Indexation expression, when the supplier publishes one (rates can be re-published monthly). |
 | `weekend_rule` | `WeekendRule` | `"weekend_offpeak"` | Which weekend schedule applies. |
 | `rlp_indexed` / `rlp_blend` | `bool` / `RlpBlend` | `False` / `"distinct"` | Whether the monthly index is the load-weighted mean, and on which blend. |
-| `fixed_for_term` | `bool` | `False` | The bands are the contract's for its term. |
 
 ### ImpactRates
 
@@ -376,6 +377,8 @@ card's mono pair. Without the flag (a card that prints resolved bands with no mo
 formula behind them, or one whose formula rows did not all parse) the function
 returns `None` and the printed bands bill, since freezing coefficients the card does
 not index monthly would pin the signing-month index, the exact bug it exists to avoid.
+A contract registered as fixing its bands (`bands_are_fixed`) is the exception: its
+signing card's bands are returned as they are.
 
 ### SpotMonthlyRates
 

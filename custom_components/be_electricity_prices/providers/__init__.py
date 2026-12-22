@@ -295,6 +295,22 @@ def effective_kind(
     return contract.kind
 
 
+def bands_are_fixed(supplier_id: str | None, contract_id: str | None) -> bool:
+    """Whether a contract priced by bands of hours keeps its bands for the
+    term: OCTA+'s fixed Impact contracts and TotalEnergies' Smart Fixe.
+
+    Every other one is indexed on the month, which the registry says
+    (``month_indexed_energy``, held to what its card parses). Read here
+    rather than off the card, whose bands look the same on a monthly card
+    printed without its formulas."""
+    contract = _contract(supplier_id, contract_id)
+    return (
+        contract is not None
+        and contract.kind in ("tou", "tou_impact")
+        and not contract.month_indexed_energy
+    )
+
+
 def settlement_answer(data: Mapping[str, Any]) -> bool:
     """The settlement answer held in one side's config data.
 
@@ -342,6 +358,7 @@ __all__ = [
     "TaxOverlay",
     "VariableRates",
     "all_extractors",
+    "bands_are_fixed",
     "effective_kind",
     "get",
     "offers_direct_debit",
