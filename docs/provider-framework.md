@@ -314,6 +314,12 @@ schedule:
 - `smartflex_seasonal` (Luminus SmartFlex): seasonal bands applied every day; the
   11:00-17:00 midday window is off-peak in spring/summer (21/03-20/09) and
   transition otherwise. See `pricing.tou_slot`.
+- `daily_bands` (TotalEnergies myComfort Smart and Smart Fixe): the CWaPE bands every
+  day; peak 17:00-22:00, transition 07:00-11:00 + 22:00-01:00, off-peak the rest.
+
+A card whose bands are the contract's for its term sets `fixed_for_term`, so a signing
+cohort keeps its own card's; one weighting its index by the load profile sets
+`rlp_indexed` and `rlp_blend`, as on `VariableRates`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -323,6 +329,8 @@ schedule:
 | `yearly_fixed_fee` | `float` | `0.0` | Yearly standing charge. |
 | `formula` | `str \| None` | `None` | Indexation expression, when the supplier publishes one (rates can be re-published monthly). |
 | `weekend_rule` | `WeekendRule` | `"weekend_offpeak"` | Which weekend schedule applies. |
+| `rlp_indexed` / `rlp_blend` | `bool` / `RlpBlend` | `False` / `"distinct"` | Whether the monthly index is the load-weighted mean, and on which blend. |
+| `fixed_for_term` | `bool` | `False` | The bands are the contract's for its term. |
 
 ### ImpactRates
 

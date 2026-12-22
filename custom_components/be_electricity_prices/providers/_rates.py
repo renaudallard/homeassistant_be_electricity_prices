@@ -565,7 +565,9 @@ class SpotMonthlyRates:
     day_night_under_impact: bool = False
 
 
-WeekendRule = Literal["weekend_offpeak", "weekend_no_peak", "smartflex_seasonal"]
+WeekendRule = Literal[
+    "weekend_offpeak", "weekend_no_peak", "smartflex_seasonal", "daily_bands"
+]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -595,6 +597,12 @@ class TimeOfUseRates:
         Sunday rate (``sunday``) bills it instead on Sundays 11:00-17:00
         of the spring/summer season (``pricing.is_happy_sunday``).
 
+      daily_bands (TotalEnergies myComfort Smart):
+        The CWaPE bands every day, weekends included, in any region:
+        peak       : 17:00-22:00
+        transition : 07:00-11:00 + 22:00-01:00
+        offpeak    : 01:00-07:00 + 11:00-17:00
+
     Requires a smart meter (SMR3). Like ``VariableRates``, the rates
     can be re-published monthly; the formula field carries the
     indexation expression if the supplier publishes one.
@@ -616,6 +624,13 @@ class TimeOfUseRates:
     formula_base_transition: float | None = None
     formula_factor_offpeak: float | None = None
     formula_base_offpeak: float | None = None
+    # Same meaning as ``VariableRates.rlp_indexed`` and ``rlp_blend``.
+    rlp_indexed: bool = False
+    rlp_blend: RlpBlend = "distinct"
+    # True when the printed bands are the contract's for its term
+    # (TotalEnergies Smart Fixe), so a signing cohort keeps its card's.
+    # False says they are republished each month, as on every indexed card.
+    fixed_for_term: bool = False
     # A fourth band, printed by Luminus SmartFlex from October 2026: "Happy
     # Sunday", Sundays 11:00-17:00 from 21 March to 20 September, priced
     # "Prelevement Happy Sunday = 0 x Belpex + 0". The rate and its monthly

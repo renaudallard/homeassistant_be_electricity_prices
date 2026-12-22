@@ -363,7 +363,8 @@ async def _cohort_legs(
     # rate overlays onto. Fixed / dynamic re-price from its leg directly (the
     # locked value); variable re-prices from the cohort's parsed coefficients
     # against the current month's mean (see _cohort_energy_from_archived).
-    # TOU / Impact are not re-priced yet. Signed this month (the step accepts
+    # A TOU / Impact card printing resolved bands and neither a formula nor
+    # that they hold for the term is not re-priced. Signed this month (the step accepts
     # any date up to today) or dated in the future: the current card already
     # is the signing-month card, so there is nothing to retrieve. A typed
     # signing rate still applies, and used to sit unread until the month

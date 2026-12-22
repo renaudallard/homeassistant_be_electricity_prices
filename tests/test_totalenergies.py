@@ -74,7 +74,7 @@ def test_totalenergies_is_registered() -> None:
     assert "totalenergies_mycomfort" in contract_ids
     assert "totalenergies_mycomfort_fixed" in contract_ids
     assert "totalenergies_pro_procomfort" in contract_ids
-    assert len(contract_ids) == 14
+    assert len(contract_ids) == 16
 
 
 _KEPT = "https://totalenergies.be/static/marketing-documents/b2c/tariff-card/"

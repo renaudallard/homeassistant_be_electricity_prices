@@ -128,6 +128,13 @@ def is_happy_sunday(when: datetime) -> bool:
     )
 
 
+_DAILY_BANDS: dict[ImpactBand, TouSlot] = {
+    "pic": "peak",
+    "medium": "transition",
+    "eco": "offpeak",
+}
+
+
 def tou_slot(when: datetime, weekend_rule: str = "weekend_offpeak") -> TouSlot:
     """Map a local datetime to its Belgian TOU slot.
 
@@ -155,8 +162,12 @@ def tou_slot(when: datetime, weekend_rule: str = "weekend_offpeak") -> TouSlot:
         midday window is super-creuses (offpeak) only in spring/summer
         (21/03-20/09) and creuses (transition) otherwise; 22:00-07:00
         is always creuses (transition).
+      daily_bands  TotalEnergies myComfort Smart: the CWaPE bands of
+        ``dso_impact_band`` every day, weekends and holidays included.
     """
     h = when.hour
+    if weekend_rule == "daily_bands":
+        return _DAILY_BANDS[dso_impact_band(when)]
     if weekend_rule == "smartflex_seasonal":
         if 7 <= h < 11 or 17 <= h < 22:
             return "peak"

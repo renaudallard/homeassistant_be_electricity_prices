@@ -303,7 +303,7 @@ def _cohort_energy_from_archived(
 ) -> EnergyRates | None:
     """The energy leg a signing cohort bills at, from its archived card.
 
-    Fixed / dynamic / spot-monthly: the archived leg is exactly the locked
+    Fixed, fixed bands included / dynamic / spot-monthly: the archived leg is exactly the locked
     rate or coefficient pair. Variable: re-price the cohort's numeric formula
     coefficients against the CURRENT month's mean (a SpotMonthlyRates leg)
     rather than freeze the archived card's stale resolved rate, which would
@@ -363,8 +363,12 @@ def _cohort_energy_from_archived(
             factor_sunday=energy.formula_factor_sunday,
             base_sunday=energy.formula_base_sunday,
             weekend_rule=energy.weekend_rule,
+            rlp_indexed=energy.rlp_indexed,
+            rlp_blend=energy.rlp_blend,
             yearly_fixed_fee=energy.yearly_fixed_fee,
         )
+    if isinstance(energy, TimeOfUseRates) and energy.fixed_for_term:
+        return energy
     if isinstance(energy, (FixedRates, DynamicRates, SpotMonthlyRates)):
         # SpotMonthlyRates is already the right shape to carry forward: the
         # archived card's coefficients are exactly what the cohort signed, and

@@ -170,6 +170,23 @@ def _by_month(got: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {row["month"]: row for row in got["months"]}
 
 
+@pytest.mark.parametrize("fixed", [True, False])
+async def test_a_month_ahead_is_final_on_bands_fixed_for_the_term(
+    hass: HomeAssistant, freezer: Any, fixed: bool
+) -> None:
+    """TotalEnergies Smart Fixe: its bands are as fixed as a fixed card's."""
+    freezer.move_to(NOW)
+    card = make_snapshot(
+        energy=TimeOfUseRates(
+            peak=0.3, transition=0.25, offpeak=0.2, fixed_for_term=fixed
+        )
+    )
+    entry = await _entry(hass, card, meter="dynamic")
+    with _offline(card):
+        got = await _rates(hass, entry.entry_id, "2026-12-01", "2027-01-31")
+    assert _by_month(got)["2027-01"]["provisional"] is not fixed
+
+
 async def test_a_fixed_card_gives_each_register_its_rate(
     hass: HomeAssistant, freezer: Any
 ) -> None:

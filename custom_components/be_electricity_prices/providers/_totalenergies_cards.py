@@ -460,6 +460,7 @@ _RENEWABLES_CARRIERS = frozenset(
         "peak",
         "offpeak",
         "exclusive_night",
+        "transition",
     }
 )
 _FORMULA_CARRIERS = frozenset(
@@ -469,6 +470,7 @@ _FORMULA_CARRIERS = frozenset(
         "formula_base_peak",
         "formula_base_offpeak",
         "formula_base_exclusive_night",
+        "formula_base_transition",
     }
 )
 
@@ -603,7 +605,9 @@ def _extract_publication_month(text: str) -> str:
 # mensuels calcules sur base de la derniere valeur connue du BELPEX_M_RLP".
 # This is the price actually billed; the consumption/injection rows in the
 # table above it are the Vlaamse-Nutsregulator ANNUAL ESTIMATE.
-_MONTHLY_BLOCK_RE = re.compile(r"prix mensuels[\s\S]{0,420}")
+# Under its Dutch heading too: the French Smart feed-in card of December 2026
+# in Wallonia prints it, over French rows.
+_MONTHLY_BLOCK_RE = re.compile(r"(?:prix mensuels|maandelijkse prijzen)[\s\S]{0,420}")
 
 
 def _realized_monthly_consumption(
@@ -879,8 +883,9 @@ def _extract_connection_fee(text: str) -> float:
 # missing here fails the way a French card would.
 _DUTCH_LABELS: tuple[tuple[str, str], ...] = (
     (
-        r"omvatten de Bijdrage Groene Energie \(BGE\), waarvan het bedrag als "
-        r"volgt wordt vastgesteld",
+        r"omvatten de (?:Bijdrage Groene Energie \(BGE\), waarvan het bedrag als "
+        r"volgt wordt vastgesteld|Groene Energiebijdrage \(CEV\), waarvan het "
+        r"bedrag is vastgesteld op:)",
         "comprennent la Contribution Énergie Verte (CEV), dont le montant est fixé à :",
     ),
     (r"(?m)^Verbruik(?=\**$)", "Consommation"),

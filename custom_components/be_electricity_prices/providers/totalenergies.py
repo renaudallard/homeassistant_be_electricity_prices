@@ -35,12 +35,11 @@ The ``/latest/`` segment auto-rolls each month so no listing scrape is
 needed, and each month's card is kept beside it, the running month's
 included, as ``<YYYY>_<M>_<PRODUCT>_ELECTRICITY_<REGION>_FR.pdf`` with the
 month not zero-padded: ``fetch_for_month`` reads those, which go back to
-October 2025. Nine residential electricity products are registered, and
+October 2025. Eleven residential electricity products are registered, and
 every one but Impact (Wallonia only) is published in all three regions.
 myDrive and Impact were withdrawn from December 2026 and are read off their
 November copies. myComfort Smart and Smart Fixe, sold since December 2026,
-are not registered: their cards price three bands of hours that neither the
-cards nor TotalEnergies' pages define.
+price three bands of hours and are read by ``_totalenergies_smart``.
 The five professional ones (proComfort, proComfort Fixe, proEssential,
 proEssential Fixe and proDrive) sit under ``b2b/`` instead of ``b2c/``, in
 all three regions, and are read by ``_totalenergies_pro``.
@@ -88,6 +87,7 @@ from ._pdf import (
 )
 from ._rates import (
     Contract,
+    EnergyRates,
     FixedRates,
     InjectionRates,
     VariableRates,
@@ -129,6 +129,7 @@ from ._totalenergies_overlays import (
 )
 from ._totalenergies_pro import parse_pro_snapshot
 from ._totalenergies_range import _heard, _heard_lately
+from ._totalenergies_smart import extract_smart_energy
 from ._validity import card_valid_until, end_of_month, parse_valid_until
 from .base import (
     ExtractorError,
@@ -466,7 +467,8 @@ def parse_injection_card(
     figure, so :func:`_extract_injection` reads it unchanged. The card must
     be the offer the contract takes, for its region: the variable one for
     every product but myDynamic, the fixed products included, as their
-    cards printed it until September. The professional products all read
+    cards printed it until September, and their own on the two Smart ones,
+    one formula whatever the hour. The professional products all read
     "Injection Variable Pro", which is exempt from VAT like the residential
     offer by its own words (``_PRO_FEED_IN_EXEMPT_RE``).
     """
@@ -476,6 +478,8 @@ def parse_injection_card(
         title = "Injectie Dynamic" if dynamic else "Variabel Injectie"
         if contract.professional:
             title = "Injectie Variabel Pro"
+        elif contract.kind == "tou":
+            title = "Injectie myComfort Smart"
         place = (
             rf"I\s?njectie\s+voor\s+elektriciteit\s+in\s+het\s+{_DUTCH_PLACES[region]}"
         )
@@ -485,6 +489,8 @@ def parse_injection_card(
         title = "Injection Dynamique" if dynamic else "Injection Variable"
         if contract.professional:
             title = "Injection Variable Pro"
+        elif contract.kind == "tou":
+            title = "Injection myComfort Smart"
         place = (
             r"Injection\s+pour\s+l.{1,2}lectricit[ée]\s+en\s+R[ée]gion\s+"
             + _FRENCH_PLACES[region]
@@ -536,8 +542,14 @@ def parse_snapshot(
     if contract.professional:
         return parse_pro_snapshot(contract_id, contract.kind, text, region, source_url)
 
-    columns = _meter_columns(text, contract)
-    energy = _extract_energy(text, contract.kind, columns)
+    energy: EnergyRates
+    if contract.kind == "tou":
+        energy = extract_smart_energy(
+            text, fixed=contract_id not in _MONTH_INDEXED_ENERGY
+        )
+    else:
+        columns = _meter_columns(text, contract)
+        energy = _extract_energy(text, contract.kind, columns)
     if single_under_impact and isinstance(energy, (FixedRates, VariableRates)):
         # An Impact connection on this product pays the single rate in every
         # band, which only the card says; see FixedRates.single_under_impact.
@@ -675,6 +687,7 @@ _MONTH_INDEXED_ENERGY: frozenset[str] = frozenset(
         "totalenergies_electricite_variable",
         "totalenergies_impact",
         "totalenergies_mycomfort",
+        "totalenergies_mycomfort_smart",
         "totalenergies_mydrive",
         "totalenergies_myessential",
         "totalenergies_pro_procomfort",

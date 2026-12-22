@@ -69,15 +69,12 @@ from .providers._rates import (
     EnergyRates,
     ImpactRates,
     SpotMonthlyRates,
+    TimeOfUseRates,
     VariableRates,
 )
 from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
-from .synergrid import (
-    RlpWeights,
-    SppWeights,
-    spp_hour_weight,
-)
+from .synergrid import RlpWeights, SppWeights, spp_hour_weight
 
 
 def spots_available(data: Mapping[str, Any]) -> bool:
@@ -614,12 +611,12 @@ def _hour_spot(
 
 def _energy_is_rlp_indexed(energy: EnergyRates | None) -> bool:
     """True when this energy leg resolves against the RLP-weighted month mean:
-    a month-indexed variable or Impact card that names one, or the
+    a month-indexed variable or banded card that names one, or the
     SpotMonthlyRates leg it is re-priced through. What decides whether the
     Synergrid RLP profile is worth fetching for an entry."""
     if isinstance(energy, VariableRates):
         return (energy.month_indexed or energy.quarter_indexed) and energy.rlp_indexed
-    if isinstance(energy, ImpactRates):
+    if isinstance(energy, (ImpactRates, TimeOfUseRates)):
         return energy.month_indexed and energy.rlp_indexed
     if isinstance(energy, SpotMonthlyRates):
         return energy.rlp_indexed

@@ -449,6 +449,27 @@ _CASES: list[tuple[str, str, Callable[[], SupplierSnapshot]]] = [
             REGION_WALLONIA,
         ),
     ),
+    *(
+        (
+            "totalenergies",
+            contract_id,
+            lambda contract_id=contract_id, fixture=fixture: (
+                totalenergies.parse_snapshot(
+                    contract_id, fixture_text(fixture, layout=True), REGION_WALLONIA
+                )
+            ),
+        )
+        for contract_id, fixture in (
+            (
+                "totalenergies_mycomfort_smart",
+                "totalenergies_mycomfort_smart_w_2026-12_nl.pdf",
+            ),
+            (
+                "totalenergies_mycomfort_smart_fixed",
+                "totalenergies_mycomfort_smart_fixed_w_2026-12.pdf",
+            ),
+        )
+    ),
     (
         "totalenergies",
         "totalenergies_impact",

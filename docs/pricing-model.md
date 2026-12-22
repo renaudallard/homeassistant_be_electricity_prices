@@ -1338,6 +1338,7 @@ The weekend rule differs by product (`pricing.py`):
 | `weekend_offpeak` (generic CWaPE default) | Whole weekend off-peak; federal holidays follow it. |
 | `weekend_no_peak` (Engie Empower Flextime) | Never peak on Saturday and Sunday; transition 07:00-11:00 + 17:00-01:00, offpeak 01:00-07:00 + 11:00-17:00. A weekday holiday keeps the weekday bands: the card defines its slots only "du lundi au vendredi" and "du samedi au dimanche". |
 | `smartflex_seasonal` (Luminus SmartFlex) | Seasonal bands applied every day, no weekend exception. |
+| `daily_bands` (TotalEnergies myComfort Smart and Smart Fixe) | The CWaPE bands of `dso_impact_band` every day, holidays included: peak 17:00-22:00, transition 07:00-11:00 + 22:00-01:00, offpeak 01:00-07:00 + 11:00-17:00. In any region, and whatever the network tariff. |
 
 The `smartflex_seasonal` rule ignores weekday/weekend entirely and keys on season
 (`pricing.py`): peak 07:00-11:00 + 17:00-22:00 both seasons; the

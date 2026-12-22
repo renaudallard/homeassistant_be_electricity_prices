@@ -963,7 +963,7 @@ def test_catalog_baseline_ignores_editions_the_listing_never_shows() -> None:
 def test_the_totalenergies_catalog_baseline_leaves_withdrawn_products_out() -> None:
     """The listing of 15 December 2026 (issue #204) no longer linked myDrive
     and Impact, withdrawn from December, and linked myComfort Smart and Smart
-    Fixe, not registered: only those two are reported, as new."""
+    Fixe, registered since (#220): nothing is reported."""
     from custom_components.be_electricity_prices.providers import totalenergies
 
     listed = {
@@ -983,8 +983,7 @@ def test_the_totalenergies_catalog_baseline_leaves_withdrawn_products_out() -> N
         "PROESSENTIAL-FIXED",
     }
     baseline = lc._CATALOG_BASELINES["totalenergies"](totalenergies)  # type: ignore[arg-type]
-    assert listed - baseline == {"MYCOMFORT-SMART", "MYCOMFORT-SMART-FIXED"}
-    assert baseline - listed == set()
+    assert baseline == listed
 
 
 def test_the_aspiravi_catalog_baseline_is_its_registered_contracts() -> None:

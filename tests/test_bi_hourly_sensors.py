@@ -193,7 +193,7 @@ def test_the_prosumer_cost_is_only_created_where_it_is_billed() -> None:
 
 
 def test_no_saving_sensor_where_the_ranking_has_nothing_to_rank() -> None:
-    """Engie Empower Flextime is the only slot contract sold in Brussels, so
+    """Engie's professional Empower Flextime is the only one of its kind, so
     the nightly ranking skips such an entry and the sensor read unknown for
     good. It is created where there is an alternative to rank."""
     from unittest.mock import patch
@@ -207,7 +207,7 @@ def test_no_saving_sensor_where_the_ranking_has_nothing_to_rank() -> None:
 
     assert not created(
         supplier="engie",
-        contract="engie_empower_flextime",
+        contract="engie_pro_empower_flextime",
         region="brussels",
         dso="sibelga",
         meter="dynamic",

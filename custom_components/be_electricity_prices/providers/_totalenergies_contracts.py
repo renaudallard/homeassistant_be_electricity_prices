@@ -40,6 +40,9 @@ from ._rates import ALL_REGIONS, TariffKind
 # copies stay up, at the live address as well.
 _DRIVE_AND_IMPACT_WITHDRAWN = date(2026, 12, 1)
 
+# The first cards of both, uploaded on 14 December 2026 for that month.
+_SMART_SOLD_FROM = date(2026, 12, 1)
+
 _REGION_TO_CODE: dict[str, str] = {
     REGION_FLANDERS: "VL",
     REGION_WALLONIA: "WAL",
@@ -118,6 +121,24 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "MYCOMFORT-FIXED",
         "myComfort Fixe",
         "myComfort Vast",
+    ),
+    _ContractDef(
+        "totalenergies_mycomfort_smart",
+        "TotalEnergies myComfort Smart",
+        "tou",
+        "MYCOMFORT-SMART",
+        "myComfort Smart",
+        "myComfort Smart",
+        kept_from=_SMART_SOLD_FROM,
+    ),
+    _ContractDef(
+        "totalenergies_mycomfort_smart_fixed",
+        "TotalEnergies myComfort Smart Fixe",
+        "tou",
+        "MYCOMFORT-SMART-FIXED",
+        "myComfort Smart Fixe",
+        "myComfort Smart Vast",
+        kept_from=_SMART_SOLD_FROM,
     ),
     _ContractDef(
         "totalenergies_mydrive",

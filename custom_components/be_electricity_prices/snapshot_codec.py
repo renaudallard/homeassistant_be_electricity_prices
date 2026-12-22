@@ -659,11 +659,12 @@ _ENERGY_OPTIONAL_KEYS = (
     # Engie's Easy Variable, indexed on a forward price its card names.
     "forward_indexed",
 )
-# The RLP pair is optional on the Impact leg alone: VariableRates and
+# The RLP pair is optional on the banded legs alone: VariableRates and
 # SpotMonthlyRates have carried it since before the archive went live, and
 # every row of theirs holds it, while ImpactRates gained it for Mega's
-# Off-peak Impact index.
-_IMPACT_OPTIONAL_KEYS = ("rlp_indexed", "rlp_blend")
+# Off-peak Impact index and TimeOfUseRates for TotalEnergies' Smart cards,
+# with the mark of the fixed one.
+_BANDED_OPTIONAL_KEYS = ("rlp_indexed", "rlp_blend", "fixed_for_term")
 
 
 def _injection_to_dict(inj: InjectionRates) -> dict[str, Any]:
@@ -688,8 +689,8 @@ def _energy_to_dict(energy: EnergyRates) -> dict[str, Any]:
     data = dict(energy.__dict__)
     defaults = {f.name: f.default for f in fields(energy)}
     optional: tuple[str, ...] = _ENERGY_OPTIONAL_KEYS
-    if isinstance(energy, ImpactRates):
-        optional += _IMPACT_OPTIONAL_KEYS
+    if isinstance(energy, (ImpactRates, TimeOfUseRates)):
+        optional += _BANDED_OPTIONAL_KEYS
     for key in optional:
         if key in data and data[key] == defaults[key]:
             del data[key]

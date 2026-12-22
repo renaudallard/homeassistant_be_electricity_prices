@@ -121,6 +121,7 @@ machinery.
 | `tests/test_signing_card.py` | The signing card read by the day signed (`signing_card.py`): only with the box ticked, on the entry's own contract and a closed month; read once, a month with one card answering None, a failed read falling back and holding the backfill unless the day's card is held, nothing read under `cached_only`, setup's first tick reading no day while the background fill and the next tick price it, an entry without the box taking today's path, a closed first year walked again once the day's card arrives, and the `signing_cards` store rows, saved and restored by the coordinator |
 | `tests/test_social.py` | Social tariff extractor: the CREG quarterly card, the protected customer's excise, the feed-in on Engie's and Luminus's social cards |
 | `tests/test_totalenergies.py` | TotalEnergies extractor |
+| `tests/test_totalenergies_smart.py` | TotalEnergies' myComfort Smart and Smart Fixe (issue #220): the three bands and their formulas on the December 2026 cards of every region, the hours, the network left alone, the settlement, a fixed contract's own bands |
 | `tests/test_totalenergies_pro.py` | TotalEnergies' professional cards |
 | `tests/test_trevion.py` | Trevion extractor |
 | `tests/test_wasewind.py` | Wase Wind extractor |

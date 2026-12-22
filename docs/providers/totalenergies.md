@@ -4,6 +4,7 @@ This document describes the `totalenergies` supplier extractor
 (`providers/totalenergies.py`, with the products registered in
 `_totalenergies_contracts.py`, the card readers in `_totalenergies_cards.py`,
 the units their formulas are read in in `_totalenergies_formulas.py`, the
+Smart cards' three bands in `_totalenergies_smart.py`, the
 regulated overlays in `_totalenergies_overlays.py` and the professional
 cards' readers in `_totalenergies_pro.py`), the code that turns TotalEnergies
 Belgium's published residential and professional tariff cards into a
@@ -56,9 +57,10 @@ Since October 2026 the feed-in offer is a card of its own,
 card prints no feed-in block. When the product card carries no injection leg,
 `fetch` reads that card (`_fetch_injection`, `parse_injection_card`). The listing
 links it for the variable and dynamic products only, but the address answers for
-all nine, the fixed ones serving the same "Injection Variable" offer their cards
+every product, the fixed ones serving the same "Injection Variable" offer their cards
 printed until September, so the URL is built rather than looked up. The card must
-be "TotalEnergies Injection Variable" (myDynamic: "Injection Dynamique") for the
+be "TotalEnergies Injection Variable" (myDynamic: "Injection Dynamique", the Smart
+products: "Injection myComfort Smart") for the
 entry's region, `Injection pour l'électricité en Région ...`; the Dutch edition
 (`Variabel Injectie`, `Injectie Dynamic`) stands in when the French one is the
 wrong card or not of the tariff card's month, and is read through the same
@@ -111,9 +113,9 @@ horizontal text only cards that most other providers parse with pypdf
 
 ## Contracts
 
-Nine residential electricity products and five professional ones are
+Eleven residential electricity products and five professional ones are
 registered (`_CONTRACTS`, `_totalenergies_contracts.py`). The
-`test_totalenergies_is_registered` test asserts the count is exactly 14
+`test_totalenergies_is_registered` test asserts the count is exactly 16
 (`tests/test_totalenergies.py`). The professional ones are described under
 [The professional cards](#the-professional-cards). Two of the residential ones
 are withdrawn, see [Withdrawn and unsupported products](#withdrawn-and-unsupported-products).
@@ -125,6 +127,8 @@ are withdrawn, see [Withdrawn and unsupported products](#withdrawn-and-unsupport
 | `totalenergies_impact` | TotalEnergies Impact | variable | `IMPACT` | Wallonia only | CWaPE 3-band; flat supplier energy, band split is DSO-side; withdrawn 2026-12-01 |
 | `totalenergies_mycomfort` | TotalEnergies myComfort | variable | `MYCOMFORT` | V/W/B | Monthly-indexed |
 | `totalenergies_mycomfort_fixed` | TotalEnergies myComfort Fixe | fixed | `MYCOMFORT-FIXED` | V/W/B | Fixed variant of myComfort |
+| `totalenergies_mycomfort_smart` | TotalEnergies myComfort Smart | tou | `MYCOMFORT-SMART` | V/W/B | Three bands of hours, each monthly-indexed |
+| `totalenergies_mycomfort_smart_fixed` | TotalEnergies myComfort Smart Fixe | tou | `MYCOMFORT-SMART-FIXED` | V/W/B | The same bands at fixed rates |
 | `totalenergies_mydrive` | TotalEnergies myDrive | variable | `MYDRIVE` | V/W/B | Monthly-indexed (EV-oriented); withdrawn 2026-12-01 |
 | `totalenergies_mydynamic` | TotalEnergies myDynamic | dynamic | `MYDYNAMIC` | V/W/B | `factor * BELPEXH + base`, hourly billing |
 | `totalenergies_myessential` | TotalEnergies myEssential | variable | `MYESSENTIAL` | V/W/B | Monthly-indexed |
@@ -137,8 +141,8 @@ are withdrawn, see [Withdrawn and unsupported products](#withdrawn-and-unsupport
 
 Notes on the kind mapping:
 
-- Only three `TariffKind` values are used here: `fixed`, `variable`, `dynamic`.
-  TotalEnergies does not register a `tou` or `tou_impact` product.
+- `tou` is the two Smart products' alone, see [myComfort Smart](#mycomfort-smart). No
+  product is `tou_impact`.
 - **Impact is declared `variable`, not `tou_impact`, on purpose.** The supplier
   energy on an Impact card is flat (the PIC/MEDIUM/ECO columns are all equal);
   the three band split lives entirely on the DSO side (`DsoOverlay.distribution_pic`,
@@ -163,7 +167,7 @@ Notes on the kind mapping:
   defaults `False` (`providers/_rates.py`) and TotalEnergies never overrides it,
   so the integration aggregates the ENTSO-E 15 minute curve to hourly for this
   contract (same grid choice as Frank/Luminus/Mega/Eneco, `providers/_rates.py`).
-- 13 of the 14 contracts set `spot_indexed_injection`, derived in
+- 15 of the 16 contracts set `spot_indexed_injection`, derived in
   `totalenergies.py` as "every kind except dynamic": their credit indexes on a
   monthly mean the energy leg never fetches, so the flow has to offer the key.
   Only MyDynamic leaves it False, its energy formula collecting one already.
@@ -208,15 +212,41 @@ leaves them out (`Contract.withdrawn`). On the TotalEnergies side:
 - `live_check` leaves their slugs out of the catalog baseline, so either one
   coming back to the listing reads as new.
 
-myComfort Smart and myComfort Smart Fixe (`MYCOMFORT-SMART`,
-`MYCOMFORT-SMART-FIXED`) were uploaded on 14 December 2026 for all three regions,
-for households with a communicating digital meter, and are not registered. Their
-energy is priced in three bands, "Heures pleines", "Heures creuses" and "Heures
-super-creuses" (Piekuren, Daluren, Superdaluren), each on its own BELPEX_M_RLP
-formula on Smart and at its own fixed rate on Smart Fixe, but neither the
-cards nor TotalEnergies' pages say which hours fall in which band, and the
-schedules `tou_slot` knows are other suppliers'. Until they do, the catalog
-check reports both as new.
+### myComfort Smart
+
+myComfort Smart and myComfort Smart Fixe were uploaded on 14 December 2026 for all three
+regions, for households with a communicating digital meter. Their energy is priced in
+three bands, "Heures pleines", "Heures creuses" and "Heures super-creuses" (Piekuren,
+Daluren, Superdaluren), each on its own BELPEXM_RLP formula on Smart and at its own rate
+for the term on Smart Fixe. The cards do not say which hours fall in which band; the
+[product page](https://totalenergies.be/fr/particuliers/electricite-et-gaz/mycomfort-smart),
+published later that month, does: 17:00-22:00, 07:00-11:00 with 22:00-01:00, and
+01:00-07:00 with 11:00-17:00, "chaque jour", with no weekend or regional exception.
+
+Those are the CWaPE bands, but the page also says the price is independent of the
+capacity tariff in Flanders and of Tarif Impact in Wallonia. So both are `tou` on the
+`daily_bands` schedule (`tou_slot`, `pricing.py`), and the entry's own network
+configuration bills its network. `tou_impact` would have moved every household onto the
+Impact network rates.
+
+`extract_smart_energy` (`_totalenergies_smart.py`) reads them:
+
+- The heading must list the bands dearest first; the row under it holds figures alone.
+- Smart bills the monthly block's prices, else the table's row, the regulator's
+  estimate. The one billed must be the three formulas at one index (`_solved`): the December
+  2026 cards solve to 237,8 EUR/MWh in all three regions, as the rest of the range.
+- The green contribution of the footnote comes out of the rates and the bases, as on
+  the other cards (`_without_renewables`). The Dutch Smart cards word that footnote
+  their own way ("de Groene Energiebijdrage (CEV)"), which `in_french` maps too.
+- Smart Fixe prints no formula to check its row by, so its bands must not rise from
+  the dearest to the cheapest. They are marked `fixed_for_term`, so a contract keeps those of the card
+  it was signed on.
+- The feed-in card is "Injection myComfort Smart", the same file for both, one formula
+  whatever the hour. The French Walloon one of December 2026 prints its monthly block
+  under the Dutch heading; unread, 5,21 c/kWh was credited where it prints 9,34.
+
+A closed month settles on the next card's index like the rest of the range, and the
+Smart cards count among those `_range_index` asks (`monthly_index`).
 
 ## Fetch strategy
 
@@ -865,7 +895,7 @@ This places TotalEnergies in two of the injection taxonomy shapes
 month-indexed formula for every other product. Until September 2026 both came off
 the product cards, and from October 2026 they come off the separate feed-in cards.
 Shape (c) spot-indexed-variable is not used, which is a statement
-about the INDEX and not about the flag: 13 of the 14 contracts set
+about the INDEX and not about the flag: 15 of the 16 contracts set
 `spot_indexed_injection`, because a monthly-mean credit needs spots the energy leg
 never fetches.
 
@@ -969,6 +999,14 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_mydynamic_v_2026-10.pdf` | myDynamic, Flanders, October 2026 (three meter columns, fee below, no feed-in block) |
 | `totalenergies_mydynamic_w_2026-10.pdf` | myDynamic, Wallonia, October 2026 (the same, base printed `5,40`) |
 | `totalenergies_myessential_b_2026-10.pdf` | myEssential, Brussels, October 2026 (formula bases printed without the contribution its footnote names) |
+| `totalenergies_mycomfort_smart_v_2026-12.pdf` | myComfort Smart, Flanders, December 2026 (three bands, each with its formula) |
+| `totalenergies_mycomfort_smart_w_2026-12_nl.pdf` | the same, Wallonia, in Dutch |
+| `totalenergies_mycomfort_smart_b_2026-12.pdf` | the same, Brussels |
+| `totalenergies_mycomfort_smart_fixed_v_2026-12_nl.pdf` | myComfort Smart Fixe, Flanders, December 2026, in Dutch |
+| `totalenergies_mycomfort_smart_fixed_w_2026-12.pdf` | the same, Wallonia |
+| `totalenergies_mycomfort_smart_fixed_b_2026-12_nl.pdf` | the same, Brussels, in Dutch |
+| `totalenergies_injection_mycomfort_smart_v_2026-12_nl.pdf` | the Smart feed-in card, Flanders, December 2026, in Dutch |
+| `totalenergies_injection_mycomfort_smart_w_2026-12.pdf` | the same, Wallonia (French, the monthly block headed in Dutch) |
 | `totalenergies_electricite_variable_v_2026-12.pdf` | Electricité Variable, Flanders, December 2026 (VAT on the contribution in the formula, 237,8) |
 | `totalenergies_electricite_variable_w_2026-12.pdf` | the same, Wallonia |
 | `totalenergies_electricite_variable_b_2026-12.pdf` | the same, Brussels |

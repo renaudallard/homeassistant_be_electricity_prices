@@ -5462,6 +5462,8 @@ _INJECTION_SHAPE: dict[str, str] = {
     "totalenergies_impact": "month",
     "totalenergies_mycomfort": "month",
     "totalenergies_mycomfort_fixed": "month",
+    "totalenergies_mycomfort_smart": "month",
+    "totalenergies_mycomfort_smart_fixed": "month",
     "totalenergies_mydrive": "month",
     "totalenergies_myessential": "month",
     "totalenergies_myessential_fixed": "month",
@@ -7219,7 +7221,8 @@ BYTES_WARN_THRESHOLD = 5_000_000
 #     Dutch over 25 cards each. The professional range adds 15 cards in each
 #     language and their feed-in cards, 12,3 MB on the November 2026 cards
 #     (10,24 MB of cards at 0,25 to 0,39 MB, 15 feed-in cards at 0,14 MB).
-#     Allow 40 MB.
+#     The two Smart products took the pass to 39,8 MB and 138 fetches on 22
+#     December 2026. Allow 50 MB.
 #   * engie: ~5.4 MB (sitemap discovery + ~24 region PDFs). Allow 8 MB
 #     so we don't fire on a slow day.
 #   * ecofix: 13.2 MB (4 contracts x 2 regions, no per-PDF cache), measured
@@ -7260,7 +7263,7 @@ _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     # region PDFs, mega 33 -> ~57. Budgets doubled to match, still with
     # the same slack the residential-only figures carried.
     "bolt": 100_000_000,
-    "totalenergies": 40_000_000,
+    "totalenergies": 50_000_000,
     "engie": 16_000_000,
     "ecofix": 16_000_000,
     "mega": 14_000_000,

@@ -8418,7 +8418,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # supplier's reservation moved from 0,9 s to 4,0.
         ("flanders", "spot", False): 49,
         ("flanders", "spot", True): 6,
-        ("flanders", "slot", False): 2,
+        # TotalEnergies' myComfort Smart and Smart Fixe add two to each
+        # region's residential slot cell, at the 12,8 s its cards already cost.
+        ("flanders", "slot", False): 4,
         ("flanders", "slot", True): 1,
         ("wallonia", "static", False): 49,
         ("wallonia", "static", True): 26,
@@ -8431,7 +8433,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         ("wallonia", "spot", True): 6,
         # Two more for the Impact twins of OCTA+'s Boost Fix and Eco Boost Fix,
         # one fewer for the Fixed Impact they replaced.
-        ("wallonia", "slot", False): 6,
+        ("wallonia", "slot", False): 8,
         ("wallonia", "slot", True): 1,
         ("brussels", "static", False): 26,
         ("brussels", "static", True): 26,
@@ -8443,7 +8445,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # is it.
         ("brussels", "spot", False): 9,
         ("brussels", "spot", True): 6,
-        ("brussels", "slot", False): 1,
+        ("brussels", "slot", False): 3,
         ("brussels", "slot", True): 1,
     }
     actual = {
@@ -9194,21 +9196,21 @@ async def test_sweep_never_starts_a_second_task_for_one_candidate(
 async def test_sweep_aborts_when_the_region_holds_no_alternative(
     hass: HomeAssistant,
 ) -> None:
-    """A Brussels time-of-use household has exactly one slot contract in the
-    region and it is theirs. Saying so is more use than an empty table, and it
+    """A Brussels business on time-of-use has exactly one professional slot
+    contract in the region and it is theirs. Saying so is more use than an empty table, and it
     is a different message from the one-to-one page's."""
     from tests import make_entry
 
     entry = make_entry(
         supplier="engie",
-        contract="engie_empower_flextime",
+        contract="engie_pro_empower_flextime",
         region="brussels",
         dso="sibelga",
         meter="dynamic",
     )
     entry.add_to_hass(hass)
     entry.runtime_data = _real_coordinator(
-        hass, entry, _stub_snapshot("engie", "engie_empower_flextime", 0.18)
+        hass, entry, _stub_snapshot("engie", "engie_pro_empower_flextime", 0.18)
     )
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(

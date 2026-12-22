@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date
 from typing import Any, cast
 
 import aiohttp
@@ -335,7 +336,10 @@ def test_totalenergies_discover_matches_registry() -> None:
         }
     )
     discovered = _run(totalenergies_mod.discover(session))
-    expected = {c.slug for c in totalenergies_mod._CONTRACTS}
+    # Saved before the two Smart products were sold, in December 2026.
+    expected = {
+        c.slug for c in totalenergies_mod._CONTRACTS if c.kept_from < date(2026, 12, 1)
+    }
     assert discovered == expected
 
 

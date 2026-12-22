@@ -386,7 +386,11 @@ async def energy_rates(
                 "month": f"{month:%Y-%m}",
                 "registers": registers,
                 "provisional": held.provisional
-                or (month > running and not isinstance(card.energy, FixedRates)),
+                or (
+                    month > running
+                    and not isinstance(card.energy, FixedRates)
+                    and not getattr(card.energy, "fixed_for_term", False)
+                ),
                 "stand_in_card": month < running
                 and not await has_own_card(coordinator, month),
             }

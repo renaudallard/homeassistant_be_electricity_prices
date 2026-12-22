@@ -32,7 +32,9 @@ from datetime import date, datetime, timedelta
 
 from homeassistant.util import dt as dt_util
 
+from ._rates import TimeOfUseRates
 from ._totalenergies_cards import _printed_energy_index, monthly_rates_printed
+from ._totalenergies_smart import monthly_index
 from ._validity import card_valid_until
 from .base import SupplierSnapshot
 
@@ -60,13 +62,15 @@ def _heard(
 ) -> tuple[date | None, float | None]:
     """The month ``card`` is titled for and the index its monthly block is
     printed at, kept in ``_RANGE_HEARD``; ``None`` for a card not served."""
-    said = (
+    said: tuple[date | None, float | None] = (
         (None, None)
         if card is None
         else (
             card_valid_until(None, card.publication_label),
             (
-                _printed_energy_index(card.energy)
+                monthly_index(text)
+                if isinstance(card.energy, TimeOfUseRates)
+                else _printed_energy_index(card.energy)
                 if monthly_rates_printed(text)[0]
                 else None
             ),
