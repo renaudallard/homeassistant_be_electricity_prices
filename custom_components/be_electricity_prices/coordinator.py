@@ -76,6 +76,7 @@ from .coordinator_tick import _TickMixin
 from .energy_meters import memoise_meter_reads
 from .fees import FirstYearVolume
 from .meter_warm import KeptRows
+from .month_registers import RegisterSource
 from .providers import (
     ExtractorError,
     SupplierSnapshot,
@@ -305,6 +306,7 @@ class BePricesCoordinator(
         # And the month, which the resolver reads for the VREG ceiling's
         # year and the federal contribution's gate.
         self._snapshot_month: tuple[int, int] | None = None
+        self._snapshot_registers: RegisterSource | None = None
         self._snapshot_fetched_at: datetime | None = None
         self._snapshot_probe_key: str | None = None
         # Which schema the snapshot in hand was parsed under, and what
@@ -357,6 +359,15 @@ class BePricesCoordinator(
         # replay dynamic energy costs in current_year_cost. Persisted
         # to Store so a fresh restart doesn't lose the YTD window.
         self._historical_spots: dict[datetime, float] = {}
+        # The curve the last tick fetched, which it bills the running month's
+        # index on beside the cache (``_tick_month_means``, ``month_register_source``).
+        self._tick_spots: dict[datetime, float] = {}
+        # The hours the tick bills the running month's index on, the spots
+        # above with the tick's curve, and what they were merged from
+        # (``month_register_source``).
+        self._register_merged: tuple[tuple[Any, ...], dict[datetime, float]] | None = (
+            None
+        )
         # The same hours' individual 15-minute slots, kept only for an entry
         # whose feed-in formula is floored: that formula is convex, so its
         # hour is not priced by the mean above. See

@@ -627,11 +627,16 @@ def _card_caveats(
     # refreshed leg comes back as SpotMonthlyRates and so carries no
     # month_indexed flag, which is what keeps this off a side that did get it.
     # Bolt's variable card is the same on the quarter, and its refreshed leg
-    # keeps quarter_indexed, so that one is asked of the card's own kind.
+    # keeps quarter_indexed, so that one is asked of the card's own kind. A
+    # Bolt card rebuilt on the running month (``register_months``) carries
+    # month_indexed, but its rates are that month's own so far, not a printed
+    # earlier one, so it takes no caveat.
     from .providers._rates import VariableRates
 
     energy = getattr(snapshot, "energy", None)
-    if getattr(energy, "month_indexed", False):
+    if getattr(energy, "month_indexed", False) and not getattr(
+        energy, "register_months", False
+    ):
         out.append(
             f"{label}'s rate is the one printed on its card, computed on an "
             "earlier month's index"

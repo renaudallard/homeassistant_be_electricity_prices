@@ -90,14 +90,16 @@ def _household_spots(
     hour_weights: Any,
     inj_hour_weights: Any,
     rolling_inj_kwh: float,
+    month_view_for: Callable[[], Awaitable[Any]],
     year_spot: float | None = None,
 ) -> _HouseholdSpots:
     """The spot readers of one household (``_resolve_household``).
 
     ``spot_dict`` is the day-ahead window the page holds and ``avg_spot``
     its mean, ``year_spot`` the past year's weighted by the household's draw
-    where the caller prices a per-slot leg on it, ``spot_key`` and
-    ``spot_keyless`` how a month is fetched,
+    where the caller prices a per-slot leg on it, ``month_view_for`` the
+    page's running month as fetched (``compare_household._page_month``),
+    ``spot_key`` and ``spot_keyless`` how a quarter is fetched,
     ``hour_weights`` and ``inj_hour_weights`` when the household draws and
     exports, and ``rolling_inj_kwh`` the year's export a feed-in is credited
     on. ``regime`` is the one quoted, ``stored_regime`` the entry's own.
@@ -126,23 +128,12 @@ def _household_spots(
         # input, and it is what still answers when the fetch fails. Not a
         # stale cache, one an entry with no source holds from a contract it
         # switched away from: read as the month, the two days before a
-        # switch on the 3rd priced every side's feed-in.
-        month_first = today_local.replace(day=1)
-        view = _detached_spot_view(
-            coord,
-            isolate=_keyless_stale_spots(
-                current, coord._historical_spots, month_first, today_local
-            ),
-        )
+        # switch on the 3rd priced every side's feed-in. The page's month,
+        # fetched once with a quote's register indices (``month_view_for``,
+        # ``compare_household._page_month``); a failed fetch degrades to the
+        # day-ahead mean.
+        view = await month_view_for()
         month_view.append(view)
-        # A failed fetch degrades to the day-ahead mean.
-        with contextlib.suppress(Exception):
-            await view._ensure_historical_spots(
-                today_local.replace(day=1),
-                today_local,
-                spot_key,
-                keyless=spot_keyless,
-            )
         resolved = view._monthly_spot_mean(
             today_local.year, today_local.month, spot_dict
         )
@@ -241,8 +232,10 @@ def _household_spots(
             and _needs_month_mean(snapshot)
             and getattr(snapshot.energy, "quarter_indexed", False)
         ):
-            # Bolt bills the quarter's index, so the quarter is fetched,
-            # into a copy, and resolved the way the live price is.
+            # A quarter-indexed card bills the quarter's index (Luminus
+            # ComfyFlex, a Bolt card not rebuilt on its month's), so the
+            # quarter is fetched, into a copy, and resolved the way the live
+            # price is.
             first = today_local.replace(
                 month=(today_local.month - 1) // 3 * 3 + 1, day=1
             )

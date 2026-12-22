@@ -47,7 +47,7 @@ from homeassistant.util import dt as dt_util
 
 from . import energy_meters
 from .brugel import ensure_power_term
-from .cohort import _cohort_legs, ytd_window_start
+from .cohort import _cohort_legs, _CohortLegs, ytd_window_start
 from .const import (
     CONF_CARD_ARCHIVE,
     CONF_CONTRACT,
@@ -149,6 +149,7 @@ class _TickMixin:
     _peak_month: date | None
     _previous_priced: PricedPeriods | None
     _priced: SupplierSnapshot | None
+    _tick_spots: dict[datetime, float]
     _session: aiohttp.ClientSession
     _signing_day_deferred: bool
     _supplier_tuple: tuple[str, str, str]
@@ -416,30 +417,49 @@ class _TickMixin:
         # is read in the background (``_schedule_signing_day``).
         day_deferred = self._signing_day_deferred
         self._signing_day_deferred = False
-        cohort = await _cohort_legs(
-            self.hass,
-            self._session,
-            get_extractor(self.entry.data[CONF_SUPPLIER]),
-            self.entry.data[CONF_CONTRACT],
-            self.entry.data.get(CONF_REGION, ""),
-            self.entry,
-            self._snapshot,
-            day_cached_only=day_deferred,
-        )
+
+        async def priced_on(
+            snapshot: SupplierSnapshot,
+        ) -> tuple[_CohortLegs, SupplierSnapshot]:
+            cohort = await _cohort_legs(
+                self.hass,
+                self._session,
+                get_extractor(self.entry.data[CONF_SUPPLIER]),
+                self.entry.data[CONF_CONTRACT],
+                self.entry.data.get(CONF_REGION, ""),
+                self.entry,
+                snapshot,
+                day_cached_only=day_deferred,
+            )
+            # A contract that locks its offtake formula locks the feed-in one
+            # with it, so the credit follows the signing card too (issue #85).
+            return cohort, cohort.splice(snapshot)
+
+        cohort, priced = await priced_on(self._snapshot)
         if day_deferred:
             self._schedule_signing_day()
-        # A contract that locks its offtake formula locks the feed-in one with
-        # it, so the credit follows the signing card too (issue #85).
-        priced = cohort.splice(self._snapshot)
         # The spot fetch and the historical walk decide their grid off the
         # leg that is priced, so it has to be on the coordinator before either
         # runs.
         self._priced = priced
 
         spot_prices = await self._tick_spot_prices(priced)
+        # The hours the running month's index is billed on, beside the cache,
+        # which a Bolt variable card's registers are rebuilt on too.
+        self._tick_spots = spot_prices
         spp_weighted, rlp_weighted, allocating = await self._tick_profiles(
             priced, spot_prices
         )
+        # A Bolt variable card is rebuilt on the running month's day-ahead
+        # (``month_registers``), which the two steps above may just have
+        # fetched or weighted, the first of a month included: resolved again
+        # where that moved its stamp, and priced again with it. Nothing is
+        # resolved where it did not.
+        held = self._snapshot
+        self._reresolve_snapshot()
+        if self._snapshot is not held and self._snapshot is not None:
+            cohort, priced = await priced_on(self._snapshot)
+            self._priced = priced
         plain_mean, energy_mean = self._tick_month_means(
             priced, spot_prices, rlp_weighted
         )

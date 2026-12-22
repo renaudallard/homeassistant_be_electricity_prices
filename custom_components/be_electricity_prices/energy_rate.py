@@ -81,6 +81,13 @@ from .const import (
 )
 from .contract_periods import recorded_contracts
 from .day_night import day_start_for
+from .month_registers import (
+    RegisterSource,
+    ahead_of,
+    on_month_registers,
+    resolving_on,
+    walk_registers,
+)
 from .pricing import DsoTariffMode, MeterType, compute_breakdown
 from .providers import get as get_extractor
 from .providers._pdf import shown_text
@@ -269,24 +276,41 @@ async def energy_rates(
     # The last closed month is walked too where the window starts later: the
     # months ahead are given its prices (``_later_spot``).
     walk_first = min(first, _months_after(running, -1))
-    card_for = _month_snapshot_cache(
-        hass,
-        session,
-        extractor,
-        data[CONF_CONTRACT],
-        region,
-        snapshot,
-        entry,
-        current_raw=coordinator._snapshot_raw,
-    )
+
+    def month_cards() -> Callable[[date], Awaitable[SupplierSnapshot]]:
+        return _month_snapshot_cache(
+            hass,
+            session,
+            extractor,
+            data[CONF_CONTRACT],
+            region,
+            snapshot,
+            entry,
+            current_raw=coordinator._snapshot_raw,
+        )
+
+    # Each month's card, a Bolt variable month resolved on the source of its
+    # year (``walk_registers``), set once the day-ahead is fetched; and for
+    # the months ahead, the source they are resolved on (``ahead_of``).
+    sources: dict[int, RegisterSource | None] = {}
+    ahead: dict[int, RegisterSource | None] = {}
+    card_for = resolving_on(lambda day: sources.get(day.year), month_cards())
+    ahead_for = resolving_on(lambda day: ahead.get(day.year), month_cards())
 
     async def card_of(day: date) -> SupplierSnapshot:
+        if day < _months_after(running, 1):
+            return await card_for(day)
         # A month after this one bills on the card in hand: none of its own
         # is out, and asking the supplier for one would only find an early
-        # card or nothing.
-        return await card_for(day if day < _months_after(running, 1) else today)
+        # card or nothing. A Bolt variable card at the last closed month's
+        # register indices, as its single index is (``_later_spot``), not at
+        # the running month's so far.
+        return await (ahead_for if rebuilt else card_for)(today)
 
-    cards = [await card_of(month) for month in _months(first, last)]
+    # A Bolt variable card follows the load profile in every month, and its
+    # months are read only once the hours and curves they are rebuilt on are.
+    rebuilt = on_month_registers(entry, snapshot)
+    cards = [] if rebuilt else [await card_of(month) for month in _months(first, last)]
     profiles: list[JsonValueType] = []
     # Each year's months on that year's own curve: one curve is keyed by
     # (month, day, hour), so a window over a year would weight the earlier
@@ -294,7 +318,7 @@ async def energy_rates(
     curves: dict[int, Curve | None] = {}
     coordinator._spot_prune_holds += 1
     try:
-        if any(_varies(card.energy) for card in cards):
+        if rebuilt or any(_varies(card.energy) for card in cards):
             curve_of = _year_curve(
                 coordinator, _rlp_blend_for(priced.energy), today.year
             )
@@ -315,9 +339,25 @@ async def energy_rates(
             dt_util.as_utc(dt_util.start_of_local_day(walk_first)),
             dt_util.as_utc(dt_util.start_of_local_day(today)),
         )
+        hours_held = own_day_ahead(data, spots)
+        if rebuilt:
+            # On the hours and each year's curve its single index is taken
+            # on below, as the year-to-date walk rebuilds it.
+            # The solar curve held goes with it, so that a month credited its
+            # own feed-in reads no reference card for it (``bills_own_month``).
+            solar = coordinator._spp_weights or None
+            for year, curve in curves.items():
+                sources[year] = walk_registers(
+                    entry, snapshot, hours_held, today, curve, solar
+                )
+                await asyncio.sleep(0)
+            closed = _months_after(running, -1)
+            ahead[today.year] = ahead_of(
+                sources.get(today.year), running, sources.get(closed.year), closed
+            )
         months = await _walk(
             card_of,
-            own_day_ahead(data, spots),
+            hours_held,
             curves,
             _hours(walk_first, last),
             now,

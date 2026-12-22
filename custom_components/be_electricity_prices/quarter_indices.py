@@ -27,7 +27,8 @@
 
 A contract signed on a quarter-indexed card is billed each month on its
 quarter's index. Where the months' own cards are indexed on the quarter too
-(Bolt, Luminus ComfyFlex) each carries it. Eneco's cards are monthly since
+(Luminus ComfyFlex, and Bolt's for an entry with no day-ahead source) each
+carries it. Eneco's cards are monthly since
 April 2023, and a contract signed on an earlier one is billed on the quarter's
 Belpex-RLP, which only Eneco's indexation document lists
 (``SupplierExtractor.quarter_indices``). That list is read here, at most once

@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -50,6 +50,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .month_registers import RegisterSource, registers_for
 from .snapshot_codec import _MigratingStore
 from .spot_stats import _rlp_weighted_month_mean, _spp_weighted_month_mean
 from .synergrid import (
@@ -80,6 +81,10 @@ class _ProfilesMixin:
     _spp_fetched_at: datetime | None
     _spp_weights: Any
     _spp_weights_year: int | None
+    _historical_spots: dict[datetime, float]
+    _spot_generation: int
+    _register_merged: tuple[tuple[Any, ...], dict[datetime, float]] | None
+    _tick_spots: dict[datetime, float]
     hass: HomeAssistant
 
     if TYPE_CHECKING:
@@ -384,6 +389,38 @@ class _ProfilesMixin:
         at October 2026's prices.
         """
         return self.rlp_weights_for_blend(blend) or _held_curve(self.hass, "rlp", blend)
+
+    def month_register_source(self) -> RegisterSource:
+        """The tick's register source (``month_registers``): the hours it bills
+        the running month's index on, the cache with the curve it fetched
+        (``_billable_spots``, the ``elif rlp_weighted`` mean of
+        ``_tick_month_means``), and the curves it weighs them on, the
+        entry's own: none while it holds none, as after a restart, when the
+        tick takes the plain mean and the card is not rebuilt."""
+        spots, today = self._register_hours()
+        return registers_for(
+            spots,
+            today,
+            self._rlp_weights or None,
+            self._spp_weights or None,
+            self._rlp_blend,
+        )
+
+    def _register_hours(self) -> tuple[dict[datetime, float], date]:
+        """The tick's billed hours and the day, merged again only when the
+        cache's generation or size, the tick's curve or the day moved: a merge
+        of a year is about 24 ms of a Raspberry Pi 4, and a tick that resolves
+        its card again asks for these a dozen times."""
+        today = dt_util.now().date()
+        stamp = (
+            self._spot_generation,
+            len(self._historical_spots),
+            frozenset(self._tick_spots.items()),
+            today,
+        )
+        if self._register_merged is None or self._register_merged[0] != stamp:
+            self._register_merged = (stamp, self._billable_spots(self._tick_spots))
+        return self._register_merged[1], today
 
     def quoted_spp_weights(self) -> SppWeights | None:
         """The solar curve a comparison credits an SPP-indexed feed-in on, or

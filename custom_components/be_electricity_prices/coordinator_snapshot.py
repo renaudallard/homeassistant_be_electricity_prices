@@ -51,6 +51,7 @@ from .const import (
 from .energy_fund import non_residential_fund
 from .excise_law import protected_excise, standard_excise
 from .fluvius import cached_network_ceiling
+from .month_registers import RegisterSource, register_stamp
 from .providers import get as get_extractor
 from .providers._pdf import is_missing_card_error, is_transient_fetch_error
 from .providers._rates import Contract
@@ -167,6 +168,7 @@ class _SnapshotMixin:
     _snapshot_excise: tuple[float | None, float | None]
     _snapshot_energy_fund: float | None
     _snapshot_month: tuple[int, int] | None
+    _snapshot_registers: RegisterSource | None
     _snapshot_fetched_at: datetime | None
     _snapshot_probe_key: str | None
     _snapshot_schema_version: int
@@ -268,7 +270,9 @@ class _SnapshotMixin:
         is read after every restart. The month is the last input: the
         resolver reads the ceiling of the year it runs in, so a December card
         held into January kept the ceiling of a year that had ended. Every
-        input is stamped, and any of them moving re-resolves.
+        input is stamped, and any of them moving re-resolves. So is the
+        day-ahead a Bolt variable card is rebuilt on for the running month
+        (``month_registers.register_stamp``), which grows every day.
         """
         if self._snapshot_raw is None:
             return
@@ -283,6 +287,7 @@ class _SnapshotMixin:
         excise = _excise_now()
         fund = non_residential_fund(dt_util.now().year)
         month = _month_now()
+        registers = register_stamp(self)
         if (
             self._snapshot_annual_kwh == annual_kwh
             and self._snapshot_power_term == power_term
@@ -293,6 +298,7 @@ class _SnapshotMixin:
             and self._snapshot_excise == excise
             and self._snapshot_energy_fund == fund
             and self._snapshot_month == month
+            and self._snapshot_registers == registers
         ):
             return
         self._snapshot = _resolve_snapshot(
@@ -307,6 +313,7 @@ class _SnapshotMixin:
         self._snapshot_excise = excise
         self._snapshot_energy_fund = fund
         self._snapshot_month = month
+        self._snapshot_registers = registers
 
     def _set_snapshot(self, snap: SupplierSnapshot | None) -> None:
         """Keep the card as parsed and resolve this entry's VAT preference.
@@ -347,6 +354,7 @@ class _SnapshotMixin:
         self._snapshot_excise = _excise_now()
         self._snapshot_energy_fund = non_residential_fund(dt_util.now().year)
         self._snapshot_month = _month_now()
+        self._snapshot_registers = register_stamp(self)
         # What _save_persistent stamps: the running schema, for every card the
         # running extractor parsed. The replayed blob and an archive row an
         # older parser read are stamped their own afterwards; without the reset

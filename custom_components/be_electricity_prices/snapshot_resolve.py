@@ -97,6 +97,7 @@ from .fluvius import (
     ensure_area_terms,
     tariff_sheet_held,
 )
+from .month_registers import on_indices_of, resolve_month_registers
 from .network_archive import fields_for as archived_network
 from .network_year import (
     billed_outside_its_year,
@@ -813,9 +814,13 @@ def _resolve_snapshot(
     """
     month = delivery_month or dt_util.now().date()
     professional = is_professional(snap.supplier, snap.contract)
-    # First the green option, which the card prints on its own basis beside
+    # Before anything moves a rate: a card billed on its month's own index per
+    # register is rebuilt on them, as if it had printed them, while its
+    # feed-in formula is still on it.
+    resolved = resolve_month_registers(snap, entry, month)
+    # Then the green option, which the card prints on its own basis beside
     # the formula it is added to, so every VAT step below moves the two alike.
-    resolved = resolve_green_option(snap, green=_green_option(entry, snap))
+    resolved = resolve_green_option(resolved, green=_green_option(entry, snap))
     # Then every figure below is put onto the card's VAT basis, which is the
     # month's rate where the card's own was an assumption.
     resolved = resolve_vat_rate(resolved, month, professional=professional)
@@ -922,6 +927,12 @@ def _proxy_for_month(
     off that year's sheet (``network_year``): held into a later year, or
     standing in for a month of an earlier one, which bills that month off
     its own year's sheet where ``current`` holds the card's table.
+
+    A Bolt variable card is rebuilt on the month it bills
+    (``resolve_month_registers``), and ``current`` on the running month's
+    register indices: its rates are rebuilt on the month's own, or put back
+    on the quarter's the card prints where the month cannot be averaged
+    (``on_indices_of``), and the month's feed-in figures taken with them.
     """
     today = _resolve_snapshot(entry, raw)
     month = _resolve_snapshot(entry, raw, delivery_month=year_month, stand_in=True)
@@ -937,6 +948,12 @@ def _proxy_for_month(
     out = current
     if changes:
         out = replace(out, taxes=replace(out.taxes, **changes))
+    if getattr(current.energy, "register_months", False) or getattr(
+        month.energy, "register_months", False
+    ):
+        out = replace(
+            out, energy=on_indices_of(out, month).energy, injection=month.injection
+        )
     dso = str(entry.data.get(CONF_DSO, ""))
     network = month.dsos.get(dso)
     if (

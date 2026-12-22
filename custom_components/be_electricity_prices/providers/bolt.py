@@ -656,7 +656,9 @@ async def settle_month(
     held: SupplierSnapshot,
 ) -> SupplierSnapshot:
     """``held``, a variable card's month, re-priced on the indices its
-    quarter settled at.
+    quarter settled at: the nearest an entry with no day-ahead source has to
+    the month's own, which one with a source bills instead
+    (``month_registers``).
 
     The card prints its rates at the last closed quarter's indices and bills
     the delivery quarter's, so the month's own card runs a quarter behind:
@@ -939,8 +941,9 @@ EXTRACTOR = SupplierExtractor(
             # fetches. Set on the variable cards too, where it is redundant
             # beside the flag below, which is the harmless direction.
             spot_indexed_injection=True,
-            # The variable cards settle on the delivery quarter's index, which
-            # an entry holding a key is re-priced on (``quarter_indexed``).
+            # The variable cards bill each month on its own index per register,
+            # which an entry with a day-ahead source is re-priced on
+            # (``month_registers``).
             month_indexed_energy=c.settlement,
             quarter_hourly_option=c.settlement,
         )
@@ -953,4 +956,5 @@ EXTRACTOR = SupplierExtractor(
     settles_on_next_card=True,
     settle_month=settle_month,
     stand_in_reference=stand_in_reference,
+    month_registers=True,
 )

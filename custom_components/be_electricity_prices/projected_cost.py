@@ -125,9 +125,10 @@ _KEYED_SPOT_BASIS = (
 
 
 def index_period(energy: object) -> str:
-    """The period a month leg's index covers, as its basis names it: Bolt's
-    variable cards settle on the delivery quarter's, every other on the
-    month's."""
+    """The period a month leg's index covers, as its basis names it: a
+    quarter-indexed leg's the delivery quarter's (Luminus ComfyFlex), every
+    other the month's, Bolt's variable cards included where an entry's
+    day-ahead rebuilds them on it (``month_registers``)."""
     return "quarter" if getattr(energy, "quarter_indexed", False) else "month"
 
 

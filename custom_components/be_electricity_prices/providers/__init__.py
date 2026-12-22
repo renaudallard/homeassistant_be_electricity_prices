@@ -147,6 +147,13 @@ def reads_cards_by_day(supplier_id: str | None) -> bool:
     return extractor is not None and extractor.fetch_on_day is not None
 
 
+def bills_register_months(supplier_id: str | None) -> bool:
+    """Whether the supplier bills a quarter-indexed card each month on that
+    month's own index per meter register (``SupplierExtractor.month_registers``)."""
+    extractor = EXTRACTORS.get(supplier_id or "")
+    return extractor is not None and extractor.month_registers
+
+
 def withdrawn_on(supplier_id: str | None, contract_id: str | None) -> date | None:
     """The first day this product was no longer sold (``Contract.withdrawn``),
     or ``None`` while it is, read from the registry for the reason

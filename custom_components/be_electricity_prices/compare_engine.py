@@ -109,6 +109,7 @@ class _SweepEngine(_HouseholdMixin):
         self.hass = hass
         self.config_entry = config_entry
         self._compare = overrides
+        self._quoted_month = None
 
     async def fill_ytd_column(
         self, sweep: dict[str, Any], coord: Any
@@ -384,8 +385,11 @@ class _SweepEngine(_HouseholdMixin):
                     rlp_index_weights=_coordinator_rlp_index_weights(
                         self.config_entry, snap, quoted=True
                     ),
+                    # On the card the walk bills, resolved for the row: a Bolt
+                    # variable card credits figures per register only once its
+                    # settlement is resolved.
                     spp_weights=_coordinator_spp_weights(
-                        self.config_entry, snap, own_entry=None
+                        self.config_entry, resolved, own_entry=None
                     ),
                     # The own row's days, which after a recorded switch the
                     # entry's settings no longer give.

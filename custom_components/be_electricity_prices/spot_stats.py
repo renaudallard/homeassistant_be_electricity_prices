@@ -32,7 +32,7 @@ toward a day that has not been billed."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from statistics import fmean
 from typing import Any
 
@@ -71,10 +71,12 @@ from .providers._rates import (
     SpotMonthlyRates,
     VariableRates,
 )
+from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
 from .synergrid import (
     RlpWeights,
     SppWeights,
+    spp_hour_weight,
 )
 
 
@@ -350,8 +352,7 @@ def _spp_month_mean(
     num = 0.0
     den = 0.0
     for ts, price in bucket.get((year, month), ()):
-        utc = ts.astimezone(UTC)
-        weight = weights.get((utc.month, utc.day, utc.hour))
+        weight = spp_hour_weight(weights, ts)
         if weight is None:
             continue
         num += price * weight
@@ -444,9 +445,8 @@ def _energy_month_spot(
     Shared by the year-to-date walk, the backfill and the live tick so all
     three resolve a month-indexed energy leg against the same number.
 
-    A quarter-indexed leg (Bolt) takes its delivery quarter's mean instead,
-    memoised under ``(year, -quarter)`` so it never meets a month's key, and
-    falls back to the month's own when the quarter is too thinly cached.
+    A quarter-indexed leg takes its quarter's mean, keyed ``(year, -quarter)``
+    apart from the months', or the month's own where the quarter is thin.
     """
     realised = getattr(energy, "index_realised", None)
     if realised is not None:
@@ -490,7 +490,7 @@ def index_window_start(
     ``start`` and priced on ``snapshot`` alone, with the entry settings
     ``data``: ``start`` itself where each hour reads its own spot (issue #84),
     the first day of its quarter for an energy leg billed on the quarter's
-    index (Bolt), and of its month for one billed on the month's index or a
+    index (Luminus ComfyFlex), and of its month for one billed on the month's index or a
     credited feed-in that is (``_injection_on_month_mean``). From the start
     date alone an entry signed on 22 October 2026 was billed the month on
     0,129 instead of 0,164 EUR/kWh. The earlier days are read for the index
@@ -519,13 +519,10 @@ def _quarter_mean(
 ) -> float | None:
     """The mean of the quarter holding (year, month), to date while it runs.
 
-    RLP-weighted when ``rlp_weights`` is given, else plain. Bolt settles its
-    variable cards on "la moyenne ponderee par le RLP des prix par quart
-    d'heure belges" of the quarter, and on the cards of September and October
-    2026 the Walloon DSOs' curve reproduces every printed index of the third
-    quarter to 0,01 EUR/MWh at quarter-hour resolution. The cache is hourly,
-    which leaves 139,14 against a printed 139,36 in the third quarter and
-    100,00 against 100,09 in the second, 0,03 and 0,01 c/kWh on the bill.
+    RLP-weighted when ``rlp_weights`` is given, else plain: Luminus
+    ComfyFlex, and a Bolt month its own indices cannot be taken for
+    (``month_registers``), whose Walloon curve gives 139,14 for the printed
+    139,36 of the third quarter of 2026 from the hourly cache.
 
     ``None`` when a month of the quarter that has closed is thinly cached,
     the same guard the month mean applies, and the caller falls back to the
@@ -689,13 +686,14 @@ def _spp_weighting_enabled(
 ) -> bool:
     """True when this entry actually uses SPP-weighted injection.
 
-    Two ways in, both requiring the injection regime (nothing else reads the
+    Three ways in, all requiring the injection regime (nothing else reads the
     credit, and the profile is a 52 MB download):
 
       * the CARD indexes its injection on Belpex_SPP (energie.be Variabel).
         Not optional: resolving that formula against any other mean roughly
         doubles the credit in a sunny month.
       * the expert custom monthly-average or fixed contract opted in by hand.
+      * Bolt's feed-in per register on its variable settlement, with spots.
 
     For the custom route the contract + injection-mode conditions matter:
     without them a stale flag left after switching a monthly or fixed entry
@@ -704,7 +702,9 @@ def _spp_weighting_enabled(
     discarded."""
     if entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_INJECTION:
         return False
-    if _injection_is_spp_indexed(snapshot):
+    if _injection_is_spp_indexed(snapshot) or (
+        spots_available(entry.data) and credits_registers(snapshot)
+    ):
         return True
     return (
         entry.data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM

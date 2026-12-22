@@ -218,6 +218,7 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
         "rows": [RankedRow(label="Eneco Zon & Wind Flex", annual=1272.75, is_own=True)],
         "labels": {},
         "household": SimpleNamespace(
+            spot_dict={},
             today_local=dt_util.now().date(),
             ytd_from=date(dt_util.now().year, 1, 1),
             current_snapshot=spliced,
@@ -283,6 +284,7 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
         # leaves it: that is the condition the bug lived in.
         "labels": {"Mega Online Fixed": ("mega", "online_fixed")},
         "household": SimpleNamespace(
+            spot_dict={},
             today_local=dt_util.now().date(),
             ytd_from=date(dt_util.now().year, 1, 1),
             current_snapshot=object(),
@@ -369,6 +371,7 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
         taxes=TaxOverlay(federal_excise=0.04, energy_contribution=0.0, vat_rate=0.21),
     )
     household = SimpleNamespace(
+        spot_dict={},
         today_local=dt_util.now().date(),
         ytd_from=date(dt_util.now().year, 1, 1),
         current_snapshot=object(),
@@ -491,6 +494,7 @@ async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
         return {(m.year, m.month) for m in months if m in cache.get(contract, set())}
 
     household = SimpleNamespace(
+        spot_dict={},
         today_local=today,
         ytd_from=ytd_window_start(entry, today),
         current_snapshot=object(),
@@ -629,6 +633,7 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
         return None if own is None else own + 250.0
 
     household = SimpleNamespace(
+        spot_dict={},
         today_local=today,
         ytd_from=ytd_window_start(entry, today),
         current_snapshot=object(),
@@ -766,6 +771,7 @@ async def test_the_running_month_does_not_split_the_year_to_date_column(
         return {(m.year, m.month) for m in months if m in _months(contract)}
 
     household = SimpleNamespace(
+        spot_dict={},
         today_local=today,
         ytd_from=ytd_window_start(entry, today),
         current_snapshot=object(),
@@ -901,6 +907,7 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
         ],
         "labels": {"OCTA+ Fixed Impact": ("octaplus", "octaplus_fixed_impact", False)},
         "household": SimpleNamespace(
+            spot_dict={},
             today_local=today,
             ytd_from=ytd_from,
             current_snapshot=object(),
@@ -2071,6 +2078,7 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
         held = month <= 10 or november_held
         cache[("mega", contract, "wallonia", key)] = own if held else None
     household = SimpleNamespace(
+        spot_dict={},
         today_local=today,
         ytd_from=date(2026, 1, 1),
         current_snapshot=own,

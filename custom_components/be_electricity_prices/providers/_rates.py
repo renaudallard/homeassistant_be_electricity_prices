@@ -315,11 +315,19 @@ class VariableRates:
     # Which DSO blend of the RLP profile the weighting uses (see ``RlpBlend``).
     # Only read when ``rlp_indexed``; the default is Eneco's distinct-curve mean.
     rlp_blend: RlpBlend = "distinct"
-    # True when the index is the delivery QUARTER's rather than the month's:
-    # Bolt prints "Belpex Q3 2026" and settles the quarter on its RLP-weighted
-    # mean. The re-price keys on it as on ``month_indexed``, which such a card
-    # leaves False so a version without this flag bills the printed rates.
+    # True when the card prints its rates at the last closed QUARTER's
+    # indices: Bolt prints "Belpex Q3 2026". The re-price keys on it as on
+    # ``month_indexed``, which such a card leaves False so a version without
+    # this flag bills the printed rates. Bolt bills each month on its own
+    # indices, which only an entry with a day-ahead source can compute
+    # (``register_months``); one without settles the quarter on the next
+    # quarter's card. Luminus ComfyFlex bills the quarter itself.
     quarter_indexed: bool = False
+    # Set on a resolved leg, never on a card as parsed: the rates are the
+    # card's formula at the delivery month's own index per meter register and
+    # CWaPE band (``month_registers.resolve_month_registers``), so the leg is
+    # billed as month indexed, each register on its own spread.
+    register_months: bool = False
     # True when the index is a forward price the supplier publishes BEFORE the
     # delivery month, so the printed rates are that month's own and are billed
     # as printed. Engie's Easy Variable indexes on ENDEX101, the month-ahead

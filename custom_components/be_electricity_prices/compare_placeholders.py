@@ -303,7 +303,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 fetched_snapshot = fetched.row.snapshot
             other_raw = fetched_snapshot
             other_snap = await self._engine._resolve_quoted(
-                target_entry, fetched_snapshot
+                target_entry, fetched_snapshot, hh.spot_dict
             )
             other_card = other_snap
             if own_contract:
@@ -796,11 +796,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 # spot-indexed target's cost. Fetched into a copy of the
                 # coordinator, so a read-only comparison neither mutates live
                 # coordinator state nor has the next tick persist it.
-                borrowed = self._compare.get(CONF_API_KEY) or current.get(CONF_API_KEY)
-                keyless = bool(
-                    self._compare.get(CONF_KEYLESS_SPOTS)
-                    or current.get(CONF_KEYLESS_SPOTS)
-                )
+                borrowed, keyless = self._engine._page_day_ahead()
                 if borrowed or keyless:
                     # Isolated: this wants the target's own year, not whatever
                     # the entry happens to hold. From the first day of the

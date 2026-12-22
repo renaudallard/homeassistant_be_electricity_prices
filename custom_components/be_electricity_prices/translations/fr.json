@@ -275,7 +275,7 @@
           "quarter_hourly": "Facturation au quart d'heure"
         },
         "data_description": {
-          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où votre mois est facturé sur la moyenne pondérée RLP du trimestre auquel il appartient, activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
+          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où chaque mois est facturé sur sa propre moyenne pondérée RLP, registre par registre (avec les prix day-ahead récupérés ; sans eux, sur les prix imprimés sur la carte), activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
         }
       }
     },
@@ -716,7 +716,7 @@
           "quarter_hourly": "Facturation au quart d'heure"
         },
         "data_description": {
-          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où votre mois est facturé sur la moyenne pondérée RLP du trimestre auquel il appartient, activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
+          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où chaque mois est facturé sur sa propre moyenne pondérée RLP, registre par registre (avec les prix day-ahead récupérés ; sans eux, sur les prix imprimés sur la carte), activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
         }
       },
       "compare_direct_debit": {
@@ -736,7 +736,7 @@
           "quarter_hourly": "Facturation au quart d'heure"
         },
         "data_description": {
-          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où votre mois est facturé sur la moyenne pondérée RLP du trimestre auquel il appartient, activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
+          "quarter_hourly": "Affiché uniquement si votre fournisseur laisse le choix. Frank Energie : désactivé pour les prix horaires imprimés sur la carte, activé si vous avez basculé votre compte sur les prix au quart d'heure dans l'application. Bolt : désactivé pour la facturation variable, où chaque mois est facturé sur sa propre moyenne pondérée RLP, registre par registre (avec les prix day-ahead récupérés ; sans eux, sur les prix imprimés sur la carte), activé pour la facturation dynamique, où chaque quart d'heure est facturé à sa propre valeur Belpex. La formule est identique, seul l'indice de marché qu'elle lit change."
         }
       },
       "bill": {

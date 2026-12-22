@@ -50,8 +50,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_QUARTER_HOURLY, CONF_SOLAR_REGIME, SOLAR_REGIME_INJECTION
+from .month_registers import bills_own_month
 from .providers import EXTRACTORS
-from .providers._settle import settled_stand_in
+from .providers._settle import credits_registers, settled_stand_in
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .snapshot_month_rows import monthly_rows_to_store, restore_monthly_rows
 from .snapshot_resolve import _proxy_for_month, _resolve_snapshot
@@ -79,13 +80,11 @@ def _reference(
 ) -> tuple[str, date] | None:
     """The card a stand-in month's feed-in settles on, for an entry credited
     figures per register on its variable settlement, or None."""
-    inj = None if current is None else current.injection
     if (
         extractor.stand_in_reference is None
         or not _reads_reference(entry)
-        or inj is None
-        or not inj.spp_redistributed
-        or inj.slot_indexed
+        or not credits_registers(current)
+        or (entry is not None and bills_own_month(entry, current, year_month))
     ):
         return None
     return extractor.stand_in_reference(contract, year_month, dt_util.now().date())
@@ -108,11 +107,13 @@ async def stand_in_for_month(
 
     Given the card it was resolved from as ``current_raw``, with the federal
     levies the month owes (``_proxy_for_month``) and the feed-in figures of
-    its own quarter, rebuilt on the reference card's indices. A reference
-    that cannot be read leaves an entry with a day-ahead source credited per
-    slot on the card's formula, as the dynamic settlement is, rather than at
-    the current card's figures, another quarter's, while the backfill waits
-    for the read (``reference_failed``). One without a source is credited
+    its own month where an entry with a day-ahead source has them taken,
+    the reference card then not read (``_reference``, ``bills_own_month``),
+    else of its own quarter, rebuilt on the reference card's indices. A reference that
+    cannot be read leaves an entry with a day-ahead source credited per slot
+    on the card's formula, as the dynamic settlement is, rather than at the
+    current card's figures, another quarter's, while the backfill waits for
+    the read (``reference_failed``). One without a source is credited
     the current card's figures, as such an entry is wherever a card prints
     one. The reference is read even without ``current_raw``, so the warm-up
     fills it for the walks that bill.
@@ -173,6 +174,13 @@ def reference_failed(
         or extractor.stand_in_reference is None
         or not _reads_reference(entry)
     ):
+        return False
+    if bills_own_month(
+        entry,
+        getattr(getattr(entry, "runtime_data", None), "_snapshot", None),
+        year_month,
+    ):
+        # The month takes its own feed-in, not that card's.
         return False
     ref = extractor.stand_in_reference(contract, year_month, dt_util.now().date())
     return ref is not None and snapshot_months.month_card_failed(

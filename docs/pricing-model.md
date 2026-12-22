@@ -511,16 +511,37 @@ closed month settles on the next card's BELIX as the variable card's does, and
 the splice hands `ImpactRates.index_realised` to the banded leg, so a keyed
 entry bills it with no day-ahead cache for the month.
 
-Bolt's variable cards index on the QUARTER: the October 2026 card prints its
-rates at "Belpex Q3 2026", the RLP-weighted mean of the Walloon DSOs' curve, one
-index per meter register and CWaPE band, and bills the quarter it delivers in.
-`VariableRates.quarter_indexed` marks them, and `_month_indexed_leg` re-prices
-on it as on `month_indexed`, which these cards leave False: a version that
-predates the quarter flag then keeps billing the printed rates rather than one
-month's mean with no per-register spread. `_quarter_leg` (`cohort_legs.py`)
-carries each register's spread from the mono index on its base, and
-`_energy_month_spot` resolves the leg on the quarter's mean, quarter to date
-while it runs. See [providers/bolt.md](providers/bolt.md#quarterly-index).
+Bolt's variable cards print their rates at the QUARTER's indices, "Belpex Q3
+2026" on the October 2026 card, one RLP-weighted mean of the Walloon DSOs'
+curve per meter register and CWaPE band, and bill each month on its own: "le
+prix de votre energie est calcule sur la base du prix du marche de
+l'electricite de ce mois-ci", which the household's invoices of July to
+September 2026 bear out (issue #223). `VariableRates.quarter_indexed` marks
+the card as printed, and `_month_indexed_leg` re-prices on it as on
+`month_indexed`, which these cards leave False: a version that predates the
+quarter flag then keeps billing the printed rates rather than one month's
+mean with no per-register spread. With a day-ahead source the card is rebuilt
+in `_resolve_snapshot` on its month's own index per register
+(`month_registers.resolve_month_registers`): the mean of the month's hours of
+that register weighted by the load profile, on the weekday 07:00-22:00 day
+and the CWaPE bands its one table for all regions is computed on (over the
+third quarter of 2026 the hourly cache gives 139,14 / 147,50 / 131,96 for the
+printed 139,36 / 147,78 / 132,12), every rate set to the card's formula at its
+register's index (`settled_registers`) and the leg flagged `register_months`,
+`month_indexed` and no longer `quarter_indexed`. `_quarter_leg`
+(`cohort_legs.py`) carries each register's spread from the mono index on its
+base, so the month bills its own spreads, and `_energy_month_spot` resolves
+the mono on the month's mean like any month-indexed card. No `index_realised`
+is recorded: the mono is the day-ahead's own mean, as the price history takes
+it. A closed month is rebuilt only where the cache holds it from its first day
+to its last, and the running month on its days so far each tick its
+day-ahead grows (`register_stamp`). The feed-in figures of the variable settlement are rebuilt
+the same way on the SPP-weighted means (`settled_spp_registers`), which loads
+the solar profile for such an entry (`_spp_weighting_enabled`). Without a
+day-ahead source, or for a closed month too thinly cached to average, the
+quarter path stands: the printed rates, and the next quarter's card settling
+them (`bolt.settle_month`), or the quarter's mean where a key exists but the
+month cannot be averaged. See [providers/bolt.md](providers/bolt.md#quarterly-index).
 Luminus ComfyFlex and ComfyFlex+ index on the quarter too, on its plain Belpex,
 but print a formula per meter register, which `_quarter_leg` bills as it stands
 rather than as a spread; their feed-in formula, on the same index, is
@@ -545,15 +566,16 @@ its feed-in card still names the month before or its monthly block is not
 read, or no two cards of the range are printed at one index (`_range_index`),
 the other leg settling meanwhile; a card misprinted or with its block unread
 settles its energy on the index two other cards agree on. Bolt's variable
-cards settle a quarter at a time: the next quarter's card prints that quarter's
+cards settle a quarter at a time for an entry with no day-ahead source: the next quarter's card prints that quarter's
 index for each meter register and Impact band, each rate is rebuilt on the
 month's formula at its own index (`settled_registers`), and the mono index is
 recorded; its variable folder addresses no card by month either, so the next
 card is the live one. Luminus ComfyFlex settles a quarter at a time on the index
 the first card of the next quarter names, every register on its own pair. A
 signing cohort bills such a month on its own formula at
-each of those indices (`_on_settled_quarter`, `cohort_legs.py`), not on the
-spreads its signing card printed.
+each of those indices (`_on_settled_quarter`, `cohort_legs.py`), or at the
+month's own where the card was rebuilt on them, not on the spreads its signing
+card printed.
 
 A signing cohort without a key bills a settled month the same way as one with a
 key: `_cohort_legs` keeps the signing card's coefficients whenever the month

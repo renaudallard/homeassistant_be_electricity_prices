@@ -398,8 +398,8 @@ async def _cohort_legs(
         # None when no archive holds the signing month's card.
         if snap_start is not None:
             archived_snap = snap_start
-            # A settled month of a later Bolt quarter bills each register on
-            # that quarter's own spread, not the one the signing card prints.
+            # A Bolt month bills each register on its own month's spread, or
+            # its quarter's once settled, not the one the signing card prints.
             cohort = _cohort_energy_from_archived(
                 _on_settled_quarter(snap_start, month_snapshot or current_snapshot)
             )

@@ -284,10 +284,11 @@ def _extract_energy(
         # October 2026 card, which the card calls "le prix de vente base sur
         # la valeur Belpex la plus recente". The bill is "calcule sur base de
         # l'indice applicable pendant la periode pour laquelle vous etes
-        # facture", so the leg is quarter indexed: an entry with an ENTSO-E
-        # key re-prices the formula on the delivery quarter's index, and a
-        # keyless one bills the printed rates until the quarter closes and the
-        # next quarter's card settles it (bolt.settle_month). The coefficients
+        # facture", "le prix du marche de l'electricite de ce mois-ci": an
+        # entry with a day-ahead source bills each month on its own index per
+        # register (month_registers.py), and one without bills the printed
+        # rates until the quarter closes and the next quarter's card settles
+        # it (bolt.settle_month). The coefficients
         # are also the other settlement the card sells, per quarter-hour,
         # which resolve_settlement_grid builds when the entry says so. Carried
         # on every variable card, not only where the box is ticked, because

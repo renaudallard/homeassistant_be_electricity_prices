@@ -83,6 +83,7 @@ from .injection import (
     _historical_injection_rate,
 )
 from .meter_daily import _resolve_daily_kwh
+from .month_registers import walking_registers
 from .pricing import MeterType, renewables_eur_per_kwh, static_breakdown
 from .providers._rates import (
     DynamicRates,
@@ -199,6 +200,9 @@ def window_welcome_credit(
     )
 
 
+# A Bolt variable month is rebuilt on what this walk bills it on: its
+# day-ahead, the curve it takes the month's index on and its solar curve.
+@walking_registers
 async def _compute_current_year_cost(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,

@@ -37,6 +37,7 @@ import contextlib
 import logging
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -47,9 +48,11 @@ from homeassistant.util import dt as dt_util
 from .cohort import signing_month_snapshot, ytd_window_start
 from .compare_inputs import (
     _credit_year,
+    _detached_spot_view,
     _draw_year_spot,
     _effective_regime,
     _HouseholdQuote,
+    _keyless_stale_spots,
     _label_for_contract,
     _label_for_supplier,
     _months_billed,
@@ -104,6 +107,12 @@ from .meter_hourly import (
     _hour_of_day_shares,
     _measured_hour_weights,
     _measured_hourly,
+)
+from .month_registers import (
+    RegisterSource,
+    registers_for,
+    registers_from,
+    wants_month_registers,
 )
 from .pricing import MeterType
 from .providers import get as get_extractor
@@ -160,11 +169,16 @@ class _HouseholdMixin:
     # value: a valued class attribute would change hasattr() and instance-dict
     # behaviour. __init__ over there is what actually creates these.
     _compare: dict[str, Any]
+    # The page's running month, fetched once (_page_month).
+    _quoted_month: tuple[tuple[Any, ...], Any] | None
     config_entry: ConfigEntry
     hass: HomeAssistant
 
     async def _resolve_quoted(
-        self, entry: ConfigEntry, snap: SupplierSnapshot
+        self,
+        entry: ConfigEntry,
+        snap: SupplierSnapshot,
+        window: dict[datetime, float],
     ) -> SupplierSnapshot:
         """``snap`` resolved for ``entry``, a quote's proxy, once this year's
         network sheet is read for a card that prices another year.
@@ -181,7 +195,81 @@ class _HouseholdMixin:
         await ensure_delivery_year_sheet(
             async_get_clientsession(self.hass), entry.data, snap, dt_util.now().year
         )
-        return _resolve_snapshot(entry, snap)
+        if not wants_month_registers(entry, snap):
+            return _resolve_snapshot(entry, snap)
+        # A Bolt variable card is billed on the running month's own register
+        # indices, as the entry on it is, which the quote's proxy has no
+        # coordinator to read: they are taken from the month fetched into a
+        # copy of the household's, as the month mean below is. Once a day per
+        # page, as a sweep quotes every Bolt variable card on the same month.
+        with registers_from(await self._quote_registers(snap, window)):
+            return _resolve_snapshot(entry, snap)
+
+    async def _quote_registers(
+        self, snap: SupplierSnapshot, window: dict[datetime, float]
+    ) -> RegisterSource | None:
+        """The running month a quote of ``snap`` takes its register indices
+        on, or ``None`` while the household's entry is not set up: the page's
+        month (:meth:`_page_month`) with ``window``, the page's day-ahead, the
+        hours the month mean is taken on, and the curves it weighs them on,
+        the installation's where the household holds none (``quoted_*``)."""
+        coord = getattr(self.config_entry, "runtime_data", None)
+        if coord is None:
+            return None
+        view = await self._page_month(coord, window)
+        spots, today = view._register_hours()
+        blend = str(getattr(snap.energy, "rlp_blend", ""))
+        return registers_for(
+            spots,
+            today,
+            view.quoted_rlp_weights(blend),
+            view.quoted_spp_weights(),
+            blend,
+        )
+
+    def _page_day_ahead(self) -> tuple[str | None, bool]:
+        """The key typed on the page or the entry's, and the keyless setting
+        ticked on either: every day-ahead read of the page goes through
+        them."""
+        current = self.config_entry.data
+        return (
+            self._compare.get(CONF_API_KEY) or current.get(CONF_API_KEY),
+            bool(
+                self._compare.get(CONF_KEYLESS_SPOTS) or current.get(CONF_KEYLESS_SPOTS)
+            ),
+        )
+
+    async def _page_month(self, coord: Any, window: dict[datetime, float]) -> Any:
+        """The running month fetched once for the page and the day, with the
+        key typed on the page or the entry's, into a copy of the household's
+        day-ahead, or into an empty one where that is stale
+        (``_keyless_stale_spots``): the month mean the household's sides bill
+        (``compare_spots._household_spots``) and the register indices a
+        quote is rebuilt on, one fetch for both, so they cannot part.
+
+        Beside ``window``, the page's day-ahead, the hours its month mean
+        merges in (``_billable_spots``), which every caller hands in."""
+        current = self.config_entry.data
+        today = dt_util.now().date()
+        key = (today, *self._page_day_ahead())
+        held = self._quoted_month
+        if held is not None and held[0] == key:
+            held[1]._tick_spots = window
+            return held[1]
+        first = today.replace(day=1)
+        view = _detached_spot_view(
+            coord,
+            isolate=_keyless_stale_spots(
+                current, coord._historical_spots, first, today
+            ),
+        )
+        # A failed fetch leaves the hours held: the day-ahead mean or the
+        # card's rates then stand, and the next ask fetches again.
+        with contextlib.suppress(Exception):
+            await view._ensure_historical_spots(first, today, key[1], keyless=key[2])
+            self._quoted_month = (key, view)
+        view._tick_spots = window
+        return view
 
     async def _target_side(
         self,
@@ -230,7 +318,7 @@ class _HouseholdMixin:
             quarter_hourly=quarter_hourly,
             meter=meter,
         )
-        resolved = await self._resolve_quoted(target_entry, snap)
+        resolved = await self._resolve_quoted(target_entry, snap, hh.spot_dict)
         return meter, dso_mode, target_entry, resolved
 
     async def _resolve_household(
@@ -368,12 +456,7 @@ class _HouseholdMixin:
             )
             or compare_spot_injection
         )
-        # The key typed on the page or the entry's, and the keyless setting
-        # ticked on either: every day-ahead read below goes through them.
-        spot_key = self._compare.get(CONF_API_KEY) or current.get(CONF_API_KEY)
-        spot_keyless = bool(
-            self._compare.get(CONF_KEYLESS_SPOTS) or current.get(CONF_KEYLESS_SPOTS)
-        )
+        spot_key, spot_keyless = self._page_day_ahead()
         if need_spot and not spot_dict and (spot_key or spot_keyless):
             from .api import fetch_day_ahead_or_fallback
 
@@ -645,6 +728,7 @@ class _HouseholdMixin:
             hour_weights=hour_weights,
             inj_hour_weights=inj_hour_weights,
             rolling_inj_kwh=rolling_inj_kwh,
+            month_view_for=partial(self._page_month, coord, spot_dict),
         )
         current_per_kwh: float | None = None
         current_export_per_kwh: float | None = None

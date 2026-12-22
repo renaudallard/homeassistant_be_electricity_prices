@@ -70,7 +70,7 @@ import tempfile
 import zipfile
 import zlib
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path, PurePosixPath
 from typing import IO, Any, Final, get_args
@@ -160,6 +160,15 @@ _PKG_REL_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 # Hourly weights keyed by (month, day, hour) in UTC.
 SppWeights = dict[tuple[int, int, int], float]
+
+
+def spp_hour_weight(weights: SppWeights, ts: datetime) -> float | None:
+    """The solar profile's weight for the hour at ``ts``, keyed by its UTC
+    hour, or ``None`` where the profile has no row for it."""
+    utc = ts.astimezone(UTC)
+    return weights.get((utc.month, utc.day, utc.hour))
+
+
 # (LOCAL month, day, hour) -> the hour's share of the year's residential load.
 # Local, not UTC: Synergrid keys the RLP workbook's Year / Month / Day / h
 # columns in Belgian local time with DST, and Eneco's published Belpex-RLP-M is

@@ -63,6 +63,7 @@ from .injection import _injection_bakes_to_month_mean, _injection_needs_spot
 from .providers import effective_kind
 from .providers import get as get_extractor
 from .providers._rates import SpotMonthlyRates
+from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
 from .snapshot_resolve import (
     QUOTED_ANNUAL_INJECTION_KWH,
@@ -228,12 +229,18 @@ def _coordinator_spp_weights(
 
     The curve is the entry's own, else what the installation holds
     (``quoted_spp_weights``). Never downloaded from here; with neither, the walk
-    keeps the printed figure as it always did.
+    keeps the printed figure as it always did. A foreign card crediting its
+    feed-in at figures per register (Bolt's variable settlement) takes it too
+    where the entry has a day-ahead source: each month's figures are its own
+    solar-weighted means (``month_registers``), as on the household's row.
     """
     if not (
         _spp_weighting_enabled(own_entry, snapshot)
         if own_entry is not None
-        else _injection_is_spp_indexed(snapshot)
+        else (
+            _injection_is_spp_indexed(snapshot)
+            or (spots_available(entry.data) and credits_registers(snapshot))
+        )
     ):
         return None
     coord = getattr(entry, "runtime_data", None)

@@ -84,6 +84,7 @@ from .fees import FirstYearVolume
 from .first_year import first_year_volume
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet
 from .injection import _injection_hourly_on_cohort
+from .month_registers import resolving_on, walk_registers
 from .period_cards import period_card
 from .pricing import DsoTariffMode, MeterType
 from .providers import get as get_extractor
@@ -535,6 +536,17 @@ async def _build_context(
         else snapshot_raw
     )
     await ensure_year_sheets(coordinator._session, entry, raw, years)
+    index_weights = rlp_weights if rlp_index_weights is None else rlp_index_weights
+    # A Bolt variable month is rebuilt on the curves this run takes its index
+    # and credit on, an earlier contract's own blend included.
+    registers = walk_registers(
+        entry,
+        snap,
+        getattr(coordinator, "_historical_spots", None),
+        dt_util.now().date(),
+        index_weights,
+        spp_weights,
+    )
     return _BackfillContext(
         region=region,
         day_start=day_start_for(entry.data),
@@ -544,15 +556,18 @@ async def _build_context(
         regime=entry.data.get(CONF_SOLAR_REGIME, "none"),
         # Cache per-month snapshot lookups so a 365-day window touches at
         # most 12 archive fetches.
-        snap_for=_month_snapshot_cache(
-            hass,
-            coordinator._session,
-            extractor,
-            contract,
-            region,
-            snap,
-            entry,
-            current_raw=raw,
+        snap_for=resolving_on(
+            lambda _day: registers,
+            _month_snapshot_cache(
+                hass,
+                coordinator._session,
+                extractor,
+                contract,
+                region,
+                snap,
+                entry,
+                current_raw=raw,
+            ),
         ),
         # Entries whose injection is SPP-weighted - a card that indexes on
         # Belpex_SPP, or a custom monthly entry that opted in - price the
@@ -560,9 +575,7 @@ async def _build_context(
         # YTD credit so the backfill meets it at the seam.
         spp_weights=spp_weights,
         rlp_weights=rlp_weights,
-        rlp_index_weights=(
-            rlp_weights if rlp_index_weights is None else rlp_index_weights
-        ),
+        rlp_index_weights=index_weights,
         month_spp_cache={},
         month_mean_cache={},
         # A card whose injection is a per-hour spot formula with no printed

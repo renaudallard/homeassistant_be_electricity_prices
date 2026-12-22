@@ -1104,19 +1104,28 @@ def test_the_direct_debit_help_names_no_count_of_mega_products() -> None:
             assert found.group(1) is None, (name, flow, found.group(0))
 
 
-def test_the_settlement_help_bills_bolt_variable_on_its_quarter() -> None:
-    """Bolt's variable cards bill the RLP-weighted index of the quarter
-    delivered (docs/providers/bolt.md, Quarterly index), where the help on
-    the settlement box said the month's."""
+def test_the_settlement_help_bills_bolt_variable_on_its_month() -> None:
+    """Bolt's variable cards bill each month on its own RLP-weighted index
+    per meter register (docs/providers/bolt.md, Quarterly index, issue #223),
+    where the help on the settlement box said the quarter's, and only with a
+    day-ahead source: without one the printed rates stand."""
     import json
     from pathlib import Path
 
+    english = (
+        "its own RLP-weighted average for each meter register (with day-ahead"
+        " prices fetched; without them, on the printed rates)"
+    )
     words = {
-        "strings.json": "RLP-weighted average of the quarter",
-        "translations/en.json": "RLP-weighted average of the quarter",
-        "translations/fr.json": "moyenne pondérée RLP du trimestre",
-        "translations/nl.json": "RLP-gewogen gemiddelde van het kwartaal",
-        "translations/de.json": "RLP-gewichteten Mittel seines Quartals",
+        "strings.json": english,
+        "translations/en.json": english,
+        "translations/fr.json": "sa propre moyenne pondérée RLP, registre par registre"
+        " (avec les prix day-ahead récupérés ; sans eux, sur les prix imprimés",
+        "translations/nl.json": "zijn eigen RLP-gewogen gemiddelde per register (met"
+        " opgehaalde day-ahead prijzen; zonder, op de prijzen die de tariefkaart",
+        "translations/de.json": "seinem eigenen RLP-gewichteten Mittel je Register"
+        " abgerechnet wird (mit abgerufenen Day-Ahead-Preisen; ohne sie zu den"
+        " Preisen der Tarifkarte)",
     }
     root = Path("custom_components/be_electricity_prices")
     for name, quarter in words.items():

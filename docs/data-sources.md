@@ -542,8 +542,8 @@ rather than being re-saved indefinitely (`coordinator_persist.py`). Persisted ke
 are ISO strings; a naive one is treated as UTC on load (`coordinator_persist.py`).
 It is fetched from the first day of the year-to-date window's quarter
 (`quarter_start`, `spot_stats.py`), though no hour before the window is billed:
-a month index reads the whole month and Bolt's the whole quarter the window
-opens in, whether it is the entry's own or that of a card the comparison pages
+a month index reads the whole month and a quarter's (Luminus ComfyFlex, a Bolt
+variable card on its quarter path) the whole quarter the window opens in, whether it is the entry's own or that of a card the comparison pages
 price on this cache. It is kept for a trailing year (`_prune_historical_spots`,
 `coordinator_spots.py`), not cut at 1 January: the projection and the compare
 page credit a static card's per-slot feed-in on the past year's closed days,
@@ -1086,8 +1086,10 @@ than a single rule (the first three checked to the cent against the published
 - `wallonia` is the Walloon DSOs' curve alone, found by a column name starting
   "ORES". Bolt's variable cards print a quarterly index, "Belpex Q3 2026", that
   this curve's quarter mean reproduces in every region, to 0,01 EUR/MWh at
-  quarter-hour resolution for all six indices of the third quarter; a sheet
-  with no ORES column is refused the same way.
+  quarter-hour resolution for all six indices of the third quarter, and the
+  same curve weights each month's own register means a Bolt variable month is
+  billed on (`month_registers.py`); a sheet with no ORES column is refused the
+  same way.
 
 Two further choices, common to every blend, were settled the same way:
 
@@ -1240,7 +1242,10 @@ injects) mostly in the cheap midday hours the SPP down-weights: measured over a
 high-solar month the plain mean ran ~22% above the SPP-weighted value. When the
 expert custom monthly-average mode opts into SPP-weighted injection, the
 coordinator computes that weighted average itself from the profile plus the
-ENTSO-E prices it already caches.
+ENTSO-E prices it already caches. A Bolt variable injection entry with a
+day-ahead source (an ENTSO-E key or the keyless setting) loads it too: its
+variable settlement credits each month's feed-in at the SPP-weighted mean over
+each meter register's and CWaPE band's hours (`month_registers.py`).
 
 ### What it fetches and how
 

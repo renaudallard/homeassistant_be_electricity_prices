@@ -419,8 +419,9 @@ over a recorder already holding those days.
 
 A month-indexed energy leg holds the running month's index to 31 December, set
 as the leg's `index_realised`, the way the rolling year cost holds a variable
-card's printed rate; Bolt's variable cards hold the running quarter's to date,
-and `energy_basis` names the quarter. Unknown (`energy_basis` says why) on a dynamic contract,
+card's printed rate; Luminus ComfyFlex holds the running quarter's to date, as a
+Bolt variable card does for a month its own indices cannot be taken for
+(`month_registers.py`), and `energy_basis` names the quarter. Unknown (`energy_basis` says why) on a dynamic contract,
 on a feed-in credit that follows the spot price per slot on the injection
 regime, while the running month has no index yet, and while the feed-in credit
 has no rate yet (a month-indexed credit printing no figure, before the month's
@@ -925,7 +926,12 @@ one the entry's tick holds, else the installation's shared curves, so a call
 never loads one into the entry. An hour to come with no day-ahead, and a
 month whose index is not out yet, take the last closed month's spot of
 their register (`_later_spot`), which is walked for that even when the
-window starts later and fails nothing. The window is refused by `check_months`, and a
+window starts later and fails nothing. A Bolt variable month is resolved
+after the day-ahead is fetched, on those hours and its own year's curve
+(`walk_registers`, `month_registers.py`), the ones its single index is
+taken on, as the year-to-date walk resolves it; a month after this one on
+the card in hand at the last closed month's indices (`ahead_of`), the month
+its single index comes from. The window is refused by `check_months`, and a
 month that cannot be priced fails with `window_not_priced`. The answer's
 keys are described in the README's energy_rate section.
 

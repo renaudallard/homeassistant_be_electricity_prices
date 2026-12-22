@@ -196,12 +196,14 @@ _REGISTER_RATES = (
 def settled_registers(
     energy: VariableRates, indices: Mapping[str, float]
 ) -> VariableRates | None:
-    """A quarter-indexed leg recomputed at the indices its quarter settled at.
+    """A leg indexed per register recomputed at the indices its period
+    settled at, or stands at so far.
 
     Bolt prints one formula and bills it on an index per meter register and
-    CWaPE band, the quarter's RLP-weighted mean over that register's hours,
-    so each rate is rebuilt on the formula at its own index (``indices``, by
-    rate). The single meter's is recorded as ``index_realised``, which is
+    CWaPE band, the RLP-weighted mean over that register's hours of the
+    month (``month_registers``), or of the quarter as its next card prints
+    it, so each rate is rebuilt on the formula at its own index
+    (``indices``, by rate). The single meter's is recorded as ``index_realised``, which is
     what a keyed entry's monthly leg resolves on; that leg reads each
     register's spread off these rates (``cohort_legs._quarter_leg``), so it
     bills them too. ``None``, settling nothing, when the leg has no formula
@@ -232,7 +234,9 @@ def _register_indices(energy: VariableRates) -> dict[str, float]:
 # CWaPE band on a Walloon card.
 _SPP_REGISTERS = ("current", "peak", "offpeak")
 _SPP_BANDS = ("impact_eco", "impact_medium", "impact_pic")
-_SPP_REGISTER_RATES = _SPP_REGISTERS + _SPP_BANDS
+# Both, as the legs name their rates: the registers a month's indices are
+# keyed by, for the energy and the feed-in alike (``month_registers``).
+_REGISTERS_AND_BANDS = _SPP_REGISTERS + _SPP_BANDS
 
 
 def settled_spp_registers(
@@ -301,6 +305,14 @@ def settles_registers(inj: InjectionRates) -> bool:
     return inj.spp_redistributed and inj.factor is not None and inj.base is not None
 
 
+def credits_registers(snap: SupplierSnapshot | None) -> bool:
+    """Whether ``snap`` credits its feed-in at figures per register, the
+    variable settlement of a leg :func:`settles_registers` (its formula is
+    dropped there, ``_settlement_grid._spp_redistributed``)."""
+    inj = getattr(snap, "injection", None)
+    return inj is not None and inj.spp_redistributed and not inj.slot_indexed
+
+
 def _spp_register_indices(inj: InjectionRates) -> dict[str, float]:
     """The index each register figure of a leg :func:`settled_spp_registers`
     built stands at, read back through its formula."""
@@ -308,7 +320,7 @@ def _spp_register_indices(inj: InjectionRates) -> dict[str, float]:
         return {}
     return {
         field: (rate - inj.base) / inj.factor
-        for field in _SPP_REGISTER_RATES
+        for field in _REGISTERS_AND_BANDS
         if (rate := getattr(inj, field)) is not None
     }
 

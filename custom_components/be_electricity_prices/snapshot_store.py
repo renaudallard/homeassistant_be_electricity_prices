@@ -834,7 +834,8 @@ def next_card_not_out(
     """Whether the live card held for ``key`` is dated before the month that
     follows ``year_month``, while that month runs. A card indexed on its
     delivery quarter (Bolt) reads both as quarters: its months settle on the
-    card of the quarter after.
+    card of the quarter after, which an entry with a day-ahead source then
+    bills on its months' own indices instead (``month_registers``).
 
     A supplier settling a month in place reads the next card off its live
     address (``SupplierExtractor.settle_month``), a download and a parse on

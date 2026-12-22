@@ -654,6 +654,8 @@ _ENERGY_OPTIONAL_KEYS = (
     "tier_base",
     # And by resolve_green_option, on the same terms.
     "green_option_base",
+    # And by resolve_month_registers.
+    "register_months",
     # Engie's Easy Variable, indexed on a forward price its card names.
     "forward_indexed",
 )

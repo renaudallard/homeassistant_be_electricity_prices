@@ -24,7 +24,7 @@ Related reading:
 | Publication shape | Monthly PDF card per contract, at a predictable CDN URL; a public HTML listing page links every current PDF | `bolt.py` |
 | Fetch transport | `fetch_pdf_text_layout` (pdfplumber, layout-aware) | `bolt.py` |
 | Probe | the card's address and its `Last-Modified`, the Online card's too for Plenty Online | `bolt.py` |
-| Archive | The `fix` folder (`bolt_fix`, `bolt_plenty_fix` and their professional twins) is monthly-archived back to 2024-01; the variable folder has no month-addressable card and falls back to the current snapshot, credited its own quarter's feed-in figures off the fixed card of the quarter after (`stand_in_reference`), while a variable month the card archive holds settles in place on the next quarter's card (`settle_month`) | `bolt.py` |
+| Archive | The `fix` folder (`bolt_fix`, `bolt_plenty_fix` and their professional twins) is monthly-archived back to 2024-01; the variable folder has no month-addressable card and falls back to the current snapshot, rebuilt on the month's own register indices and feed-in where the entry has a day-ahead source and the month can be averaged (`month_registers.py`), else credited its own quarter's feed-in figures off the fixed card of the quarter after (`stand_in_reference`), while a variable month the card archive holds settles in place on the next quarter's card (`settle_month`) | `bolt.py` |
 | VAT convention | Prices are VAT-incl; `vat_rate=0.0` | `bolt.py`, `base.py` |
 
 Bolt's PDFs are the reason this extractor exists in its current form. They are around 5 MB each,
@@ -649,8 +649,8 @@ dynamic settlement, and `is_settled` asks for it: the September 2026 rows settle
 the third quarter's table before the figures were read, a replay then put the second quarter's
 back, and counted settled on the energy alone they credited 3,40 c/kWh where 6,21 settled, asked
 again by neither the month cache nor the archive. A next card whose feed-in rows do not read
-settles the energy and leaves the month `provisional`. The running quarter stands at the previous
-quarter's figures, as the card prints them, key or not
+settles the energy and leaves the month `provisional`. Without a day-ahead source the running
+quarter stands at the previous quarter's figures, as the card prints them
 (`test_the_variable_settlement_credits_the_spp_figures_per_register`,
 `test_a_walloon_meter_is_credited_the_single_spp_figure`, `tests/test_bolt.py`).
 
@@ -1023,8 +1023,11 @@ October 2026, beside a table headed `Belpex Q3 2026`: 139,36 EUR/MWh for a singl
 day, 132,12 night and exclusive night, and 102,42 / 153,31 / 180,89 for the Eco / Medium / Pic
 bands. The card defines the index as "la moyenne pondérée par le RLP des prix par quart d'heure
 belges", calls the printed rates "le prix de vente basé sur la valeur Belpex la plus récente", and
-bills on "l'indice applicable pendant la période pour laquelle vous êtes facturé". So the printed
-`Prix mensuel` is last quarter's index, and the bill is the delivery quarter's.
+bills on "l'indice applicable pendant la période pour laquelle vous êtes facturé", "le prix du
+marché de l'électricité de ce mois-ci". So the printed `Prix mensuel` is last quarter's index, and
+the bill is each delivery month's own: the household's invoices of July, August and September 2026
+(issue #223) moved every month, by day from 0,13686 to 0,21714 EUR/kWh, and their feed-in figures
+are the card's formula at each month's SPP-weighted register means to about 1 EUR/MWh.
 
 Of the RLP blends, the Walloon DSOs' curve alone (`rlp_blend = "wallonia"`, the ORES columns,
 `synergrid.py`) reproduces every one of the third quarter's six printed indices to 0,01 EUR/MWh
@@ -1038,25 +1041,64 @@ quarter and 100,00 against 100,09 for the second, 0,03 and 0,01 c/kWh.
 `month_indexed_energy`, so the flow offers the ENTSO-E key. The card leaves `month_indexed`
 False: a version that predates `quarter_indexed` reads that flag alone and would re-price the
 card on one month's mean with no per-register spread and the Impact bands in every
-configuration, so it keeps billing the printed rates instead. With a key,
-`_quarter_leg` (`cohort_legs.py`) builds the monthly leg: the formula on the mono index, and each
-register and band on the same formula with the spread the card prints between its index and the
-mono one, read as its printed rate less the printed mono rate. `_energy_month_spot`
-(`spot_stats.py`) resolves it on the quarter's RLP-weighted mean, quarter to date while it runs,
-for the year-to-date walk, the backfill and, through `_quarter_index` (`coordinator_spots.py`), the
-live price, the projections and the comparison page's own row. A closed month of the quarter too
-thinly cached falls back to the month's own mean, so the day-ahead history is fetched from the
-quarter's first day even for an entry billing from a later start date (`quarter_start` on the
-tick, `index_window_start` on the backfill, `spot_stats.py`). The Impact bands bill only on the Impact
-configuration and a night circuit keeps its own rate (`energy_eur_per_kwh`, `pricing.py`).
+configuration, so it keeps billing the printed rates instead.
 
-The spreads are the last closed quarter's, the only ones the card prints. They moved by 0,6 to
-2,4 EUR/MWh between the second and third quarter of 2026: priced on the October card, the second
+With a day-ahead source (an ENTSO-E key or the keyless setting), `_resolve_snapshot` rebuilds the
+card on the month it bills (`resolve_month_registers`, `month_registers.py`, from the extractor's
+`month_registers` capability): each register's index is the load-profile-weighted mean of the
+month's hours in that register, on the schedule above and the CWaPE bands (`is_offpeak` in
+Flanders, `dso_impact_band`), the exclusive night on the night register's as the card prints one
+figure for both, and every rate is the card's formula at its index (`settled_registers`). Over the
+third quarter of 2026 that gives back the card's table to 0,1 to 0,6 EUR/MWh from the hourly cache;
+on the Walloon schedule the day and night would come to 164,39 and 120,16. The leg is flagged
+`register_months` and `month_indexed`, no longer `quarter_indexed`, so `_quarter_leg`
+(`cohort_legs.py`) builds the monthly leg on the month's own spreads and every reader takes the
+month path: `_energy_month_spot` (`spot_stats.py`) resolves the mono on the month's mean for the
+year-to-date walk, the backfill, the live price, the projections and the comparison page. The
+rebuilt card records no `index_realised`, which drops the quarter a row was settled on: the
+month's mono index is the day-ahead's mean, which the walks work out from the same hours and the
+price history takes as such (`on_day_ahead`, `price_history.py`). A closed month is rebuilt only
+where the cache holds it from its first day to its last, so a month cut short by the year's prune
+keeps the quarter path rather than bill a part month's mean. The running month is rebuilt on its
+days so far whenever the day-ahead grows (`register_stamp`, `_reresolve_snapshot`, on
+`_spot_generation`). Each caller rebuilds a month on the hours and curves it bills it on, so a
+register's spread rides on the very index it bills, and one taken on other hours or another curve
+would move every register (`RegisterSource`, `registers_for`, which keeps a source for as long as
+its inputs stand: the hours and their prices compared in full, so the tick and the walks over the
+same hours share one, and the curves by identity). The tick: the cache with the curve it fetched (`_tick_spots`, the hours its
+month mean merges in) and the entry's own curves, none while it holds none, as after a restart,
+when its mean is the plain one and the card is not rebuilt (`month_register_source`); it resolves
+the card again after its own fetch. Every year-to-date walk, the entry's own, an earlier contract
+of a switch and each comparison row alike: its own day-ahead, the curve it takes the month's index
+on and its solar curve (`walk_registers`, around `_compute_current_year_cost` by
+`walking_registers`), the energy_rate action on the hours it fetches and each year's own curve
+(`energy_rate.py`), and the backfill
+the same (`walk_registers`, `resolving_on`). A quote: the page's month with the page's day-ahead,
+on the installation's curves where the household holds none (`_quote_registers`), as the
+comparison's month mean is taken; a Bolt row's year column is handed the solar curve for its
+figures per register (`_coordinator_spp_weights`). A month
+no archive holds takes its own indices too (`_proxy_for_month`, `on_indices_of`), as does a signing
+cohort's card (`_on_settled_quarter`). A register the running month has no hour of yet (the day
+register over a month's first weekend) stands at the month's single index so far, and so does a
+register whose hours the profile weighs at nothing, in a closed month too: the solar profile
+weighs December's whole evening Pic band at 0, which credits no kWh there. Coverage is judged on
+the hours held, not on their weights. A closed month with a register no hour falls in, a closed month too thinly cached and an entry without the load
+profile keep the quarter path: the printed rates settled on
+the next quarter's card, or with a day-ahead source the quarter's mean (`_quarter_index`,
+`coordinator_spots.py`), for which the day-ahead history is fetched from the quarter's first day
+(`quarter_start` on the tick, `index_window_start` on the backfill, `spot_stats.py`). The Impact
+bands bill only on the Impact configuration and a night circuit keeps its own rate
+(`energy_eur_per_kwh`, `pricing.py`).
+
+On the quarter path the spreads are the last closed quarter's, the only ones the card prints.
+They moved by 0,6 to 2,4 EUR/MWh between the second and third quarter of 2026, and far more from
+month to month: July 2026's night register stood above its day one, September's well below.
+Between the second and third quarter, priced on the October card, the second
 quarter comes out 0,06 c/kWh high by day, 0,13 low at night, 0,32 low on Eco and 0,26 high on
 Medium, against about 4,9 c/kWh on every register in the third quarter before, when the
 second quarter's printed rates were billed. A month of a closed quarter settled on the next
-quarter's card carries that quarter's own spreads (see [Settlement](#settlement)). Without a key
-the running quarter bills the printed rates. The quarter-hour settlement box is unaffected: it
+quarter's card carries that quarter's own spreads (see [Settlement](#settlement)). Without a day-ahead
+source the running quarter bills the printed rates. The quarter-hour settlement box is unaffected: it
 bills the same formula per quarter-hour.
 
 The table is checked against the price it stands beside. `check_quarter_table` (`_bolt_cards.py`)
@@ -1079,7 +1121,7 @@ to 0,005 c/kWh.
 
 ### Settlement
 
-A closed quarter's months settle on the indices the next quarter's card prints, keyed or not
+A closed quarter's months settle on the indices the next quarter's card prints
 (`settle_month`, `bolt.py`, flagged with `settles_on_next_card`). Billed on its own card, a
 keyless entry ran a quarter behind: September 2026 printed 14,18 c/kWh at the second quarter's
 100,09 EUR/MWh, where the third quarter's 139,36 gives 19,05, 25% low on every September kWh.
@@ -1089,14 +1131,15 @@ and CWaPE band, and `settled_registers` (`_settle.py`) rebuilds each rate on the
 formula at its own index, recording the mono one as `index_realised`. Every variable card on file
 prints the same seven indices for a quarter, the professional and Plenty Online cards included.
 
-A keyed entry bills the same rates: `_energy_month_spot` (`spot_stats.py`) takes
-`index_realised` over its own quarter mean, which the hourly cache leaves 0,22 EUR/MWh short of
-the printed one, and `_quarter_leg` reads each register's spread off the settled rates. A
-contract signed on an earlier card bills a settled month on its own formula at that quarter's
-index for every register and band: `_on_settled_quarter` (`cohort_legs.py`) rebuilds the signing
-card's rates on the settled month's indices before the leg is built, where the signing card's
-spreads, a quarter or more old, billed the third quarter of 2026 0,06 to 0,32 c/kWh off per
-register.
+An entry with a day-ahead source bills its months on their own indices instead (see
+[Quarterly index](#quarterly-index)): the month's rebuild overrides the quarter a row was settled
+on, `index_realised` included, and only a month it cannot be taken for keeps these rates, which
+`_energy_month_spot` (`spot_stats.py`) then bills on `index_realised` over its own quarter mean.
+A contract signed on an earlier card bills a month on its own formula at the indices the month is
+billed on, for every register and band: `_on_settled_quarter` (`cohort_legs.py`) rebuilds the
+signing card's rates on them before the leg is built, the month's own where the month was rebuilt
+on them, its settled quarter's otherwise, where the signing card's spreads, a quarter or more
+old, billed the third quarter of 2026 0,06 to 0,32 c/kWh off per register.
 
 It is in place, as at TotalEnergies: the variable folder addresses no card by month, so the next
 quarter's card is only ever the live one, fetched off the listing. Until the quarter has closed,
@@ -1135,6 +1178,12 @@ was ever titled July. The archive files such a card, which has no end date, unde
 it is seen in force in as well as the month it names (`_seen_in_force`,
 `scripts/archive_cards.py`), so from now on a month like those has a row of its own card.
 
+A stand-in month an entry with a day-ahead source can average is billed on its own register
+indices and credited its own feed-in figures (`_proxy_for_month`, `month_registers.py`): no fixed
+card is read for it, by the walk, the warm-up or the backfill (`bills_own_month`). What follows is
+for the others: an entry with no day-ahead source, and a month the day-ahead does not hold from its
+first day to its last.
+
 The fixed cards print the same SPP-weighted table for the quarter before theirs, the single row
 of three indices before April 2026 (`quarter_injection_indices`), are archived by month, and carry
 the figures their table stands for (`with_table_figures`, `_bolt_cards.py`), which the fixed card
@@ -1151,8 +1200,9 @@ one that cannot be had, which is where the months of 2024 land. Where the fixed 
 source is credited the month per quarter-hour on the formula, as the dynamic settlement is,
 nothing for an hour without a spot, and one without a source the current card's figures, as it is
 billed the printed figures wherever a card prints them; the backfill of an entry whose stand-in
-reads the card, one on the injection regime and the variable settlement, waits for it as for a
-month's own (`reference_failed`), and no other entry does. The fixed cards read are kept in the entry's own blob
+reads the card, one on the injection regime and the variable settlement whose month is not billed
+on its own indices, waits for it as for a month's own (`reference_failed`), and no other entry
+does. The fixed cards read are kept in the entry's own blob
 (`reference_cards`, `reference_rows_to_store`), which keeps only its own contract's months, so a
 restart does not read them again. The fixed cards' labels are not read: the April 2026 card as
 Bolt serves it now names the second quarter over the first quarter's indices.

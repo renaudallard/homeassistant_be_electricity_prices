@@ -369,7 +369,7 @@ class _PricesMixin:
             # From the first day of the window's quarter. An entry billing from
             # its contract start date bills no hour before it, which is what
             # issue #84 asked for, but a month index reads the whole month and
-            # Bolt's the whole quarter the window opens in, and this cache is
+            # a quarter's the whole quarter the window opens in, and this cache is
             # what the comparison pages price every other card on: a dynamic
             # household signed on 22 October had a month-indexed card priced
             # on 22 to 31 October, 4 EUR of its October. At most a quarter,
@@ -461,13 +461,17 @@ class _PricesMixin:
             )
             energy_mean = plain_mean
             if getattr(priced.energy, "quarter_indexed", False):
-                # Bolt bills the quarter's index, to date while it runs.
+                # Luminus ComfyFlex bills the quarter's index, to date while it
+                # runs, and so does a Bolt card its month's own indices could
+                # not be taken for (``month_registers``).
                 quarter = self._quarter_index(
                     priced.energy, now_local.year, now_local.month, spot_prices
                 )
                 if quarter is not None:
                     energy_mean = quarter
             elif rlp_weighted:
+                # A Bolt variable card rebuilt on the month's registers took
+                # them on these hours and this curve (``month_register_source``).
                 weighted = self._rlp_weighted_month_mean(
                     now_local.year, now_local.month, spot_prices
                 )

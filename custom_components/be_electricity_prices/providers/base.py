@@ -631,6 +631,11 @@ class SupplierExtractor:
     # Belpex-RLP, which only its indexation document lists). A contract signed
     # on one is billed each month on it (``quarter_indices.py``).
     quarter_indices: QuarterIndexFetcher | None = None
+    # Set where a quarter-indexed card is billed each month on that month's
+    # own index per meter register (Bolt's variable cards, "calcule sur la
+    # base du prix du marche de l'electricite de ce mois-ci"), which an entry
+    # with a day-ahead source computes (``month_registers.py``).
+    month_registers: bool = False
     # Set when the supplier has announced it is leaving the residential
     # market: the date its contracts stop being supplied, and the registry
     # id of the supplier taking them over. Two effects, both deliberate:
