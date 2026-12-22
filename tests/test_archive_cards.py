@@ -6957,15 +6957,15 @@ def test_the_rows_the_replay_could_not_read_are_filed(tmp_path: Path) -> None:
     assert _run_unreplayable_step(work, "") == {}
 
 
-@pytest.mark.parametrize("width", [300, 70_000])
+@pytest.mark.parametrize(("width", "count"), [(300, 5686), (70_000, 3)])
 def test_the_rows_the_replay_could_not_read_fit_one_issue(
-    tmp_path: Path, width: int
+    tmp_path: Path, width: int, count: int
 ) -> None:
     """A replay that reads no row lists every one of them, 5686 on 7
     December 2026, and GitHub refuses an issue body over 65,536 characters.
     The body lists whole lines while they fit and counts the rest; the
     fingerprint still names every row."""
-    rows = [f"acme/acme_fix/wallonia/{n:04d}-01" for n in range(5686)]
+    rows = [f"acme/acme_fix/wallonia/{n:04d}-01" for n in range(count)]
     listed = "".join(f"{row}: {'é' * width}\n" for row in rows)
     filed = _run_unreplayable_step(tmp_path / "work", listed)
     body = filed["body"]
