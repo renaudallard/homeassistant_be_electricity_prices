@@ -255,8 +255,9 @@ async def test_each_hour_is_weighted_on_its_own_years_curve(
     weights = seen["rlp_weights"]
     assert weights[(12, 31, 23)] == 1.0
     assert weights[(1, 1, 0)] == 2.0
-    # Whole months only: nothing of November or February.
-    assert (11, 30, 12) not in weights and (2, 1, 0) not in weights
+    # Whole quarters only: nothing of September or April.
+    assert (10, 1, 0) in weights and (3, 31, 23) in weights
+    assert (9, 30, 12) not in weights and (4, 1, 0) not in weights
 
 
 async def test_a_year_without_a_curve_prices_as_metered(
@@ -299,13 +300,18 @@ async def test_the_curve_of_a_window_over_a_year() -> None:
     assert got[(2, 3, 12)] == 2.0
     assert got[(7, 1, 12)] == 1.0
 
-    # Three days of March weight the whole of March, for its month mean.
-    march = await bill_cost.window_curve(
-        curve, date(2025, 3, 10), date(2025, 3, 12), bill_cost._local_key
-    )
-    assert march is not None
-    assert (3, 1, 0) in march and (3, 31, 23) in march
-    assert (4, 1, 0) not in march and (2, 28, 23) not in march
+    # Three days of a quarter weight the whole of it, for its month's mean and
+    # its own: Eneco's old quarterly Flex took November alone for the quarter,
+    # 238,10 EUR/MWh instead of 215,72.
+    for month in (1, 2, 3):
+        quarter = await bill_cost.window_curve(
+            curve, date(2025, month, 10), date(2025, month, 12), bill_cost._local_key
+        )
+        assert quarter is not None
+        assert (1, 1, 0) in quarter and (3, 31, 23) in quarter
+        assert (4, 1, 0) not in quarter and (12, 31, 23) not in quarter
+    assert bill_cost._quarter_end(date(2026, 12, 31)) == date(2026, 12, 31)
+    assert bill_cost._quarter_end(date(2026, 4, 1)) == date(2026, 6, 30)
 
     async def none(_y: int) -> None:
         return None

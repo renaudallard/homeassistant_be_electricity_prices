@@ -87,6 +87,7 @@ from .spot_stats import (
     _rlp_blend_for,
     _spp_weighting_enabled,
     own_day_ahead,
+    quarter_start,
     spots_available,
 )
 from .ytd_cost import _compute_current_year_cost
@@ -143,6 +144,10 @@ def _month_end(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
+def _quarter_end(day: date) -> date:
+    return _month_end(quarter_start(day) + timedelta(days=62))
+
+
 async def window_curve(
     curve_for: Callable[[int], Awaitable[Curve | None]],
     start: date,
@@ -151,18 +156,18 @@ async def window_curve(
 ) -> Curve | None:
     """A profile for the days ``start`` to ``end``, each hour weighted on
     the curve of its own local year (``curve_for``), or None where a year
-    has none. The rest of the months the days fall in are filled first,
-    from their own year's curve, for a month mean weighted on it; the
-    window's hours then take their keys over."""
+    has none. The rest of the quarters the days fall in are filled first,
+    from their own year's curve, for a month's or a quarter's mean weighted
+    on it; the window's hours then take their keys over."""
     window = _hours(start, end)
-    months = _hours(start.replace(day=1), _month_end(end))
+    quarters = _hours(quarter_start(start), _quarter_end(end))
     curves: dict[int, Curve | None] = {}
-    for year in sorted({dt_util.as_local(hour).year for hour in months}):
+    for year in sorted({dt_util.as_local(hour).year for hour in quarters}):
         curves[year] = await curve_for(year)
     if any(curve is None for curve in curves.values()):
         return None
     out: Curve = {}
-    for hour in (*months, *window):
+    for hour in (*quarters, *window):
         curve = curves[dt_util.as_local(hour).year]
         key = key_of(hour)
         if curve is not None and key in curve:
@@ -310,8 +315,10 @@ async def window_cost(
     priced = coordinator._priced or snapshot
     allocating = entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_COMPENSATION
     extractor = get_extractor(entry.data[CONF_SUPPLIER])
-    # The day-ahead of whole months, for a month mean the days are priced on.
-    fetched_to = min(_month_end(end), today)
+    # The day-ahead of whole months, for a month mean the days are priced on,
+    # and of whole quarters for a quarter's.
+    quarterly = getattr(priced.energy, "quarter_indexed", False)
+    fetched_to = min(_quarter_end(end) if quarterly else _month_end(end), today)
     # The years another year's profile curve stood in for (``_profile``).
     profiles: list[JsonValueType] = []
     coordinator._spot_prune_holds += 1
