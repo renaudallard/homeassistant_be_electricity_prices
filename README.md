@@ -2176,7 +2176,10 @@ the year: their feed-in is not credited against no consumption. A wired
 consumption meter that has never recorded anything bills nothing at all. If
 the injection meter stops instead, or records nothing at all, the
 consumption is still billed and only the feed-in is left out, which makes
-the year read high rather than low; the card names that meter too. An
+the year read high rather than low; the card names that meter too. When every
+meter of an entry goes at once, as when their integration is replaced, the
+card names each one that was removed, renamed, disabled or excluded from the
+recorder. An
 injection meter that starts later, because the panels came later in the
 year, is expected, cuts nothing and is not named, and its feed-in is
 credited from the day its statistics start. Without a solar regime the

@@ -4539,8 +4539,18 @@ _REPAIR_ISSUE_KINDS = (
 )
 
 
+@pytest.fixture
+def meters_recorded() -> Iterator[None]:
+    """Count the stubbed meters as ones Home Assistant records."""
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_meters.unrecorded_meters",
+        return_value=[],
+    ):
+        yield
+
+
 async def test_a_stopped_register_is_named_in_repairs_and_cleared(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, meters_recorded: None
 ) -> None:
     """A pair is billed only where both halves report, so a register that went
     silent leaves the running cost short with no error at all. The daily
@@ -4635,7 +4645,7 @@ async def test_a_stopped_register_is_named_in_repairs_and_cleared(
 
 
 async def test_a_restart_the_same_day_reads_no_meter_for_the_day(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, meters_recorded: None
 ) -> None:
     """The yearly volume, the yearly feed-in and the register check each read
     a year of every meter, once a day, and were kept in memory only: every
@@ -4954,7 +4964,7 @@ async def test_a_recorder_that_does_not_answer_keeps_the_day_results(
 
 
 async def test_a_register_a_total_bills_for_has_its_own_wording(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, meters_recorded: None
 ) -> None:
     """A broken register whose side the totals sensor bills in full raised
     the card saying the running cost reads low, which was false. It is still
@@ -5138,7 +5148,7 @@ async def test_no_injection_repairs_card_without_a_solar_regime(
 
 
 async def test_a_silent_meter_side_is_named_in_repairs(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, meters_recorded: None
 ) -> None:
     """A consumption meter that stopped while feed-in carries on is left out
     of both sides by the walks, which reads low with nothing else to say why.

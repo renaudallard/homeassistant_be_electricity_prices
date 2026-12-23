@@ -37,6 +37,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CoreState
 from homeassistant.util import dt as dt_util
 
 from .cohort import ytd_window_start
@@ -53,13 +54,27 @@ from .energy_meters import (
     noting_failed_reads,
     unrecorded_meters,
 )
-from .meter_daily import _measured_kwh
+from .meter_daily import MeasuredKwh, _measured_kwh
 from .meter_hourly import _metered_sides
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _billed_meters(
+    ids: tuple[str | None, str | None, str | None], measured: MeasuredKwh
+) -> list[str | None]:
+    """The meters of a side its kWh are billed off, or all of them where it
+    measured nothing: the totals sensor beside a working register pair, and
+    the pair it stands in for, leave the cost as it is."""
+    day_id, night_id, total_id = ids
+    if not measured.days_with_data:
+        return list(ids)
+    if day_id and night_id and not measured.covered:
+        return [day_id, night_id]
+    return [total_id]
 
 
 class _MeterReadsMixin:
@@ -201,12 +216,14 @@ class _MeterReadsMixin:
                 self.hass, self.entry, start, today, warn=True
             )
             (covered if measured.covered else faults).append(measured.pair_fault)
-            # A side that measured nothing names the meters Home Assistant
-            # records nothing for, which read no day and nothing live.
-            if not measured.days_with_data:
-                faults += unrecorded_meters(
-                    self.hass, _kwh_sensor_ids(self.entry, "consumption")
-                )
+            # And the meters Home Assistant records nothing for any more: with
+            # all of an entry's gone at once, as when their integration is
+            # replaced, no other meter carries on to compare them with, and
+            # the cost stood still with nothing said.
+            gone = unrecorded_meters(
+                self.hass,
+                _billed_meters(_kwh_sensor_ids(self.entry, "consumption"), measured),
+            )
             # The injection pair too, the one injection wiring whose half can
             # go silent. Not without a solar regime: the bill does not read
             # those meters, so a broken one leaves nothing short.
@@ -219,8 +236,12 @@ class _MeterReadsMixin:
                     (covered if injected.covered else faults).append(
                         injected.pair_fault
                     )
-                if not injected.days_with_data:
-                    faults += unrecorded_meters(self.hass, ids)
+                gone += unrecorded_meters(self.hass, _billed_meters(ids, injected))
+            if gone and self.hass.state is not CoreState.running:
+                # A sensor with no registry entry has no state until its
+                # integration is up: asked again on the next tick.
+                return False
+            faults += gone
             # And a side that went silent under the other, which the pair
             # check cannot see: the walks leave a silent consumption meter's
             # days out of both sides and a silent injection meter's feed-in

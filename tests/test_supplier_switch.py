@@ -19,7 +19,7 @@ import aiohttp
 import pytest
 from homeassistant import data_entry_flow
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -2991,6 +2991,55 @@ def _spans(spans: dict[str, tuple[date, date]]) -> Iterator[None]:
         patch.object(energy_meters, "_recorder_hourly_kwh", new=hourly),
     ):
         yield
+
+
+async def test_meters_gone_together_are_named(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A meter integration replaced in the year takes every meter with it, so
+    none is left to compare the others with: the running cost stood still
+    with no notice, though Home Assistant recorded nothing for them. A meter
+    the bill does not read is not named, nor one whose integration is not up
+    yet."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    year = date(2026, 1, 1)
+    gone, today = date(2026, 6, 30), date(2026, 12, 22)
+    pair = {
+        "meter": "bi",
+        "day_consumption_kwh": "sensor.t1",
+        "night_consumption_kwh": "sensor.t2",
+    }
+    spans = {
+        "sensor.old": (year, gone),
+        "sensor.feed": (year, gone),
+        "sensor.t1": (year, today),
+        "sensor.t2": (year, today),
+    }
+    hass.states.async_set("sensor.t1", "1")
+    hass.states.async_set("sensor.t2", "1")
+    hass.config.components.add("recorder")
+    with (
+        _spans(spans),
+        patch(
+            "homeassistant.components.recorder.get_instance",
+            return_value=SimpleNamespace(entity_filter=None),
+        ),
+    ):
+
+        async def named(**data: Any) -> str | None:
+            coord = BePricesCoordinator(hass, make_entry(**data))
+            found = await coord._find_meter_faults(today)
+            return coord._register_pair_fault if found else None
+
+        assert await named(consumption_kwh="sensor.old") == "sensor.old"
+        solar = {"solar_regime": "injection", "injection_kwh": "sensor.feed"}
+        both = await named(consumption_kwh="sensor.old", **solar)
+        assert both == "sensor.old, sensor.feed"
+        # The totals sensor beside a pair that bills the year.
+        assert await named(**pair, consumption_kwh="sensor.old") == ""
+        hass.set_state(CoreState.starting)
+        assert await named(consumption_kwh="sensor.old") is None
+        assert await named(**pair) == ""
 
 
 async def test_the_register_card_reads_the_entry_from_its_own_contract(
