@@ -509,10 +509,10 @@ class _PlaceholdersMixin(OptionsFlow):
                         baseline_snapshot,
                         entry=self.config_entry,
                         own=True,
-                        raw=raw_snapshot,
+                        raw=coord._snapshot,
                     ),
                     inj_hour_weights,
-                    raw_snapshot=raw_snapshot,
+                    raw_snapshot=coord._snapshot,
                     credit_year=hh.own_credit_year,
                     year_basis=hh.year_spot is not None,
                 )

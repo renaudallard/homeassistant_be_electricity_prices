@@ -369,8 +369,11 @@ class _HouseholdMixin:
             return None
         return float(drawn), float(exported)
 
-    def _own_card(self, coord: Any, entry: ConfigEntry) -> SupplierSnapshot | None:
-        """The household's own card resolved for ``entry``, a what-if's proxy.
+    def _own_card(
+        self, coord: Any, entry: ConfigEntry
+    ) -> tuple[SupplierSnapshot | None, SupplierSnapshot | None]:
+        """The household's own card as parsed, and resolved for ``entry``, a
+        what-if's proxy.
 
         Its regime and volumes decide what a volume tranche covers: on the
         coordinator's card, resolved on a netted register, EnergyVision's fixed
@@ -394,11 +397,10 @@ class _HouseholdMixin:
                 # A Bolt month is billed on the coordinator's own registers,
                 # which the proxy has no coordinator to read.
                 with registers_from(register_stamp(coord)):
-                    return _resolve_snapshot(entry, card)
+                    return card, _resolve_snapshot(entry, card)
         except Exception as err:  # a quote is still owed on the card in hand
             _LOGGER.debug("own card not resolved for a what-if: %s", err)
-        held: SupplierSnapshot | None = coord._snapshot
-        return held
+        return coord._snapshot_raw, coord._snapshot
 
     async def _on_signed_legs(
         self, entry: ConfigEntry, card: SupplierSnapshot
@@ -733,7 +735,7 @@ class _HouseholdMixin:
         # users the start-date feature exists for. _cohort_legs overrides
         # nothing for a contract that is not the entry's own, so it can never
         # touch the other side.
-        current_snapshot = coord._snapshot
+        #
         # Kept before the cohort splice, for two readers. The feed-in credit
         # asks the raw card's energy kind whether the CREDIT rides a month
         # mean, since the splice can put a month-priced leg on a card whose
@@ -741,19 +743,24 @@ class _HouseholdMixin:
         # current_year_cost sensor does: that walk resolves the cohort per
         # month itself, and a month before the cohort's first bills on its own
         # card, or on this one where no archive holds it, never on a leg
-        # spliced on here.
-        raw_snapshot = coord._snapshot
+        # spliced on here. It resolves each month for the entry quoted, so the
+        # card it starts from is too: on the one configured, a home netting
+        # 2.000 of its 3.500 kWh quoted for the injection tariff started from
+        # EnergyVision's fixed block and lost every month billed on the
+        # formula, 237 EUR for 1.183.
+        parsed_snapshot, raw_snapshot = coord._snapshot_raw, coord._snapshot
         # The card the entry is actually configured on, which the baseline
         # leg prices, on the volumes the page bills.
-        baseline_snapshot = current_snapshot
+        baseline_snapshot = raw_snapshot
         baseline_entry = self.config_entry
         if volumes is not None:
             baseline_entry = _quote_entry(
                 self.config_entry, stored_regime, meter=None, volumes=volumes
             )
-            baseline_snapshot = self._own_card(coord, baseline_entry)
+            _, baseline_snapshot = self._own_card(coord, baseline_entry)
         if quote_entry is not self.config_entry:
-            current_snapshot = self._own_card(coord, quote_entry)
+            parsed_snapshot, raw_snapshot = self._own_card(coord, quote_entry)
+        current_snapshot = raw_snapshot
         signing_unread = None
         if current_snapshot is not None and baseline_snapshot is not None:
             current_snapshot = await self._on_signed_legs(quote_entry, current_snapshot)
@@ -904,7 +911,7 @@ class _HouseholdMixin:
             placeholders=placeholders,
             current_snapshot=current_snapshot,
             raw_snapshot=raw_snapshot,
-            parsed_snapshot=coord._snapshot_raw,
+            parsed_snapshot=parsed_snapshot,
             baseline_snapshot=baseline_snapshot,
             hour_weights=hour_weights,
             inj_hour_weights=inj_hour_weights,

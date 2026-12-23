@@ -3710,10 +3710,10 @@ async def test_compare_own_row_credits_the_signed_feed_in_leg(
     Direct Online household signed in August, and every gap the page and the
     daily ranking print was measured from that figure.
 
-    The raw card the credit is handed stays the coordinator's own: only its
-    energy kind is read off it, and the year-to-date walk it also goes to
-    resolves the cohort per month, so a signed leg laid on it billed the
-    months before the signing month on the signed formula."""
+    The raw card the credit is handed stays the one published, resolved for
+    the entry quoted: only its energy kind is read off it, and the year-to-date
+    walk it also goes to resolves the cohort per month, so a signed leg laid on
+    it billed the months before the signing month on the signed formula."""
     from custom_components.be_electricity_prices import cohort, compare_placeholders
     from custom_components.be_electricity_prices.providers._rates import (
         InjectionRates,
@@ -3769,9 +3769,9 @@ async def test_compare_own_row_credits_the_signed_feed_in_leg(
     # Credited at the signed 0,02, not today's card's 0,05.
     expected = 6160.0 * per_kwh - 2660.0 * 0.02
     assert float(ph["current_annual"]) == pytest.approx(expected, abs=0.5)
-    assert raw_cards
-    assert any(card is entry.runtime_data._snapshot for card in raw_cards)
-    assert all(card.injection != signed for card in raw_cards if card is not None)
+    raw = [card for card in raw_cards if card is not None]
+    assert any(card.supplier == "eneco" for card in raw)
+    assert all(card.injection != signed for card in raw)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -12568,3 +12568,90 @@ async def test_typed_volumes_split_a_tranche_on_both_sides_of_the_quote(
     # and 5 kVA of prosumer tariff.
     configured = 1100 * (0.12 + beside) + 5 * 82
     assert f"{configured:.2f} EUR/year as configured" in typed["solar_note"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("asked", ["injection", "compensation"])
+async def test_the_own_year_of_a_what_if_starts_from_the_card_it_quotes(
+    hass: HomeAssistant, freezer: Any, asked: str
+) -> None:
+    """The household's contract quoted against itself under another regime is
+    one bill twice, year to date included. Its own row started from the card
+    resolved on the regime configured, where EnergyVision's block covers every
+    netted kWh, and dropped each month then billed on the formula: 237 EUR for
+    1.183 on a home drawing 3.500 and feeding in 2.000 kWh."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers._rates import (
+        SpotMonthlyRates,
+    )
+
+    freezer.move_to("2026-02-15 12:00:00+01:00")
+    entry, card, _ = _prosumer_entry_and_snapshots(hass)
+    stored = {"injection": "compensation", "compensation": "injection"}[asked]
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            "supplier": "energyvision",
+            "contract": "energyvision_tiered_1800",
+            "solar_regime": stored,
+            "api_key": "k",
+        },
+    )
+    # A factor of zero, so no month mean is needed: 12 c in the block, 30 c on.
+    tiered = replace(
+        card,
+        supplier="energyvision",
+        contract="energyvision_tiered_1800",
+        energy=SpotMonthlyRates(
+            factor=0.0, base=0.30, tier_kwh=1800.0, tier_rate=0.12, index_realised=0.1
+        ),
+    )
+    coord = _real_coordinator(hass, entry, tiered)
+    coord._annual_kwh = 3500.0
+    coord._annual_injection_kwh = 2000.0
+    coord._annual_kwh_full_year = True
+    entry.runtime_data = coord
+    coord._reresolve_snapshot()
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    hours = [first + timedelta(hours=h) for h in range(47 * 24)]
+    coord._historical_spots = dict.fromkeys(hours, 0.1)
+    a_day = {"sensor.cons": 9.6, "sensor.inj": 5.4}
+
+    async def _daily(
+        _hass: HomeAssistant, entity_id: str, start: Any, end: Any
+    ) -> dict[Any, float]:
+        days = (end - start).days + 1
+        return _spread(a_day[entity_id] * days, start, end)
+
+    async def _hourly(
+        _hass: HomeAssistant, entity_id: str, _start: Any, _end: Any
+    ) -> dict[Any, float]:
+        now = dt_util.utcnow()
+        return {hour: a_day[entity_id] / 24 for hour in hours if hour < now}
+
+    meters = "custom_components.be_electricity_prices.energy_meters."
+    with (
+        patch(f"{meters}_recorder_daily_kwh", new=_daily),
+        patch(f"{meters}_recorder_hourly_kwh", new=_hourly),
+    ):
+        page = await _drive_compare(
+            hass,
+            entry,
+            other_snap=replace(tiered, source_url="test://other"),
+            other_supplier="energyvision",
+            other_contract="energyvision_tiered_1800",
+            regime=asked,
+        )
+    assert page["delta_annual"] == page["delta_ytd"] == "+0.00"
+    # 1.700 of the 3.500 kWh a year on the formula where the export is sold,
+    # walked by the hour up to noon of the 46th day, and none of the 1.500 a
+    # meter on compensation bills, walked by the day beside the solar charge.
+    blended = (1800 * 0.12 + 1700 * 0.30) / 3500
+    expected = {
+        "injection": 45.5 * (9.6 * (blended + 0.1145) - 5.4 * 0.05),
+        "compensation": 46 * (9.6 - 5.4) * (0.12 + 0.1145)
+        + 5 * 82 / 12 * (1 + 15 / 28),
+    }[asked]
+    assert float(page["current_ytd"]) == pytest.approx(expected, abs=0.02)
