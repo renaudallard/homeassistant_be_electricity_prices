@@ -3,11 +3,13 @@ time listeners ``async_setup_entry`` registers."""
 
 from __future__ import annotations
 
+import asyncio
 import zlib
 from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -20,7 +22,7 @@ from custom_components.be_electricity_prices import (
 )
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
-from tests import make_entry
+from tests import make_entry, make_snapshot
 
 
 def _register(hass: HomeAssistant, entry: object, unique_id: str) -> str:
@@ -379,6 +381,60 @@ async def test_a_close_still_running_at_midnight_does_not_swallow_the_rebuild(
     await rebuild
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
     await hass.async_block_till_done()
+    assert runs == [0, 1]
+    await coordinator.async_shutdown()
+
+
+@pytest.mark.parametrize("asked", ["peak reset", "month cards"])
+async def test_a_change_made_during_a_long_tick_is_priced_after_it(
+    hass: HomeAssistant, asked: str
+) -> None:
+    """The debouncer drops a request whose cooldown ends while the tick still
+    runs, so a peak reset by hand, or cards the background fill had just read,
+    showed at the next hourly tick instead of at once."""
+    from custom_components.be_electricity_prices import coordinator_costs
+    from tests.harness import async_fire_time_changed
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._snapshot = make_snapshot()
+    release = asyncio.Event()
+    runs: list[int] = []
+
+    async def _update() -> Any:
+        runs.append(len(runs))
+        if len(runs) == 1:
+            await release.wait()
+        return None
+
+    coordinator._async_update_data = _update  # type: ignore[method-assign]
+    tick = hass.async_create_task(coordinator.async_request_refresh())
+    await asyncio.sleep(0)
+    fill: Any = None
+    if asked == "peak reset":
+        # The form behind it does not wait for the tick.
+        await asyncio.wait_for(coordinator.reset_monthly_peak(), 5)
+    else:
+        present = MagicMock(side_effect=[set(), {1}])
+        with (
+            patch.object(coordinator_costs, "archived_months_present", present),
+            patch.object(
+                coordinator_costs, "_effective_snapshot_for_month", AsyncMock()
+            ),
+        ):
+            fill = hass.async_create_task(coordinator._fill_month_cards())
+            await asyncio.sleep(0.01)
+    for _ in range(3):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
+        await asyncio.sleep(0)
+    release.set()
+    await tick
+    if fill is not None:
+        await fill
+    await hass.async_block_till_done(wait_background_tasks=True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert runs == [0, 1]
     await coordinator.async_shutdown()
 

@@ -31,7 +31,7 @@ containing _billed_peak_kw would be actively misleading.
 
 This file holds the only back-edge to the concrete coordinator,
 reset_monthly_peak and bank_recorded_peaks call _save_persistent and
-async_request_reprice, so both stubs live here, with signatures matching the
+async_tick_in_background, so both stubs live here, with signatures matching the
 coordinator exactly."""
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ class _PeakMixin:
         hass: HomeAssistant
 
         async def _save_persistent(self) -> None: ...
-        async def async_request_reprice(self) -> None: ...
+        def async_tick_in_background(self, why: str) -> None: ...
 
     async def reset_monthly_peak(self) -> None:
         """Drop the persisted monthly peak so the next tick rebuilds it.
@@ -125,7 +125,7 @@ class _PeakMixin:
         self._peak_kw = 0.0
         self._peak_history.clear()
         await self._save_persistent()
-        await self.async_request_reprice()
+        self.async_tick_in_background("peak reset")
 
     def _unbanked_window(self) -> tuple[date, date]:
         """The first and last closed month the store keeps, none before the
@@ -172,7 +172,7 @@ class _PeakMixin:
         self._peak_history.clear()
         self._peak_history.update(merged)
         await self._save_persistent()
-        await self.async_request_reprice()
+        self.async_tick_in_background("recorded peaks")
         return len(added)
 
     async def _track_monthly_peak(self) -> None:

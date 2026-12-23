@@ -292,7 +292,7 @@ class _CostsMixin:
             keyless: bool = False,
         ) -> None: ...
         async def _ensure_rlp_weights(self, blend: str = "distinct") -> None: ...
-        async def async_request_reprice(self) -> None: ...
+        async def async_request_refresh_after_tick(self) -> None: ...
         def rlp_weights_for_blend(self, blend: str) -> RlpWeights | None: ...
         def _billed_peak_kw(self) -> float: ...
         def _billed_peaks_by_month(self) -> dict[str, float]: ...
@@ -742,7 +742,7 @@ class _CostsMixin:
         after = archived_months_present(self.hass, supplier, contract, region, year)
         if self._unloaded or after == before:
             return
-        await self.async_request_reprice()
+        await self.async_request_refresh_after_tick()
 
     def _schedule_previous_pricing(
         self, periods: list[ContractPeriod], today: date
@@ -965,4 +965,4 @@ class _CostsMixin:
             peak_kw=peak,
             monthly_peaks=months,
         )
-        await self.async_request_reprice()
+        await self.async_request_refresh_after_tick()

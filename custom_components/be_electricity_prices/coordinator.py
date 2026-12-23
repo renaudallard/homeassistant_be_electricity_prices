@@ -608,11 +608,22 @@ class BePricesCoordinator(
         the lock is still held when the cooldown ends, since any call would
         do. Not for the midnight rebuild: the tick still running is the
         month's 23:59 close, built on the old day, so the rebuild has to
-        follow it rather than merge into it. Wait for that tick, then ask.
+        follow it rather than merge into it. Nor for a background fill, whose
+        result the tick still running was not priced with. Wait for that
+        tick, then ask. Never from inside a tick, which would wait for itself.
         """
         async with self._debounced_refresh.async_lock():
             pass
         await self.async_request_reprice()
+
+    def async_tick_in_background(self, why: str) -> None:
+        """The same for a caller that must not wait for the tick, a form or a
+        button among them."""
+        self.entry.async_create_background_task(
+            self.hass,
+            self.async_request_refresh_after_tick(),
+            f"{DOMAIN} {why} {self.entry.entry_id}",
+        )
 
     def async_refetch_card(self) -> None:
         """Fetch the card again, past its age, on a tick asked now: what the
@@ -622,11 +633,7 @@ class BePricesCoordinator(
         arriving before the tick begins are held as well."""
         self._last_fetch_at = self.hass.loop.time()
         self._force_refresh = True
-        self.entry.async_create_background_task(
-            self.hass,
-            self.async_request_refresh_after_tick(),
-            f"{DOMAIN} card refetch {self.entry.entry_id}",
-        )
+        self.async_tick_in_background("card refetch")
 
     async def async_force_refresh(
         self, clear_history: bool = False, *, wait: bool = False
@@ -701,11 +708,7 @@ class BePricesCoordinator(
             # request whose cooldown ends first, and the service then did
             # nothing until the next hourly tick. Wait for that tick in the
             # background so the service call itself returns at once.
-            self.entry.async_create_background_task(
-                self.hass,
-                self.async_request_refresh_after_tick(),
-                f"{DOMAIN} forced refresh {self.entry.entry_id}",
-            )
+            self.async_tick_in_background("forced refresh")
             return
         # async_refresh takes the debouncer's lock itself, so it already waits
         # for a tick still running. Taking the lock here as well raised
