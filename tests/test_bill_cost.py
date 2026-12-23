@@ -64,6 +64,7 @@ from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
     InjectionRates,
+    SpotMonthlyRates,
     TimeOfUseRates,
 )
 from custom_components.be_electricity_prices.providers.base import (
@@ -1054,3 +1055,70 @@ async def test_a_year_weighted_on_another_year_s_curve_is_not_covered(
     assert got["load_profile"] is True
     assert got["covered"] is own
     assert got["profiles_not_read"] == ([] if own else ["load 2025"])
+
+
+@pytest.mark.parametrize("regime", ["none", "compensation"])
+async def test_a_month_s_card_is_read_before_its_load_profile_is_asked(
+    hass: HomeAssistant, freezer: Any, regime: str
+) -> None:
+    """October's card names a load profile the running one does not. With no
+    card held yet the first answer billed October on the plain mean and the
+    next one on the profile, two costs for the same days."""
+    freezer.move_to("2027-02-10 12:00:00+01:00")
+    plain = SpotMonthlyRates(factor=1.0, base=0.02)
+    today = make_snapshot(energy=plain)
+    october = make_snapshot(
+        energy=replace(plain, rlp_indexed=True, rlp_blend="columns")
+    )
+    entry = await _entry(hass, solar_regime=regime, api_key="k", card_archive=False)
+    coordinator = entry.runtime_data
+    coordinator._set_snapshot(today)
+
+    async def for_month(*args: Any, **_k: Any) -> SupplierSnapshot:
+        return october if date(2026, 10, 1) in args else today
+
+    extractor = replace(
+        make_stub_extractor(extractor_id=entry.data["supplier"]),
+        fetch_for_month=for_month,
+    )
+    evening = range(17, 22)
+    first, last = date(2026, 10, 1), date(2026, 10, 31)
+    spots = {
+        hour: 0.20 if dt_util.as_local(hour).hour in evening else 0.05
+        for hour in bill_cost._hours(first, last)
+    }
+
+    def curve(peak: float) -> dict[tuple[int, int, int], float]:
+        return {
+            (10, day, hour): peak if hour in evening else 1.0
+            for day in range(1, 32)
+            for hour in range(24)
+        }
+
+    async def fetch(_session: Any, _year: int, blends: Any) -> dict[str, Any]:
+        return {blend: curve(3.0 if blend == "columns" else 2.0) for blend in blends}
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        rows = _rows(entity_id, start, end, period)
+        if entity_id == "sensor.inj":
+            return [row | {"change": 0.0} for row in rows]
+        return rows
+
+    with (
+        patch.object(bill_cost, "get_extractor", return_value=extractor),
+        patch.object(bill_check, "get_extractor", return_value=extractor),
+        patch.object(
+            bill_cost, "_ensure_dynamic_spots", AsyncMock(return_value=(spots, {}))
+        ),
+        patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+        patch.object(coordinator_profiles, "fetch_rlp_blends", new=fetch),
+    ):
+        asked, again = [
+            await bill_cost.window_cost(coordinator, first, last) for _ in range(2)
+        ]
+    assert asked["cost"] == again["cost"]
+    assert asked["load_profile"] is again["load_profile"] is True

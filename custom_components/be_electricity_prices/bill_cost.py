@@ -323,6 +323,16 @@ async def window_cost(
     fetched_to = min(_quarter_end(end) if quarterly else _month_end(end), today)
     # The years another year's profile curve stood in for (``_profile``).
     profiles: list[JsonValueType] = []
+    # The months no card of their own was found for, which the walk bills on
+    # the current card: what they cost is not known, as the bill check holds
+    # it. Asked first, since it reads each month's card, which names the load
+    # profile its index is weighted on: with that card not held yet, a month
+    # was billed on the plain mean, and on the profile once asked again.
+    stand_in: list[JsonValueType] = [
+        f"{month:%Y-%m}"
+        for month in _months(start, end)
+        if not await has_own_card(coordinator, month)
+    ]
     coordinator._spot_prune_holds += 1
     try:
         spots, quarters = await _ensure_dynamic_spots(
@@ -397,15 +407,7 @@ async def window_cost(
             )
     finally:
         coordinator._spot_prune_holds -= 1
-    # The months no card of their own was found for, which the walk billed
-    # on the current card: what they cost is not known, as the bill check
-    # holds it. Asked after the walk, which has filled the month cache.
-    stand_in: list[JsonValueType] = [
-        f"{month:%Y-%m}"
-        for month in _months(start, end)
-        if not await has_own_card(coordinator, month)
-    ]
-    # And those billed on their own card whose green energy cost look-back
+    # The months billed on their own card whose green energy cost look-back
     # passed a card that could not be read just now.
     not_read: list[JsonValueType] = [
         f"{month:%Y-%m}"
