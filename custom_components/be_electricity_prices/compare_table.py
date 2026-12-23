@@ -548,6 +548,20 @@ def _whatif_note(
     return note + " Your entry is unchanged."
 
 
+def _unpriced_reason(snapshot: Any, spot: float | None) -> str:
+    """Why the alternative of a quote has no price: the day-ahead it is billed
+    at was not held nor fetched, or its card did not add up to one."""
+    from .providers._rates import DynamicRates, SpotMonthlyRates
+
+    if spot is None and isinstance(snapshot.energy, (DynamicRates, SpotMonthlyRates)):
+        return (
+            "no day-ahead price was available for the alternative, which is "
+            "billed at it: enter an ENTSO-E token, tick the box to go without "
+            "one, or try again later"
+        )
+    return "the alternative could not be priced from its card"
+
+
 def _vintage_note(
     current: Any, current_label: str, other: Any, other_label: str
 ) -> str:

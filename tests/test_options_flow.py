@@ -8845,7 +8845,9 @@ _GOLDEN_DYNAMIC_TARGET = {
     "current_ytd": "-",
     "delta_annual": "-",
     "delta_ytd": "-",
-    "error": "compute failed",
+    "error": "no day-ahead price was available for the alternative, which is "
+    "billed at it: enter an ENTSO-E token, tick the box to go without one, or try "
+    "again later",
     "solar_note": "",
     "ytd_chart": "",
     "ytd_from": "01/01/2026",

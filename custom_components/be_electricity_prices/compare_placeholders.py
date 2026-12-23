@@ -70,6 +70,7 @@ from .compare_table import (
     _populate_charts,
     _solar_note,
     _uncredited_note,
+    _unpriced_reason,
     _vintage_note,
     _whatif_note,
 )
@@ -347,7 +348,9 @@ class _PlaceholdersMixin(OptionsFlow):
                     other_snap, meter, other_dso_mode
                 )
                 if other_per_kwh is None:
-                    placeholders["error"] = "compute failed"
+                    placeholders["error"] = _unpriced_reason(
+                        other_snap, await _spot_for(other_snap)
+                    )
                 elif own_contract:
                     # A contract already held grants no new welcome credit:
                     # only what is left of the household's own first year,
