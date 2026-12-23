@@ -978,7 +978,7 @@ EXTRACTOR = SupplierExtractor(
             # Billing that figure bills last month's index, so the re-price
             # needs the optional key step on every solar regime.
             month_indexed_energy=c.kind in ("variable", "tou_impact"),
-            # Nineteen of the cards price a direct-debit payer differently,
+            # Nineteen products have cards that price a direct-debit payer apart,
             # and say so in the ristourne paragraph: "soit une reduction de
             # base de 37.1 EUR + 5.3 EUR supplementaires en cas de paiement
             # par domiciliation bancaire", or, on four of them, by granting

@@ -1004,11 +1004,12 @@ the same yearly export as the first, what the first year metered once it has clo
 Crediting the first year alone left a Zen Fixed signer exporting 3000 kWh 15,90 EUR a
 year short from the second year.
 
-Nineteen products therefore depend on how the household pays, and the flow asks only
-where `direct_debit_discount` is set in the registry (`_DIRECT_DEBIT_RISTOURNE`,
-`_mega_contracts.py`). A product whose card states either dependence and which is missing from that
-set is never asked, so the resolver is handed a default and the card's wording never
-reaches the bill.
+Nineteen products therefore depend on how the household pays, the residential ones on
+their cards up to September 2026 alone, and the flow asks only where
+`direct_debit_discount` is set in the registry (`_DIRECT_DEBIT_RISTOURNE`,
+`_mega_contracts.py`). A product whose card states either dependence and which is missing
+from that set is never asked, so the resolver is handed a default and the card's wording
+never reaches the bill.
 
 Luminus states its credit two further ways, as a new-customer CAMPAIGN tied to the month
 of signing: *"En tant que nouveau client, vous beneficiez d'une remise de 33% sur les
@@ -1902,9 +1903,10 @@ billed_peak_kw = mean(max(monthly_peak, VREG_CAPACITY_FLOOR_KW) for the last 12)
 
 `_track_monthly_peak` keeps the running month in `_peak_kw` and banks it into
 `_peak_history` when the local 1st rolls over, keeping the twenty-two most
-recent completed months: the running mean takes the eleven newest and the
-running one, and each of those eleven closed months is billed on the mean of
-its own twelve (`_billed_peaks_by_month`, #203). A month whose peak is still
+recent completed months: the running mean takes the eleven newest, and the
+running one once its peak so far reaches their mean (`_peak_window`), and each of
+those eleven closed months is billed on the mean of its own twelve
+(`_billed_peaks_by_month`, #203). A month whose peak is still
 `0.0` is not banked: that means no reading was ever collected (fresh entry, or
 HA down throughout), which is not a measured zero and must not drag the mean
 down. The history is persisted alongside the peak and is absent on blobs written

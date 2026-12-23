@@ -408,10 +408,10 @@ def _removable_switch(
 ) -> tuple[date, Mapping[str, Any]] | None:
     """The last recorded switch, when it falls in ``today``'s year.
 
-    Only such a switch prices anything, so only it can be a mistake worth
-    undoing. One recorded in an earlier year is a real change of supplier
-    long settled, and removing it would put back a contract the household
-    left before the year began.
+    Only such a switch prices days of this year on another contract, so only
+    it can be a mistake worth undoing. One recorded in an earlier year is a
+    real change of supplier long settled, and removing it would put back a
+    contract the household left before the year began.
     """
     from .contract_periods import recorded_contracts
 

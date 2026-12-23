@@ -301,7 +301,7 @@ VAT-incl (TVAC) numbers, so the pricing engine must not re-scale them. See the
   Illustrative ~3.1 c€/kWh; pinned `0.03095`.
 - **Flanders** (`_extract_flanders_renewables`): sums two rows,
   `Coûts énergie verte` (green energy) and `Coûts cogénération` (WKK). Raises
-  only if both are absent. Pinned illustrative `(1.166 + 0.430) / 100`
+  when either is absent. Pinned illustrative `(1.166 + 0.430) / 100`
   (`test_taxes_split_correctly_per_region`).
 
 Both raises are covered by `test_missing_regional_renewables_raises`.

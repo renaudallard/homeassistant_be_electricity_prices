@@ -567,11 +567,14 @@ class _MigratingStore(Store[dict[str, Any]]):
 # fixed cards carry the prices of the Impact bands. TotalEnergies' taxes say
 # where the card's prices include the green contribution (renewables_signed),
 # and its professional cards that an Impact connection pays the single rate.
-# Mega's variable cards up to August 2025 carry their day and night formulas.
+# Mega's variable cards of January 2024 to August 2025 carry their day and
+# night formulas, a month is read off the last card Mega issued in it, and its
+# SME pair off the edition its listing links.
 # OCTA+'s Flemish cards of 2024 and early 2025 carry both halves of the green
 # cost, and four Smart Variable months and EBEM's October 2024 now read.
-# EnergyVision's cards from July 2026 say their welcome credit is capped, and
-# Luminus's that theirs is for new customers (welcome_credit_new_customers).
+# EnergyVision's cards of July to September 2026 say their welcome credit is
+# capped, and Luminus's that theirs is for new customers
+# (welcome_credit_new_customers).
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
