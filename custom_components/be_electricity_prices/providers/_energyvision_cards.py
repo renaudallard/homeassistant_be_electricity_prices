@@ -301,10 +301,12 @@ _TIER_INJECTION_RE = re.compile(
 # The tranche's remainder: "1,12 x Belpex-RLP-M + 20 EUR/MWh". Same shape as
 # the SPP formula below and matched the same way, with the index name's
 # hyphens literal so the sign group cannot bind one of them. Both formulas
-# are read from the start of the factor's digits: tried from each digit of a
-# long run, the run was read again from every one.
+# are read from the start of the factor: tried from each digit of a long run,
+# the run was read again from every one, and a factor laid out "1 ,02" read
+# as 2.
+_FACTOR = r"(?<![\d.,])(?<![.,]\s)(\d+(?:\s?[.,]\d+)?)"
 _RLP_FORMULA_RE = re.compile(
-    rf"(?<!\d){_NUM}\s*x\s*Belpex[\s{SIGN_CHARS}]*RLP[\s{SIGN_CHARS}]*M\s*"
+    rf"{_FACTOR}\s*x\s*Belpex[\s{SIGN_CHARS}]*RLP[\s{SIGN_CHARS}]*M\s*"
     rf"([{SIGN_CHARS}])\s*{_NUM}\s*EUR\s*/\s*MWh",
     re.IGNORECASE,
 )
@@ -313,7 +315,7 @@ _RLP_FORMULA_RE = re.compile(
 # index name are hyphens, so they are matched literally rather than through
 # SIGN_CHARS, which would let the sign group bind one of them.
 _SPP_FORMULA_RE = re.compile(
-    rf"(?<!\d){_NUM}\s*x\s*Belpex[\s{SIGN_CHARS}]*SPP[\s{SIGN_CHARS}]*M\s*"
+    rf"{_FACTOR}\s*x\s*Belpex[\s{SIGN_CHARS}]*SPP[\s{SIGN_CHARS}]*M\s*"
     rf"([{SIGN_CHARS}])\s*{_NUM}\s*EUR\s*/\s*MWh",
     re.IGNORECASE,
 )

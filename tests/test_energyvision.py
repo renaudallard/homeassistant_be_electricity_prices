@@ -1109,6 +1109,26 @@ def test_tranche_falls_back_to_the_typed_volume_then_the_default() -> None:
     )
 
 
+@pytest.mark.parametrize("index", ["RLP", "SPP"])
+@pytest.mark.parametrize(
+    ("printed", "factor"),
+    [("1,02", 1.02), ("1 ,02", 1.02), ("1.02", 1.02), ("1, 02", None), ("1,,02", None)],
+)
+def test_a_formula_factor_is_not_read_from_its_middle(
+    index: str, printed: str, factor: float | None
+) -> None:
+    """The cards lay some figures out in two pieces, "8 ,50"; a factor so
+    printed read as 2."""
+    from custom_components.be_electricity_prices.providers import (
+        _energyvision_cards as cards,
+    )
+
+    pattern = cards._RLP_FORMULA_RE if index == "RLP" else cards._SPP_FORMULA_RE
+    found = pattern.search(f"formule: {printed} x Belpex-{index}-M + 20 EUR/MWh")
+    read = None if found is None else cards.to_float(found.group(1))
+    assert read == factor
+
+
 def test_a_typed_signing_pair_keeps_the_tranche() -> None:
     """The signing-rate step's factor and base are the formula the card
     prints, which on this card prices only what is left after the first 1.800
