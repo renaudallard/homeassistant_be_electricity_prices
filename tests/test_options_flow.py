@@ -8710,6 +8710,23 @@ def test_the_settlement_decides_which_cell_the_household_is_ranked_in() -> None:
     )
 
 
+def test_typed_volumes_follow_the_solar_note_as_a_sentence() -> None:
+    from custom_components.be_electricity_prices.compare_table import _whatif_note
+
+    def note(base: str) -> str:
+        return _whatif_note(
+            base,
+            stored_regime="injection",
+            regime="injection",
+            baseline_eur=None,
+            whatif_eur=None,
+            volumes_typed=True,
+        )
+
+    assert note("2500 kWh credited").startswith("2500 kWh credited. Yearly volumes")
+    assert note("").startswith("Yearly volumes entered by hand")
+
+
 async def _answer_direct_debit(
     hass: HomeAssistant, result: Any, direct_debit: bool = False
 ) -> Any:

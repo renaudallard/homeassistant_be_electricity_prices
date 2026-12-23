@@ -520,7 +520,9 @@ def _whatif_note(
         # Typed volumes blank the year-to-date rows on their own, without
         # any regime change, so the sentence that explains the blank rows
         # cannot hang off the regime having moved.
-        return f"{base_note}{_VOLUMES_CLAUSE}".lstrip() if volumes_typed else base_note
+        if not volumes_typed:
+            return base_note
+        return f"{base_note}.{_VOLUMES_CLAUSE}" if base_note else _VOLUMES_CLAUSE[1:]
     note = (
         f"what-if: both sides quoted on the {_regime_label(regime)} "
         f"(your entry is on the {_regime_label(stored_regime)})."

@@ -1171,7 +1171,9 @@ group. A few tokens still carry English prose in every language, on purpose: the
 flow cannot know which language the reader's frontend renders, and a template
 cannot branch on a value. They are `{consumption_source}` (where the yearly volume
 came from, with its day count, built by `_volume_of` in `compare_quote.py` or by
-`_resolve_household`), `{solar_note}`, `{card_note}` and `{error}`. Each is a
+`_resolve_household`), `{solar_note}`, `{card_note}`, `{error}`, `{ranking}` (the
+notes under the table and the reason on an unpriced row) and, for a contract
+quoted against itself, the labels of `{annual_chart}` and `{ytd_chart}`. Each is a
 variable, figure-bearing explanation rather than a fixed label, so translating it
 would mean a template per case.
 
