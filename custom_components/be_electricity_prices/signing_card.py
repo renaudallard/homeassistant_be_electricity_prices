@@ -68,6 +68,7 @@ from .snapshot_months import month_card, month_card_failed
 from .snapshot_resolve import _resolve_snapshot
 from .snapshot_store import (
     _MONTHLY_FAILURE_TTL,
+    MONTH_ROW_RECALLED,
     _month_generation,
     _monthly_failed_fetches,
     _monthly_fetched_at,
@@ -127,23 +128,29 @@ async def _day_row(
 ) -> SupplierSnapshot | None:
     """The card in force on ``day`` as parsed, or None where the month has
     one card, where it is not held under ``cached_only``, or where reading it
-    failed, which leaves a failure marker instead of a row. Never asked of
-    the card archive, which holds one card a month."""
+    failed, which leaves a failure marker instead of a row. One the refresh
+    service asked for again (``MONTH_ROW_RECALLED``) stands until an answer
+    is in, as a month's does. Never asked of the card archive, which holds one
+    card a month."""
     fetch = extractor.fetch_on_day
     if fetch is None:
         return None
     cache = _monthly_snapshots(hass)
+    stamped = _monthly_fetched_at(hass)
     key = _day_key(extractor.id, contract, region, day)
-    if key in cache:
-        return cache[key]
-    if cached_only or _failed_lately(hass, key):
-        return None
+
+    def settled() -> bool:
+        """Whether the day is not to be asked now: answered, or failed lately."""
+        return (key in cache and stamped.get(key) != MONTH_ROW_RECALLED) or (
+            _failed_lately(hass, key)
+        )
+
+    if cached_only or settled():
+        return cache.get(key)
     generation = _month_generation(hass, key)
     async with _monthly_lock(hass, key):
-        if key in cache:
-            return cache[key]
-        if _failed_lately(hass, key):
-            return None
+        if settled():
+            return cache.get(key)
         try:
             row = await fetch(session, contract, region, day)
         except Exception as err:  # the month's card still prices the contract
@@ -156,10 +163,10 @@ async def _day_row(
                 err,
             )
             _monthly_failed_fetches(hass)[key] = dt_util.utcnow()
-            return None
+            return cache.get(key)
         if _month_generation(hass, key) == generation:
             cache[key] = row
-            _monthly_fetched_at(hass)[key] = dt_util.utcnow()
+            stamped[key] = dt_util.utcnow()
         return row
 
 
@@ -396,10 +403,13 @@ def signing_rows_to_store(
     if key not in cache:
         return {}
     row = cache[key]
-    if row is None:
-        return {key[3]: {"_absent": True, "_schema_version": _SNAPSHOT_SCHEMA_VERSION}}
     stamp = _monthly_fetched_at(hass).get(key) or dt_util.utcnow()
-    return {key[3]: _snapshot_to_dict(row, stamp)}
+    if row is not None:
+        return {key[3]: _snapshot_to_dict(row, stamp)}
+    if stamp == MONTH_ROW_RECALLED:
+        # The marker holds no stamp: written, a restart took it for answered.
+        return {}
+    return {key[3]: {"_absent": True, "_schema_version": _SNAPSHOT_SCHEMA_VERSION}}
 
 
 def restore_signing_rows(

@@ -1758,9 +1758,11 @@ successful refresh:
 
 ### `be_electricity_prices.refresh` service
 
-Drops the cached supplier snapshot, the month cards the year-to-date is
-billed on, **and today's and tomorrow's** ENTSO-E prices for every loaded entry, or only
-the one `entry_id` names, then re-fetches them immediately. Handy after a tariff card
+Reads the supplier's card, the month cards the year-to-date is billed on, the
+card of the day you signed on where you named that day, **and today's and
+tomorrow's** ENTSO-E prices again, for every loaded entry or only the one
+`entry_id` names. A month stays billed on the card held for it until the new one
+is read. Handy after a tariff card
 update or to clear a transient fetch error without waiting for the next
 hourly tick. Only an administrator can call it, as with the backfill below; an
 automation can too.
@@ -1778,7 +1780,7 @@ the Repairs cards' retry fetch every time.
 
 The entry's **Refresh tariff card** button, under its device's diagnostic
 entities, fetches the card again and nothing else: the month cards and
-day-ahead prices this action drops are left alone. Any user can press it, so it
+day-ahead prices this action reads again are left alone. Any user can press it, so it
 fetches at most once a quarter of an hour and otherwise says when the next
 check can start.
 

@@ -32,7 +32,10 @@ from custom_components.be_electricity_prices.snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_to_dict,
 )
-from custom_components.be_electricity_prices.snapshot_store import _monthly_snapshots
+from custom_components.be_electricity_prices.snapshot_store import (
+    _monthly_snapshots,
+    recall_monthly_rows,
+)
 from tests import make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 
@@ -137,6 +140,44 @@ async def test_a_month_with_one_card_answers_none(
     assert not signing_card_failed(
         hass, extractor, "bolt_fix", "wallonia", MARCH, entry
     )
+
+
+@pytest.mark.parametrize("first", [FIRST, None], ids=["a card", "one card a month"])
+async def test_the_refresh_action_asks_for_the_day_again(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch, first: Any
+) -> None:
+    """A day read wrong, or found to have no card of its own, was kept until
+    the snapshot schema moved, the refresh action included. What is held bills
+    until the answer is in, over a failed read and a restart too."""
+    from custom_components.be_electricity_prices import signing_card
+
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    on_day = AsyncMock(return_value=first)
+    extractor, entry = _extractor(on_day), _entry()
+    monkeypatch.setitem(signing_card.EXTRACTORS, "bolt", extractor)
+    where = ("bolt", "bolt_fix", "wallonia")
+    held = await _day_card(hass, extractor, entry)
+    recall_monthly_rows(hass, where)
+    assert await _day_card(hass, extractor, entry, cached_only=True) == held
+    on_day.assert_awaited_once()
+    on_day.side_effect = ExtractorError("network error fetching x: timeout")
+    assert await _day_card(hass, extractor, entry) == held
+    assert await _day_card(hass, extractor, entry) == held
+    assert on_day.await_count == 2
+
+    # Restarted before the next read: a card comes back to be asked again, and
+    # the marker of a month with one card, which holds no date, not at all.
+    rows = signing_rows_to_store(hass, *where, entry)
+    assert list(rows) == ([] if first is None else ["2026-03-20"])
+    _monthly_snapshots(hass).clear()
+    restore_signing_rows(hass, *where, rows)
+    freezer.move_to("2026-12-10 12:31:00+01:00")
+    on_day.side_effect = None
+    on_day.return_value = REISSUE
+    got = await _day_card(hass, extractor, entry)
+    assert got is not None and got.energy == REISSUE.energy
+    assert await _day_card(hass, extractor, entry) is not None
+    assert on_day.await_count == 3
 
 
 async def test_a_failed_read_falls_back_and_is_reported(
