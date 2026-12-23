@@ -1706,14 +1706,18 @@ successful refresh:
   injection meter that recorded nothing at all is named too, and so is a
   consumption meter that compiles no statistics while its state still
   reads, whatever the solar regime: the year is then billed on today's
-  reading alone. So is a meter Home Assistant records nothing for
-  on a side that then measured nothing: one the recorder's include or
+  reading alone. So is a meter Home Assistant records nothing for, or
+  nothing any more: one the recorder's include or
   exclude filter keeps out, one disabled, or one that no longer exists, as
   after it was renamed, since the recorder moves a renamed sensor's history
-  to its new id while the entry still reads the old one.
+  to its new id while the entry still reads the old one. Once you point
+  the entry at the new sensor, the year is billed from the first day that
+  sensor recorded: the days before are not billed, and `days_seen` (or
+  `hours_seen`) against the elapsed ones shows how much that leaves out.
 
-  None of those ten is a failure either: the first four clear when the
-  supplier prints the missing row again, the kVA one as soon as the inverter
+  None of those eleven is a failure either: the first four clear when the
+  supplier prints the missing row again, the feed-in one once an ENTSO-E
+  key or the keyless box is set, the kVA one as soon as the inverter
   capacity is filled in, the direct-debit one as soon as the question is
   answered, the Brussels one as soon as Brugel's sheet can be read, the
   excise one once the law is read, the recorder one once the recorder runs,
