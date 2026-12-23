@@ -19,7 +19,9 @@ from custom_components.be_electricity_prices.cohort import (
     _cohort_legs,
     _effective_snapshot_for_month,
 )
+from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.fees import (
+    _compute_prosumer,
     yearly_fixed_fee_for_meter,
 )
 from custom_components.be_electricity_prices.flow_schemas import _signed_rate_schema
@@ -351,3 +353,34 @@ async def test_the_supplier_s_solar_charge_is_held_with_the_standing_charge(
     assert billed.supplier_prosumer_eur_per_kva_year == (
         70.2 if held and signed else 116.4
     )
+
+
+async def test_the_solar_charge_sensor_shows_what_the_bill_counts(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The sensor kept the charge of the running card: a Mega Cosy Fixed
+    signed in January 2026 showed 84,25 EUR a month in December, and its bill
+    counts 65,80."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    entry = _flow(solar_regime="compensation", solar_kva=5.0)
+    entry.add_to_hass(hass)
+    current = replace(_card(_DECEMBER), supplier_prosumer_eur_per_kva_year=116.4)
+    signing = replace(_card(_JUNE), supplier_prosumer_eur_per_kva_year=70.2)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._set_snapshot(current)
+    # Setup's own tick, which reads no month's card.
+    coordinator._meter_reads_deferred = True
+    with (
+        patch.object(coordinator, "_fill_profiles", AsyncMock()),
+        patch.object(coordinator, "_maybe_refresh_snapshot", AsyncMock()),
+        patch.object(coordinator, "_track_monthly_peak", AsyncMock()),
+        patch.object(coordinator, "_save_persistent", AsyncMock()),
+        patch(
+            "custom_components.be_electricity_prices.cohort.month_card",
+            AsyncMock(return_value=signing),
+        ),
+    ):
+        data = await coordinator._update_body()
+    held = replace(current, supplier_prosumer_eur_per_kva_year=70.2)
+    assert _compute_prosumer(held, entry) != _compute_prosumer(current, entry)
+    assert data.prosumer_cost_eur == _compute_prosumer(held, entry)

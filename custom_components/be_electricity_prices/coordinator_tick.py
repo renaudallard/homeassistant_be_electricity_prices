@@ -521,7 +521,8 @@ class _TickMixin:
             )
 
         peak_window = self._peak_window()
-        prosumer_cost = _compute_prosumer(self._snapshot, self.entry)
+        # The supplier's part held at the card signed on, as the bill counts it.
+        prosumer_cost = _compute_prosumer(priced, self.entry)
         injection_snapshot = self._tick_injection_leg(
             priced, spot_prices, plain_mean, spp_weighted
         )
