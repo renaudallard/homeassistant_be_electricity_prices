@@ -30,6 +30,8 @@ the documents after its snapshot as read on 18 December 2026."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import time
 from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock
@@ -314,6 +316,48 @@ async def test_the_walk_stops_three_thousand_past_the_snapshot(
     held.walked_at -= idx._WALK_TTL_S
     await idx.index_files(None)  # type: ignore[arg-type]
     assert len(site.documents) == first
+
+
+@pytest.mark.parametrize(
+    "shape", ["script link", "src", "snapshot", "setting", "id", "digits"]
+)
+async def test_a_crafted_listing_is_read_in_time_linear_in_it(
+    monkeypatch: pytest.MonkeyPatch, shape: str
+) -> None:
+    """The page and the script were read on the event loop by patterns that
+    took the square of their length: 7 s for 40 kB of ".js"."""
+    listing, script = LISTING, SCRIPT
+    if shape == "script link":
+        listing = 'src="/tariefkaarten' + ".js" * 300_000
+    elif shape == "src":
+        listing = 'src="/tariefkaarten' * 60_000
+    elif shape == "snapshot":
+        head = "docSnapshot:{max:1,files:{"
+        script = SCRIPT.replace(head[:12], "x") + head * 40_000
+    elif shape == "setting":
+        script += "filesPath:" * 50_000
+        script = script.replace('filesPath:"', "x")
+    elif shape == "id":
+        script = script.replace("files:{", "files:{" + "1" * 5_000, 1)
+    else:
+        script = script.replace("files:{", "files:{" + "1" * 1_000_000, 1)
+    assert (listing, script) != (LISTING, SCRIPT)
+
+    async def text(_session: Any, url: str, **_k: Any) -> str:
+        return listing if url == idx.LISTING_URL else script
+
+    monkeypatch.setattr(idx, "fetch_text", text)
+    started = time.process_time()
+    with contextlib.suppress(ExtractorError):
+        await idx._read_script(None, idx._Held())  # type: ignore[arg-type]
+    assert time.process_time() - started < 1.0
+
+
+def test_a_setting_reads_quoted_or_bare() -> None:
+    for name, value in (("filesPath", "/sites/default/files/"), ("documentGap", "12")):
+        assert idx._setting(SCRIPT, name, "") == value
+    assert idx._setting("documentGap:30}", "documentGap", "12") == "30"
+    assert idx._setting("documentGap||30,", "documentGap", "12") == "12"
 
 
 async def test_a_script_off_the_site_is_refused(

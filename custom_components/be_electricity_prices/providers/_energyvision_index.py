@@ -78,10 +78,14 @@ SITE = "https://www.energyvision.be"
 LISTING_URL = f"{SITE}/nl-be/tariefkaart"
 _HOSTS = (URL(SITE).host or "",)
 
-_SCRIPT_RE = re.compile(r'src="([^"]*/tariefkaarten[^"/]*\.js[^"]*)"')
-_SNAPSHOT_RE = re.compile(r"docSnapshot:\{max:(\d+),files:\{(.*?)\}\}", re.S)
-_SNAPSHOT_FILE_RE = re.compile(r'(\d+):"([^"]+)"')
-_SETTING_RE = '{name}:"?([^",}}]+)"?[,}}]'
+# The page and the script are remote text read on the event loop: each run a
+# pattern reads is bounded, or it took the square of a long one's length, 7 s
+# for 40 kB.
+_SRC_RE = re.compile(r'src="([^"]{1,512})"')
+_SCRIPT_RE = re.compile(r"/tariefkaarten[^/]*\.js")
+_SNAPSHOT_RE = re.compile(r"docSnapshot:\{max:(\d{1,9}),files:\{")
+_SNAPSHOT_FILE_RE = re.compile(r'(?<!\d)(\d{1,9}):"([^"]{1,512})"')
+_SETTING_RE = r'{name}:(?:"([^"]{{1,200}})"|([\w./-]{{1,200}}+))[,}}]'
 # The script's own pattern for a card's file, held to the file's name: tried
 # from every "/EV-" of a long path, its ".+" took the square of its length,
 # 2,2 s for 40.000 characters.
@@ -205,7 +209,7 @@ def listed_products(script: str) -> frozenset[tuple[str, str]]:
 
 def _setting(script: str, name: str, default: str) -> str:
     found = re.search(_SETTING_RE.format(name=name), script)
-    return default if found is None else found.group(1)
+    return default if found is None else found[1] or found[2]
 
 
 def card_name(path: str) -> re.Match[str] | None:
@@ -224,12 +228,14 @@ def _card_path(path: str) -> str | None:
 async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     """Read the listing's script into ``held``: its snapshot and settings."""
     listing = await fetch_text(session, LISTING_URL, timeout=_TIMEOUT)
-    linked = _SCRIPT_RE.search(listing)
+    linked = next(
+        (src for src in _SRC_RE.findall(listing) if _SCRIPT_RE.search(src)), None
+    )
     if linked is None:
         raise ExtractorError(
             f"EnergyVision: no listing script linked from {LISTING_URL}"
         )
-    script_url = URL(LISTING_URL).join(URL(linked.group(1)))
+    script_url = URL(LISTING_URL).join(URL(linked))
     if script_url.host not in _HOSTS:
         raise ExtractorError("EnergyVision: the listing script is not on its site")
     script = await fetch_text(session, str(script_url), timeout=_TIMEOUT)
@@ -240,7 +246,8 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     # not failed by a script whose snapshot no longer reads.
     held.listed = listed
     snapshot = _SNAPSHOT_RE.search(script)
-    if snapshot is None:
+    end = -1 if snapshot is None else script.find("}}", snapshot.end())
+    if snapshot is None or end < 0:
         raise ExtractorError(
             "EnergyVision: the listing script holds no document snapshot"
         )
@@ -249,13 +256,13 @@ async def _read_script(session: aiohttp.ClientSession, held: _Held) -> None:
     gap = _setting(script, "documentGap", "12")
     held.snapshot = {
         int(doc): path
-        for doc, rel in _SNAPSHOT_FILE_RE.findall(snapshot.group(2))
+        for doc, rel in _SNAPSHOT_FILE_RE.findall(script, snapshot.end(), end)
         if (path := _card_path(files_path + rel)) is not None
     }
     held.snapshot_max = int(snapshot.group(1))
     if documents.startswith("/") and not documents.startswith("//"):
         held.documents = SITE + documents
-    held.gap = int(gap) if gap.isdigit() and 0 < int(gap) <= 100 else 12
+    held.gap = int(gap) if gap.isdecimal() and 0 < int(gap) <= 100 else 12
 
 
 def _under_the_snapshot(held: _Held) -> None:
