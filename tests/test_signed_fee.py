@@ -300,3 +300,52 @@ def test_only_the_fee_is_asked_of_such_a_contract() -> None:
     }
     assert asked.pop("power_fix")[0] == "manual_energy_single"
     assert set(map(tuple, asked.values())) == {("manual_yearly_fee",)}
+
+
+@pytest.mark.parametrize("api_key", [None, "k"])
+@pytest.mark.parametrize(
+    ("month", "held"),
+    [
+        # The live tick, a month after the signing one, and a month before.
+        (None, True),
+        (date(2026, 9, 1), True),
+        (date(2026, 3, 1), False),
+    ],
+)
+@pytest.mark.parametrize("signed", [70.2, None])
+async def test_the_supplier_s_solar_charge_is_held_with_the_standing_charge(
+    hass: HomeAssistant,
+    freezer: Any,
+    api_key: str | None,
+    month: date | None,
+    held: bool,
+    signed: float | None,
+) -> None:
+    """Mega and OCTA+ print a charge per kVA of a compensation install in the
+    price box, "valables pour tout contrat signé en 11/2025", under the
+    standing charge. It followed each month's card: Smart Flex moved from
+    70,20 EUR per kVA in November 2025 to 116,40 in December 2026. A signing
+    card printing none leaves the billed card's."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    key = {} if api_key is None else {"api_key": api_key}
+    entry = _flow(**key)
+    current = replace(_card(_DECEMBER), supplier_prosumer_eur_per_kva_year=116.4)
+    signing = replace(_card(_JUNE), supplier_prosumer_eur_per_kva_year=signed)
+    args = (hass, MagicMock(), EXTRACTORS["engie"], entry.data["contract"], "wallonia")
+    with (
+        patch(
+            "custom_components.be_electricity_prices.cohort.month_card",
+            AsyncMock(return_value=signing),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.cohort._snapshot_for_month",
+            AsyncMock(return_value=current),
+        ),
+    ):
+        if month is None:
+            billed = (await _cohort_legs(*args, entry, current)).splice(current)
+        else:
+            billed = await _effective_snapshot_for_month(*args, month, current, entry)
+    assert billed.supplier_prosumer_eur_per_kva_year == (
+        70.2 if held and signed else 116.4
+    )

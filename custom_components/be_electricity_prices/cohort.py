@@ -167,6 +167,17 @@ class _CohortLegs(NamedTuple):
     # The yearly fee typed on a contract that takes no other signing figure,
     # already on ``energy``; for the month whose card stands in its place.
     yearly_fee: float | None = None
+    # The supplier's own charge per kVA of a compensation install, off the
+    # signing card whose standing charge bills. None where no card was
+    # retrieved or it prints none: the billed card's stands.
+    prosumer_rate: float | None = None
+
+    def fees(self) -> dict[str, float]:
+        """The snapshot fields of the charges signed for outside the
+        energy and feed-in legs."""
+        if self.prosumer_rate is None:
+            return {}
+        return {"supplier_prosumer_eur_per_kva_year": self.prosumer_rate}
 
     def energy_on(
         self, snapshot: SupplierSnapshot, delivery_month: date
@@ -247,6 +258,7 @@ class _CohortLegs(NamedTuple):
             energy=snapshot.energy if energy is None else energy,
             taxes=snapshot.taxes if energy is None else self.taxes_on(snapshot),
             injection=snapshot.injection if self.injection is None else self.injection,
+            **self.fees(),  # type: ignore[arg-type]
         )
 
 
@@ -652,6 +664,11 @@ async def _cohort_legs(
         green_unread=green_unread,
         green_in_rate=green_in_rate,
         yearly_fee=yearly_fee,
+        prosumer_rate=(
+            None
+            if archived_snap is None or (archived is None and unindexed is None)
+            else archived_snap.supplier_prosumer_eur_per_kva_year
+        ),
     )
 
 
@@ -868,7 +885,7 @@ async def _effective_snapshot_for_month(
     # the month after. Only a variable card is so settled, and a variable
     # card takes no typed signing rate but the yearly fee.
     signed = year_month == _tariff_card_month(entry)
-    changes: dict[str, object] = {}
+    changes: dict[str, object] = {**legs.fees()}
     energy = legs.energy_on(snap_m, year_month)
     if signed and getattr(snap_m.energy, "settled_as_stated", False):
         energy = None
