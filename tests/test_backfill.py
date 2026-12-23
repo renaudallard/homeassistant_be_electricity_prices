@@ -626,6 +626,7 @@ async def test_backfill_range_stops_at_the_newest_hour_the_recorder_compiled(
         return {}
 
     instance = MagicMock()
+    instance.async_block_till_done = AsyncMock()
     instance.async_add_executor_job = AsyncMock(side_effect=executor)
     start = datetime(2026, 5, 1, 0, 0, tzinfo=BRUSSELS)
     with (
@@ -4434,6 +4435,7 @@ async def test_a_cost_waits_for_the_sensors_first_live_row(
         captured.setdefault(metadata["statistic_id"], []).extend(statistics)
 
     instance = MagicMock()
+    instance.async_block_till_done = AsyncMock()
     instance.async_add_executor_job = AsyncMock(return_value={})
     with (
         patch.object(bf, "BePricesCoordinator", SimpleNamespace),
