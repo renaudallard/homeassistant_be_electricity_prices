@@ -99,7 +99,7 @@ from .synergrid import RlpWeights, SppWeights
 from .welcome_credit import (
     in_first_contract_year,
 )
-from .ytd_legs import _dso_prosumer_day
+from .ytd_legs import _dso_prosumer_day, metered_span
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -355,7 +355,7 @@ async def _ytd_hourly_energy(
     dropped_cons = 0.0
     dropped_inj = 0.0
     netting = _NetAllocation()
-    # The days the meter reported, whose prosumer fee alone the article 81
+    # The days the meter reported, over whose span alone the article 81
     # cap is compared with (ytd_legs._dso_prosumer_day).
     reported_days: set[date] = set()
     # The window's end: the running hour for a window that runs to today, the
@@ -571,7 +571,7 @@ async def _ytd_hourly_energy(
             breakdown["energy_ytd_raw_eur"] = netting.raw(allocated=allocated)
             prosumer = 0.0
             if bills_gross_network(entry.data):
-                for day in reported_days:
+                for day in metered_span(reported_days):
                     snap_d = await _snap_for(date(day.year, day.month, 1))
                     prosumer += _dso_prosumer_day(snap_d, entry, day)
             _record_network(

@@ -123,6 +123,7 @@ from .ytd_legs import (
     _ytd_capacity,
     _ytd_prosumer,
     _ytd_static_fees,
+    metered_span,
 )
 
 # Which hour stands for each meter register when a card prints one feed-in rate
@@ -769,9 +770,10 @@ async def _compute_current_year_cost(
     credit_component = 0.0
     credit_kwh = 0.0
     netting = _NetAllocation()
-    # The DSO's half of the prosumer fee over the days the meter reported, for
+    # The DSO's half of the prosumer fee over the days the meter counted, for
     # the article 81 cap (ytd_legs._dso_prosumer_day).
     reported_prosumer = 0.0
+    counted_days = metered_span(daily_kwh)
     # A flat energy leg can still carry a monthly-indexed feed-in credit
     # (energie.be Vast). The daily walk has no spot of its own, so resolve the
     # delivery month's SPP-weighted mean here, memoised per month, and let the
@@ -840,7 +842,7 @@ async def _compute_current_year_cost(
                     network=single_bd.network,
                     gross_kwh=total_cons,
                 )
-            if day in daily_kwh:
+            if day in counted_days:
                 reported_prosumer += _dso_prosumer_day(snap_d, entry, day)
             d_cost = 0.0
         elif regime == SOLAR_REGIME_INJECTION:

@@ -2019,11 +2019,14 @@ async def test_compensation_allocates_over_every_hour_of_the_window(
     assert stats["hours_seen"] == stats["hours_priced"] == float(seen)
 
 
-async def test_the_network_cap_weighs_only_the_hours_the_meter_reported(
-    hass: HomeAssistant,
+@pytest.mark.parametrize("outage", [False, True])
+async def test_the_network_cap_weighs_only_the_days_the_meter_counted(
+    hass: HomeAssistant, outage: bool
 ) -> None:
     """The hourly walk and the backfill compare the prosumer tariff of the
-    days the meter reported with their network, and agree.
+    days the meter counted with their network, and agree. Ten days without a
+    row count too: what was drawn on them is on the next one, and without
+    their tariff the bill was 1,19 EUR a day too high.
 
     Both summed the tariff over the whole window, so a meter added in June
     took five months of tariff off the bill with nothing billed against it;
@@ -2046,7 +2049,10 @@ async def test_the_network_cap_weighs_only_the_hours_the_meter_reported(
     )
 
     def per_hour(entity_id: str, h: datetime) -> float | None:
-        if dt_util.as_local(h).date() < date(2026, 6, 1):
+        day = dt_util.as_local(h).date()
+        if day < date(2026, 6, 1):
+            return None
+        if outage and date(2026, 7, 10) <= day < date(2026, 7, 20):
             return None
         return _evening_draw_midday_export(entity_id, h)
 

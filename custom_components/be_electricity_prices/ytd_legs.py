@@ -34,7 +34,7 @@ the same month list rather than each deciding what a year is.
 from __future__ import annotations
 
 import calendar
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Collection, Mapping
 from datetime import date, timedelta
 from typing import NamedTuple
 
@@ -265,6 +265,16 @@ async def _ytd_prosumer(
     return total
 
 
+def metered_span(days: Collection[date]) -> set[date]:
+    """The days the meter counted: every one from the first with a reading to
+    the last. What was drawn on a day without one inside them, Home Assistant
+    or the reader being down, stands on the next reading's row."""
+    if not days:
+        return set()
+    first, last = min(days), max(days)
+    return {first + timedelta(days=n) for n in range((last - first).days + 1)}
+
+
 def _dso_prosumer_day(
     snapshot: SupplierSnapshot, entry: ConfigEntry, day: date
 ) -> float:
@@ -272,10 +282,11 @@ def _dso_prosumer_day(
     the half article 81 caps (fees.gross_network_rebate), prorated by the
     month's own days as :func:`_ytd_prosumer` prorates the whole fee.
 
-    Every walk compares it against the network of the days its meter
-    reported and those alone: summed over the whole window it took the fee of
-    the days no meter read off the bill without billing any network on them,
-    the fees-only floor of a household that set Home Assistant up in June."""
+    Every walk compares it against the network of the days its meter counted
+    (:func:`metered_span`) and those alone: summed over the whole window it
+    took the fee of the days no meter read off the bill without billing any
+    network on them, the fees-only floor of a household that set Home
+    Assistant up in June."""
     overlay = snapshot.dsos.get(entry.data.get(CONF_DSO, ""))
     monthly = _dso_prosumer_monthly_fee(overlay, _compensation_kva(entry))
     return monthly / calendar.monthrange(day.year, day.month)[1]

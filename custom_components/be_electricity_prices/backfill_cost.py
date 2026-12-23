@@ -116,7 +116,7 @@ from .welcome_credit import (
     lump_held_to_first_year,
     window_energy_rate,
 )
-from .ytd_legs import _dso_prosumer_day
+from .ytd_legs import _dso_prosumer_day, metered_span
 
 if TYPE_CHECKING:
     # Annotations only, as _recorder_models says: the package has to load
@@ -662,13 +662,13 @@ async def _accrue_cost(
             cons_per_hour = sides.consumption.kwh
             inj_per_hour = sides.injection.kwh
     # Article 81's cap on a double-flow meter (fees.gross_network_rebate),
-    # compared with the prosumer fee of the days the meter reported, as the
+    # compared with the prosumer fee of the days the meter counted, as the
     # live walks compare it (ytd_legs._dso_prosumer_day).
     network_cap = bills_gross_network(entry.data)
     running_prosumer_network = 0.0
-    reported_days = {
-        dt_util.as_local(h).date() for h in cons_per_hour.keys() | inj_per_hour.keys()
-    }
+    reported_days = metered_span(
+        {dt_util.as_local(h).date() for h in cons_per_hour.keys() | inj_per_hour.keys()}
+    )
 
     _snap_for = ctx.snap_for
     spp_weights = ctx.spp_weights
