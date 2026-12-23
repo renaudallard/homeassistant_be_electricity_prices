@@ -55,9 +55,7 @@ from datetime import date
 
 import aiohttp
 
-from ..const import (
-    WELCOME_CREDIT_PRO_RATA,
-)
+from ..const import CONNECTION_KVA_TIERS, WELCOME_CREDIT_PRO_RATA
 from ._rates import Contract, EnergyRates, InjectionRates
 from ._vat_basis import vat_basis
 
@@ -183,7 +181,14 @@ def brussels_sibelga_overlay(
     :func:`_parse.parse_brussels_osp`) are supplier-specific: some cards
     print a single databeheer line, others sum a measurement and a
     fixed-term charge, so the caller computes them and passes them in.
+
+    Every Brussels card prints the levy of all eight connection tiers, so a
+    card one of them was not read off is refused: it would bill the homes on
+    that tier no levy at all, without a word.
     """
+    unread = [tier for tier in CONNECTION_KVA_TIERS if tier not in (osp_by_tier or ())]
+    if unread:
+        raise ExtractorError(f"Sibelga: no public service levy read for {unread}")
     return DsoOverlay(
         distribution_single=mono / 100.0,
         distribution_peak=peak / 100.0,

@@ -56,6 +56,7 @@ from custom_components.be_electricity_prices.providers import (
 from custom_components.be_electricity_prices.providers._parse import (
     numeric_row,
     parse_brussels_osp,
+    parse_sibelga_row,
     parse_sign,
     to_float,
 )
@@ -96,7 +97,7 @@ from custom_components.be_electricity_prices.snapshot_months import (
     _archived_card_from_github,
 )
 from scripts import card_texts
-from tests import FIXTURES, FakeBody, make_text_session
+from tests import FIXTURES, FakeBody, fixture_text, make_text_session
 
 
 class _PdfResponse:
@@ -3689,7 +3690,6 @@ def test_parse_brussels_osp_across_extractor_formats() -> None:
     from custom_components.be_electricity_prices.providers._parse import (
         parse_brussels_osp,
     )
-    from tests import fixture_text
 
     expected = {
         "le1_44": 0.0,
@@ -4110,6 +4110,21 @@ def test_brussels_osp_reads_the_dutch_block() -> None:
         "> 56,00 kVA 173,25\n"
     )
     assert parse_brussels_osp(card) == _OSP_FEES
+
+
+def test_a_brussels_card_short_of_a_levy_tier_is_refused() -> None:
+    """A tier not read, or the whole table under another heading, billed its
+    homes no levy, up to 173,25 EUR a year short, without a word."""
+    card = fixture_text("engie_dynamic_b.pdf")
+    overlay = parse_sibelga_row(card)
+    assert overlay is not None and overlay.brussels_osp_by_tier == _OSP_FEES
+    for changed, unread in (
+        (card.replace("Obligations de Service", "Contributions de Service"), "le1_44"),
+        (card.replace("13,36", "voir au verso"), "le6"),
+    ):
+        assert changed != card
+        with pytest.raises(ExtractorError, match=f"no public service levy .*{unread}"):
+            parse_sibelga_row(changed)
 
 
 def test_brussels_osp_is_none_off_a_card_without_the_block() -> None:
