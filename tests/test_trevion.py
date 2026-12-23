@@ -1239,3 +1239,22 @@ def test_a_month_named_by_unicode_folding_alone_is_not_read() -> None:
         )
         is None
     )
+
+
+def test_a_withdrawn_product_off_the_listing_is_a_card_gone() -> None:
+    """The listing links seven months: LifePowr, sold to September 2026, has
+    none left in April 2027. Its entry stays on the last card as intended,
+    and was told the layout had changed."""
+    from custom_components.be_electricity_prices.providers._pdf import (
+        is_missing_card_error,
+    )
+
+    other = '<a href="/x/Tariefkaart-VAST-Particulier-202704.pdf">'
+    for html, contract_id, gone in (
+        (other, "lifepowr", True),
+        (other, "energreen", False),
+        ("<p>in onderhoud</p>", "lifepowr", False),
+    ):
+        with pytest.raises(ExtractorError) as caught:
+            trevion_mod._resolve_card(html, trevion_mod._BY_ID[contract_id])
+        assert is_missing_card_error(str(caught.value)) is gone, contract_id

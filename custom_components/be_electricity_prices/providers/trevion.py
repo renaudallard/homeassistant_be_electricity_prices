@@ -227,7 +227,15 @@ def _resolve_card(
     """
     matches = _archive_links(html, contract)
     if not matches:
-        raise ExtractorError(f"Trevion: no card found for {contract.id}")
+        # The listing links seven months, so a withdrawn product's last card
+        # leaves it: a card gone, not a layout that changed.
+        gone = contract.withdrawn is not None and any(
+            _archive_links(html, other) for other in _BY_ID.values()
+        )
+        raise ExtractorError(
+            (f"HTTP 404 fetching {_LISTING_URL}: " if gone else "")
+            + f"Trevion: no card found for {contract.id}"
+        )
     # The listing's six digits are read as YYYYMM. Nothing guarantees they are
     # one: a file named for an id rather than a month matches the pattern just
     # as well, and date() then raises a bare ValueError that reaches the user as

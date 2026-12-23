@@ -347,8 +347,12 @@ async def _resolve_pdf_url(
         and r.get("originalFilename") not in _SUPERSEDED
     ]
     if not matches:
+        # A withdrawn tier's last card leaves the newest uploads after a few
+        # months: a card gone, not a layout that changed.
+        gone = target_month is None and rows and contract_id in _WITHDRAWN
         raise ExtractorError(
-            f"no Frank Energie tariff card found for {contract_id}"
+            (f"HTTP 404 fetching {_SANITY_API}: " if gone else "")
+            + f"no Frank Energie tariff card found for {contract_id}"
             + (f" ({target_month})" if target_month else "")
         )
     matches.sort(key=lambda r: r.get("_createdAt", ""), reverse=True)

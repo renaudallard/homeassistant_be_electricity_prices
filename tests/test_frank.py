@@ -1157,3 +1157,25 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read()
     assert time.perf_counter() - started < 2.0
+
+
+async def test_a_withdrawn_tier_past_the_newest_uploads_is_a_card_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """VT's October 2026 card leaves the thirty newest uploads early in 2027:
+    the entry stays on it as intended, and was told the layout had changed. A
+    tier still sold with no card listed is still reported."""
+    from custom_components.be_electricity_prices.providers._pdf import (
+        is_missing_card_error,
+    )
+
+    listed = [r for r in _UPLOADS_2026_11_30 if "HV" in r[1]]
+    for rows, tier, gone in (
+        (listed, "frank_dynamic_korting", True),
+        (listed, "frank_dynamic_jn", False),
+        ([], "frank_dynamic_korting", False),
+    ):
+        monkeypatch.setattr(frank, "_sanity_query", _uploads(rows))
+        with pytest.raises(ExtractorError) as caught:
+            await frank.fetch(None, tier, REGION_FLANDERS)  # type: ignore[arg-type]
+        assert is_missing_card_error(str(caught.value)) is gone, tier

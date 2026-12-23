@@ -18,7 +18,7 @@ Read this with [the provider framework](../provider-framework.md) and
 | Region | Flanders only |
 | Listing URL | `https://trevion.be/tariefkaarten/` |
 | Publication | One PDF per product and month |
-| Archive | The listing retains month-stamped cards |
+| Archive | The listing keeps the last seven months' cards. A withdrawn product loses one a month, and once none is left the fetch says the card is missing, so the entry stays on its last card |
 | Probe | The card URL `_find_card` resolves (the listing sends no `Last-Modified` or `ETag`) |
 | PDF reader | `fetch_pdf_text_layout` (`pdfplumber`) |
 
