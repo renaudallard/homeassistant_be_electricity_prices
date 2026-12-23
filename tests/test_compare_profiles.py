@@ -378,6 +378,31 @@ def test_a_feed_in_index_is_provisional_only_where_export_is_sold() -> None:
         assert _provisional(card, household) is provisional, regime
 
 
+def test_the_ranking_says_a_dynamic_row_moves_from_day_to_day() -> None:
+    """Engie Dynamic read 1.420,78, 1.510,46 and 1.477,27 EUR on three days
+    running, with nothing on the page to say it would."""
+    rows = [
+        RankedRow(label="Engie Dynamic", annual=1477.27, is_own=True, dynamic=True),
+        RankedRow(label="Luminus Dynamic", annual=1482.53, dynamic=True),
+        RankedRow(label="Frank Variabel", annual=1640.82, provisional=True),
+    ]
+    start = "A contract billed at the day-ahead price of each hour"
+    table = _ranking_table(rows)
+    assert table.count(f"{start}, yours included, holds the prices known") == 1
+    assert f"{start} holds the prices known" in _ranking_table(rows[1:])
+    assert start not in _ranking_table(rows[2:])
+    stored = DailyCompare(
+        rows=tuple(rows),
+        own=1477.27,
+        priced=2,
+        total=2,
+        ran_at=datetime(2026, 12, 22, 3, tzinfo=UTC),
+    )
+    restored = _daily_compare_from_dict(_daily_compare_to_dict(stored))
+    assert restored is not None
+    assert [row.dynamic for row in restored.rows] == [True, True, False]
+
+
 def test_the_ranking_marks_a_provisional_price() -> None:
     rows = [
         RankedRow(label="Eneco Power Fix", annual=1200.0, is_own=True),

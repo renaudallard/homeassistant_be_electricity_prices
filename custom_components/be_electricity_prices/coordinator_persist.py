@@ -883,6 +883,7 @@ def _daily_compare_to_dict(result: Any) -> dict[str, Any]:
                 "direct_debit_assumed": row.direct_debit_assumed,
                 "profile_missing": row.profile_missing,
                 "day_ahead_missing": row.day_ahead_missing,
+                "dynamic": row.dynamic,
             }
             for row in result.rows
         ],
@@ -958,6 +959,7 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
                 direct_debit_assumed=raw.get("direct_debit_assumed") is True,
                 profile_missing=raw.get("profile_missing") is True,
                 day_ahead_missing=raw.get("day_ahead_missing") is True,
+                dynamic=raw.get("dynamic") is True,
             )
         )
     return DailyCompare(

@@ -188,6 +188,9 @@ class RankedRow:
     # a tag: the cause is the household's, so the table says it once under the
     # rows, and keeps the fact with a stored ranking to say it there too.
     day_ahead_missing: bool = False
+    # The card bills each slot at the day-ahead price, so the row holds the
+    # prices of the day it was ranked for a whole year.
+    dynamic: bool = False
 
 
 @dataclass(frozen=True)
@@ -400,6 +403,16 @@ def _ranking_table(
         out.append(
             f"{_PROVISIONAL} a provisional price: its card is indexed on the "
             "running month or quarter, which may still move it."
+        )
+    if any(row.dynamic for row in priced):
+        mine = any(row.is_own and row.dynamic for row in priced)
+        out.append("")
+        out.append(
+            "A contract billed at the day-ahead price of each hour"
+            f"{', yours included,' if mine else ''} holds the prices known "
+            "on the day of this ranking for the whole year, so its figure moves "
+            "from one day to the next. The one-off quote prices it on the past "
+            "year's day-ahead prices once those are held."
         )
     if any(row.feed_in_uncredited for row in priced):
         out.append("")

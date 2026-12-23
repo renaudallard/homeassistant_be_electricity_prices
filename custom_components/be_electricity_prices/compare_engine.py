@@ -78,7 +78,7 @@ from .flow_contracts import (
 from .providers import get as get_extractor
 from .providers import offers_direct_debit, settlement_answer
 from .providers._pdf import memoise_text_fetches
-from .providers._rates import SpotMonthlyRates
+from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._settle import has_unsettled_index
 from .spot_stats import own_day_ahead, quarter_start, spots_available
 
@@ -649,6 +649,7 @@ class _SweepEngine(_HouseholdMixin):
             feed_in_uncredited=_feed_in_left_out(hh.current_snapshot, credit, hh),
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
+            dynamic=isinstance(hh.current_snapshot.energy, DynamicRates),
         )
 
     async def _sweep_card(
@@ -806,6 +807,7 @@ class _SweepEngine(_HouseholdMixin):
             and CONF_DIRECT_DEBIT not in self.config_entry.data,
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
+            dynamic=isinstance(resolved.energy, DynamicRates),
         )
 
 

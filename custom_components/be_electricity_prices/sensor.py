@@ -892,6 +892,7 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
                     ),
                     **({"profile_missing": True} if row.profile_missing else {}),
                     **({"provisional": True} if row.provisional else {}),
+                    **({"dynamic": True} if row.dynamic else {}),
                 }
                 for row in sorted(
                     result.current_rows,
