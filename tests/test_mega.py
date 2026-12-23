@@ -138,8 +138,7 @@ def test_mega_is_registered() -> None:
     # Zen Fixed was off the residential listing for the August 2026 card only
     # and came back for September, in all three regions.
     assert "mega_zen_fixed" in contract_ids
-    # Off-peak Fixed was pulled in July 2026 and came back for the August card,
-    # with a B2B edition it did not have before.
+    # Off-peak Fixed was pulled in July 2026 and came back for the August card.
     assert "mega_offpeak_fixed" in contract_ids
     assert "mega_pro_offpeak_fixed" in contract_ids
     # Mega Cap was discontinued with the September 2026 cards, residential and

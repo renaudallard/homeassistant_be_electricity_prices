@@ -120,8 +120,8 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef("mega_cosy_fixed", "Mega Cosy Fixed", "fixed", "Cosy Fixed"),
     _ContractDef("mega_cosy_flex", "Mega Cosy Flex", "variable", "Cosy Flex"),
     # Mega pulled "Off-peak Fixed" in July 2026 and brought it back for the
-    # August 2026 card, in all three regions and with a B2B edition, which is
-    # the catalog check doing exactly what it exists for. The card parses on
+    # August 2026 card, in all three regions, which is the catalog check
+    # doing exactly what it exists for. The card parses on
     # the existing fixed path with no parser change. The listing dropped it
     # and Off-peak Flex again on 30 October 2026, in all three regions, with
     # no product page selling either, so both are withdrawn from that day,
@@ -171,9 +171,9 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # The professional editions. Mega publishes these to the same CDN but
     # links only the SME pair from the public listing, so they are addressed
     # by building the filename. Online Flex, Off-peak Flex and Off-peak Impact
-    # have no B2B card; Off-peak Fixed gained one when it returned in August
-    # 2026, and Zen Fixed kept its own through the month its residential
-    # edition was off the listing. Off-peak Fixed's went with its residential
+    # have no B2B card; Off-peak Fixed has one on file from March 2026, and
+    # Zen Fixed kept its own through the month its residential edition was
+    # off the listing. Off-peak Fixed's went with its residential
     # edition: Mega published no November 2026 card for it in any region
     # while every other professional card came out, so it is withdrawn from
     # 1 November, its October card the last.

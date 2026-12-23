@@ -59,8 +59,9 @@ editions (`_CONTRACTS`, `_mega_contracts.py`; the test pins
 was off the listing for the August 2026 card only and came back for September
 (its professional one never went away). Off-peak Fixed was
 retired in July 2026 and **came back for the August 2026 card**, in all three
-regions and with a B2B edition it had not had before -- the catalog check
-flagged it the day it reappeared (issue #57). Mega Cap was retired with the
+regions -- the catalog check flagged it the day it reappeared (issue #57) --
+and its B2B edition, on file from March 2026, was added then. Mega Cap was
+retired with the
 September 2026 cards, residential and professional together (issue #81). The
 listing dropped Off-peak Fixed and Off-peak Flex again on 30 October 2026, in
 all three regions, with no product page selling either: both are withdrawn
@@ -238,7 +239,7 @@ listing goes back to the other edition, since that rule then needs a second date
 September (`first_card`, `_mega_contracts.py`).
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
-gained one when it returned in August 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it
+has one on file from March 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it
 with the November 2026 cards, which every other professional edition got and it
 did not, in any region: it is withdrawn from 1 November (`withdrawn`), its
 October card the last, and the publication row leaves it out from then. Zen
@@ -957,8 +958,8 @@ The land mines a future maintainer must know, drawn from the module comments:
 - **Brussels folds two flat annual euros** (metering fee + Sibelga <=13kVA term) into
   `data_management_per_year`; the >13kVA term is `power_term_above_13kva`
   (`_mega_overlays.py`).
-- **Off-peak Fixed retired (July 2026), revived (August 2026)** with a B2B
-  edition it previously lacked. `discover()` surfaced the return the same day;
+- **Off-peak Fixed retired (July 2026), revived (August 2026)**, and its B2B
+  edition added then. `discover()` surfaced the return the same day;
   a product Mega pulls is dropped from the registry rather than left to 404, and
   re-added when the catalog check says it is back.
 - **Mandatory-line policy:** the yearly fee, federal excise, Wallonia raccordement,
