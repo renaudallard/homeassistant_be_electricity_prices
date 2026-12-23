@@ -2692,12 +2692,14 @@ async def test_a_listing_that_does_not_load_leaves_the_professional_cards() -> N
 
 
 def test_the_days_a_listing_shows_are_read_in_step_with_its_length() -> None:
-    """A page made of a card name's opening was scanned to its end from each."""
+    """A page of the 8 MiB one is read to, made of a card name's opening, held
+    Home Assistant up for 6 s on a Raspberry Pi, for each professional
+    contract."""
     december = date(2026, 12, 23)
-    page = "-122026-" * 40_000
-    began = time.perf_counter()
+    page = "-122026-" * (1024 * 1024)
+    began = time.process_time()
     assert days_mod.days_listed(page, december) is None
-    assert time.perf_counter() - began < 2
+    assert time.process_time() - began < 1
     listing = (FIXTURES / "mega_listing.html").read_text()
     assert days_mod.days_listed(listing, date(2026, 4, 25)) == {1, 8, 22}
 

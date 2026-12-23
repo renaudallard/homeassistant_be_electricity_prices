@@ -94,9 +94,10 @@ def issued_on(url: str, day: date) -> str:
 
 def days_listed(listing: str, month: date) -> set[int] | None:
     """The days of ``month`` the cards ``listing`` links came out on, or
-    ``None`` where it links none that says so."""
+    ``None`` where it links none that says so. A name has no digit before its
+    day, so nothing is read twice: this runs on Home Assistant's event loop."""
     found = re.findall(
-        rf"-{month:%m%Y}-[^\"\s]{{0,60}}?(\d{{2}}){month:%m}(?=[-.])", listing
+        rf"-{month:%m%Y}-[^\"\s\d]{{0,60}}+(\d{{2}}){month:%m}(?=[-.])", listing
     )
     return set(map(int, found)) or None
 
