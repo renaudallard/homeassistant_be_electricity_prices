@@ -423,7 +423,9 @@ card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it.
   `_extract_meter_value` (`_mega_cards.py`). The bi-hourly labels are only read inside
   the `Compteur bi-horaire` scope so a later mention in a dynamic-formula footnote
   cannot shadow the energy-block value; the anchor regex tolerates the newline pypdf
-  inserts inside `Compteur bi-horaire`. A missing mono rate raises. `fixed` builds
+  inserts inside `Compteur bi-horaire`. The variable cards' day and night formulas are read
+  under both labels they have had, *"bi-horaire - Jour :"* up to August 2025 and *"heures
+  pleines :"* since. A missing mono rate raises. `fixed` builds
   `FixedRates`, everything else builds `VariableRates`.
 
 Every Walloon fixed and variable card since mid 2025 says how an Impact connection

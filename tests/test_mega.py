@@ -499,6 +499,29 @@ def test_supplier_pv_forfait_extracted_where_card_prints_it() -> None:
         assert snap.supplier_prosumer_eur_per_kva_year == pytest.approx(91.56)
 
 
+def test_day_and_night_formulas_of_the_cards_up_to_august_2025() -> None:
+    # "Compteur bi-horaire - Jour : Epex * 1,265 + 3,6" (before VAT) where a later card says
+    # "heures pleines :". Unread, a bi-hourly signer was billed the single
+    # formula on both registers.
+    cosy = parse_snapshot(
+        "mega_cosy_flex", fixture_text("mega_cosy_flex_v_2025-05.pdf"), "flanders"
+    ).energy
+    assert isinstance(cosy, VariableRates)
+    assert cosy.formula_factor == pytest.approx(1.1713)
+    assert cosy.formula_factor_peak == pytest.approx(1.3409)
+    assert cosy.formula_factor_offpeak == pytest.approx(1.0176)
+    assert cosy.formula_base_peak == cosy.formula_base_offpeak == cosy.formula_base
+    # The page footer falls between the day label and its formula here.
+    text = (FIXTURES / "archive_text_mega_pro_smart_flex_w_2025-01.txt").read_text(
+        encoding="utf-8"
+    )
+    pro = parse_snapshot("mega_pro_smart_flex", text, "wallonia").energy
+    assert isinstance(pro, VariableRates)
+    assert pro.formula_factor == pytest.approx(1.115)
+    assert pro.formula_factor_peak == pytest.approx(1.265)
+    assert pro.formula_factor_offpeak == pytest.approx(0.98)
+
+
 def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:
     # The May 2025 Cosy Flex card prints "(€/kVA par mois) 7 0", and the
     # energy-sharing forfait "(€/an) 90,75 0" on the next row: a read of the

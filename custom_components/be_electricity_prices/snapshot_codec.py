@@ -567,6 +567,7 @@ class _MigratingStore(Store[dict[str, Any]]):
 # fixed cards carry the prices of the Impact bands. TotalEnergies' taxes say
 # where the card's prices include the green contribution (renewables_signed),
 # and its professional cards that an Impact connection pays the single rate.
+# Mega's variable cards up to August 2025 carry their day and night formulas.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no

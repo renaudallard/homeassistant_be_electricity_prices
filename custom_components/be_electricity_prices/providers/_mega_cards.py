@@ -134,6 +134,9 @@ def _parse_formula(match: re.Match[str] | None) -> tuple[float, float] | None:
 # base no EUR/kWh formula could have. The labels are matched in any case,
 # the unit as the cards print it.
 _FORMULA_UNIT = r"((?-i:c?€/kWh))"
+# The page footer, "Sources d'énergie pour : ... www.mega.be", which falls in
+# the middle of the sentence on some cards.
+_FOOTER = r"(?:Sources\s+d.énergie(?:(?!www\.mega\.be)[^€]){0,450}www\.mega\.be\s*)?"
 _VARIABLE_MONO_FORMULA_RE = re.compile(
     rf"Compteur mono-horaire\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
     rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
@@ -141,15 +144,16 @@ _VARIABLE_MONO_FORMULA_RE = re.compile(
 )
 # The same sentence continues with the bi-hourly bands, which carry their own
 # factors: "bi-horaire heures pleines : Epex * 1,3275 + 3,6 c€/kWh" and
-# "heures creuses : Epex * 0,94 + 3,6 c€/kWh" against the mono 1,1095.
+# "heures creuses : Epex * 0,94 + 3,6 c€/kWh" against the mono 1,1095. Up to
+# August 2025 the cards name them "Compteur bi-horaire - Jour :" and "- Nuit :".
 _VARIABLE_BAND_FORMULA_RES: dict[str, re.Pattern[str]] = {
     "peak": re.compile(
-        rf"heures pleines\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
+        rf"(?:heures\s+pleines|bi-horaire\s*-\s*Jour)\s*:\s*{_FOOTER}Epex\s*\*\s*([\d.,]+)\s*"
         rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
         re.IGNORECASE,
     ),
     "offpeak": re.compile(
-        rf"heures creuses\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
+        rf"(?:heures\s+creuses|bi-horaire\s*-\s*Nuit)\s*:\s*{_FOOTER}Epex\s*\*\s*([\d.,]+)\s*"
         rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
         re.IGNORECASE,
     ),
@@ -160,16 +164,15 @@ _VARIABLE_BAND_FORMULA_RES: dict[str, re.Pattern[str]] = {
     # without the other.
     #
     # It is last in the sentence, and on the Smart Flex cards of Flanders for
-    # September 2025 and of Wallonia for February to June 2026 the page
-    # footer, "Sources d'énergie pour : ... www.mega.be", falls between
-    # its base and its unit, 333 to 350 characters of it. The unit is
+    # September 2025 and of Wallonia for February to June 2026 the footer
+    # falls between its base and its unit, 333 to 350 characters of it, as it
+    # does before the day formula of the professional ones of December 2024 to
+    # March 2025. The unit is
     # required all the same, past that footer or right after the base, where
     # every other card prints it.
     "exclusive_night": re.compile(
         rf"exclusif\s+nuit\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
-        rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*"
-        r"(?:Sources\s+d.énergie(?:(?!www\.mega\.be)[^€]){0,450}www\.mega\.be\s*)?"
-        + _FORMULA_UNIT,
+        rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*" + _FOOTER + _FORMULA_UNIT,
         re.IGNORECASE,
     ),
 }
