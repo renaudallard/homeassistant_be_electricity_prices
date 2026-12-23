@@ -126,22 +126,23 @@ A household that fails one sees a credit it will not be granted, which is still 
 than ranking a tier as though its whole reason for existing were not there. The assumption
 is stated rather than left implied, here and in the README.
 
-### JN's waived subscription (November 2026)
+### JN's waived subscription (from November 2026)
 
-The November 2026 JN card drops the 35 EUR cashback and prints `Abonnementskost (EUR/maand)
+The JN cards from November 2026 drop the 35 EUR cashback and print `Abonnementskost (EUR/maand)
 0,00*`, the asterisk opening *"Korting abbonementskosten (incl. btw)"*: *"Gedurende de eerste
 12 maanden van het contract ontvang je een maandelijkse korting op de abonnementskosten,
 waardoor deze worden verlaagd naar € 0,00 per maand. Na afloop van deze periode gelden de
 abonnementskosten volgens de tariefkaart Dynamisch - JN - Oktober 2026"*, not to be combined
-with another promotion. Read as printed, the card billed every JN household no subscription
-at all, while only a contract signed on it pays none, and only for a year.
+with another promotion; December's names the same October card. Read as printed, such a card
+billed every JN household no subscription at all, while only a contract signed on one pays
+none, and only for a year.
 
 `_with_waived_fee` (`frank.py`), applied by `fetch` and `fetch_for_month`, reads the card the
 footnote names (October's prints 2,33 EUR a month) and bills its subscription, 27,96 EUR a
 year, then grants the waiver back as a welcome credit of the same amount with
 `welcome_credit_kind = "pro_rata"`, accrued over the first year as EnergyVision's is. Like
 every credit it is read off a contract's signing month's card, so it reaches a contract
-signed on the November card and no other. The named card's subscription is read once per
+signed on a card that prints it and no other. The named card's subscription is read once per
 process (`_NAMED_FEES`): a published card's does not change, and laying out a Frank card
 costs about 25 s of CPU on a Raspberry Pi. The card archive forgets it before every card and
 every replayed row, so each row names the card its fee was read off. A waiver over another term than twelve months, or
@@ -208,8 +209,8 @@ the page dropped VT's link on 4 November. A tier word no contract has reads as
 `frank_dynamic_<words>`, so the catalog-drift detector flags a genuinely new tier, as it
 did for Plus in October 2026, and the live check's baseline leaves VT out, so its link
 coming back reads as new. `tests/test_discover.py` reads the pages of 29 September (VT
-linked, no Plus yet) and 5 November 2026 (the five tiers sold). The page also links five
-"Stroom Variabel" tiers, which no contract here covers and the list does not read.
+linked, no Plus yet) and 5 November 2026 (the five tiers sold). The page links the five
+"Stroom Variabel" tiers too, read the same way into the contracts of the next section.
 
 ## Variable tiers
 
@@ -223,7 +224,7 @@ Variabel is), Flanders only, with no settlement choice:
 | `frank_variable` | Frank Energie Variabel | none (bare month) | standard tier |
 | `frank_variable_hv` | Frank Energie Variabel HV | `HV` | November 2026 prints the standard tier's formula and subscription; September printed 8,50 EUR a month and 0,1020 x Belpex RLP_BE + 0,500 |
 | `frank_variable_vt` | Frank Energie Variabel VT | `VT` | titled "Korting" on some cards (June 2025). Withdrawn from 1 November 2026 with its dynamic twin: no November card, no link on the terms page |
-| `frank_variable_jn` | Frank Energie Variabel JN | `JN` | its November 2026 card waives the subscription for a contract's first 12 months, after which "de tariefkaart Variabel - JN - Oktober 2026" applies; `_with_waived_fee` bills and credits it as on the dynamic card (2,33 a month). A waiver naming the other product's card fails the fetch |
+| `frank_variable_jn` | Frank Energie Variabel JN | `JN` | its cards from November 2026 waive the subscription for a contract's first 12 months, after which "de tariefkaart Variabel - JN - Oktober 2026" applies; `_with_waived_fee` bills and credits it as on the dynamic card (2,33 a month). A waiver naming the other product's card fails the fetch |
 | `frank_variable_slim` | Frank Energie Variabel Slim | `SL` (or `Slim`) | requires smart devices |
 | `frank_variable_plus` | Frank Energie Variabel Plus | `Plus` | since October 2026; its formula prints a stray bracket, "(0,10100] x Belpex RLP_BE + 0,485)" |
 
@@ -457,9 +458,9 @@ The April fixture yields factor `0.1 * 10 = 1.0` and base `-1.150 / 100` (illust
 (-0,02 vs -0,0115 on the other five tiers), pinned by the parametrized tier test
 (`tests/test_frank.py`, with a comment beside it).
 
-Frank publishes no supplier-side prosumer / PV forfait; `parse_snapshot` leaves
-`supplier_prosumer_eur_per_kva_year` at its default `None`. Flanders digital meters
-(post-2024 SMR3) also carry no DSO prosumer tariff, so `DsoOverlay.prosumer_eur_per_kva_year`
+The solar forfait the variable cards charge an analog meter is not read (**Not modelled**
+above), so `parse_snapshot` leaves `supplier_prosumer_eur_per_kva_year` at its default
+`None`. Flanders digital meters (post-2024 SMR3) carry no DSO prosumer tariff, so `DsoOverlay.prosumer_eur_per_kva_year`
 stays `None` too.
 
 ## Taxes
