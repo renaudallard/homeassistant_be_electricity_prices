@@ -477,7 +477,7 @@ by `_validate_entsoe_key` (`flow_schemas.py`) before the flow proceeds:
   `parse_day_ahead_xml` also raises `EntsoeAuthError` for, unless it reads
   "No matching data",
 - `"cannot_connect"` on transport/parse error, on that "No matching data"
-  acknowledgement (`EntsoeNoDataError`), and on a document that parses but
+  acknowledgement (a plain `EntsoeError`), and on a document that parses but
   covers none of the requested window.
 
 The two outcomes are handled differently, because only one of them is the user's to

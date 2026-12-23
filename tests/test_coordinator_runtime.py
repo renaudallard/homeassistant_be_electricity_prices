@@ -48,7 +48,6 @@ from custom_components.be_electricity_prices import snapshot_resolve
 from custom_components.be_electricity_prices.api import (
     EntsoeAuthError,
     EntsoeError,
-    EntsoeNoDataError,
 )
 from custom_components.be_electricity_prices.const import (
     DOMAIN,
@@ -719,19 +718,18 @@ async def test_ensure_historical_spots_backs_off_after_a_rejected_key(
     assert refetched == 0, "a revoked token must not re-pull the year every tick"
     assert not filled, "and must not be papered over by the keyless source"
 
-    refetched, filled = await _refuse(EntsoeNoDataError("No matching data found"))
-    assert refetched == 0, "a past window with no data stays that way"
-    assert not filled
-
-    refetched, filled = await _refuse(EntsoeError("timeout"))
-    assert filled, "a 5xx is what the keyless source is there for"
-    assert refetched == 0, "a filled day is not short, so there is nothing to retry"
+    # A window ENTSO-E holds nothing for is answered by the keyless source as
+    # an outage is: the live price of that day already came from it.
+    for error in ("timeout", "no data (999 No matching data found)"):
+        refetched, filled = await _refuse(EntsoeError(error))
+        assert filled, "a 5xx is what the keyless source is there for"
+        assert refetched == 0, "a filled day is not short: nothing to retry"
 
 
 @pytest.mark.parametrize(
     "exc",
     [
-        EntsoeNoDataError("no data (999 " + "x" * 100_000 + ")"),
+        EntsoeError("no data (999 " + "x" * 100_000 + ")"),
         EntsoeError("malformed timeInterval timestamp '" + "x" * 100_000 + "'"),
     ],
     ids=["acknowledgement reason", "document that did not read"],

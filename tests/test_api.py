@@ -45,7 +45,6 @@ from custom_components.be_electricity_prices.api import (
     EntsoeAuthError,
     EntsoeClient,
     EntsoeError,
-    EntsoeNoDataError,
     SmardClient,
     _bucket_slots,
     _parse_energy_charts,
@@ -82,8 +81,9 @@ def test_a_no_matching_data_acknowledgement_is_not_an_auth_error() -> None:
     ENTSO-E holding nothing for the window, which a new key cannot fix and
     the keyless fallback can, so it must not raise the "rotate your API key"
     card."""
-    with pytest.raises(EntsoeNoDataError, match="No matching data found"):
+    with pytest.raises(EntsoeError, match="No matching data found") as err:
         parse_day_ahead_xml(_ack("No matching data found"))
+    assert not isinstance(err.value, EntsoeAuthError)
 
 
 async def test_client_error_redacts_security_token() -> None:

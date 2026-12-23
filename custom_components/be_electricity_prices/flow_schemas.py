@@ -631,7 +631,7 @@ async def _validate_entsoe_key(hass: HomeAssistant, api_key: str) -> str | None:
     TimeSeries counts as a rejection, not as unreachable, unless it reads
     "No matching data": parse_day_ahead_xml raises EntsoeAuthError for
     the others, so they land on ``"invalid_api_key"`` and keep the user
-    on the form. A no-data answer is EntsoeNoDataError, an EntsoeError,
+    on the form. A no-data answer is a plain EntsoeError,
     so it lands on ``"cannot_connect"``: ENTSO-E answered without saying
     anything about the key. A 24h window anchored on yesterday keeps that
     rare, since the BE bidding zone does not go a full local day with no

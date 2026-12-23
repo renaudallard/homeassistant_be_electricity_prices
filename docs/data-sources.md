@@ -88,7 +88,7 @@ whatever the server chose to send, and the message reaches `last_error`, the
 Repairs card and diagnostics.
 
 These messages do not name ENTSO-E, and neither does a "No matching data"
-acknowledgement's `EntsoeNoDataError("no data (<reason>)")`: whoever shows one
+acknowledgement's `EntsoeError("no data (<reason>)")`: whoever shows one
 does. `fetch_day_ahead_or_fallback` raises `ENTSO-E: <message>; fallback:
 <each keyless failure>`, the backfill logs its own `ENTSO-E: %s`, and the
 coordinator puts the message on `last_error` as it is. A label at each of the
@@ -349,12 +349,10 @@ answered that way: ENTSO-E returns HTTP 401 (with an acknowledgement reading
 `fetch_day_ahead` raises as `EntsoeAuthError` before parsing. A 200
 acknowledgement reading `No matching data found` is ENTSO-E holding nothing
 for the window, a late publication for instance. `parse_day_ahead_xml`
-(`api.py`) raises it as `EntsoeNoDataError`, an `EntsoeError`, so the live
-fetch falls back to energy-charts, SMARD and then the cached curve as on any
-outage,
-and the config flow's key check reports `cannot_connect`. The historical walk
-catches it with `EntsoeAuthError` and holds the chunk's past days back on the
-short-day TTL, since a past window with no data stays that way. Any other
+(`api.py`) raises it as a plain `EntsoeError`, so the live fetch falls back to
+energy-charts, SMARD and then the cached curve as on any outage, the historical
+walk asks the keyless sources for the window, and the config flow's key check
+reports `cannot_connect`. Any other
 acknowledgement still raises `EntsoeAuthError`, whose Repairs card asks for a
 new key: a quota answer has not been seen, and a key problem must not be
 papered over. The reason is read from the document's `Reason` block by
@@ -526,10 +524,10 @@ constructs a fresh `EntsoeClient` per call (`api.py`,
   (`coordinator_spots.py`). A negative cache, `_spot_day_retry_at` with a TTL, marks
   stable past days that stay short after a fetch so subsequent ticks skip them
   (`coordinator_spots.py`); today and yesterday are always re-fetched. An
-  `EntsoeAuthError` or `EntsoeNoDataError` marks its chunk's stable past days the same way, so a
-  revoked key, an exhausted quota or an acknowledgement with no matching data
+  `EntsoeAuthError` marks its chunk's stable past days the same way, so a
+  revoked key or an exhausted quota
   backs off instead of re-pulling the year every tick. A window NEITHER source
-  could serve -- ENTSO-E 5xx with the keyless fallback down or rate-limited --
+  could serve -- ENTSO-E 5xx or holding nothing for it, with the keyless fallback down or rate-limited --
   is held too, but on the shorter `_SPOT_OUTAGE_TTL` of 3 hours: the data
   exists and the servers come back, so holding it for half a day would leave
   the year-to-date missing an energy term long after the outage cleared.

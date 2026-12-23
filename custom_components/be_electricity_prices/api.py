@@ -79,15 +79,6 @@ class EntsoeError(Exception):
     """Raised on transport or parsing failure."""
 
 
-class EntsoeNoDataError(EntsoeError):
-    """Raised when ENTSO-E acknowledges a request with no matching data.
-
-    An ``EntsoeError`` because it is not the key's fault: the live price
-    falls back like on any outage. The historical walk catches it on its
-    own, since a past window with no data stays that way.
-    """
-
-
 def _answered(what: str, body: str) -> None:
     """Log the start of an answer that did not read, at debug level only.
 
@@ -219,7 +210,7 @@ def parse_day_ahead_xml(
     if _local_name(root.tag) == "Acknowledgement_MarketDocument":
         reason = _ack_reason(root)
         if "no matching data" in reason.lower():
-            raise EntsoeNoDataError(f"no data ({reason})")
+            raise EntsoeError(f"no data ({reason})")
         raise EntsoeAuthError(
             f"ENTSO-E returned no data ({reason}); the API key "
             "may be invalid or its daily quota exhausted"

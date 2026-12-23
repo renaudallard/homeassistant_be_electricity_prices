@@ -45,7 +45,6 @@ from .api import (
     EntsoeAuthError,
     EntsoeClient,
     EntsoeError,
-    EntsoeNoDataError,
     fetch_day_ahead_or_fallback,
     fill_missing_days,
 )
@@ -474,12 +473,9 @@ class _SpotsMixin(_ProfilesMixin):
                         prices = await entsoe.fetch_day_ahead(
                             start_utc, end_utc, quarter_hourly=on_quarters
                         )
-                    except (EntsoeAuthError, EntsoeNoDataError) as err:
-                        # A rejected key, an exhausted daily quota, and a window
-                        # ENTSO-E acknowledges with no matching data, which for
-                        # a PAST chunk can simply mean the data does not exist.
-                        # None of the three is fixed
-                        # by asking again in an hour, and a failed fetch leaves
+                    except EntsoeAuthError as err:
+                        # A rejected key or an exhausted daily quota. Neither is
+                        # fixed by asking again in an hour, and a failed fetch leaves
                         # each day exactly as short as it was, so with no marker
                         # the whole year is re-pulled on every hourly tick and
                         # logs a warning per chunk for as long as the entry
@@ -503,7 +499,10 @@ class _SpotsMixin(_ProfilesMixin):
                             now + _SHORT_SPOT_DAY_TTL,
                         )
                     except EntsoeError as err:
-                        # A timeout or a 5xx. Not logged and not marked per chunk:
+                        # A timeout, a 5xx, or a window ENTSO-E holds nothing
+                        # for, which the keyless sources may: the live price of
+                        # such a day came from them while its hours stayed out
+                        # of the year. Not logged and not marked per chunk:
                         # one warning naming the whole span replaces up to 52
                         # identical ones, and the fallback below may well answer
                         # for it. Only a chunk NEITHER source could serve is held
