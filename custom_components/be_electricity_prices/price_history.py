@@ -169,8 +169,13 @@ def terms_start(data: Mapping[str, Any]) -> date:
 
 def priced_legs(card: SupplierSnapshot, feed_in: bool) -> SupplierSnapshot:
     """``card`` as the entry's price sensors read it: without its feed-in
-    where the entry has no feed-in price."""
-    return card if feed_in or card.injection is None else replace(card, injection=None)
+    where the entry has no feed-in price, or where the quarter-hour settlement
+    of a Bolt variable contract credits it per slot, which settles on nothing
+    later: rewritten, its hours lost their own minimum and maximum."""
+    leg = card.injection
+    if leg is None or (feed_in and not (leg.spp_redistributed and leg.slot_indexed)):
+        return card
+    return replace(card, injection=None)
 
 
 def indexed(card: SupplierSnapshot) -> bool:

@@ -48,6 +48,7 @@ from custom_components.be_electricity_prices.const import (
     CONF_TARIFF_CARD_DATE,
 )
 from custom_components.be_electricity_prices.providers._rates import (
+    DynamicRates,
     FixedRates,
     InjectionRates,
     SpotMonthlyRates,
@@ -665,6 +666,21 @@ async def test_a_feed_in_counts_only_where_the_entry_has_a_feed_in_price(
         assert await ph.settle_price_history(coordinator, date(2026, 12, 2)) == 1
     assert coordinator._price_history["2026-11"].startswith("settled ")
     assert _written(backfill) == [date(2026, 11, 1)]
+
+
+def test_a_feed_in_credited_per_quarter_hour_settles_on_nothing() -> None:
+    """Bolt's variable contract settled per quarter-hour credits each slot at
+    its own price: its closed months were written again, each hour's minimum
+    and maximum replaced by its mean."""
+    leg = InjectionRates(
+        current=None, factor=0.97, base=-0.01, spp_indexed=True, spp_redistributed=True
+    )
+    card = make_snapshot(energy=DynamicRates(factor=1.0, base=0.0), injection=leg)
+    assert ph.indexed(ph.priced_legs(card, True))
+    slots = dataclasses.replace(
+        card, injection=dataclasses.replace(leg, slot_indexed=True)
+    )
+    assert not ph.indexed(ph.priced_legs(slots, True))
 
 
 def test_a_mean_worked_out_on_the_day_ahead_is_told_apart() -> None:
