@@ -10040,6 +10040,19 @@ def test_every_key_reference_in_strings_json_resolves() -> None:
             return out
         return {path: str(node)}
 
+    # Home Assistant shows the translation files, which spell each reference
+    # out: the two copies of a text drifted there with the reference intact.
+    words = leaves(src)
+    for lang in ("en", "nl", "fr", "de"):
+        shown = leaves(
+            json.loads(base.joinpath(f"translations/{lang}.json").read_text("utf-8"))
+        )
+        for path, text in words.items():
+            named = re.fullmatch(r"\[%key:([^%]+)%\]", text)
+            if named:
+                target = named[1].removeprefix(prefix).replace("::", ".")
+                assert shown[path] == shown[target], f"{lang}: {path}"
+
     dangling: list[str] = []
     for path, text in leaves(src).items():
         for ref in re.findall(r"\[%key:([^%]+)%\]", text):
