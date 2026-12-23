@@ -1999,7 +1999,9 @@ holds a card of with no signing rate typed, is listed in `months_on_own_card`
 (none for an entry naming no signing month); a
 meter the recorder failed to read is listed in `meters_not_read`; a meter that
 stopped recording while the meter on the other side carried on, or recorded
-nothing in the window, is listed in `meters_silent` with the days it did not
+nothing in the window, or a feed-in meter whose first reading comes after the
+consumption meter's (panels installed then are named too: the bill then has
+no feed-in before them either), is listed in `meters_silent` with the days it did not
 report (`sensor.inj: 25`), a feed-in meter's days billed without their feed-in
 and a consumption meter's on neither side. The answer has the
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional

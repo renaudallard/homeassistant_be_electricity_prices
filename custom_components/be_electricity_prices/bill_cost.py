@@ -236,7 +236,9 @@ async def _silent_meters(
     ``start`` to ``end`` (``meter_faults._silent_periods``), each with how
     many of those days it did not report: a feed-in meter's are billed
     without their feed-in and still count as seen, a consumption meter's are
-    left out of both sides. Read as the walk read them: hour by hour where it
+    left out of both sides. A feed-in meter whose first reading is later than
+    consumption's is named too, with the days before it, though the walk calls
+    it whole (``_before_feed_in``). Read as the walk read them: hour by hour where it
     counted hours, a day then counted whole or in part, and per day
     otherwise. That includes a walk that counted nothing, as the per-day one
     does when the comparison left it no day to bill, a consumption meter
@@ -247,12 +249,14 @@ async def _silent_meters(
         await _resolve_daily_kwh(
             hass, entry, end, start=start, billed=billed, silent_days=days
         )
-        return {sensor: len(days) for sensor in billed.get("silent", ())}
+        named = billed.get("silent") or billed.get("injection", ())
+        return {sensor: len(days) for sensor in named} if days else {}
     sides = await _metered_sides(hass, entry, start, end)
     if sides is None:
         return {}
     count = len({dt_util.as_local(hour).date() for hour in sides.silent_hours})
-    return {sensor: count for sensor in sides.silent}
+    named = sides.silent or sides.injection.sensors
+    return {sensor: count for sensor in named} if count else {}
 
 
 async def _figures_not_read(coordinator: BePricesCoordinator, month: date) -> bool:

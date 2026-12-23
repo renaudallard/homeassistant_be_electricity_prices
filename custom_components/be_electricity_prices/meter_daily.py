@@ -65,6 +65,7 @@ from .energy_meters import (
     _partial_register_pair,
 )
 from .meter_faults import (
+    _before_feed_in,
     _broken_registers,
     _live_only,
     _paired_keys,
@@ -207,7 +208,8 @@ async def _resolve_daily_kwh(
     per-day bill. ``silent_days``, when given, is filled with the days that
     side did not report which the comparison acted on: a silent injection
     side's, billed without their feed-in, a silent consumption side's, left
-    out of both. Such a call reads the recorder rather than the memo, which
+    out of both, and with neither silent those before the feed-in meter's
+    first reading (:func:`_before_feed_in`). Such a call reads the recorder rather than the memo, which
     keeps only the kWh.
 
     Returns ``None`` when no consumption meter is wired, when either side
@@ -391,8 +393,14 @@ async def _resolve_daily_kwh(
         billed["silent"] = _silent_sensors(
             billed.get(silent, ()), last.get(slot, ()), reported.get(other, set())
         )
-    if silent_days is not None and silent is not None:
-        silent_days.update(both if silent == "consumption" else feed_in)
+    if silent_days is not None:
+        silent_days.update(
+            both
+            if silent == "consumption"
+            else feed_in
+            if silent == "injection"
+            else _before_feed_in(reported.get(0), reported.get(2))
+        )
     for day in pair_gaps.get(0, set()) | both:
         out.pop(day, None)
     for day in feed_in:

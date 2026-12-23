@@ -206,6 +206,20 @@ def _silent_periods(
     return None, both, set()
 
 
+def _before_feed_in(cons: Collection[_P] | None, inj: Collection[_P] | None) -> set[_P]:
+    """The periods consumption reported before the feed-in meter's first one.
+
+    The year to date bills them without feed-in and names nobody, since the
+    panels may have come then (:func:`_silent_periods`). A window held to a
+    bill has to say so: the meter may only have been added to Home Assistant
+    then, and a gap further on is no loss, its kWh being on the next reading.
+    """
+    if not cons or not inj:
+        return set()
+    first = min(inj)
+    return {p for p in cons if p < first}
+
+
 def _silent_sensors(
     sensors: tuple[str, ...], last: Iterable[tuple[str, _P]], other: Collection[_P]
 ) -> tuple[str, ...]:

@@ -665,17 +665,29 @@ _FEED_IN = InjectionRates(current=0.05)
     [FixedRates(single=0.30), TimeOfUseRates(peak=0.35, transition=0.30, offpeak=0.25)],
     ids=["per day", "hourly"],
 )
-async def test_a_feed_in_meter_that_stopped_is_not_covered(
+@pytest.mark.parametrize(
+    ("first", "last", "named"),
+    [
+        # Stopped on 5 April while consumption carries on.
+        (date(2026, 1, 1), date(2026, 4, 5), 25),
+        # Added to Home Assistant on 1 March, its first hour with none before it.
+        (date(2026, 3, 1), date(2026, 4, 30), 29),
+    ],
+    ids=["stopped", "added later"],
+)
+async def test_a_feed_in_meter_short_of_the_window_is_not_covered(
     hass: HomeAssistant,
     hass_admin_user: Any,
     freezer: Any,
     regime: str,
     energy: Any,
+    first: date,
+    last: date,
+    named: int,
 ) -> None:
-    """The feed-in meter stops on 5 April while consumption carries on. The
-    walk bills the 25 days after it without their feed-in and counts them as
-    seen, by the day as by the hour, so the answer names the meter with those
-    days and is not covered."""
+    """The walk bills the days the feed-in meter has no reading for without
+    their feed-in and counts them as seen, by the day as by the hour, so the
+    answer names the meter with those days and is not covered."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     snap = make_snapshot(energy=energy, injection=_FEED_IN)
     entry = await _entry(hass, solar_regime=regime)
@@ -684,7 +696,8 @@ async def test_a_feed_in_meter_that_stopped_is_not_covered(
     flat = {
         (m, d, h): 1.0 for m in range(1, 13) for d in range(1, 32) for h in range(24)
     }
-    stop = dt_util.as_utc(dt_util.start_of_local_day(date(2026, 4, 6))).timestamp()
+    begin = dt_util.start_of_local_day(first).timestamp()
+    stop = dt_util.start_of_local_day(last + timedelta(days=1)).timestamp()
     stopped = False
 
     async def query(
@@ -692,7 +705,7 @@ async def test_a_feed_in_meter_that_stopped_is_not_covered(
     ) -> Any:
         rows = _rows(entity_id, start, end, period)
         if stopped and entity_id == "sensor.inj":
-            return [row for row in rows if row["start"] < stop]
+            return [row for row in rows if begin <= row["start"] < stop]
         return rows
 
     got = {}
@@ -716,7 +729,7 @@ async def test_a_feed_in_meter_that_stopped_is_not_covered(
     assert counted[f"{unit}_priced"] == counted[f"{unit}_seen"]
     assert cut["cost"] > whole["cost"]
     assert cut["covered"] is False
-    assert cut["meters_silent"] == {"sensor.inj": 25}
+    assert cut["meters_silent"] == {"sensor.inj": named}
     assert cut["meters_not_read"] == []
 
 
