@@ -329,7 +329,8 @@ async def test_the_supplier_s_solar_charge_is_held_with_the_standing_charge(
     price box, "valables pour tout contrat signé en 11/2025", under the
     standing charge. It followed each month's card: Smart Flex moved from
     70,20 EUR per kVA in November 2025 to 116,40 in December 2026. A signing
-    card printing none leaves the billed card's."""
+    card asking none owes none: Mega's Walloon Dynamic cards of May and June
+    2026 print no such line, and those of July on do."""
     freezer.move_to("2026-12-22 12:00:00+01:00")
     key = {} if api_key is None else {"api_key": api_key}
     entry = _flow(**key)
@@ -351,7 +352,7 @@ async def test_the_supplier_s_solar_charge_is_held_with_the_standing_charge(
         else:
             billed = await _effective_snapshot_for_month(*args, month, current, entry)
     assert billed.supplier_prosumer_eur_per_kva_year == (
-        70.2 if held and signed else 116.4
+        (signed or 0.0) if held else 116.4
     )
 
 

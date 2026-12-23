@@ -856,7 +856,8 @@ June 2026; from July 2026 that card prints the forfait too (76,92 EUR/kVA/yr in 
 116,40 in December), as the Walloon Dynamic card does. That one left out both this line
 and the `Tarif Prosumer` table in May and June 2026, which parses: a compensation entry
 takes the regulated tariff of those months from another card of the year
-(`_with_held_prosumer`, `snapshot_areas.py`) and owes no forfait the card does not ask.
+(`_with_held_prosumer`, `snapshot_areas.py`) and owes no forfait the card does not ask,
+nor in any later month where it was signed on one of those cards.
 Everywhere else a miss is a layout drift and raises (`_mega_overlays.py`), the Dynamic
 card printing the table without the line included.
 `test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic` (`test_mega.py`) pins

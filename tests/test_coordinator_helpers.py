@@ -10949,7 +10949,10 @@ async def test_a_keyless_cohort_bills_a_settled_month_on_its_own_formula(
         await _compute_current_year_cost(
             hass, MagicMock(), extractor, october, entry, breakdown=stats
         )
-    assert live.splice(october) == october
+    # May's card asks no solar charge either, which bills as none printed.
+    assert live.splice(october) == replace(
+        october, supplier_prosumer_eur_per_kva_year=0.0
+    )
     assert stats["energy_component_ytd_eur"] == pytest.approx(
         300.0 * (1.1 * 0.10 + 0.036)
     )

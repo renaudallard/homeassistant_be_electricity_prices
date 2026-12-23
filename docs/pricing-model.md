@@ -2068,8 +2068,8 @@ CWaPE) and `None` on Flemish SMR3 connections. The supplier-side forfait lives o
 and Trihoraire, Mega and OCTA+ publish one. It is the supplier's own price,
 printed with the standing charge and limited like it to the contracts signed
 that month, so a signing cohort is billed its signing card's
-(`_CohortLegs.prosumer_rate`, `cohort.py`), or the billed month's where that
-card prints none. It is already TVAC (VAT-incl) and summed raw, never VAT-scaled
+(`_CohortLegs.prosumer_rate`, `cohort.py`), none where that card asks
+none. It is already TVAC (VAT-incl) and summed raw, never VAT-scaled
 (`fees.py`, `providers/base.py`).
 
 Regime semantics (`const.py`): `compensation` ("compteur qui tourne a

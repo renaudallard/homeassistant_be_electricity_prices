@@ -170,8 +170,8 @@ class _CohortLegs(NamedTuple):
     # already on ``energy``; for the month whose card stands in its place.
     yearly_fee: float | None = None
     # The supplier's own charge per kVA of a compensation install, off the
-    # signing card whose standing charge bills. None where no card was
-    # retrieved or it prints none: the billed card's stands.
+    # signing card whose standing charge bills, 0 where that card asks none.
+    # None where no card was retrieved: the billed card's stands.
     prosumer_rate: float | None = None
 
     def fees(self) -> dict[str, float]:
@@ -680,7 +680,7 @@ async def _cohort_legs(
         prosumer_rate=(
             None
             if archived_snap is None or (archived is None and unindexed is None)
-            else archived_snap.supplier_prosumer_eur_per_kva_year
+            else archived_snap.supplier_prosumer_eur_per_kva_year or 0.0
         ),
     )
 
