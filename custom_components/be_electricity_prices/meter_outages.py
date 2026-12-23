@@ -41,6 +41,7 @@ window with it, and nothing to share it from.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -97,6 +98,19 @@ def reading_for_window(days: tuple[date, date]) -> Iterator[None]:
 
 def window_days() -> tuple[date, date] | None:
     return _WINDOW.get()
+
+
+# The days whose dropped energy each meter was logged for in this run, and why.
+_LOGGED: set[tuple[str, str, date]] = set()
+
+
+def drop_level(entity_id: str, why: str, days: Collection[date]) -> int:
+    """The level to log ``entity_id``'s energy dropped on ``days`` at: a
+    warning the first time, then debug. Every tick reads the same days several
+    times, until they leave the year."""
+    new = {(entity_id, why, day) for day in days} - _LOGGED
+    _LOGGED.update(new)
+    return logging.WARNING if new else logging.DEBUG
 
 
 # Whether a measured read also looks before its window, from LEAD_DAYS, for

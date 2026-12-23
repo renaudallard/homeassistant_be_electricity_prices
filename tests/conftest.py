@@ -129,6 +129,15 @@ def _forget_read_daily_shapes() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _forget_logged_drops() -> None:
+    """Start every test with no dropped meter energy logged: a day is warned
+    about once in a run, and tests reuse the names and the days."""
+    from custom_components.be_electricity_prices import meter_outages
+
+    meter_outages._LOGGED.clear()
+
+
+@pytest.fixture(autouse=True)
 def _recorder_as_loaded() -> Iterator[None]:
     """Count Home Assistant's recorder as running, as it is in production.
 

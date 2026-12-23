@@ -79,6 +79,7 @@ from .meter_held import _held_rows
 from .meter_outages import (
     LEAD_DAYS,
     carries_outages,
+    drop_level,
     note_restart,
     noting_restarts,
     past_end,
@@ -257,6 +258,7 @@ async def _read_deltas(
     before = [r for r in rows if run_up <= (r.get("start") or 0) < opens]
     out: list[tuple[datetime, float]] = []
     negative = 0.0
+    fell: set[date] = set()
     skip_first = not before
     # A read wider than its window logs only what it drops of the window,
     # under the window's days (meter_outages.reading_for_window): a first
@@ -306,7 +308,8 @@ async def _read_deltas(
                 and float(change) < float(total)
             ):
                 if _local_day(ts) >= shown[0]:
-                    _LOGGER.warning(
+                    _LOGGER.log(
+                        drop_level(entity_id, "first", {_local_day(ts)}),
                         "the %s meter has no statistics immediately before %s, "
                         "so its first bucket carries %.1f kWh accumulated "
                         "before the window; that bucket is ignored rather than "
@@ -338,13 +341,15 @@ async def _read_deltas(
             # Dropping it bills the rest honestly; billing it bills a fiction.
             if shown[0] <= _local_day(ts) <= shown[1]:
                 negative += value
+                fell.add(_local_day(ts))
             continue
         out.append((datetime.fromtimestamp(ts, tz=UTC), value))
     if negative:
         # Said out loud, because every path downstream of here would otherwise
         # render this as an ordinary small bill with nothing to distinguish it
         # from genuinely low consumption.
-        _LOGGER.warning(
+        _LOGGER.log(
+            drop_level(entity_id, "negative", fell),
             "the %s meter reported %.1f kWh of negative change between %s and "
             "%s, which a meter cannot do; those buckets are ignored. This "
             "usually means the recorder restarted its running total after an "

@@ -130,8 +130,16 @@ async def test_the_recorder_warnings_name_the_setting(
         got = await energy_meters._read_deltas(
             hass, _IDS[2], date(2026, 3, 1), date(2026, 3, 1), "hour"
         )
+        lines = _logged(caplog)
+        # Once per day in a run: each tick reads the same days several times.
+        rows.append({**rows[1], "start": (first + timedelta(days=1)).timestamp()})
+        for end in (date(2026, 3, 1), date(2026, 3, 2), date(2026, 3, 2)):
+            await energy_meters._read_deltas(
+                hass, _IDS[2], date(2026, 3, 1), end, "hour"
+            )
+    again = _logged(caplog)[len(lines) :]
+    assert len(again) == 1 and "-80.0 kWh of negative change" in again[0]
     assert [kwh for _, kwh in got] == [3.0]
-    lines = _logged(caplog)
     assert lines[0].startswith(
         "the consumption_kwh meter has no statistics immediately before"
     )

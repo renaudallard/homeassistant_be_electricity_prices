@@ -2081,7 +2081,8 @@ side rather than the tariff side, and the integration says so in the log
 rather than quietly billing what it was given. Each message names the meter
 by the setting that holds it, `day_consumption_kwh` say, rather than by its
 entity id, which diagnostics redact too, so the log can go into an issue as
-it is. Five messages are worth searching for:
+it is. Energy left out of a day is logged once until Home Assistant restarts,
+so look back to its start. Five messages are worth searching for:
 
 - **"negative change"** — Home Assistant restarts the running total behind
   a sensor after an outage longer than `purge_keep_days`, and the restart
