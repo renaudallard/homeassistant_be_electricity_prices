@@ -6048,10 +6048,10 @@ _MIN_WELCOME_CREDIT_KWH: float = 150.0
 # on the flat credit's: the cap borrowed a floor fifty times under the
 # smallest cap any card prints, so a cap read ten times low passed, and the
 # share had no floor at all. Mega's supplements run from 5,00 to 42,40 and its
-# caps from 800 to 848; Luminus's share from 29% to 33%.
+# caps from 800 to the 1.480 of its SME cards; Luminus's share from 29% to 33%.
 _MIN_WELCOME_SUPPLEMENT_EUR: float = 1.0
 _MIN_WELCOME_CAP_EUR: float = 160.0
-_MAX_WELCOME_CAP_EUR: float = 4240.0
+_MAX_WELCOME_CAP_EUR: float = 7400.0
 _MIN_WELCOME_CREDIT_SHARE: float = 0.058
 # The supplement is the one field that cannot share the flat ceiling: its
 # largest real value is 42,40, a thirty-fifth of the flat fence, so a x10 slip

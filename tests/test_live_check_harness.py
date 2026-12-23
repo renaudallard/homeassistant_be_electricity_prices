@@ -6821,7 +6821,8 @@ def test_a_welcome_credit_is_gated_at_all() -> None:
         "welcome_credit_eur": (15.0, 388.43),
         "welcome_credit_eur_per_kwh": (0.003, 0.10388),
         "welcome_credit_direct_debit_eur": (5.0, 42.4),
-        "welcome_credit_cap_eur": (800.0, 848.0),
+        # Mega's SME cards hold theirs to 1.480 EUR excluding VAT.
+        "welcome_credit_cap_eur": (800.0, 1480.0),
         "welcome_credit_kwh": (750.0, 750.0),
         # Bolt's spring Plenty cards grant 0,5 c/kWh on the export.
         "welcome_credit_injection_eur_per_kwh": (0.005, 0.0532),
