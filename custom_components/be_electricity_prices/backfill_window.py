@@ -57,7 +57,6 @@ from .cohort import (
     signing_month_snapshot,
     ytd_window_start,
 )
-from .compare_inputs import _coordinator_rlp_index_weights
 from .const import (
     CONF_CONTRACT,
     CONF_DSO,
@@ -502,7 +501,10 @@ async def _build_context(
     regime = entry.data.get(CONF_SOLAR_REGIME, "none")
     indexed = _energy_is_rlp_indexed(gated.energy) and spots_available(entry.data)
     if snapshot is not None:
-        rlp_index_weights = _coordinator_rlp_index_weights(coordinator.entry, snap)
+        if _energy_is_rlp_indexed(snap.energy):
+            rlp_index_weights = await coordinator.rlp_weights_for_year(
+                hours_year, _rlp_blend_for(snap.energy)
+            )
         if _energy_is_rlp_indexed(snap.energy) or regime == SOLAR_REGIME_COMPENSATION:
             rlp_weights = coordinator._rlp_weights or None
     elif indexed or regime == SOLAR_REGIME_COMPENSATION:

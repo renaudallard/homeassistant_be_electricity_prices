@@ -4933,6 +4933,45 @@ async def test_a_backfill_weights_each_year_on_its_own_load_profile(
     assert [c.rlp_weights for c in contexts] == [c.rlp_index_weights for c in contexts]
 
 
+async def test_an_earlier_contract_s_hours_take_their_year_s_load_profile(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The hours of 2025 of a contract held until October 2026 were weighted
+    on the running year's curve the coordinator holds, where the entry's own
+    contract took 2025's; and on the blend their card names, which is not the
+    one the entry's own contract holds."""
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    entry = make_entry(api_key="k", solar_regime="none")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot()
+    names = {blend: float(n) for n, blend in enumerate(RLP_BLENDS)}
+
+    async def fetch(_session: Any, year: int, blends: Any) -> dict[str, Any]:
+        return {blend: {(6, 20, 12): year + names[blend] / 10} for blend in blends}
+
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_rlp_blends",
+        new=AsyncMock(side_effect=fetch),
+    ):
+        await coord._ensure_rlp_weights("distinct")
+        for blend in ("distinct", "columns"):
+            card = make_snapshot(
+                energy=SpotMonthlyRates(
+                    factor=1.0, base=0.0, rlp_indexed=True, rlp_blend=blend
+                )
+            )
+            for year in (2025, 2026):
+                hours = [datetime(year, 6, 20, 10, tzinfo=UTC)]
+                context = await backfill_window._build_context(
+                    hass, entry, coord, hours, snapshot=card
+                )
+                assert context.rlp_index_weights == {
+                    (6, 20, 12): year + names[blend] / 10
+                }
+    assert coord._rlp_blend == "distinct", "the entry's own is left alone"
+
+
 async def test_a_backfill_into_last_year_keeps_that_year_s_switch(
     hass: HomeAssistant, freezer: Any
 ) -> None:

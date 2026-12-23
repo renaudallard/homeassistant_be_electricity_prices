@@ -375,7 +375,7 @@ class _ProfilesMixin:
         """:meth:`rlp_weights_for_year`'s curve, and whether it is ``year``'s
         own rather than the held one standing in, for a caller that says
         which years were weighted on another year's weekdays."""
-        held: RlpWeights | None = self._rlp_weights or None
+        held = self.rlp_weights_for_blend(blend)
         if self._rlp_weights_year is None or year >= self._rlp_weights_year:
             return held, held is not None and year == self._rlp_weights_year
         curves, _stamps = await self._shared_rlp_blends(year)

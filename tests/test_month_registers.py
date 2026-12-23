@@ -1743,7 +1743,7 @@ async def test_a_backfill_rebuilds_on_its_own_year_s_curves(
     """A backfill reaching into an earlier year takes that year's curves for a
     month's index (``rlp_weights_for_year``), and rebuilds the month's
     registers on them too, not on the tick's; the hours of a contract held
-    earlier, on the curve its own card names."""
+    earlier likewise."""
     from unittest.mock import AsyncMock, patch
 
     from custom_components.be_electricity_prices import backfill_window
@@ -1762,7 +1762,6 @@ async def test_a_backfill_rebuilds_on_its_own_year_s_curves(
     coord._historical_spots = dict(data["spots"])
     coord._set_snapshot(_card())
     earlier = {key: weight * 2.0 for key, weight in data["rlp"].items()}
-    named = {key: weight * 3.0 for key, weight in data["rlp"].items()}
 
     def lookup_factory(*_args: Any, **_kwargs: Any) -> Any:
         async def lookup(_day: date) -> Any:
@@ -1786,11 +1785,6 @@ async def test_a_backfill_rebuilds_on_its_own_year_s_curves(
             coord, "spp_weights_for_year", AsyncMock(return_value=data["spp"])
         ),
         patch.object(coord, "rlp_weights_for_year", AsyncMock(return_value=earlier)),
-        patch.object(
-            backfill_window,
-            "_coordinator_rlp_index_weights",
-            lambda *_args: named,
-        ),
     ):
         hours = [datetime(2025, 12, 1, tzinfo=UTC)]
         ctx = await backfill_window._build_context(hass, entry, coord, hours)
@@ -1801,7 +1795,7 @@ async def test_a_backfill_rebuilds_on_its_own_year_s_curves(
         contract = await held.snap_for(date(2025, 12, 1))
     assert source is not None and source.rlp is earlier
     assert source.spp is data["spp"]
-    assert contract is not None and contract.rlp is named
+    assert contract is not None and contract.rlp is earlier
     assert coord.month_register_source().rlp is data["rlp"]
 
 
