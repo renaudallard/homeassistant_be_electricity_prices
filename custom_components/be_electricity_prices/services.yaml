@@ -253,10 +253,11 @@ energy_rate:
     entry's VAT basis, the way the contract is billed on its cards and
     index, to project a supplier's coming bill with. A rate that moves
     within a register is weighted on the load profile. A month whose
-    index or day-ahead prices are not all out yet is priced on the last full
-    month's and marked provisional. Names the years whose own load profile
-    could not be read just now, and the month the contract was signed in
-    when its card could not be read just now.
+    index or day-ahead prices are not all out yet is marked provisional: the
+    running month's index is taken on its prices so far, and what is still
+    to come is priced on the last full month's. Names the years whose own
+    load profile could not be read just now, and the month the contract was
+    signed in when its card could not be read just now.
   fields:
     entry_id:
       name: Entry ID
