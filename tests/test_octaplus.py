@@ -841,6 +841,21 @@ def test_a_card_granting_no_note_keeps_the_default_credit_kind() -> None:
         assert snap.welcome_credit_kind == default
 
 
+def test_a_green_cost_with_its_figures_above_the_labels_is_read_whole() -> None:
+    """The cogeneration figure stands above its label on the Dynamic cards up
+    to April 2025, with "Les prix affichés" on the line after, which was taken
+    for the footnote "Les coûts": 0,43 c€/kWh went unbilled. On January 2024's
+    the green figure does too, and the other was read for it."""
+    text = _text("octaplus_dynamic_v_feb2025.pdf")
+    snap = parse_snapshot("octaplus_dynamic", text, "flanders")
+    assert snap.taxes.flanders_renewables == pytest.approx(0.01596)
+    both = "1,822\nCoûts énergie verte\n0,430\nCoûts cogénération\nLes prix affichés du coût"
+    assert _extract_flanders_renewables(both) == pytest.approx(0.02252)
+    # One row of the two is a card that changed, not a cheaper one.
+    with pytest.raises(ExtractorError, match="surcharge not found"):
+        _extract_flanders_renewables("Coûts énergie verte 1,166\nTotal")
+
+
 def test_missing_regional_renewables_raises() -> None:
     # The regional green-energy surcharge is mandatory for its region; a
     # miss must raise rather than silently zero ~1.6-3.1 c€/kWh.

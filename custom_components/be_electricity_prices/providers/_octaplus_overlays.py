@@ -175,15 +175,19 @@ def _row_value(text: str, label: str) -> re.Match[str] | None:
     up as the green-energy cost).
     """
     after = re.search(rf"{label}\s+(\d+(?:[.,]\d+)?)", text)
-    if after is not None:
-        return after
+    return _value_above(text, label) if after is None else after
+
+
+def _value_above(text: str, label: str) -> re.Match[str] | None:
+    """The number printed on the line before ``label``, as :func:`_row_value`
+    reads it."""
     # Read from the start of the digits, and the line break between figure
     # and label one way: tried from each digit of a long run, or with two
     # runs of blanks free to share the blank lines, each read its run again
     # from every place in it.
     for match in re.finditer(rf"(?<!\d)(\d+(?:[.,]\d+)?){LINE_BREAK}{label}", text):
-        tail = text[match.end() : match.end() + 12].lstrip()
-        if tail.startswith("(") or tail[:3].lower() == "les":
+        tail = text[match.end() : match.end() + 14].lstrip().lower()
+        if tail.startswith(("(", "les coûts")):
             continue
         return match
     return None
@@ -195,17 +199,15 @@ def _extract_flanders_renewables(text: str) -> float:
     """
     green = _row_value(text, "Coûts énergie verte")
     cogen = _row_value(text, "Coûts cogénération")
-    if green is None and cogen is None:
-        # Called only for Flanders, where the green-energy / cogeneration
-        # surcharge is mandatory; both gone means the block drifted, so
-        # raise rather than silently zero ~1.6 c€/kWh.
+    if green and cogen and green.start(1) == cogen.start(1):
+        # The January 2024 Dynamic card prints both above their labels, so the
+        # figure after the green one's label is the cogeneration cost.
+        green = _value_above(text, "Coûts énergie verte")
+    if green is None or cogen is None:
+        # Called only for Flanders, where both are mandatory: one gone means
+        # the block drifted, and what is left is up to 1,2 c€/kWh short.
         raise ExtractorError("OCTA+: Flanders green-energy surcharge not found")
-    total = 0.0
-    if green:
-        total += to_float(green.group(1))
-    if cogen:
-        total += to_float(cogen.group(1))
-    return total / 100.0
+    return (to_float(green.group(1)) + to_float(cogen.group(1))) / 100.0
 
 
 def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
