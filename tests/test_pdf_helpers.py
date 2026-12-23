@@ -4277,6 +4277,48 @@ async def test_an_http_link_is_refused_before_it_is_requested(pdf: bool) -> None
         await fetch
 
 
+class _HeadAnswer:
+    """A session answering every HEAD with a 200 of one content type."""
+
+    status = 200
+
+    def __init__(self, content_type: str) -> None:
+        self.headers = {"Content-Type": content_type}
+
+    def head(self, *_args: object, **_kwargs: object) -> _HeadAnswer:
+        return self
+
+    async def __aenter__(self) -> _HeadAnswer:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+
+@pytest.mark.parametrize(
+    ("content_type", "there"),
+    [
+        ("application/pdf", True),
+        ("application/octet-stream", True),
+        ("", True),
+        ("text/html; charset=utf-8", False),
+        ("Text/HTML", False),
+    ],
+)
+async def test_a_web_page_answering_a_head_is_no_card(
+    content_type: str, there: bool
+) -> None:
+    """Mega's CDN answers 200 with a web page for a card it does not hold, to
+    a HEAD as to a download, and both say so in the same words."""
+    session = _HeadAnswer(content_type)
+    url = "https://my.mega.be/resources/tarif/a.pdf"
+    assert await head_ok(session, url) is there  # type: ignore[arg-type]
+    if not there:
+        with pytest.raises(ExtractorError) as err:
+            await head_or_raise(session, url)  # type: ignore[arg-type]
+        assert is_missing_card_error(str(err.value))
+
+
 async def test_an_http_link_is_not_probed() -> None:
     url = "http://aspiravi.be/a.pdf"
     session = _NoRequestSession()

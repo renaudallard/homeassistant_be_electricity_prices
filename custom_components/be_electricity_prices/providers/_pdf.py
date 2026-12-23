@@ -647,13 +647,14 @@ async def head_or_raise(
     Returns the answer's ``Last-Modified``, or None when it sends none, for
     a lookup that has to tell one upload of a file from a later one.
 
-    ``HTTP <status>`` at 400 and above, ``network error fetching`` on a
-    client error or a timeout (the bare ``TimeoutError`` aiohttp's total
-    ``ClientTimeout`` raises included), so ``is_transient_fetch_error`` can
-    tell a card that is not there from a supplier that is down. For a lookup
-    that probes before it downloads: Eneco tries five volumes a month, and
-    a probe folding both cases into "not there" had a CDN blip cached as a
-    month with no archive.
+    ``HTTP <status>`` at 400 and above, the words of a download for a web
+    page in the card's place, which Mega's CDN answers with 200, and
+    ``network error fetching`` on a client error or a timeout (the bare
+    ``TimeoutError`` aiohttp's total ``ClientTimeout`` raises included), so
+    ``is_transient_fetch_error`` can tell a card that is not there from a
+    supplier that is down. For a lookup that probes before it downloads:
+    Eneco tries five volumes a month, and a probe folding both cases into
+    "not there" had a CDN blip cached as a month with no archive.
 
     Checked hop by hop like the fetches, by :func:`checked_request`.
     """
@@ -667,6 +668,8 @@ async def head_or_raise(
         ) as resp:
             if resp.status >= 400:
                 raise ExtractorError(f"HTTP {resp.status} fetching {shown_text(url)}")
+            if "text/html" in resp.headers.get("Content-Type", "").lower():
+                raise ExtractorError(f"{_A_WEB_PAGE}, at {shown_text(url)}")
             return resp.headers.get("Last-Modified")
     except (aiohttp.ClientError, TimeoutError) as err:
         raise ExtractorError(

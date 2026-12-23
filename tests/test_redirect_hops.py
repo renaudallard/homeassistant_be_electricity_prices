@@ -700,7 +700,7 @@ async def test_every_redirect_status_is_followed_where_it_points(
     """A Location is read against the address that answered it, as aiohttp
     reads one, and HEAD stays a HEAD."""
     net.redirect("supplier.test/old", "/new/listing", status)
-    net.answer("supplier.test/new/listing", b"moved here")
+    net.answer("supplier.test/new/listing", b"moved here", "text/plain")
     assert await fetch_text(net.session, "https://supplier.test/old") == "moved here"
     assert await head_ok(net.session, "https://supplier.test/old")
     assert net.asked == [
