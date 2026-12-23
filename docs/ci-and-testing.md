@@ -765,7 +765,8 @@ and nobody would notice.
 A card its supplier published broken gets a marker of its own, `KnownCardDefect`, from
 `_KNOWN_CARD_DEFECTS`: the URL serves another document, the card leaves out a figure or a
 formula, or it prints a price its own formula does not give at the index it names (the
-Variabel card energie.be's contracts API has named since 17 December 2026, issue #211). Each
+Variabel card energie.be's contracts API named on 17 December 2026, issue #211, replaced by
+one that agrees with itself by the 19th). Each
 entry is keyed on the exact check label and failure detail, so another failure on the same card
 still files, and expires on the day the supplier's next card is due, when a card still broken is
 news again. It lapses with the month the card the check read is for
