@@ -43,7 +43,7 @@ from .cohort import ytd_window_start
 from .const import (
     CONF_SOLAR_REGIME,
     MEASURED_FULL_YEAR_DAYS,
-    SOLAR_REGIME_INJECTION,
+    SOLAR_REGIME_NONE,
 )
 from .coordinator_persist import settings_digest
 from .energy_meters import (
@@ -132,12 +132,15 @@ class _MeterReadsMixin:
                     "%s: annual volume unavailable: %s", self.entry.entry_id, err
                 )
                 return
-            # The same trailing year read for the injection side where the
-            # export is SOLD, which is what a first-year feed-in bonus
-            # multiplies (entry_annual_injection_kwh). Every other entry pays
-            # nothing for it.
+            # The same trailing year read for the injection side: sold, it is
+            # what a first-year feed-in bonus multiplies
+            # (entry_annual_injection_kwh), and netted, what a volume tranche
+            # does not fill (entry_annual_netted_kwh). An entry without solar
+            # pays nothing for it.
             injection: float | None = None
-            if self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION:
+            if self.entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE) != (
+                SOLAR_REGIME_NONE
+            ):
                 with contextlib.suppress(Exception):
                     injection = _full_year_kwh(
                         await _measured_kwh(

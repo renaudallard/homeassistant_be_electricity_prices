@@ -44,8 +44,10 @@ from homeassistant.util import dt as dt_util
 
 from .annual_volume import (
     QUOTED_ANNUAL_INJECTION_KWH,
+    QUOTED_ANNUAL_NETTED_KWH,
     entry_annual_injection_kwh,
     entry_annual_kwh,
+    entry_annual_netted_kwh,
 )
 from .compare_table import _row_label
 from .const import (
@@ -487,6 +489,8 @@ def _quote_entry(
     # it. Frozen as the real entry answers it, so a regime the household is
     # not on still gets none.
     overrides[QUOTED_ANNUAL_INJECTION_KWH] = entry_annual_injection_kwh(entry)
+    # And what the meter nets away under compensation, which fills no tranche.
+    overrides[QUOTED_ANNUAL_NETTED_KWH] = entry_annual_netted_kwh(entry)
     # Only entry.data is ever read through this (audited across the quote,
     # fee, injection and year-to-date helpers), so the mapping is a
     # complete stand-in; the cast is what tells mypy that.

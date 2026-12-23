@@ -50,7 +50,7 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
-from .annual_volume import entry_annual_kwh
+from .annual_volume import entry_annual_kwh, entry_annual_netted_kwh
 from .brugel import cached_network_terms, cached_power_term, ensure_power_term
 from .const import (
     CONF_ANALOG_METER,
@@ -678,6 +678,7 @@ def _resolve_snapshot(
     snap: SupplierSnapshot,
     *,
     annual_kwh: float | None = None,
+    netted_kwh: float | None = None,
     delivery_month: date | None = None,
     stand_in: bool = False,
 ) -> SupplierSnapshot:
@@ -685,9 +686,11 @@ def _resolve_snapshot(
 
     ``annual_kwh`` is the yearly volume to resolve the excise band, the network
     ceiling and a volume tranche against, ``entry_annual_kwh(entry)`` when
-    omitted. The coordinator passes the figure it resolved itself, because on
-    its first tick the entry cannot lead to the coordinator yet (see
-    :func:`entry_annual_kwh`); every other caller leaves it to the entry.
+    omitted, and ``netted_kwh`` the part of it the meter nets away, which fills
+    no tranche (``entry_annual_netted_kwh(entry)``). The coordinator passes the
+    figures it resolved itself, because on its first tick the entry cannot lead
+    to the coordinator yet (see :func:`entry_annual_kwh`); every other caller
+    leaves them to the entry.
 
     Every step is identity on a card that carries none of them, so this is
     free for every existing entry. Order matters only around ``apply_vat``,
@@ -768,6 +771,8 @@ def _resolve_snapshot(
         resolved = _stand_in_levies(resolved, month)
     if annual_kwh is None:
         annual_kwh = entry_annual_kwh(entry)
+    if netted_kwh is None:
+        netted_kwh = entry_annual_netted_kwh(entry)
     # Before the tranche, which can turn a spot-monthly leg into a fixed one:
     # the fee travels across that conversion but a reduction still waiting to
     # be applied would not.
@@ -784,9 +789,12 @@ def _resolve_snapshot(
     # And the feed-in floor of the card the household signed, where the card
     # read for every month is a later one (Goedkope stroom's 0925).
     resolved = resolve_signed_feed_in_floor(entry, resolved)
+    # A home feeding in all it draws is billed no kWh, and any it is billed
+    # would be the tranche's.
+    billed_kwh = max(annual_kwh - netted_kwh, 1.0) if netted_kwh else annual_kwh
     resolved = resolve_volume_tier(
         resolve_excise_band(resolved, annual_kwh),
-        annual_kwh,
+        billed_kwh,
         meter=entry.data.get(CONF_METER, METER_MONO),
     )
     # Whether the entry is on Impact decides a feed-in pair a card credits per

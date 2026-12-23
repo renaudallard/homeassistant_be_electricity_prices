@@ -41,6 +41,7 @@ from .const import (
     CONF_ANNUAL_CONSUMPTION_KWH,
     CONF_SOLAR_REGIME,
     DEFAULT_ANNUAL_CONSUMPTION_KWH,
+    SOLAR_REGIME_COMPENSATION,
     SOLAR_REGIME_INJECTION,
 )
 
@@ -48,6 +49,8 @@ from .const import (
 # household's measured yearly export. The proxy carries no coordinator, and no
 # key the user can type holds the figure, so it gets one of its own.
 QUOTED_ANNUAL_INJECTION_KWH = "quoted_annual_injection_kwh"
+# And the export its meter nets off the draw, on the compensation regime.
+QUOTED_ANNUAL_NETTED_KWH = "quoted_annual_netted_kwh"
 
 
 def entry_annual_kwh(entry: ConfigEntry, coordinator: Any = None) -> float:
@@ -140,4 +143,24 @@ def entry_annual_injection_kwh(entry: ConfigEntry, coordinator: Any = None) -> f
     measured = getattr(coordinator, "_annual_injection_kwh", None)
     if measured is None:
         measured = entry.data.get(QUOTED_ANNUAL_INJECTION_KWH)
+    return float(measured) if measured else 0.0
+
+
+def entry_annual_netted_kwh(entry: ConfigEntry, coordinator: Any = None) -> float:
+    """How much of a year's draw the household is not billed, in kWh, or 0.0.
+
+    Under compensation the export nets against the draw and only the rest is
+    invoiced, so that rest is what a card's volume tranche is filled with:
+    EnergyVision counts "1 800 kWh factures a ce tarif fixe". Shared out over
+    the gross draw, the block of a home drawing 3.500 and feeding in 2.000 kWh
+    covered half of the 1.500 it is billed instead of all of them, 31 to 69 EUR
+    a year too much. The same full year of meter or nothing as the export sold.
+    """
+    if entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_COMPENSATION:
+        return 0.0
+    if coordinator is None:
+        coordinator = getattr(entry, "runtime_data", None)
+    measured = getattr(coordinator, "_annual_injection_kwh", None)
+    if measured is None:
+        measured = entry.data.get(QUOTED_ANNUAL_NETTED_KWH)
     return float(measured) if measured else 0.0

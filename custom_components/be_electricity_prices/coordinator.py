@@ -277,6 +277,7 @@ class BePricesCoordinator(
         # sensor bills in full, so the card says the cost is unaffected.
         self._register_pair_covered = False
         self._snapshot_annual_kwh: float | None = None
+        self._snapshot_netted_kwh: float | None = None
         # The last blob written to the Store, so a tick that changed nothing
         # writes nothing. Not loaded from disk on startup: the first tick
         # should write once, both to prove the file is writable and because a

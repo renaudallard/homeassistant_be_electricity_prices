@@ -41,7 +41,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .annual_volume import entry_annual_kwh
+from .annual_volume import entry_annual_kwh, entry_annual_netted_kwh
 from .brugel import cached_power_term
 from .const import (
     CONF_CONTRACT,
@@ -156,6 +156,7 @@ class _SnapshotMixin:
     _register_pair_fault: str
     _register_pair_covered: bool
     _snapshot_annual_kwh: float | None
+    _snapshot_netted_kwh: float | None
     _snapshot_power_term: tuple[float, float] | None
     _snapshot_ceiling: float | None
     _snapshot_analog: float | None
@@ -273,6 +274,7 @@ class _SnapshotMixin:
         if self._snapshot_raw is None:
             return
         annual_kwh = entry_annual_kwh(self.entry, self)
+        netted_kwh = entry_annual_netted_kwh(self.entry, self)
         power_term = cached_power_term(dt_util.now().year)
         ceiling = cached_network_ceiling(dt_util.now().year)
         analog = entry_analog_surcharge(self.entry, dt_util.now().year)
@@ -286,6 +288,7 @@ class _SnapshotMixin:
         registers = register_stamp(self)
         if (
             self._snapshot_annual_kwh == annual_kwh
+            and self._snapshot_netted_kwh == netted_kwh
             and self._snapshot_power_term == power_term
             and self._snapshot_ceiling == ceiling
             and self._snapshot_analog == analog
@@ -298,9 +301,13 @@ class _SnapshotMixin:
         ):
             return
         self._snapshot = _resolve_snapshot(
-            self.entry, self._snapshot_raw, annual_kwh=annual_kwh
+            self.entry,
+            self._snapshot_raw,
+            annual_kwh=annual_kwh,
+            netted_kwh=netted_kwh,
         )
         self._snapshot_annual_kwh = annual_kwh
+        self._snapshot_netted_kwh = netted_kwh
         self._snapshot_power_term = power_term
         self._snapshot_ceiling = ceiling
         self._snapshot_analog = analog
@@ -334,12 +341,16 @@ class _SnapshotMixin:
         # does with runtime_data, because it is the only way the stamp can
         # record what the resolver actually used.
         annual_kwh = entry_annual_kwh(self.entry, self)
+        netted_kwh = entry_annual_netted_kwh(self.entry, self)
         self._snapshot = (
             None
             if snap is None
-            else _resolve_snapshot(self.entry, snap, annual_kwh=annual_kwh)
+            else _resolve_snapshot(
+                self.entry, snap, annual_kwh=annual_kwh, netted_kwh=netted_kwh
+            )
         )
         self._snapshot_annual_kwh = annual_kwh
+        self._snapshot_netted_kwh = netted_kwh
         self._snapshot_power_term = cached_power_term(dt_util.now().year)
         self._snapshot_ceiling = cached_network_ceiling(dt_util.now().year)
         self._snapshot_analog = entry_analog_surcharge(self.entry, dt_util.now().year)

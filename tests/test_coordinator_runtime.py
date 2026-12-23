@@ -5127,21 +5127,23 @@ async def test_a_year_of_sold_export_is_measured_for_the_feed_in_bonus(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """A first-year feed-in bonus multiplies a year of the export the
-    household sells. The daily volume read measures it on the injection
-    regime, a full trailing year or nothing, and on no other regime."""
+    household sells. The daily volume read measures it, a full trailing year
+    or nothing, and a compensation meter nets it instead of selling it, which
+    is what a volume tranche does not fill."""
     from custom_components.be_electricity_prices import (
         compare_quote,
         coordinator_meters,
     )
     from custom_components.be_electricity_prices.annual_volume import (
         entry_annual_injection_kwh,
+        entry_annual_netted_kwh,
     )
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
     freezer.move_to("2026-09-20 12:00:00+02:00")
     volume = compare_quote._AnnualVolume(3500.0, 365, "measured", measured=True)
 
-    async def measured(regime: str, days: int) -> float:
+    async def measured(regime: str, days: int) -> tuple[float, float]:
         entry = MockConfigEntry(
             domain=DOMAIN,
             data={
@@ -5169,14 +5171,21 @@ async def test_a_year_of_sold_export_is_measured_for_the_feed_in_bonus(
             ),
         ):
             await coord._ensure_annual_volume()
-        return entry_annual_injection_kwh(entry, coord)
+        return (
+            entry_annual_injection_kwh(entry, coord),
+            entry_annual_netted_kwh(entry, coord),
+        )
 
     # 360 days of it covers the year and is scaled over the five missing.
-    assert await measured("injection", 360) == pytest.approx(2900.0 * 365 / 360)
+    year = pytest.approx(2900.0 * 365 / 360)
+    assert await measured("injection", 360) == (year, 0.0)
     # A summer is not a year.
-    assert await measured("injection", 120) == 0.0
+    assert await measured("injection", 120) == (0.0, 0.0)
+    assert await measured("compensation", 120) == (0.0, 0.0)
     # Netted, not sold.
-    assert await measured("compensation", 360) == 0.0
+    assert await measured("compensation", 360) == (0.0, year)
+    # No solar, nothing read.
+    assert await measured("none", 360) == (0.0, 0.0)
 
 
 def test_repair_issue_kinds_match_the_declared_strings() -> None:

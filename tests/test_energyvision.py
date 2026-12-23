@@ -2491,3 +2491,30 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     assert pattern.search(crafted) is None
     assert time.perf_counter() - started < 2.0
+
+
+def test_the_tranche_is_filled_by_the_kwh_a_netting_meter_leaves() -> None:
+    """The Walloon card guarantees "1 800 kWh facturés à ce tarif fixe" and a
+    home on compensation is invoiced its draw less its export. Shared out over
+    the gross draw, half of the 1.500 kWh billed here were put on the formula."""
+    mean = 129.317 / 1000.0
+    formula = 1.12 * 1.06 * mean + 0.020 * 1.06
+
+    def rate(drawn: float, fed_in: float, regime: str = "compensation") -> float:
+        meters = SimpleNamespace(_annual_kwh=drawn, _annual_injection_kwh=fed_in)
+        return _blended_rate(_entry(meters, solar_regime=regime), mean)
+
+    assert rate(3500.0, 2000.0) == pytest.approx(0.1060)
+    assert rate(5000.0, 2000.0) * 3000 == pytest.approx(1800 * 0.1060 + 1200 * formula)
+    # Feeding in all it draws bills no kWh, and any billed is the tranche's.
+    assert rate(3500.0, 4000.0) == pytest.approx(0.1060)
+    # Sold rather than netted, every kWh drawn is billed.
+    sold = rate(3500.0, 2000.0, "injection")
+    assert sold * 3500 == pytest.approx(1800 * 0.1060 + 1700 * formula)
+    # A quote carries no coordinator and reads the figures frozen on it.
+    quoted = _entry(
+        solar_regime="compensation",
+        annual_consumption_kwh=3500.0,
+        quoted_annual_netted_kwh=2000.0,
+    )
+    assert _blended_rate(quoted, mean) == pytest.approx(0.1060)

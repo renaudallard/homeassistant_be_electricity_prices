@@ -821,6 +821,13 @@ card and a 2.000 kWh one 53 EUR over it. What is still not exact is the volume
 itself, since a household under 90 days of history has none measured and a
 wrong estimate moves the split proportionally.
 
+Under compensation the tranche is filled by the kWh invoiced, the draw less the export
+the meter nets (`entry_annual_netted_kwh`, a full measured year of it or nothing): the
+card's guarantee counts *"1 800 kWh facturés à ce tarif fixe"*. Shared out over the gross
+draw until December 2026, the block of a home drawing 3.500 and feeding in 2.000 kWh
+covered half of the 1.500 kWh billed instead of all of them, 31 to 69 EUR a year too much.
+The excise band and the network ceiling keep the draw.
+
 The tranche is dropped rather than folded on an exclusive-night entry. The same
 footnote that grants it withholds it there: *"van toepassing op de eerste 1.800
 kWh verbruik van je enkelvoudig tarief ... Niet van toepassing op het exclusief
