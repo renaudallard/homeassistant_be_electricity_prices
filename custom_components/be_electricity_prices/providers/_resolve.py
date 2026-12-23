@@ -911,14 +911,10 @@ def card_formulas(
     energy: DynamicRates | SpotMonthlyRates, meter: str | None
 ) -> list[tuple[float, float]]:
     """The factor and base the card prints for ``meter``: the night circuit's
-    own pair, or one per register, where it prints them. Before a tranche was
-    folded in (:func:`resolve_volume_tier`) or the green option added
-    (:func:`resolve_green_option`)."""
+    own pair, or one per register, where it prints them, as the meter is billed
+    them. Before the green option was added (:func:`resolve_green_option`)."""
     pairs = [(energy.factor, energy.base)]
-    share, lift = 1.0, energy.green_option_base or 0.0
     if isinstance(energy, SpotMonthlyRates):
-        share = energy.tier_formula_share or 1.0
-        lift += energy.tier_base or 0.0
         night, day, off = (
             energy.factor_exclusive_night,
             energy.factor_peak,
@@ -928,7 +924,8 @@ def card_formulas(
             pairs = [(night, energy.base_exclusive_night or 0.0)]
         elif meter in (METER_BI, METER_DYNAMIC) and day is not None and off is not None:
             pairs = [(day, energy.base_peak or 0.0), (off, energy.base_offpeak or 0.0)]
-    return [(factor / share, (base - lift) / share) for factor, base in pairs]
+    option = energy.green_option_base or 0.0
+    return [(factor, base - option) for factor, base in pairs]
 
 
 def card_residential_vat(snapshot: SupplierSnapshot, month: date) -> float:

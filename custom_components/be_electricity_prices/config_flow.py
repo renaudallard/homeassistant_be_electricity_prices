@@ -87,6 +87,7 @@ expert custom supplier has no card.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -139,7 +140,7 @@ from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import card_formulas
 from .providers.base import ExtractorError, SupplierSnapshot
 from .signing_month import signing_month_of
-from .snapshot_resolve import analog_answer, analog_meter
+from .snapshot_resolve import _resolve_snapshot, analog_answer, analog_meter
 from .snapshot_store import _month_held
 
 # ---- shared schema builders ---------------------------------------------------
@@ -194,15 +195,24 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
     if snapshot is None or _another_contract(entry.data, data):
         return figures
     energy = snapshot.energy
+    raw = coord._snapshot_raw
+    if (
+        raw is not None
+        and isinstance(raw.energy, SpotMonthlyRates)
+        and raw.energy.tier_kwh is not None
+    ):
+        # The card's formula alone, which is how a typed one is read, rather
+        # than the blend its first 1.800 kWh at a flat rate are folded into,
+        # or that rate where the household draws no more.
+        rest = replace(raw.energy, tier_kwh=None, tier_rate=None)
+        energy = _resolve_snapshot(entry, replace(raw, energy=rest)).energy
     meter = entry.data.get(CONF_METER)
     shown: dict[str, list[float]] = {
         field: [] if (value := getattr(energy, field, None)) is None else [value]
         for field, _ in _CARD_FIGURES.values()
     }
     if isinstance(energy, (DynamicRates, SpotMonthlyRates)):
-        # The pair the card prints, which is how a typed one is read, rather
-        # than the blend a first-1.800-kWh tranche was folded into, or one
-        # with the green option in, which a typed base gets on top.
+        # Without the green option, which a typed base gets on top.
         pairs = card_formulas(energy, meter)
         shown["factor"] = [factor for factor, _ in pairs]
         shown["base"] = [base for _, base in pairs]

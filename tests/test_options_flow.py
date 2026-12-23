@@ -6208,7 +6208,8 @@ async def test_card_figures_show_the_pair_a_tiered_card_prints(
     """EnergyVision's 1.800 kWh card bills that first volume at a flat rate and
     the rest on 1,12 x Belpex-RLP-M + 20 EUR/MWh. The entry holds the two folded
     into one pair against its yearly volume, 0,5766 and 0,0648 at 3.500 kWh,
-    which the card prints nowhere; the boxes take the card's own pair."""
+    which the card prints nowhere, or, for a home inside the first 1.800, no
+    formula at all; the boxes take the card's own pair."""
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.config_flow import _card_figures
@@ -6218,25 +6219,27 @@ async def test_card_figures_show_the_pair_a_tiered_card_prints(
     from custom_components.be_electricity_prices.providers._rates import (
         SpotMonthlyRates,
     )
-    from custom_components.be_electricity_prices.providers._resolve import (
-        resolve_volume_tier,
-    )
+    from tests import make_entry
 
-    entry = _make_entry()
     tiered = replace(
         _stub_snapshot("eneco", "power_fix", 0.15),
         energy=SpotMonthlyRates(
             factor=1.1872, base=0.0212, tier_kwh=1800.0, tier_rate=0.106
         ),
     )
-    coord = BePricesCoordinator(hass, entry)
-    coord._snapshot = resolve_volume_tier(tiered, 3500.0)
-    entry.runtime_data = coord
-    figures = _card_figures(entry, entry.data)
-    assert (figures["card_factor"], figures["card_base"]) == (
-        "1.1872",
-        "0.0212 EUR/kWh",
-    )
+    for drawn, formula in ((3500, True), (1500, False)):
+        entry = make_entry(annual_consumption_kwh=drawn)
+        coord = BePricesCoordinator(hass, entry)
+        coord._snapshot_raw = tiered
+        entry.runtime_data = coord
+        coord._reresolve_snapshot()
+        assert coord._snapshot is not None
+        assert isinstance(coord._snapshot.energy, SpotMonthlyRates) is formula
+        figures = _card_figures(entry, entry.data)
+        assert (figures["card_factor"], figures["card_base"]) == (
+            "1.1872",
+            "0.0212 EUR/kWh",
+        )
 
 
 async def test_card_figures_are_what_the_entrys_meter_bills_on(
