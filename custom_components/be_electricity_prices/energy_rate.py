@@ -182,10 +182,18 @@ def _varies(energy: EnergyRates) -> bool:
 def _index_open(energy: EnergyRates, month: date, running: date) -> bool:
     """Whether ``month``'s index is not settled yet: its month, or for a
     quarter-indexed leg its quarter, has not ended, and the card carries no
-    value it settled at."""
-    if not isinstance(energy, SpotMonthlyRates) or energy.index_realised is not None:
+    value it settled at. So for a leg billed at its printed price too, on an
+    entry with no day-ahead source: that price is at an earlier index."""
+    by_quarter = getattr(energy, "quarter_indexed", False)
+    if not (
+        isinstance(energy, SpotMonthlyRates)
+        or by_quarter
+        or getattr(energy, "month_indexed", False)
+    ):
         return False
-    if energy.quarter_indexed:
+    if getattr(energy, "index_realised", None) is not None:
+        return False
+    if by_quarter:
         month = _months_after(quarter_start(month), 2)
     return month >= running
 
