@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
@@ -70,6 +70,7 @@ from .snapshot_resolve import _resolve_snapshot, entry_analog_surcharge, sheet_n
 from .snapshot_stand_ins import (
     card_for_unreadable_month,
     card_of_last_month_sold,
+    month_after,
     newest_archived_card,
 )
 from .snapshot_store import (
@@ -784,11 +785,11 @@ class _SnapshotMixin:
         upgrade set aside, and when the card held has gone stale. The row is
         taken only if nothing is held or it is a later card than the one held
         (``_newer_card``). Unlike a withdrawn product's last card it is no
-        answer, so a failure's Repairs card stays up, and it is dated to the
-        first day of its month with no probe key: past that day the snapshot
-        reads as old, no sibling takes it for a fresh card, and the next
-        refresh asks the supplier. On the 1st itself it stands for a card
-        read that day, for the TTL.
+        answer, so a failure's Repairs card stays up, and it is dated a TTL
+        back with no probe key: no sibling takes it for a fresh card, and the
+        next refresh asks the supplier. An earlier month's is dated to that
+        month's end at the latest. Dated to the start of its month, this
+        month's own card was called out of date from the 8th on.
         """
         self._archive_asked = True
         try:
@@ -812,7 +813,11 @@ class _SnapshotMixin:
             return
         self._set_snapshot(archived.snapshot)
         self._snapshot_schema_version = archived.schema_version
-        self._snapshot_fetched_at = datetime(month.year, month.month, 1, tzinfo=UTC)
+        ended = month_after(month)
+        self._snapshot_fetched_at = min(
+            dt_util.utcnow() - timedelta(hours=SNAPSHOT_REFRESH_HOURS),
+            datetime(ended.year, ended.month, 1, tzinfo=UTC),
+        )
         self._snapshot_probe_key = None
         self._card_read_by_ocr = archived.read_by_ocr
         self._sync_card_read_by_ocr_issue(archived.read_by_ocr)

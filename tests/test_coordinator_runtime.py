@@ -10491,8 +10491,8 @@ async def test_an_entry_with_no_card_is_priced_off_the_archives_newest(
     at all, and every entity was unavailable. The card archive's newest row,
     this month's first, stands in. The failure's Repairs card stays up (past
     the 5th, before which a card in hand holds it back), and the card is
-    dated to its own month with no probe key, so it reads as old and the next
-    refresh still asks the supplier."""
+    dated a day back with no probe key, so the next refresh still asks the
+    supplier."""
     from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 
     await hass.config.async_set_time_zone("Europe/Brussels")
@@ -10508,12 +10508,71 @@ async def test_an_entry_with_no_card_is_priced_off_the_archives_newest(
     month = dt_util.now().date().replace(day=1)
     read.assert_awaited_once_with(ANY, "eneco", "power_fix", "wallonia", month)
     assert coord._snapshot is not None
-    assert coord._snapshot_fetched_at == datetime(
-        month.year, month.month, 1, tzinfo=UTC
-    )
+    assert coord._snapshot_fetched_at == dt_util.utcnow() - timedelta(days=1)
     assert coord._snapshot_probe_key is None
     registry = ir.async_get(hass)
     assert registry.async_get_issue(DOMAIN, f"extractor_failed_{entry.entry_id}")
+
+
+@pytest.mark.parametrize("dated", [True, False], ids=["dated", "undated"])
+@pytest.mark.parametrize(
+    ("now", "month", "out_of_date"),
+    [
+        ("2026-12-23 18:00:00+01:00", date(2026, 12, 1), False),
+        ("2027-01-03 18:00:00+01:00", date(2026, 12, 1), False),
+        ("2026-12-23 18:00:00+01:00", date(2026, 11, 1), True),
+    ],
+    ids=["this month's", "last month's on the 3rd", "last month's on the 23rd"],
+)
+async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
+    hass: HomeAssistant,
+    freezer: Any,
+    now: str,
+    month: date,
+    out_of_date: bool,
+    dated: bool,
+) -> None:
+    """An entry moved to EnergyVision's 5-year contract on 23 December holds
+    no card, its download timed out, and the archive's December card priced
+    it, valid until the 31st. Dated to the 1st of its month it counted as
+    three weeks old, so the Repairs card called it out of date (#226)."""
+    from custom_components.be_electricity_prices import snapshot_months
+    from custom_components.be_electricity_prices.snapshot_stand_ins import month_after
+
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to(now)
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    ends = month_after(month) - timedelta(days=1)
+    row = make_snapshot(valid_until=ends if dated else None)
+
+    async def _timed_out(*args: Any, **kwargs: Any) -> None:
+        raise ExtractorError("network error fetching https://card.test/x: TimeoutError")
+
+    fetch = AsyncMock(side_effect=_timed_out)
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=make_stub_extractor(fetch=fetch),
+        ),
+        patch.object(
+            snapshot_months,
+            "_archived_card_from_github",
+            _archive_holding({month: row}),
+        ),
+    ):
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is row
+        assert coord._snapshot_overdue() is out_of_date
+        # The supplier is asked again on the next refresh past the back-off.
+        freezer.tick(timedelta(hours=1))
+        await coord._maybe_refresh_snapshot()
+        assert fetch.await_count == 2
+        assert coord._snapshot_overdue() is out_of_date
+        # Unread for a week it is out of date, this month's card or not.
+        freezer.tick(timedelta(days=7))
+        assert coord._snapshot_overdue()
 
 
 def _archive_holding(rows: dict[date, SupplierSnapshot]) -> AsyncMock:
@@ -10619,8 +10678,8 @@ async def test_a_supplier_still_serving_last_months_card_gives_way_to_the_archiv
 ) -> None:
     """The supplier answers September's card three weeks into October while
     the card archive holds October's: the archive's card is priced on, dated
-    to its month with no probe key, and a supplier card that is no older
-    than the archive's is left alone."""
+    a day back with no probe key, and a supplier card that is no older than
+    the archive's is left alone."""
     entry = make_entry(contract="power_fix_one")
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
@@ -10636,7 +10695,7 @@ async def test_a_supplier_still_serving_last_months_card_gives_way_to_the_archiv
 
     assert coord._snapshot_raw is not None
     assert coord._snapshot_raw.valid_until == date(2026, 10, 31)
-    assert coord._snapshot_fetched_at == datetime(2026, 10, 1, tzinfo=UTC)
+    assert coord._snapshot_fetched_at == dt_util.utcnow() - timedelta(days=1)
     assert coord._snapshot_probe_key is None
 
     # The supplier is current again: its card is taken and the archive is

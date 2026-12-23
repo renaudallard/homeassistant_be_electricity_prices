@@ -265,9 +265,10 @@ async def test_an_archived_card_after_a_failed_fetch_is_not_a_late_supplier(
         patch.object(coord, "_update_body", side_effect=_body),
     ):
         done = await manager.async_configure(form["flow_id"], {})
-    # The archive's card stood in, stamped with its month.
-    assert coord._snapshot_fetched_at == datetime(
-        month.year, month.month, 1, tzinfo=UTC
+    # The archive's card stood in, stamped with the end of its month at most.
+    assert coord._snapshot_fetched_at is not None
+    assert coord._snapshot_fetched_at <= datetime(
+        today.year, today.month, 1, tzinfo=UTC
     )
     assert done["type"] is FlowResultType.ABORT
     assert done["reason"] == "still_stale"

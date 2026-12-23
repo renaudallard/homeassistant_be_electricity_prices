@@ -101,7 +101,7 @@ from .providers import get as get_extractor
 from .providers._rates import SpotMonthlyRates
 from .providers._settle import has_unsettled_index, is_settled
 from .providers.base import SupplierSnapshot
-from .snapshot_stand_ins import month_before
+from .snapshot_stand_ins import month_after, month_before
 from .spot_stats import spots_available
 
 if TYPE_CHECKING:
@@ -121,11 +121,6 @@ UNSETTLED_AFTER = timedelta(days=14)
 DAY_AHEAD_SHORT = 6
 # The marks a month's figures are kept under.
 _SETTLED, _OPEN = "settled ", "open "
-
-
-def month_after(month: date) -> date:
-    """The first day of the month after ``month``'s."""
-    return (month.replace(day=1) + timedelta(days=31)).replace(day=1)
 
 
 def first_whole_month(day: date) -> date:

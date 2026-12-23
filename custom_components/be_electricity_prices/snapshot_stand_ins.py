@@ -57,6 +57,11 @@ def month_before(day: date) -> date:
     return (day.replace(day=1) - timedelta(days=1)).replace(day=1)
 
 
+def month_after(day: date) -> date:
+    """The first day of the month after ``day``'s."""
+    return (day.replace(day=1) + timedelta(days=31)).replace(day=1)
+
+
 async def _stand_in(
     session: aiohttp.ClientSession,
     supplier: str,
