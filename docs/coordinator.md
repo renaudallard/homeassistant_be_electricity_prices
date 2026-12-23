@@ -290,7 +290,7 @@ that keep none, Ecofix's from May 2026 and Dots Energy's from November
 the supplier's alone left an Ecofix or Dots Energy cohort billed on
 each month's card. Where the entry says its tariff card date is the day it signed
 (`CONF_SIGNED_ON_CARD_DATE`) and the supplier reads cards by day (`fetch_on_day`,
-Bolt and EnergyVision), the card of that day is asked first (`signing_day_card`, `signing_card.py`):
+Bolt, EnergyVision and Mega), the card of that day is asked first (`signing_day_card`, `signing_card.py`):
 the supplier answers only for a month it issued more than one card in, and the
 month's card stands otherwise, on a read that failed too, which the backfill holds
 its window on, the bill_cost action reports as not covered and an earlier

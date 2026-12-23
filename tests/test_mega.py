@@ -58,6 +58,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 from custom_components.be_electricity_prices.providers._resolve import (
     resolve_direct_debit,
 )
+from custom_components.be_electricity_prices.providers._validity import label_month_end
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     ExtractorError,
@@ -388,6 +389,126 @@ async def test_a_card_whose_name_holds_no_day_is_asked_for_once() -> None:
         )
     assert issued == {date(2026, 12, 1): _CDN + name}
     assert cdn.asked == [name]
+
+
+async def _signed(day: date, contract: str = "mega_smart_fixed") -> Any:
+    """The card ``contract`` is on for a Walloon household that signed it on
+    ``day``."""
+    return await mega_mod.fetch_on_day(
+        None,  # type: ignore[arg-type]
+        contract,
+        "wallonia",
+        day,
+    )
+
+
+@pytest.mark.parametrize(
+    ("signed", "card", "sold_on"),
+    [
+        (1, "01", "2026-04-01 to 2026-04-07"),
+        (7, "01", "2026-04-01 to 2026-04-07"),
+        (8, "08", "2026-04-08 to 2026-04-21"),
+        (21, "08", "2026-04-08 to 2026-04-21"),
+        (22, "22", "2026-04-22 to 2026-04-30"),
+        (30, "22", "2026-04-22 to 2026-04-30"),
+    ],
+)
+async def test_a_signing_card_is_the_one_in_force_that_day(
+    freezer: Any, signed: int, card: str, sold_on: str
+) -> None:
+    """Smart Fixed of April 2026 was sold at 18,40 c/kWh up to the 21st and at
+    17,12 from the 22nd, with another discount from the 8th. All three cards
+    say "avril 2026", so the days each was sold on tell them apart."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    text = fixture_text("mega_smart_fixed_w.pdf")
+    april = "B2C-WL-042026-Smart{}04-Fixed.pdf"
+    issued = {april.format(day): text for day in ("01", "08", "22")}
+    with _cdn(issued, "B2C-WL-062026-Smart0106-Fixed.pdf") as cdn:
+        snap = await _signed(date(2026, 4, signed))
+    assert snap is not None
+    assert snap.source_url == _CDN + april.format(card)
+    assert cdn.read == [april.format(card)]
+    assert snap.publication_label == sold_on
+    assert label_month_end(snap.publication_label) is None
+    assert EXTRACTORS["mega"].fetch_on_day is mega_mod.fetch_on_day
+
+
+async def test_the_day_a_professional_contract_was_signed_picks_its_card(
+    freezer: Any,
+) -> None:
+    freezer.move_to("2026-10-15 12:00:00+02:00")
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
+    august = "B2B-WL-082026-Smart{}08-Fixed.pdf"
+    with _cdn({august.format(day): text for day in ("01", "08")}):
+        snap = await _signed(date(2026, 8, 7), "mega_pro_smart_fixed")
+    assert snap is not None
+    assert snap.source_url == _CDN + august.format("01")
+
+
+async def test_a_month_with_one_mega_card_has_no_day_to_read(freezer: Any) -> None:
+    """Its card is the month's, which the month's own lookup reads."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    may = "B2C-WL-052026-Smart0105-Fixed.pdf"
+    with _cdn({may: "a card"}, "B2C-WL-062026-Smart0106-Fixed.pdf") as cdn:
+        assert await _signed(date(2026, 5, 20)) is None
+    assert cdn.asked[0] == may
+    assert len(cdn.asked) == 31
+    assert cdn.read == []
+
+
+async def test_a_day_of_the_month_the_listing_still_shows_is_read(freezer: Any) -> None:
+    """On the 1st the listing can still link the month before's newest card,
+    which the month's own lookup refuses as a current one."""
+    freezer.move_to("2026-05-01 08:00:00+02:00")
+    text = fixture_text("mega_smart_fixed_w.pdf")
+    april = "B2C-WL-042026-Smart{}04-Fixed.pdf"
+    with _cdn({april.format(d): text for d in ("01", "22")}, april.format("22")):
+        snap = await _signed(date(2026, 4, 3))
+    assert snap is not None
+    assert snap.source_url == _CDN + april.format("01")
+
+
+async def test_a_month_before_megas_first_card_is_told_from_a_site_down(
+    freezer: Any,
+) -> None:
+    """Mega files nothing from before October 2023, and a product only from
+    its first month: such a month is answered by its own lookup, which finds
+    nothing either. A site answering every name with a web page looks the
+    same but for the card the listing links, and that one is asked again."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    listed = "B2C-WL-062026-Smart0106-Fixed.pdf"
+    old = "B2C-WL-052023-Smart0105-Fixed.pdf"
+    with _cdn({listed: "a card"}, listed) as cdn:
+        assert await _signed(date(2023, 5, 20)) is None
+    assert cdn.asked == [old, listed]
+    with _cdn({}, listed), pytest.raises(ExtractorError, match="could not look"):
+        await _signed(date(2023, 5, 20))
+    # A listing that names no card of the product leaves nothing to ask for.
+    with _cdn({}), pytest.raises(ExtractorError, match="could not look"):
+        await _signed(date(2026, 4, 20))
+
+
+async def test_a_signing_card_that_does_not_read_is_asked_again(freezer: Any) -> None:
+    """Raised, never None, which would keep the month's card for good: a card
+    the reader refuses, another month's under the name, a download that fails."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    listed = "B2C-WL-062026-Smart0106-Fixed.pdf"
+    march = "B2C-WL-032026-Smart{}03-Fixed.pdf"
+    of_april = fixture_text("mega_smart_fixed_w.pdf")
+    for text, says in (("a card", "Mega"), (of_april, "did not read")):
+        with (
+            _cdn({march.format(d): text for d in ("01", "06")}, listed) as cdn,
+            pytest.raises(ExtractorError, match=says),
+        ):
+            await _signed(date(2026, 3, 3))
+        assert cdn.read == [march.format("01")]
+    timeout = ExtractorError("network error fetching a card: Timeout")
+    with (
+        _cdn({march.format(d): of_april for d in ("01", "06")}, listed),
+        patch.object(mega_mod, "fetch_pdf_text", new=AsyncMock(side_effect=timeout)),
+        pytest.raises(ExtractorError, match="network error"),
+    ):
+        await _signed(date(2026, 3, 3))
 
 
 def test_fetch_for_month_builds_the_b2b_url_for_a_professional_contract() -> None:

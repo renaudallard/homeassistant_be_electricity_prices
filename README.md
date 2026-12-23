@@ -604,7 +604,7 @@ dropped rather than billed on the new card.
    are billed. A product the supplier no longer
    sells is still listed, marked †, for a household whose contract still runs
    on it: it bills on the last card published for it, or with a start date on
-   the card of the month signed. On Bolt and EnergyVision the step also
+   the card of the month signed. On Bolt, EnergyVision and Mega the step also
    offers **The "Tariff card month" field holds the day I signed**: ticked,
    with the day you signed in that field, the contract is priced on the card
    in force that day once that month is over (while it runs, on the month's
@@ -616,7 +616,11 @@ dropped rather than billed on the new card.
    not read by the day. EnergyVision put its Flemish 1.800 kWh card of
    December 2026 up again for the households signing from the 4th, its
    welcome discount 0 EUR where the first version's is 35; a month's card is
-   the version in force on its last day, and today's the one in force today. Where the integration reads only some of a
+   the version in force on its last day, and today's the one in force today.
+   Mega often brings out a new card within the month, mostly with another
+   first-year ristourne and sometimes at another price: Cosy Fixed went from 14,62
+   to 17,13 c/kWh on 6 March 2026.
+   Where the integration reads only some of a
    withdrawn product's cards (DATS 24's), a signing month outside them is
    refused, with the months it reads: no card would be read for it, and each
    month would bill on its own card's formulas without a word. Home

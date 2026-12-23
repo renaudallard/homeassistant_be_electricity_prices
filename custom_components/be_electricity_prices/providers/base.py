@@ -613,7 +613,7 @@ class SupplierExtractor:
     # The card in force on one day, for a supplier that issued more than one
     # card within a month: the signing card of a household that names the day
     # it signed (``signing_card.py``). None for a month with one card, which
-    # the month's own card then answers, and a transient failure raises. None
+    # the month's own card then answers for good, so any failure raises. None
     # here for a supplier read by the month alone, which Elegant is by choice
     # though it issued three cards in March 2026 (docs/providers/elegant.md).
     fetch_on_day: ArchivedSnapshotFetcher | None = None

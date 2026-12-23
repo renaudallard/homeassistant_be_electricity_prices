@@ -101,7 +101,14 @@ from ._mega_contracts import (
     _KNOWN_UNSUPPORTED_PRODUCTS,
     _ContractDef,
 )
-from ._mega_days import days_listed, issued_cards, issued_on, month_segment
+from ._mega_days import (
+    card_on_day,
+    days_listed,
+    is_filed,
+    issued_cards,
+    issued_on,
+    month_segment,
+)
 from ._mega_overlays import (
     _extract_brussels_dsos,
     _extract_connection_fee,
@@ -688,6 +695,63 @@ async def fetch_for_month(
     )
 
 
+async def fetch_on_day(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    day: date,
+) -> SupplierSnapshot | None:
+    """The card in force on ``day``, for a month Mega issued more than one card
+    in, or None where the month's own lookup answers: a month with one card, or
+    with none on file, as before October 2023.
+
+    None is kept for good, so any failure raises and the day is asked again, a
+    card that does not read included, and so does a product the listing has
+    dropped, whose card has no known name until its ``last_card`` is set. A
+    month with no card is one only where the CDN holds the card the listing
+    links: a site answering every name with a web page would look the same.
+    The card is not settled on the next one as a month's is, since a contract
+    takes its formulas and its discount off the card it was signed on, never
+    its index.
+    """
+    contract = _CONTRACTS_BY_ID.get(contract_id)
+    region_code = _REGION_TO_CODE.get(region)
+    if contract is None or region_code is None:
+        return None
+    first = day.replace(day=1)
+    urls = await _archive_pdf_urls(
+        session, contract, region_code, first, allow_current=True
+    )
+    issued = await issued_cards(session, urls, end_of_month(day.year, day.month))
+    if not urls or not (issued or await _holds_a_listed_card(session)):
+        raise ExtractorError(f"Mega: could not look for the card in force on {day}")
+    if len(issued) < 2:
+        return None
+    url, sold_on = card_on_day(issued, day)
+    text = await fetch_pdf_text(session, url)
+    snap = archive_validity_check(
+        parse_snapshot(contract_id, text, region, url),
+        text,
+        first,
+        month_names=_FR_MONTH_NAMES,
+    )
+    if snap is None:
+        raise ExtractorError(f"Mega: the card in force on {day} did not read")
+    return replace(snap, publication_label=sold_on)
+
+
+async def _holds_a_listed_card(session: aiohttp.ClientSession) -> bool:
+    """Whether the CDN holds the first card the listing links."""
+    listing = await _fetch_listing_html(session)
+    linked = (
+        _find_pdf_url(listing, contract.product_name, region_code)
+        for contract in _CONTRACTS
+        for region_code in _REGION_TO_CODE.values()
+    )
+    url = next(filter(None, linked), None)
+    return url is not None and await is_filed(session, url)
+
+
 # The variable product a withdrawn one's last month settles on. The November
 # 2026 cards of Smart, Cosy and Online Flex state one index for October.
 _SETTLES_WITHDRAWN = "mega_smart_flex"
@@ -920,5 +984,6 @@ EXTRACTOR = SupplierExtractor(
     ),
     fetch=fetch,
     fetch_for_month=fetch_for_month,
+    fetch_on_day=fetch_on_day,
     probe=probe,
 )

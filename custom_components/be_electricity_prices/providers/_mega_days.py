@@ -54,6 +54,7 @@ from datetime import date, timedelta
 import aiohttp
 
 from ._pdf import head_or_raise, is_missing_card_error
+from ._validity import end_of_month
 from .base import ExtractorError
 
 # The -MMYYYY- segment of a card's file name.
@@ -100,7 +101,7 @@ def days_listed(listing: str, month: date) -> set[int] | None:
     return set(map(int, found)) or None
 
 
-async def _filed(session: aiohttp.ClientSession, url: str) -> bool:
+async def is_filed(session: aiohttp.ClientSession, url: str) -> bool:
     """Whether Mega files a card at ``url``. A failure that does not say so
     raises: taken for a missing card, it would hide a later one."""
     try:
@@ -128,7 +129,7 @@ async def issued_cards(
     """
     first = until.replace(day=1)
     for url in urls:
-        if not await _filed(session, url):
+        if not await is_filed(session, url):
             continue
         issued = {first: url}
         after = [first + timedelta(days=n) for n in range(1, until.day)]
@@ -141,7 +142,7 @@ async def issued_cards(
         for at in range(0, len(later), _BATCH):
             batch = later[at : at + _BATCH]
             answers = await asyncio.gather(
-                *(_filed(session, name) for _day, name in batch),
+                *(is_filed(session, name) for _day, name in batch),
                 return_exceptions=True,
             )
             for (day, name), answer in zip(batch, answers, strict=True):
@@ -151,3 +152,14 @@ async def issued_cards(
                     issued[day] = name
         return issued
     return {}
+
+
+def card_on_day(issued: dict[date, str], day: date) -> tuple[str, str]:
+    """The one of a month's ``issued`` cards in force on ``day``, and the days
+    it was sold on, "2026-04-08 to 2026-04-21". The cards all name the month,
+    and the "Publié le" on each is the day its file was made, which moves when
+    Mega files a card again under its name."""
+    since = max(first for first in issued if first <= day)
+    later = [first - timedelta(days=1) for first in issued if first > day]
+    until = min(later, default=end_of_month(day.year, day.month))
+    return issued[since], f"{since} to {until}"

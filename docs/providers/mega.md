@@ -367,6 +367,33 @@ month's card. `test_fetch_for_month_builds_the_b2b_url_for_a_professional_contra
 (`test_mega.py`) pins the `-B2B-` segment, the variant suffix and that no other
 month is asked for.
 
+### The card of a signing day
+
+A household that ticks 'The "Tariff card month" field holds the day I signed' has its
+signing card read by that day (`fetch_on_day`, `mega.py`): the newest card issued on it or
+before, in its month. Smart Fixed of April 2026 signed from the 1st to the 21st is at
+18,40 c/kWh and from the 22nd at 17,12, which is what the month's own card says. The names
+come from the same lookup as a month's (`_archive_pdf_urls`), the month the listing still
+shows included, since a day is only ever asked of a month that has closed. A month with one
+card answers None, an answer the store keeps, and its card stands.
+
+So does a month Mega files no card for: the CDN holds none from before October 2023, and
+each product's from its first month only. That answer looks like a site serving a web page
+for every name, so it is taken only where the CDN holds a card the listing links
+(`_holds_a_listed_card`). Any other failure raises, a card that does not parse or is
+another month's included, and the day is asked again on the failure marker. The card is not
+settled on the next one as a month's is: a contract takes its formulas and its ristourne
+off the card it was signed on, and the index of each month billed. The cards of a month all
+print its name, so this one is labelled with the days it was sold on instead
+(`2026-04-08 to 2026-04-21`, `card_on_day`, `_mega_days.py`), as Bolt's are, and the
+`signing_card` attribute says which it is. The "Publié le" on a card is no such day: it is
+when the file was made, and `Cosy0112` of December 2026 said 30 November until Mega filed
+it again under the same name on 10 December.
+
+A product the listing has dropped is not found by day either, since its card's name comes
+from there: the day is asked again until a release names its `last_card`, rather than
+settled on the month's card for good.
+
 ### Catalog discovery
 
 `discover(session)` (`mega.py`) returns every `data-product-element` value on

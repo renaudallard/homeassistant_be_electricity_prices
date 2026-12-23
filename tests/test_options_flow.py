@@ -12364,8 +12364,8 @@ async def test_the_sweep_asks_for_a_key_only_without_a_day_ahead_source(
 
 
 def test_the_signing_day_box_is_offered_for_a_supplier_reading_cards_by_day() -> None:
-    """Only a supplier that answers for the card of a day (Bolt) shows the
-    box; on any other the date's day still means nothing."""
+    """Only a supplier that answers for the card of a day (Bolt, Mega) shows
+    the box; on any other the date's day still means nothing."""
     from custom_components.be_electricity_prices.const import CONF_SIGNED_ON_CARD_DATE
     from custom_components.be_electricity_prices.flow_schemas import _contract_schema
 
@@ -12373,6 +12373,7 @@ def test_the_signing_day_box_is_offered_for_a_supplier_reading_cards_by_day() ->
         return {str(key) for key in _contract_schema(supplier, region, {}).schema}
 
     assert CONF_SIGNED_ON_CARD_DATE in keys("bolt", "flanders")
+    assert CONF_SIGNED_ON_CARD_DATE in keys("mega", "wallonia")
     assert CONF_SIGNED_ON_CARD_DATE not in keys("eneco", "wallonia")
 
 
