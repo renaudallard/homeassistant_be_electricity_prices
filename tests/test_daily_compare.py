@@ -1677,7 +1677,10 @@ async def test_a_ranking_waits_one_night_for_the_signing_card(
     entry.runtime_data = coord
     unread = AsyncMock(return_value=date(2025, 6, 1))
     engine = _SweepEngine(hass, entry, {})
-    said = "The card of 06/2025, on which your contract was signed, could not be read"
+    said = (
+        "The card of 06/2025, on which your contract was signed, could not be read"
+        " just now, so your own contract is priced without it"
+    )
     with (
         patch.object(
             _SweepEngine, "_sweep_one", AsyncMock(return_value=RankedRow("Mega", 900.0))

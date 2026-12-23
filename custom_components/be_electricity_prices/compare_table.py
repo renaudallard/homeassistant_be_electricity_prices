@@ -309,12 +309,14 @@ def _no_day_ahead(own: bool, others: bool) -> str:
 
 
 def _signing_note(month: date) -> str:
-    """What the own side of a quote or a ranking holds while the card its
-    contract was signed on cannot be read."""
+    """What the own side of a quote or a ranking lacks while the card its
+    contract was signed on cannot be read. Not what stands in for it, which is
+    this month's card, the signing month's where only the day's was not read,
+    or the prices typed off the contract."""
     return (
         f"the card of {month:%m/%Y}, on which your contract was signed, could "
-        "not be read just now, so your own contract is priced on this month's: "
-        "try again later"
+        "not be read just now, so your own contract is priced without it: try "
+        "again later"
     )
 
 
