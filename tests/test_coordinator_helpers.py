@@ -17524,14 +17524,16 @@ def test_the_month_bucket_is_not_decided_by_the_current_card() -> None:
     assert "monthly_mean=_injection_on_month_mean(snap_h)" in src
 
 
-async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
-    hass: HomeAssistant, freezer: Any
+@pytest.mark.parametrize("cached_only", [True, False])
+async def test_a_signing_card_not_read_yet_credits_no_campaign_of_today_s(
+    hass: HomeAssistant, freezer: Any, cached_only: bool
 ) -> None:
-    """The setup path cannot fetch, so the signing month falls back to today's
-    card. Sound for rates. A campaign belongs to the month it ran in and
-    Luminus's is printed only on that month's live card, so reading one here
-    credits a March cohort a campaign it was never offered, and the figure then
-    disappears on the next tick when the archive answers."""
+    """The setup path cannot fetch, and a later tick's read can fail, so the
+    signing month falls back to today's card. Sound for rates. A campaign
+    belongs to the month it ran in and Luminus's is printed only on that
+    month's live card, so reading one here credits a March cohort a campaign
+    it was never offered, and the figure then disappears on the next tick when
+    the archive answers."""
     from custom_components.be_electricity_prices.const import WELCOME_CREDIT_PRO_RATA
     from custom_components.be_electricity_prices.welcome_credit import (
         grants_a_welcome_credit,
@@ -17549,7 +17551,8 @@ async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
         _entry: Any,
         **_kw: Any,
     ) -> Any:
-        # What month_card answers under cached_only with nothing cached.
+        # What month_card answers under cached_only with nothing cached, and
+        # after a read that failed.
         return None
 
     entry = _entry(contract="mine", contract_start_date="2026-03-01")
@@ -17564,7 +17567,7 @@ async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
     )
 
     with patch.object(cohort, "month_card", new=_no_fetch):
-        cold = await cohort.signing_month_snapshot(
+        stand_in = await cohort.signing_month_snapshot(
             hass,
             None,  # type: ignore[arg-type]
             cast(Any, extractor),
@@ -17572,26 +17575,15 @@ async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
             "flanders",
             entry,
             card,
-            cached_only=True,
-        )
-        warm = await cohort.signing_month_snapshot(
-            hass,
-            None,  # type: ignore[arg-type]
-            cast(Any, extractor),
-            "mine",
-            "flanders",
-            entry,
-            card,
+            cached_only=cached_only,
         )
 
-    assert cold.welcome_credit_pct_of_energy is None
-    assert not grants_a_welcome_credit(cold)
+    assert stand_in.welcome_credit_pct_of_energy is None
+    assert not grants_a_welcome_credit(stand_in)
     # Everything else about the stand-in card is untouched: it is still the
     # right answer for the rates, which is why it is handed back at all.
-    assert cold.energy == card.energy
-    assert cold.dsos == card.dsos
-    # A fetch that really did resolve the month keeps whatever that card says.
-    assert warm is card
+    assert stand_in.energy == card.energy
+    assert stand_in.dsos == card.dsos
 
 
 async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(

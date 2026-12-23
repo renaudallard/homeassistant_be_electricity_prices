@@ -769,25 +769,26 @@ async def signing_month_snapshot(
             entry,
             cached_only=cached_only,
         )
-    if cached_only and (
-        (
-            resolved is None
-            and not month_card_cached(hass, extractor.id, contract, region, start)
-        )
-        or not signing_card_cached(hass, extractor, contract, region, start, entry)
+    if (
+        resolved is None
+        and not month_card_cached(hass, extractor.id, contract, region, start)
+    ) or (
+        cached_only
+        and not signing_card_cached(hass, extractor, contract, region, start, entry)
     ):
-        # The setup path forbids a fetch, so this is today's card standing in
-        # for a month it is not the card of. That is the documented proxy and
-        # it is sound for RATES, which move slowly and whose stand-in is at
-        # worst a near miss. It is not sound for a welcome credit, which is
-        # the property of one month's card: Luminus's campaign exists only on
-        # the live card of the month it ran in, because the supplier archive
-        # strips it, so crediting a May cohort off September's card invents
-        # 100,43 EUR of campaign that cohort was never offered, and the figure
-        # then vanishes on the next tick when the archive answers properly.
+        # The setup path forbids a fetch and a later tick's may fail, so this
+        # is today's card standing in for a month it is not the card of. That
+        # is the documented proxy and it is sound for RATES, which move slowly
+        # and whose stand-in is at worst a near miss. It is not sound for a
+        # welcome credit, which is the property of one month's card: Luminus's
+        # campaign exists only on the live card of the month it ran in,
+        # because the supplier archive strips it, so crediting a May cohort
+        # off September's card invents 100,43 EUR of campaign that cohort was
+        # never offered, and the figure then vanishes on the next tick when
+        # the archive answers properly.
         #
         # Withhold it until the real card arrives, which makes the cold tick
-        # agree with every tick after it. Only a month never fetched is
+        # agree with every tick after it. Only a month not answered for is
         # withheld: one cached as None is the archive's final "no card for
         # this month", which every warm tick answers off the current card
         # too. A supplier with no archive, a contract with no cohort month and
