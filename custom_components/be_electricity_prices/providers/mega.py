@@ -364,14 +364,15 @@ async def _pro_card_in_force(
 ) -> tuple[str, str]:
     """``contract``'s professional card in force on ``until``, today or the
     last day of the month before. Only the days the listing shows are asked
-    for, or every one where it cannot be read or shows another month."""
+    for, or every one where it cannot be read or shows another month, and the
+    edition it links of an SME card is asked for first."""
     try:
-        days = days_listed(await _fetch_listing_html(session), until)
+        listing = await _fetch_listing_html(session)
     except ExtractorError:
-        days = None
-    return await _card_in_force(
-        session, _pro_pdf_urls(contract, region_code, until), until, days
-    )
+        listing = ""
+    urls = _pro_pdf_urls(contract, region_code, until)
+    urls.sort(key=lambda url: url.rsplit("/", 1)[1] not in listing)
+    return await _card_in_force(session, urls, until, days_listed(listing, until))
 
 
 async def probe(

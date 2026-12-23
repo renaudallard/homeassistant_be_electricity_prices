@@ -228,9 +228,11 @@ each in two editions at the same prices: `SME01<MM>-ND-Fixed` and `SME01<MM>-ND`
 grant nothing, `SME01<MM>-Fixed` and `SME01<MM>` a new contract 180 EUR and
 1,3 c/kWh off its first year, 1480 EUR at most, and 1 c/kWh more for its
 feed-in, all excluding VAT. The listing linked the `-ND` pair in September and still on
-5 October 2026, and the other on 9 October and since, so the other is read first from
-October (`_pro_pdf_urls`, `mega.py`): on the `-ND` cards an SME contract signed since had
-no discount.
+5 October 2026, and the other on 9 October and since: on the `-ND` cards an SME contract
+signed since had no discount. This month's card is the one the listing links
+(`_pro_card_in_force`, `mega.py`). A closed month's is the `-ND` one up to September 2026
+and the other from October (`_pro_pdf_urls`), so a contract signed in the first days of
+October is given a discount the card listed then did not have.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
 gained one when it returned in August 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it

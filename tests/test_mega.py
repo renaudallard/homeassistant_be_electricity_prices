@@ -2635,6 +2635,31 @@ async def test_an_sme_contract_is_on_the_card_the_listing_links(
         }
 
 
+@pytest.mark.parametrize(
+    ("listed", "read"),
+    [
+        ("B2B-WL-122026-SME0112-Fixed.pdf", ""),
+        ("B2B-WL-122026-SME0112-ND-Fixed.pdf", "-ND"),
+        # Another region's says nothing of this one, and no page nothing at all.
+        ("B2B-VL-122026-SME0112-ND-Fixed.pdf", ""),
+        (None, ""),
+    ],
+)
+async def test_this_months_sme_card_is_the_one_the_listing_links(
+    listed: str | None, read: str
+) -> None:
+    """Both editions are filed every month, and which of the two Mega sells is
+    its listing's to say."""
+    text = (FIXTURES / "archive_text_mega_pro_sme_fixed_w_2026-12.txt").read_text(
+        encoding="utf-8"
+    )
+    december = "B2B-WL-122026-SME0112{}-Fixed.pdf"
+    now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 12, 23)))
+    with _cdn({december.format(e): text for e in ("", "-ND")}, listed) as cdn, now:
+        await mega_fetch(None, "mega_pro_sme_fixed", "wallonia")  # type: ignore[arg-type]
+    assert cdn.read == [december.format(read)]
+
+
 def test_an_sme_card_takes_its_discount_off_the_first_year() -> None:
     """ "une reduction de 1,3 c/kWh (HTVA) sur le prix de l'energie [...] et
     d'une reduction de 180 EUR (HTVA) sur la redevance fixe [...] plafonne a
