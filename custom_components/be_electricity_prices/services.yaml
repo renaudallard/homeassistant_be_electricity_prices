@@ -128,7 +128,8 @@ backfill_statistics:
         hour, so the in-progress hour the live coordinator is about
         to write itself stays untouched. Set this on or before the start
         of the year-to-date window and only the price sensors are rebuilt
-        (see the description above).
+        (see the description above). A later end limits the price sensors
+        only: the running cost is one total, written through now.
       example: "2026-05-01T00:00:00+02:00"
       selector:
         datetime:

@@ -548,11 +548,11 @@ async def test_backfill_range_writes_one_mean_row_per_hour_per_price_sensor(
         result = await bf.backfill_range(hass, entry, start, end)
 
     written = {sid: rows for sid, rows in captured}
-    # Three hours -> three rows for each price sensor; cost sensor also
-    # receives three rows.
+    # Three hours -> three rows for each price sensor.
     for key in sensor_keys:
         assert len(written[ids[key]]) == 3
-    assert len(written[ids["current_year_cost"]]) == 3
+    # The running cost goes on to the newest hour, whatever the end.
+    assert len(written[ids["current_year_cost"]]) > 3
     # current_price all_in for a fixed supplier with the test snapshot:
     # 0.18 (energy) + 0.10 + 0.0145 (network) + 0.05 + 0.002 (taxes)
     # = 0.3465 EUR/kWh; compute_breakdown rounds, but should be close.
@@ -719,7 +719,9 @@ async def test_cost_backfill_midyear_start_anchors_sum_at_jan1(
     # series accumulates silently from Jan 1 and only writes rows inside
     # the requested window, so the first row carries the Jan 1 -> start
     # accrual instead of restarting at ~0 and clashing with the existing
-    # cumulative series.
+    # cumulative series. An end before now does not stop it: the rows after
+    # would keep their old total, and the first of them take back whatever
+    # the window changed as one hour's negative cost.
     freezer.move_to(_AUG_5_2026)
     entry = _entry()
     entry.add_to_hass(hass)
@@ -748,9 +750,9 @@ async def test_cost_backfill_midyear_start_anchors_sum_at_jan1(
         await bf.backfill_range(hass, entry, start, end)
 
     cost_rows = next(rows for sid, rows in captured if sid == ids["current_year_cost"])
-    # Only the three requested hours are written, not the whole Jan 1 ->
-    # March accumulation.
-    assert len(cost_rows) == 3
+    # From the requested start, not from Jan 1, and through the newest hour.
+    assert cost_rows[0]["start"] == start
+    assert cost_rows[-1]["start"].date() == date(2026, 8, 5)
     # 90 EUR/year of fees (72 fixed + 12 * 1.5 fund) over 365*24 hours is
     # ~0.0103 EUR/h; Jan 1 -> March 1 is ~1416 h, so the first emitted
     # row must already carry well over 10 EUR rather than a single hour.

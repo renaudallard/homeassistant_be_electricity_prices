@@ -469,7 +469,8 @@ async def _backfill_range(
     # restart can be hours behind the clock: its own rows for that hour go in
     # without an upsert, and one of ours got in first lost the hour for every
     # entity.
-    end_utc = min(end_utc, await _compiled_until(hass))
+    compiled_utc = await _compiled_until(hass)
+    end_utc = min(end_utc, compiled_utc)
     if start_utc >= end_utc:
         return {"rows_written": 0, "sensors": {}, "range": [None, None]}
 
@@ -534,12 +535,18 @@ async def _backfill_range(
     # The price window alone where the cost is not written.
     first_utc = start_utc if prices_only else min(start_utc, cost_anchor_utc)
     skip_cost = skip_cost or prices_only
+    # The cost is a running total: rows written up to an ``end`` before now
+    # left every later one on its old total, and the first hour after took the
+    # whole correction back, 8,46 EUR below zero on a month settled dearer. It
+    # is written through the newest compiled hour, which is where a run with
+    # no ``end`` stops.
+    cost_end_utc = end_utc if skip_cost else compiled_utc
     spans = await _stand_in_spans(
         hass,
         entry,
         coordinator,
         dt_util.as_local(first_utc).date(),
-        dt_util.as_local(end_utc - timedelta(hours=1)).date(),
+        dt_util.as_local(cost_end_utc - timedelta(hours=1)).date(),
     )
     retry = [span for span in spans if span[3]]
     retry_from = min((first for first, _last, _why, _failed in retry), default=None)
@@ -581,7 +588,7 @@ async def _backfill_range(
     # so the dynamic price rows AND the cost sensor's pre-start
     # accumulation both have spots (a no-op for non-dynamic suppliers).
     spots, quarters = await _ensure_dynamic_spots(
-        coordinator, entry, first_utc, end_utc
+        coordinator, entry, first_utc, cost_end_utc
     )
     hours = [
         hour
@@ -591,7 +598,7 @@ async def _backfill_range(
             for first, last, _why, _failed in retry
         )
     ]
-    cost_hours = _hour_iter(cost_anchor_utc, end_utc)
+    cost_hours = _hour_iter(cost_anchor_utc, cost_end_utc)
     # The automatic backfill starts a retry at the first day left out, but the
     # cost walk is priced on today's card and settings from the anchor again.
     # Rows written only from that day put whatever changed since the earlier
