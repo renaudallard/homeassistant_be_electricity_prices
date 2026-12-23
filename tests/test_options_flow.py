@@ -6138,6 +6138,33 @@ async def test_card_fee_is_shown_with_vat_for_a_deducting_business(
     assert figures["card_single"] == "0.15 EUR/kWh"
 
 
+async def test_card_figures_show_the_price_the_card_prints(
+    hass: HomeAssistant,
+) -> None:
+    """TotalEnergies prints its prices with the green contribution in them,
+    which the entry holds apart. A contract states the printed figure."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.config_flow import _card_figures
+    from custom_components.be_electricity_prices.coordinator import (
+        BePricesCoordinator,
+    )
+
+    entry = _make_entry()
+    snapshot = _stub_snapshot("engie", "engie_pro_easy_fixed", 0.2117)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = replace(
+        snapshot,
+        taxes=replace(
+            snapshot.taxes, flanders_renewables=0.0157, renewables_signed=True
+        ),
+    )
+    entry.runtime_data = coord
+    figures = _card_figures(entry, entry.data)
+    assert figures["card_single"] == "0.2274 EUR/kWh"
+    assert figures["card_factor"] == "-"
+
+
 async def test_card_figures_show_the_pair_a_tiered_card_prints(
     hass: HomeAssistant,
 ) -> None:

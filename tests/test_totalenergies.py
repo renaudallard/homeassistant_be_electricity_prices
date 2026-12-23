@@ -31,11 +31,17 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from custom_components.be_electricity_prices.cohort import (
+    _cohort_legs,
+    _effective_snapshot_for_month,
+)
 from custom_components.be_electricity_prices.providers import (
     EXTRACTORS,
     _totalenergies_cards,
@@ -63,7 +69,7 @@ from custom_components.be_electricity_prices.providers.totalenergies import (
     parse_injection_card,
     parse_snapshot,
 )
-from tests import fixture_text
+from tests import fixture_text, make_entry
 
 
 def test_totalenergies_is_registered() -> None:
@@ -3174,3 +3180,83 @@ def test_a_crafted_statement_is_read_in_time(crafted: str) -> None:
         pattern.search(crafted)
     formulas.unit_refused(crafted, (len(crafted), len(crafted)))
     assert time.perf_counter() - started < 2.0
+
+
+@pytest.mark.parametrize(
+    ("typed", "signed_on", "energy", "contribution"),
+    [
+        # The price the card prints, 22,74 with its 1,57 of contribution.
+        ({}, "2026-10-05", 0.2117, 0.0157),
+        # A typed price is the contract's, which includes it too.
+        ({"manual_energy_single": 0.22}, "2026-10-05", 0.22, 0.0),
+        ({"manual_yearly_fee": 10.0}, "2026-10-05", 0.2117, 0.0157),
+        # Typed for a contract signed on today's card.
+        ({"manual_energy_single": 0.22}, "2026-12-05", 0.22, 0.0),
+    ],
+)
+async def test_a_contract_keeps_the_green_contribution_in_its_price(
+    hass: Any,
+    freezer: Any,
+    typed: dict[str, Any],
+    signed_on: str,
+    energy: float,
+    contribution: float,
+) -> None:
+    """ "Le prix de l'énergie consommée est fixé pendant la période
+    contractuelle", contribution included. It followed each later card: in
+    Brussels an October contract was billed 25,39 where its card prints
+    25,62."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    contract = "totalenergies_electricite_fixe"
+    signed = parse_snapshot(
+        contract,
+        fixture_text("totalenergies_electricite_fixe_v_2026-10.pdf", layout=True),
+        "flanders",
+    )
+    assert signed.taxes.renewables_signed is True
+    assert isinstance(signed.energy, FixedRates)
+    today = replace(
+        signed,
+        energy=replace(signed.energy, single=0.3),
+        taxes=replace(signed.taxes, flanders_renewables=0.02),
+    )
+    entry = make_entry(
+        supplier="totalenergies",
+        contract=contract,
+        region="flanders",
+        dso="fluvius_antwerpen",
+        contract_start_date=signed_on,
+        **typed,
+    )
+    args = (hass, MagicMock(), EXTRACTORS["totalenergies"], contract, "flanders")
+    with (
+        patch(
+            "custom_components.be_electricity_prices.cohort.month_card",
+            AsyncMock(return_value=signed),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.cohort._snapshot_for_month",
+            AsyncMock(return_value=today),
+        ),
+    ):
+        live = (await _cohort_legs(*args, entry, today)).splice(today)
+        month = await _effective_snapshot_for_month(
+            *args, date(2026, 12, 1), today, entry
+        )
+    for billed in (live, month):
+        assert isinstance(billed.energy, FixedRates)
+        assert billed.energy.single == pytest.approx(energy)
+        assert billed.taxes.flanders_renewables == pytest.approx(contribution)
+        assert billed.taxes.federal_excise == today.taxes.federal_excise
+
+
+def test_a_card_billing_the_contribution_apart_signs_none() -> None:
+    """Up to September 2026 the row prints it beside the price, and a contract
+    follows the month's figure."""
+    snap = parse_snapshot(
+        "totalenergies_mycomfort_fixed",
+        fixture_text("totalenergies_mycomfort_fixed_w.pdf", layout=True),
+        "wallonia",
+    )
+    assert snap.taxes.wallonia_renewables > 0
+    assert snap.taxes.renewables_signed is False

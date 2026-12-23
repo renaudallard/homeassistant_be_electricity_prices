@@ -230,6 +230,11 @@ class TaxOverlay:
     # billed it beside its energy row: that leg leaves it out, so the figure of
     # the newest card printing it is put back (``cohort_green.green_cost_beside``).
     renewables_in_energy: bool = False
+    # True when the card's prices include the renewables figure above, which
+    # the parser took back out of them: TotalEnergies' cards from October 2026.
+    # A contract signed on it holds the price it printed, so this figure with
+    # the rate (``cohort_green``), not each later card's.
+    renewables_signed: bool = False
     region_connection_fee: float = 0.0
     # True when the card is Walloon but prints no connection-fee row, so the
     # fee above is a stand-in rather than a reading. Wallonia still levies it

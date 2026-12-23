@@ -30,8 +30,9 @@ Luminus folded the cost into the prices of contracts signed from November
 2026 and bills it on top to the others, at one figure a quarter for every
 customer whenever they signed: its cards printed it up to October. So a leg
 signed earlier, or typed off such a contract, pays the figure of the newest
-card that still printed it. Split out of ``cohort.py``, which splices it on
-(``_CohortLegs.taxes_on``).
+card that still printed it. A leg signed on a TotalEnergies card, whose prices
+include the cost, keeps the figure that card names. Split out of ``cohort.py``,
+which splices it on (``_CohortLegs.taxes_on``).
 """
 
 from __future__ import annotations
@@ -121,6 +122,24 @@ async def _green_cost_card(
     return _Found(None, None, unread)
 
 
+def _renewables_of(
+    card: SupplierSnapshot,
+    month: date,
+    delivery: SupplierSnapshot,
+    delivery_month: date,
+) -> TaxOverlay:
+    """``card``'s taxes, its renewables moved onto ``delivery``'s VAT."""
+    old, new = _leg_vat(card, month), _leg_vat(delivery, delivery_month)
+    ratio = 1.0 if old is None or new is None else (1.0 + new) / (1.0 + old)
+    taxes = card.taxes
+    return replace(
+        taxes,
+        flanders_renewables=taxes.flanders_renewables * ratio,
+        wallonia_renewables=taxes.wallonia_renewables * ratio,
+        brussels_renewables=taxes.brussels_renewables * ratio,
+    )
+
+
 async def green_cost_beside(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
@@ -131,6 +150,7 @@ async def green_cost_beside(
     delivery: SupplierSnapshot,
     delivery_month: date,
     start: date,
+    signing: SupplierSnapshot | None = None,
 ) -> tuple[TaxOverlay | None, date | None]:
     """The taxes of the card a leg signed in ``start`` and billed on
     ``delivery`` takes its green energy cost from (``_green_cost_card``),
@@ -144,7 +164,15 @@ async def green_cost_beside(
     goes to the walks that keep what they price (``_CohortLegs.green_unread``).
     A contract signed in 2024 on a card printing 1,63 c/kWh in Flanders pays
     the 1,56 of 2026 like everyone else.
+
+    Unless ``signing``, its signing card, printed prices that include the
+    figure it names (``renewables_signed``): TotalEnergies fixes a price "qui
+    comprend la Contribution Energie Verte", so the leg keeps that figure.
+    Following the later cards, an October 2026 contract in Brussels was billed
+    25,39 c/kWh from November where its card prints 25,62.
     """
+    if signing is not None and signing.taxes.renewables_signed:
+        return _renewables_of(signing, start, delivery, delivery_month), None
     if not delivery.taxes.renewables_in_energy:
         return None, None
     card, month, unread = await _green_cost_card(
@@ -152,16 +180,7 @@ async def green_cost_beside(
     )
     if card is None or month is None:
         return None, unread
-    old, new = _leg_vat(card, month), _leg_vat(delivery, delivery_month)
-    ratio = 1.0 if old is None or new is None else (1.0 + new) / (1.0 + old)
-    taxes = card.taxes
-    green = replace(
-        taxes,
-        flanders_renewables=taxes.flanders_renewables * ratio,
-        wallonia_renewables=taxes.wallonia_renewables * ratio,
-        brussels_renewables=taxes.brussels_renewables * ratio,
-    )
-    return green, unread
+    return _renewables_of(card, month, delivery, delivery_month), unread
 
 
 def green_cost_months(

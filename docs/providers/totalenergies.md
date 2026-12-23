@@ -554,6 +554,12 @@ Contribution Énergie Verte (CEV), dont le montant est fixé à : 1,57 € cent/
 `_without_renewables` (`_totalenergies_cards.py`) takes the contribution back out of every
 printed rate and formula base, so it stays in `TaxOverlay` like every other card's
 and the card's 22,74 is billed once, as 21,17 of energy plus 1,57 of contribution.
+The price is the contract's for its term, contribution included, so
+`TaxOverlay.renewables_signed` marks such a card and a contract signed on it keeps
+its 1,57 with its 21,17 (`green_cost_beside`, `cohort_green.py`) instead of each
+later card's figure. A price typed as the signed one is the contract's too, so no
+contribution is billed beside it, and the box in Edit settings shows the card's
+22,74.
 A printed rate holds the footnote's figure once, while a formula holds it in its
 base before VAT, and the base is grossed up by then. How much comes off that base
 depends on the card's month, read from its title. The October 2026 cards bill the

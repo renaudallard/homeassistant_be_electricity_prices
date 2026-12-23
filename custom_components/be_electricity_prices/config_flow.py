@@ -189,12 +189,24 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
         # The pair the card prints, which is how a typed one is read, rather
         # than the blend a first-1.800-kWh tranche was folded into.
         shown["factor"], shown["base"] = card_formula(energy)
+    taxes = snapshot.taxes
+    if taxes.renewables_signed:
+        # The card prints its prices with the green contribution in them, and
+        # so does the contract a figure is typed off.
+        included = (
+            taxes.flanders_renewables
+            + taxes.wallonia_renewables
+            + taxes.brussels_renewables
+        )
+        shown = {
+            field: value if value is None or field == "factor" else value + included
+            for field, value in shown.items()
+        }
     for key, (field, unit) in _CARD_FIGURES.items():
         value = shown[field]
         if value is not None:
             figures[key] = f"{round(value, 6):g}{unit}"
     fee = energy.yearly_fixed_fee
-    taxes = snapshot.taxes
     if not taxes.vat_rate and taxes.published_vat_rate:
         fee *= 1.0 + taxes.published_vat_rate
     figures["card_fee"] = f"{round(fee, 2):g} EUR"

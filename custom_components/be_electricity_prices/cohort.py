@@ -233,7 +233,7 @@ class _CohortLegs(NamedTuple):
                 brussels_renewables=0.0,
                 renewables_in_energy=True,
             )
-        if green is None or not taxes.renewables_in_energy:
+        if green is None or not (taxes.renewables_in_energy or green.renewables_signed):
             return taxes
         return replace(
             taxes,
@@ -621,17 +621,21 @@ async def _cohort_legs(
     # blank with no signing card is filled from the current card, whose energy
     # row from November 2026 carries the cost already, so a month whose own
     # card prints it beside bills none there either.
-    beside = archived is not None or (
-        manual is not None and _typed_every_billed_rate(entry, manual)
-    )
+    # Every rate typed off a card whose prices include the cost
+    # (``renewables_signed``) carries it, as that card prints it.
+    typed = manual is not None and _typed_every_billed_rate(entry, manual)
+    beside = archived is not None or typed
+    signing = archived_snap if start < this_month else current_snapshot
     green_in_rate = (
-        manual is not None
+        signing is not None and signing.taxes.renewables_signed
+        if typed
+        else manual is not None
         and not beside
         and current_snapshot.taxes.renewables_in_energy
     )
     green_cost, green_unread = (
         (None, None)
-        if not beside
+        if green_in_rate or not beside
         else await green_cost_beside(
             hass,
             session,
@@ -642,6 +646,7 @@ async def _cohort_legs(
             month_snapshot or current_snapshot,
             year_month or this_month,
             start,
+            archived_snap,
         )
     )
     if yearly_fee is not None:

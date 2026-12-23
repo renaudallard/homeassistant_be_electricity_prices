@@ -603,6 +603,7 @@ def parse_snapshot(
                 flanders_renewables=flanders_renewables,
                 wallonia_renewables=wallonia_renewables,
                 brussels_renewables=brussels_renewables,
+                renewables_signed=included is not None,
                 region_connection_fee=region_connection_fee,
                 energy_fund_eur_per_month=energy_fund,
                 vat_rate=0.0,
