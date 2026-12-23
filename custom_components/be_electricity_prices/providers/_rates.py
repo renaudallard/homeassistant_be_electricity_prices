@@ -240,6 +240,12 @@ class FixedRates:
     # variable cards say "plages medium et pic: tarif bi-horaire heures
     # pleines ; plage eco : tarif bi-horaire heures creuses".
     day_night_under_impact: bool = False
+    # The energy prices of the CWaPE bands, on a card pricing the product on
+    # them beside its meters: see ``VariableRates.impact_pic``. Set all three
+    # or none.
+    impact_pic: float | None = None
+    impact_medium: float | None = None
+    impact_eco: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

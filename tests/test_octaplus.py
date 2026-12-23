@@ -33,8 +33,9 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import fields
+from dataclasses import fields, replace
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
@@ -42,7 +43,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
+from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers._octaplus_overlays import (
     _extract_flanders_renewables,
@@ -52,10 +55,12 @@ from custom_components.be_electricity_prices.providers._octaplus_overlays import
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
+    ImpactRates,
     VariableRates,
 )
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from custom_components.be_electricity_prices.providers.octaplus import parse_snapshot
+from custom_components.be_electricity_prices.snapshot_codec import _energy_to_dict
 from tests import FIXTURES, fixture_text
 
 
@@ -1996,3 +2001,49 @@ def test_a_card_up_to_2025_reads_its_belpex_rlp_formulas() -> None:
     ).energy
     assert isinstance(flux, VariableRates)
     assert flux.formula_factor == pytest.approx(1.058 * 1.06)
+
+
+def test_a_walloon_fixed_card_prices_the_impact_bands_it_prints() -> None:
+    """Boost Fix prints the three CWaPE bands beside its meters, as Boost Fix
+    Impact's card does. An Impact connection was billed the day/night pair."""
+    text = _text("octaplus_boostfix_w_oct.pdf")
+    energy = parse_snapshot("octaplus_boostfix", text, "wallonia").energy
+    impact = parse_snapshot("octaplus_boostfix_impact", text, "wallonia").energy
+    assert isinstance(energy, FixedRates) and isinstance(impact, ImpactRates)
+    assert (energy.impact_pic, energy.impact_medium, energy.impact_eco) == (
+        impact.pic,
+        impact.medium,
+        impact.eco,
+    )
+    # A Wednesday at 18:00, 9:00 and 13:00: PIC, MEDIUM and ECO.
+    for hour, price in ((18, impact.pic), (9, impact.medium), (13, impact.eco)):
+        when = datetime(2026, 10, 7, hour)
+        for meter in ("mono", "dynamic"):
+            assert (
+                energy_eur_per_kwh(energy, when, None, meter, "wallonia", "impact")  # type: ignore[arg-type]
+                == price
+            )
+        assert energy_eur_per_kwh(
+            energy, when, None, "exclusive_night", "wallonia", "impact"
+        ) == (energy.exclusive_night)
+        assert energy_eur_per_kwh(energy, when, None, "mono", "wallonia") == (
+            energy.single
+        )
+    # A signed fee leaves the bands, a signed price replaces them.
+    entry: Any = SimpleNamespace(data={"manual_yearly_fee": 50.0})
+    typed = _manual_energy_leg(entry, energy, 0.0)
+    assert typed == replace(energy, yearly_fixed_fee=50.0)
+    entry.data = {"manual_energy_single": 0.2}
+    typed = _manual_energy_leg(entry, energy, 0.0)
+    assert isinstance(typed, FixedRates) and typed.impact_pic is None
+    assert energy_eur_per_kwh(
+        typed, datetime(2026, 10, 7, 18), None, "mono", "wallonia", "impact"
+    ) == pytest.approx(0.2)
+
+
+def test_only_a_card_with_impact_prices_stores_them() -> None:
+    """A fixed row without them keeps the bytes it had."""
+    text = _text("octaplus_boostfix_w_oct.pdf")
+    energy = parse_snapshot("octaplus_boostfix", text, "wallonia").energy
+    assert _energy_to_dict(energy)["impact_pic"] is not None
+    assert "impact_pic" not in _energy_to_dict(FixedRates(single=0.2))

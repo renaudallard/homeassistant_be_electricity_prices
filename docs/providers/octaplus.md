@@ -634,6 +634,13 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   Eco Boost Flex at 3500 kWh, cheap in the PIC hours and dear in the others.
   `test_a_walloon_variable_card_prices_the_impact_bands_it_prints` pins it.
 
+  The Walloon fixed cards print the same three rows, so Boost Fix and Eco Boost
+  Fix carry them in `FixedRates.impact_*` and bill them on the Impact
+  configuration, like Boost Fix Impact, the same card sold as a product of its
+  own. December's Boost Fix, 26,51 / 22,75 / 17,55 c€/kWh, was billed on its
+  day/night pair instead, about 36 EUR a year too much. A price typed as the
+  signed one replaces the bands.
+
   `Epex RLP M` weights the day-ahead by the residual load profile, "une moyenne
   arithmétique des profils de consommation RLP de tous les gestionnaires de
   réseau de distribution en Belgique" in the words of

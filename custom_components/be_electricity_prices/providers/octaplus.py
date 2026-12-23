@@ -104,6 +104,7 @@ from ._rates import (
     Contract,
     DynamicRates,
     EnergyRates,
+    FixedRates,
     ImpactRates,
     InjectionRates,
     TariffKind,
@@ -634,7 +635,7 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
         yearly_fixed_fee=yearly_fee,
     )
     if not isinstance(rates, VariableRates):
-        return rates
+        return _with_impact_bands(text, rates)
     # A variable card indexes consumption on the MONTHLY Epex RLP and says the
     # figures above are not the rate: "Les prix de l'electricite consommee
     # mentionnes en page 1 sont purement indicatifs et sont bases sur la valeur
@@ -707,19 +708,22 @@ def _rlp_coefficients(
     return pairs
 
 
-def _with_impact_bands(text: str, rates: VariableRates) -> VariableRates:
-    """``rates`` with the CWaPE bands a Walloon variable card prints beside
-    its meters: "Impact Pic 22,57", "Impact Medium 18,99", "Impact Eco 14,00".
+def _with_impact_bands[Rates: (FixedRates, VariableRates)](
+    text: str, rates: Rates
+) -> Rates:
+    """``rates`` with the CWaPE bands a Walloon card prints beside its
+    meters: "Impact Pic 22,57", "Impact Medium 18,99", "Impact Eco 14,00".
 
     The card prices the product two ways and the customer picks one, so an
     entry on the Impact configuration bills these rather than the mono or
     day/night rate: routed onto those, the October 2026 Boost Flex billed
-    about 30 EUR a year too much at 3500 kWh, Eco Boost Flex about 52.
-    Smart Variable prints "-" in each row and the Flemish cards print no
-    rows, which leaves the bands unset. All three or none, and the caller
-    keeps them only beside the bands' own formulas: June 2026's cards print
-    the rows with none, and bands no index can re-price are bands a signing
-    cohort cannot carry, so such a card keeps billing its meter rates.
+    about 30 EUR a year too much at 3500 kWh, Eco Boost Flex about 52, and
+    December's Boost Fix about 36. Smart Variable prints "-" in each row and
+    the Flemish cards print no rows, which leaves the bands unset. All three
+    or none, and on a variable card the caller keeps them only beside the
+    bands' own formulas: June 2026's cards print the rows with none, and
+    bands no index can re-price are bands a signing cohort cannot carry, so
+    such a card keeps billing its meter rates.
     """
     pic = _meter_value(text, r"Impact Pic")
     medium = _meter_value(text, r"Impact Medium")

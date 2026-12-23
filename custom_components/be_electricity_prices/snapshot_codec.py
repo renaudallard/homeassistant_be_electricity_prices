@@ -563,7 +563,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # day/night pair by band, where a v100 row carried no day_night_under_impact.
 # v102: OCTA+'s variable cards weight their index on the load profile, which
 # a v101 row left on the plain mean, and those up to December 2025, which name
-# it Belpex RLP, their formulas, which a v101 row did not read.
+# it Belpex RLP, their formulas, which a v101 row did not read; its Walloon
+# fixed cards carry the prices of the Impact bands.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
@@ -667,6 +668,9 @@ _ENERGY_OPTIONAL_KEYS = (
 # every row of theirs holds it, while ImpactRates gained it for Mega's
 # Off-peak Impact index and TimeOfUseRates for TotalEnergies' Smart card.
 _BANDED_OPTIONAL_KEYS = ("rlp_indexed", "rlp_blend")
+# And the Impact band prices on a fixed leg alone, for OCTA+'s Boost Fix:
+# every row of a variable one holds them.
+_FIXED_OPTIONAL_KEYS = ("impact_pic", "impact_medium", "impact_eco")
 
 
 def _injection_to_dict(inj: InjectionRates) -> dict[str, Any]:
@@ -693,6 +697,8 @@ def _energy_to_dict(energy: EnergyRates) -> dict[str, Any]:
     optional: tuple[str, ...] = _ENERGY_OPTIONAL_KEYS
     if isinstance(energy, (ImpactRates, TimeOfUseRates)):
         optional += _BANDED_OPTIONAL_KEYS
+    elif isinstance(energy, FixedRates):
+        optional += _FIXED_OPTIONAL_KEYS
     for key in optional:
         if key in data and data[key] == defaults[key]:
             del data[key]

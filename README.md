@@ -751,8 +751,8 @@ dropped rather than billed on the new card.
 9. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too
-   (Bolt's variable cards, OCTA+ Boost Flex, Eco Boost Flex and Basic Online
-   in Wallonia) bills its energy on them under Tarif Impact. Otherwise a
+   (Bolt's variable cards, OCTA+ Boost Fix, Eco Boost Fix, Boost Flex, Eco
+   Boost Flex and Basic Online in Wallonia) bills its energy on them under Tarif Impact. Otherwise a
    day/night meter under Tarif Impact pays the night rate in the ECO band and
    the day rate in PIC and MEDIUM, and a single-rate one its single rate,
    unless the card says how an Impact connection is billed. Eneco's cards

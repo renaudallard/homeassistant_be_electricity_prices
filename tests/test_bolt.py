@@ -2448,7 +2448,7 @@ def test_a_fixed_card_bills_its_one_price_in_every_impact_band() -> None:
     assert re.search(r"Eco consommation\s+[\d,]+\s+[\d,]+\s+Fixe", text)
     snap = parse_snapshot("bolt_plenty_fix", text, "wallonia")
     assert isinstance(snap.energy, FixedRates)
-    assert not hasattr(snap.energy, "impact_eco")
+    assert snap.energy.impact_eco is None
 
 
 def test_a_signing_cohort_keeps_the_card_s_impact_bands() -> None:

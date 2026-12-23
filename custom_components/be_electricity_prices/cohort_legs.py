@@ -201,6 +201,9 @@ def _manual_energy_leg(
             and typed_fee is None
         ):
             return None
+        # A typed price has to reach an Impact connection too, which the bands
+        # the card prints would keep it from.
+        banded = single is None and peak is None and offpeak is None
         return FixedRates(
             single=float(single) if single is not None else energy.single,
             peak=float(peak) if peak is not None else energy.peak,
@@ -220,6 +223,9 @@ def _manual_energy_leg(
             ),
             single_under_impact=energy.single_under_impact,
             day_night_under_impact=energy.day_night_under_impact,
+            impact_pic=energy.impact_pic if banded else None,
+            impact_medium=energy.impact_medium if banded else None,
+            impact_eco=energy.impact_eco if banded else None,
         )
     return None
 
