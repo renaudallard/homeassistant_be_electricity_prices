@@ -56,7 +56,7 @@ from custom_components.be_electricity_prices.snapshot_months import (
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _resolve_snapshot,
 )
-from tests import fixture_text, make_snapshot
+from tests import fixture_text, make_entry, make_snapshot
 from tests.harness import MockConfigEntry
 
 _PAGE = (
@@ -1112,6 +1112,40 @@ def test_a_card_printing_no_levy_is_billed_the_archived_schedule() -> None:
     assert taxes.federal_excise == pytest.approx(blended * 1.06)
     assert taxes.energy_contribution == pytest.approx(0.0019261 * 1.06)
     assert not taxes.federal_levies_unread
+
+
+@pytest.mark.parametrize(
+    ("month", "excise", "contribution"),
+    [
+        # 30.000 kWh, a third of it in the second band.
+        (date(2026, 3, 1), (2 * 0.01421 + 0.01209) / 3, 0.0019261),
+        (date(2026, 10, 1), (2 * 0.01421 + 0.01209) / 3, 0.0019261),
+        (date(2026, 11, 1), 0.0111, 0.0),
+    ],
+)
+def test_a_business_month_without_a_card_owes_the_levies_of_its_month(
+    month: date, excise: float, contribution: float
+) -> None:
+    """Bolt's and Mega's professional products had no card on file for most of
+    2026, and December's, standing in, billed those months the rates the law
+    of 25 October 2026 set: 0,5 c/kWh too little."""
+    december = make_snapshot(
+        supplier="bolt",
+        contract="bolt_pro_variable",
+        taxes=TaxOverlay(federal_excise=0.0111, energy_contribution=0.0, vat_rate=0.21),
+    )
+    entry = make_entry(
+        supplier="bolt",
+        contract="bolt_pro_variable",
+        annual_consumption_kwh=30_000.0,
+    )
+    taxes = _resolve_snapshot(
+        entry, december, delivery_month=month, stand_in=True
+    ).taxes
+    assert taxes.federal_excise == pytest.approx(excise)
+    assert taxes.energy_contribution == pytest.approx(contribution)
+    own = _resolve_snapshot(entry, december, delivery_month=month).taxes
+    assert own.federal_excise == pytest.approx(0.0111)
 
 
 def test_a_card_printing_no_levy_waits_for_the_law() -> None:

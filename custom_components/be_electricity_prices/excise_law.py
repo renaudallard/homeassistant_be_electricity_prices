@@ -589,6 +589,25 @@ def household_schedule(month: date) -> Schedule | None:
     return schedule
 
 
+# The professional rates before the law of 25 October 2026, by annual volume
+# with the energy contribution beside them. Justel prints no wording before
+# the one in force, and only the cards state them: every professional card
+# archived from December 2023, the first on file, to October 2026.
+_PROFESSIONAL: Final = Schedule(
+    start=date(2023, 12, 1),
+    until=_AMENDED_FROM,
+    bands=((20_000.0, 0.01421), (50_000.0, 0.01209), (1_000_000.0, 0.01139)),
+    contribution=0.0019261,
+)
+
+
+def professional_schedule(month: date) -> Schedule | None:
+    """The professional schedule before the law of 25 October 2026, if it was
+    in force on ``month``'s first day."""
+    in_force = _PROFESSIONAL.start <= month.replace(day=1) < _PROFESSIONAL.until
+    return _PROFESSIONAL if in_force else None
+
+
 def standard_excise(month: date) -> float | None:
     """The household excise in force on ``month``'s first day, EUR/kWh
     excluding VAT, or ``None`` before the first step held."""

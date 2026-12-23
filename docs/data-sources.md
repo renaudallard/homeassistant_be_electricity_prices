@@ -1547,6 +1547,10 @@ since the consolidated text is only the wording in force.
 `resolve_federal_excise` (`providers/_resolve.py`) then bills the card as
 printed, which is also what happens while the law has never been read, unless
 the card stands in for the month and `household_schedule` holds its wording.
+A professional card standing in for a month before November 2026 takes the
+rates typed from the professional cards of December 2023 to October 2026
+(`professional_schedule`), which Justel no longer prints; the custom
+supplier's stay as typed on the entry.
 
 `protected_excise` answers the protected residential customer's rate the same
 way, for the social tariff (`providers/social.py`). No card prints it reliably,

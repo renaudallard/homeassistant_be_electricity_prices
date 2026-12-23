@@ -86,7 +86,7 @@ from .entry_answers import (
     _include_vat,
     _quarter_hourly,
 )
-from .excise_law import household_schedule
+from .excise_law import household_schedule, professional_schedule
 from .fluvius import (
     cached_analog_surcharge,
     cached_area_terms,
@@ -647,9 +647,12 @@ def _resolve_analog_meter(
     return replace(snap, dsos={**snap.dsos, dso: analog})
 
 
-def _stand_in_levies(snap: SupplierSnapshot, month: date) -> SupplierSnapshot:
+def _stand_in_levies(
+    snap: SupplierSnapshot, month: date, *, professional: bool = False
+) -> SupplierSnapshot:
     """The federal levies of a month ``snap`` stands in for, where the law's
-    archived household wording covers it (``household_schedule``): its
+    archived household wording covers it (``household_schedule``), or for a
+    business the rates before it (``professional_schedule``): the
     excise schedule and energy contribution, on the card's basis, since the
     card prints another month's. Not for a protected customer, whose rates
     are its own, and not for a month's own card, which is billed as printed:
@@ -657,7 +660,9 @@ def _stand_in_levies(snap: SupplierSnapshot, month: date) -> SupplierSnapshot:
     A card printing neither levy (``federal_levies_unread``) has nothing of
     its own to bill, so its month takes them here too.
     """
-    schedule = household_schedule(month)
+    schedule = (
+        professional_schedule(month) if professional else household_schedule(month)
+    )
     if schedule is None or snap.supplier == SUPPLIER_SOCIAL:
         return snap
     bands = tuple(
@@ -767,8 +772,9 @@ def _resolve_snapshot(
         resolved, month, professional=levies_professional
     )
     resolved = resolve_federal_excise(resolved, month, professional=levies_professional)
-    if stand_in and not levies_professional:
-        resolved = _stand_in_levies(resolved, month)
+    # Not on the custom supplier, whose professional ones are the entry's own.
+    if stand_in and (professional or not levies_professional):
+        resolved = _stand_in_levies(resolved, month, professional=professional)
     if annual_kwh is None:
         annual_kwh = entry_annual_kwh(entry)
     if netted_kwh is None:
