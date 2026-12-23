@@ -238,6 +238,7 @@ async def _backfill_price_sensors(
     hours: list[datetime],
     spots: dict[datetime, float],
     quarters: dict[datetime, list[float]],
+    wipe_at: int | None = None,
 ) -> dict[str, int]:
     """Write ``mean`` rows for every price sensor across ``hours``.
 
@@ -247,6 +248,11 @@ async def _backfill_price_sensors(
     before platform setup completes) are skipped silently and reported
     with a 0 count. So is a sensor the recorder does not compile, disabled
     or excluded from it, which gets no count at all.
+
+    With ``wipe_at``, the hours the window holds, a series with a row for
+    each is wiped before its import. One short of a row keeps what it holds:
+    the recorder deletes whole series alone, and the hours this run could
+    not price would be gone with it.
     """
     (
         StatisticData,
@@ -381,6 +387,9 @@ async def _backfill_price_sensors(
                 )
 
     counts: dict[str, int] = {}
+    wiped = [sid for key, sid in stat_ids.items() if len(rows_per_key[key]) == wipe_at]
+    if wiped:
+        _clear_all(hass, wiped)
     for key, sid in stat_ids.items():
         rows = rows_per_key[key]
         counts[sid] = len(rows)
@@ -414,8 +423,10 @@ async def backfill_range(
     Always runs (even if statistics already exist in the range);
     ``async_import_statistics`` upserts on (statistic_id, start) so a
     re-run just overwrites. Pass ``clear=True`` to delete the existing
-    series first when the underlying tariff or formula changed enough
-    that the old rows would mislead.
+    price series first when the underlying tariff or formula changed enough
+    that the old rows would mislead. One with an hour of the window this run
+    could not price is overwritten all the same and not deleted, which
+    ``not_cleared`` says.
 
     The days whose card read failed just now are left out of the price
     series and listed under ``retry``, for a later run to write. ``retry_later``
@@ -592,9 +603,10 @@ async def _backfill_range(
     spots, quarters = await _ensure_dynamic_spots(
         coordinator, entry, first_utc, cost_end_utc
     )
+    window = list(_hour_iter(start_utc, end_utc))
     hours = [
         hour
-        for hour in _hour_iter(start_utc, end_utc)
+        for hour in window
         if not any(
             first <= dt_util.as_local(hour).date() <= last
             for first, last, _why, _failed in retry
@@ -607,27 +619,23 @@ async def _backfill_range(
     # run into one hour's step there, so it writes the whole running total.
     cost_emit_from = cost_anchor_utc if retry_later else max(start_utc, cost_anchor_utc)
 
-    if clear:
-        ids: list[str] = []
-        keys = list(_PRICE_SENSOR_KEYS)
-        # The price series are re-imported over the WHOLE requested window, so
-        # wiping them is always matched by the re-import. The cost series is
-        # left out: its hours are overwritten where they stand, and a run that
-        # cannot price it (``held``) writes none of them, which would leave
-        # nothing of the years it held.
-        if entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION:
-            keys.append(_INJECTION_PRICE_SENSOR_KEY)
-        for key in keys:
-            sid = _stat_id(hass, entry, key)
-            # A sensor left out of the backfill keeps what it holds.
-            if sid is not None and _compiled(hass, sid):
-                ids.append(sid)
-        if ids:
-            _clear_all(hass, ids)
-
+    # The cost series is never wiped: its hours are overwritten where they
+    # stand, and a run that cannot price it (``held``) writes none of them,
+    # which would leave nothing of the years it held.
     counts = await _backfill_price_sensors(
-        hass, entry, coordinator, hours, spots, quarters
+        hass,
+        entry,
+        coordinator,
+        hours,
+        spots,
+        quarters,
+        wipe_at=len(window) if clear else None,
     )
+    kept = [
+        f"{sid}: {len(window) - rows} of its {len(window)} hours could not be priced"
+        for sid, rows in counts.items()
+        if clear and rows < len(window)
+    ]
     gaps: dict[str, int] = {}
     # Why the cost series was left as it was, with the sensors each reason
     # names. The price series read none of it.
@@ -710,6 +718,13 @@ async def _backfill_range(
             "backfill for %s left out %s",
             entry.entry_id,
             "; ".join(result["retry"]),
+        )
+    if kept:
+        result["not_cleared"] = kept
+        _LOGGER.warning(
+            "backfill for %s overwrote these series without clearing them: %s",
+            entry.entry_id,
+            "; ".join(kept),
         )
     stand_ins = [span for span in spans if not span[3]]
     if stand_ins:

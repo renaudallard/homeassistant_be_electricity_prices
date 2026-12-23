@@ -2777,6 +2777,69 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
     assert cleared and not any("current_year_cost" in sid for sid in cleared[0])
 
 
+async def test_a_clear_spares_a_series_the_run_cannot_write_back_whole(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The recorder deletes a whole series alone. With the card archive down
+    the days of the closed months are left out for a later run, and a clear
+    took theirs with it: five months gone until the archive answered again.
+    The days that could be priced are overwritten all the same. Nothing is
+    deleted either by a run that fails before its rows are ready."""
+    freezer.move_to("2026-06-02 12:00:00+02:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    ids = _register_sensors(hass, entry, ["current_price"])
+    entry.runtime_data = await _make_coordinator(entry)
+    sid = ids["current_price"]
+    written: list[Any] = []
+    cleared: list[list[str]] = []
+
+    async def _down(*_args: Any) -> None:
+        raise ExtractorError("HTTP 503 from raw.githubusercontent.com")
+
+    def _take(_hass: HomeAssistant, _meta: Any, rows: Any) -> None:
+        written.extend(rows)
+
+    eneco = dataclasses.replace(EXTRACTORS["eneco"], fetch_for_month=_down)
+    with (
+        patch.object(bf, "BePricesCoordinator", SimpleNamespace),
+        patch.object(bf, "_clear_all", lambda _hass, sids: cleared.append(list(sids))),
+        patch.object(backfill_window, "get_extractor", lambda _id: eneco),
+        patch.object(snapshot_months, "_archived_card_from_github", new=_down),
+        patch(
+            "homeassistant.components.recorder.statistics.async_import_statistics",
+            new=_take,
+        ),
+        patch(
+            "homeassistant.components.recorder.get_instance",
+            return_value=make_recorder(),
+        ),
+    ):
+        result = await bf.backfill_range(hass, entry, clear=True)
+        assert {dt_util.as_local(row["start"]).date() for row in written} == {
+            date(2026, 6, 1),
+            date(2026, 6, 2),
+        }
+        # 1 January to 31 May, less the hour the clocks went forward, and up
+        # to the last hour compiled on 2 June.
+        hours = 151 * 24 - 1
+        assert result["not_cleared"] == [
+            f"{sid}: {hours} of its {hours + 35} hours could not be priced"
+        ]
+        june = datetime(2026, 6, 1, tzinfo=BRUSSELS)
+        with (
+            patch.object(bf, "ytd_window_reset", lambda *_args: june),
+            patch.object(bf, "_build_context", AsyncMock(side_effect=OSError)),
+            pytest.raises(OSError),
+        ):
+            await bf.backfill_range(hass, entry, june, clear=True)
+        assert cleared == []
+        with patch.object(bf, "ytd_window_reset", lambda *_args: june):
+            result = await bf.backfill_range(hass, entry, june, clear=True)
+    assert cleared == [[sid]]
+    assert "not_cleared" not in result
+
+
 def test_normalize_window_clamps_a_future_end_to_now(freezer: Any) -> None:
     """compute_breakdown evaluates any hour for a static contract, so an end
     date past now wrote phantom price rows and kept the cost accrual running
@@ -2897,7 +2960,9 @@ async def test_an_old_start_is_refused_before_anything_is_walked(
     spans = AsyncMock(return_value=[])
     walked: list[int] = []
 
-    async def _prices(_h: Any, _e: Any, _c: Any, hours: list[Any], *_a: Any) -> Any:
+    async def _prices(
+        _h: Any, _e: Any, _c: Any, hours: list[Any], *_a: Any, **_k: Any
+    ) -> Any:
         walked.append(len(hours))
         return {}
 

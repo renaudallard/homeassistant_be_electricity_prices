@@ -870,7 +870,9 @@ of `"<first day>..<last day>: <why>"` strings, present only when not empty,
 name days no card of their own priced: `retry`, the days left out of the price
 series because a card read failed just now (a service call is to be repeated
 once the card can be read), and `stand_in`, the days of an earlier contract no
-archive kept a card for, imported on today's card (`backfill.py`).
+archive kept a card for, imported on today's card (`backfill.py`). A third list,
+`not_cleared`, names each price series a `clear` left as it was because some of
+its hours could not be priced, with how many.
 
 `end` defaults to the current hour so the in-progress hour the live coordinator
 is about to write itself stays untouched, and is held to the newest hour the
@@ -882,7 +884,10 @@ upserted on `(statistic_id, hour)`.
 `clear=true` is destructive: it deletes the ENTIRE
 price series (not just the requested range; the cost series is overwritten, never
 wiped) and then repopulates only the
-requested range, so a window starting after the end year's year-to-date start
+requested range. A series short of a row for any hour of that range is
+overwritten without being deleted (`wipe_at`, `_backfill_price_sensors`), since
+the hours this run could not price would be gone for good. For the same reason
+a window starting after the end year's year-to-date start
 (Jan 1, or the contract start date on an entry, or a contract a recorded switch
 kept, that bills from it) is rejected
 (unless it ends on or before the current year-to-date start, where the cost

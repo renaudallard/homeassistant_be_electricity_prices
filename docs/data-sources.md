@@ -995,6 +995,12 @@ cost sensor is therefore always left out of the wipe. That is safe: `async_impor
 `(statistic_id, start)`, so the re-imported year still lands over whatever was
 there.
 
+A price series is wiped only once its rows are built, just before their import, and
+only where every hour of the window has one (`wipe_at`, `_backfill_price_sensors`).
+Days left out for a card that could not be read, or hours without a day-ahead price,
+would otherwise be deleted by a run that cannot write them back; the series is then
+overwritten and listed under `not_cleared`.
+
 ### `after_dependencies` on `energy`, `recorder` and `utility_meter`
 
 `manifest.json` declares
