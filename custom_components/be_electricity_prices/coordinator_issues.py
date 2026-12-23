@@ -50,6 +50,7 @@ from .brugel import (
 )
 from .cohort import ytd_window_start
 from .const import (
+    BELGIAN_TIME,
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
     CONF_DIRECT_DEBIT,
@@ -116,6 +117,7 @@ _ISSUE_KINDS: Final = (
     "brussels_power_term_missing",
     "excise_law_unread",
     "recorder_missing",
+    "time_zone_not_belgian",
     "bill_check_off",
 )
 
@@ -282,6 +284,27 @@ class _IssuesMixin:
         """
         self._sync_issue(
             "recorder_missing", not energy_meters.recorder_loaded(self.hass)
+        )
+
+    def _sync_time_zone_issue(self) -> None:
+        """Flag a Home Assistant whose clock is not Belgium's.
+
+        A meter's registers, the time slots and the day and month limits are
+        read on the zone Home Assistant is set to, UTC until a location is:
+        22 EUR a year out on a Walloon day/night home of 2.700 kWh there. A
+        zone keeping the same time as Brussels, Amsterdam's, is right.
+        """
+        year = dt_util.now().year
+        local = dt_util.get_default_time_zone()
+        differs = any(
+            datetime(year, month, 1, tzinfo=local).utcoffset()
+            != datetime(year, month, 1, tzinfo=BELGIAN_TIME).utcoffset()
+            for month in range(1, 13)
+        )
+        self._sync_issue(
+            "time_zone_not_belgian",
+            differs,
+            extra={"zone": self.hass.config.time_zone},
         )
 
     def _sync_exclusive_night_gap_issue(self) -> None:

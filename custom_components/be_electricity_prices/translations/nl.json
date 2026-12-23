@@ -1098,6 +1098,10 @@
       "title": "De recorder van Home Assistant draait niet",
       "description": "De kostensensoren van {supplier} ({contract}) worden berekend uit de geschiedenis van je meters, die de recorder van Home Assistant bijhoudt, en de recorder is niet geladen. De kost dit jaar en deze maand, de voortschrijdende jaarkost, de verwachte kost op 31 december en het verwachte en voortschrijdende jaarverbruik en de jaarinjectie blijven onbekend tot hij draait. De prijssensoren zijn niet getroffen.\n\nSchakel de recorder in (hij hoort bij default_config, of voeg `recorder:` toe aan configuration.yaml) en herstart Home Assistant."
     },
+    "time_zone_not_belgian": {
+      "title": "Home Assistant loopt niet op Belgische tijd ({zone})",
+      "description": "De tijdzone van Home Assistant is {zone}, waarvan de klok minstens een deel van het jaar afwijkt van de Belgische tijd. De dag- en nachturen, de tijdsblokken en de dag- en maandgrenzen van {supplier} ({contract}) worden op de klok van Home Assistant gelezen, zodat energie in de verkeerde uren wordt aangerekend, tot tientallen euro's per jaar op een tweevoudige meter.\n\nStel de tijdzone in op Europe/Brussels onder Instellingen, Systeem, Algemeen. Deze melding verdwijnt zodra dat gebeurd is, en de jaarkost wordt dan opnieuw berekend op Belgische tijd."
+    },
     "excise_law_unread": {
       "title": "{supplier} ({contract}) wacht op de accijns van de beschermde afnemer",
       "description": "Een beschermde afnemer betaalt een eigen bijzondere accijns, die het sociaal tarief niet bevat en die de wet vastlegt: artikel 419 van de programmawet van 27 december 2004, gelezen op Justel (ejustice.just.fgov.be). Die kon nog niet gelezen worden: de prijzen van deze invoer zouden de accijns weglaten of het tarief van een gewoon gezin aanrekenen, en geen van beide is je factuur. De sensoren blijven onbeschikbaar tot ze gelezen is.\n\nDe wet wordt om de zes uur opnieuw gelezen en deze melding verdwijnt vanzelf zodra dat lukt. Blijft ze staan, controleer dan of Home Assistant ejustice.just.fgov.be kan bereiken."

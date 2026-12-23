@@ -1473,7 +1473,7 @@ attributes on `sensor.<...>_current_price`. `last_error` always names the
 failing exception, so a CDN timeout reads `network error fetching <url>:
 TimeoutError` rather than trailing off after the colon. Where a Repairs card
 or the compare page quotes that error, it is shown as plain text: whatever a
-supplier's server answered cannot turn into a link or an image there. Twenty-two repair issues surface
+supplier's server answered cannot turn into a link or an image there. Twenty-three repair issues surface
 under **Settings → System → Repairs** so problems are visible without
 inspecting attributes; the fetch-related ones auto-clear on the next
 successful refresh:
@@ -1688,6 +1688,11 @@ successful refresh:
   stay unknown rather than show a year priced at fees alone, the price sensors
   are not affected, and no backfill runs; the card clears once the recorder
   runs.
+- **`time_zone_not_belgian_<entry>`** — Home Assistant is set to a time zone
+  whose clock differs from Belgium's, UTC until a location is set for one. The
+  day and night hours, the time slots and the day and month limits are read on
+  Home Assistant's clock, so energy lands in the wrong hours. Set it to
+  Europe/Brussels under Settings, System, General.
 - **`register_pair_incomplete_<entry>`** — one register of a day/night pair
   records nothing, or stopped while its twin carries on (a rename, an
   integration swap, a meter replacement). The pair is billed only on the

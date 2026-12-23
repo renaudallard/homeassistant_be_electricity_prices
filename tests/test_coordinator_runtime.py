@@ -4535,8 +4535,37 @@ _REPAIR_ISSUE_KINDS = (
     "compensation_kva_missing",
     "excise_law_unread",
     "recorder_missing",
+    "time_zone_not_belgian",
     "bill_check_off",
 )
+
+
+@pytest.mark.parametrize(
+    ("zone", "raised"),
+    [
+        ("Europe/Brussels", False),
+        ("Europe/Amsterdam", False),
+        ("Europe/London", True),
+        ("UTC", True),
+        # An hour off in summer alone.
+        ("Africa/Lagos", True),
+    ],
+)
+async def test_a_clock_that_is_not_belgian_is_named(
+    hass: HomeAssistant, zone: str, raised: bool
+) -> None:
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    await hass.config.async_set_time_zone(zone)
+    coord._sync_time_zone_issue()
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"time_zone_not_belgian_{entry.entry_id}"
+    )
+    assert (issue is not None) is raised
+    if issue is not None:
+        assert issue.translation_placeholders is not None
+        assert issue.translation_placeholders["zone"] == zone
 
 
 @pytest.fixture

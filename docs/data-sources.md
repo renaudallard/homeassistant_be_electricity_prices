@@ -465,8 +465,9 @@ sub-hour slot, with the explicit positions used as a floor (`api.py`).
 `datetime.fromisoformat` (after normalising a trailing `Z`). A44 timestamps are
 UTC by spec, but if a document ever omits the zone, a naive value is treated as
 UTC rather than the HA host's local time (`api.py`). Everything in this
-module works in UTC; conversion to Europe/Brussels local time (and the DST-aware
-day boundaries) happens in the coordinator and backfill, never here. A malformed
+module works in UTC; the coordinator and the backfill convert to Home Assistant's
+own local time (and its DST-aware day boundaries), never here, and a zone that does
+not keep Belgian time raises `time_zone_not_belgian`. A malformed
 timestamp is wrapped as `EntsoeError` (`api.py`) so the coordinator keeps
 serving cached spots instead of the `ValueError` escaping uncategorised, and so
 is one `fromisoformat` reads but whose conversion to UTC leaves the calendar

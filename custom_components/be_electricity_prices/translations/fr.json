@@ -1098,6 +1098,10 @@
       "title": "L'enregistreur de Home Assistant ne fonctionne pas",
       "description": "Les capteurs de coût de {supplier} ({contract}) sont calculés à partir de l'historique de vos compteurs, que conserve l'enregistreur (recorder) de Home Assistant, et celui-ci n'est pas chargé. Le coût de l'année et du mois, le coût annuel glissant, le coût projeté au 31 décembre et les consommations et injections annuelles projetées et glissantes restent inconnus tant qu'il ne fonctionne pas. Les capteurs de prix ne sont pas concernés.\n\nActivez l'enregistreur (il fait partie de default_config, ou ajoutez `recorder:` à configuration.yaml) et redémarrez Home Assistant."
     },
+    "time_zone_not_belgian": {
+      "title": "Home Assistant n'est pas à l'heure belge ({zone})",
+      "description": "Le fuseau horaire de Home Assistant est {zone}, dont l'heure diffère de l'heure belge pendant au moins une partie de l'année. Les heures pleines et creuses, les plages horaires et les limites des jours et des mois de {supplier} ({contract}) sont lues à l'heure de Home Assistant : l'énergie est donc facturée dans les mauvaises heures, jusqu'à plusieurs dizaines d'euros par an sur un compteur bihoraire.\n\nRéglez le fuseau horaire sur Europe/Brussels dans Paramètres, Système, Général. Cet avis disparaît une fois le réglage fait, et le coût de l'année est alors recalculé à l'heure belge."
+    },
     "excise_law_unread": {
       "title": "{supplier} ({contract}) attend l'accise du client protégé",
       "description": "Un client protégé paie un droit d'accise spécial qui lui est propre, que le tarif social n'inclut pas et que la loi fixe : l'article 419 de la loi-programme du 27 décembre 2004, lu sur Justel (ejustice.just.fgov.be). Il n'a pas encore pu être lu : les prix de cette entrée omettraient l'accise ou factureraient le taux des ménages, et ni l'un ni l'autre n'est votre facture. Les capteurs restent indisponibles jusqu'à ce qu'il soit lu.\n\nLa loi est relue toutes les six heures et cet avis disparaît de lui-même dès qu'elle l'est. S'il persiste, vérifiez que Home Assistant peut joindre ejustice.just.fgov.be."
