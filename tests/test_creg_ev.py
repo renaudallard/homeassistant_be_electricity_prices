@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
@@ -11,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import creg_ev
@@ -349,6 +351,27 @@ async def test_a_restart_reuses_the_quarter_already_read(
     # The next quarter is a new question, asked of the file once.
     assert await creg_ev.ensure_rates(hass, good, date(2026, 10, 1)) is True  # type: ignore[arg-type]
     assert good.calls == 2
+
+
+async def test_a_store_read_cut_short_is_read_again(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Setup gives what the regulators publish one budget. With it spent, the
+    read of the stored table was cancelled and the table taken for read, so
+    the sensor had no rate until a download worked."""
+    good = _Session(_FIXTURE.read_bytes())
+    assert await creg_ev.ensure_rates(hass, good, date(2026, 9, 23)) is True  # type: ignore[arg-type]
+    _restart()
+    down = _Session(b"<html>down</html>", 503)
+
+    async def hangs(_store: Any) -> None:
+        await asyncio.sleep(3600)
+
+    with patch.object(Store, "async_load", hangs), pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01):
+            await creg_ev.ensure_rates(hass, down, date(2026, 9, 24))  # type: ignore[arg-type]
+    assert await creg_ev.ensure_rates(hass, down, date(2026, 9, 24)) is True  # type: ignore[arg-type]
+    assert down.calls == 0
 
 
 async def test_a_stored_table_without_the_quarter_it_names_is_ignored(

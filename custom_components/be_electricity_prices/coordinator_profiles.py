@@ -672,8 +672,9 @@ async def _load_profile_cache(hass: HomeAssistant) -> None:
     async with _profile_lock(hass, ("store", 0, "")):
         if bucket.get(_PROFILE_LOADED_KEY):
             return
-        bucket[_PROFILE_LOADED_KEY] = True
         blob = await _profile_store(hass).async_load()
+        # Only once read: a setup cancelled meanwhile leaves it to the next.
+        bucket[_PROFILE_LOADED_KEY] = True
         if not blob:
             return
         cache = _profile_cache(hass)

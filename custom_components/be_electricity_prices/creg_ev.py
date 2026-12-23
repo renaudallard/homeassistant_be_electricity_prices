@@ -186,12 +186,14 @@ async def _load(hass: HomeAssistant) -> None:
     global _loaded, _fetched_quarter
     if _loaded:
         return
-    _loaded = True
+    blob = None
     try:
         blob = await _store(hass).async_load()
     except Exception as err:  # a bad file costs one download
         _LOGGER.debug("CREG home charging rates: stored table unreadable: %s", err)
-        return
+    # Only now, since setup's budget can run out during the read: taken for
+    # read then, the store was not asked again until the next restart.
+    _loaded = True
     if not isinstance(blob, dict) or _table:
         return
     table: dict[str, dict[date, float]] = {}

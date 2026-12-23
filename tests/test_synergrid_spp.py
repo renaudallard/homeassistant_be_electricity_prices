@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import zipfile
 from datetime import UTC, date, datetime, timedelta
@@ -796,9 +797,16 @@ async def test_the_shared_store_keeps_this_year_and_the_last(
     stored = hass_storage[f"{const.DOMAIN}_profiles"]["data"]["profiles"]
     assert sorted(row["year"] for row in stored) == [2026, 2027]
 
-    # A file written before the prune existed loses the old year on load.
+    # A file written before the prune existed loses the old year on load, and
+    # one whose read a cancelled setup cut short is read by the next.
     stored.append({**stored[0], "year": 2025})
     hass.data.pop(const.DOMAIN, None)
+    with (
+        patch.object(cp, "_profile_store") as store,
+        pytest.raises(asyncio.CancelledError),
+    ):
+        store.return_value.async_load = AsyncMock(side_effect=asyncio.CancelledError)
+        await cp._load_profile_cache(hass)
     await cp._load_profile_cache(hass)
     assert sorted(cp._profile_cache(hass)) == [("spp", 2026, ""), ("spp", 2027, "")]
 
