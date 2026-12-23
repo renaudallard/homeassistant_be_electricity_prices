@@ -101,7 +101,7 @@ from ._mega_contracts import (
     _KNOWN_UNSUPPORTED_PRODUCTS,
     _ContractDef,
 )
-from ._mega_days import issued_cards, issued_on, month_segment
+from ._mega_days import days_listed, issued_cards, issued_on, month_segment
 from ._mega_overlays import (
     _extract_brussels_dsos,
     _extract_connection_fee,
@@ -278,7 +278,7 @@ _CDN_BASE = "https://my.mega.be/resources/tarif/"
 _PRO_PUBLICATION_GRACE_DAYS = 5
 
 # Last month's professional cards read during that grace, as (text, url) by
-# contract, region and month. Superseded, so they cannot change, and a card
+# contract, region and last day. Superseded, so they cannot change, and a card
 # fetched already expired is asked for again every hour to notice this
 # month's: without this each of those asks downloaded last month's whole card
 # again. Only the latest month is kept.
@@ -296,9 +296,10 @@ def _pro_pdf_url(
 
         Mega-FR-EL-B2B-<REGION>-<MMYYYY>-<Family>01<MM>[-<Variant>].pdf
 
-    where the 01<MM> is the card's validity start, always the first of its
-    month. A month Mega has not published resolves to the CDN's HTML stub,
-    which fetch_pdf_text rejects, so a wrong guess fails loud.
+    where the 01<MM> is the day the card came out: the first of its month,
+    the later ones being found from it (``issued_cards``). A month Mega has
+    not published resolves to the CDN's HTML stub, which fetch_pdf_text
+    rejects, so a wrong guess fails loud.
     """
     mm = f"{year_month.month:02d}"
     if variant is None:
@@ -326,36 +327,36 @@ def _pro_pdf_urls(c: _ContractDef, region_code: str, year_month: date) -> list[s
     return [_pro_pdf_url(c, region_code, year_month, v) for v in variants]
 
 
-async def _fetch_first_card(
-    session: aiohttp.ClientSession, urls: list[str]
-) -> tuple[str, str]:
-    """The text of the first of ``urls`` that serves a card, and that URL.
-
-    Only a URL that is not there (a 404, or the CDN's HTML stub) moves on to
-    the next spelling. A card that downloaded with no text layer, and any
-    transient failure, raise at once: neither says the card lives elsewhere.
-    ``urls`` is never empty, and the last one's failure is what surfaces.
-    """
-    for url in urls[:-1]:
-        try:
-            return await fetch_pdf_text(session, url), url
-        except CardNotReadableError:
-            raise
-        except ExtractorError as err:
-            if is_transient_fetch_error(str(err)):
-                raise
-    return await fetch_pdf_text(session, urls[-1]), urls[-1]
-
-
 async def _card_in_force(
-    session: aiohttp.ClientSession, urls: list[str], until: date
+    session: aiohttp.ClientSession,
+    urls: list[str],
+    until: date,
+    days: set[int] | None = None,
 ) -> tuple[str, str]:
     """The text of the newest card Mega issued in ``until``'s month up to that
     day (``issued_cards``), and its address. Where it issued none, the CDN's
     answer for the last of ``urls`` raises as for any card that is not there."""
-    issued = await issued_cards(session, urls, until)
+    issued = await issued_cards(session, urls, until, days)
     url = issued[max(issued)] if issued else urls[-1]
     return await fetch_pdf_text(session, url), url
+
+
+async def _pro_card_in_force(
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    region_code: str,
+    until: date,
+) -> tuple[str, str]:
+    """``contract``'s professional card in force on ``until``, today or the
+    last day of the month before. Only the days the listing shows are asked
+    for, or every one where it cannot be read or shows another month."""
+    try:
+        days = days_listed(await _fetch_listing_html(session), until)
+    except ExtractorError:
+        days = None
+    return await _card_in_force(
+        session, _pro_pdf_urls(contract, region_code, until), until, days
+    )
 
 
 async def probe(
@@ -397,11 +398,11 @@ async def fetch(
     if region_code is None:
         raise ExtractorError(f"Mega: unknown region {region!r}")
 
+    today = dt_util.now().date()
     if contract.professional:
-        today = dt_util.now().date()
         try:
-            text, pdf_url = await _fetch_first_card(
-                session, _pro_pdf_urls(contract, region_code, today)
+            text, pdf_url = await _pro_card_in_force(
+                session, contract, region_code, today
             )
         except CardNotReadableError:
             # Downloaded fine but has no text layer: not an unpublished
@@ -428,12 +429,12 @@ async def fetch(
                 raise
             if today.day > _PRO_PUBLICATION_GRACE_DAYS:
                 raise
-            previous = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+            previous = today.replace(day=1) - timedelta(days=1)
             key = (contract_id, region_code, previous)
             held = _ROLLED_BACK.get(key)
             if held is None:
-                held = await _fetch_first_card(
-                    session, _pro_pdf_urls(contract, region_code, previous)
+                held = await _pro_card_in_force(
+                    session, contract, region_code, previous
                 )
                 for older in [k for k in _ROLLED_BACK if k[2] != previous]:
                     del _ROLLED_BACK[older]
@@ -443,17 +444,19 @@ async def fetch(
 
     listing = await _fetch_listing_html(session)
     listed_url = _resolve_pdf_url(listing, contract.product_name, region_code)
-    if listed_url is None and contract.last_card:
+    if listed_url is not None:
+        text = await fetch_pdf_text(session, listed_url)
+    elif contract.last_card:
         # Off the listing: this month's card by its name. For a product Mega
         # still sells that is this month's card. For a withdrawn one it is the
         # last card until its month ends, then the CDN's stub for a card it
         # never published, which the coordinator takes for the end of a
         # withdrawn product's cards and keeps the last one.
-        listed_url = issued_on(
-            _last_card_url(contract, region_code),
-            dt_util.now().date().replace(day=1),
+        first = issued_on(_last_card_url(contract, region_code), today.replace(day=1))
+        text, listed_url = await _card_in_force(
+            session, [first], today, days_listed(listing, today)
         )
-    if listed_url is None:
+    else:
         raise no_card_listed(
             _LISTING_URL,
             f"Mega {contract_id}: no listing entry for region {region!r}",
@@ -462,7 +465,6 @@ async def fetch(
                 for other in _CONTRACTS
             ),
         )
-    text = await fetch_pdf_text(session, listed_url)
     return _live_card(contract_id, text, region, listed_url)
 
 

@@ -39,6 +39,10 @@ running month's newest card only, and the professional cards not at all, so
 for any other the days are asked for one by one: a name with no card under it
 answers a HEAD with a web page. A name with no day in it,
 "Offpeak-Impact-Var", is the month's one card.
+
+The professional cards came out on the days the residential ones did in every
+month from January 2024 to December 2026, so for the running month the days
+the listing shows are enough.
 """
 
 from __future__ import annotations
@@ -87,6 +91,15 @@ def issued_on(url: str, day: date) -> str:
     return f"{url[: month.start()]}-{day:%m%Y}-{tail}"
 
 
+def days_listed(listing: str, month: date) -> set[int] | None:
+    """The days of ``month`` the cards ``listing`` links came out on, or
+    ``None`` where it links none that says so."""
+    found = re.findall(
+        rf"-{month:%m%Y}-[^\"\s]{{0,60}}?(\d{{2}}){month:%m}(?=[-.])", listing
+    )
+    return set(map(int, found)) or None
+
+
 async def _filed(session: aiohttp.ClientSession, url: str) -> bool:
     """Whether Mega files a card at ``url``. A failure that does not say so
     raises: taken for a missing card, it would hide a later one."""
@@ -100,10 +113,14 @@ async def _filed(session: aiohttp.ClientSession, url: str) -> bool:
 
 
 async def issued_cards(
-    session: aiohttp.ClientSession, urls: list[str], until: date
+    session: aiohttp.ClientSession,
+    urls: list[str],
+    until: date,
+    days: set[int] | None = None,
 ) -> dict[date, str]:
     """The cards of one product Mega issued in ``until``'s month up to that
     day, by the day each came out, or nothing where it has none that month.
+    ``days`` are the only ones to ask for beside the 1st, where they are known.
 
     ``urls`` are the names the card of the 1st may have, likeliest first, and
     the later days are asked under the first of them that is filed: on 15 May
@@ -114,8 +131,12 @@ async def issued_cards(
         if not await _filed(session, url):
             continue
         issued = {first: url}
-        days = [first + timedelta(days=n) for n in range(1, until.day)]
-        names = [(day, issued_on(url, day)) for day in days]
+        after = [first + timedelta(days=n) for n in range(1, until.day)]
+        names = [
+            (day, issued_on(url, day))
+            for day in after
+            if days is None or day.day in days
+        ]
         later = [(day, name) for day, name in names if name != url]
         for at in range(0, len(later), _BATCH):
             batch = later[at : at + _BATCH]

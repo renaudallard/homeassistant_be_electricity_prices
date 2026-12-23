@@ -2387,6 +2387,8 @@ async def test_pro_textless_card_is_not_rolled_back_to_last_month() -> None:
         return textless
 
     with (
+        patch.object(mega_mod, "_fetch_listing_html", new=AsyncMock(return_value="")),
+        patch.object(days_mod, "head_or_raise", new=AsyncMock()),
         patch.object(_pdf, "_fetch_validated_pdf_bytes", _serve),
         pytest.raises(CardNotReadableError),
     ):
@@ -2406,55 +2408,38 @@ async def test_pro_transient_error_is_not_rolled_back_to_last_month() -> None:
     24 h TTL a probe-less contract gets, no error recorded and no Repairs
     card. Only a card that is not there yet, which answers 404, may take the
     previous month; a transient failure surfaces like everywhere else."""
-    from unittest.mock import patch
-
-    from custom_components.be_electricity_prices.providers import mega as mega_mod
-
-    served: list[str] = []
-
-    async def _timing_out(session: object, url: str, *a: object, **k: object) -> str:
-        served.append(url)
-        raise ExtractorError(f"network error fetching {url}: TimeoutError")
-
+    first = "B2B-WL-102026-Smart0110-{}.pdf"
+    timeout = ExtractorError("network error fetching a card: TimeoutError")
+    last = "B2B-WL-092026-Smart0109-Fixed.pdf"
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
+    early = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 10, 2)))
     with (
-        patch.object(mega_mod, "fetch_pdf_text", new=_timing_out),
+        _cdn({first.format("Fixed"): timeout, last: text}) as cdn,
+        early,
         pytest.raises(ExtractorError, match="network error"),
     ):
         await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-    assert len(served) == 1
+    assert cdn.asked == [first.format("Fixed")]
+    assert cdn.read == []
 
     # The control: a card that is not published yet still rolls back a month,
-    # early in the month, once both spellings of this month's are missing.
-    served.clear()
-
-    async def _not_there_yet(session: object, url: str, *a: object, **k: object) -> str:
-        served.append(url)
-        if "-102026-" in url:
-            raise ExtractorError(f"HTTP 404 fetching {url}")
-        return fixture_text("mega_pro_smart_fixed_w.pdf")
-
-    with (
-        patch.object(mega_mod, "fetch_pdf_text", new=_not_there_yet),
-        patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 10, 2))),
-    ):
+    # early in the month, once both spellings of this month's are missing, to
+    # the newest of last month's.
+    later = "B2B-WL-092026-Smart0809-Fixed.pdf"
+    missing = [first.format("Fixed"), first.format("Fix")]
+    with _cdn({last: text, later: text}) as cdn, early:
         snap = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-    assert [u.rsplit("-", 1)[-1] for u in served] == [
-        "Fixed.pdf",
-        "Fix.pdf",
-        "Fixed.pdf",
-    ]
-    assert "-092026-" in served[-1]
-    assert snap.supplier == "mega"
+        assert cdn.asked[:3] == [*missing, last]
+        assert cdn.read == [first.format("Fix"), later]
+        assert snap.source_url == _CDN + later
 
-    # The next hour asks for this month's card again, but last month's,
-    # superseded and unchanging, is not downloaded a second time.
-    served.clear()
-    with (
-        patch.object(mega_mod, "fetch_pdf_text", new=_not_there_yet),
-        patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 10, 2))),
-    ):
+        # The next hour asks for this month's card again, but last month's,
+        # superseded and unchanging, is not downloaded a second time.
+        cdn.asked.clear()
+        cdn.read.clear()
         again = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-    assert all("-102026-" in u for u in served) and len(served) == 2
+    assert cdn.asked == missing
+    assert cdn.read == [first.format("Fix")]
     assert again.source_url == snap.source_url
 
 
@@ -2500,51 +2485,100 @@ def test_pro_pdf_urls_try_both_spellings_of_the_fixed_variant() -> None:
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:
     """The renamed card is found for the month it belongs to, instead of the
     previous month's being served in its place all month."""
-    from unittest.mock import patch
-
-    from custom_components.be_electricity_prices.providers import mega as mega_mod
-
-    served: list[str] = []
-
-    async def _renamed(session: object, url: str, *a: object, **k: object) -> str:
-        served.append(url)
-        if url.endswith("-Fixed.pdf"):
-            raise ExtractorError(f"Mega: {url} did not return a PDF")
-        return fixture_text("mega_pro_smart_fixed_w.pdf")
-
+    renamed = "B2B-WL-102026-Smart0110-Fix.pdf"
     with (
-        patch.object(mega_mod, "fetch_pdf_text", new=_renamed),
+        _cdn({renamed: fixture_text("mega_pro_smart_fixed_w.pdf")}) as cdn,
         patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 10, 12))),
     ):
         snap = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-    assert snap.source_url.endswith("-102026-Smart0110-Fix.pdf")
-    assert len(served) == 2
+    assert snap.source_url == _CDN + renamed
+    assert cdn.read == [renamed]
 
 
 async def test_pro_card_missing_past_the_grace_is_reported_not_rolled_back() -> None:
     """Early in a month a missing professional card is a publication lag and
     last month's stands in. Past the grace it has moved instead, and rolling
     back served September's card for all of October with no error."""
-    from unittest.mock import patch
-
-    from custom_components.be_electricity_prices.providers import mega as mega_mod
-
-    served: list[str] = []
-
-    async def _missing(session: object, url: str, *a: object, **k: object) -> str:
-        served.append(url)
-        if "-102026-" in url:
-            raise ExtractorError(f"Mega: {url} did not return a PDF")
-        return fixture_text("mega_pro_smart_fixed_w.pdf")
-
     late = date(2026, 10, mega_mod._PRO_PUBLICATION_GRACE_DAYS + 1)
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
     with (
-        patch.object(mega_mod, "fetch_pdf_text", new=_missing),
+        _cdn({"B2B-WL-092026-Smart0109-Fixed.pdf": text}) as cdn,
         patch.object(mega_mod.dt_util, "now", new=_on(late)),
-        pytest.raises(ExtractorError, match="did not return a PDF"),
+        pytest.raises(ExtractorError, match="expected a PDF"),
     ):
         await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-    assert all("-102026-" in u for u in served)
+    assert all("-102026-" in name for name in cdn.asked + cdn.read)
+
+
+async def test_a_professional_contract_is_priced_on_the_newest_card() -> None:
+    """Mega issues its professional cards again on the days it issues the
+    residential ones, and nothing links them, so only the one of the 1st was
+    ever read: the professional Smart Fixed of April 2026 stayed at 16,86
+    c/kWh to the end of the month, sold at 15,65 from the 22nd."""
+    april = "B2B-WL-042026-Smart{}04-Fixed.pdf"
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
+    for today, day in ((21, "08"), (22, "22"), (30, "22")):
+        with (
+            _cdn({april.format(d): text for d in ("01", "08", "22")}) as cdn,
+            patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 4, today))),
+        ):
+            snap = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
+        assert snap.source_url == _CDN + april.format(day)
+        assert cdn.read == [april.format(day)]
+        assert len(cdn.asked) == today
+
+
+@pytest.mark.parametrize(
+    ("listed", "asked"),
+    [
+        # Another product's reissue: Mega brings them out on the same days.
+        ("B2C-BX-042026-Cosy2204.pdf", ["01", "22"]),
+        ("B2C-BX-042026-Cosy0104.pdf", ["01"]),
+        # The listing has moved on, or gives no day: every day up to today.
+        ("B2C-BX-052026-Cosy0105.pdf", [f"{day:02d}" for day in range(1, 25)]),
+        ("B2C-BX-042026-Offpeak-Impact-Var.pdf", None),
+        (None, None),
+    ],
+)
+async def test_only_the_days_the_listing_shows_are_asked_for(
+    listed: str | None, asked: list[str] | None
+) -> None:
+    """Thirty professional cards asked for on each day of a month were some
+    nine hundred requests of every daily run, to a site that has shut the
+    runners out before."""
+    april = "B2B-WL-042026-Smart{}04-Fixed.pdf"
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
+    now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 4, 24)))
+    with _cdn({april.format(d): text for d in ("01", "22")}, listed) as cdn, now:
+        await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
+    every_day = [f"{day:02d}" for day in range(1, 25)]
+    assert cdn.asked == [april.format(day) for day in asked or every_day]
+
+
+async def test_a_listing_that_does_not_load_leaves_the_professional_cards() -> None:
+    """They are found by name, so the page is only there to save requests."""
+    april = "B2B-WL-042026-Smart{}04-Fixed.pdf"
+    text = fixture_text("mega_pro_smart_fixed_w.pdf")
+    down = AsyncMock(side_effect=ExtractorError("network error fetching the listing"))
+    with (
+        _cdn({april.format(d): text for d in ("01", "22")}) as cdn,
+        patch.object(mega_mod, "_fetch_listing_html", new=down),
+        patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 4, 24))),
+    ):
+        snap = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
+    assert snap.source_url == _CDN + april.format("22")
+    assert len(cdn.asked) == 24
+
+
+def test_the_days_a_listing_shows_are_read_in_step_with_its_length() -> None:
+    """A page made of a card name's opening was scanned to its end from each."""
+    december = date(2026, 12, 23)
+    page = "-122026-" * 40_000
+    began = time.perf_counter()
+    assert days_mod.days_listed(page, december) is None
+    assert time.perf_counter() - began < 2
+    listing = (FIXTURES / "mega_listing.html").read_text()
+    assert days_mod.days_listed(listing, date(2026, 4, 25)) == {1, 8, 22}
 
 
 def test_cap_parses_the_energy_price_ceiling() -> None:
@@ -3626,36 +3660,29 @@ async def test_a_withdrawn_product_is_asked_for_this_month_by_name(
     )
 
     freezer.move_to(moment)
-    stub = ExtractorError("expected a PDF, got a web page, at x")
-    fetched = AsyncMock(side_effect=stub)
-    with (
-        patch.object(mega_mod, "_fetch_listing_html", new=AsyncMock(return_value="")),
-        patch.object(mega_mod, "fetch_pdf_text", new=fetched),
-        pytest.raises(ExtractorError) as err,
-    ):
+    with _cdn({}) as cdn, pytest.raises(ExtractorError) as err:
         await mega_fetch(None, "mega_offpeak_flex", "wallonia")  # type: ignore[arg-type]
-    assert fetched.call_args.args[1] == _B2C_BASE + asked
+    assert cdn.asked == cdn.read == [f"B2C-{asked}"]
     assert is_missing_card_error(str(err.value))
 
 
 @pytest.mark.parametrize(
-    ("contract_id", "asked"),
+    ("contract_id", "card"),
     [
-        ("mega_zen_fixed", "VL-112026-Zen0111-Fix.pdf"),
-        ("mega_dynamic", "VL-112026-Dynamic0111.pdf"),
+        ("mega_zen_fixed", "Zen{}11-Fix"),
+        ("mega_dynamic", "Dynamic{}11"),
     ],
 )
 async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
-    freezer: Any, contract_id: str, asked: str
+    freezer: Any, contract_id: str, card: str
 ) -> None:
     """The November 2026 listing dropped Zen Fixed and Dynamic while Mega
-    still sold both and published their cards: this month's is asked for
-    under the last listed name, moved a month."""
-    freezer.move_to("2026-11-02 12:00:00+01:00")
-    fetched = AsyncMock(return_value="card text")
+    still sold both and published their cards: this month's newest is asked
+    for under the last listed name, moved a month."""
+    freezer.move_to("2026-11-18 12:00:00+01:00")
+    cards = {f"B2C-VL-112026-{card.format(day)}.pdf": day for day in ("01", "17")}
     with (
-        patch.object(mega_mod, "_fetch_listing_html", new=AsyncMock(return_value="")),
-        patch.object(mega_mod, "fetch_pdf_text", new=fetched),
+        _cdn(cards) as cdn,
         patch.object(
             mega_mod,
             "parse_snapshot",
@@ -3667,8 +3694,9 @@ async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
         ) as parsed,
     ):
         await mega_fetch(None, contract_id, "flanders")  # type: ignore[arg-type]
-    assert fetched.call_args.args[1] == _B2C_BASE + asked
-    assert parsed.call_args.args[3] == _B2C_BASE + asked
+    newest = f"B2C-VL-112026-{card.format('17')}.pdf"
+    assert cdn.read == [newest]
+    assert parsed.call_args.args[1:] == ("17", "flanders", _CDN + newest)
 
 
 def _quietly(read: Callable[[str], object]) -> Callable[[str], None]:

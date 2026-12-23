@@ -150,18 +150,30 @@ listing links:
 https://my.mega.be/resources/tarif/Mega-FR-EL-B2B-<REGION>-<MMYYYY>-<Family>01<MM>[-<Variant>].pdf
 ```
 
-`01<MM>` is the card's validity start, always the first of its month, so a
+`01<MM>` is the day the card came out, the first of its month, so a
 contract only needs its family token (`Smart`, `Cosy`, `Dynamic`, ...) and the
-`-Fixed` variant suffix. Mega spells that suffix two ways and moves a product
+`-Fixed` variant suffix. Mega issues a professional card again on the days it issues
+the residential one of the same product (every month of 2024 to 2026, Wallonia), so
+`fetch` looks for the newest of the month (`_card_in_force`), as `fetch_for_month` does
+below: read off the card of the 1st, the professional Smart Fixed of April 2026 stayed
+at 16,86 c/kWh to the end of the month, sold at 15,65 from the 22nd. Of the days after
+the 1st it asks only for those the listing's links show for this month, which are the
+same (`days_listed`, `_mega_days.py`; `_pro_card_in_force`, `mega.py`): thirty cards
+asked for on every day would be some nine hundred requests of each daily run, to a site
+that has shut the GitHub runners out before. Where the page does not load, or shows
+another month, every day is asked for.
+
+Mega spells the variant suffix two ways and moves a product
 between them: Off-peak has always been `-Fix`, and the October 2026 pro Zen Fixed
 card came out as `-Fix` too while `-Fixed` answered the stub. So `_pro_pdf_urls`
 (`mega.py`) yields the registry's spelling and then the other one, and every pro
-path (`fetch`, `fetch_for_month`, the next-month settlement) tries them in turn
-(`_fetch_first_card`). From March to September 2026 the residential Zen Fixed had a
+path (`fetch`, `fetch_for_month`, the next-month settlement) follows the first of them
+that is filed (`issued_cards`, `_mega_days.py`). From March to September 2026 the
+residential Zen Fixed had a
 card under each spelling, with different ristournes; the listing linked `-Fixed`, so
 that one is asked for first in those months (`_ZEN_TWICE`). A month Mega has not published resolves to the CDN's
 HTML stub, which `fetch_pdf_text` rejects, so a wrong guess fails loud; `fetch`
-then falls back to the previous month, which covers the day or two of lag around
+then falls back to the previous month's last card, which covers the day or two of lag around
 a month boundary. Only that case takes the fallback: a transient failure (a timeout,
 a reset, a 5xx, an anti-bot 403) is raised like everywhere else, because falling
 back on it served last month's index, overlays and taxes as this month's for the
@@ -269,8 +281,9 @@ did before.
    a Smart Fixed / WL match ends `Smart2204-Fixed.pdf` and never contains `NG`;
    `test_resolver_falls_back_to_sibling_region_when_block_missing` (`test_mega.py`)
    covers the fallback. When no region links the product, one with a
-   `last_card` is asked for this month's card under that name, its months
-   moved (`issued_on`, `_mega_days.py`): a withdrawn product, or Zen Fixed and
+   `last_card` is asked for this month's newest card under that name, its months
+   moved (`issued_on`, `_mega_days.py`; `_card_in_force`, `mega.py`), on the days the
+   listing shows for the others: a withdrawn product, or Zen Fixed and
    Dynamic, which the November 2026 listing dropped in every region while Mega
    still sold both and published their cards. A withdrawn product's last month
    has no next card of its own to state its index, so Off-peak Flex's October
