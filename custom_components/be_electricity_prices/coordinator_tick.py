@@ -33,9 +33,11 @@ tick decides stays here: the repairs it raises and the static band rates.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from calendar import monthrange
 from collections.abc import Iterable
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -138,6 +140,13 @@ from .spot_stats import _injection_is_quarter_hourly
 from .vat_rates import ensure_vat_rates
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long setup's own refresh may spend on what the regulators and the law
+# publish. Read one after another on a network that swallows packets, they and
+# the card and the day-ahead sources after them passed the 300 s Home Assistant
+# gives the start-up stage setup runs in, and an entry cancelled there is not
+# retried.
+_SETUP_READ_BUDGET = 45.0
 
 
 class _TickMixin:
@@ -274,37 +283,14 @@ class _TickMixin:
         if card is not None and not self._unloaded:
             await self.async_request_refresh_after_tick()
 
-    async def _update_body(self) -> CoordinatorData:
-        # Setup's own refresh reads no meter: the day's results and the costs
-        # come back from the store, and setup asks for the refresh that reads
-        # them once Home Assistant is no longer waiting (issue #107).
-        deferred = self._meter_reads_deferred
-        self._meter_reads_deferred = False
-        # The settings the costs are priced under, stored with them.
-        inputs = settings_digest(self.entry)
-        self._sync_deprecated_supplier_issue()
-        self._sync_withdrawn_contract_issue()
-        # Before the snapshot, because _set_snapshot resolves the volume
-        # tranche and the network ceiling against it; _reresolve_snapshot
-        # below catches the card that was already in hand.
-        if not deferred:
-            # The widest window any read below asks for: the trailing year of
-            # the volume, last year's same days for the projection and the
-            # year to date, each read a day before its first, and from the
-            # days a measured volume looks ahead of its window for an outage
-            # the window begins in (meter_outages.LEAD_DAYS).
-            today = dt_util.now().date()
-            await warm_meter_reads(
-                self.hass,
-                self.entry,
-                min(
-                    today - timedelta(days=MEASURED_FULL_YEAR_DAYS + 3 + LEAD_DAYS),
-                    ytd_window_start(self.entry, today) - timedelta(days=2 + LEAD_DAYS),
-                ),
-                today,
-                self._meter_rows,
-            )
-            await self._ensure_annual_volume()
+    async def _ensure_published_rates(self) -> None:
+        """Read the network sheets, the VAT rate, the excise and the energy
+        fund this entry bills, each once a day at most."""
+        # The excise the law sets, read before the card is resolved, which
+        # cannot await, and for every entry, since every residential card's
+        # excise is resolved against it. First, since a social tariff entry
+        # publishes nothing without it and setup's budget may run out below.
+        await ensure_excise_law(self._session)
         # Sibelga's power term, for a Brussels entry whose card prints only the
         # metering half of the fixed charge. One small PDF a year, cached for
         # the life of the process, and the resolver leaves the card alone
@@ -347,10 +333,6 @@ class _TickMixin:
             # take its network from one: a month its own reading does not cover.
             if reads_network_sheet(self.entry.data):
                 await ensure_network_archive(self._session)
-        # The excise the law sets, read before the card is resolved for the
-        # same reason, and for every entry, since every residential card's
-        # excise is resolved against it.
-        await ensure_excise_law(self._session)
         # The energy fund of a connection nobody is domiciled at, where this
         # one says so, read before the card is resolved for the same reason.
         if reads_energy_fund_table(self.entry.data):
@@ -358,6 +340,45 @@ class _TickMixin:
             # And the years the card archive kept, for one the page dropped.
             if self.entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE):
                 await ensure_energy_fund_archive(self._session)
+
+    async def _update_body(self) -> CoordinatorData:
+        # Setup's own refresh reads no meter: the day's results and the costs
+        # come back from the store, and setup asks for the refresh that reads
+        # them once Home Assistant is no longer waiting (issue #107).
+        deferred = self._meter_reads_deferred
+        self._meter_reads_deferred = False
+        # The settings the costs are priced under, stored with them.
+        inputs = settings_digest(self.entry)
+        self._sync_deprecated_supplier_issue()
+        self._sync_withdrawn_contract_issue()
+        # Before the snapshot, because _set_snapshot resolves the volume
+        # tranche and the network ceiling against it; _reresolve_snapshot
+        # below catches the card that was already in hand.
+        if not deferred:
+            # The widest window any read below asks for: the trailing year of
+            # the volume, last year's same days for the projection and the
+            # year to date, each read a day before its first, and from the
+            # days a measured volume looks ahead of its window for an outage
+            # the window begins in (meter_outages.LEAD_DAYS).
+            today = dt_util.now().date()
+            await warm_meter_reads(
+                self.hass,
+                self.entry,
+                min(
+                    today - timedelta(days=MEASURED_FULL_YEAR_DAYS + 3 + LEAD_DAYS),
+                    ytd_window_start(self.entry, today) - timedelta(days=2 + LEAD_DAYS),
+                ),
+                today,
+                self._meter_rows,
+            )
+            await self._ensure_annual_volume()
+        # What the regulators and the law publish, each read in turn. Setup's own
+        # refresh gives them one budget between them and goes on with what the
+        # store holds: the refresh setup asks for next reads the rest.
+        deadline = self.hass.loop.time() + _SETUP_READ_BUDGET if deferred else None
+        with suppress(TimeoutError):
+            async with asyncio.timeout_at(deadline):
+                await self._ensure_published_rates()
         if self.entry.data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
             self._refresh_custom_snapshot()
         else:
@@ -384,7 +405,9 @@ class _TickMixin:
             CONF_EV_HOME_CHARGING_RATE, DEFAULT_EV_HOME_CHARGING_RATE
         ):
             ev_today = dt_util.now().date()
-            await ensure_ev_rates(self.hass, self._session, ev_today)
+            with suppress(TimeoutError):
+                async with asyncio.timeout_at(deadline):
+                    await ensure_ev_rates(self.hass, self._session, ev_today)
             ev_rate = ev_rate_for(self.entry.data.get(CONF_REGION, ""), ev_today)
             ev_quarter = ev_quarter_start(ev_today)
 

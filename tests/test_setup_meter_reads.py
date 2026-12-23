@@ -42,12 +42,13 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import snapshot_months
+from custom_components.be_electricity_prices import coordinator_tick, snapshot_months
 from custom_components.be_electricity_prices.api import EntsoeError
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.providers import EXTRACTORS
@@ -466,6 +467,46 @@ async def test_setup_reads_no_meter_and_the_figures_follow(
         assert await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
         assert f"{DOMAIN}_costs_{entry.entry_id}" not in hass_storage
+
+
+async def test_setup_goes_on_without_a_publisher_that_hangs(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a network that swallows packets, setup waited out each regulator's
+    page in turn before the card and the day-ahead prices: past the 300 s of
+    Home Assistant's start-up stage it is cancelled, and never tried again."""
+    freezer.move_to("2026-06-20 10:30:00+02:00")
+    order: list[str] = []
+    hangs = True
+    started = dt_util.utcnow()
+
+    async def _law(_session: Any) -> None:
+        order.append("law")
+
+    async def _vat(_session: Any) -> None:
+        order.append("vat")
+        while hangs:
+            assert dt_util.utcnow() - started < timedelta(minutes=5)
+            freezer.tick(timedelta(seconds=5))
+            await asyncio.sleep(0)
+
+    monkeypatch.setattr(coordinator_tick, "ensure_excise_law", _law)
+    monkeypatch.setattr(coordinator_tick, "ensure_vat_rates", _vat)
+    monkeypatch.setattr(
+        coordinator_tick,
+        "ensure_law_archive",
+        AsyncMock(side_effect=lambda _session: order.append("archive")),
+    )
+    with _a_frank_entry(hass, _Recorder()) as entry:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert dt_util.utcnow() - started < timedelta(minutes=1)
+        # The excise first, which a social tariff entry cannot do without.
+        assert order[:2] == ["law", "vat"]
+        assert "archive" not in order
+        # The refresh after setup has no such limit and reads the rest.
+        hangs = False
+        await _settle(hass, freezer)
+        assert "archive" in order
 
 
 async def test_setup_s_own_tick_leaves_the_price_history_check_to_the_next(
