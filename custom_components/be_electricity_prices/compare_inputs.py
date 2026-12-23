@@ -756,6 +756,9 @@ class _HouseholdQuote:
     # on the ranking, and short of a full year of either, where the window
     # stands and the page says so.
     year_spot: float | None = None
+    # The month the contract was signed in, where the read of its card failed
+    # just now (``signing_card_not_read``): the own side is on the card in hand.
+    signing_unread: date | None = None
     # The entry's card as parsed, which ``raw_snapshot`` was resolved from:
     # the own row's walk bills a month no archive holds on it, with that
     # month's federal levies (``_snapshot_for_month``).

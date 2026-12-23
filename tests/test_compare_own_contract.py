@@ -8,6 +8,7 @@ with nothing changed, the two sides are one bill and the difference is zero.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -53,6 +54,36 @@ async def test_the_own_contract_against_itself_costs_nothing_more(
     assert p["current_annual"] == p["compare_annual"]
     assert float(p["delta_annual"]) == 0.0
     assert float(p["delta_ytd"]) == 0.0
+
+
+async def test_a_quote_says_its_own_side_is_not_on_the_signing_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """With the archive out of reach the own side falls to the month's card,
+    and the page set it against the alternative as what the household pays."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    entry = make_entry(contract_start_date="2025-06-15")
+    entry.add_to_hass(hass)
+    card = _stub_snapshot("eneco", "power_fix", 0.18)
+    entry.runtime_data = _real_coordinator(hass, entry, card)
+    notes = []
+    for unread in (date(2025, 6, 1), None):
+        with patch(
+            "custom_components.be_electricity_prices.compare_household"
+            ".signing_card_not_read",
+            AsyncMock(return_value=unread),
+        ):
+            p = await _compare_placeholders(
+                hass,
+                entry,
+                supplier="mega",
+                contract="mega_online_fixed",
+                target_snapshot=_stub_snapshot("mega", "mega_online_fixed", 0.16),
+                meter="mono",
+            )
+        notes.append(p["card_note"])
+    assert "the card of 06/2025, on which your contract was signed" in notes[0]
+    assert "signed" not in notes[1]
 
 
 async def test_a_held_contract_is_not_granted_a_new_welcome_credit(

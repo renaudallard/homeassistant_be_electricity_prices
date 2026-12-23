@@ -119,6 +119,7 @@ from .pricing import MeterType
 from .providers import get as get_extractor
 from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
+from .signing_card import signing_card_not_read
 from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
 from .spot_stats import own_day_ahead
 from .ytd_legs import _days_through
@@ -715,12 +716,22 @@ class _HouseholdMixin:
             baseline_snapshot = self._own_card(coord, baseline_entry)
         if quote_entry is not self.config_entry:
             current_snapshot = self._own_card(coord, quote_entry)
+        signing_unread = None
         if current_snapshot is not None and baseline_snapshot is not None:
             current_snapshot = await self._on_signed_legs(quote_entry, current_snapshot)
             baseline_snapshot = (
                 current_snapshot
                 if quote_entry is self.config_entry
                 else await self._on_signed_legs(baseline_entry, baseline_snapshot)
+            )
+            # The card those legs come from, where its read failed just now:
+            # the own side is then on the month's card, and the page says so.
+            signing_unread = await signing_card_not_read(
+                self.hass,
+                async_get_clientsession(self.hass),
+                get_extractor(current[CONF_SUPPLIER]),
+                self.config_entry,
+                today_local,
             )
 
         # The household's own hour-of-day consumption shape, so a time-of-use
@@ -888,6 +899,7 @@ class _HouseholdMixin:
             credit_year=credit_year,
             own_credit_year=credit_year if own_day_ahead(current, history) else None,
             year_spot=year_spot,
+            signing_unread=signing_unread,
         )
 
     async def _ocr_fallback(

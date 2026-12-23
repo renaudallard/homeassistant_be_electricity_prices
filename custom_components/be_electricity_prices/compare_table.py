@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -308,11 +308,24 @@ def _no_day_ahead(own: bool, others: bool) -> str:
     return f"{note}, your own contract's included" if own else note
 
 
-def _ranking_basis(household: Mapping[str, str], *, metered: bool) -> str:
+def _signing_note(month: date) -> str:
+    """What the own side of a quote or a ranking holds while the card its
+    contract was signed on cannot be read."""
+    return (
+        f"the card of {month:%m/%Y}, on which your contract was signed, could "
+        "not be read just now, so your own contract is priced on this month's: "
+        "try again later"
+    )
+
+
+def _ranking_basis(
+    household: Mapping[str, str], *, metered: bool, unread: date | None = None
+) -> str:
     """The volume a ranking is priced on, as the one-off quote states it.
 
-    ``household`` is the household half of the quote's placeholders;
-    ``metered`` whether any consumption was read for this year.
+    ``household`` is the household half of the quote's placeholders,
+    ``metered`` whether any consumption was read for this year and ``unread``
+    the signing month whose card could not be (``signing_card_not_read``).
     """
     basis = (
         f"Priced on a year of {household['annual_kwh']} kWh consumed "
@@ -325,6 +338,9 @@ def _ranking_basis(household: Mapping[str, str], *, metered: bool) -> str:
         basis += (
             " No consumption is read for this year, so a YTD figure holds fees alone."
         )
+    if unread is not None:
+        note = _signing_note(unread)
+        basis += f" {note[0].upper()}{note[1:]}."
     return basis
 
 

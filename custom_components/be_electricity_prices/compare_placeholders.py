@@ -68,6 +68,7 @@ from .compare_table import (
     _day_ahead_note,
     _no_day_ahead,
     _populate_charts,
+    _signing_note,
     _solar_note,
     _uncredited_note,
     _unpriced_reason,
@@ -567,6 +568,8 @@ class _PlaceholdersMixin(OptionsFlow):
         caveats: list[str] = []
         own_gaps = hh.index_gaps(current_snapshot, own=True)
         other_gaps = hh.index_gaps(other_snap)
+        if hh.signing_unread is not None:
+            caveats.append(_signing_note(hh.signing_unread))
         if current_snapshot is not None:
             caveats += _card_caveats(
                 current_snapshot,

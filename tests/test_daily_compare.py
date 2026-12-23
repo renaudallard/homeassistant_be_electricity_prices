@@ -64,6 +64,7 @@ _HOME = SimpleNamespace(
         "solar_note": "",
     },
     ytd_kwh=3400.0,
+    signing_unread=None,
 )
 
 
@@ -1623,6 +1624,54 @@ async def test_the_ranking_says_what_volume_it_is_priced_on(
     # One stored before the line existed has none, rather than today's volume.
     coord.daily_compare = replace(night, basis="")
     assert "Priced on" not in await page()
+
+
+async def test_a_ranking_waits_one_night_for_the_signing_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A night the archive did not answer put the own row on the month's card
+    until the next one, and the saving with it. Last night's ranking stands
+    for it. An older one does not, or an archive out of reach for good would
+    freeze the ranking: that night's goes out and says what its own row is."""
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    freezer.move_to("2026-12-23T03:17:00+01:00")
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    unread = AsyncMock(return_value=date(2025, 6, 1))
+    engine = _SweepEngine(hass, entry, {})
+    said = "The card of 06/2025, on which your contract was signed, could not be read"
+    with (
+        patch.object(
+            _SweepEngine, "_sweep_one", AsyncMock(return_value=RankedRow("Mega", 900.0))
+        ),
+        patch(
+            "custom_components.be_electricity_prices.compare_household"
+            ".signing_card_not_read",
+            unread,
+        ),
+    ):
+        for held, published in (
+            (None, True),
+            (timedelta(days=1), False),
+            (timedelta(days=2), True),
+        ):
+            coord.daily_compare = (
+                None if held is None else _result(ran_at=dt_util.utcnow() - held)
+            )
+            result = await engine.run_full_sweep(coord)
+            assert isinstance(result, DailyCompare) is published, held
+            if isinstance(result, DailyCompare):
+                assert said in result.basis
+        # Read again, last night's is no reason to wait.
+        unread.return_value = None
+        coord.daily_compare = _result(ran_at=dt_util.utcnow() - timedelta(days=1))
+        result = await engine.run_full_sweep(coord)
+    assert isinstance(result, DailyCompare)
+    assert "signed" not in result.basis
 
 
 async def test_a_sweep_out_of_time_goes_on_from_its_own_page(

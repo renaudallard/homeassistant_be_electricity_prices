@@ -37,7 +37,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -83,6 +83,10 @@ from .providers._settle import has_unsettled_index
 from .spot_stats import own_day_ahead, quarter_start, spots_available
 
 _LOGGER = logging.getLogger(__name__)
+
+# How recent a ranking stands in for a night whose own row would be priced on
+# the wrong card (``run_full_sweep``): last night's, and none older.
+_ONE_NIGHT = timedelta(hours=36)
 
 
 class _SweepEngine(_HouseholdMixin):
@@ -469,6 +473,17 @@ class _SweepEngine(_HouseholdMixin):
                 coord,
                 candidates=sweep["candidates"],
             )
+            # The same where the card the contract was signed on could not be
+            # read, which puts the own row on the month's, but for one night:
+            # an archive out of reach for good would freeze the ranking, so
+            # the next one goes out and says so.
+            unread = sweep["household"].signing_unread
+            if (
+                unread is not None
+                and coord.daily_compare is not None
+                and dt_util.utcnow() - coord.daily_compare.ran_at < _ONE_NIGHT
+            ):
+                return f"the card of {unread:%Y-%m}, signed on, could not be read"
             rows: list[RankedRow] = []
             own = await self._sweep_own_row(sweep["household"])
             if own is not None:
@@ -532,6 +547,7 @@ class _SweepEngine(_HouseholdMixin):
             basis=_ranking_basis(
                 sweep["household"].placeholders,
                 metered=sweep["household"].ytd_kwh is not None,
+                unread=sweep["household"].signing_unread,
             ),
         )
 

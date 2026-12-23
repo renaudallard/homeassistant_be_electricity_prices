@@ -298,7 +298,9 @@ async def test_the_nightly_ranking_fetches_the_curves_before_pricing(
     async def _resolve(_self: Any, coord: Any, **_k: Any) -> Any:
         held_at_resolve.append(coord.quoted_rlp_weights("flanders") is not None)
         household = {"annual_kwh": "3500", "consumption_source": "", "solar_note": ""}
-        return SimpleNamespace(placeholders=household, ytd_kwh=None)
+        return SimpleNamespace(
+            placeholders=household, ytd_kwh=None, signing_unread=None
+        )
 
     for regime, expected in (
         ("none", ["rlp 2026"]),

@@ -207,7 +207,9 @@ class _SweepStepsMixin(_CompareStepsMixin):
         sweep.setdefault(
             "basis",
             _ranking_basis(
-                household.placeholders, metered=household.ytd_kwh is not None
+                household.placeholders,
+                metered=household.ytd_kwh is not None,
+                unread=household.signing_unread,
             ),
         )
         return None
