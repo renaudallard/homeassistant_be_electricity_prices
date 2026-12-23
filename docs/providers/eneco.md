@@ -404,11 +404,10 @@ has to be the footer's), the fee on the first line holding a lone figure after
 `quarter_indexed` and `rlp_indexed`, not `month_indexed`, so
 `_settle_on_published_index` leaves its energy alone: the next card's footnote
 is a month's Belpex-RLP-M, which is not the quarter's Belpex-RLP. The cards of
-March 2022 to March 2023 read so (`tests/fixtures/eneco_flex_oct22.pdf`,
-`eneco_flex_mar23.pdf`). January 2022 wraps its connection fee's label and
-February 2022 the footnote's figure over three lines, and the cards before
-those are on Belpex-S21: all of them stay unread, so `fetch_for_month` returns
-None for them.
+February 2022 to March 2023 read so (`tests/fixtures/eneco_flex_oct22.pdf`,
+`eneco_flex_mar23.pdf`), February's at 21% VAT. January 2022 wraps its
+connection fee's label, and the cards before it are on Belpex-S21: all of them
+stay unread, so `fetch_for_month` returns None for them.
 
 Every card but Dynamic footnotes its consumption prices since January 2026:
 "(*) In het geval u kiest voor het tarief IMPACT (MEDIUM, PIC, ECO) in

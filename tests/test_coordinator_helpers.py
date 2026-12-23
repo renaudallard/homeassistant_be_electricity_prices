@@ -10547,6 +10547,42 @@ async def test_a_dynamic_cohort_settles_on_the_grid_of_the_month_billed(
     assert isinstance(old, DynamicRates) and old.quarter_hourly is False
 
 
+@pytest.mark.parametrize("keyed", [False, True], ids=["keyless", "keyed"])
+async def test_a_fee_signed_at_21_percent_bills_at_the_month_s_rate(
+    hass: HomeAssistant, freezer: Any, keyed: bool
+) -> None:
+    """Eneco's Flex card of February 2022 prints its fee at 60,00 including 21%
+    VAT, March's 52,56 including 6%: the same fee before VAT. The formula was
+    moved onto the rate of the month billed and the fee was not, 7,44 EUR a
+    year too much with an ENTSO-E key and without."""
+    from custom_components.be_electricity_prices.cohort import _cohort_legs
+
+    freezer.move_to("2026-10-28 12:00:00+01:00")
+    taxes = make_snapshot().taxes
+    signed = make_snapshot(
+        energy=SpotMonthlyRates(factor=1.21, base=0.0363, yearly_fixed_fee=60.0),
+        taxes=replace(taxes, card_vat_rate=0.21),
+    )
+    current = make_snapshot(
+        energy=SpotMonthlyRates(factor=1.06, base=0.0318, yearly_fixed_fee=61.32),
+        taxes=replace(taxes, card_vat_rate=0.06),
+    )
+
+    async def _ffm(*_a: object, **_k: object) -> SupplierSnapshot:
+        return signed
+
+    _monthly_snapshots(hass).clear()
+    key = {"api_key": "k"} if keyed else {"keyless_spots": False}
+    entry = _entry(contract="test", contract_start_date="2022-02-10", **key)
+    legs = await _cohort_legs(
+        hass, MagicMock(), _fixed_extractor(_ffm), "test", "wallonia", entry, current
+    )
+    priced = legs.splice(current).energy
+    assert isinstance(priced, SpotMonthlyRates)
+    assert priced.yearly_fixed_fee == pytest.approx(60.0 / 1.21 * 1.06)
+    assert priced.factor == pytest.approx(1.06)
+
+
 async def test_a_cohort_follows_the_impact_rule_of_the_month_billed(
     hass: HomeAssistant, freezer: Any
 ) -> None:

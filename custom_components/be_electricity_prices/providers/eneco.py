@@ -481,9 +481,9 @@ class _Statements(NamedTuple):
 _FLEX_UNITS = _Statements(_ENERGY_UNIT_RE, 260, _footnote_re("Belpex-RLP-M"), 4500)
 # Until March 2023 Flex was indexed per quarter: a "Kwartaalprijs" row, and a
 # formula per register on the quarter's Belpex-RLP, footnoted "Belpex-RLP (3de
-# kwartaal 2022: €375,9488/MWh)", sometimes over two lines. The cards of March
+# kwartaal 2022: €375,9488/MWh)", sometimes over two lines. The cards of February
 # 2022 to March 2023 read so. January 2022 wraps its connection fee's label,
-# February 2022 that footnote's figure, and the cards before are on Belpex-S21.
+# and the cards before are on Belpex-S21.
 _QUARTER_FEE_RE = re.compile(
     r"\(€/jaar\)(?:\s++|(?!\(€/jaar\))\S)*?" + LINE_BREAK + _NUM + r"[^\S\n]*\n"
 )

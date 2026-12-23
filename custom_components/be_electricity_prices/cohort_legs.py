@@ -538,6 +538,31 @@ def _with_standing_charge(energy: EnergyRates, signed: EnergyRates) -> EnergyRat
     return replace(energy, **fees)
 
 
+def _fees_on_billed_vat(
+    signed: SupplierSnapshot, start: date, billed: SupplierSnapshot, month: date
+) -> SupplierSnapshot:
+    """``signed``, the card a contract was signed on in ``start``, with its
+    yearly fees on the VAT rate ``month`` is billed at on the card ``billed``.
+
+    A card prints its fees including the VAT of its own month, and VAT is owed
+    at the rate of the month delivered: Eneco's fee of 60,00 at 21% in
+    February 2022 is the 52,56 its March card prints at 6%. The formulas move
+    where the leg is billed (``_CohortLegs.energy_on``).
+    """
+    was = _leg_vat(signed, start)
+    now = _leg_vat(billed, month)
+    if was is None or now is None or was == now:
+        return signed
+    ratio = (1.0 + now) / (1.0 + was)
+    names = ("yearly_fixed_fee", "yearly_fixed_fee_exclusive_night")
+    fees: dict[str, Any] = {
+        name: getattr(signed.energy, name) * ratio
+        for name in names
+        if getattr(signed.energy, name, None) is not None
+    }
+    return replace(signed, energy=replace(signed.energy, **fees))
+
+
 def _with_billed_impact_rule(leg: EnergyRates, card: EnergyRates) -> EnergyRates:
     """``leg`` bound by what ``card``, the card of the month billed, says of
     Tarif Impact as well as by what its own signing card said.

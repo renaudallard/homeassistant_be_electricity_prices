@@ -51,6 +51,7 @@ from .cohort_legs import (
     _cohort_card,
     _cohort_energy_from_archived,
     _cohort_injection_from_archived,
+    _fees_on_billed_vat,
     _leg_vat,
     _manual_energy_leg,
     _month_indexed_leg,
@@ -415,7 +416,12 @@ async def _cohort_legs(
             )
         # None when no archive holds the signing month's card.
         if snap_start is not None:
-            archived_snap = snap_start
+            snap_start = archived_snap = _fees_on_billed_vat(
+                snap_start,
+                start,
+                month_snapshot or current_snapshot,
+                year_month or this_month,
+            )
             # A Bolt month bills each register on its own month's spread, or
             # its quarter's once settled, not the one the signing card prints.
             cohort = _cohort_energy_from_archived(
