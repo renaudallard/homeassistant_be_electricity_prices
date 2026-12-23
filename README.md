@@ -610,8 +610,9 @@ dropped rather than billed on the new card.
    in force that day once that month is over (while it runs, on the month's
    current card), which differs only in a month the supplier reissued its
    card in. Bolt's fixed cards of March 2026 are 12,98 c/kWh up to the 13th
-   and 15,61 from the 14th; unticked, a March signer gets one card for the
-   whole month, the first with the card archive on. Bolt's variable cards are
+   and 15,61 from the 14th; unticked, a March signer gets the second, in force
+   on the month's last day, so tick it if you signed from the 1st to the
+   13th. Bolt's variable cards are
    not read by the day. EnergyVision put its Flemish 1.800 kWh card of
    December 2026 up again for the households signing from the 4th, its
    welcome discount 0 EUR where the first version's is 35; a month's card is

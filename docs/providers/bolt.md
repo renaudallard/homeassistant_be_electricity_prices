@@ -84,8 +84,9 @@ links (`fixed_suffix`, `providers/_bolt_days.py`); on the CDN a reissue is simpl
 under its own first day. A past month
 is the card in force on its last day (`card_on_last_day`, `providers/_bolt_days.py`): a card naming days that end before the
 month does is passed over for its `_2` reissue, which is what the fetch read as the month ended.
-The card archive's March 2026 row is the first card, so with the archive on a contract signed that
-month is billed 12,98 c€/kWh whatever its day, and with it off the reissue's 15,61.
+The card archive's March 2026 row is the reissue as well (since 9 December 2026), so a contract signed
+that month is billed 15,61 c€/kWh with the archive on or off, and one signed from the 1st to the 13th
+needs the box below.
 
 A household that ticks 'The "Tariff card month" field holds the day I signed' has its signing card read by that
 day instead (`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
