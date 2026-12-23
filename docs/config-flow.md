@@ -1029,10 +1029,11 @@ entry's own contract - the opposite of the one-to-one picker, which keeps it on
 purpose. It also drops what the household cannot sign: a product sold in the
 region to the supplier's existing customers alone
 (`Contract.existing_customers`), and one sold where nobody is domiciled
-(`Contract.non_domiciled`) unless the entry says so. The one-to-one page quotes
-both. An empty cell aborts `compare_all_no_alternatives`, which is an answer
-rather than a failure: a Brussels `tou` household has exactly one slot contract
-in the region and it is theirs.
+(`Contract.non_domiciled`) unless the entry says so, as only one in Flanders can
+(`asks_domicile`). The one-to-one page quotes both. An empty cell aborts
+`compare_all_no_alternatives`, which is an answer rather than a failure: a
+Brussels `tou` household has exactly one slot contract in the region and it is
+theirs.
 
 The pricing itself is not in the flow. `_SweepEngine` (`compare_engine.py`)
 holds only an entry, a hass and the dialog's what-if overrides, which is
