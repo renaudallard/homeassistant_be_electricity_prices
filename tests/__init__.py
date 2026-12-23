@@ -36,7 +36,7 @@ from dataclasses import replace
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.be_electricity_prices import fluvius
@@ -417,7 +417,7 @@ def make_text_session(body: str) -> Any:
     class _Resp:
         status = 200
         content_length = None
-        charset = None
+        headers: ClassVar[dict[str, str]] = {}
         history = ()
         content = FakeBody(body.encode("utf-8"))
 

@@ -198,7 +198,7 @@ class _Response:
     def __init__(self, body: bytes, status: int = 200) -> None:
         self.status = status
         self.content_length = None
-        self.charset = "utf-8"
+        self.headers = {"Content-Type": "text/html; charset=utf-8"}
         self.history = ()
         self.content = FakeBody(body)
 

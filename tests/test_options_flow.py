@@ -31,7 +31,7 @@ import ast
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -9734,7 +9734,7 @@ async def test_text_memo_collapses_repeat_listing_fetches() -> None:
     class _Resp:
         status = 200
         content_length = None
-        charset = None
+        headers: ClassVar[dict[str, str]] = {}
         history = ()
 
         def __init__(self, url: str) -> None:
@@ -9856,7 +9856,7 @@ async def test_text_memo_is_shared_across_the_sweep_s_tasks() -> None:
     class _Resp:
         status = 200
         content_length = None
-        charset = None
+        headers: ClassVar[dict[str, str]] = {}
         history = ()
         content = FakeBody(b"listing")
 

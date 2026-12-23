@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -95,7 +95,7 @@ class _Page:
 
     status = 200
     content_length = None
-    charset = None
+    headers: ClassVar[dict[str, str]] = {}
 
     def __init__(self) -> None:
         self.content = FakeBody(b"<!DOCTYPE html><html><title>Not found</title>")

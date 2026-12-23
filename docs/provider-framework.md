@@ -795,7 +795,10 @@ Internals worth knowing:
   replaces what does not decode, so a mislabelled page is refused by its parser
   as an `ExtractorError` rather than raised as a `UnicodeDecodeError`. It reads
   a page in the charset it declares only when that is UTF-8, Latin-1, cp1252 or
-  ASCII (`_charset`, each name normalised through `codecs.lookup`), and in
+  ASCII (`_charset`, each name normalised through `codecs.lookup`, read off
+  the first 256 characters of the Content-Type and not through
+  `resp.charset`, which raises on some headers and takes seconds on others),
+  and in
   UTF-8 otherwise: Python decodes in any codec it ships, on the event loop
   here, and punycode is quadratic (200 kB took 4,4 s on a Raspberry Pi). On
   2026-11-06 every source declared UTF-8, Justel ISO-8859-1, or nothing. The

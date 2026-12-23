@@ -20,7 +20,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import ANY, AsyncMock, patch
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -84,7 +84,7 @@ Fetch = Callable[[Any, str, str], Awaitable[SupplierSnapshot]]
 class _Response:
     status = 200
     content_length = None
-    charset = None
+    headers: ClassVar[dict[str, str]] = {}
     history = ()
 
     def __init__(self, body: str | bytes) -> None:

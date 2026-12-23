@@ -550,7 +550,6 @@ class _Resp:
         self.status = status
         self.headers = headers or {}
         self.content_length = None
-        self.charset = None
         self.content = FakeBody(body.encode("utf-8"))
 
 

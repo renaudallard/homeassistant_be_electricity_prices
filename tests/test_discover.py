@@ -78,7 +78,6 @@ class _FakeResponse:
         self.headers = {"content-type": "text/html"}
         self.history = ()
         self.content_length = None
-        self.charset = None
         self.content = FakeBody(body.encode("utf-8"))
 
     async def __aenter__(self) -> _FakeResponse:
@@ -817,8 +816,8 @@ def test_readme_documents_every_repairs_issue() -> None:
         19: "Nineteen",
         20: "Twenty",
         21: "Twenty-one",
-        23: "Twenty-three",
         22: "Twenty-two",
+        23: "Twenty-three",
     }
     stated = re.search(r"([\w-]+) repair issues surface", readme)
     assert stated is not None, "the README sentence counting the issues is gone"

@@ -622,7 +622,6 @@ class _Page:
     def __init__(self, status: int, body: str | bytes) -> None:
         self.status = status
         self.content_length = None
-        self.charset = None
         self.headers: dict[str, str] = {}
         self.history = ()
         self.request_info = MagicMock()

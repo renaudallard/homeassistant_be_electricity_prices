@@ -4180,7 +4180,8 @@ class _Declaring:
     content_length = None
 
     def __init__(self, body: bytes, charset: str | None) -> None:
-        self.charset = charset
+        declared = "text/html" if charset is None else f"text/html; charset={charset}"
+        self.headers = {"Content-Type": declared}
         self.content = FakeBody(body)
 
 
@@ -4216,6 +4217,26 @@ async def test_a_body_is_read_in_a_common_charset_it_declares(
     declared: str | None, body: bytes, text: str
 ) -> None:
     assert await _pdf.read_text_capped(_Declaring(body, declared), "u") == text  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("header", "codec"),
+    [
+        ('text/html;charset="ISO-8859-1"', "iso8859-1"),
+        ("text/html; Charset = utf-8; x=1", "utf-8"),
+        ("", "utf-8"),
+        # aiohttp's own reading raised on these two.
+        ("text/html; charset=latin-1; x*", "iso8859-1"),
+        ("text/html; charset=utf\0-8", "utf-8"),
+        # And took seconds on these.
+        ("text/html" + ";" * 8000, "utf-8"),
+        ("text/html" + "; charset " * 8000, "utf-8"),
+    ],
+)
+def test_a_content_type_is_read_whatever_it_holds(header: str, codec: str) -> None:
+    started = time.process_time()
+    assert _pdf._charset(header) == codec
+    assert time.process_time() - started < 0.1
 
 
 class _NoRequestSession:

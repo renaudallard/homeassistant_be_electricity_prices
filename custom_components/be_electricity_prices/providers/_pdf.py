@@ -232,11 +232,21 @@ _CHARSETS = frozenset(
 )
 
 
-def _charset(declared: str | None) -> str:
-    """The codec a body declaring ``declared`` is read in."""
+# Where a Content-Type names its charset. aiohttp's own reading of the header
+# raises an IndexError on a parameter ending in "*", which failed the tick
+# with a good card in hand, and takes seconds on thousands of semicolons.
+_CHARSET_RE = re.compile(r";\s*charset\s*=\s*[\"']?([\w.:-]{1,40})", re.IGNORECASE)
+_MAX_CONTENT_TYPE = 256
+
+
+def _charset(content_type: str) -> str:
+    """The codec a body sent as ``content_type`` is read in."""
+    declared = _CHARSET_RE.search(content_type[:_MAX_CONTENT_TYPE])
+    if declared is None:
+        return "utf-8"
     try:
-        name = codecs.lookup(declared or "utf-8").name
-    except LookupError:
+        name = codecs.lookup(declared.group(1)).name
+    except (LookupError, ValueError):
         # A charset Python does not know, "utf8mb4" for one.
         return "utf-8"
     return name if name in _CHARSETS else "utf-8"
@@ -254,7 +264,9 @@ async def read_text_capped(
     UnicodeDecodeError.
     """
     payload = await read_capped(resp, url, limit)
-    return payload.decode(_charset(resp.charset), errors="replace")
+    return payload.decode(
+        _charset(resp.headers.get("Content-Type", "")), errors="replace"
+    )
 
 
 def _internal_address(host: str) -> bool:
