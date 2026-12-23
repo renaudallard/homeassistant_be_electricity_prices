@@ -2628,14 +2628,22 @@ def _posted_body(
     script = re.sub(r"\$\{\{[^}]*\}\}", "x", script)
     (tmp_path / "scripts").mkdir()
     shutil.copy(_CODE_BLOCK, tmp_path / "scripts")
-    (tmp_path / "scripts" / "file_ci_issue.sh").write_text("exit 0\n")
+    shutil.copy(_CODE_BLOCK.with_name("file_ci_issue.sh"), tmp_path / "scripts")
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\nexit 0\n")
+    gh.chmod(0o755)
+    env = {**os.environ, "PATH": f"{gh.parent}:{os.environ['PATH']}"}
     handed = tmp_path / "tmp" / "report"
     handed.mkdir(parents=True)
     for name in ("persistent", "catalog", "tax", "network", "edition", "jump"):
         (handed / f"{name}_failures.txt").write_bytes(persistent.encode())
     (handed / report_name).write_bytes(report.encode())
-    subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, check=True)
-    return (tmp_path / body_name).read_bytes().decode()
+    subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, check=True, env=env)
+    posted_body = (tmp_path / body_name).read_bytes().decode()
+    body, marker, _ = posted_body.rpartition("\n<!-- ci-fingerprint: ")
+    assert marker
+    return body
 
 
 def _extractor_issue_body(tmp_path: Path, persistent: str, report: str) -> str:
@@ -2723,7 +2731,7 @@ def test_a_report_cut_at_the_limit_stays_in_its_code_block(
     with it: the block is closed again before the note. A cut that falls in
     the persistent failures, before the report, has no block to close."""
     body = _extractor_issue_body(tmp_path, failures, f"{_CRAFTED_REPORT}\n" * 400)
-    assert len(body.encode()) <= 60100
+    assert len(body.encode()) <= 62100
     rendered = _rendered(body)
     assert rendered.endswith(
         "\n\n_[issue body truncated: full report in the run log]_\n"

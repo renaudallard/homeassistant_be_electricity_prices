@@ -41,6 +41,22 @@ done
 fingerprint=$(sha256sum "${fingerprint_file:-$body}" | cut -c1-16)
 marker="<!-- ci-fingerprint: $fingerprint -->"
 
+# GitHub refuses a body over 65,536 characters, and nothing would be filed. A
+# longer one is cut at a line and points at the run log for the rest. The cut
+# can take the closing fence of a code block with it, so a block left open is
+# closed again: the first line of backticks alone is its opening fence, and
+# no line inside it is one that long (scripts/code_block.sh).
+if [ "$(wc -c < "$body")" -gt 62000 ]; then
+  head -c 62000 "$body" | sed '$d' > "$body.cut"
+  awk '/^```+$/ && (!n || $0 == fence) { fence = $0; n++ }
+       END { if (n % 2) print fence }' "$body.cut" > "$body.fence"
+  {
+    cat "$body.cut" "$body.fence"
+    printf '\n_[issue body truncated: full report in the run log]_\n'
+  } > "$body"
+  rm -f "$body.cut" "$body.fence"
+fi
+
 gh label create "$label" \
   --color FBCA04 \
   --description "Auto-filed by ${workflow:-CI}" \

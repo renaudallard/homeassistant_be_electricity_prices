@@ -131,6 +131,28 @@ def test_a_new_problem_opens_an_issue_carrying_its_fingerprint(
     assert "<!-- ci-fingerprint: " in posted
 
 
+@pytest.mark.parametrize("closed_early", [False, True])
+def test_a_body_over_the_limit_is_cut(
+    gh: dict[str, Path], tmp_path: Path, closed_early: bool
+) -> None:
+    """GitHub refuses a body over 65,536 characters and files nothing. Only
+    the extractor report was cut. A block the cut leaves open is closed, one
+    that ended before it is not opened again."""
+    body = tmp_path / "body.md"
+    row = "| `a/b: c` | é |\n"
+    head = "## Run\n\n````\n" + ("```\n````\n" if closed_early else "```\n")
+    body.write_text(head + row * 9000)
+    result = _run(gh, "--label", "l", "--title", "t", "--body", str(body))
+    assert result.returncode == 0, result.stderr
+    posted = gh["posted"].read_text()
+    assert 61_000 < len(posted.encode()) < 62_200
+    assert posted.startswith(head)
+    assert posted.count("\n````\n") == 2
+    assert "\n_[issue body truncated: full report in the run log]_\n" in posted
+    assert posted.rstrip().endswith("-->")
+    assert sorted(p.name for p in tmp_path.glob("body.md*")) == ["body.md"]
+
+
 def test_the_same_failure_within_the_cooldown_posts_nothing(
     gh: dict[str, Path], tmp_path: Path
 ) -> None:

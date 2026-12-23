@@ -2083,9 +2083,11 @@ move still reports without it, three of three.
 
 The extractor issue body keeps only the failures table and the per-supplier metrics block, dropping
 the `## All checks` checklist: the full report outgrew GitHub's 65,536-character issue body limit,
-which made `gh issue create` fail and file nothing (`.github/workflows/live_check.yml`). A
-defensive cap truncates the body at a line boundary near 60,000 bytes in case a mass failure
-inflates the failures table itself. The full report is always in the run log.
+which made `gh issue create` fail and file nothing (`.github/workflows/live_check.yml`). Any body
+over 62,000 bytes is cut at a line boundary by `scripts/file_ci_issue.sh`, which every issue goes
+through, in case a mass failure inflates the failures table itself or a fleet-wide move the tax,
+network, editions or figure-jumps one (`test_a_body_over_the_limit_is_cut`). The full report is
+always in the run log.
 
 Every table of a report shows a row's detail as one code span (`_code_span`,
 `scripts/live_check.py`), because a detail quotes what a supplier serves: a product id off its
@@ -2112,7 +2114,7 @@ embed as the bot. The `file` job posts each of the six inside a fenced code bloc
 making (`scripts/code_block.sh`, tr and awk on the file and no code of the integration). The
 report's control characters go first, since a CR ends a line and one dropped later would join two
 runs of backticks, and the fence is one backtick longer than the longest run left, so no line of
-the report closes it. An extractor body cut at the 60,000 byte cap has its block closed again
+the report closes it. A body cut at the 62,000 byte cap has its block closed again
 before the note that says so. The tables therefore show as plain text in the issues
 (`test_a_report_is_posted_in_a_code_block_it_cannot_close`,
 `test_a_report_cut_at_the_limit_stays_in_its_code_block`).

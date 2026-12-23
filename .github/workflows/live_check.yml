@@ -474,22 +474,6 @@ jobs:
             fi
           } > issue_body.md
 
-          # Defensive cap: a mass failure could still blow the limit
-          # through the failures table alone. Cut at a line boundary and
-          # point at the run log for the rest. The cut takes the closing
-          # fence with it, so a block it left open is closed again: the
-          # first line of backticks alone is the opening fence, and no line
-          # of the report inside it is one that long.
-          if [ "$(wc -c < issue_body.md)" -gt 60000 ]; then
-            head -c 60000 issue_body.md | sed '$d' > issue_body.tmp
-            fence=$(awk '/^```+$/ { print; exit }' issue_body.tmp)
-            if [ -n "$fence" ]; then
-              printf '%s\n' "$fence" >> issue_body.tmp
-            fi
-            printf '\n_[issue body truncated: full report in the run log]_\n' >> issue_body.tmp
-            mv issue_body.tmp issue_body.md
-          fi
-
           # One issue per problem, found by its label; the persistent
           # failures are the fingerprint, so a supplier that stays broken
           # gets one comment a week rather than one a day, and a failure
