@@ -101,6 +101,9 @@ async def test_an_eviction_during_a_months_first_fetch_writes_no_row(
         # Five past midnight on 1 December in Los Angeles is 09:05 on 1
         # December in Belgium: November is over there too, asked once.
         ("America/Los_Angeles", "2026-12-01 08:05:00+00:00", ["17:00"]),
+        # Read on the morning of the last day in Belgium itself, before the
+        # card was put up again: asked once more when November is over.
+        ("Europe/Brussels", "2026-11-30 09:00:00+00:00", ["16:05", "17:00"]),
     ],
 )
 async def test_a_month_is_kept_for_good_once_it_is_over_in_belgium(

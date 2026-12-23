@@ -721,6 +721,7 @@ async def _month_row(
             or (
                 close is None
                 and stamped != MONTH_ROW_RECALLED
+                and not _asked_while_it_ran(stamped, year_month, today)
                 and not _month_row_is_provisional(row, year_month, today)
             )
             or (
@@ -743,7 +744,8 @@ async def _month_row(
         # startup, and a month whose card had not published yet stayed "no archive" for
         # the life of the HA process even after the card appeared. One asked while its
         # month was still running is re-asked once that month has closed, whatever its
-        # age. A card is held until an answer comes, so a failed re-ask keeps
+        # age, a plain card too: the supplier may have replaced it later on the last
+        # day. A card is held until an answer comes, so a failed re-ask keeps
         # billing the month on its own card rather than on the current one.
         held, held_at = row, stamped
         cache.pop(cache_key, None)
@@ -861,6 +863,10 @@ async def _month_row(
         if fetch_failed:
             failed[cache_key] = dt_util.utcnow()
             snap = keep_held()
+        elif snap is None and not _month_row_is_provisional(held, year_month, today):
+            # A closed month's card asked for once more and no longer offered
+            # is still the card of its month.
+            snap = held
         # Skip the cache write if eviction ran during the await: the tuple is no longer
         # this entry's, and re-creating the row would orphan it for any future re-add of
         # the same tuple. Also skip when the fetch raised: a transient error must not be

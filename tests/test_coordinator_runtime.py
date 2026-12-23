@@ -9787,15 +9787,22 @@ async def test_fill_month_cards_warms_the_year_then_asks_for_a_refresh(
         assert asked == []
         coord.async_request_refresh.assert_not_awaited()
 
-        # The month rolls over: August has closed and is a historical fact
-        # now, so it is never asked for again, while September is new and its
-        # card is not out yet. Asking and getting nothing back is not a card
-        # the walk did not have, so it costs no extra tick either.
+        # The month rolls over: August, read while it ran, is asked for once
+        # more, and keeps its card where the supplier no longer offers one.
+        # September is new and its card is not out yet. Asking and getting
+        # nothing back is not a card the walk did not have, so it costs no
+        # extra tick either.
         freezer.move_to("2026-09-01 10:00:00+02:00")
         published = False
         await coord._fill_month_cards()
-        assert asked == [date(2026, 9, 1)]
+        assert asked == [date(2026, 8, 1), date(2026, 9, 1)]
         coord.async_request_refresh.assert_not_awaited()
+        august = _monthly_snapshots(hass)[(*coord._supplier_tuple, "2026-08")]
+        assert august is not None and august.publication_label == "2026-08"
+
+        asked.clear()
+        await coord._fill_month_cards()
+        assert asked == []
 
 
 async def test_fill_month_cards_counts_a_card_a_short_month_reads(
