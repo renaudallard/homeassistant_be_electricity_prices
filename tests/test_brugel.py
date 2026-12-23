@@ -424,7 +424,9 @@ def test_the_sheet_is_fetched_before_the_card_is_resolved() -> None:
     from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 
     body = inspect.getsource(BePricesCoordinator._update_body)
-    fetch = body.index("ensure_power_term(")
+    published = inspect.getsource(BePricesCoordinator._ensure_published_rates)
+    assert "ensure_power_term(" in published
+    fetch = body.index("_ensure_published_rates()")
     resolve = body.index("_maybe_refresh_snapshot()")
     assert fetch < resolve, (
         "ensure_power_term must run before the snapshot is resolved, "
@@ -613,10 +615,11 @@ async def test_each_year_s_sheet_is_found_under_its_own_file_name() -> None:
 
 async def test_a_brugel_that_does_not_answer_costs_one_request() -> None:
     """Only a "not served" moves on to the next name: a timeout at the first
-    is not paid again at the second, inside the tick, on the setup budget."""
+    is not paid again at the second, on the multi-year grid or for the year
+    before, inside the tick, on the setup budget."""
     session = _ByName({}, down=True)
-    with patch.object(brugel, "_indicative_term", return_value=None):
-        assert await brugel.ensure_power_term(session, 2027) is None  # type: ignore[arg-type]
+    for year in (2027, 2026, 2027):
+        assert await brugel.ensure_power_term(session, year) is None  # type: ignore[arg-type]
     assert len(session.asked) == 1
     with pytest.raises(TimeoutError):
         await brugel.read_network_terms(session, 2027)  # type: ignore[arg-type]

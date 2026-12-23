@@ -113,6 +113,14 @@ def is_transient_fetch_error(message: str) -> bool:
     return False
 
 
+def did_not_answer(err: Exception) -> bool:
+    """Whether a request failed for want of an answer, so that the host's
+    other files would only be waited for as long."""
+    return isinstance(err, (TimeoutError, aiohttp.ClientError)) and not isinstance(
+        err, aiohttp.ClientResponseError
+    )
+
+
 # How _fetch_validated_pdf_bytes's message opens when the payload opens with
 # a tag past any BOM and blank space: a web page came in the card's place.
 # Said before the address, so the check reads the message's start, which a

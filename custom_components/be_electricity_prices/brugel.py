@@ -75,7 +75,7 @@ from typing import Final
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from .providers._pdf import checked_request, read_capped
+from .providers._pdf import checked_request, did_not_answer, read_capped
 from .providers._pdf_render import extract_pdf_text
 from .providers._render_thread import render_in_thread
 
@@ -192,6 +192,9 @@ class NetworkTerms:
 _FAILURE_RETRY_S: Final = 6 * 3600
 _cache: dict[int, tuple[float, float]] = {}
 _failed_at: dict[int, datetime] = {}
+# The key in _failed_at of a Brugel that did not answer at all: every file is
+# on one host, so neither the grid nor another year is asked for meanwhile.
+_HOST: Final = 0
 # Years whose cached term is the grid's indicative figure. The final sheet is
 # still asked for on the failure schedule, and replaces it when it answers.
 _indicative: set[int] = set()
@@ -293,11 +296,13 @@ async def _fetch_power_term(
     The final sheet first. Without it, the indicative figure already held, or
     else the grid's page for the year.
     """
-    failed = _failed_at.get(year)
-    if failed is not None:
+    for key in (_HOST, year):
+        failed = _failed_at.get(key)
+        if failed is None:
+            continue
         if (dt_util.utcnow() - failed).total_seconds() < _FAILURE_RETRY_S:
             return _cache.get(year)
-        del _failed_at[year]
+        del _failed_at[key]
 
     network = None
     try:
@@ -317,8 +322,8 @@ async def _fetch_power_term(
         _LOGGER.warning("Brugel %d tariff sheet gives no network rates", year)
     if pair is None:
         _failed_at[year] = dt_util.utcnow()
-        if year in _cache:
-            return _cache[year]
+        if year in _cache or _HOST in _failed_at:
+            return _cache.get(year)
         pair = await _indicative_term(session, year)
         if pair is None:
             return None
@@ -362,7 +367,8 @@ async def _read_sheet(session: aiohttp.ClientSession, year: int) -> str | None:
 
     The next address is asked only when one answers that it does not serve
     the file. A network error or a body that is not a PDF raises at once, so a
-    Brugel that does not answer costs one timeout, not one per address.
+    Brugel that does not answer costs one timeout, not one per address, nor
+    one more for the grid or the year before (``_HOST``).
     """
     for url in _sheet_urls(year):
         text = await _read_pdf(session, url)
@@ -386,6 +392,8 @@ async def _sheet_text(session: aiohttp.ClientSession, year: int) -> str | None:
         text = await _read_sheet(session, year)
     except Exception as err:  # see _pdf_text
         _LOGGER.debug("Brugel %d sheet unreadable: %s", year, err)
+        if did_not_answer(err):
+            _failed_at[_HOST] = dt_util.utcnow()
         text = None
     if text is None:
         _LOGGER.warning("Brugel %d distribution tariff sheet could not be read", year)
@@ -426,6 +434,8 @@ async def _pdf_text(session: aiohttp.ClientSession, url: str) -> str | None:
         # tick, where the only handler is for UpdateFailed, so one bad
         # response took every entity on the device unavailable.
         _LOGGER.debug("Brugel sheet %s unreadable: %s", url, err)
+        if did_not_answer(err):
+            _failed_at[_HOST] = dt_util.utcnow()
     return None
 
 

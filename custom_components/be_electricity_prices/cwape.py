@@ -80,6 +80,7 @@ from .const import DSO_AIEG, DSO_AIESH, DSO_ORES, DSO_RESA, DSO_REW
 from .providers._pdf import (
     USER_AGENT,
     checked_request,
+    did_not_answer,
     error_text,
     fetch_text,
     read_capped,
@@ -317,6 +318,10 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
             if (grid and transport) or wanted < FIRST_YEAR:
                 return
             for doc in _wanted(documents, wanted, operator, grid, transport):
+                # Every file is on the one site: once it did not answer, none
+                # of them is asked for until the backoff ends.
+                if _backing_off(_SITE):
+                    return
                 if not _held_or_backing_off(doc.url):
                     await _read(session, doc, dso)
 
@@ -330,6 +335,10 @@ def _covered(dso: str, year: int) -> tuple[bool, bool]:
 def _held_or_backing_off(url: str) -> bool:
     if url in _transport or any(url in held for held in _grids.values()):
         return True
+    return _backing_off(url)
+
+
+def _backing_off(url: str) -> bool:
     failed = _failed_at.get(url)
     if failed is None:
         return False
@@ -484,7 +493,7 @@ async def _read(session: aiohttp.ClientSession, doc: _Document, dso: str) -> Non
         terms = await read_document(session, doc)
     except Exception as err:  # the docstring promises no raise
         _LOGGER.warning("CWaPE %r could not be read: %s", shown, error_text(err))
-        _failed_at[doc.url] = dt_util.utcnow()
+        _failed_at[_SITE if did_not_answer(err) else doc.url] = dt_util.utcnow()
         return
     if terms is None:
         _LOGGER.warning("CWaPE %r gives no household network rates", shown)

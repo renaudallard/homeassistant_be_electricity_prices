@@ -340,6 +340,33 @@ async def test_nothing_is_read_before_2026_or_off_another_operator() -> None:
     assert session.asked == []
 
 
+async def test_files_that_hang_behind_their_listing_cost_one_timeout(
+    freezer: Any,
+) -> None:
+    """The listing answered and the files hung: from 1 January four of them
+    were waited for in turn, 120 s inside the tick, and as many again for an
+    entry on another operator."""
+
+    class _Hung(_Session):
+        def get(self, url: str, *_a: object, **_k: object) -> _Response:
+            if url == cwape._LISTING_URL:
+                return super().get(url)
+            self.asked.append(url)
+            raise TimeoutError
+
+    session: Any = _Hung()
+    for _tick in range(2):
+        for dso in (DSO_ORES, DSO_RESA):
+            await cwape.ensure_network(session, 2027, dso)
+    assert len(session.asked) == 2, session.asked
+    # One file refused says nothing about the others.
+    freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
+    answering: Any = _Session()
+    answering.failing = {url for url in answering.pages if "2027_1" in url}
+    await cwape.ensure_network(answering, 2027, DSO_ORES)
+    assert len(answering.asked) > 2
+
+
 async def test_a_document_that_does_not_read_waits_for_the_backoff(
     freezer: Any,
 ) -> None:
