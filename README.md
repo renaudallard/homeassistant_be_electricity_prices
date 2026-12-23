@@ -660,7 +660,9 @@ dropped rather than billed on the new card.
    with yours on the analog rates and 2,5 kW. A social-tariff entry that
    recorded its switch from a commercial contract under 0.43.0, which did not
    ask it there, takes that contract's answer until you answer the box, a
-   later switch to another supplier included. Fluvius cannot measure an analog
+   later switch to another supplier included. Tick it for a digital meter
+   that does not communicate with Fluvius too: the suppliers' cards and
+   Fluvius's 2027 sheets bill it as an analog one. Fluvius cannot measure an analog
    meter's peak: it bills the capacity tariff on a flat 2,5 kW (the "vaste term" of
    its tariff sheet), applies no maximum tariff, and charges every kWh,
    exclusive-night ones included, its analog kWh rate instead of the digital
