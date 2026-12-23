@@ -448,8 +448,12 @@ async def _build_context(
     *,
     snapshot: SupplierSnapshot | None = None,
     snapshot_raw: SupplierSnapshot | None = None,
+    spots: dict[datetime, float] | None = None,
 ) -> _BackfillContext:
     """Resolve the per-run inputs shared by both passes.
+
+    ``spots`` is the day-ahead the run was handed, which the coordinator's own
+    cache no longer holds once its history was cleared meanwhile.
 
     ``_ensure_spp_weights`` must be awaited before ``_spp_weights`` is read;
     doing it here is what keeps that ordering from having to be remembered at
@@ -566,7 +570,7 @@ async def _build_context(
     registers = walk_registers(
         entry,
         snap,
-        getattr(coordinator, "_historical_spots", None),
+        spots or getattr(coordinator, "_historical_spots", None),
         dt_util.now().date(),
         index_weights,
         spp_weights,

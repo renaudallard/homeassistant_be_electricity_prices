@@ -666,11 +666,13 @@ class BePricesCoordinator(
         self._force_refresh = True
         self._tick_asked = True
         if clear_history:
-            self._historical_spots.clear()
             # Both caches come off the same fetch, so a service that exists to
             # repair a bad cached price has to drop both or it leaves half the
-            # bad hour behind.
-            self._historical_spot_quarters.clear()
+            # bad hour behind. New dicts rather than emptied ones: a backfill
+            # or a bill walk under way prices on the ones it was handed, and
+            # wrote the hours it had left at no energy at all.
+            self._historical_spots = {}
+            self._historical_spot_quarters = {}
             self._complete_spot_days.clear()
             self._spot_day_retry_at.clear()
             self._quarter_grid_days.clear()

@@ -6071,10 +6071,9 @@ async def test_force_refresh_clears_the_price_history_on_request(
     entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    coord._historical_spots = {datetime(2026, 3, 1, 10, 0, tzinfo=UTC): 62.5}
-    coord._historical_spot_quarters = {
-        datetime(2026, 3, 1, 10, 0, tzinfo=UTC): [62.5] * 4
-    }
+    hour = datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
+    handed = coord._historical_spots = {hour: 62.5}
+    handed_quarters = coord._historical_spot_quarters = {hour: [62.5] * 4}
     coord._complete_spot_days = {date(2026, 3, 1)}
     coord._spot_day_retry_at = {date(2026, 2, 2): datetime(2026, 2, 2, tzinfo=UTC)}
     coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
@@ -6087,6 +6086,10 @@ async def test_force_refresh_clears_the_price_history_on_request(
     assert coord._historical_spot_quarters == {}
     assert coord._complete_spot_days == set()
     assert coord._spot_day_retry_at == {}
+    # A backfill under way holds the ones it was handed: emptied under it, the
+    # hours it had left were written at no energy.
+    assert handed == {hour: 62.5}
+    assert handed_quarters == {hour: [62.5] * 4}
 
 
 async def test_year_end_walks_again_on_repaired_spots(

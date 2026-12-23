@@ -615,7 +615,13 @@ async def _accrue_cost(
         quarters = own_day_ahead(entry.data, quarters)
     bill = 0.0
     ctx = await _build_context(
-        hass, entry, coordinator, hours, snapshot=snapshot, snapshot_raw=snapshot_raw
+        hass,
+        entry,
+        coordinator,
+        hours,
+        snapshot=snapshot,
+        snapshot_raw=snapshot_raw,
+        spots=spots,
     )
     region = ctx.region
     day_start = ctx.day_start

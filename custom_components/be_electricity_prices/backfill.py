@@ -298,6 +298,7 @@ async def _backfill_price_sensors(
             seg_hours,
             snapshot=seg_snap,
             snapshot_raw=seg_raw,
+            spots=seg_spots,
         )
         region = ctx.region
         day_start = ctx.day_start
