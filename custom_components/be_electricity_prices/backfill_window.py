@@ -33,9 +33,8 @@ backfill are built on this, and neither of them owns it.
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
@@ -139,26 +138,6 @@ def _hour_iter(start: datetime, end: datetime) -> list[datetime]:
         out.append(cur)
         cur += timedelta(hours=1)
     return out
-
-
-# Hours priced between two turns of the event loop. A backfill walks up to a
-# year of them in one coroutine on Home Assistant's own loop, and a day at a
-# time keeps each turn to a few milliseconds.
-_HOURS_PER_TURN = 24
-
-
-async def _in_turns(hours: list[datetime]) -> AsyncIterator[datetime]:
-    """``hours`` one by one, handing the event loop a turn every day of them.
-
-    Neither pass awaits anything that actually waits once the month cards are
-    cached, so each held the loop from its first hour to its last: the whole
-    of Home Assistant stood still for as long as a backfill ran, and a task
-    cancelled on unload could not stop until the pass was over.
-    """
-    for index, hour in enumerate(hours):
-        if index and not index % _HOURS_PER_TURN:
-            await asyncio.sleep(0)
-        yield hour
 
 
 def _floor_to_hour_utc(when: datetime) -> datetime:

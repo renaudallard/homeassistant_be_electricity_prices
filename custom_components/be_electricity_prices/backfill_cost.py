@@ -51,7 +51,6 @@ from .backfill_window import (
     _COST_SENSOR_KEY,
     _build_context,
     _contract_segments,
-    _in_turns,
     _recorder_models,
     _stat_id,
 )
@@ -81,7 +80,7 @@ from .fees import (
 )
 from .first_year import first_year_charges
 from .injection import _historical_injection_rate, _injection_is_spot_formula
-from .meter_hourly import _metered_sides
+from .meter_hourly import _in_turns, _metered_sides
 from .pricing import (
     MeterType,
     compute_breakdown,

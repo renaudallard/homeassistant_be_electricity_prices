@@ -8200,6 +8200,66 @@ async def test_year_cost_hourly_path_reports_spot_coverage(
     assert "fees_ytd_eur" in diag
 
 
+@pytest.mark.parametrize("billed", ["energy", "feed-in"])
+async def test_a_year_walked_by_the_hour_hands_the_event_loop_its_turns(
+    hass: HomeAssistant, freezer: Any, billed: str
+) -> None:
+    """Once the months' cards are cached the walk waits for nothing, and held
+    Home Assistant still for a year of hours: 0,5 to 0,9 s on a Raspberry Pi
+    on every tick, and once per contract billed on the spot in a ranking."""
+    import asyncio
+
+    freezer.move_to("2026-02-10 12:00:00+01:00")
+    snap = make_snapshot(
+        contract="test_dynamic",
+        energy=DynamicRates(factor=1.0, base=0.0)
+        if billed == "energy"
+        else FixedRates(single=0.1),
+        injection=InjectionRates(factor=0.9, base=-0.01, current=None),
+    )
+    entry = _entry(
+        contract="test_dynamic",
+        solar_regime="injection",
+        consumption_kwh="sensor.cons_total",
+        injection_kwh="sensor.inj_total",
+    )
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    hours = [first + timedelta(hours=h) for h in range(40 * 24)]
+    days = [date(2026, 1, 1) + timedelta(days=d) for d in range(40)]
+    turns = 0
+
+    async def ticking() -> None:
+        nonlocal turns
+        while True:
+            turns += 1
+            await asyncio.sleep(0)
+
+    task = hass.async_create_task(ticking())
+    with (
+        patch.object(
+            energy_meters,
+            "_recorder_hourly_kwh",
+            AsyncMock(side_effect=lambda *_a: dict.fromkeys(hours, 0.5)),
+        ),
+        patch.object(
+            energy_meters,
+            "_recorder_daily_kwh",
+            AsyncMock(side_effect=lambda *_a: dict.fromkeys(days, 12.0)),
+        ),
+    ):
+        before = turns
+        await _compute_current_year_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            _stub_extractor(),
+            snap,
+            entry,
+            historical_spots=dict.fromkeys(hours, 0.1),
+        )
+    task.cancel()
+    assert turns - before >= 39
+
+
 async def test_year_cost_rejects_a_thinly_cached_closed_month(
     hass: HomeAssistant, freezer: Any
 ) -> None:

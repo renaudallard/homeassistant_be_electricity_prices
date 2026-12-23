@@ -34,7 +34,8 @@ through the module so a test that patches one there reaches this code too.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import asyncio
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -63,6 +64,27 @@ from .meter_faults import (
     _total_stands_in,
 )
 from .year_ahead import last_year
+
+# Hours priced between two turns of the event loop. A walk prices up to a year
+# of them in one coroutine on Home Assistant's own loop, and a day at a time
+# keeps each turn to a few milliseconds.
+_HOURS_PER_TURN = 24
+
+
+async def _in_turns(hours: Collection[datetime]) -> AsyncIterator[datetime]:
+    """``hours`` one by one, handing the event loop a turn every day of them.
+
+    No walk awaits anything that actually waits once the month cards are
+    cached, so each held the loop from its first hour to its last: the whole
+    of Home Assistant stood still for as long as a backfill ran or a ranking
+    priced the year of each contract billed on the spot, and a task cancelled
+    on unload could not stop until the pass was over.
+    """
+    for index, hour in enumerate(hours):
+        if index and not index % _HOURS_PER_TURN:
+            await asyncio.sleep(0)
+        yield hour
+
 
 # The fewest past days a side must have moved on before it can count as read
 # once a day. A real hourly feed-in meter moves in a single hour on a dull

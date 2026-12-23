@@ -80,7 +80,6 @@ from .backfill_window import (
     _existing_stat_window,
     _floor_to_hour_utc,
     _hour_iter,
-    _in_turns,
     _normalize_window,
     _recorder_models,
     _stand_in_spans,
@@ -103,6 +102,7 @@ from .injection import (
     _injection_needs_month_spot,
     _injection_needs_spot,
 )
+from .meter_hourly import _in_turns
 from .pricing import (
     compute_breakdown,
 )

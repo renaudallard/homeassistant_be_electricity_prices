@@ -723,10 +723,12 @@ does, and counts the hour under `energy_hours_unpriced`, which the run logs
 archived month, or a non-static rate kind reaching the static path) skips that
 hour's price rows, and on the cost pass its metered charges, counted as
 unpriced too, rather than tearing the whole backfill down.
-Both passes walk their hours through `_in_turns` (`backfill_window.py`),
+Both passes walk their hours through `_in_turns` (`meter_hourly.py`),
 which hands the event loop a turn after every 24 of them. Once the month cards
 are cached neither pass awaits anything that actually waits, and a year of
-hours would otherwise hold Home Assistant's loop for the whole run.
+hours would otherwise hold Home Assistant's loop for the whole run. The year to
+date of a contract billed on the spot is walked the same way (`_ytd_hourly_energy`,
+`ytd_energy.py`), and a ranking walks one per such contract.
 
 The injection credit reuses `_historical_injection_rate` (`injection.py`,
 called at `backfill_cost.py`), the same coordinator helper the live YTD path uses, so a

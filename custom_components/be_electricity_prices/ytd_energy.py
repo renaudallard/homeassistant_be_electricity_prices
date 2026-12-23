@@ -70,6 +70,7 @@ from .injection import (
     _injection_replays_hourly_spot,
 )
 from .meter_hourly import (
+    _in_turns,
     _metered_sides,
     _top_up_today_hourly,
 )
@@ -382,7 +383,7 @@ async def _ytd_hourly_energy(
         while hour < until:
             walked.add(hour)
             hour += timedelta(hours=1)
-    for utc_hour in walked:
+    async for utc_hour in _in_turns(walked):
         unrecorded = utc_hour not in recorded
         if not unrecorded:
             hours_seen += 1
@@ -721,7 +722,8 @@ async def _ytd_spot_injection_credit(
     spots = historical_spots or {}
     credit = 0.0
     uncredited = 0
-    for utc_hour, kwh in per_hour.items():
+    async for utc_hour in _in_turns(list(per_hour)):
+        kwh = per_hour[utc_hour]
         # Only the days the per-day walk this credit is added to billed: a day
         # it left out because one half of a register pair did not report it
         # has no consumption on the bill, and crediting its feed-in anyway
