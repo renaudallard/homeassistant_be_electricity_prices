@@ -43,7 +43,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 import aiohttp
 from homeassistant.core import HomeAssistant
@@ -62,6 +62,7 @@ from .providers._validity import (
 )
 from .providers.base import (
     CardNotReadableError,
+    ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
 )
@@ -151,6 +152,16 @@ class _SharedSnapshot:
     # suppliers without a probe path - those fall back to the time-based
     # TTL alone.
     probe_key: str | None = None
+
+
+class FailedFetch(NamedTuple):
+    """The last failed fetch on a key: when, its message, how many in a row,
+    and an error of its kind for a sibling that backs off on it."""
+
+    at: datetime
+    message: str
+    in_a_row: int
+    error: Exception
 
 
 @dataclass(frozen=True)
@@ -358,16 +369,7 @@ async def fetch_shared(
         and known_bad[0] == probe_key
         and now - known_bad[1] < _UNREADABLE_RETRY
     ):
-        last_fail = failed.get(key)
-        return SharedFetch(
-            None,
-            "backoff",
-            probe_key,
-            confirmed,
-            None,
-            last_fail[1] if last_fail is not None else "",
-            last_fail[2] if last_fail is not None else 0,
-        )
+        return _backed_off(failed.get(key), probe_key, confirmed)
 
     # Negative cache: a sibling that just failed on this key means back off
     # rather than refire the same broken request. ``force`` bypasses it, or the
@@ -376,11 +378,9 @@ async def fetch_shared(
         last_fail = failed.get(key)
         if (
             last_fail is not None
-            and dt_util.utcnow() - last_fail[0] < _SHARED_FAILURE_TTL
+            and dt_util.utcnow() - last_fail.at < _SHARED_FAILURE_TTL
         ):
-            return SharedFetch(
-                None, "backoff", probe_key, confirmed, None, last_fail[1], last_fail[2]
-            )
+            return _backed_off(last_fail, probe_key, confirmed)
 
     gen_at_entry = _tuple_generation(hass, key)
     async with _shared_lock(hass, key):
@@ -403,17 +403,9 @@ async def fetch_shared(
             last_fail = failed.get(key)
             if (
                 last_fail is not None
-                and dt_util.utcnow() - last_fail[0] < _SHARED_FAILURE_TTL
+                and dt_util.utcnow() - last_fail.at < _SHARED_FAILURE_TTL
             ):
-                return SharedFetch(
-                    None,
-                    "backoff",
-                    probe_key,
-                    confirmed,
-                    None,
-                    last_fail[1],
-                    last_fail[2],
-                )
+                return _backed_off(last_fail, probe_key, confirmed)
         try:
             budget = asyncio.timeout(_CARD_FETCH_BUDGET_S)
             try:
@@ -477,7 +469,7 @@ async def fetch_shared(
             # transient timeout does not immediately raise a repair issue; it
             # rides the shared row and resets the moment a fetch succeeds.
             prev = failed.get(key)
-            fail_count = (prev[2] if prev is not None else 0) + 1
+            fail_count = (prev.in_a_row if prev is not None else 0) + 1
             # Cut where it is kept: a parser's message can quote the card as
             # long as the card makes it, and this one becomes last_error, the
             # warning of every failed tick, the compare page's status and the
@@ -486,7 +478,19 @@ async def fetch_shared(
             # the cut keeps.
             message = shown_text(str(err))
             if record_failure and _tuple_generation(hass, key) == gen_at_entry:
-                failed[key] = (dt_util.utcnow(), message, fail_count)
+                # Its kind alone, without the traceback and the card its
+                # frames hold.
+                kind = next(
+                    (
+                        known
+                        for known in (TimeoutError, CardNotReadableError)
+                        if isinstance(err, known)
+                    ),
+                    ExtractorError,
+                )
+                failed[key] = FailedFetch(
+                    dt_util.utcnow(), message, fail_count, kind(message)
+                )
                 # Only a card that came back and could not be read: a network
                 # failure says nothing about the card behind the key. Nor a
                 # card with no text layer, which fails before any parse and
@@ -501,6 +505,24 @@ async def fetch_shared(
             return SharedFetch(
                 None, "failed", probe_key, confirmed, err, message, fail_count
             )
+
+
+def _backed_off(
+    last_fail: FailedFetch | None, probe_key: str | None, confirmed: bool
+) -> SharedFetch:
+    """The answer to an entry held back on a sibling's failure: that failure,
+    so it raises the same notice and falls back the same way."""
+    if last_fail is None:
+        return SharedFetch(None, "backoff", probe_key, confirmed)
+    return SharedFetch(
+        None,
+        "backoff",
+        probe_key,
+        confirmed,
+        last_fail.error,
+        last_fail.message,
+        last_fail.in_a_row,
+    )
 
 
 # "2026-12", which label_month_end leaves alone: Ecopower dates its card by the
@@ -593,14 +615,13 @@ def _shared_snapshots(
 
 def _shared_failed_fetches(
     hass: HomeAssistant,
-) -> dict[tuple[str, str, str], tuple[datetime, str, int]]:
-    """Per-key (timestamp, last-error-message, consecutive-count) of recent
-    fetch failures.
+) -> dict[tuple[str, str, str], FailedFetch]:
+    """Per-key recent fetch failures.
 
     Storing the error message alongside the timestamp lets a sibling
     coordinator that hits the negative-cache short-circuit surface the
     real failure reason in its UpdateFailed instead of an opaque
-    'cold start'. The third field counts consecutive failures on the key so
+    'cold start'. ``in_a_row`` counts consecutive failures on the key so
     the coordinator can defer the 'extractor failed' repair issue past a lone
     transient timeout (see _EXTRACTOR_ISSUE_THRESHOLD); it resets whenever a
     fetch succeeds and the row is popped.
@@ -620,7 +641,9 @@ def failure_since(
     says the row has not expired, not that the failure is over.
     """
     failed = _shared_failed_fetches(hass).get(key)
-    return failed[1] if failed is not None and failed[0] >= row.fetched_at else None
+    return (
+        failed.message if failed is not None and failed.at >= row.fetched_at else None
+    )
 
 
 def evict_shared_caches(

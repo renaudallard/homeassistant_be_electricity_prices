@@ -558,16 +558,6 @@ class _SnapshotMixin:
             force=self._force_refresh,
         )
 
-        if result.source == "backoff":
-            # A sibling failed on this tuple moments ago. Take its reason, so a
-            # cold-start coordinator reports the real failure rather than "cold
-            # start", and leave the snapshot alone, or with none fall back as
-            # the failure itself would.
-            self._last_error = result.error_message
-            if self._snapshot is None:
-                await self._serve_stand_in_card(result.error_message)
-            return
-
         if result.source == "local" and result.row is not None:
             # Our own row stood. Nothing to re-resolve: the snapshot already IS
             # this entry's, and putting it back through _set_snapshot would
@@ -621,9 +611,16 @@ class _SnapshotMixin:
                 self._sync_extractor_issue(None)
             return
 
+        # Failed here, or at a sibling moments ago (``backoff``). Its failure
+        # is this entry's too: the one that asks second otherwise never got
+        # the notice, and on Ecofix never took the archive's reading.
         err = result.error
-        assert err is not None
         self._last_error = result.error_message
+        if err is None:
+            # The refused card is known, the failure row behind it gone.
+            if self._snapshot is None:
+                await self._serve_stand_in_card(result.error_message)
+            return
         # A transient network failure (timeout / reset / 5xx / anti-bot 403)
         # usually recovers on the next tick, so defer its softer "could not
         # reach the supplier" card until it has crossed the threshold. A parse
@@ -685,6 +682,8 @@ class _SnapshotMixin:
         # it is not raised: that escaped the tick and made every entity
         # unavailable although the cached card could still price them. With
         # no card in hand the tick fails anyway, on "no supplier snapshot".
+        if result.source == "backoff":
+            return
         expected = isinstance(err, (ExtractorError, asyncio.TimeoutError))
         _LOGGER.warning(
             "snapshot refresh failed for %s/%s: %s; %s (consecutive failure %d)",

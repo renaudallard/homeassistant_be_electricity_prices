@@ -40,6 +40,7 @@ from custom_components.be_electricity_prices.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.be_electricity_prices.pricing import PriceBreakdown
+from custom_components.be_electricity_prices.providers.base import ExtractorError
 from tests import make_entry
 from tests.harness import MockConfigEntry
 
@@ -265,6 +266,7 @@ async def test_diagnostics_includes_consumption_and_monthly_labels(
     from unittest.mock import patch
 
     from custom_components.be_electricity_prices.snapshot_store import (
+        FailedFetch,
         _monthly_snapshots,
         _shared_failed_fetches,
     )
@@ -290,10 +292,11 @@ async def test_diagnostics_includes_consumption_and_monthly_labels(
     # And one for a different tuple that must NOT leak into our dump.
     _monthly_snapshots(hass)[("bolt", "bolt_fix", "wallonia", "2026-03")] = archived
     # Seed a shared-failure marker for our tuple.
-    _shared_failed_fetches(hass)[("eneco", "power_dynamic", "wallonia")] = (
+    _shared_failed_fetches(hass)[("eneco", "power_dynamic", "wallonia")] = FailedFetch(
         datetime(2026, 5, 4, 10, 0, tzinfo=UTC),
         "transient HTTP 503 from supplier",
         1,
+        ExtractorError("transient HTTP 503 from supplier"),
     )
 
     async def _fake_recorder_daily_kwh(

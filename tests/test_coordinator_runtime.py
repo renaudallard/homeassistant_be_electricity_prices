@@ -81,6 +81,7 @@ from custom_components.be_electricity_prices.snapshot_months import (
 )
 from custom_components.be_electricity_prices.snapshot_resolve import _resolve_snapshot
 from custom_components.be_electricity_prices.snapshot_store import (
+    FailedFetch,
     _monthly_fetched_at,
     _monthly_snapshots,
     _shared_failed_fetches,
@@ -1697,6 +1698,10 @@ async def test_force_refresh_drops_caches_and_requests_update(
     coord.async_request_refresh.assert_awaited_once()
 
 
+def _failed_fetch(at: datetime, message: str, count: int = 1) -> FailedFetch:
+    return FailedFetch(at, message, count, ExtractorError(message))
+
+
 def _fake_snapshot(supplier: str = "eneco") -> SupplierSnapshot:
     return make_snapshot(supplier=supplier, contract="power_fix")
 
@@ -2211,10 +2216,8 @@ async def test_force_refresh_not_defeated_by_sibling_failure_marker(
         await coord_a.async_force_refresh()
         # Step 2: sibling fails; re-populates the shared failure
         # marker with a recent timestamp.
-        _shared_failed_fetches(hass)[coord_a._shared_key()] = (
-            dt_util.utcnow(),
-            "transient sibling failure",
-            1,
+        _shared_failed_fetches(hass)[coord_a._shared_key()] = _failed_fetch(
+            dt_util.utcnow(), "transient sibling failure"
         )
         # Step 3: A's next refresh tick must NOT short-circuit on the
         # sibling marker; it must call extractor.fetch.
@@ -2514,7 +2517,9 @@ async def test_probe_confirmed_recovery_clears_stale_failure(
         _shared_snapshots(hass).pop(key, None)
         # Simulate a transient failure that left the card + marker up.
         coord._last_error = "TimeoutError"
-        _shared_failed_fetches(hass)[key] = (dt_util.utcnow(), "TimeoutError", 3)
+        _shared_failed_fetches(hass)[key] = _failed_fetch(
+            dt_util.utcnow(), "TimeoutError", 3
+        )
         await coord._maybe_refresh_snapshot()  # probe unchanged -> recovers
 
     assert coord._last_error == ""
@@ -3556,6 +3561,31 @@ async def test_an_archive_reading_late_in_the_month_is_not_a_card_gone_dark(
     )
     assert (issue is not None) is raised
     assert coord._snapshot is not None
+
+
+@pytest.mark.parametrize("ocr", [True, False])
+async def test_a_second_entry_on_a_failed_card_is_told_what_the_first_is(
+    hass: HomeAssistant, freezer: Any, ocr: bool
+) -> None:
+    """Two entries on one contract tick together, and the one that asks
+    second is answered from the first one's failure. It raised no notice, and
+    on Ecofix never took the archive's reading of the card."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    first, second = _entry(), _entry()
+    snap = make_snapshot(supplier="ecofix", contract="ecofix_flexy")
+    archived = ArchivedCard(snapshot=snap, read_by_ocr=True) if ocr else None
+    registry = ir.async_get(hass)
+    for entry in (first, second):
+        entry.add_to_hass(hass)
+        coord = BePricesCoordinator(hass, entry)
+        if not ocr:
+            coord._snapshot = _fake_snapshot()
+        await _refresh_with_unreadable_card(hass, entry, archived, coord)
+        assert coord.card_read_by_ocr is ocr
+        issue = "card_read_by_ocr" if ocr else "extractor_unreadable"
+        assert registry.async_get_issue(DOMAIN, f"{issue}_{entry.entry_id}")
 
 
 async def test_a_row_the_card_itself_was_read_from_raises_no_ocr_notice(
@@ -5368,8 +5398,8 @@ async def test_evict_shared_caches_drops_rows_for_tuple(hass: HomeAssistant) -> 
     _shared_snapshots(hass)[key_other] = _SharedSnapshot(
         snapshot=snap, fetched_at=fetched_at, probe_key="theirs"
     )
-    _shared_failed_fetches(hass)[key_us] = (fetched_at, "ours-error", 1)
-    _shared_failed_fetches(hass)[key_other] = (fetched_at, "theirs-error", 1)
+    _shared_failed_fetches(hass)[key_us] = _failed_fetch(fetched_at, "ours-error")
+    _shared_failed_fetches(hass)[key_other] = _failed_fetch(fetched_at, "theirs-error")
     monthly = _monthly_snapshots(hass)
     monthly[("eneco", "power_fix", "wallonia", "2026-01")] = snap
     monthly[("bolt", "bolt_fix", "wallonia", "2026-01")] = snap
