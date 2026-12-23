@@ -116,7 +116,9 @@ from .const import (
     METER_EXCLUSIVE_NIGHT,
     SUPPLIER_ENECO,
 )
-from .fees import bills_capacity
+from .fees import (
+    bills_capacity,
+)
 from .flow_schemas_meters import _bill_schema, _not_a_bill
 from .flow_switch import (
     _another_contract,

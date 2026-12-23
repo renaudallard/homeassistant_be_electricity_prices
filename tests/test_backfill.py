@@ -192,7 +192,9 @@ def test_compensation_kva_invalid_inputs_clamp_to_zero() -> None:
     negative. backfill's own _solar_kva used to hold this branch while the
     regime and region halves lived 580 lines away and in coordinator; the
     whole gate is now one function that all three cost paths call."""
-    from custom_components.be_electricity_prices.fees import _compensation_kva
+    from custom_components.be_electricity_prices.fees import (
+        _compensation_kva,
+    )
 
     eligible = {"solar_regime": "compensation", "region": "wallonia"}
     e_missing = SimpleNamespace(data={**eligible})

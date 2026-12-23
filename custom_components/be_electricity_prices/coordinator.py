@@ -74,7 +74,6 @@ from .coordinator_snapshot import _SnapshotMixin
 from .coordinator_spots import _SpotsMixin
 from .coordinator_tick import _TickMixin
 from .energy_meters import memoise_meter_reads
-from .fees import FirstYearVolume
 from .meter_warm import KeptRows
 from .month_registers import RegisterSource
 from .providers import (
@@ -96,6 +95,9 @@ from .snapshot_store import (
     _shared_snapshots,
 )
 from .synergrid import RlpWeights, SppWeights
+from .welcome_credit import (
+    FirstYearVolume,
+)
 
 _LOGGER = logging.getLogger(__name__)
 

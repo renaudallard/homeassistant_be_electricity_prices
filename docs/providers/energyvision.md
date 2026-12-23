@@ -770,7 +770,7 @@ kind always carries never binds on it. The other October cards keep the pro-rata
 without the cap and grant nothing. The anniversary lump's cap is what the first contract
 year itself charged, from the start date to the day before the anniversary. That year
 straddles 1 January, so no window the lump lands in holds it; the year-to-date walk and the
-backfill walk it on its own (`lump_held_to_first_year`, `fees.py`, through
+backfill walk it on its own (`lump_held_to_first_year`, `welcome_credit.py`, through
 `first_year_charges`, `first_year.py`), stretching only the days they could not price, and
 hold the lump to that figure in every window, so it keeps one value after the anniversary
 and the months of that year add up to it. Measured on the window instead, stretched to a
@@ -784,7 +784,7 @@ it quotes. It binds only on a small connection.
 The Walloon cards word the same rules in French (*"accordée après douze (12) mois complets
 de consommation ininterrompue"*) but print no amount, so nothing reads them.
 
-`_welcome_credit_eur` (`fees.py`) implements exactly that, and the year-to-date engine
+`_welcome_credit_eur` (`welcome_credit.py`) implements exactly that, and the year-to-date engine
 subtracts it through the one finaliser every branch returns by. Three gates matter:
 
 - **No contract start date, no credit.** There is no first year to place it in, so every

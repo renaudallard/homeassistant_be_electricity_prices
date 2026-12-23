@@ -87,11 +87,8 @@ from .coordinator_data import (
 from .coordinator_persist import settings_digest
 from .energy_meters import noting_failed_reads
 from .fees import (
-    FirstYearVolume,
     billed_peak_for,
     bills_capacity,
-    grants_a_welcome_credit,
-    last_credited_day,
 )
 from .first_year import first_year_volume
 from .period_cards import period_card
@@ -110,6 +107,11 @@ from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
 from .spot_stats import index_window_start, own_day_ahead, quarter_start
 from .synergrid import RlpWeights, SppWeights
+from .welcome_credit import (
+    FirstYearVolume,
+    grants_a_welcome_credit,
+    last_credited_day,
+)
 from .year_end_cost import _compute_year_end_cost
 from .ytd_cost import _compute_current_year_cost, window_welcome_credit
 

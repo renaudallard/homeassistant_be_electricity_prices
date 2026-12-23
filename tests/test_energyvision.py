@@ -1200,7 +1200,9 @@ def test_a_february_2026_signing_is_credited_at_its_anniversary_only() -> None:
     """A GS1800V signed on 10 February 2026 gets its 300 EUR on the settlement
     invoice after a year, not 0,82 EUR a day from the start: nothing in the
     2026 bill, the whole of it in 2027's."""
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     feb = _tiered(_TIERED_1800, "energyvision_tiered_1800_feb.pdf")
     start = date(2026, 2, 10)

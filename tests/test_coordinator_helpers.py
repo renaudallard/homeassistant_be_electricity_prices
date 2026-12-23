@@ -310,7 +310,9 @@ def test_walloon_fixed_term_is_not_billed_on_the_impact_tariff() -> None:
     Every per-kWh leg already read the tariff mode. This fixed leg did not, so
     the term was billed on all four costing paths at once, 14 to 27 EUR/yr
     depending on the DSO."""
-    from custom_components.be_electricity_prices.fees import _annual_static_fees
+    from custom_components.be_electricity_prices.fees import (
+        _annual_static_fees,
+    )
     from custom_components.be_electricity_prices.providers import engie
     from tests import fixture_text
 
@@ -621,7 +623,9 @@ def test_the_flemish_network_ceiling_caps_the_capacity_charge() -> None:
     capacity term dominates was billed straight through the cap. It binds
     under about 470 kWh a year at the 2026 rates and the regulated 2,5 kW
     floor: a garage box or a second home, not a household."""
-    from custom_components.be_electricity_prices.fees import _capped_capacity_annual
+    from custom_components.be_electricity_prices.fees import (
+        _capped_capacity_annual,
+    )
 
     overlay = DsoOverlay(
         distribution_single=0.0535329,
@@ -684,7 +688,9 @@ def test_a_brussels_connection_above_13_kva_is_billed_its_own_band() -> None:
     A 3x400 V / 25 A residential connection is 17,3 kVA, so a household with a
     heat pump or a charger sits above the line and was billed the smaller term
     plus an OSP fee capped at the 13 kVA row."""
-    from custom_components.be_electricity_prices.fees import _annual_static_fees
+    from custom_components.be_electricity_prices.fees import (
+        _annual_static_fees,
+    )
     from custom_components.be_electricity_prices.providers import engie
     from tests import fixture_text
 
@@ -8737,7 +8743,9 @@ def test_the_sensor_and_the_backfill_resolve_the_same_reset() -> None:
 
 
 def test_brussels_osp_fee_selects_configured_tier() -> None:
-    from custom_components.be_electricity_prices.fees import _brussels_osp_fee
+    from custom_components.be_electricity_prices.fees import (
+        _brussels_osp_fee,
+    )
     from custom_components.be_electricity_prices.providers.base import DsoOverlay
 
     overlay = DsoOverlay(
@@ -12906,7 +12914,9 @@ async def test_ytd_capacity_honours_the_vreg_ceiling(hass: HomeAssistant) -> Non
     small enough for the capacity term to dominate. The two figures sit side
     by side, and only one of them was the bill.
     """
-    from custom_components.be_electricity_prices.fees import _capped_capacity_annual
+    from custom_components.be_electricity_prices.fees import (
+        _capped_capacity_annual,
+    )
     from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
 
     snap = make_snapshot(
@@ -14328,7 +14338,9 @@ def test_the_vreg_ceiling_and_its_network_term_share_a_vat_basis() -> None:
     about 88 EUR of headroom on a 3500 kWh connection, in the one direction
     that stops the cap biting.
     """
-    from custom_components.be_electricity_prices.fees import _capped_capacity_annual
+    from custom_components.be_electricity_prices.fees import (
+        _capped_capacity_annual,
+    )
     from custom_components.be_electricity_prices.providers._resolve import apply_vat
 
     overlay = DsoOverlay(
@@ -14703,7 +14715,9 @@ def _credit(
     today: date,
     eligible: float = 900.0,
 ) -> float:
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     return _welcome_credit_eur(
         make_snapshot(welcome_credit_eur=amount),
@@ -14779,7 +14793,9 @@ def test_a_credit_stated_per_kwh_is_measured_on_the_volume() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     def _credit(kwh: float, cap: float | None = None) -> float:
         snap = make_snapshot(
@@ -14819,7 +14835,7 @@ def test_a_per_kwh_welcome_credit_rides_the_first_year_not_the_window() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _welcome_credit_eur,
         first_year_net_kwh,
     )
@@ -14873,7 +14889,9 @@ def test_the_first_year_volume_nets_only_where_the_meter_nets() -> None:
     is nothing to net. Netting on all three credited a 3500 kWh site
     exporting 2500 on 1000 kWh of ristourne, 123,23 EUR under the card.
     """
-    from custom_components.be_electricity_prices.fees import first_year_net_kwh
+    from custom_components.be_electricity_prices.welcome_credit import (
+        first_year_net_kwh,
+    )
 
     # Compensation, a fifth put back over the window: four fifths of the year.
     assert first_year_net_kwh(
@@ -14916,7 +14934,7 @@ def test_an_anniversary_credit_waits_as_long_as_the_card_says() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _months_after,
         _welcome_credit_eur,
     )
@@ -14977,7 +14995,7 @@ def test_a_percentage_campaign_is_credited_against_the_realised_rate() -> None:
         WELCOME_CREDIT_ANNIVERSARY,
         WELCOME_CREDIT_PRO_RATA,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _welcome_credit_eur,
         window_energy_rate,
     )
@@ -15151,7 +15169,7 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
         backfill_cost,
         compare_quote,
         coordinator_costs,
-        fees,
+        welcome_credit,
         ytd_cost,
     )
 
@@ -15175,7 +15193,7 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
         assert "window_welcome_credit(" in inspect.getsource(func)
 
     # The year-ahead forwarder is the deliberate exception.
-    ahead = inspect.getsource(fees._year_ahead_welcome_credit)
+    ahead = inspect.getsource(welcome_credit._year_ahead_welcome_credit)
     assert "_welcome_credit_eur(" in ahead
     assert "first_year_net_kwh(" not in ahead
 
@@ -15197,8 +15215,8 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         backfill_window,
         compare_quote,
         coordinator_costs,
-        fees,
         projected_cost,
+        welcome_credit,
         ytd_cost,
     )
     from tests import compare_page_calls
@@ -15207,7 +15225,7 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         (ytd_cost.window_welcome_credit, "metered=metered"),
         (compare_quote._ytd_welcome_credit, "metered=metered"),
         (compare_quote._annual_welcome_credit, "metered=metered"),
-        (fees._year_ahead_welcome_credit, "metered=metered"),
+        (welcome_credit._year_ahead_welcome_credit, "metered=metered"),
         (backfill_cost._accrue_cost, "metered=ctx.first_year"),
     )
     for forwarder, hands_on in forwarders:
@@ -15242,7 +15260,7 @@ def test_the_feed_in_bonus_rides_the_first_years_export_outside_the_cap() -> Non
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _welcome_credit_eur,
         _year_ahead_welcome_credit,
         grants_a_welcome_credit,
@@ -15311,9 +15329,11 @@ def test_a_free_volume_valued_at_the_card_rate_takes_the_energy_vat() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
     from custom_components.be_electricity_prices.providers._rates import FixedRates
     from custom_components.be_electricity_prices.providers._resolve import apply_vat
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     card = make_snapshot(
         energy=FixedRates(single=0.2),
@@ -15682,7 +15702,9 @@ def test_anniversary_credit_lands_whole_in_the_window_that_holds_it() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     snap = make_snapshot(
         welcome_credit_eur=120.0, welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY
@@ -15719,7 +15741,9 @@ def test_a_capped_anniversary_lump_is_held_to_a_year_of_eligible_charges() -> No
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
 
     snap = replace(
         make_snapshot(
@@ -15752,7 +15776,9 @@ async def test_a_capped_lump_takes_its_first_years_charges_as_its_ceiling() -> N
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import lump_held_to_first_year
+    from custom_components.be_electricity_prices.welcome_credit import (
+        lump_held_to_first_year,
+    )
 
     capped = replace(
         make_snapshot(
@@ -16325,7 +16351,9 @@ async def test_a_closed_first_year_is_read_once_for_what_it_metered(
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import FirstYearVolume
+    from custom_components.be_electricity_prices.welcome_credit import (
+        FirstYearVolume,
+    )
 
     card = make_snapshot(
         welcome_credit_eur_per_kwh=0.05,
@@ -16388,7 +16416,9 @@ async def test_a_first_year_read_is_kept_only_once_closed_and_answered(
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import FirstYearVolume
+    from custom_components.be_electricity_prices.welcome_credit import (
+        FirstYearVolume,
+    )
 
     card = make_snapshot(
         welcome_credit_eur_per_kwh=0.05,
@@ -16447,7 +16477,9 @@ async def test_each_side_of_a_closed_first_year_stands_on_its_own(
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import FirstYearVolume
+    from custom_components.be_electricity_prices.welcome_credit import (
+        FirstYearVolume,
+    )
 
     card = make_snapshot(
         welcome_credit_eur_per_kwh=0.05,
@@ -16595,7 +16627,9 @@ def test_the_months_share_rides_the_same_first_year_as_the_year() -> None:
     from custom_components.be_electricity_prices.coordinator_costs import (
         credit_before_month,
     )
-    from custom_components.be_electricity_prices.fees import FirstYearVolume
+    from custom_components.be_electricity_prices.welcome_credit import (
+        FirstYearVolume,
+    )
     from custom_components.be_electricity_prices.ytd_cost import (
         window_welcome_credit,
     )
@@ -17196,7 +17230,7 @@ def test_a_year_ahead_quote_reaches_the_wait_the_card_states() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _year_ahead_welcome_credit,
     )
 
@@ -17246,10 +17280,12 @@ def test_a_volume_cashback_is_valued_at_the_rate_its_card_names() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import _welcome_credit_eur
     from custom_components.be_electricity_prices.providers._rates import (
         DynamicRates,
         FixedRates,
+    )
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
     )
 
     def credited(snapshot: Any, realised: float) -> float:
@@ -17335,7 +17371,9 @@ async def test_a_cold_tick_does_not_credit_a_campaign_off_the_wrong_month(
     credits a March cohort a campaign it was never offered, and the figure then
     disappears on the next tick when the archive answers."""
     from custom_components.be_electricity_prices.const import WELCOME_CREDIT_PRO_RATA
-    from custom_components.be_electricity_prices.fees import grants_a_welcome_credit
+    from custom_components.be_electricity_prices.welcome_credit import (
+        grants_a_welcome_credit,
+    )
 
     freezer.move_to("2026-09-10 12:00:00+02:00")
 
@@ -17750,7 +17788,7 @@ def test_year_ahead_welcome_credit_covers_a_fresh_signing_and_a_running_year() -
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _year_ahead_welcome_credit,
     )
 

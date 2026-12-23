@@ -73,19 +73,13 @@ from .const import (
 )
 from .day_night import day_start_for
 from .fees import (
-    FirstYearVolume,
     _annual_static_fees,
     _compensation_kva,
     _compute_capacity,
     _compute_prosumer,
     _dso_prosumer_monthly_fee,
-    _welcome_credit_eur,
-    _year_ahead_welcome_credit,
     bills_gross_network,
-    first_year_net_kwh,
-    grants_a_welcome_credit,
     gross_network_rebate,
-    window_energy_rate,
 )
 from .first_year import first_year_volume
 from .meter_daily import (
@@ -94,6 +88,14 @@ from .meter_daily import (
 )
 from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
 from .signing_month import _parse_iso_date
+from .welcome_credit import (
+    FirstYearVolume,
+    _welcome_credit_eur,
+    _year_ahead_welcome_credit,
+    first_year_net_kwh,
+    grants_a_welcome_credit,
+    window_energy_rate,
+)
 
 # Each meter register's own all-in rate, weighted by the consumption shape and
 # by the export shape (compare_weighting._register_rates), in the order of
@@ -123,7 +125,7 @@ def _annual_bill(
 
     ``welcome_credit_eur`` is a one-off credit the period grants, subtracted
     last, after every regime's arithmetic: the card's welcome credit for a
-    first subscription year (:func:`fees._year_ahead_welcome_credit`), which
+    first subscription year (:func:`welcome_credit._year_ahead_welcome_credit`), which
     the caller resolves because only it knows whose first year the period is.
 
     ``fee_proration`` scales the EUR/year fee components (1.0 for a
@@ -368,7 +370,7 @@ def _grants_a_welcome_credit(snapshot: Any) -> bool:
     Delegates rather than restating the test: this file spelled out the two
     EUR halves, and 0.27.2's percentage campaign and kWh cashback set neither,
     so both comparison columns and the projection quoted every campaign card
-    at no credit. :func:`fees.grants_a_welcome_credit` is the one place that
+    at no credit. :func:`welcome_credit.grants_a_welcome_credit` is the one place that
     question is answered now, beside the leaf that has to agree with it.
     """
     return grants_a_welcome_credit(snapshot)
@@ -483,7 +485,7 @@ def _annual_welcome_credit(
     month's card for the household's own contract, and the card itself for a
     candidate, since a new customer signing today is granted what today's card
     prints. ``start`` is the entry's own start date for the own contract and
-    the quote date for a candidate (see :func:`fees._year_ahead_welcome_credit`
+    the quote date for a candidate (see :func:`welcome_credit._year_ahead_welcome_credit`
     for the window). A card that grants nothing costs no walk at all.
 
     The cap is measured against what the year would charge for the supplier's

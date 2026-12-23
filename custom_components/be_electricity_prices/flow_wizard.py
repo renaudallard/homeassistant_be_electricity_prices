@@ -76,7 +76,10 @@ from .const import (
     SUPPLIER_CUSTOM,
     SUPPLIER_ENECO,
 )
-from .fees import bills_capacity, compensation_lacks_kva
+from .fees import (
+    bills_capacity,
+    compensation_lacks_kva,
+)
 from .flow_card_answers import _CardAnswersMixin
 from .flow_contracts import (
     _contract_has_spot_injection,

@@ -73,7 +73,9 @@ from .cohort import _cohort_legs
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
 from .energy_meters import memoise_meter_reads, noting_failed_reads
-from .fees import bills_capacity
+from .fees import (
+    bills_capacity,
+)
 from .meter_daily import _resolve_daily_kwh
 from .meter_hourly import _metered_sides
 from .providers import get as get_extractor

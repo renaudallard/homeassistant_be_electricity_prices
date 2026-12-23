@@ -80,7 +80,9 @@ from .energy_meters import (
     _recorder_daily_kwh,
 )
 from .entry_answers import bills_without_domicile
-from .fees import billed_peak_for
+from .fees import (
+    billed_peak_for,
+)
 from .flow_contracts import _contract_is_month_indexed
 from .fluvius import ensure_analog_surcharge
 from .meter_daily import _measured_kwh

@@ -2875,7 +2875,9 @@ def test_an_earlier_contract_recorded_before_the_double_flow_question_takes_it()
     before the switch lost the article 81 cap on the gross draws. A copy that
     answered keeps its own answer: the meter may have changed with the
     contract."""
-    from custom_components.be_electricity_prices.fees import bills_gross_network
+    from custom_components.be_electricity_prices.fees import (
+        bills_gross_network,
+    )
 
     held = _held(
         "engie", "engie_easy_variable", solar_regime="compensation", solar_kva=5.0

@@ -28,7 +28,7 @@ measured over it.
 
 EnergyVision's April to June 2026 cards cap the credit they pay at the
 anniversary at what that first year charged for the components it may come
-off (``fees.lump_held_to_first_year``), and Mega's per-kWh half rides what it
+off (``welcome_credit.lump_held_to_first_year``), and Mega's per-kWh half rides what it
 drew. That year straddles 1 January, so it is walked or read on its own by
 the year-to-date bill, a calendar year at a time on each year's own load
 curve, and kept once it is over.
@@ -54,18 +54,18 @@ from .const import (
     SOLAR_REGIME_NONE,
 )
 from .energy_meters import _bills_injection, _kwh_sensor_ids, noting_failed_reads
-from .fees import (
+from .meter_daily import _measured_kwh
+from .providers.base import SupplierExtractor, SupplierSnapshot
+from .signing_card import held_signing_day
+from .signing_month import _parse_iso_date, _tariff_card_month
+from .snapshot_store import cached_month_card
+from .welcome_credit import (
     FirstYearVolume,
     _months_after,
     first_year_net_kwh,
     grants_a_welcome_credit,
     last_credited_day,
 )
-from .meter_daily import _measured_kwh
-from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_card import held_signing_day
-from .signing_month import _parse_iso_date, _tariff_card_month
-from .snapshot_store import cached_month_card
 
 
 def first_year_last_day(start: date) -> date:
@@ -269,7 +269,7 @@ async def first_year_volume(
     """What the first contract year metered, for the welcome credit
     ``snapshot`` grants a window from ``window_start``, once that year has
     closed; ``None`` while it runs, which leaves the credit on the trailing
-    year's estimate (``fees.first_year_net_kwh``).
+    year's estimate (``welcome_credit.first_year_net_kwh``).
 
     The card measures the credit's per-kWh half over that year, "pour votre
     premiere annee de consommation nette", so once it has closed what is

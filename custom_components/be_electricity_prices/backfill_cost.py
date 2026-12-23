@@ -73,16 +73,11 @@ from .fees import (
     _capped_capacity_year_eur,
     _compensation_kva,
     _prosumer_monthly_fee,
-    _welcome_credit_eur,
     billed_peak_for,
     billed_peak_on,
     bills_gross_network,
     days_in_year,
-    first_year_net_kwh,
     gross_network_rebate,
-    in_first_contract_year,
-    lump_held_to_first_year,
-    window_energy_rate,
 )
 from .first_year import first_year_charges
 from .injection import _historical_injection_rate, _injection_is_spot_formula
@@ -114,6 +109,13 @@ from .spot_stats import (
     own_day_ahead,
 )
 from .synergrid import SppWeights
+from .welcome_credit import (
+    _welcome_credit_eur,
+    first_year_net_kwh,
+    in_first_contract_year,
+    lump_held_to_first_year,
+    window_energy_rate,
+)
 from .ytd_legs import _dso_prosumer_day
 
 if TYPE_CHECKING:

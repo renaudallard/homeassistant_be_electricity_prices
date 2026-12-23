@@ -778,7 +778,9 @@ def test_a_card_printing_no_ceiling_stays_capped_into_the_next_year() -> None:
         DOMAIN,
         DSO_FLUVIUS_ANTWERPEN,
     )
-    from custom_components.be_electricity_prices.fees import _compute_capacity
+    from custom_components.be_electricity_prices.fees import (
+        _compute_capacity,
+    )
     from custom_components.be_electricity_prices.providers.base import (
         DsoOverlay,
         TaxOverlay,

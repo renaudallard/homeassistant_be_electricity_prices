@@ -2830,7 +2830,7 @@ def test_zen_fixed_credits_its_feed_in_bonus_for_the_whole_contract() -> None:
     from custom_components.be_electricity_prices.coordinator_costs import (
         credit_accrued_before,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _welcome_credit_eur,
         last_credited_day,
     )
@@ -3014,7 +3014,7 @@ def test_october_2026_ristourne_is_read_and_paid_from_the_first_invoice() -> Non
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_PRO_RATA,
     )
-    from custom_components.be_electricity_prices.fees import (
+    from custom_components.be_electricity_prices.welcome_credit import (
         _year_ahead_welcome_credit,
     )
 

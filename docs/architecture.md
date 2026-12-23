@@ -102,6 +102,7 @@ relative to that package directory.
 | `cohort_green.py` | The green energy cost a signed leg pays beside it on a card that carries it in its energy row: read off the newest card that still printed it; past a card it cannot read it fetches nothing more and carries on only through the cards it already holds. |
 | `injection.py` | The injection taxonomy: which shape a card is, the per-slot rate shared by the live scalar and the YTD walk, and the historical rate. |
 | `fees.py` | Standing charges: capacity tariff, Brussels OSP, prosumer forfait, and the annual static-fee sum the three cost paths share. |
+| `welcome_credit.py` | The one-off credit a new contract is granted: its worth, the days it falls due on and the ceiling it is held to. |
 | `ytd_cost.py` | The year-to-date cost walk itself: which months it covers, what each is billed on, and the total the sensor publishes. |
 | `first_year.py` | What the first contract year charged for the components a welcome credit may come off, walked on its own for a lump capped at it (`first_year_charges`), a calendar year at a time on each year's load curve (`_year_pieces`), and what it metered, the volume a per-kWh credit, a percentage credit and a feed-in bonus ride once that year has closed (`first_year_volume`), each kept on the coordinator once that year is over. |
 | `ytd_energy.py` | The two legs that have to replay the year hour by hour: the energy a spot-priced contract is billed at, and the feed-in credit settled the same way. |

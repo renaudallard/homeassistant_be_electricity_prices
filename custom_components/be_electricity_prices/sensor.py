@@ -76,7 +76,9 @@ from .coordinator import (
     supplier_device_info,
 )
 from .coordinator_data import CoordinatorData
-from .fees import bills_capacity
+from .fees import (
+    bills_capacity,
+)
 from .flow_contracts import _contract_kind, _ranking_candidates
 from .sensor_values import (
     _current_field,

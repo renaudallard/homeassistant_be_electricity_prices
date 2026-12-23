@@ -59,7 +59,10 @@ from .const import (
 )
 from .day_night import day_start_for
 from .energy_meters import _hourly_injection_sensors
-from .fees import bills_gross_network, gross_network_rebate, in_first_contract_year
+from .fees import (
+    bills_gross_network,
+    gross_network_rebate,
+)
 from .injection import (
     _historical_injection_rate,
     _injection_hourly_on_cohort,
@@ -93,6 +96,9 @@ from .spot_stats import (
     _spp_injection_spot,
 )
 from .synergrid import RlpWeights, SppWeights
+from .welcome_credit import (
+    in_first_contract_year,
+)
 from .ytd_legs import _dso_prosumer_day
 
 _LOGGER = logging.getLogger(__name__)

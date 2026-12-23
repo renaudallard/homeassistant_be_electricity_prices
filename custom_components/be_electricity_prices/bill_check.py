@@ -84,7 +84,9 @@ from .const import (
 )
 from .contract_periods import current_period_start
 from .coordinator import BePricesCoordinator, supplier_device_info
-from .fees import _walloon_fixed_term_applies
+from .fees import (
+    _walloon_fixed_term_applies,
+)
 from .flow_schemas_meters import _meter_energy
 from .markdown_text import escape_markdown
 from .pricing import (

@@ -2346,11 +2346,11 @@ def test_a_card_without_a_campaign_names_no_signing_month() -> None:
 def test_a_free_volume_is_valued_at_the_rate_its_card_names(
     fixture: str, contract: str, rate: float | None
 ) -> None:
-    from custom_components.be_electricity_prices.fees import (
-        _year_ahead_welcome_credit,
-    )
     from custom_components.be_electricity_prices.pricing import (
         static_energy_eur_per_kwh,
+    )
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _year_ahead_welcome_credit,
     )
 
     snap = parse_snapshot(contract, fixture_text(fixture), "wallonia")

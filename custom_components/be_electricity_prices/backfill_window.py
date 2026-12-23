@@ -81,7 +81,6 @@ from .contract_periods import (
 )
 from .coordinator import BePricesCoordinator
 from .day_night import day_start_for
-from .fees import FirstYearVolume
 from .first_year import first_year_volume
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet
 from .injection import _injection_hourly_on_cohort
@@ -110,6 +109,9 @@ from .spot_stats import (
     spots_available,
 )
 from .synergrid import RlpWeights, SppWeights
+from .welcome_credit import (
+    FirstYearVolume,
+)
 
 _LOGGER = logging.getLogger(__name__)
 

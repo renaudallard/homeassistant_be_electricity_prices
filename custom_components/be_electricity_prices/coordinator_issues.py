@@ -68,8 +68,6 @@ from .const import (
 from .fees import (
     _compensation_kva,
     compensation_lacks_kva,
-    grants_a_welcome_credit,
-    last_credited_day,
 )
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
@@ -84,6 +82,10 @@ from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )
 from .spot_stats import spots_available
+from .welcome_credit import (
+    grants_a_welcome_credit,
+    last_credited_day,
+)
 
 # Every Repairs issue this integration raises, by the kind its id opens with.
 # The ids embed the entry id and only a ticking coordinator resolves them, so

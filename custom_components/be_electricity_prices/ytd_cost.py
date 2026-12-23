@@ -70,15 +70,6 @@ from .const import (
     SOLAR_REGIME_INJECTION,
 )
 from .day_night import day_start_for
-from .fees import (
-    FirstYearVolume,
-    _welcome_credit_eur,
-    first_year_net_kwh,
-    grants_a_welcome_credit,
-    in_first_contract_year,
-    lump_held_to_first_year,
-    window_energy_rate,
-)
 from .first_year import first_year_charges, first_year_volume
 from .injection import (
     _historical_injection_rate,
@@ -110,6 +101,15 @@ from .spot_stats import (
 from .synergrid import (
     RlpWeights,
     SppWeights,
+)
+from .welcome_credit import (
+    FirstYearVolume,
+    _welcome_credit_eur,
+    first_year_net_kwh,
+    grants_a_welcome_credit,
+    in_first_contract_year,
+    lump_held_to_first_year,
+    window_energy_rate,
 )
 from .ytd_energy import (
     _record_network,

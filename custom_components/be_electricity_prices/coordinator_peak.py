@@ -51,7 +51,10 @@ from .const import (
     CONF_CAPACITY_MODE,
     CONF_CAPACITY_PEAK_SENSOR,
 )
-from .fees import billed_peak_for, bills_capacity
+from .fees import (
+    billed_peak_for,
+    bills_capacity,
+)
 from .fluvius import capacity_floor_kw
 from .peak_statistics import recorded_monthly_peaks
 from .providers.base import SupplierSnapshot

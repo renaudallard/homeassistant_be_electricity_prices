@@ -93,7 +93,12 @@ from .creg_ev import (
 from .energy_fund import ensure_energy_fund, ensure_energy_fund_archive
 from .energy_meters import noting_failed_reads
 from .excise_law import ensure_excise_law
-from .fees import _compute_capacity, _compute_prosumer, bills_capacity, days_in_year
+from .fees import (
+    _compute_capacity,
+    _compute_prosumer,
+    bills_capacity,
+    days_in_year,
+)
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet
 from .injection import (
     _compute_injection_price,

@@ -19,7 +19,9 @@ from custom_components.be_electricity_prices.cohort import (
     _cohort_legs,
     _effective_snapshot_for_month,
 )
-from custom_components.be_electricity_prices.fees import yearly_fixed_fee_for_meter
+from custom_components.be_electricity_prices.fees import (
+    yearly_fixed_fee_for_meter,
+)
 from custom_components.be_electricity_prices.flow_schemas import _signed_rate_schema
 from custom_components.be_electricity_prices.flow_wizard import _WizardStepsMixin
 from custom_components.be_electricity_prices.providers import EXTRACTORS

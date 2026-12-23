@@ -858,7 +858,7 @@ A card may grant a one-off credit to a new customer's first year. It is an invoi
 rather than a tariff, so it is subtracted from the bill after every component of it, and
 only when the entry carries a contract start date: without one there is no first year to
 place it in. `SupplierSnapshot` carries the amount and the rule its card states
-(`welcome_credit_kind`), and `_welcome_credit_eur` (`fees.py`) applies it:
+(`welcome_credit_kind`), and `_welcome_credit_eur` (`welcome_credit.py`) applies it:
 
 | kind | who | grant | cap |
 | --- | --- | --- | --- |
@@ -879,7 +879,7 @@ Mega's Zen Fixed and Smart Flex, and their pro twins, grant the ristourne *"apre
 mois ininterrompus de consommation ... et octroyee sur la premiere facture de
 regularisation apres cette periode"* where every other card says douze.
 `welcome_credit_after_months` holds it, `ristourne_wait_months` (`_mega_overlays.py`) reads
-it, and `_months_after` (`fees.py`) counts in whole calendar months because the card does.
+it, and `_months_after` (`welcome_credit.py`) counts in whole calendar months because the card does.
 It moves only WHEN the lump lands, never how much: the amount is measured over the first
 year, which is a different sentence on the same card. Paying at a flat 365 days put a
 December signing's 320,65 EUR in the calendar year before the one it was paid in.
@@ -900,7 +900,7 @@ the export never comes off. Taking it off on all three credited a 3500 kWh site 
 2500 on 1000 kWh of ristourne, 123,23 EUR under what the card grants it.
 
 That volume is the first contract YEAR's, not the window being shown. `first_year_net_kwh`
-(`fees.py`) resolves it from the entry's own yearly figure (`entry_annual_kwh`, the same
+(`welcome_credit.py`) resolves it from the entry's own yearly figure (`entry_annual_kwh`, the same
 cascade the excise band and the volume tier read) scaled by the window's export share, and
 the accrual inside `_welcome_credit_eur` is what places the result in the window. The three
 windowed callers, the year-to-date sensor, the backfill accrual and the compare page's
@@ -1016,12 +1016,12 @@ conclusion d'un contrat Luminus Comfy Electricite en septembre 2026"*, or as a v
 Both need a rate to become money, and each takes the rate its own sentence names.
 
 The percentage takes the household's OWN realised rate over the window
-(`window_energy_rate`, `fees.py`): the supplier's energy component divided by what the
+(`window_energy_rate`, `welcome_credit.py`): the supplier's energy component divided by what the
 window drew. Its sentence names both registers (*"en heures pleines et creuses"*), and a
 realised rate is what makes that work on every rate shape, blending a bi-hourly card by
 the hours actually drawn rather than needing register weights, and a variable or
 spot-priced card by what it really billed. It is measured over the contract's own
-first-year days inside the window (`in_first_contract_year`, `fees.py`), which the
+first-year days inside the window (`in_first_contract_year`, `welcome_credit.py`), which the
 year-to-date walks and the backfill each sum beside the window's total: the campaign is a
 share of what that contract charged, and the window's months before the start carry a
 rate it was never a share of. Measured over the whole window, a Luminus Comfy signing on
