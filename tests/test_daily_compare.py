@@ -1491,6 +1491,40 @@ async def test_last_year_s_year_to_date_is_not_shown_as_this_year_s(
         assert ("with_ytd" in result["data_schema"].schema) is not shown
 
 
+async def test_a_ranking_run_over_new_year_shows_no_year_so_far(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A night's run that starts before midnight on 31 December walks the year
+    then ending, whatever the hour it is done at: stamped with that hour, the
+    year's figures were shown as the new one's so far."""
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    freezer.move_to("2026-12-31 23:57:00+01:00")
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+
+    async def slow(_self: Any, _sweep: Any, *candidate: Any) -> RankedRow:
+        freezer.tick(timedelta(minutes=5))
+        return RankedRow(str(candidate), 900.0, ytd=None)
+
+    with (
+        patch.object(_SweepEngine, "_sweep_one", slow),
+        patch(
+            "custom_components.be_electricity_prices.ytd_cost"
+            "._compute_current_year_cost",
+            AsyncMock(return_value=987.65),
+        ),
+    ):
+        result = await _SweepEngine(hass, entry, {}).run_full_sweep(coord)
+    assert isinstance(result, DailyCompare)
+    assert dt_util.now().year == 2027
+    assert [row.ytd for row in result.rows if row.is_own] == [987.65]
+    assert [row.ytd for row in result.current_rows if row.is_own] == [None]
+
+
 async def test_a_ranking_hands_the_event_loop_a_turn_per_row(
     hass: HomeAssistant,
 ) -> None:

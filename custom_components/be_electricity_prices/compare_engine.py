@@ -444,6 +444,10 @@ class _SweepEngine(_HouseholdMixin):
         # Read before anything is priced: an edit landing during the sweep
         # reloads the entry, and the ranking belongs to the settings it ran on.
         inputs = settings_digest(self.config_entry)
+        # And to the day it started, which every row's year runs to: stamped at
+        # the end, one that went past midnight on 31 December showed last
+        # year's figures as this year's so far.
+        started = dt_util.utcnow()
         # Every night is a new sweep, so it starts from the shared cache and
         # its probe rather than from the cards an earlier night held.
         evict_sweep_rows(self.hass, self.config_entry.entry_id)
@@ -539,7 +543,7 @@ class _SweepEngine(_HouseholdMixin):
             own=own.annual if own is not None else None,
             priced=sum(1 for r in rows if r.annual is not None and not r.is_own),
             total=len(sweep["candidates"]),
-            ran_at=dt_util.utcnow(),
+            ran_at=started,
             inputs=inputs,
             basis=_ranking_basis(
                 sweep["household"].placeholders,
