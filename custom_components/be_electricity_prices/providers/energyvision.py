@@ -255,19 +255,18 @@ async def fetch(
         # 2026 cards on 1 October while the October ones had sat in its
         # 2026-09 folder since the 30th. A card named for a month before
         # this one sends the fetch to where this month's card would be
-        # filed, the archive's own lookup, and back to the linked card when
-        # nothing is there yet or the lookup fails: the page's card is what
-        # the fetch served before.
+        # filed, the archive's own lookup, then last month's, which the
+        # entry has billed on until this month's is up, and back to the
+        # linked card when neither is there or the lookup fails.
         linked = _card_month(url)
-        today = dt_util.now().date()
-        running = date(today.year, today.month, 1)
-        if linked is not None and linked < running:
+        running = dt_util.now().date().replace(day=1)
+        for month in (running, (running - timedelta(days=1)).replace(day=1)):
+            if linked is None or linked >= month:
+                break
             try:
-                newer = await _archived_card(
-                    session, contract_id, card, region, running
-                )
+                newer = await _archived_card(session, contract_id, card, region, month)
             except ExtractorError:
-                newer = None
+                break
             if newer is not None:
                 return newer
     text = await fetch_pdf_text_layout(session, url)

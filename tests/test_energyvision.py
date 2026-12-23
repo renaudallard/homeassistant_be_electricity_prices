@@ -1659,6 +1659,34 @@ async def test_a_page_lagging_the_upload_is_read_past(
     assert asked == ([] if linked.startswith("EV-1026") else [date(2026, 10, 1)])
 
 
+async def test_a_page_two_months_behind_serves_last_month_s_card(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Brusol's page still linked November 2026's card on 23 December, with
+    December's read past it since 30 November: until January's was up, the
+    entry went back to November's on 1 January."""
+    from custom_components.be_electricity_prices.providers import energyvision as ev
+
+    freezer.move_to("2027-01-01 10:00:00+01:00")
+
+    async def resolve(*_args: Any) -> str:
+        return (
+            "https://www.brusol.be/sites/default/files/2026-10/EV-1126-GRS-BXL-nl.pdf"
+        )
+
+    async def archived(*args: Any) -> Any:
+        return "december" if args[-1] == date(2026, 12, 1) else None
+
+    async def text(_session: Any, url: str) -> str:
+        return url
+
+    monkeypatch.setattr(ev, "_resolve_card_url", resolve)
+    monkeypatch.setattr(ev, "_archived_card", archived)
+    monkeypatch.setattr(ev, "fetch_pdf_text_layout", text)
+    monkeypatch.setattr(ev, "parse_snapshot", lambda *_a, **_k: _Card("linked"))
+    assert await ev.fetch(None, _GRS, "brussels") == "december"  # type: ignore[arg-type]
+
+
 async def test_the_newest_card_a_page_links_is_resolved(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
