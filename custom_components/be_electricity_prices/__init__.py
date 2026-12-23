@@ -214,7 +214,7 @@ async def async_setup(
 
     async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed)
     # Administrators only, as backfill is. A refresh drops the failure backoff
-    # and the month cards and fetches the card again whatever its age, and
+    # and fetches the card and the month cards again whatever their age, and
     # clear_history throws away the day-ahead prices the year to date replays:
     # they are fetched again from 1 January on the household's own ENTSO-E
     # key, and the hours before it are not fetched again at all. An

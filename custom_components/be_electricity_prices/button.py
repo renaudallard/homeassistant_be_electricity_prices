@@ -63,8 +63,8 @@ async def async_setup_entry(
 
 
 class RefreshButton(CoordinatorEntity[BePricesCoordinator], ButtonEntity):
-    """Fetch the card again, past its age. Not what the refresh action drops
-    besides, the month cards and the day-ahead prices, which stays with
+    """Fetch the card again, past its age. Not what the refresh action reads
+    again besides, the month cards and the day-ahead prices, which stays with
     administrators."""
 
     _attr_has_entity_name = True

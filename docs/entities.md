@@ -40,7 +40,7 @@ PLATFORMS = ("sensor", "binary_sensor", "button")
 The button platform holds one diagnostic button, Refresh tariff card
 (`button.py`, unique id `{entry_id}_refresh`), as in the gas integration. It
 fetches the card again and nothing else (`async_refetch_card`): the month cards
-and day-ahead prices the `refresh` action drops stay with administrators. Any
+and day-ahead prices the `refresh` action reads again stay with administrators. Any
 user allowed to press a button can press it, so a press within
 `MIN_FETCH_INTERVAL` (a quarter of an hour) of the last full tick, or of the
 last press, is refused with `refresh_pressed_recently`, which says when it can
@@ -751,10 +751,12 @@ Iterates `async_loaded_entries(DOMAIN)`, or only the entry `entry_id` names
 translated `no_loaded_entry_with_id` error), and calls
 `coordinator.async_force_refresh(clear_history=...)` on each, skipping any
 entry whose `runtime_data` is still absent mid-reload
-(`services.py`). It drops the cached supplier snapshot, the ENTSO-E spot
-cache of today and tomorrow and the month cards the year-to-date cost is
-billed on, and re-fetches them immediately, clearing a transient fetch error
-without waiting for the next hourly tick. The cache of past spot prices the
+(`services.py`). It fetches the supplier's card, the month cards the
+year-to-date cost is billed on and the ENTSO-E prices of today and tomorrow
+again, clearing a transient fetch error without waiting for the next hourly
+tick. The card held, and each month's (`recall_monthly_rows`,
+`snapshot_store.py`), stays until the new one is read. The cache of past spot
+prices the
 year-to-date walk replays is kept: only `clear_history` drops it
 (`_historical_spots`, `_historical_spot_quarters`, `_complete_spot_days`,
 `_spot_day_retry_at` and `_quarter_grid_days`, `coordinator.py`), since
@@ -762,8 +764,8 @@ refilling it re-fetches every day of the year-to-date window.
 
 It is registered with `async_register_admin_service`, as `backfill_statistics`
 is, so a user who is not an administrator is refused and an automation, which
-has no user, is not. Every call drops the failure backoff and the month cards
-and fetches the card again whatever its age, and `clear_history` refetches the
+has no user, is not. Every call drops the failure backoff and fetches the card and
+the month cards again whatever their age, and `clear_history` refetches the
 year to date from ENTSO-E on the household's own key, while the hours before 1
 January are not fetched again at all.
 

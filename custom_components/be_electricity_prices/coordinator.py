@@ -641,8 +641,8 @@ class BePricesCoordinator(
     def async_refetch_card(self) -> None:
         """Fetch the card again, past its age, on a tick asked now: what the
         refresh button does. Not the month cards and day-ahead prices the
-        refresh action drops, which stays with administrators, since any user
-        may press a button. Counted as a fetch from the press, so presses
+        refresh action reads again, which stays with administrators, since any
+        user may press a button. Counted as a fetch from the press, so presses
         arriving before the tick begins are held as well."""
         self._last_fetch_at = self.hass.loop.time()
         self._force_refresh = True
