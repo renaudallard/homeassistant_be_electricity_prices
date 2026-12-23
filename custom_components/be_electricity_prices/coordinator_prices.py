@@ -255,7 +255,7 @@ class _PricesMixin:
             self._snapshot, self.entry
         ) or _injection_needs_month_spot(self._snapshot, self.entry):
             # Static-energy contract whose injection carries its own index:
-            # Cociter Variable per hour, energie.be Vast on the month's
+            # a Bolt fixed card per hour, energie.be Vast on the month's
             # Belpex_SPP. The energy is priced without a spot, so
             # a spot failure (missing key, ENTSO-E outage) must NOT tear
             # the entry down: only the

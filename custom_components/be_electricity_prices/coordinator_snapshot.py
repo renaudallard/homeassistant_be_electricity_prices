@@ -792,9 +792,10 @@ class _SnapshotMixin:
         taken only if nothing is held or it is a later card than the one held
         (``_newer_card``). Unlike a withdrawn product's last card it is no
         answer, so a failure's Repairs card stays up, and it is dated to the
-        first day of its month with no probe key: the snapshot reads as old,
-        no sibling takes it for a fresh card, and the next refresh asks the
-        supplier.
+        first day of its month with no probe key: past that day the snapshot
+        reads as old, no sibling takes it for a fresh card, and the next
+        refresh asks the supplier. On the 1st itself it stands for a card
+        read that day, for the TTL.
         """
         self._archive_asked = True
         try:
