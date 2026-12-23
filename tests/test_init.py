@@ -660,6 +660,7 @@ async def test_a_setup_that_fails_before_the_first_refresh_leaves_no_coordinator
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert not hasattr(entry, "runtime_data")
+    assert not entry.update_listeners
 
 
 # ---- entities an options change stops creating --------------------------------
@@ -705,6 +706,81 @@ def _ev_entity(hass: HomeAssistant, entry: Any) -> er.RegistryEntry | None:
         ),
         None,
     )
+
+
+async def test_settings_saved_while_the_entry_is_set_up_are_applied(
+    hass: HomeAssistant,
+) -> None:
+    """The update listener was registered after the first refresh: an edit
+    saved while the first card was being read reloaded nothing, so the entry
+    showed the new contract and went on with the old one, and its next tick
+    filed the old card under the new contract for every entry on it."""
+    from contextlib import ExitStack
+
+    from custom_components.be_electricity_prices.const import CONF_CONTRACT
+    from tests import make_snapshot, make_stub_extractor
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    old = entry.data[CONF_CONTRACT]
+    asked: list[str] = []
+
+    async def _fetch(_session: Any, contract: str, *_a: Any, **_k: Any) -> Any:
+        asked.append(contract)
+        if len(asked) == 1:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_CONTRACT: "power_flex"}
+            )
+        return make_snapshot(publication_label=contract)
+
+    patches = await _setup_with_ev_box(hass, entry)
+    with ExitStack() as stack:
+        for p in patches[1:]:
+            stack.enter_context(p)
+        stack.enter_context(
+            patch(
+                f"{_MODULE}.coordinator_snapshot.get_extractor",
+                return_value=make_stub_extractor(fetch=_fetch),
+            )
+        )
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        coordinator = entry.runtime_data
+        assert old != "power_flex"
+        assert coordinator._supplier_tuple[1] == "power_flex"
+        assert coordinator._snapshot.publication_label == "power_flex"
+        assert asked == [old, "power_flex"]
+        assert len(entry.update_listeners) == 1
+
+
+async def test_a_card_of_the_contract_before_an_edit_is_not_offered(
+    hass: HomeAssistant,
+) -> None:
+    """Between the edit and the reload it causes, a tick of the coordinator
+    that is about to go asks for the new contract's card, and must not put
+    forward its own, still under a day old."""
+    from custom_components.be_electricity_prices.const import CONF_CONTRACT
+    from tests import make_snapshot, make_stub_extractor
+
+    entry = make_entry()
+    entry.add_to_hass(hass)
+
+    async def _fetch(_session: Any, contract: str, *_a: Any, **_k: Any) -> Any:
+        return make_snapshot(publication_label=contract)
+
+    coordinator = BePricesCoordinator(hass, entry)
+    with patch(
+        f"{_MODULE}.coordinator_snapshot.get_extractor",
+        return_value=make_stub_extractor(fetch=_fetch),
+    ):
+        await coordinator._refresh_from_supplier()
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_CONTRACT: "power_flex"}
+        )
+        await coordinator._refresh_from_supplier()
+    assert coordinator._snapshot is not None
+    assert coordinator._snapshot.publication_label == "power_flex"
 
 
 async def test_an_entity_the_options_stop_creating_leaves_the_registry(

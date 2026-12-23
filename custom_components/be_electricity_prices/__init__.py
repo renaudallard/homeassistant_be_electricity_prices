@@ -484,6 +484,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
     # with the attribute being absent, which it is until this line, after a
     # setup that failed below, and after an unload.
     entry.runtime_data = coordinator
+    # Before the first refresh too: settings saved while it runs were never
+    # applied, the entry showing one contract and billing another. The reload
+    # waits for this setup to end.
+    stop_listening = entry.add_update_listener(_async_options_updated)
     try:
         await coordinator.async_load_persistent()
         await coordinator.async_config_entry_first_refresh()
@@ -497,6 +501,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
         # leaves no coordinator on the entry, the way Home Assistant drops it
         # on unload.
         if not coordinator.card_unreadable:
+            stop_listening()
             object.__delattr__(entry, "runtime_data")
             raise
     except BaseException:
@@ -504,6 +509,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
         # the setup before the retry above; Home Assistant deletes the
         # attribute only when unloading an entry that loaded, so take it
         # back here too rather than leave a coordinator that never ran.
+        stop_listening()
         object.__delattr__(entry, "runtime_data")
         raise
 
@@ -517,7 +523,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
             f"{DOMAIN}_meter_reads_{entry.entry_id}",
         )
 
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    entry.async_on_unload(stop_listening)
     clear_unless_checked(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

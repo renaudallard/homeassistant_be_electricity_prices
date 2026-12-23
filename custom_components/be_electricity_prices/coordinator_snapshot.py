@@ -549,6 +549,9 @@ class _SnapshotMixin:
                 # whole TTL and its siblings took it with the notice cleared.
                 and not self._card_read_by_ocr
                 and not (replayed and self._snapshot_probe_key is None)
+                # Settings saved since this coordinator started name another
+                # contract, until the reload they cause: its card is not one.
+                and self._shared_key() == self._supplier_tuple
                 else None
             ),
             local_is_stale=replayed,
