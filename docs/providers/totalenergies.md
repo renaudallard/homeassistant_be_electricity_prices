@@ -558,9 +558,13 @@ and the card's 22,74 is billed once, as 21,17 of energy plus 1,57 of contributio
 The price is the contract's for its term, contribution included, so
 `TaxOverlay.renewables_signed` marks such a card and a contract signed on it keeps
 its 1,57 with its 21,17 (`green_cost_beside`, `cohort_green.py`) instead of each
-later card's figure. A price typed as the signed one is the contract's too, so no
-contribution is billed beside it, and the box in Edit settings shows the card's
-22,74.
+later card's figure. A price typed as the signed one is the contract's and holds the
+contribution too, so that card's figure comes off each one typed (`_manual_energy_leg`)
+and is billed beside it, whichever boxes were filled. Up to 2026.12.40 Edit settings
+showed the card's 21,17 instead, and one typed back as shown is read as that. The
+boxes now show the current card's figures as the contract states its own
+(`_card_figures`): 22,74 to one signed on such a card, 21,17 to one signed before
+October 2026, whose card printed the contribution beside the price.
 A printed rate holds the footnote's figure once, while a formula holds it in its
 base before VAT, and the base is grossed up by then. How much comes off that base
 depends on the card's month, read from its title. The October 2026 cards bill the

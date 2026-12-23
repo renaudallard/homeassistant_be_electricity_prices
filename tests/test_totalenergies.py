@@ -3189,15 +3189,29 @@ def test_a_crafted_statement_is_read_in_time(crafted: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("typed", "signed_on", "energy", "contribution"),
+    ("typed", "signed_on", "prices", "contribution"),
     [
-        # The price the card prints, 22,74 with its 1,57 of contribution.
-        ({}, "2026-10-05", 0.2117, 0.0157),
+        # The prices the card prints, less its 1,57 of contribution.
+        ({}, "2026-10-05", (0.2117, 0.2295, 0.1962), 0.0157),
         # A typed price is the contract's, which includes it too.
-        ({"manual_energy_single": 0.22}, "2026-10-05", 0.22, 0.0),
-        ({"manual_yearly_fee": 10.0}, "2026-10-05", 0.2117, 0.0157),
+        (
+            {"manual_energy_single": 0.22},
+            "2026-10-05",
+            (0.2043, 0.2295, 0.1962),
+            0.0157,
+        ),
+        # One of a day and night pair, the other off the card.
+        ({"manual_energy_peak": 0.24}, "2026-10-05", (0.2117, 0.2243, 0.1962), 0.0157),
+        # As Edit settings showed the card's own up to 2026.12.40.
+        (
+            {"manual_energy_single": 0.2117},
+            "2026-10-05",
+            (0.2117, 0.2295, 0.1962),
+            0.0157,
+        ),
+        ({"manual_yearly_fee": 10.0}, "2026-10-05", (0.2117, 0.2295, 0.1962), 0.0157),
         # Typed for a contract signed on today's card.
-        ({"manual_energy_single": 0.22}, "2026-12-05", 0.22, 0.0),
+        ({"manual_energy_single": 0.22}, "2026-12-05", (0.2, 0.2295, 0.1962), 0.02),
     ],
 )
 async def test_a_contract_keeps_the_green_contribution_in_its_price(
@@ -3205,7 +3219,7 @@ async def test_a_contract_keeps_the_green_contribution_in_its_price(
     freezer: Any,
     typed: dict[str, Any],
     signed_on: str,
-    energy: float,
+    prices: tuple[float, float, float],
     contribution: float,
 ) -> None:
     """ "Le prix de l'énergie consommée est fixé pendant la période
@@ -3250,8 +3264,9 @@ async def test_a_contract_keeps_the_green_contribution_in_its_price(
             *args, date(2026, 12, 1), today, entry
         )
     for billed in (live, month):
-        assert isinstance(billed.energy, FixedRates)
-        assert billed.energy.single == pytest.approx(energy)
+        energy = billed.energy
+        assert isinstance(energy, FixedRates)
+        assert (energy.single, energy.peak, energy.offpeak) == pytest.approx(prices)
         assert billed.taxes.flanders_renewables == pytest.approx(contribution)
         assert billed.taxes.federal_excise == today.taxes.federal_excise
 

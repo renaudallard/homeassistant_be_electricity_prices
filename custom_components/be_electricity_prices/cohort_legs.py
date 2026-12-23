@@ -76,7 +76,10 @@ from .spot_stats import spots_available
 
 
 def _manual_energy_leg(
-    entry: ConfigEntry, card: EnergyRates, card_vat_rate: float = 0.0
+    entry: ConfigEntry,
+    card: EnergyRates,
+    card_vat_rate: float = 0.0,
+    included: float = 0.0,
 ) -> EnergyRates | None:
     """Overlay a hand-entered signing rate onto ``card``, or ``None``.
 
@@ -101,8 +104,23 @@ def _manual_energy_leg(
     fee. ``card_vat_rate`` is the rate the card was published at, read before
     ``apply_vat`` resolves it away; 0.0 (the default) means a VAT-inclusive
     card, where the two bases coincide and nothing changes.
+
+    ``included`` is the green contribution the prices of the card signed on
+    hold and ``card`` leaves out (``renewables_signed``). The contract states
+    its price with it, so it comes off a typed one too, and the leg is billed
+    beside the contribution whichever of its boxes were typed.
     """
     energy = card
+
+    def price(typed: Any, held: float | None) -> float:
+        """A typed price as the leg holds it, ``held`` the card's. One equal
+        to the card's without the contribution was copied from Edit settings,
+        which showed it so up to 2026.12.40."""
+        figure = float(typed)
+        if included and held is not None and abs(figure - held) < 1e-6:
+            return held
+        return figure - included
+
     # Every box on the signed_rate step is optional and the step tells the
     # user "leave blank to keep the retrieved card's value". Honour that PER
     # FIELD: a blank box falls back to that card's value, not to zero.
@@ -122,9 +140,14 @@ def _manual_energy_leg(
         # A typed base is the formula's, as the contract states it, and the
         # green option the household took stays on top of it.
         green = energy.green_option_base
+        option = green or 0.0
         return DynamicRates(
             factor=float(factor) if factor is not None else energy.factor,
-            base=(float(base) + (green or 0.0) if base is not None else energy.base),
+            base=(
+                price(base, energy.base - option) + option
+                if base is not None
+                else energy.base
+            ),
             yearly_fixed_fee=fee,
             quarter_hourly=energy.quarter_hourly,
             green_option_base=green,
@@ -160,7 +183,9 @@ def _manual_energy_leg(
         lift = (energy.tier_base or 0.0) + (energy.green_option_base or 0.0)
         overrides: dict[str, Any] = {
             "factor": share * float(factor) if factor is not None else energy.factor,
-            "base": share * float(base) + lift if base is not None else energy.base,
+            "base": (
+                share * price(base, None) + lift if base is not None else energy.base
+            ),
             "yearly_fixed_fee": fee,
         }
         if (
@@ -205,11 +230,19 @@ def _manual_energy_leg(
         # the card prints would keep it from.
         banded = single is None and peak is None and offpeak is None
         return FixedRates(
-            single=float(single) if single is not None else energy.single,
-            peak=float(peak) if peak is not None else energy.peak,
-            offpeak=float(offpeak) if offpeak is not None else energy.offpeak,
+            single=(
+                price(single, energy.single) if single is not None else energy.single
+            ),
+            peak=price(peak, energy.peak) if peak is not None else energy.peak,
+            offpeak=(
+                price(offpeak, energy.offpeak)
+                if offpeak is not None
+                else energy.offpeak
+            ),
             exclusive_night=(
-                float(night) if night is not None else energy.exclusive_night
+                price(night, energy.exclusive_night)
+                if night is not None
+                else energy.exclusive_night
             ),
             yearly_fixed_fee=fee,
             # A card that prints a separate night-circuit standing charge

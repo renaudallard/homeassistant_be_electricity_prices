@@ -70,6 +70,7 @@ from .const import (
     CONF_YTD_FROM_CONTRACT_START,
     SUPPLIER_CUSTOM,
 )
+from .pricing import renewables_eur_per_kwh
 from .providers import holds_signing_card, takes_signing_rate
 from .providers._rates import (
     DynamicRates,
@@ -512,11 +513,15 @@ async def _cohort_legs(
     # re-priced to a spot-monthly leg billed them, 113 to 130 EUR a year of
     # energy plus the old contract's standing charge.
     taxes = current_snapshot.taxes
+    signing = archived_snap if start < this_month else current_snapshot
     manual = (
         _manual_energy_leg(
             entry,
             current_snapshot.energy if archived is None else archived,
             taxes.published_vat_rate or taxes.vat_rate,
+            0.0
+            if signing is None or not signing.taxes.renewables_signed
+            else renewables_eur_per_kwh(signing.taxes, region),
         )
         if takes_signing_rate(entry.data)
         else None
@@ -628,21 +633,17 @@ async def _cohort_legs(
     # blank with no signing card is filled from the current card, whose energy
     # row from November 2026 carries the cost already, so a month whose own
     # card prints it beside bills none there either.
-    # Every rate typed off a card whose prices include the cost
-    # (``renewables_signed``) carries it, as that card prints it.
-    typed = manual is not None and _typed_every_billed_rate(entry, manual)
-    beside = archived is not None or typed
-    signing = archived_snap if start < this_month else current_snapshot
+    beside = archived is not None or (
+        manual is not None and _typed_every_billed_rate(entry, manual)
+    )
     green_in_rate = (
-        signing is not None and signing.taxes.renewables_signed
-        if typed
-        else manual is not None
+        manual is not None
         and not beside
         and current_snapshot.taxes.renewables_in_energy
     )
     green_cost, green_unread = (
         (None, None)
-        if green_in_rate or not beside
+        if not beside
         else await green_cost_beside(
             hass,
             session,

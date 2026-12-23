@@ -6147,30 +6147,58 @@ async def test_card_fee_is_shown_with_vat_for_a_deducting_business(
     assert figures["card_single"] == "0.15 EUR/kWh"
 
 
-async def test_card_figures_show_the_price_the_card_prints(
-    hass: HomeAssistant,
+@pytest.mark.parametrize(
+    ("signed", "shown"),
+    [
+        # On today's card, on one that prints it so too, on one that prints
+        # it beside the price, and on one not read yet.
+        (None, "0.2274"),
+        (True, "0.2274"),
+        (False, "0.2117"),
+        ("unread", "0.2117"),
+    ],
+)
+async def test_card_figures_show_the_price_the_contract_states(
+    hass: HomeAssistant, signed: Any, shown: str
 ) -> None:
-    """TotalEnergies prints its prices with the green contribution in them,
-    which the entry holds apart. A contract states the printed figure."""
+    """TotalEnergies prints its prices since October 2026 with the green
+    contribution in them, which the entry holds apart. A contract states its
+    price as the card it was signed on does, and a typed one is read so."""
     from dataclasses import replace
 
+    from custom_components.be_electricity_prices import snapshot_store
     from custom_components.be_electricity_prices.config_flow import _card_figures
     from custom_components.be_electricity_prices.coordinator import (
         BePricesCoordinator,
     )
 
-    entry = _make_entry()
-    snapshot = _stub_snapshot("engie", "engie_pro_easy_fixed", 0.2117)
+    entry = make_entry(
+        region="flanders",
+        dso="fluvius_antwerpen",
+        contract_start_date=None if signed is None else "2026-03-01",
+    )
+    snapshot = _stub_snapshot("engie", "engie_easy_fixed", 0.2117)
     coord = BePricesCoordinator(hass, entry)
-    coord._snapshot = replace(
+    today = replace(
         snapshot,
         taxes=replace(
             snapshot.taxes, flanders_renewables=0.0157, renewables_signed=True
         ),
     )
+    coord._snapshot = today
     entry.runtime_data = coord
+    if isinstance(signed, bool):
+        key = snapshot_store._month_key(
+            entry.data["supplier"],
+            entry.data["contract"],
+            entry.data["region"],
+            date(2026, 3, 1),
+        )
+        snapshot_store._monthly_snapshots(hass)[key] = replace(
+            today, taxes=replace(today.taxes, renewables_signed=signed)
+        )
     figures = _card_figures(entry, entry.data)
-    assert figures["card_single"] == "0.2274 EUR/kWh"
+    assert figures["card_single"] == f"{shown} EUR/kWh"
     assert figures["card_factor"] == "-"
 
 

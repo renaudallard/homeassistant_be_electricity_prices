@@ -131,14 +131,16 @@ from .flow_switch import (
 )
 from .flow_wizard import _WizardStepsMixin
 from .peak_statistics import reads_dsmr_monthly_peak
-from .pricing import yearly_fixed_fee_for_meter
+from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
 from .providers import (
     get as get_extractor,
 )
 from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import card_formulas
-from .providers.base import ExtractorError
+from .providers.base import ExtractorError, SupplierSnapshot
+from .signing_month import signing_month_of
 from .snapshot_resolve import analog_answer, analog_meter
+from .snapshot_store import _month_held
 
 # ---- shared schema builders ---------------------------------------------------
 
@@ -169,7 +171,8 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
 
     Shown under each box so the household sees whether its contract states
     anything else, and in which scale and VAT basis to type it: a per-kWh
-    figure as the entry holds it, which is how a typed one is read, and the
+    figure as a typed one is read, which is as the entry holds it but for
+    the green contribution a contract may state inside it, and the
     fee including VAT, as its box asks. A deducting business holds its fee
     without VAT, so it is grossed back for the comparison. "-" where the
     entry has no card yet or the card has no such figure, so no box shows a
@@ -185,7 +188,9 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
 
     figures = dict.fromkeys((*_CARD_FIGURES, "card_fee", "card_month"), "-")
     coord = getattr(entry, "runtime_data", None)
-    snapshot = coord._snapshot if isinstance(coord, BePricesCoordinator) else None
+    if not isinstance(coord, BePricesCoordinator):
+        return figures
+    snapshot = coord._snapshot
     if snapshot is None or _another_contract(entry.data, data):
         return figures
     energy = snapshot.energy
@@ -202,14 +207,21 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
         shown["factor"] = [factor for factor, _ in pairs]
         shown["base"] = [base for _, base in pairs]
     taxes = snapshot.taxes
-    if taxes.renewables_signed:
-        # The card prints its prices with the green contribution in them, and
-        # so does the contract a figure is typed off.
-        included = (
-            taxes.flanders_renewables
-            + taxes.wallonia_renewables
-            + taxes.brussels_renewables
+    signed_on: SupplierSnapshot | None = snapshot
+    signing = signing_month_of(data)
+    if signing is not None and signing < dt_util.now().date().replace(day=1):
+        _held, signed_on = _month_held(
+            coord.hass,
+            entry.data[CONF_SUPPLIER],
+            entry.data[CONF_CONTRACT],
+            entry.data[CONF_REGION],
+            signing,
         )
+    if signed_on is not None and signed_on.taxes.renewables_signed:
+        # The contract states its prices as the card it was signed on prints
+        # them, with the green contribution in them, and one typed off it is
+        # read that way (``_manual_energy_leg``).
+        included = renewables_eur_per_kwh(taxes, entry.data[CONF_REGION])
         shown = {
             field: values if field == "factor" else [v + included for v in values]
             for field, values in shown.items()
