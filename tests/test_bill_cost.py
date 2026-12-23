@@ -802,6 +802,73 @@ async def test_a_consumption_meter_silent_all_window_is_named(
 
 
 @pytest.mark.parametrize(
+    ("dead", "wired"),
+    [
+        ("sensor.cons_day", {"solar_regime": "injection"}),
+        ("sensor.cons_night", {"solar_regime": "injection"}),
+        ("sensor.cons_night", {"solar_regime": "none"}),
+        (
+            "sensor.inj_night",
+            {
+                "solar_regime": "injection",
+                "injection_kwh": None,
+                "day_injection_kwh": "sensor.inj_day",
+                "night_injection_kwh": "sensor.inj_night",
+            },
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "energy",
+    [FixedRates(single=0.30), TimeOfUseRates(peak=0.35, transition=0.30, offpeak=0.25)],
+    ids=["per day", "hourly"],
+)
+async def test_the_dead_half_of_a_register_pair_is_named(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    energy: Any,
+    dead: str,
+    wired: dict[str, Any],
+) -> None:
+    """One register of a day/night pair records nothing, so the pair is not
+    billed. The answer named the feed-in meter for a dead half of the
+    consumption pair, which reported every day of the window, and nobody
+    without solar or for a dead half of the feed-in pair."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    snap = make_snapshot(energy=energy, injection=_FEED_IN)
+    entry = await _entry(
+        hass,
+        meter="bi",
+        consumption_kwh=None,
+        day_consumption_kwh="sensor.cons_day",
+        night_consumption_kwh="sensor.cons_night",
+        **wired,
+    )
+    entry.runtime_data._set_snapshot(snap)
+    daily = energy_meters._recorder_daily_kwh
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        return [] if entity_id == dead else _rows(entity_id, start, end, period)
+
+    with (
+        _offline({}),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        got = await _cost(
+            hass, entry.entry_id, "2026-02-01", "2026-04-30", hass_admin_user.id
+        )
+    assert got["covered"] is False
+    assert got["meters_silent"] == {dead: 89}
+    assert got["meters_not_read"] == []
+
+
+@pytest.mark.parametrize(
     ("contract", "stand_in"), [("power_fix", []), ("power_flex", ["2026-11"])]
 )
 async def test_a_withdrawn_product_bills_on_its_last_card_for_good(

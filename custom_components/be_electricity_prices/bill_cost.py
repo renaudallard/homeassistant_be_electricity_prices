@@ -245,16 +245,18 @@ async def _silent_meters(
     consumption's is named too, with the days before it, though the walk calls
     it whole (``_before_feed_in``). Read as the walk read them: hour by hour where it
     counted hours, a day then counted whole or in part, and per day
-    otherwise. That includes a walk that counted nothing, as the per-day one
-    does when the comparison left it no day to bill, a consumption meter
-    silent the whole window, and takes the fees-only floor."""
+    otherwise. That includes a walk that counted nothing, as either does when
+    no day is left to bill, a consumption meter silent the whole window or a
+    register pair with one half silent throughout, and takes the fees-only
+    floor."""
     if "hours_seen" not in breakdown:
         billed: dict[str, tuple[str, ...]] = {}
         days: set[date] = set()
         await _resolve_daily_kwh(
             hass, entry, end, start=start, billed=billed, silent_days=days
         )
-        named = billed.get("silent") or billed.get("injection", ())
+        # With no consumption meter wired the silent side has none to name.
+        named = billed["silent"] if "silent" in billed else billed.get("injection", ())
         return {sensor: len(days) for sensor in named} if days else {}
     sides = await _metered_sides(hass, entry, start, end)
     if sides is None:

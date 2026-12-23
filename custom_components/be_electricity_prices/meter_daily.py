@@ -205,12 +205,14 @@ async def _resolve_daily_kwh(
     off, under ``consumption`` and ``injection``, and those of a side that
     went silent under the other under ``silent``, of a pair the registers
     that did (:func:`_silent_sensors`): what the diagnostics name beside a
-    per-day bill. ``silent_days``, when given, is filled with the days that
+    per-day bill. A pair refused for a half that recorded nothing names that
+    half, under both. ``silent_days``, when given, is filled with the days that
     side did not report which the comparison acted on: a silent injection
     side's, billed without their feed-in, a silent consumption side's, left
     out of both, and with neither silent those before the feed-in meter's
-    first reading (:func:`_before_feed_in`). Such a call reads the recorder rather than the memo, which
-    keeps only the kWh.
+    first reading (:func:`_before_feed_in`); of a refused pair, the days its
+    other half reported. Such a call reads the recorder rather than the memo,
+    which keeps only the kWh.
 
     Returns ``None`` when no consumption meter is wired, when either side
     has an uncovered partial register wiring, or when no day is left to bill.
@@ -298,6 +300,10 @@ async def _resolve_daily_kwh(
                     # surviving band alone read a silent night register as a
                     # year that used no night energy, 32% under the real bill
                     # with every day counted as seen.
+                    if billed is not None:
+                        billed[side] = billed["silent"] = (night_id if d else day_id,)
+                    if silent_days is not None:
+                        silent_days.update(d or n)
                     return False
                 for day in days:
                     row = out.setdefault(day, [0.0, 0.0, 0.0, 0.0])
