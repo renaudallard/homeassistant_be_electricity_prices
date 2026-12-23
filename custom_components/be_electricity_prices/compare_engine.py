@@ -77,9 +77,10 @@ from .flow_contracts import (
     _ranking_candidates,
 )
 from .providers import get as get_extractor
-from .providers import offers_direct_debit, settlement_answer
+from .providers import settlement_answer
 from .providers._pdf import memoise_text_fetches
 from .providers._rates import DynamicRates, SpotMonthlyRates
+from .providers._resolve import prices_direct_debit
 from .providers._settle import has_unsettled_index
 from .spot_stats import own_day_ahead, quarter_start, spots_available
 
@@ -827,7 +828,7 @@ class _SweepEngine(_HouseholdMixin):
             feed_in_uncredited=_feed_in_left_out(card, credit, hh),
             # The target inherits the household's answer, which the entry
             # holds only where its own card asks the question.
-            direct_debit_assumed=offers_direct_debit(supplier, contract)
+            direct_debit_assumed=prices_direct_debit(snap)
             and CONF_DIRECT_DEBIT not in self.config_entry.data,
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,

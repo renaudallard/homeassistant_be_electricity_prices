@@ -440,6 +440,16 @@ def on_card_basis(snapshot: SupplierSnapshot, month: date, rate: float) -> float
     return rate * (1.0 + card_residential_vat(snapshot, month))
 
 
+def prices_direct_debit(snapshot: SupplierSnapshot) -> bool:
+    """Whether the card itself prices a direct-debit payer differently, which
+    a product flagged for it need not in every month."""
+    return (
+        snapshot.direct_debit_discount_eur is not None
+        or snapshot.welcome_credit_direct_debit_eur is not None
+        or snapshot.welcome_credit_requires_direct_debit
+    )
+
+
 def resolve_direct_debit(
     snapshot: SupplierSnapshot, *, direct_debit: bool
 ) -> SupplierSnapshot:
@@ -464,12 +474,11 @@ def resolve_direct_debit(
     otherwise pay the household to be supplied, which no card offers and
     which would flow straight into the yearly-cost sensors.
     """
+    if not prices_direct_debit(snapshot):
+        return snapshot
     discount = snapshot.direct_debit_discount_eur
     supplement = snapshot.welcome_credit_direct_debit_eur
-    conditional = snapshot.welcome_credit_requires_direct_debit
-    if discount is None and supplement is None and not conditional:
-        return snapshot
-    if conditional and not direct_debit:
+    if snapshot.welcome_credit_requires_direct_debit and not direct_debit:
         # The whole offer was conditional, so nothing survives: clearing only
         # the supplement would leave the base and the per-kWh leg crediting a
         # household the card grants nothing, worth 522,58 EUR on Cosy Flex at

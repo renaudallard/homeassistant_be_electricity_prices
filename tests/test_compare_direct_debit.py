@@ -140,7 +140,9 @@ async def test_the_sweep_tags_the_rows_it_priced_on_no_answer(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """End to end through the ranking page: an Eneco household was never asked,
-    so Mega's direct-debit cards are tagged and no other supplier's is."""
+    so a card that rewards direct debit is tagged and no other is, on a product
+    flagged for it either: none of Mega's residential cards of December 2026
+    asks for direct debit, and seven were tagged."""
     from dataclasses import replace
     from unittest.mock import AsyncMock, patch
 
@@ -150,6 +152,15 @@ async def test_the_sweep_tags_the_rows_it_priced_on_no_answer(
         EXTRACTORS,
         offers_direct_debit,
     )
+    from custom_components.be_electricity_prices.providers.base import (
+        SupplierSnapshot,
+    )
+
+    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+        card = _stub_snapshot("mega", "x", 0.16)
+        if contract != "mega_smart_fixed":
+            return card
+        return replace(card, welcome_credit_requires_direct_debit=True)
 
     freezer.move_to("2026-04-29 13:00:00+02:00")
     entry = make_entry(solar_regime="none")
@@ -165,6 +176,7 @@ async def test_the_sweep_tags_the_rows_it_priced_on_no_answer(
         )
         for sid, ext in EXTRACTORS.items()
     }
+    patched["mega"] = replace(EXTRACTORS["mega"], fetch=fetch, probe=None)
     with patch.dict(EXTRACTORS, patched):
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
@@ -183,8 +195,7 @@ async def test_the_sweep_tags_the_rows_it_priced_on_no_answer(
     ranking = ph["ranking"]
     rows = [line for line in ranking.splitlines() if line[:1].isdigit()]
     tagged = [line for line in rows if "`NO DIRECT DEBIT`" in line]
-    assert tagged, ranking
-    assert all("Mega" in line for line in tagged), tagged
-    assert any("Mega" not in line for line in rows)
+    assert ["Mega Smart Fixed" in line for line in tagged] == [True], ranking
     assert "priced as not paying by direct debit" in ranking
-    assert offers_direct_debit("mega", "mega_smart_fixed")
+    assert any("Mega Online Fixed" in line for line in rows), ranking
+    assert offers_direct_debit("mega", "mega_online_fixed")
