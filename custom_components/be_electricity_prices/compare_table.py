@@ -599,7 +599,7 @@ def _day_ahead_note(snapshot: Any, label: str, *, year: bool = False) -> str:
     published, for twelve months: Engie Dynamic against a fixed card was 72
     EUR a year dearer on a day at November 2026's level and 521 cheaper on one
     at April's. A month-indexed side holds the month so far, the period its
-    card bills. Its "per kWh now" figure is the one the year is priced at.
+    card bills. Its "price per kWh" figure is the one the year is priced at.
     """
     from .providers._rates import DynamicRates, SpotMonthlyRates
 

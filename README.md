@@ -1112,7 +1112,7 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   so you can quote *what if I were on bi-hourly billing under supplier
   X*, and a target that can settle per quarter-hour (Bolt's variable
   cards, Frank's dynamic tiers) asks which settlement to quote it on. The result page lists
-  per-kWh price now, a projected yearly bill computed from your
+  the per-kWh price the yearly bill uses, a projected yearly bill computed from your
   **measured rolling-year kWh** (recorder data from the consumption
   sensor configured in the meters step, scaled up when the window is
   short, or a fallback volume when there is too little history; under the

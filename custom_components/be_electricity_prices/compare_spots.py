@@ -108,7 +108,7 @@ def _household_spots(
     # it bills one flat rate per delivery month, and that month's mean is a
     # number the coordinator already computes. Pricing it off a single
     # day-ahead window instead makes the quote swing with the day the
-    # dialog happened to open, and prints a "per kWh now" for the user's
+    # dialog happened to open, and prints a "price per kWh" for the user's
     # OWN entry that contradicts their current_price sensor. Resolved
     # lazily and once: the month backfill is only worth its fetch when a
     # side actually bills on it, and a target's card is only known once its
