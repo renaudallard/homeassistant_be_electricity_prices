@@ -56,7 +56,8 @@ integration tracks these:
 - **GRS** ("Groene stroom", Brussels) - the same monthly index with no tranche in front of
   it, so it bills `1,12 x Belpex-RLP-M + 38 EUR/MWh` from the first kWh. Brusol's own
   product and the one any Brussels household can sign, where GS1800V asks for
-  EnergyVision/Brusol panels on the roof.
+  EnergyVision/Brusol panels on the roof. The ranking leaves GS1800V out in Brussels, and
+  GGS everywhere, for that reason (`Contract.existing_customers`).
 
 A product is published once per region, one card each (`-nl` for the Flemish cards,
 `-WAL-fr` for the Walloon one, `-BXL-nl` for the Brussels ones), so `_ContractDef`

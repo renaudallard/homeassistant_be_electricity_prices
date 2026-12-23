@@ -164,6 +164,11 @@ class Contract:
     green_option: bool = False
     # Sold where nobody is domiciled and billed so (Engie Empty House): not asked.
     non_domiciled: bool = False
+    # The regions where the supplier sells this product only to customers it
+    # already has, such as homes carrying its own solar panels. It can be set
+    # up and quoted on its own there, but the ranking leaves it out: the
+    # saving it publishes is one the household has to be able to sign for.
+    existing_customers: frozenset[str] = frozenset()
     # Set when the supplier has stopped selling this product: the first day
     # it was no longer offered. The contract-level twin of a supplier's
     # ``deprecated_until``, though not with its effects: the setup and edit

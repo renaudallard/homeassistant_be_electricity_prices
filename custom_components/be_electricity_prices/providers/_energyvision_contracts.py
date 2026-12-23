@@ -115,6 +115,8 @@ class _ContractDef:
     # ``last_card`` prints (``Contract.feed_in_floor_from``); None where
     # every issue read states its own.
     feed_in_floor_from: date | None = None
+    # ``Contract.existing_customers``.
+    existing_customers: frozenset[str] = frozenset()
 
     @property
     def regions(self) -> frozenset[str]:
@@ -185,8 +187,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # them, and its standing charge is its own: none on the April to
     # September 2026 cards and 70 from October, where the other two charge 50.
     #
-    # Who may take it differs too, which the config flow cannot express and
-    # the README says instead: Flanders and Wallonia sell it to any
+    # Who may take it differs too: Flanders and Wallonia sell it to any
     # residential customer, Brussels only to roofs already carrying
     # EnergyVision/Brusol panels.
     _ContractDef(
@@ -204,6 +205,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
                 archive_by_upload_month=True,
             ),
         },
+        existing_customers=frozenset({REGION_BRUSSELS}),
     ),
     _ContractDef(
         "energyvision_fixed_injection_3y",
@@ -231,6 +233,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "spot_monthly",
         "GGS",
         {REGION_FLANDERS: _FLANDERS_CARD},
+        existing_customers=frozenset({REGION_FLANDERS}),
     ),
     # The original Goedkope stroom, sold in Flanders until September 2025 on a
     # card that also prices gas, of which only the electricity is read. Its

@@ -1010,7 +1010,11 @@ last menu entry. It subclasses `_CompareStepsMixin` because it reuses
 the steps are separate. `_sweep_candidates` (`flow_contracts.py`) narrows to
 the entry's own `KIND_GROUP`, region and professional segment, and drops the
 entry's own contract - the opposite of the one-to-one picker, which keeps it on
-purpose. An empty cell aborts `compare_all_no_alternatives`, which is an answer
+purpose. It also drops what the household cannot sign: a product sold in the
+region to the supplier's existing customers alone
+(`Contract.existing_customers`), and one sold where nobody is domiciled
+(`Contract.non_domiciled`) unless the entry says so. The one-to-one page quotes
+both. An empty cell aborts `compare_all_no_alternatives`, which is an answer
 rather than a failure: a Brussels `tou` household has exactly one slot contract
 in the region and it is theirs.
 

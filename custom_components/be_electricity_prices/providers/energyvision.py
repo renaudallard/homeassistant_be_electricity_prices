@@ -928,6 +928,7 @@ EXTRACTOR = SupplierExtractor(
             direct_debit_discount=c.contract_id in _DIRECT_DEBIT,
             withdrawn=c.withdrawn,
             feed_in_floor_from=c.feed_in_floor_from,
+            existing_customers=c.existing_customers,
         )
         for c in _CONTRACTS
     ),

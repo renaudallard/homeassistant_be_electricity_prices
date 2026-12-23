@@ -48,6 +48,7 @@ from .const import (
     SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
 )
+from .entry_answers import _domicile_answer
 from .providers import (
     all_extractors,
     effective_kind,
@@ -237,11 +238,16 @@ def _contract_is_month_indexed(
 
 
 def _sweep_candidates(
-    region: str, group: str, professional: bool, own_contract: str
+    region: str,
+    group: str,
+    professional: bool,
+    own_contract: str,
+    *,
+    domiciled: bool = True,
 ) -> list[tuple[str, Contract, bool]]:
     """Every contract the ranking page may quote for this household.
 
-    The five conditions, and where each already existed for the 1:1 page:
+    The conditions, and where each already existed for the 1:1 page:
 
     * region, per CONTRACT and never ``SupplierExtractor.regions()``, which is
       only the union across a supplier's products;
@@ -250,10 +256,14 @@ def _sweep_candidates(
     * not a supplier on its way out of the market, since quoting a household
       into a contract about to be transferred away is never useful, nor a
       product the supplier has stopped selling;
+    * not a product this household cannot sign, which the 1:1 page quotes all
+      the same: one sold in the region to the supplier's existing customers
+      alone (``Contract.existing_customers``), or where nobody is domiciled
+      (``Contract.non_domiciled``) to a household that is (``domiciled``);
     * the same professional segment, for the reason
       ``_compare_contract_schema`` gives at length;
-    * the same kind group, which is the one condition the 1:1 page does NOT
-      apply: see ``KIND_GROUP``.
+    * the same kind group, which the 1:1 page does not apply either: see
+      ``KIND_GROUP``.
 
     ``own_contract`` is dropped because a ranking is a list of alternatives.
     That is the opposite of the 1:1 page, which keeps it on purpose so a
@@ -290,6 +300,8 @@ def _sweep_candidates(
             if c.professional != professional:
                 continue
             if c.id == own_contract or c.withdrawn is not None:
+                continue
+            if region in c.existing_customers or (c.non_domiciled and domiciled):
                 continue
             # Expanded only where the settlement changes the KIND, which is
             # Bolt: its variable card is a different rate kind read either
@@ -377,6 +389,7 @@ def _ranking_candidates(
         group,
         _entry_is_professional(data),
         data[CONF_CONTRACT],
+        domiciled=_domicile_answer(data),
     )
     if not candidates:
         # A real answer, not a failure: a Brussels time-of-use household has

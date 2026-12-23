@@ -1204,7 +1204,11 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   download, is what the budget is spent on.
   Rows that could not be priced are **shown, not dropped**, saying whether the
   card was unreadable or the supplier unreachable, because a missing row reads
-  as *not competitive* and that is the one thing it does not mean. Suppliers
+  as *not competitive* and that is the one thing it does not mean. A product
+  you could not sign is left out, though the one-off quote prices it:
+  EnergyVision's 1.800 kWh in Brussels, sold to homes with EnergyVision or
+  Brusol panels, its Goedkope groene stroom, supplied to existing customers,
+  and Engie Empty House unless you said nobody is domiciled there. Suppliers
   that publish nothing for your region and segment are not offered, and if your
   own contract is the only one of its kind where you live, the page says so
   instead of showing an empty table. A **year-to-date column** is offered as a

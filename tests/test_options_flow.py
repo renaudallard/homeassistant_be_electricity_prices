@@ -8479,7 +8479,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # static cell, at the 0,3 s an Engie card costs. TotalEnergies'
         # myDrive, withdrawn on 1 December 2026, comes out of each region's
         # static cell, and Impact, withdrawn the same day, out of Wallonia's.
-        ("flanders", "static", False): 61,
+        # Engie Empty House, sold where nobody is domiciled, comes out of each
+        # region's residential static cell for a household that is.
+        ("flanders", "static", False): 60,
         ("flanders", "static", True): 26,
         # 26 before EnergyVision's tiered range: GS1800V, GSVI3 and GSLP all
         # settle on a monthly index once their tranche is spent, so they land
@@ -8503,14 +8505,16 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # EnergyVision's Goedkope groene stroom adds one more tiered card,
         # inside the supplier's 9,1 s reservation. Wase Wind's Vol dynamisch
         # energiedelen adds one more, two cards read in about 3,6 s, so the
-        # supplier's reservation moved from 0,9 s to 4,0.
-        ("flanders", "spot", False): 49,
+        # supplier's reservation moved from 0,9 s to 4,0. EnergyVision's
+        # Goedkope groene stroom comes out again, supplied to its existing
+        # customers alone.
+        ("flanders", "spot", False): 48,
         ("flanders", "spot", True): 6,
         # TotalEnergies' myComfort Smart and Smart Fixe add two to each
         # region's residential slot cell, at the 12,8 s its cards already cost.
         ("flanders", "slot", False): 4,
         ("flanders", "slot", True): 1,
-        ("wallonia", "static", False): 49,
+        ("wallonia", "static", False): 48,
         ("wallonia", "static", True): 26,
         # 13 before EnergyVision's 1.800 kWh contract gained Wallonia, on
         # the French publication of the same card. Monthly-indexed, so the
@@ -8523,15 +8527,16 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # one fewer for the Fixed Impact they replaced.
         ("wallonia", "slot", False): 8,
         ("wallonia", "slot", True): 1,
-        ("brussels", "static", False): 26,
+        ("brussels", "static", False): 25,
         ("brussels", "static", True): 26,
         # 7 before EnergyVision's 1.800 kWh contract gained Brussels, where
         # it is published as Brusol on another site, and 8 before Brusol's
         # own Groene stroom joined it. Both settle on a monthly index, so
         # they land in the spot cell. No re-costing: the supplier's 9,1 s
         # reservation already covers its slowest card and neither of these
-        # is it.
-        ("brussels", "spot", False): 9,
+        # is it. The 1.800 kWh contract comes out again: its Brussels card is
+        # sold to homes already carrying EnergyVision or Brusol panels alone.
+        ("brussels", "spot", False): 8,
         ("brussels", "spot", True): 6,
         ("brussels", "slot", False): 3,
         ("brussels", "slot", True): 1,
@@ -8545,6 +8550,43 @@ def test_sweep_candidate_counts_per_cell() -> None:
         for professional in (False, True)
     }
     assert actual == expected
+
+
+def test_the_ranking_leaves_out_what_the_household_cannot_sign() -> None:
+    """The EnergyVision 1.800 kWh card of Brussels is for homes that already
+    carry its panels, and it was the cheapest row of both Brussels households
+    tried, so the saving published was one most could not have. Engie Empty
+    House is for a connection nobody lives at."""
+    from custom_components.be_electricity_prices.flow_contracts import (
+        _ranking_candidates,
+        _sweep_candidates,
+    )
+
+    def ids(region: str, group: str, **answers: bool) -> set[str]:
+        return {
+            c.id for _s, c, _q in _sweep_candidates(region, group, False, "", **answers)
+        }
+
+    assert "energyvision_tiered_1800" not in ids("brussels", "spot")
+    assert "energyvision_tiered_1800" in ids("wallonia", "spot") & ids(
+        "flanders", "spot"
+    )
+    assert "energyvision_goedkope_groene_stroom" not in ids("flanders", "spot")
+    assert "engie_empty_house" not in ids("flanders", "static")
+    assert "engie_empty_house" in ids("flanders", "static", domiciled=False)
+
+    for domiciled in (True, False):
+        ranked = _ranking_candidates(
+            {
+                "supplier": "eneco",
+                "contract": "power_flex",
+                "region": "flanders",
+                "domiciled": domiciled,
+            }
+        )
+        assert not isinstance(ranked, str)
+        listed = {c.id for _s, c, _q in ranked[1]}
+        assert ("engie_empty_house" in listed) is not domiciled
 
 
 def test_sweep_candidates_apply_every_condition() -> None:
