@@ -39,7 +39,9 @@ every indexed leg now carries what its period settled at (``is_settled``, the
 rule the month cache asks again by), and whose settlement (``settlement``,
 those figures alone) is not the one its history was last written on, has its
 price sensors written again by the backfill, where the recorder holds rows
-for it; the running cost already bills the settled price and is left alone.
+for it; the running cost already bills the settled price and is left alone,
+except a year's last month or quarter on an entry with no day-ahead source,
+which settles after the sensor restarted: bill_cost alone gives that one.
 Some cards never name what their month settled at: a feed-in on the month's
 solar-weighted mean (OCTA+, Frank, Energy Knights), which the integration
 works out from the day-ahead itself. So a month still to settle two weeks

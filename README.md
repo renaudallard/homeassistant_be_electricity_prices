@@ -1932,7 +1932,10 @@ is not checked at all, the feed-in counting only on the injection regime): a mon
 published it, or the next card names it) has its price sensors written again
 on the settled price, as this action writes them, and again only if that
 figure is later revised; `current_year_cost` already bills it and is left
-alone. A month still to settle two weeks after it closed is written on what
+alone (not a year's last month or quarter: with no day-ahead source that one is
+settled by a card of January, after the sensor restarted, so the year closes on
+the printed price, and the [bill_cost action](#be_electricity_pricesbill_cost-service) gives the settled
+figure). A month still to settle two weeks after it closed is written on what
 is known then (OCTA+'s, Frank's and Energy Knights' cards never name the
 solar-weighted mean their feed-in is credited on, which the integration works
 out itself), and again once it settles; a month written settled never goes
