@@ -110,6 +110,7 @@ from .meter_hourly import (
 )
 from .month_registers import (
     RegisterSource,
+    register_stamp,
     registers_for,
     registers_from,
     wants_month_registers,
@@ -321,6 +322,63 @@ class _HouseholdMixin:
         resolved = await self._resolve_quoted(target_entry, snap, hh.spot_dict)
         return meter, dso_mode, target_entry, resolved
 
+    def _typed_volumes(self) -> tuple[float, float] | None:
+        """The yearly draw and export typed on the what-if step, or None."""
+        drawn = self._compare.get(CONF_WHATIF_CONSUMPTION_KWH)
+        exported = self._compare.get(CONF_WHATIF_INJECTION_KWH)
+        if drawn is None or exported is None:
+            return None
+        return float(drawn), float(exported)
+
+    def _own_card(self, coord: Any, entry: ConfigEntry) -> SupplierSnapshot | None:
+        """The household's own card resolved for ``entry``, a what-if's proxy.
+
+        Its regime and volumes decide what a volume tranche covers: on the
+        coordinator's card, resolved on a netted register, EnergyVision's fixed
+        block covered every kWh of a year typed at 3.500, 284 EUR too low. The
+        custom supplier has no card to read again and drops its feed-in unless
+        ``entry.data`` says injection, so its is rebuilt from the proxy, or a
+        what-if credits nothing whatever the user picks. A failure keeps the
+        card as configured.
+        """
+        from .providers.custom import build_snapshot
+        from .snapshot_resolve import _resolve_snapshot
+
+        data = entry.data
+        try:
+            card = (
+                build_snapshot(data, data[CONF_REGION], data[CONF_DSO])
+                if data[CONF_SUPPLIER] == SUPPLIER_CUSTOM
+                else coord._snapshot_raw
+            )
+            if card is not None:
+                # A Bolt month is billed on the coordinator's own registers,
+                # which the proxy has no coordinator to read.
+                with registers_from(register_stamp(coord)):
+                    return _resolve_snapshot(entry, card)
+        except Exception as err:  # a quote is still owed on the card in hand
+            _LOGGER.debug("own card not resolved for a what-if: %s", err)
+        held: SupplierSnapshot | None = coord._snapshot
+        return held
+
+    async def _on_signed_legs(
+        self, entry: ConfigEntry, card: SupplierSnapshot
+    ) -> SupplierSnapshot:
+        """``card``, the household's own, on the legs its contract signed."""
+        from .cohort import _cohort_legs
+
+        data = entry.data
+        legs = await _cohort_legs(
+            self.hass,
+            async_get_clientsession(self.hass),
+            get_extractor(data[CONF_SUPPLIER]),
+            data[CONF_CONTRACT],
+            data[CONF_REGION],
+            entry,
+            card,
+        )
+        return legs.splice(card)
+
     async def _resolve_household(
         self,
         coord: Any,
@@ -378,8 +436,11 @@ class _HouseholdMixin:
         stored_regime = current.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE)
         regime = _effective_regime(current, self._compare)
         # The household's own side: its meter is a fact, not a hypothesis.
-        quote_entry = _quote_entry(self.config_entry, regime, meter=None)
-        overridden = quote_entry is not self.config_entry
+        volumes = self._typed_volumes()
+        quote_entry = _quote_entry(
+            self.config_entry, regime, meter=None, volumes=volumes
+        )
+        overridden = regime != stored_regime
 
         now_utc = dt_util.utcnow()
         today_local = dt_util.now().date()
@@ -567,12 +628,9 @@ class _HouseholdMixin:
         # step only offers them when no injection sensor is wired, which is
         # the wiring whose consumption register may already be netted, so
         # the typed figures are the only gross ones available.
-        typed_cons = self._compare.get(CONF_WHATIF_CONSUMPTION_KWH)
-        typed_inj = self._compare.get(CONF_WHATIF_INJECTION_KWH)
-        volumes_typed = typed_cons is not None and typed_inj is not None
-        if typed_cons is not None and typed_inj is not None:
-            annual_kwh = float(typed_cons)
-            rolling_inj_kwh = float(typed_inj)
+        volumes_typed = volumes is not None
+        if volumes is not None:
+            annual_kwh, rolling_inj_kwh = volumes
             consumption_source = "entered for the what-if"
 
         placeholders: dict[str, str] = {
@@ -647,44 +705,23 @@ class _HouseholdMixin:
         # spliced on here.
         raw_snapshot = coord._snapshot
         # The card the entry is actually configured on, which the baseline
-        # leg prices. Only the expert custom supplier builds its snapshot
-        # out of entry.data, so only there can the what-if card and the
-        # configured one differ at all.
+        # leg prices, on the volumes the page bills.
         baseline_snapshot = current_snapshot
-        if overridden and current[CONF_SUPPLIER] == SUPPLIER_CUSTOM:
-            # That supplier has no card to fetch, and its injection block is
-            # dropped unless entry.data says injection, so a what-if has to
-            # rebuild it from the proxy or the custom side credits nothing
-            # whatever the user picks. Resolve it the way the coordinator
-            # does: build_snapshot returns the card ex-VAT with the entered
-            # rate on taxes, and nothing else grosses the fixed fees.
-            from .providers.custom import build_snapshot
-            from .snapshot_resolve import _resolve_snapshot
-
-            # A failure keeps the configured snapshot.
-            with contextlib.suppress(Exception):
-                current_snapshot = _resolve_snapshot(
-                    quote_entry, build_snapshot(quote_entry.data, region, dso)
-                )
-        if current_snapshot is not None:
-            from .cohort import _cohort_legs
-
-            legs = await _cohort_legs(
-                self.hass,
-                async_get_clientsession(self.hass),
-                get_extractor(current[CONF_SUPPLIER]),
-                current[CONF_CONTRACT],
-                region,
-                quote_entry,
-                current_snapshot,
+        baseline_entry = self.config_entry
+        if volumes is not None:
+            baseline_entry = _quote_entry(
+                self.config_entry, stored_regime, meter=None, volumes=volumes
             )
-            spliced = legs.splice(current_snapshot)
-            # The splice carries the signed yearly fee, which the fee legs
-            # read, so the baseline has to follow it whenever the two are the
-            # same card.
-            if baseline_snapshot is current_snapshot:
-                baseline_snapshot = spliced
-            current_snapshot = spliced
+            baseline_snapshot = self._own_card(coord, baseline_entry)
+        if quote_entry is not self.config_entry:
+            current_snapshot = self._own_card(coord, quote_entry)
+        if current_snapshot is not None and baseline_snapshot is not None:
+            current_snapshot = await self._on_signed_legs(quote_entry, current_snapshot)
+            baseline_snapshot = (
+                current_snapshot
+                if quote_entry is self.config_entry
+                else await self._on_signed_legs(baseline_entry, baseline_snapshot)
+            )
 
         # The household's own hour-of-day consumption shape, so a time-of-use
         # card is quoted on the kWh it actually bills rather than on clock
@@ -730,26 +767,34 @@ class _HouseholdMixin:
             rolling_inj_kwh=rolling_inj_kwh,
             month_view_for=partial(self._page_month, coord, spot_dict),
         )
-        current_per_kwh: float | None = None
-        current_export_per_kwh: float | None = None
 
-        signing_snapshot = current_snapshot
-        own_welcome_credit = 0.0
-        if current_snapshot is not None:
-            current_per_kwh = _tou_weighted_per_kwh(
-                current_snapshot,
+        async def own_rates(card: Any) -> tuple[float | None, float | None]:
+            if card is None:
+                return None, None
+            drawn_rate = _tou_weighted_per_kwh(
+                card,
                 dso,
                 region,
                 dt_util.as_local(now_utc),
-                await spots.spot_for(current_snapshot),
+                await spots.spot_for(card),
                 current_meter,
                 dso_mode,
                 hour_weights,
                 day_start=day_start,
             )
-            current_export_per_kwh = await spots.export_rate_for(
-                current_snapshot, current_meter, dso_mode
+            return drawn_rate, await spots.export_rate_for(
+                card, current_meter, dso_mode
             )
+
+        current_per_kwh, current_export_per_kwh = await own_rates(current_snapshot)
+        baseline_per_kwh, baseline_export_per_kwh = (
+            (current_per_kwh, current_export_per_kwh)
+            if baseline_snapshot is current_snapshot
+            else await own_rates(baseline_snapshot)
+        )
+        signing_snapshot = current_snapshot
+        own_welcome_credit = 0.0
+        if current_snapshot is not None:
             # What the household's own first year still has to give over the
             # coming one, read off the card it signed: the live tick resolves
             # the same row every hour, so this is a cache hit.
@@ -832,6 +877,8 @@ class _HouseholdMixin:
             ),
             current_per_kwh=current_per_kwh,
             current_export_per_kwh=current_export_per_kwh,
+            baseline_per_kwh=baseline_per_kwh,
+            baseline_export_per_kwh=baseline_export_per_kwh,
             signing_snapshot=signing_snapshot,
             own_welcome_credit=own_welcome_credit,
             spot_for=spots.spot_for,

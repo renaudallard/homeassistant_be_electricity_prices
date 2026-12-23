@@ -200,6 +200,7 @@ class _PlaceholdersMixin(OptionsFlow):
             quarter_hourly=settlement_answer(self._compare),
             meter=meter,
             direct_debit=self._compare.get(CONF_DIRECT_DEBIT),
+            volumes=self._engine._typed_volumes(),
         )
         other_export_per_kwh: float | None = None
 
@@ -490,7 +491,7 @@ class _PlaceholdersMixin(OptionsFlow):
         # the supplier delta zero by construction, and this baseline is the
         # only line on the page that answers what the change is worth.
         baseline_annual: float | None = None
-        if overridden and current_per_kwh is not None and baseline_snapshot is not None:
+        if overridden and hh.baseline_per_kwh is not None:
             baseline_inj_price = (
                 _compare_injection_credit(
                     baseline_snapshot,
@@ -515,13 +516,15 @@ class _PlaceholdersMixin(OptionsFlow):
                 baseline_snapshot,
                 self.config_entry,
                 peak_kw,
-                current_per_kwh,
+                hh.baseline_per_kwh,
                 annual_kwh,
                 rolling_inj_kwh,
                 baseline_inj_price,
-                export_per_kwh=current_export_per_kwh,
+                export_per_kwh=hh.baseline_export_per_kwh,
                 register_weights=hh.register_weights,
-                register_rates=current_register_rates,
+                register_rates=await hh.register_rates_for(
+                    baseline_snapshot, current_meter, dso_mode
+                ),
                 meter=current_meter,
                 # The same first-year share the what-if side carries, on the
                 # card and under the regime as configured: a what-if moves the

@@ -12323,3 +12323,78 @@ async def test_the_signing_day_goes_with_its_date_and_its_supplier(
     )
     assert entry.data["tariff_card_date"] == "2026-03-20"
     assert "signed_on_card_date" not in entry.data
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_typed_volumes_split_a_tranche_on_both_sides_of_the_quote(
+    hass: HomeAssistant,
+) -> None:
+    """A compensation household whose one register nets types its gross
+    volumes for the injection what-if. EnergyVision's first 1.800 kWh were
+    split over the netted register instead: the block covered every typed kWh,
+    on the quoted card (353 EUR too low) and on the household's own (284)."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers._rates import (
+        SpotMonthlyRates,
+    )
+
+    entry, card, _ = _prosumer_entry_and_snapshots(hass)
+    data = {k: v for k, v in entry.data.items() if k != "injection_kwh"}
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **data,
+            "supplier": "energyvision",
+            "contract": "energyvision_tiered_1800",
+        },
+    )
+    # A factor of zero, so no month mean is needed: 12 c in the block, 30 c on.
+    tiered = replace(
+        card,
+        supplier="energyvision",
+        contract="energyvision_tiered_1800",
+        energy=SpotMonthlyRates(
+            factor=0.0, base=0.30, tier_kwh=1800.0, tier_rate=0.12, index_realised=0.1
+        ),
+    )
+    coord = _real_coordinator(hass, entry, tiered)
+    coord._annual_kwh = 1100.0
+    coord._annual_kwh_full_year = True
+    entry.runtime_data = coord
+    coord._reresolve_snapshot()
+    # The entry itself is billed its 1.100 netted kWh, all in the block.
+    assert coord._snapshot is not None
+    assert coord._snapshot.energy.single == pytest.approx(0.12)  # type: ignore[union-attr]
+
+    async def _register(
+        _hass: HomeAssistant, entity_id: str, start: Any, end: Any
+    ) -> dict[Any, float]:
+        return _spread(1100.0, start, end) if entity_id == "sensor.cons" else {}
+
+    async def quote(regime: str) -> dict[str, str]:
+        with patch(
+            "custom_components.be_electricity_prices.energy_meters._recorder_daily_kwh",
+            new=_register,
+        ):
+            return await _drive_compare(
+                hass,
+                entry,
+                other_snap=replace(tiered, source_url="test://other"),
+                other_supplier="energyvision",
+                other_contract="energyvision_tiered_1800",
+                regime=regime,
+                whatif_kwh=(3500.0, 2400.0),
+            )
+
+    typed = await quote("injection")
+    # 1.800 kWh at 12 c and 1.700 at 30, beside the network and the excise.
+    beside = 0.1145 + coord._snapshot.taxes.federal_excise
+    blended = (1800 * 0.12 + 1700 * 0.30) / 3500 + beside
+    assert float(typed["current_per_kwh"]) == pytest.approx(blended, abs=1e-4)
+    assert float(typed["compare_per_kwh"]) == pytest.approx(blended, abs=1e-4)
+    assert float(typed["delta_annual"]) == pytest.approx(0.0, abs=0.01)
+    # The note's contract as configured: 1.100 netted kWh, all in the block,
+    # and 5 kVA of prosumer tariff.
+    configured = 1100 * (0.12 + beside) + 5 * 82
+    assert f"{configured:.2f} EUR/year as configured" in typed["solar_note"]

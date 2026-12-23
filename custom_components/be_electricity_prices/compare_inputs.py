@@ -399,6 +399,7 @@ def _quote_entry(
     quarter_hourly: bool | None = None,
     meter: str | None,
     direct_debit: bool | None = None,
+    volumes: tuple[float, float] | None = None,
 ) -> ConfigEntry:
     """``entry`` itself when the what-if matches it, else a proxy holding
     the overridden regime, DSO tariff mode and settlement.
@@ -447,6 +448,11 @@ def _quote_entry(
     the question, though, so the one-to-one page asks when the target prices
     it and the entry has none, and ``direct_debit`` carries that answer.
     ``None`` leaves the household's own.
+
+    ``volumes`` is the yearly draw and export typed on the what-if step, which
+    the page bills: the card is resolved against them too. Split over the
+    register the page asked to replace, 838 kWh where 3.912 were typed,
+    EnergyVision's fixed block covered the whole quoted year, 353 EUR too low.
     """
     overrides: dict[str, Any] = {}
     if regime != entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE):
@@ -465,7 +471,7 @@ def _quote_entry(
         entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)
     ):
         overrides[CONF_DIRECT_DEBIT] = direct_debit
-    if not overrides:
+    if not overrides and volumes is None:
         return entry
     # The yearly volume is the one site fact that does NOT live in entry.data:
     # entry_annual_kwh prefers the coordinator's measured figure, and a proxy
@@ -481,7 +487,11 @@ def _quote_entry(
     # volume "entered on the entry". Every call site passes the real entry: the
     # compare page's household volume, the coordinator's daily measurement and
     # the projection, which only the coordinator's tick runs.
-    overrides[CONF_ANNUAL_CONSUMPTION_KWH] = entry_annual_kwh(entry)
+    drawn, exported = volumes or (
+        entry_annual_kwh(entry),
+        entry_annual_netted_kwh(entry),
+    )
+    overrides[CONF_ANNUAL_CONSUMPTION_KWH] = drawn
     # The measured export is the other one, and the year-to-date engine
     # multiplies a first-year feed-in bonus by it. Read off the proxy it was
     # 0.0, so a target quoted on another meter, settlement or direct-debit
@@ -490,7 +500,7 @@ def _quote_entry(
     # not on still gets none.
     overrides[QUOTED_ANNUAL_INJECTION_KWH] = entry_annual_injection_kwh(entry)
     # And what the meter nets away under compensation, which fills no tranche.
-    overrides[QUOTED_ANNUAL_NETTED_KWH] = entry_annual_netted_kwh(entry)
+    overrides[QUOTED_ANNUAL_NETTED_KWH] = exported
     # Only entry.data is ever read through this (audited across the quote,
     # fee, injection and year-to-date helpers), so the mapping is a
     # complete stand-in; the cast is what tells mypy that.
@@ -716,6 +726,9 @@ class _HouseholdQuote:
     register_weights: Any
     current_per_kwh: float | None
     current_export_per_kwh: float | None
+    # The same on ``baseline_snapshot``, the contract as configured.
+    baseline_per_kwh: float | None
+    baseline_export_per_kwh: float | None
     # The card the household's welcome credit is read off (the signing
     # month's where the supplier keeps an archive), and what is left of that
     # credit over the coming year. A candidate's is priced per row instead,
