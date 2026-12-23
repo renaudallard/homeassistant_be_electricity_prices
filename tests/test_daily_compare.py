@@ -1570,6 +1570,47 @@ async def test_the_year_to_date_pass_reads_again_a_card_dropped_since(
     assert set(_sweep_rows(hass, entry.entry_id, region)) == ranked
 
 
+async def test_a_sweep_out_of_time_goes_on_from_its_own_page(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The page told the reader to reopen it for the rows left, which on an
+    entry with a stored ranking serves that one again. The box goes on, with
+    a budget of its own: on the spent one it priced a single row."""
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.const import COMPARE_SWEEP_BUDGET_S
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    entry.runtime_data = _real_coordinator(
+        hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
+    )
+    asked: list[str] = []
+
+    async def slow_once(_self: Any, _sweep: Any, *candidate: Any) -> RankedRow:
+        if not asked:
+            freezer.tick(COMPARE_SWEEP_BUDGET_S)
+        asked.append(str(candidate))
+        return RankedRow(str(candidate), 900.0)
+
+    with patch.object(_SweepEngine, "_sweep_one", slow_once):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare_all"}
+        )
+        result = await _past_progress(hass, result)
+        assert "more not priced yet" in result["description_placeholders"]["ranking"]
+        assert "refresh" in result["data_schema"].schema
+        first = len(asked)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"refresh": True}
+        )
+        result = await _past_progress(hass, result)
+    assert "not priced yet" not in result["description_placeholders"]["ranking"]
+    assert "refresh" not in result["data_schema"].schema
+    assert first == 1 and len(set(asked)) == len(asked) - first > first
+
+
 async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(
     hass: Any,
 ) -> None:

@@ -416,8 +416,8 @@ def _ranking_table(
     if deferred:
         out.append("")
         out.append(
-            f"{deferred} more not priced yet - reopen to finish; "
-            "the slowest cards are left for last."
+            f"{deferred} more not priced yet. Tick the box to go on: the cards "
+            "read so far are kept, and the slowest are left for last."
         )
     if ran_at is not None:
         # A stored ranking has to date itself. Tariff cards move about once a

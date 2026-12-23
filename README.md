@@ -1195,8 +1195,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   **the table is on screen while it fills**, rows appearing and reordering as
   each card lands. A card that would not fit in the time left is skipped rather
   than started, so the page stops cleanly instead of freezing for most of a
-  minute on one slow supplier; reopening finishes the rest from what it already
-  downloaded. Measured on a Raspberry Pi on 2026-08-30, the Flanders static
+  minute on one slow supplier; a box on the page finishes the rest from what it
+  already downloaded. Measured on a Raspberry Pi on 2026-08-30, the Flanders static
   cell, the largest, priced about 15 rows in the first ten seconds, 34 in the
   first minute and 39 within the two-minute budget, the tail being Bolt and
   TotalEnergies at 13 to 45 seconds a card. Where two products share one tariff

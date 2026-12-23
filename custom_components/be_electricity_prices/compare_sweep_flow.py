@@ -363,6 +363,8 @@ class _SweepStepsMixin(_CompareStepsMixin):
                 self._sweep["rows"] = []
                 self._sweep["index"] = 0
                 self._sweep.pop("ran_at", None)
+                # A sweep that ran out of time goes on with a new budget.
+                self._sweep.pop("started_at", None)
                 self._sweep.pop("household", None)
                 self._sweep.pop("ytd_done", None)
                 return await self._sweep_start()
@@ -374,7 +376,12 @@ class _SweepStepsMixin(_CompareStepsMixin):
         attempted = sum(1 for r in sweep["rows"] if not r.is_own)
         deferred = len(sweep["candidates"]) - attempted
         schema: dict[Any, Any] = {}
-        if ran_at is not None:
+        # A stored ranking priced the whole cell, so nothing is pending;
+        # today's cell can differ from the night's if a supplier came or
+        # went, which is not a deferred row. Reopening the page would serve
+        # the stored one again, so what a sweep left is finished from here.
+        deferred = 0 if ran_at is not None else max(deferred, 0)
+        if ran_at is not None or deferred:
             schema[vol.Optional(_REFRESH_FIELD, default=False)] = bool
         if not sweep.get("ytd_done") and sweep["rows"]:
             schema[vol.Optional(_YTD_FIELD, default=False)] = bool
@@ -386,10 +393,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
             description_placeholders={
                 "ranking": _ranking_table(
                     sweep["rows"],
-                    # A stored ranking priced the whole cell, so nothing is
-                    # pending; today's cell can differ from the night's if a
-                    # supplier came or went, which is not a deferred row.
-                    deferred=0 if ran_at is not None else max(deferred, 0),
+                    deferred=deferred,
                     ran_at=ran_at,
                 ),
             },
