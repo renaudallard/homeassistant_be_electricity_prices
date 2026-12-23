@@ -642,16 +642,14 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     # mois a venir". A forward estimate of a year is not a lagged index: over
     # Jan-Aug 2026 the printed figure ran +9,4% to +19,8% against the contract
     # with single months as far out as +50%, while resolving the formula
-    # against the plain arithmetic mean sits 3-4% low and never swings.
+    # against the month never swings.
     #
-    # That 3-4% is the residual: Epex RLP M weights by the residual load
-    # profile, which is dearer than a flat average because consumption leans
-    # into expensive hours. The profile is fetched now
-    # (synergrid_rlp.fetch_rlp_blends) and other suppliers resolve on it, but OCTA+
-    # stays on the plain mean until its own index is checked against a
-    # published series, since its cards print a forecast rather than a
-    # realised value. Documented in docs/providers/octaplus.md rather than
-    # hidden.
+    # Epex RLP M weights the day-ahead by "une moyenne arithmetique des profils
+    # de consommation RLP de tous les gestionnaires de reseau de distribution",
+    # in the words of octaplus.be/prixelec, which publishes each month's value:
+    # the mean over every column of Synergrid's workbook, on which June,
+    # August and November 2026 come out at the 121,06, 135,11 and 237,80
+    # EUR/MWh it lists.
     vat = _vat_multiplier(text)
     coefs = _rlp_coefficients(text, _RLP_METER_RES, vat)
     if "single" not in coefs:
@@ -679,6 +677,8 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     return replace(
         rates,
         month_indexed=True,
+        rlp_indexed=True,
+        rlp_blend="columns",
         formula_factor=coefs["single"][0],
         formula_base=coefs["single"][1],
         formula_factor_peak=coefs.get("peak", (None, None))[0],

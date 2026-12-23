@@ -1079,7 +1079,8 @@ than a single rule (the first three checked to the cent against the published
   sub-areas (8 Fluvius, 15 Walloon, 2 Sibelga in the 2026 file; 8, 12 and 2 in
   2027's). This is
   energie.be's Belpex_RLP, which its card defines with the same words as Eneco
-  but publishes the column reading of.
+  but publishes the column reading of, and OCTA+'s Epex RLP M, whose monthly
+  values octaplus.be/prixelec lists.
 - `flanders` is the Fluvius curve alone, found by a column name starting
   "Fluvius". Energy Knights sells in Flanders only and bills the customer's own
   DSO; a sheet with no Fluvius column is refused rather than guessed.

@@ -112,6 +112,9 @@ def test_variable_energy_carries_the_monthly_rlp_formula() -> None:
     energy = snap.energy
     assert isinstance(energy, VariableRates)
     assert energy.month_indexed is True
+    # The profile of every operator's column averaged, which gives the "Epex
+    # RLP Mois" octaplus.be/prixelec publishes.
+    assert (energy.rlp_indexed, energy.rlp_blend) == (True, "columns")
     # HTVA on the card, TVAC in the snapshot, so every coefficient carries 1,06.
     assert energy.formula_factor == pytest.approx(1.150 * 1.06)
     assert energy.formula_base == pytest.approx(10.0 / 1000.0 * 1.06)

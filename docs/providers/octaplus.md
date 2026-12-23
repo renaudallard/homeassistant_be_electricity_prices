@@ -634,21 +634,18 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   Eco Boost Flex at 3500 kWh, cheap in the PIC hours and dear in the others.
   `test_a_walloon_variable_card_prices_the_impact_bands_it_prints` pins it.
 
-  **The residual, stated plainly:** `Epex RLP M` weights the day-ahead by the
-  residual load profile, and we resolve it against the plain arithmetic month
-  mean, which sits about 3–4% below because consumption leans into the
-  expensive hours. The profile is now fetched (`synergrid_rlp.fetch_rlp_blends`,
-  Synergrid's all-DSO workbook) and Eneco's Flex cards resolve on it,
-  reproducing Eneco's published values to the cent; OCTA+ stays on the plain
-  mean until its own `Epex RLP M` is validated the same way against a published
-  series, since its cards print a forecast and not a realised value to check
-  against. A bounded 3–4% one-way error replaces a
-  +9,4%-to-+19,8% one that swings 50 points month to month, so the trade is
-  worth making — but it is a trade, not an exact answer. Note this is the
-  OPPOSITE conclusion to Eneco's energy leg, where the printed figure is last
-  month's REALISED index: there the error is a lag that reverts across a year,
-  and swapping it for a systematic under-bill would make the annual figure
-  worse.
+  `Epex RLP M` weights the day-ahead by the residual load profile, "une moyenne
+  arithmétique des profils de consommation RLP de tous les gestionnaires de
+  réseau de distribution en Belgique" in the words of
+  [octaplus.be/prixelec](https://www.octaplus.be/prixelec), which publishes each
+  month's value after it closes. That is the mean over every column of
+  Synergrid's workbook, so the leg carries `rlp_indexed` and the `columns` blend:
+  it gives the 121,058, 135,111, 181,836 and 237,795 EUR/MWh the page lists for
+  June, August, October and November 2026, the values Belvus and Ecopower print
+  for those months. Until December 2026 it was left on the plain mean (112,13 and
+  129,32 for June and August), 22 to 24 EUR a year too low at 3500 kWh. The
+  cards themselves print a forecast and never what a month settled at, so an
+  entry with no day-ahead source keeps the printed figure.
 - **That column is an ESTIMATE, not the rate**: it sits under `Prix estimés` and
   the card says the delivery month's Epex is only known at month-end. Billing it
   flat is a month-lag mis-credit, which is what `_SPP_FORMULA_RE` and

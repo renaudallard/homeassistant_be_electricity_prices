@@ -561,7 +561,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # column and were not read at all; and its Walloon cards from November 2024
 # to March 2026, which state in a footnote that an Impact connection pays the
 # day/night pair by band, where a v100 row carried no day_night_under_impact.
-_SNAPSHOT_SCHEMA_VERSION = 101
+# v102: OCTA+'s variable cards weight their index on the load profile, which
+# a v101 row left on the plain mean.
+_SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
