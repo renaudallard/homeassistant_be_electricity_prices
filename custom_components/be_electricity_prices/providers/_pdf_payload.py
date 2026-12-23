@@ -23,11 +23,28 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""What a downloaded payload is: a PDF, or a storage error in its place."""
+"""What a downloaded payload is: a PDF, or a storage error in its place, and
+the codec a text body is read in."""
 
 from __future__ import annotations
 
+import codecs
 import re
+
+# The charsets a body is read in when it declares one; any other, or none,
+# reads as UTF-8. Python decodes in every codec it ships, some slowly enough
+# to stall the event loop on a page a server labels with them: punycode is
+# quadratic, 100 kB of it took 1,8 s on a Raspberry Pi and 200 kB 4,4 s. On
+# 2026-11-06 every source declared utf-8, Justel iso-8859-1, or nothing.
+_CHARSETS = frozenset(
+    codecs.lookup(name).name for name in ("utf-8", "latin-1", "cp1252", "ascii")
+)
+
+# Where a Content-Type names its charset. aiohttp's own reading of the header
+# raises an IndexError on a parameter ending in "*", which failed the tick
+# with a good card in hand, and takes seconds on thousands of semicolons.
+_CHARSET_RE = re.compile(r";\s*charset\s*=\s*[\"']?([\w.:-]{1,40})", re.IGNORECASE)
+_MAX_CONTENT_TYPE = 256
 
 # How much of a payload is read to tell what it is: the BOM and blank space
 # ahead of its first byte, then an error document's root. Acrobat looks for
@@ -35,6 +52,19 @@ import re
 # The payload is judged on the event loop and can be 64 MiB of blanks, which
 # the storage error pattern took 5 s to give up on.
 _HEAD_BYTES = 1024
+
+
+def _charset(content_type: str) -> str:
+    """The codec a body sent as ``content_type`` is read in."""
+    declared = _CHARSET_RE.search(content_type[:_MAX_CONTENT_TYPE])
+    if declared is None:
+        return "utf-8"
+    try:
+        name = codecs.lookup(declared.group(1)).name
+    except (LookupError, ValueError):
+        # A charset Python does not know, "utf8mb4" for one.
+        return "utf-8"
+    return name if name in _CHARSETS else "utf-8"
 
 
 def _prefix_length(payload: bytes) -> int:

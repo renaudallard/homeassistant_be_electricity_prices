@@ -28,7 +28,6 @@
 from __future__ import annotations
 
 import asyncio
-import codecs
 import ipaddress
 import json
 import logging
@@ -52,6 +51,7 @@ from yarl import URL
 from ._links import on_hosts
 from ._parse import to_float
 from ._pdf_payload import (
+    _charset,
     _is_pdf_payload,
     _is_web_page,
     _storage_error_code,
@@ -228,36 +228,6 @@ async def read_capped(
         if len(payload) > limit:
             raise ExtractorError(f"refusing {shown_text(url)}: more than {limit} bytes")
     return bytes(payload)
-
-
-# The charsets a body is read in when it declares one; any other, or none,
-# reads as UTF-8. Python decodes in every codec it ships, some slowly enough
-# to stall the event loop on a page a server labels with them: punycode is
-# quadratic, 100 kB of it took 1,8 s on a Raspberry Pi and 200 kB 4,4 s. On
-# 2026-11-06 every source declared utf-8, Justel iso-8859-1, or nothing.
-_CHARSETS = frozenset(
-    codecs.lookup(name).name for name in ("utf-8", "latin-1", "cp1252", "ascii")
-)
-
-
-# Where a Content-Type names its charset. aiohttp's own reading of the header
-# raises an IndexError on a parameter ending in "*", which failed the tick
-# with a good card in hand, and takes seconds on thousands of semicolons.
-_CHARSET_RE = re.compile(r";\s*charset\s*=\s*[\"']?([\w.:-]{1,40})", re.IGNORECASE)
-_MAX_CONTENT_TYPE = 256
-
-
-def _charset(content_type: str) -> str:
-    """The codec a body sent as ``content_type`` is read in."""
-    declared = _CHARSET_RE.search(content_type[:_MAX_CONTENT_TYPE])
-    if declared is None:
-        return "utf-8"
-    try:
-        name = codecs.lookup(declared.group(1)).name
-    except (LookupError, ValueError):
-        # A charset Python does not know, "utf8mb4" for one.
-        return "utf-8"
-    return name if name in _CHARSETS else "utf-8"
 
 
 async def read_text_capped(
