@@ -811,12 +811,14 @@ fails to read 104 of the 236 live labels, and since an unreadable label is skipp
 have covered almost nothing while looking green.
 
 Mega's *professional* contracts get a **different** check, `_check_mega_professional`, because
-they have no advertised set at all: Mega never links the B2B cards from any page, so there is no
+they have no advertised set: Mega links none of the B2B cards but the SME pair, so there is no
 "newest advertised" to compare against. The CDN answers for itself instead - a published month
 returns `application/pdf`, an unpublished one a `text/html` stub under the same 200 - so the check
 is one HEAD per (contract, region), downloading nothing. The HEAD goes through the integration's
 `checked_request`, so a redirect is followed only where the extractors would follow one, and a
-refused one leaves the row unjudged like a HEAD that failed.
+refused one leaves the row unjudged like a HEAD that failed. The SME pair is filed in two
+editions, one of them linked: `_check_mega_sme_edition` fails once that is not the one a closed
+month is read on, which goes by a date (`mega._pro_pdf_urls`).
 
 What makes it worth checking is that `fetch` silently rolls back one month when the current card is
 missing. On the professional contracts that are variable or dynamic, last month's card carries

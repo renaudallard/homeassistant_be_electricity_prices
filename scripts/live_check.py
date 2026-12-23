@@ -3158,8 +3158,8 @@ async def _check_mega_professional(
 ) -> None:
     """Assert Mega's B2B cards for the current month exist.
 
-    These cannot use a freshness ROW: Mega never links the professional
-    cards from any page, so there is no advertised set to compare against.
+    These cannot use a freshness ROW: Mega links none of the professional
+    cards but the SME pair, so there is no advertised set to compare against.
     The CDN answers for itself instead: a published month returns
     ``application/pdf`` and an unpublished one a ``text/html`` stub under
     the same 200, so HEAD is the whole check, and no card is downloaded.
@@ -3231,6 +3231,36 @@ async def _check_mega_professional(
         f"contracts: {', '.join(sorted(missing)[:6])}"
         + (" ..." if len(missing) > 6 else ""),
     )
+
+
+async def _check_mega_sme_edition(
+    session: aiohttp.ClientSession, mega: types.ModuleType
+) -> None:
+    """Assert Mega links the SME edition a closed month is read on.
+
+    Mega files each SME card twice, with a discount on the first year and
+    without, and links one of the two. This month's card follows the link; a
+    closed month's goes by the date the link last moved
+    (``mega._pro_pdf_urls``), which a next move leaves behind.
+    """
+    label = "mega/freshness: a closed month is read on the SME edition listed"
+    try:
+        listing = await mega._fetch_listing_html(session)
+    except _EXTRACTOR_ERROR as err:
+        _record_unjudged(label, f"page unreadable: {type(err).__name__}: {err}")
+        return
+    today = mega.dt_util.now().date()
+    moved: list[str] = []
+    for contract in mega._CONTRACTS:
+        if not contract.b2b_listed:
+            continue
+        for code in mega._REGION_TO_CODE.values():
+            urls = mega._pro_pdf_urls(contract, code, today)
+            names = [url.rsplit("/", 1)[1] for url in urls]
+            linked = [name for name in names if name in listing]
+            if linked and ("-ND" in linked[0]) != ("-ND" in names[0]):
+                moved.append(linked[0])
+    _expect(label, not moved, f"the listing links {', '.join(moved)}")
 
 
 async def _check_spot_fallback(session: aiohttp.ClientSession) -> None:
@@ -4939,6 +4969,7 @@ async def _check_card_freshness(
             exclude="prepaid",
         )
         await _check_mega_professional(session, mega)
+        await _check_mega_sme_edition(session, mega)
 
     eneco = modules.get("eneco")
     if eneco is not None:

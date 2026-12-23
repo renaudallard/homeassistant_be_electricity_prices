@@ -5861,6 +5861,38 @@ def test_a_row_whose_page_did_not_read_is_left_unjudged(
     ]
 
 
+@pytest.mark.parametrize(
+    ("linked", "ok"),
+    [
+        ("122026-SME0112-Fixed", True),
+        ("122026-SME0112-ND-Fixed", False),
+        ("122026-SME0112-ND", False),
+        # The other spelling of the same edition, and a page of last month.
+        ("122026-SME0112-Fix", True),
+        ("112026-SME0111-ND-Fixed", True),
+        (None, True),
+    ],
+)
+def test_the_sme_edition_mega_links_is_the_one_a_closed_month_is_read_on(
+    monkeypatch: pytest.MonkeyPatch, linked: str | None, ok: bool
+) -> None:
+    """Which of its two editions a closed month is read on goes by the date
+    Mega's listing moved to the other, 9 October 2026 at the latest."""
+    mega = lc._load_providers()["mega"]
+
+    async def _listing(_session: object) -> str:
+        if linked is None:
+            raise lc._EXTRACTOR_ERROR("network error fetching the listing: timeout")
+        return f'<a href="{mega._CDN_BASE}Mega-FR-EL-B2B-VL-{linked}.pdf">'
+
+    monkeypatch.setattr(mega, "_fetch_listing_html", _listing)
+    monkeypatch.setattr(mega.dt_util, "now", lambda: datetime(2026, 12, 23))
+    asyncio.run(lc._check_mega_sme_edition(None, mega))
+    (row,) = lc.CHECKS
+    assert row.ok is ok
+    assert bool(row.unjudged) is (linked is None)
+
+
 def test_an_attempt_that_left_a_row_unjudged_is_not_green(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
