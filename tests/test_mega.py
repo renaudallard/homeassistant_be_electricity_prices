@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import _mega_cards as cards_mod
 from custom_components.be_electricity_prices.providers import (
@@ -57,6 +58,7 @@ from custom_components.be_electricity_prices.providers._resolve import (
     resolve_direct_debit,
 )
 from custom_components.be_electricity_prices.providers.base import (
+    DsoOverlay,
     ExtractorError,
     SupplierSnapshot,
 )
@@ -66,7 +68,7 @@ from custom_components.be_electricity_prices.providers.mega import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import fetch as mega_fetch
-from tests import FIXTURES, fixture_text, make_entry
+from tests import FIXTURES, fixture_text, make_entry, make_snapshot
 
 
 def test_mega_is_registered() -> None:
@@ -3454,7 +3456,15 @@ async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
     with (
         patch.object(mega_mod, "_fetch_listing_html", new=AsyncMock(return_value="")),
         patch.object(mega_mod, "fetch_pdf_text", new=fetched),
-        patch.object(mega_mod, "parse_snapshot") as parsed,
+        patch.object(
+            mega_mod,
+            "parse_snapshot",
+            return_value=make_snapshot(
+                dsos=dict.fromkeys(
+                    FLUVIUS_KEYS, DsoOverlay(distribution_single=0.05, transport=0.0)
+                )
+            ),
+        ) as parsed,
     ):
         await mega_fetch(None, contract_id, "flanders")  # type: ignore[arg-type]
     assert fetched.call_args.args[1] == _B2C_BASE + asked

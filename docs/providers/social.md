@@ -20,7 +20,7 @@ CREG. Read this alongside the framework and pricing references:
 | --- | --- | --- |
 | Extractor id | `social` (`SUPPLIER_SOCIAL`) | `const.py` |
 | Label | `Social tariff (CREG, protected customers only)` | `social.py` |
-| Region(s) served | All three | `_DSO_KEYS` |
+| Region(s) served | All three | `REGION_DSO_KEYS` |
 | Publication form | One CREG PDF per quarter, `E-TSS-FR-<year>-Q<n>.pdf` | `_CREG_URL` |
 | Archive | Every quarter from Q4 2022, the oldest the CREG still serves | `fetch_for_month`, `FIRST_QUARTER` |
 | Probe | None: the 24 h TTL refetches it | `EXTRACTOR` |

@@ -77,6 +77,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import (
     REGION_BRUSSELS,
+    REGION_DSO_KEYS,
     REGION_FLANDERS,
     REGION_WALLONIA,
     VAT_RATE_STANDARD,
@@ -122,6 +123,8 @@ from ._mega_overlays import (
 from ._parse import (
     fold_accents,
     require_contract,
+    require_every_area,
+    running_month_short_of_an_area,
     tier_bound_kwh,
     to_float,
 )
@@ -421,7 +424,7 @@ async def fetch(
                     del _ROLLED_BACK[older]
                 _ROLLED_BACK[key] = held
             text, pdf_url = held
-        return parse_snapshot(contract_id, text, region, pdf_url)
+        return _live_card(contract_id, text, region, pdf_url)
 
     listing = await _fetch_listing_html(session)
     listed_url = _resolve_pdf_url(listing, contract.product_name, region_code)
@@ -443,7 +446,16 @@ async def fetch(
             f"Mega {contract_id}: no listing entry for region {region!r}"
         )
     text = await fetch_pdf_text(session, listed_url)
-    return parse_snapshot(contract_id, text, region, listed_url)
+    return _live_card(contract_id, text, region, listed_url)
+
+
+def _live_card(contract_id: str, text: str, region: str, url: str) -> SupplierSnapshot:
+    """The live card read, refused where it lacks a network area: the Walloon
+    cards of March and April 2025 printed nothing for the Régie de Wavre."""
+    snap = parse_snapshot(contract_id, text, region, url)
+    # Here and not in the reader: a past month's card keeps a short table.
+    require_every_area("Mega", snap, REGION_DSO_KEYS[region])
+    return snap
 
 
 async def _archive_pdf_urls(
@@ -706,7 +718,9 @@ async def fetch_for_month(
     checked = archive_validity_check(
         snap, text, year_month, month_names=_FR_MONTH_NAMES
     )
-    if checked is None:
+    if checked is None or running_month_short_of_an_area(
+        checked.dsos, REGION_DSO_KEYS[region], year_month
+    ):
         return None
     return await _apply_realized_for_month(
         session, contract, region, region_code, year_month, checked

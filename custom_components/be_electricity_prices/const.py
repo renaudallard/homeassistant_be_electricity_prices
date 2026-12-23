@@ -101,6 +101,11 @@ WALLONIA_DSO_KEYS: Final[frozenset[str]] = frozenset(
 # spelled it as a bare frozenset({"sibelga"}) literal in four places because
 # there was nothing here to import.
 BRUSSELS_DSO_KEYS: Final[frozenset[str]] = frozenset({DSO_SIBELGA})
+REGION_DSO_KEYS: Final[dict[str, frozenset[str]]] = {
+    REGION_FLANDERS: FLUVIUS_KEYS,
+    REGION_WALLONIA: WALLONIA_DSO_KEYS,
+    REGION_BRUSSELS: BRUSSELS_DSO_KEYS,
+}
 
 # Fluvius sub-area names as most suppliers print them in their Flanders
 # DSO table (Title case, hyphenated), mapped to the DSO key. Shared by the

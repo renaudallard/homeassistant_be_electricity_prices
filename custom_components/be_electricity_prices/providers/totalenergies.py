@@ -73,10 +73,16 @@ from homeassistant.util import dt as dt_util
 
 from ..const import (
     REGION_BRUSSELS,
+    REGION_DSO_KEYS,
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
-from ._parse import LINE_BREAK, require_contract
+from ._parse import (
+    LINE_BREAK,
+    require_contract,
+    require_every_area,
+    running_month_short_of_an_area,
+)
 from ._pdf import (
     fetch_pdf_text_layout,
     fetch_text,
@@ -297,6 +303,8 @@ async def fetch(
     contract = _contract_in(contract_id, region)
     dated = None if contract.withdrawn is None else last_card_month(contract.withdrawn)
     snapshot, _text = await _fetch_card(session, contract, region, dated=dated)
+    # Here and not in the reader: a past month's card keeps a short table.
+    require_every_area("TotalEnergies", snapshot, REGION_DSO_KEYS[region])
     if snapshot.injection is not None:
         return snapshot
     injection, _text = await _fetch_injection(
@@ -341,7 +349,7 @@ async def fetch_for_month(
         card, _text = await _fetch_card(session, contract, region, dated=first)
         if card_valid_until(None, card.publication_label) != end_of_month(
             first.year, first.month
-        ):
+        ) or running_month_short_of_an_area(card.dsos, REGION_DSO_KEYS[region], first):
             return None
         if card.injection is None:
             injection, _text = await _fetch_injection(

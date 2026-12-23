@@ -54,13 +54,11 @@ import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
-    BRUSSELS_DSO_KEYS,
-    FLUVIUS_KEYS,
     REGION_BRUSSELS,
+    REGION_DSO_KEYS,
     REGION_FLANDERS,
     REGION_WALLONIA,
     SUPPLIER_SOCIAL,
-    WALLONIA_DSO_KEYS,
 )
 from ..excise_law import protected_excise
 from ._engie_cards import _IMPACT_PAIR_RE, _result_holds, _result_unit
@@ -88,12 +86,6 @@ _CREG_URL = (
 # The first quarter the CREG still publishes, which is as far back as a month
 # can be billed on its own card.
 FIRST_QUARTER = date(2022, 10, 1)
-
-_DSO_KEYS = {
-    REGION_FLANDERS: FLUVIUS_KEYS,
-    REGION_WALLONIA: WALLONIA_DSO_KEYS,
-    REGION_BRUSSELS: BRUSSELS_DSO_KEYS,
-}
 
 # ---- the CREG card -----------------------------------------------------------
 
@@ -506,7 +498,7 @@ def build_snapshot(
                 - _eur(card.excl_night.network),
                 day_night_under_impact=day_night_under_impact,
             ),
-            dsos=dict.fromkeys(_DSO_KEYS[region], overlay),
+            dsos=dict.fromkeys(REGION_DSO_KEYS[region], overlay),
             taxes=taxes,
             injection=injection,
             source_url=source_url,
@@ -529,7 +521,7 @@ async def _for_month(
 ) -> SupplierSnapshot:
     if contract_id not in _CONTRACT_IDS:
         raise ExtractorError(f"unknown social tariff contract {contract_id!r}")
-    if region not in _DSO_KEYS:
+    if region not in REGION_DSO_KEYS:
         raise ExtractorError(f"social tariff: unknown region {region!r}")
     card = await _creg_card(session, month)
     injection: InjectionRates | None = None

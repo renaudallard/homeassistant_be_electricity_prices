@@ -56,6 +56,7 @@ import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    REGION_DSO_KEYS,
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
@@ -80,6 +81,8 @@ from ._luminus_overlays import (
 from ._luminus_promo import _extract_promo
 from ._parse import (
     require_contract,
+    require_every_area,
+    running_month_short_of_an_area,
 )
 from ._pdf import (
     FR_MONTHS,
@@ -263,7 +266,10 @@ async def _read_at(
         region,
         _current,
     )
-    return await _with_sibling_prosumer(snap, text, region, _current)
+    snap = await _with_sibling_prosumer(snap, text, region, _current)
+    # Here and not in the reader: a past month's card keeps a short table.
+    require_every_area("Luminus", snap, REGION_DSO_KEYS[region])
+    return snap
 
 
 # The first month whose cards are taken at their word when they say the
@@ -605,6 +611,8 @@ async def fetch_for_month(
         # so the month cache retries it instead of caching it as absent.
         if is_transient_fetch_error(str(err)):
             raise
+        return None
+    if running_month_short_of_an_area(snap.dsos, REGION_DSO_KEYS[region], first):
         return None
     return archive_validity_check(snap, text, first, month_names=FR_MONTHS)
 
