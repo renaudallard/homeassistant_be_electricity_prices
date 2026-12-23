@@ -94,6 +94,7 @@ from .welcome_credit import (
     _year_ahead_welcome_credit,
     first_year_net_kwh,
     grants_a_welcome_credit,
+    last_credited_day,
     window_energy_rate,
 )
 
@@ -416,8 +417,10 @@ def _ytd_welcome_credit(
     with the annual one beside it by most of the credit. A first-year
     feed-in bonus rides ``annual_injection_kwh`` for the same reason, and
     ``metered``, the first year's own volume once it has closed, replaces both.
+    A percentage comes off the kWh drawn, so it rides the window's own, spread
+    evenly over its days where the first year covers a part of them.
     """
-    if not _grants_a_welcome_credit(credited):
+    if start is None or not _grants_a_welcome_credit(credited):
         return 0.0
     energy_per_kwh = _tou_weighted_per_kwh(
         snapshot,
@@ -441,23 +444,33 @@ def _ytd_welcome_credit(
     )
     # "consommation nette d'electricite", which is the volume the energy
     # price was charged on: netted only where the meter nets it.
+    year_kwh, window_kwh = (
+        first_year_net_kwh(
+            gross,
+            consumption_kwh,
+            injection_kwh,
+            compensation=regime == SOLAR_REGIME_COMPENSATION,
+        )
+        for gross in (annual_kwh, consumption_kwh)
+    )
+    today = when_now.date()
+    first = max(start, window_start)
+    last = min(today, last_credited_day(credited, start, bonus=False))
     return _welcome_credit_eur(
         credited,
         start,
         window_start,
-        when_now.date(),
+        today,
         eligible,
-        first_year_net_kwh(
-            annual_kwh,
-            consumption_kwh,
-            injection_kwh,
-            compensation=regime == SOLAR_REGIME_COMPENSATION,
-        ),
+        year_kwh,
         window_energy_rate(consumption_kwh * energy_per_kwh, consumption_kwh),
         first_year_injection_kwh=(
             annual_injection_kwh if regime == SOLAR_REGIME_INJECTION else 0.0
         ),
         metered=metered,
+        drawn_kwh=window_kwh
+        * max((last - first).days + 1, 0)
+        / ((today - window_start).days + 1),
     )
 
 

@@ -10429,7 +10429,7 @@ def test_the_compare_column_credits_a_campaign_stated_as_a_share_or_a_volume() -
     now = datetime(2026, 9, 15, 12, tzinfo=dt_util.DEFAULT_TIME_ZONE)
     args = ("ores", "wallonia", None, "mono", "bi_horaire", None, 2500.0)
 
-    def credited(**fields: object) -> float:
+    def credited(start: date = date(2026, 1, 1), **fields: object) -> float:
         card: dict[str, object] = {
             "welcome_credit_eur": None,
             "welcome_credit_eur_per_kwh": None,
@@ -10443,7 +10443,7 @@ def test_the_compare_column_credits_a_campaign_stated_as_a_share_or_a_volume() -
         return _ytd_welcome_credit(
             snap,
             SimpleNamespace(**card),  # type: ignore[arg-type]
-            date(2026, 1, 1),
+            start,
             now,
             *args,
             annual_kwh=3500.0,
@@ -10452,13 +10452,15 @@ def test_the_compare_column_credits_a_campaign_stated_as_a_share_or_a_volume() -
             fee_proration=0.71,
         )
 
-    # 33% of the first contract YEAR's energy cost, accrued over the 258 days
-    # elapsed: 0,33 x 3500 kWh x 0,10 = 115,50, times 258/365. The volume the
-    # share rides is the year's, like the per-kWh half beside it, not the
-    # window's 2500 kWh.
+    # 33% of the energy cost of each kWh drawn, "pour chaque kWh consomme", so
+    # of the window's 2500 kWh and not of the days' share of the year's 3500:
+    # 0,33 x 2500 kWh x 0,10. Of those of the first year alone, which ran out
+    # on 31 May for a contract signed on 1 June 2025, 151 of the 258 days.
     share = credited(welcome_credit_pct_of_energy=0.33)
-    assert share == pytest.approx(0.33 * 3500.0 * 0.10 * 258 / 365, abs=0.01)
-    assert share == pytest.approx(81.64, abs=0.01)
+    assert share == pytest.approx(0.33 * 2500.0 * 0.10)
+    ended = credited(date(2025, 6, 1), welcome_credit_pct_of_energy=0.33)
+    assert ended == pytest.approx(0.33 * 2500.0 * 0.10 * 151 / 258)
+    assert credited(date(2024, 6, 1), welcome_credit_pct_of_energy=0.33) == 0.0
 
     # A volume of free energy is a lump at the wait it states, so nothing has
     # accrued 258 days in and the credit lands whole in the window that
