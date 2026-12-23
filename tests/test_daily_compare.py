@@ -1463,6 +1463,51 @@ async def test_a_ranking_hands_the_event_loop_a_turn_per_row(
     task.cancel()
 
 
+async def test_the_year_to_date_pass_reads_again_a_card_dropped_since(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The cards a ranking read are dropped by any other sweep of the entry,
+    by a reload and by a restart. A page ticking the box after one lost every
+    figure but its own row's, and nothing said why."""
+    from custom_components.be_electricity_prices.compare_engine import (
+        _sweep_rows,
+        _SweepEngine,
+        evict_sweep_rows,
+    )
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    freezer.move_to("2026-01-15T12:00:00+01:00")
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    engine = _SweepEngine(hass, entry, {})
+    patched = {
+        sid: replace(
+            ext,
+            fetch=AsyncMock(return_value=_stub_snapshot(sid, "x", 0.16)),
+            probe=None,
+        )
+        for sid, ext in EXTRACTORS.items()
+    }
+    with patch.dict(EXTRACTORS, patched):
+        result = await engine.run_full_sweep(coord)
+        assert not isinstance(result, str)
+        region = entry.data["region"]
+        ranked = set(_sweep_rows(hass, entry.entry_id, region))
+        assert ranked
+        evict_sweep_rows(hass, entry.entry_id)
+        sweep = engine.build_sweep()
+        assert isinstance(sweep, dict)
+        sweep["rows"] = list(result.rows)
+        sweep["household"] = await engine._resolve_household(
+            coord, candidates=sweep["candidates"]
+        )
+        await engine.fill_ytd_column(sweep, coord)
+    assert set(_sweep_rows(hass, entry.entry_id, region)) == ranked
+
+
 async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(
     hass: Any,
 ) -> None:

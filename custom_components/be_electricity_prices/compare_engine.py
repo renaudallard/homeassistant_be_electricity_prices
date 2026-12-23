@@ -295,7 +295,6 @@ class _SweepEngine(_HouseholdMixin):
             baseline |= {
                 (month.year, month.month) for month in closed if month < own_first
             }
-        cached = _sweep_rows(self.hass, self.config_entry.entry_id, sweep["region"])
         rows: list[RankedRow] = []
         for row in sweep["rows"]:
             # With the months' cards cached nothing below waits, and a year is
@@ -314,20 +313,20 @@ class _SweepEngine(_HouseholdMixin):
                 rows.append(row if own_ytd is None else replace(row, ytd=own_ytd))
                 continue
             pair = sweep["labels"].get(row.label)
-            # Keyed by the CARD, not by the settlement: the two readings of one
-            # card share a fetch, so splatting the whole candidate here builds a
-            # four-element key that matches nothing and silently skipped every
-            # row of the year-to-date pass.
-            held = (
-                cached.get((sweep["region"], pair[0], pair[1]))
-                if pair is not None
-                else None
-            )
-            snap = held[0] if held is not None else None
-            if row.annual is None or pair is None or snap is None or proxied or rewired:
+            if row.annual is None or pair is None or proxied or rewired:
                 rows.append(row)
                 continue
             supplier, contract, quarter_hourly = pair
+            # The card the row was ranked on, or read again where another
+            # page's sweep, the nightly run, a reload or a restart dropped it:
+            # the column was lost whole then, and nothing said why.
+            try:
+                snap = (await self._sweep_card(sweep, supplier, contract))[0]
+            except Exception:  # one row loses its history
+                snap = None
+            if snap is None:
+                rows.append(row)
+                continue
             meter, _dso_mode, target_entry, resolved = await self._target_side(
                 hh, supplier, contract, quarter_hourly, snap
             )
@@ -648,6 +647,56 @@ class _SweepEngine(_HouseholdMixin):
             day_ahead_missing=gaps.day_ahead,
         )
 
+    async def _sweep_card(
+        self, sweep: dict[str, Any], supplier: str, contract: str
+    ) -> tuple[Any, bool, str]:
+        """One candidate's card, whether it is an OCR reading, and why there is
+        none where the card is ``None``."""
+        from .snapshot_store import fetch_shared
+
+        region = sweep["region"]
+        cached = _sweep_rows(self.hass, self.config_entry.entry_id, region)
+        held = cached.get((region, supplier, contract))
+        if held is not None:
+            return held[0], held[1], ""
+        # Share one listing memo across every candidate in this sweep.
+        # Nine providers resolve a per-supplier listing page inside
+        # fetch() and pick one product out of it, so a Flanders static
+        # sweep would otherwise pull Mega's listing nine times, Engie's
+        # eight and Luminus's eight - about 3 MB and 25 round trips that
+        # buy nothing, spent out of a wall-clock budget that is measured
+        # in rows.
+        with memoise_text_fetches(sweep["listings"]):
+            fetched = await fetch_shared(
+                self.hass,
+                async_get_clientsession(self.hass),
+                get_extractor(supplier),
+                contract,
+                region,
+                supplier=supplier,
+                # The sweep DOES adopt a cached card, unlike the one-off quote
+                # above: it is pricing fifty rows against a wall-clock budget,
+                # and re-downloading a card a sibling already holds is the
+                # whole cost it is trying to avoid. Still read-only, so still
+                # no negative-cache write.
+                record_failure=False,
+            )
+        if fetched.row is not None:
+            snap, read_by_ocr = fetched.row.snapshot, False
+        else:
+            # A card published as page images leaves a parser nothing to
+            # work with, and the live tick answers that by serving the
+            # archive's OCR reading. This page has to do the same or the
+            # supplier shows up as an error on the one screen that says
+            # whether to switch to it: Ecofix's four contracts read
+            # "card has no text layer" where every rival showed a price.
+            archived = await self._ocr_fallback(supplier, contract, region, fetched)
+            if archived is None:
+                return None, False, fetched.error_message or "supplier unreachable"
+            snap, read_by_ocr = archived.snapshot, archived.read_by_ocr
+        cached[(region, supplier, contract)] = (snap, read_by_ocr)
+        return snap, read_by_ocr, ""
+
     async def _sweep_one(
         self,
         sweep: dict[str, Any],
@@ -661,59 +710,14 @@ class _SweepEngine(_HouseholdMixin):
         price a dialog's sweep and a scheduled one without either owning it.
 
         A card sold on both settlements arrives here twice. The fetch is
-        shared (the row cache is keyed by the card, not by the settlement) and
+        shared (``_sweep_card`` is keyed by the card, not by the settlement) and
         only the pricing differs, so the second row costs a dict lookup.
         """
-        from .snapshot_store import fetch_shared
-
         label = _candidate_label(supplier, contract, quarter_hourly)
         region = sweep["region"]
-        cached = _sweep_rows(self.hass, self.config_entry.entry_id, region)
-        held = cached.get((region, supplier, contract))
-        snap, read_by_ocr = held if held is not None else (None, False)
+        snap, read_by_ocr, failure = await self._sweep_card(sweep, supplier, contract)
         if snap is None:
-            # Share one listing memo across every candidate in this sweep.
-            # Nine providers resolve a per-supplier listing page inside
-            # fetch() and pick one product out of it, so a Flanders static
-            # sweep would otherwise pull Mega's listing nine times, Engie's
-            # eight and Luminus's eight - about 3 MB and 25 round trips that
-            # buy nothing, spent out of a wall-clock budget that is measured
-            # in rows.
-            with memoise_text_fetches(sweep["listings"]):
-                fetched = await fetch_shared(
-                    self.hass,
-                    async_get_clientsession(self.hass),
-                    get_extractor(supplier),
-                    contract,
-                    region,
-                    supplier=supplier,
-                    # The sweep DOES adopt a cached card, unlike the one-off quote
-                    # above: it is pricing fifty rows against a wall-clock budget,
-                    # and re-downloading a card a sibling already holds is the
-                    # whole cost it is trying to avoid. Still read-only, so still
-                    # no negative-cache write.
-                    record_failure=False,
-                )
-            if fetched.row is None:
-                # A card published as page images leaves a parser nothing to
-                # work with, and the live tick answers that by serving the
-                # archive's OCR reading. This page has to do the same or the
-                # supplier shows up as an error on the one screen that says
-                # whether to switch to it: Ecofix's four contracts read
-                # "card has no text layer" where every rival showed a price.
-                archived = await self._ocr_fallback(supplier, contract, region, fetched)
-                if archived is None:
-                    return RankedRow(
-                        label=label,
-                        annual=None,
-                        status=fetched.error_message or "supplier unreachable",
-                    )
-                snap = archived.snapshot
-                read_by_ocr = archived.read_by_ocr
-            else:
-                snap = fetched.row.snapshot
-                read_by_ocr = False
-            cached[(region, supplier, contract)] = (snap, read_by_ocr)
+            return RankedRow(label=label, annual=None, status=failure)
 
         hh = sweep["household"]
         meter, dso_mode, target_entry, resolved = await self._target_side(
@@ -869,7 +873,7 @@ def _sweep_rows(
     after a restart, past every monthly card change, because a row found
     here never reaches the shared cache and its probe. It is kept between
     sweeps only for the year-to-date pass, which prices the cards the
-    ranking it extends was built on.
+    ranking it extends was built on, and reads one dropped since again.
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
     store: dict[str, dict[tuple[str, str, str], Any]] = bucket.setdefault(

@@ -1635,7 +1635,7 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
         patch.object(
             compare_engine,
             "_sweep_rows",
-            return_value={("flanders", "bolt", "bolt_online"): (raw,)},
+            return_value={("flanders", "bolt", "bolt_online"): (raw, False)},
         ),
         patch.object(
             engine,
