@@ -278,6 +278,63 @@ async def test_a_site_that_does_not_answer_fails_the_walk(
     assert not idx._HELD.complete
 
 
+async def test_a_site_answering_every_document_with_one_page_is_down(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It answered as three thousand documents, and the walk held no later
+    one until the script was read again a day later."""
+    asked: list[int] = []
+    pages = _answering({doc: [200] for doc in range(8480, 8500)})
+
+    async def document(session: Any, url: str) -> str | None:
+        asked.append(int(url.rsplit("/", 1)[1]))
+        return await DOCUMENT(session, url)
+
+    monkeypatch.setattr(idx, "_document", document)
+    monkeypatch.setattr(idx, "checked_request", pages)
+    with pytest.raises(ExtractorError, match=r"network error.*a page, not a file"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    assert asked == [*range(8491, 8499), 8490]
+    # A run of pages on a site that answers the snapshot's last document is
+    # a run of documents that are no cards.
+    idx.forget()
+    site.walk = {**WALK, **dict.fromkeys(range(8491, 8499), "")}
+    monkeypatch.setattr(idx, "_document", site.document)
+    assert (await idx.index_files(None))[8562] == V2  # type: ignore[arg-type]
+
+
+async def test_a_walk_whose_addresses_hang_ends_on_its_budget(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One address in eight hanging held every batch of the walk for its
+    whole timeout, 480 s inside the probe that setup waits for. The next walk
+    goes on from where this one stood."""
+    hanging = True
+
+    async def one_in_eight(session: Any, url: str) -> str | None:
+        if hanging and int(url.rsplit("/", 1)[1]) % 8 == 0:
+            await asyncio.sleep(0.05)
+            raise ExtractorError(f"network error fetching {url}: TimeoutError")
+        return await site.document(session, url)
+
+    monkeypatch.setattr(idx, "_document", one_in_eight)
+    monkeypatch.setattr(idx, "_READ_BUDGET_S", 0.25)
+    with pytest.raises(ExtractorError, match=r"network error.*no index within"):
+        await idx.index_files(None)  # type: ignore[arg-type]
+    held = idx._HELD
+    assert not held.complete and held.pending
+    stood = held.walked_to
+    assert stood > held.snapshot_max
+    hanging = False
+    assert held.failed_at is not None
+    held.failed_at -= idx._UNREAD_RETRY_S
+    monkeypatch.setattr(idx, "_READ_BUDGET_S", 60.0)
+    site.documents.clear()
+    assert (await idx.index_files(None))[8562] == V2  # type: ignore[arg-type]
+    assert site.documents[0] == stood + 1
+    assert held.complete and not held.pending
+
+
 async def test_a_run_of_timeouts_ends_no_walk_early(
     site: _Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
