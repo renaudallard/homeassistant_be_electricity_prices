@@ -584,11 +584,11 @@ November's 232,9 and 21,34 at the 162,40 it states, both only this way. Nothing 
 the text tells the two rules apart and a card with one column cannot be fitted, so
 the month decides (`_CONTRIBUTION_TAXED_FROM`); a card whose month cannot be read
 follows the November rule.
-Adding the footnote's figure on top of the printed rate would bill it twice. Keeping
-it in the tax leg is also what the card's footnote 4 asks for, since a change in the
-law reaches a fixed contract. The figure is the one the earlier cards printed in a
-column of their own (1,57 and 2,85 on both), on the same VAT-inclusive basis. A card
-without the footnote takes the old path unchanged.
+Adding the footnote's figure on top of the printed rate would bill it twice. Footnote
+4, which passes a change in the law on to the customer, stands on the taxes and
+surcharges, not on the price holding the contribution. The figure is the one the
+earlier cards printed in a column of their own (1,57 and 2,85 on both), on the same
+VAT-inclusive basis. A card without the footnote takes the old path unchanged.
 
 The same cards dropped the injection block and the page of feed-in conditions,
 which moved to the feed-in card read beside them (above). Its feed-in is the same

@@ -568,7 +568,7 @@ step's factor and base are the formula the card prints, not the blend. A pair ty
 is folded the same way (`_manual_energy_leg`), so typing the card's own pair changes
 nothing and a negotiated one keeps the tranche; replacing the blend with it billed the whole
 year on the formula, -24 to +104 EUR a year at 3.500 kWh. Edit settings shows the card's
-pair beside the boxes (`card_formula`), where it used to show the blend, which the card
+pair beside the boxes (`card_formulas`), where it used to show the blend, which the card
 prints nowhere (0,5766 and 0,0648 at 3.500 kWh).
 
 The index is the Flanders RLP curve: the card names "het rekenkundig gemiddelde van de

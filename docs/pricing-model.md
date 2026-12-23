@@ -850,7 +850,7 @@ the tick over a coefficient that cannot matter.
 The folded leg keeps `1 - w` (`tier_formula_share`) and `w * rate`
 (`tier_base`), because a signing pair typed on the entry is the card's
 formula, not the blend: `_manual_energy_leg` folds it the same way, and
-`card_formula` gives Edit settings the card's own pair to show beside the boxes.
+`card_formulas` gives Edit settings the card's own pairs to show beside the boxes.
 
 ### Welcome credits
 

@@ -542,10 +542,8 @@ def _without_renewables(
     A card that says its prices and formulas include the contribution bills
     it inside every kWh, while the snapshot holds it apart in
     ``TaxOverlay`` like every other card. Leaving it in both places would
-    bill it twice; taking it out keeps it in the tax leg, where a change in
-    the law reaches a fixed contract the way the card says it does. A
-    formula printed without it, against its own footnote, is left as
-    printed (:func:`_formulas_hold_contribution`).
+    bill it twice. A formula printed without it, against its own footnote,
+    is left as printed (:func:`_formulas_hold_contribution`).
 
     A printed rate holds the footnote's figure once, so that comes off it.
     A formula holds the same figure in its base before VAT, and by now that
