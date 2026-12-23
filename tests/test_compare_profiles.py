@@ -154,6 +154,7 @@ async def test_a_quoted_card_is_weighted_on_the_installation_s_curve(
     the plain mean."""
     from custom_components.be_electricity_prices.compare_inputs import (
         _coordinator_rlp_index_weights,
+        _own_rlp_index_weights,
     )
     from custom_components.be_electricity_prices.spot_stats import (
         _mean_of_month,
@@ -171,12 +172,14 @@ async def test_a_quoted_card_is_weighted_on_the_installation_s_curve(
     assert weighted != pytest.approx(_mean_of_month(spots, 2026, 9))
     assert await household.spot_for(card) == pytest.approx(weighted)
     assert household.index_gaps(card) == IndexGaps()
-    # The year to date of a quoted card reads the same curve; the backfill and
-    # an earlier contract, which ask without quoting, still read only the
-    # entry's own.
+    # The year to date of a quoted card reads the same curve; the household's
+    # own row takes what its sensor's walk takes, here none.
     entry = coord.entry
-    assert _coordinator_rlp_index_weights(entry, card, quoted=True) == _EVENING
-    assert _coordinator_rlp_index_weights(entry, card) is None
+    assert _coordinator_rlp_index_weights(entry, card) == _EVENING
+    assert _own_rlp_index_weights(entry) is None
+    coord._walk_rlp_blend = "flanders"
+    coord._rlp_blend_weights = {"flanders": _EVENING}
+    assert _own_rlp_index_weights(entry) == _EVENING
 
 
 async def test_a_card_priced_without_its_curve_says_so(

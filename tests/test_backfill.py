@@ -5057,15 +5057,19 @@ async def test_a_month_on_an_rlp_indexed_card_is_weighted_once_the_card_left_it(
         new=AsyncMock(return_value=curves),
     ):
         flags = await coord._tick_profiles(snapshot, {noon: 0.1})
-        context = await backfill_window._build_context(
-            hass, entry, coord, [noon, noon + timedelta(days=30)]
+        hours = [noon, noon + timedelta(days=30)]
+        context = await backfill_window._build_context(hass, entry, coord, hours)
+        # The same months of a contract held earlier.
+        held = await backfill_window._build_context(
+            hass, entry, coord, hours, snapshot=snapshot
         )
     assert flags == (False, False, False)
     assert coord._walk_rlp_blend == "columns"
     assert coord.rlp_weights_for_blend("columns") == curves["columns"]
     assert context.rlp_index_weights == curves["columns"]
-    # Settled by a later card, it needs no profile; nor does the same leg
-    # where the card pricing today is weighted already.
+    assert held.rlp_index_weights == curves["columns"]
+    # Settled by a later card, it needs no profile. A leg pricing today that
+    # is weighted itself names its own.
     settled = dataclasses.replace(weighted, index_realised=0.17)
     snapshot_store._monthly_snapshots(hass)[key] = dataclasses.replace(
         october, energy=settled
@@ -5073,7 +5077,8 @@ async def test_a_month_on_an_rlp_indexed_card_is_weighted_once_the_card_left_it(
     span = date(2026, 10, 1), date(2026, 11, 20)
     assert month_rlp_blend(hass, entry.data, snapshot, plain, *span) is None
     snapshot_store._monthly_snapshots(hass)[key] = october
-    assert month_rlp_blend(hass, entry.data, snapshot, weighted, *span) is None
+    own = dataclasses.replace(weighted, rlp_blend="flanders")
+    assert month_rlp_blend(hass, entry.data, snapshot, own, *span) == "flanders"
 
 
 async def test_a_backfill_downloads_no_earlier_profile_nothing_reads(

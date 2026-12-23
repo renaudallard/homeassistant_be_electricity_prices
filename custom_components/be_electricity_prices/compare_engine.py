@@ -55,6 +55,7 @@ from .compare_inputs import (
     _HouseholdQuote,
     _keyless_stale_spots,
     _needs_missing_spots,
+    _own_rlp_index_weights,
     _spots_cover,
 )
 from .compare_quote import _annual_bill, _candidate_welcome_credit
@@ -232,13 +233,9 @@ class _SweepEngine(_HouseholdMixin):
                     billed_peak_kw=hh.peak_kw,
                     monthly_peaks=hh.monthly_peaks,
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    # The entry's own blend, so this says the same thing as the
-                    # default it would fall back to. Passed anyway, because the
-                    # rule every call site is held to is what stops the next one
-                    # from pricing a foreign card on the household's index.
-                    rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, hh.current_snapshot
-                    ),
+                    # As the sensor's walk takes it, an earlier month's card
+                    # included (month_rlp_blend).
+                    rlp_index_weights=_own_rlp_index_weights(self.config_entry),
                     spp_weights=_coordinator_spp_weights(
                         self.config_entry, hh.current_snapshot, own_entry=hh.quote_entry
                     ),
@@ -396,7 +393,7 @@ class _SweepEngine(_HouseholdMixin):
                     monthly_peaks=hh.monthly_peaks,
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
                     rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, snap, quoted=True
+                        self.config_entry, snap
                     ),
                     # On the card the walk bills, resolved for the row: a Bolt
                     # variable card credits figures per register only once its

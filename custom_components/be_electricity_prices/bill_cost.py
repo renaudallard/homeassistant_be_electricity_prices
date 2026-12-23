@@ -342,13 +342,14 @@ async def window_cost(
         month_blend = month_rlp_blend(
             coordinator.hass, entry.data, snapshot, priced.energy, start, end
         )
-        if _energy_is_rlp_indexed(priced.energy) or allocating:
+        indexed = _energy_is_rlp_indexed(priced.energy)
+        if indexed or allocating:
             blend = _rlp_blend_for(priced.energy)
             await coordinator._ensure_rlp_weights(blend)
             rlp = await load_profile(blend)
         elif month_blend is not None:
             await coordinator._ensure_rlp_weights(month_blend)
-        if month_blend is not None and spots_available(entry.data):
+        if month_blend is not None and not indexed and spots_available(entry.data):
             rlp_index = await load_profile(month_blend)
         spp = None
         if _spp_weighting_enabled(entry, priced):

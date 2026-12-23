@@ -293,7 +293,7 @@ class _CostsMixin:
         ) -> None: ...
         async def _ensure_rlp_weights(self, blend: str = "distinct") -> None: ...
         async def async_request_refresh_after_tick(self) -> None: ...
-        def rlp_weights_for_blend(self, blend: str) -> RlpWeights | None: ...
+        def walk_index_weights(self) -> RlpWeights | None: ...
         def _billed_peak_kw(self) -> float: ...
         def _billed_peaks_by_month(self) -> dict[str, float]: ...
         def _ytd_months(self, today: date) -> list[date]: ...
@@ -351,13 +351,9 @@ class _CostsMixin:
         own_quarters = own_day_ahead(self.entry.data, self._historical_spot_quarters)
         # Each closed month's own mean, where the tick bills a capacity charge.
         monthly_peaks = self._billed_peaks_by_month() if billed_peak else {}
-        # The load profile an earlier month's card names for its index, where
-        # the leg priced today names none.
-        walk_index = (
-            self.rlp_weights_for_blend(self._walk_rlp_blend)
-            if self._walk_rlp_blend
-            else None
-        )
+        # The load profile the months are indexed on, an earlier month's card's
+        # where the leg priced today names none.
+        walk_index = self.walk_index_weights()
         # The one bill, over each window this tick prices it on.
         bill = partial(
             _compute_current_year_cost,
@@ -554,6 +550,7 @@ class _CostsMixin:
             cached_months_only,
             self._spot_generation,
             (self._rlp_weights_year, self._rlp_blend, self._rlp_fetched_at),
+            self._walk_rlp_blend,
             (self._spp_weights_year, self._spp_fetched_at),
             sorted(
                 (key[3], card)

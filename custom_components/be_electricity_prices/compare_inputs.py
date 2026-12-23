@@ -166,8 +166,18 @@ def _coordinator_rlp_weights(entry: ConfigEntry) -> RlpWeights | None:
     return weights or None
 
 
+def _own_rlp_index_weights(entry: ConfigEntry) -> RlpWeights | None:
+    """The RLP curve the entry's own months are indexed on, for the own row of
+    a comparison: what the walk behind ``current_year_cost`` takes
+    (``walk_index_weights``), which an earlier month's card can name where the
+    one priced today names none."""
+    getter = getattr(getattr(entry, "runtime_data", None), "walk_index_weights", None)
+    weights: RlpWeights | None = None if getter is None else getter()
+    return weights
+
+
 def _coordinator_rlp_index_weights(
-    entry: ConfigEntry, snapshot: SupplierSnapshot | None, *, quoted: bool = False
+    entry: ConfigEntry, snapshot: SupplierSnapshot | None
 ) -> RlpWeights | None:
     """The RLP curve the quoted card's own index names, or ``None``.
 
@@ -182,11 +192,8 @@ def _coordinator_rlp_index_weights(
 
     ``None`` for a card that names no RLP index, and for one whose blend is not
     held; the walk then keeps the plain arithmetic mean, the same fallback an
-    entry with no profile at all gets. ``quoted`` is the comparison pages'
-    question: the entry's blend, else what the installation holds
-    (``quoted_rlp_weights``). Without it, as the backfill and an earlier
-    contract of a switch ask, only what the entry's coordinator loaded. Never
-    downloaded from here.
+    entry with no profile at all gets. Held by the entry, else by the
+    installation (``quoted_rlp_weights``). Never downloaded from here.
 
     Reads the leg with ``getattr`` rather than an attribute, like its sibling
     reads the coordinator: the caller wraps the whole year-to-date in
@@ -196,10 +203,7 @@ def _coordinator_rlp_index_weights(
     energy = getattr(snapshot, "energy", None)
     if not _energy_is_rlp_indexed(energy):
         return None
-    coord = getattr(entry, "runtime_data", None)
-    getter = getattr(
-        coord, "quoted_rlp_weights" if quoted else "rlp_weights_for_blend", None
-    )
+    getter = getattr(getattr(entry, "runtime_data", None), "quoted_rlp_weights", None)
     if getter is None:
         return None
     weights: RlpWeights | None = getter(_rlp_blend_for(energy))

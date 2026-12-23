@@ -501,10 +501,6 @@ async def _build_context(
     regime = entry.data.get(CONF_SOLAR_REGIME, "none")
     indexed = _energy_is_rlp_indexed(gated.energy) and spots_available(entry.data)
     if snapshot is not None:
-        if _energy_is_rlp_indexed(snap.energy):
-            rlp_index_weights = await coordinator.rlp_weights_for_year(
-                hours_year, _rlp_blend_for(snap.energy)
-            )
         if _energy_is_rlp_indexed(snap.energy) or regime == SOLAR_REGIME_COMPENSATION:
             rlp_weights = coordinator._rlp_weights or None
     elif indexed or regime == SOLAR_REGIME_COMPENSATION:
@@ -518,8 +514,10 @@ async def _build_context(
             # year's own. A net is spread over the held one, which is all it
             # reads: the cost series never reaches into an earlier year.
             rlp_weights = await coordinator.rlp_weights_for_year(hours_year, blend)
-    # A month billed on another card, as the live tick loads its profile.
-    month_blend = (
+    # What the months of these hours are indexed on, one of them billed on
+    # another card included, as the live walks take it. An earlier contract's
+    # is read as loaded, like the profile above.
+    index_blend = (
         month_rlp_blend(
             hass,
             entry.data,
@@ -528,14 +526,14 @@ async def _build_context(
             dt_util.as_local(hours[0]).date(),
             dt_util.as_local(hours[-1]).date(),
         )
-        if hours and snapshot is None and spots_available(entry.data)
+        if hours and spots_available(entry.data)
         else None
     )
-    if month_blend is not None:
-        if rlp_weights is None:
-            await coordinator._ensure_rlp_weights(month_blend)
+    if index_blend is not None:
+        if rlp_weights is None and snapshot is None:
+            await coordinator._ensure_rlp_weights(index_blend)
         rlp_index_weights = await coordinator.rlp_weights_for_year(
-            hours_year, month_blend
+            hours_year, index_blend
         )
     # A cache hit whenever the live tick has run, which resolves the same row
     # to freeze the signed energy rate; identity for an entry with no start

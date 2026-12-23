@@ -53,7 +53,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .cohort import ytd_window_start
-from .compare_inputs import _coordinator_rlp_index_weights, _QuoteEntry
+from .compare_inputs import _QuoteEntry
 from .const import (
     CONF_ANALOG_METER,
     CONF_API_KEY,
@@ -74,6 +74,7 @@ from .const import (
     SOLAR_REGIME_INJECTION,
     SPOT_PRICED_CONTRACT_KINDS,
 )
+from .coordinator_profiles import month_rlp_blend
 from .energy_meters import (
     _bills_injection,
     _kwh_sensor_ids,
@@ -92,15 +93,19 @@ from .period_cards import period_card
 from .providers import effective_kind, settlement_answer
 from .providers.base import (
     ExtractorError,
+    SupplierExtractor,
+    SupplierSnapshot,
 )
 from .signing_card import signing_card_not_read
 from .signing_month import signing_month_of
+from .snapshot_months import month_card
 from .snapshot_resolve import (
     analog_meter,
     ensure_custom_network,
     replaced_meter_facts,
 )
 from .spot_stats import _energy_is_rlp_indexed, _spp_weighting_enabled, spots_available
+from .synergrid import RlpWeights
 from .ytd_cost import _compute_current_year_cost
 
 _LOGGER = logging.getLogger(__name__)
@@ -669,6 +674,32 @@ async def ensure_period_analog_rates(
             await ensure_analog_surcharge(session, year, dso)
 
 
+async def _index_weights(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    coordinator: Any,
+    extractor: SupplierExtractor,
+    entry: ConfigEntry,
+    card: SupplierSnapshot,
+    period: ContractPeriod,
+) -> RlpWeights | None:
+    """The load curve the months of ``period`` are indexed on
+    (:func:`month_rlp_blend`), of those the coordinator holds. Their cards are
+    read first, which the walk handed this curve reads after it."""
+    contract, region = entry.data[CONF_CONTRACT], entry.data.get(CONF_REGION, "")
+    month = period.start.replace(day=1)
+    while month <= period.end:
+        await month_card(hass, session, extractor, contract, region, month, entry)
+        month = (month + timedelta(days=32)).replace(day=1)
+    blend = month_rlp_blend(
+        hass, entry.data, card, card.energy, period.start, period.end
+    )
+    if blend is None:
+        return None
+    weights: RlpWeights | None = coordinator.rlp_weights_for_blend(blend)
+    return weights
+
+
 async def price_previous_periods(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
@@ -745,8 +776,12 @@ async def price_previous_periods(
                         if _energy_is_rlp_indexed(card.energy) or allocating
                         else None
                     ),
-                    "rlp_index_weights": _coordinator_rlp_index_weights(
-                        coordinator.entry, card
+                    "rlp_index_weights": (
+                        await _index_weights(
+                            hass, session, coordinator, extractor, proxy, card, period
+                        )
+                        if hours
+                        else None
                     ),
                     # The peak of the meter the contract ran on, not of the
                     # one the household has now (billed_peak_for).

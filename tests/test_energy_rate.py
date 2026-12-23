@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -59,6 +60,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     VariableRates,
 )
 from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
+from custom_components.be_electricity_prices.snapshot_store import (
+    _month_key,
+    _monthly_snapshots,
+)
 from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 
@@ -321,6 +326,47 @@ async def test_a_dynamic_bi_hourly_meter_is_weighted_per_register(
     assert january == pytest.approx(november, abs=2e-6)
     # December's own dearer hours are not what January is priced on.
     assert months["2026-12"]["registers"]["peak"] > november["peak"] + 0.05
+
+
+async def test_a_month_whose_card_names_a_profile_is_weighted_on_it(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Luminus BasicFlex left the profile-weighted Belpex on its November 2026
+    card. October, priced on its own card, takes the index that card names,
+    as the year to date bills it, and not the profile the entry's net is
+    spread on."""
+    freezer.move_to(NOW)
+    first = date(2026, 10, 1)
+    plain = SpotMonthlyRates(factor=1.0, base=0.0)
+    card = make_snapshot(energy=plain)
+    october = make_snapshot(
+        energy=replace(plain, rlp_indexed=True, rlp_blend="columns")
+    )
+    entry = await _entry(hass, card)
+    key = _month_key(
+        entry.data["supplier"], entry.data["contract"], entry.data["region"], first
+    )
+    _monthly_snapshots(hass)[key] = october
+    flat = dict.fromkeys(CURVE, 1.0)
+    blends = {"distinct": flat, "columns": CURVE}
+    spots = _spots(first, date(2026, 12, 18), 0.20, 0.10)
+    with (
+        _offline(card, {first: october}, spots=spots),
+        patch.object(
+            BePricesCoordinator,
+            "_shared_rlp_blends",
+            AsyncMock(return_value=(blends, {})),
+        ),
+    ):
+        got = await _rates(hass, entry.entry_id, "2026-10-01", "2026-11-30")
+    months = _by_month(got)
+    # 4 evening hours at weight 2 against 20 at weight 1.
+    assert months["2026-10"]["registers"]["single"] == pytest.approx(
+        (4 * 2 * 0.20 + 20 * 0.10) / 28, abs=2e-6
+    )
+    assert months["2026-11"]["registers"]["single"] == pytest.approx(
+        (4 * 0.20 + 20 * 0.10) / 24, abs=2e-6
+    )
 
 
 async def test_the_month_before_the_window_only_gives_its_prices(

@@ -80,6 +80,7 @@ from .const import (
     METER_MONO,
 )
 from .contract_periods import recorded_contracts
+from .coordinator_profiles import month_rlp_blend
 from .day_night import day_start_for
 from .month_registers import (
     RegisterSource,
@@ -328,8 +329,11 @@ async def energy_rates(
     coordinator._spot_prune_holds += 1
     try:
         if rebuilt or any(_varies(card.energy) for card in cards):
+            # An earlier month's card may name a profile the leg priced today
+            # does not, as the year-to-date walk takes it.
+            blend = month_rlp_blend(hass, data, snapshot, priced.energy, first, last)
             curve_of = _year_curve(
-                coordinator, _rlp_blend_for(priced.energy), today.year
+                coordinator, blend or _rlp_blend_for(priced.energy), today.year
             )
             for year in range(walk_first.year, last.year + 1):
                 curves[year] = await _profile(

@@ -1431,6 +1431,55 @@ async def test_an_old_card_published_as_page_images_prices_on_the_archive_readin
     assert priced_from_dict(priced_to_dict(priced)) == priced
 
 
+async def test_an_earlier_contract_s_month_keeps_the_index_its_card_names(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Luminus BasicFlex left the profile-weighted Belpex on its November 2026
+    card. The earlier contract was asked for the profile its last card names,
+    none, so its October billed on the plain mean where the same contract
+    kept bills it weighted. The month's card may not have been read yet."""
+    freezer.move_to("2026-12-20 12:00:00+01:00")
+    plain = SpotMonthlyRates(factor=1.0, base=0.0)
+    weighted = dataclasses.replace(plain, rlp_indexed=True, rlp_blend="columns")
+    card = make_snapshot(energy=plain)
+    curves = {"distinct": _profile(1.0, 1.0), "columns": _profile(0.5, 1.5)}
+    coordinator = SimpleNamespace(
+        _snapshot=card,
+        _historical_spots={datetime(2026, 10, 1, tzinfo=UTC): 0.1},
+        _rlp_weights=curves["distinct"],
+        rlp_weights_for_blend=curves.get,
+        entry=make_entry(),
+        _billed_peak_kw=lambda: 0.0,
+    )
+    old = _held("luminus", "luminus_basicflex", api_key="k", card_archive=False)
+    period = ContractPeriod(date(2026, 1, 1), date(2026, 12, 9), old)
+
+    async def for_month(_s: Any, _c: str, _r: str, month: date) -> Any:
+        return make_snapshot(energy=weighted if month.month == 10 else plain)
+
+    luminus = dataclasses.replace(
+        EXTRACTORS["luminus"],
+        fetch=AsyncMock(return_value=card),
+        fetch_for_month=for_month,
+        settle_month=None,
+    )
+    walk = AsyncMock(return_value=100.0)
+    with (
+        patch.object(period_cards, "get_extractor", lambda _id: luminus),
+        patch.object(contract_periods, "_compute_current_year_cost", walk),
+    ):
+        await contract_periods.price_previous_periods(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            [period],
+            month_start=date(2026, 12, 1),
+        )
+    assert walk.await_count == 2
+    for call in walk.await_args_list:
+        assert call.kwargs["rlp_index_weights"] is curves["columns"]
+
+
 async def test_a_flemish_pricing_is_redone_when_the_billed_peak_moves(
     hass: HomeAssistant, freezer: Any
 ) -> None:

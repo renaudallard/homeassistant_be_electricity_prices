@@ -1203,12 +1203,17 @@ reorder neighbouring rows on a page whose whole job is the order.
 `_ytd_hourly_energy` takes it as `rlp_index_weights` beside the household's own
 `rlp_weights`: the first is the published index a month leg resolves against,
 the second is the load shape a compensation net is spread over and a bi-hourly
-day split by, and only the entry's own bill wants the same curve for both. An
+day split by. The entry's own bill wants the same curve for both unless an earlier
+month was billed on a card naming another profile than the one priced today, or
+the only one to name any (Luminus BasicFlex, October 2026): `month_rlp_blend`
+reads it off the month cards for every path that prices those months, the tick's
+walks and the comparison's own row (`walk_index_weights`), the backfill, bill_cost
+and energy_rate. An
 earlier contract after a recorded supplier switch is priced the same way, live
 (`price_previous_periods`, `contract_periods.py`) and in the backfill, whose
 context carries the two as `rlp_index_weights` and `rlp_weights`
-(`_BackfillContext`, `backfill_window.py`). Those two read only the blends
-the entry loaded. The comparison pages read further (`quoted_rlp_weights`,
+(`_BackfillContext`, `backfill_window.py`). All of these read only the blends
+the entry loaded. The comparison pages read further for the cards they quote (`quoted_rlp_weights`,
 `coordinator_profiles.py`): a blend the entry does not hold is taken from what
 the installation holds, every curve any entry fetched and those the nightly
 ranking fetches (`fetch_quoted_profiles`), since an entry whose own card names

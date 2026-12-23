@@ -724,6 +724,12 @@ async def test_the_tick_walks_the_year_end_only_when_its_inputs_move(
         freezer.move_to("2026-09-27 02:20:00+02:00")
         assert await tick() == 812.5
         assert walk.await_count == 5
+        # An earlier month's card found to name a load profile of its own.
+        coord._walk_rlp_blend = "columns"
+        profiles = AsyncMock(return_value=(False, False, False))
+        with patch.object(coord, "_tick_profiles", profiles):
+            await tick()
+        assert walk.await_count == 6
 
 
 async def test_a_year_end_walk_the_recorder_did_not_answer_is_walked_again(

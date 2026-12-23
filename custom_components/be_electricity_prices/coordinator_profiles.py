@@ -80,17 +80,18 @@ def month_rlp_blend(
     start: date,
     end: date,
 ) -> str | None:
-    """The load profile blend a month from ``start`` to ``end`` is indexed on
-    by the card it is billed on, where ``energy``, the leg priced today, names
-    none.
+    """The load profile blend the months from ``start`` to ``end`` are indexed
+    on, or None: the one ``energy``, the leg priced today, names, else that of
+    a month billed on a card naming one.
 
     Luminus moved BasicFlex off the weighted Belpex on its November 2026 card,
     and no card prints October's index: without the profile October went to
     the plain mean from 1 November. Read off the month cards held, today's
-    ``snapshot`` standing in for a month without one, as the walk bills them.
+    ``snapshot`` standing in for a month without one, as the walk bills them:
+    a caller that can wait reads them first.
     """
     if _energy_is_rlp_indexed(energy):
-        return None
+        return _rlp_blend_for(energy)
     month = start.replace(day=1)
     while month <= end:
         card = (
@@ -117,6 +118,7 @@ class _ProfilesMixin:
     # value: a valued class attribute would change hasattr() and instance-dict
     # behaviour. __init__ over there is what actually creates these.
     _rlp_blend: str
+    _walk_rlp_blend: str | None
     _rlp_blend_weights: dict[str, RlpWeights]
     _rlp_failed_at: datetime | None
     _rlp_fetched_at: datetime | None
@@ -350,6 +352,13 @@ class _ProfilesMixin:
         if not held and blend == self._rlp_blend:
             held = self._rlp_weights
         return held or None
+
+    def walk_index_weights(self) -> RlpWeights | None:
+        """The curve the entry's own months are indexed on as the last tick
+        found it (:func:`month_rlp_blend`), or ``None``: what its walks take
+        beside the load shape a net is spread over."""
+        blend = self._walk_rlp_blend
+        return self.rlp_weights_for_blend(blend) if blend else None
 
     async def rlp_weights_for_year(self, year: int, blend: str) -> RlpWeights | None:
         """The ``blend`` curve a month of ``year`` is weighted on: that year's

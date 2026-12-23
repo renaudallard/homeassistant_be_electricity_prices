@@ -53,6 +53,7 @@ from .compare_inputs import (
     _kva,
     _label_for_contract,
     _label_for_supplier,
+    _own_rlp_index_weights,
     _quote_entry,
     _spots_cover,
     _target_dso_mode,
@@ -724,9 +725,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 billed_peak_kw=peak_kw,
                 monthly_peaks=hh.monthly_peaks,
                 rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                rlp_index_weights=_coordinator_rlp_index_weights(
-                    self.config_entry, current_snapshot
-                ),
+                rlp_index_weights=_own_rlp_index_weights(self.config_entry),
                 spp_weights=_coordinator_spp_weights(
                     self.config_entry, current_snapshot, own_entry=quote_entry
                 ),
@@ -857,7 +856,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     # by side and the delta between them is what the page says.
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
                     rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, other_snap, quoted=True
+                        self.config_entry, other_snap
                     ),
                     spp_weights=_coordinator_spp_weights(
                         self.config_entry, other_snap, own_entry=None
