@@ -565,7 +565,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # a v101 row left on the plain mean, and those up to December 2025, which name
 # it Belpex RLP, their formulas, which a v101 row did not read; its Walloon
 # fixed cards carry the prices of the Impact bands. TotalEnergies' taxes say
-# where the card's prices include the green contribution (renewables_signed).
+# where the card's prices include the green contribution (renewables_signed),
+# and its professional cards that an Impact connection pays the single rate.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no

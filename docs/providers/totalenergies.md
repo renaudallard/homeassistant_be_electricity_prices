@@ -153,7 +153,8 @@ Notes on the kind mapping:
   cards, French and Dutch, say "Le tarif bihoraire n'est pas compatible avec la
   structure tarifaire incitative (Tarif IMPACT)" / "Het tweevoudig tarief is
   niet compatibel met de incitatieve tariefstructuur". `parse_snapshot` reads
-  it (`_NO_BI_HOURLY_UNDER_IMPACT_RE`, before a Dutch card is put in French)
+  it on every product, the professional ones included
+  (`_NO_BI_HOURLY_UNDER_IMPACT_RE`, before a Dutch card is put in French)
   into `single_under_impact` on the energy leg, and the engine then bills a
   day/night meter on Tarif Impact the single rate in every band rather than the
   ECO/night, PIC-MEDIUM/day mapping other suppliers print. Measured on the

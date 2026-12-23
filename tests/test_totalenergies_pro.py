@@ -528,3 +528,38 @@ def test_an_entry_bills_the_card_with_vat_and_the_blended_excise() -> None:
     deducting = apply_vat(snap, include_vat=False)
     assert deducting.energy.yearly_fixed_fee == 90.0
     assert deducting.taxes.vat_rate == 0.0
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region", "single"),
+    [
+        (
+            "totalenergies_pro_procomfort_w_2026-11.pdf",
+            "totalenergies_pro_procomfort",
+            "wallonia",
+            True,
+        ),
+        (
+            "totalenergies_pro_procomfort_fixed_w_2026-06_nl.pdf",
+            "totalenergies_pro_procomfort_fixed",
+            "wallonia",
+            True,
+        ),
+        (
+            "totalenergies_pro_procomfort_v_2026-11.pdf",
+            "totalenergies_pro_procomfort",
+            "flanders",
+            False,
+        ),
+    ],
+)
+def test_a_walloon_card_bills_its_single_rate_under_impact(
+    fixture: str, contract: str, region: str, single: bool
+) -> None:
+    """The professional cards carry the residential ones' footnote, "Le tarif
+    bihoraire n'est pas compatible avec la structure tarifaire incitative". It
+    was read and dropped, so an Impact connection was billed the day/night
+    pair."""
+    energy = _card(fixture, contract, region).energy
+    assert isinstance(energy, (FixedRates, VariableRates))
+    assert energy.single_under_impact is single

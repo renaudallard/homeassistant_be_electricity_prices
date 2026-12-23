@@ -526,6 +526,14 @@ _NO_BI_HOURLY_UNDER_IMPACT_RE = re.compile(
 )
 
 
+def _impact_routed(energy: EnergyRates, single: bool) -> EnergyRates:
+    """``energy`` paying its single rate in every band of an Impact connection
+    where ``single`` says the card does (``FixedRates.single_under_impact``)."""
+    if single and isinstance(energy, (FixedRates, VariableRates)):
+        return replace(energy, single_under_impact=True)
+    return energy
+
+
 def parse_snapshot(
     contract_id: str, text: str, region: str, source_url: str = _BASE_URL
 ) -> SupplierSnapshot:
@@ -540,7 +548,12 @@ def parse_snapshot(
         place = rf"[ÉE]lectricit[ée]\s+en\s+R[ée]gion\s+{_FRENCH_PLACES[region]}"
         _check_card(text, contract.french_title, place, region)
     if contract.professional:
-        return parse_pro_snapshot(contract_id, contract.kind, text, region, source_url)
+        snapshot = parse_pro_snapshot(
+            contract_id, contract.kind, text, region, source_url
+        )
+        return replace(
+            snapshot, energy=_impact_routed(snapshot.energy, single_under_impact)
+        )
 
     energy: EnergyRates
     if contract.kind == "tou":
@@ -550,10 +563,7 @@ def parse_snapshot(
     else:
         columns = _meter_columns(text, contract)
         energy = _extract_energy(text, contract.kind, columns)
-    if single_under_impact and isinstance(energy, (FixedRates, VariableRates)):
-        # An Impact connection on this product pays the single rate in every
-        # band, which only the card says; see FixedRates.single_under_impact.
-        energy = replace(energy, single_under_impact=True)
+    energy = _impact_routed(energy, single_under_impact)
     publication_label = _extract_publication_month(text)
     included = cev_included(text)
     if included is not None:
