@@ -170,11 +170,15 @@ BACKFILL_SCHEMA = vol.Schema(
     }
 )
 
+# A plain date: an unquoted date and time in a YAML automation comes as a
+# datetime, which cv.date takes for a date and no comparison after it does.
+_DAY = vol.All(cv.string, cv.date)
+
 BILL_COST_SCHEMA = vol.Schema(
     {
         vol.Required("entry_id"): cv.string,
-        vol.Required("start"): cv.date,
-        vol.Required("end"): cv.date,
+        vol.Required("start"): _DAY,
+        vol.Required("end"): _DAY,
     }
 )
 

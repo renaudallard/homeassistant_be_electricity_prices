@@ -39,6 +39,7 @@ from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -328,6 +329,27 @@ async def test_the_counted_days_say_whether_the_meters_cover_the_bill(
             hass, entry.entry_id, "2025-11-01", "2026-01-31", hass_admin_user.id
         )
     assert got["covered"] is False
+
+
+@pytest.mark.parametrize("service", ["bill_cost", "energy_rate"])
+async def test_a_date_with_a_time_is_refused_as_its_quoted_form(
+    hass: HomeAssistant, hass_admin_user: Any, service: str
+) -> None:
+    """An unquoted date and time in a YAML automation comes as a datetime,
+    which passed for a date and raised a TypeError at the first comparison."""
+    from homeassistant.core import Context
+
+    entry = await _entry(hass)
+    for start in (datetime(2025, 2, 1), "2025-02-01 00:00:00"):
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(
+                DOMAIN,
+                service,
+                {"entry_id": entry.entry_id, "start": start, "end": date(2025, 3, 1)},
+                blocking=True,
+                return_response=True,
+                context=Context(user_id=hass_admin_user.id),
+            )
 
 
 async def test_days_that_cannot_be_priced_are_refused(
