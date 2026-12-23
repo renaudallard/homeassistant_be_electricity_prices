@@ -43,7 +43,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import aiohttp
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import (
     HomeAssistant,
 )
@@ -614,6 +614,13 @@ class BePricesCoordinator(
         """
         async with self._debounced_refresh.async_lock():
             pass
+        if (
+            self.meter_reads_pending
+            and self.entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+        ):
+            # Setup asks for a tick itself as it ends, and must not share its
+            # time with one that reads the meters (issue #107).
+            return
         await self.async_request_reprice()
 
     def async_tick_in_background(self, why: str) -> None:
