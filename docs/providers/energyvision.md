@@ -768,11 +768,9 @@ The laadpunt card and Brusol's 1.800 kWh card kept the March wording a little lo
 print no amount. `_welcome_credit_rule` reads the footnote alone, from its opening sentence to the next
 footnote's letter, because the cards up to June also print "pro rata per dag" in footnotes
 a and 4 (the 1.800 kWh allowance and energy sharing). The anniversary sentence makes the
-card `welcome_credit_kind = "anniversary"` and the cap sentence beside it sets
-`welcome_credit_lump_capped`; anything else is pro rata. That covers the October GS1800V
-card, which states no timing: pro rata is the rule the cards before it stated, and its
-50 EUR can never pass the 50 EUR standing charge it comes off, so the cap the pro-rata
-kind always carries never binds on it. The other October cards keep the pro-rata sentence
+card `welcome_credit_kind = "anniversary"`, anything else is pro rata, and the cap sentence
+beside either sets `welcome_credit_lump_capped`. Pro rata covers the October GS1800V
+card, which states no timing: it is the rule the cards before it stated. The other October cards keep the pro-rata sentence
 without the cap and grant nothing. The anniversary lump's cap is what the first contract
 year itself charged, from the start date to the day before the anniversary. That year
 straddles 1 January, so no window the lump lands in holds it; the year-to-date walk and the

@@ -1211,9 +1211,9 @@ def test_welcome_credit_is_paid_as_each_cards_own_footnote_says() -> None:
     assert _credit_rule(feb) == (300.0, WELCOME_CREDIT_ANNIVERSARY, False)
     jun = _tiered(_TIERED_1800, "energyvision_tiered_1800_jun.pdf")
     assert _credit_rule(jun) == (250.0, WELCOME_CREDIT_ANNIVERSARY, True)
-    assert _credit_rule(_tiered_1800()) == (200.0, WELCOME_CREDIT_PRO_RATA, False)
+    assert _credit_rule(_tiered_1800()) == (200.0, WELCOME_CREDIT_PRO_RATA, True)
     # The dynamic card letters the same footnote d.
-    assert _credit_rule(_dyn()) == (180.0, WELCOME_CREDIT_PRO_RATA, False)
+    assert _credit_rule(_dyn()) == (180.0, WELCOME_CREDIT_PRO_RATA, True)
 
 
 def test_a_february_2026_signing_is_credited_at_its_anniversary_only() -> None:

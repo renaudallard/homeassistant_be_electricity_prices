@@ -300,7 +300,9 @@ def _welcome_credit_eur(
     energiekost is the supplier's energy component of the consumption alone,
     gross of any feed-in credit: the network and tax legs that make up the
     rest of the all-in rate are excluded by the same sentence, and the
-    feed-in is a separate invoice line rather than a reduction of it. The
+    feed-in is a separate invoice line rather than a reduction of it. Only
+    a card stating that ceiling has it (``welcome_credit_lump_capped``): Mega's
+    accrues its ristourne by the day and states none. The
     cap is prorated onto the credited days, so a running figure can never
     credit more than the same days were charged. It binds only on a very small
     connection: against a 200 EUR credit and a 50 EUR standing charge it needs
@@ -468,9 +470,11 @@ def _welcome_credit_eur(
     credited = max(days, bonus_days) if bonus else days
     if credited <= 0:
         return 0.0
-    accrued = (amount * max(days, 0) + bonus * bonus_days) / _WELCOME_YEAR_DAYS + drawn
-    cap = max(eligible_eur, 0.0) * credited / ((today - window_start).days + 1)
-    return min(accrued, cap)
+    accrued = amount * max(days, 0) / _WELCOME_YEAR_DAYS + drawn
+    if getattr(snapshot, "welcome_credit_lump_capped", False):
+        window_days = (today - window_start).days + 1
+        accrued = min(accrued, max(eligible_eur, 0.0) * max(days, 0) / window_days)
+    return accrued + bonus * max(bonus_days, 0) / _WELCOME_YEAR_DAYS
 
 
 def _year_ahead_welcome_credit(

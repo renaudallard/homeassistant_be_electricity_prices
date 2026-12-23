@@ -14769,7 +14769,7 @@ def _credit(
     )
 
     return _welcome_credit_eur(
-        make_snapshot(welcome_credit_eur=amount),
+        make_snapshot(welcome_credit_eur=amount, welcome_credit_lump_capped=True),
         None if start is None else date.fromisoformat(start),
         window_start,
         today,
@@ -15643,6 +15643,26 @@ def test_welcome_credit_is_capped_at_what_the_period_charged() -> None:
     assert _credit(200.0, "2026-03-01", date(2026, 1, 1), date(2026, 9, 10), -50.0) == (
         0.0
     )
+
+
+def test_a_daily_credit_with_no_stated_ceiling_is_paid_whole() -> None:
+    """Mega's residential cards from October 2026 grant "une ristourne fixe de
+    144 EUR" by the day and name no limit: held to the 110 EUR standing charge
+    of a house that draws nothing, 34 EUR went missing. The feed-in bonus
+    comes on top of the ceiling of a card that states one."""
+    from custom_components.be_electricity_prices.welcome_credit import (
+        _welcome_credit_eur,
+    )
+
+    card = make_snapshot(
+        welcome_credit_eur=144.0, welcome_credit_injection_eur_per_kwh=0.0106
+    )
+    year = (date(2026, 3, 1), date(2026, 3, 1), date(2027, 2, 28))
+    assert _welcome_credit_eur(card, *year, 110.0) == pytest.approx(144.0)
+    capped = replace(card, welcome_credit_lump_capped=True)
+    assert _welcome_credit_eur(
+        capped, *year, 110.0, first_year_injection_kwh=3000.0
+    ) == pytest.approx(110.0 + 31.8)
 
 
 async def test_year_cost_subtracts_the_welcome_credit(
@@ -17061,7 +17081,7 @@ async def test_the_credit_before_the_month_is_the_two_walks_difference(
     # A credit no small connection's charges reach, or a share of the energy
     # on a card whose price moves every month.
     signing = (
-        replace(card, welcome_credit_eur=400.0)
+        replace(card, welcome_credit_eur=400.0, welcome_credit_lump_capped=True)
         if credit == "capped"
         else replace(card, welcome_credit_pct_of_energy=0.33)
     )
@@ -17703,7 +17723,9 @@ async def test_welcome_credit_cap_counts_the_energy_component_alone(
     without = replace(
         _snapshot(prosumer=None, capacity=None, energy=energy), taxes=taxes
     )
-    with_credit = replace(without, welcome_credit_eur=200.0)
+    with_credit = replace(
+        without, welcome_credit_eur=200.0, welcome_credit_lump_capped=True
+    )
     bd = static_breakdown(without, "ores", "flanders", "single", "bi_horaire")
     assert bd is not None and bd.all_in > bd.energy
 
@@ -17748,7 +17770,9 @@ async def test_welcome_credit_cap_is_gross_of_the_feed_in_credit(
         ),
         taxes=taxes,
     )
-    with_credit = replace(without, welcome_credit_eur=200.0)
+    with_credit = replace(
+        without, welcome_credit_eur=200.0, welcome_credit_lump_capped=True
+    )
     bd = static_breakdown(without, "ores", "flanders", "single", "bi_horaire")
     assert bd is not None
 
@@ -17782,7 +17806,9 @@ async def test_welcome_credit_cap_reads_the_energy_component_on_the_hourly_walk(
     without = replace(
         _snapshot(prosumer=None, capacity=None, energy=energy), taxes=taxes
     )
-    with_credit = replace(without, welcome_credit_eur=200.0)
+    with_credit = replace(
+        without, welcome_credit_eur=200.0, welcome_credit_lump_capped=True
+    )
     tz = ZoneInfo("Europe/Brussels")
     hours: list[datetime] = []
     when = datetime(2026, 1, 1, tzinfo=tz).astimezone(UTC)
@@ -17862,7 +17888,7 @@ def test_year_ahead_welcome_credit_covers_a_fresh_signing_and_a_running_year() -
     )
 
     today = date(2026, 9, 11)
-    pro_rata = make_snapshot(welcome_credit_eur=200.0)
+    pro_rata = make_snapshot(welcome_credit_eur=200.0, welcome_credit_lump_capped=True)
     lump = make_snapshot(
         welcome_credit_eur=120.0, welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY
     )

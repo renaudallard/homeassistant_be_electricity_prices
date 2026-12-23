@@ -865,7 +865,8 @@ def _welcome_credit(text: str) -> float | None:
 
 
 def _welcome_credit_rule(text: str) -> tuple[str, bool]:
-    """How the card pays its welcome credit, and whether a lump is capped.
+    """How the card pays its welcome credit, and whether it is held to what
+    the year charged for the components it may come off.
 
     The cards up to June 2026 pay it at the anniversary, on the settlement
     invoice after a year of uninterrupted supply; from July 2026 it is
@@ -874,9 +875,11 @@ def _welcome_credit_rule(text: str) -> tuple[str, bool]:
     before it stated, which is also what a card printing no footnote gets.
     """
     note = _WELCOME_NOTE_RE.search(text)
-    if note is None or _ANNIVERSARY_RE.search(note.group(0)) is None:
-        return WELCOME_CREDIT_PRO_RATA, False
-    return WELCOME_CREDIT_ANNIVERSARY, _LUMP_CAP_RE.search(note.group(0)) is not None
+    stated = "" if note is None else note.group(0)
+    capped = _LUMP_CAP_RE.search(stated) is not None
+    if _ANNIVERSARY_RE.search(stated) is None:
+        return WELCOME_CREDIT_PRO_RATA, capped
+    return WELCOME_CREDIT_ANNIVERSARY, capped
 
 
 # ---- Wallonia parsers --------------------------------------------------------

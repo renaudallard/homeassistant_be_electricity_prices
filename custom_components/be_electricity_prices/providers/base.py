@@ -348,27 +348,25 @@ class SupplierSnapshot:
     # WHEN that credit lands, which is the rule its own card states:
     #
     #   "pro_rata"    accrued by the day across the first subscription year
-    #                 and capped at what that period charged for energy, the
-    #                 standing charge and the green contribution.
-    #                 EnergyVision's footnote from July 2026.
+    #                 as EnergyVision's footnote says from July 2026.
     #   "anniversary" a lump granted on the invoice once a full year has been
     #                 consumed without interruption. Frank Energie's
     #                 Dynamisch Korting: "De korting wordt toegekend via de
     #                 factuur na een jaar ononderbroken verbruik", and
     #                 EnergyVision's footnote on its cards up to June 2026.
     #
-    # The pro-rata kind always carries its cap. A lump carries one only where
-    # the card states it, which ``welcome_credit_lump_capped`` says.
+    # Either carries a cap only where the card states it, which
+    # ``welcome_credit_lump_capped`` says.
     welcome_credit_kind: str = WELCOME_CREDIT_PRO_RATA
-    # True when the card holds an anniversary lump to what the first year
-    # charged for the components the credit may come off, as the pro-rata kind
-    # always is. EnergyVision's April to June 2026 cards state it beside their
-    # anniversary rule: "Indien de som van deze componenten lager is dan de
+    # True when the card holds the credit to what the first year charged for
+    # the components it may come off: energy, the standing charge and the green
+    # contribution. EnergyVision's April to September 2026 cards state it: "Indien de som van deze componenten lager is dan de
     # vermelde welkomstkorting, wordt de korting beperkt tot maximaal het
     # bedrag van deze som". Its cards before April pay the same lump without
-    # that sentence, and Frank's state none. Read on the anniversary kind only,
-    # and resolved into ``welcome_credit_cap_eur`` on that year's own charges
-    # by a walk that can price it (``welcome_credit.lump_held_to_first_year``).
+    # that sentence, and Frank's and Mega's state none. A lump's is resolved
+    # into ``welcome_credit_cap_eur`` on that year's own charges by a walk that
+    # can price it (``welcome_credit.lump_held_to_first_year``); a credit paid
+    # by the day is held to the days it covers.
     welcome_credit_lump_capped: bool = False
     # What the supplier takes off the YEARLY STANDING CHARGE when the customer
     # pays by direct debit, in EUR/year, or None where the card offers no such

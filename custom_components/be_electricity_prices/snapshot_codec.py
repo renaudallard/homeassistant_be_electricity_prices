@@ -570,6 +570,7 @@ class _MigratingStore(Store[dict[str, Any]]):
 # Mega's variable cards up to August 2025 carry their day and night formulas.
 # OCTA+'s Flemish cards of 2024 and early 2025 carry both halves of the green
 # cost, and four Smart Variable months and EBEM's October 2024 now read.
+# EnergyVision's cards from July 2026 say their welcome credit is capped.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
