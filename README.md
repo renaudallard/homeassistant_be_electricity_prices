@@ -706,11 +706,12 @@ dropped rather than billed on the new card.
    charge when the invoice is settled that way: Brusol Groene stroom's
    cards up to September 2026 charge 250 € a year and 230 € on
    domiciliëring, and its October card no longer prints the reduction. On
-   nineteen Mega cards it is the first-year ristourne that depends on it
-   instead, either as a larger
-   credit (42,40 € more on Cosy Fixed) or, on Cosy Flex, Smart Fixed and
-   both their pro twins, as the whole credit, which those cards grant to a
-   direct-debit payer and to nobody else. The amounts are read off the card,
+   Mega it is the first-year ristourne that depends on it instead, on the
+   residential cards up to September 2026, which still credit a contract
+   signed by then, and on the pro cards: either as a larger credit (42,40 €
+   more on Cosy Fixed) or, on Cosy Flex, Smart Fixed and both their pro
+   twins, as the whole credit, which those cards grant to a direct-debit
+   payer and to nobody else. The amounts are read off the card,
    not typed, and nothing else on the bill changes. The box is hidden on
    every contract whose card grants none, and an answer given on one
    contract is dropped when you switch to a contract that does not ask for
