@@ -772,7 +772,9 @@ class _PersistMixin:
         # write. The copy kept here is the payload itself, which nothing
         # mutates afterwards: it is rebuilt from scratch each time. Kept only
         # once it is on disk, so a write the Store failed is tried again.
-        if payload == self._saved_payload:
+        # Asked again too: the entry may have been removed, and its store with
+        # it, while the costs before this were written.
+        if payload == self._saved_payload or self._unloaded:
             return
         if await self._store.async_save_checked(payload):
             self._saved_payload = payload

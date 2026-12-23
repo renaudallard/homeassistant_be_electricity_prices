@@ -7010,6 +7010,30 @@ async def test_a_month_closed_by_failing_ticks_survives_a_restart(
     assert fresh._peak_history == {"2026-11-01": 6.4}
 
 
+async def test_an_entry_removed_while_it_saves_leaves_no_store(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The costs are written first and the rest after them: an entry removed
+    between the two had its cache file written back for good."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    entry.runtime_data = coord
+    coord._snapshot = coord._snapshot_raw = _fake_snapshot()
+    coord._snapshot_fetched_at = dt_util.utcnow()
+
+    async def removed(_costs: Any) -> bool:
+        coord._unloaded = True
+        return True
+
+    coord._held_costs = {"inputs": "x"}
+    with patch.object(coord._costs_store, "async_save_checked", removed):
+        await coord._save_persistent()
+    assert coord._unloaded
+    assert coord._saved_payload is None
+    assert not hass_storage
+
+
 async def test_capacity_peak_keeps_kilowatts_unscaled(
     hass: HomeAssistant, freezer: Any
 ) -> None:
