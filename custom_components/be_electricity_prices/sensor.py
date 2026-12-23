@@ -893,7 +893,7 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
                     **({"provisional": True} if row.provisional else {}),
                 }
                 for row in sorted(
-                    result.rows,
+                    result.current_rows,
                     key=lambda r: (r.annual is None, r.annual or 0.0),
                 )
             ],

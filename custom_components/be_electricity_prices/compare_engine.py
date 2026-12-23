@@ -240,6 +240,10 @@ class _SweepEngine(_HouseholdMixin):
                     window_start_override=(
                         own_start if own_start != hh.ytd_from else None
                     ),
+                    # The day the household was read on, for every row: past
+                    # midnight on 31 December the own row counted the new year
+                    # beside candidates counting the old one.
+                    today=today,
                     snapshot_raw=hh.parsed_snapshot,
                 )
                 own_ytd = await with_previous_contracts(
@@ -396,6 +400,7 @@ class _SweepEngine(_HouseholdMixin):
                     # The own row's days, which after a recorded switch the
                     # entry's settings no longer give.
                     window_start_override=hh.ytd_from,
+                    today=today,
                     snapshot_raw=snap,
                 )
             except Exception:  # one row loses its history

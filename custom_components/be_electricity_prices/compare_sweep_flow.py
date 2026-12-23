@@ -133,11 +133,11 @@ class _SweepStepsMixin(_CompareStepsMixin):
             getattr(self.config_entry, "runtime_data", None), "daily_compare", None
         )
         if stored is not None and stored.rows:
-            self._sweep["rows"] = list(stored.rows)
+            self._sweep["rows"] = list(stored.current_rows)
             self._sweep["ran_at"] = stored.ran_at
             # The scheduled run fills the year-to-date column itself, so a
             # ranking that already carries one is not offered the pass again.
-            if any(row.ytd is not None for row in stored.rows):
+            if any(row.ytd is not None for row in stored.current_rows):
                 self._sweep["ytd_done"] = True
             return await self.async_step_compare_all_result()
         self._sweep_task = None

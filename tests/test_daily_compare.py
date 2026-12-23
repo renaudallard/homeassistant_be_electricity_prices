@@ -426,6 +426,8 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
     assert seen["meter_override"] == "dynamic"
     # Billed the household's own capacity peaks, as its own row is (#203).
     assert seen["monthly_peaks"] is household.monthly_peaks
+    # On the day the household was read, whatever the clock says by now.
+    assert seen["today"] == household.today_local
     # And the card as this entry resolves it, not as the supplier printed it.
     assert seen["snapshot"] == _resolve_snapshot(seen["entry"], raw)
     assert seen["snapshot"] != raw
@@ -1379,6 +1381,40 @@ async def test_a_stored_ranking_with_a_year_to_date_does_not_offer_it_again(
     assert "with_ytd" not in result["data_schema"].schema
     # Refresh is still there: the stored answer can always be priced again.
     assert "refresh" in result["data_schema"].schema
+
+
+async def test_last_year_s_year_to_date_is_not_shown_as_this_year_s(
+    hass: Any, freezer: Any
+) -> None:
+    """The night's ranking of 31 December, read on 1 January before the next
+    one: its year-to-date figures are the old year's, printed as "this year so
+    far" on the page and in the sensor. They go, and the pass is offered."""
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    coord.daily_compare = replace(
+        _result(
+            rows=(RankedRow("Eneco Zon & Wind Flex", 1272.75, is_own=True, ytd=9.1),)
+        ),
+        ran_at=datetime(2026, 12, 31, 22, 50, tzinfo=dt_util.UTC),
+    )
+    entry.runtime_data = coord
+    sensor = PotentialSavingSensor(coord)
+    for moment, shown in (
+        ("2026-12-31T22:55:00", True),
+        ("2026-12-31T23:05:00", False),
+    ):
+        freezer.move_to(moment + "+00:00")
+        (row,) = sensor.extra_state_attributes["ranking"]
+        assert ("ytd_eur" in row) is shown
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare_all"}
+        )
+        assert ("YTD" in result["description_placeholders"]["ranking"]) is shown
+        assert ("with_ytd" in result["data_schema"].schema) is not shown
 
 
 async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(

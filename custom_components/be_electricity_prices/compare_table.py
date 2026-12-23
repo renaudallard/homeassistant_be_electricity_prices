@@ -34,7 +34,7 @@ wording change cannot touch a bill.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -218,6 +218,14 @@ class DailyCompare:
     total: int
     ran_at: datetime
     inputs: str = ""
+
+    @property
+    def current_rows(self) -> tuple[RankedRow, ...]:
+        """The rows, without the year-to-date figures of a year now over: they
+        are shown as this year's so far, and on 1 January the night's are not."""
+        if dt_util.as_local(self.ran_at).year == dt_util.now().year:
+            return self.rows
+        return tuple(replace(row, ytd=None) for row in self.rows)
 
     @property
     def cheapest(self) -> RankedRow | None:
