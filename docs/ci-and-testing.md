@@ -1018,8 +1018,8 @@ runs these gates:
 
 An aiohttp `TraceConfig` (`scripts/live_check.py`) tags every request with the supplier
 currently being checked (via a `ContextVar` set by the `_attributed()` context manager,
-`scripts/live_check.py`) and accumulates per-supplier fetch count, summed request duration,
-body bytes, and failed-attempt count / duration into `METRICS`. These metrics
+`scripts/live_check.py`) and accumulates per-supplier fetch count, fetch time, body bytes, and
+failed-attempt count / duration into `METRICS`. These metrics
 surface silent slowdowns and PDF-size jumps, both leading indicators that a supplier reworked its
 publication, and are appended to the daily report by `_render_metrics`
 (`scripts/live_check.py`).
@@ -1029,7 +1029,8 @@ Reading a row correctly needs three facts about which hook feeds which column:
 - **Fetches / Fetch time** come from `on_request_end`, which fires once per request that reached
   its response headers, **before** the body is read. So the latency figure is time-to-headers.
   The fetch helpers follow a redirect themselves, one request per hop (`checked_request`,
-  `_pdf.py`), so a 302-to-CDN fetch counts as two, and its time is the sum of both.
+  `_pdf.py`), so a 302-to-CDN fetch counts as two, and its time is the sum of both. Requests open
+  at once count once (`_cover`): the figure is how long the supplier was waited for.
 - **Bytes received** are summed by `_counting_reads` (`scripts/live_check.py`), which wraps
   `read_capped` in the providers' `_pdf` and counts each body it returns, rather than read from
   `Content-Length`, because that header is None on chunked responses and would silently count as
@@ -1055,7 +1056,7 @@ under that cap, or the supplier is killed before it can report the drift the bud
 The session-level `aiohttp.ClientTimeout(total=60)` (`scripts/live_check.py`) bounds individual
 requests.
 
-`_drift_warnings` (`scripts/live_check.py`) compares each supplier's summed fetch time and
+`_drift_warnings` (`scripts/live_check.py`) compares each supplier's fetch time and
 total bytes against a budget. The global defaults are `LATENCY_WARN_THRESHOLD_S = 90.0` and
 `BYTES_WARN_THRESHOLD = 5_000_000` (`scripts/live_check.py`), with per-supplier overrides in
 `_BYTES_BUDGET_OVERRIDES` (`scripts/live_check.py`) for the known-large catalogues (Bolt,
@@ -1063,17 +1064,18 @@ Ecofix, Engie, Frank, Mega, OCTA+, TotalEnergies, Luminus since its cards of 29 
 2026 send each card to the archive for its green energy cost, and EnergyVision since its
 November 2026 cards, two to three times the size of October's, issue #164) and
 `_LATENCY_BUDGET_OVERRIDES` (`scripts/live_check.py`) for the same suppliers but Ecofix and
-Frank, which have no latency override (EnergyVision's is for the 285 requests its document
-index walk makes since December 2026, issue #219),
+Frank, which have no latency override (EnergyVision's is for the 200 requests or so its document
+index walk adds since December 2026, issue #219),
 plus EBEM, Eneco and Energy Knights, which are slow per fetch rather than large. Luminus is slow per fetch too,
 which is what its latency override is for. Those four are the recurring ones: each answers a residential line in seconds and a GitHub runner
 in minutes, for a byte-identical payload, so the alert reports where the run
 executed rather than anything about the cards. Energy Knights joined it on
 2026-08-31 (issue #75) purely because it was added after the others and
-inherited the 90s default. Note that `elapsed_s` is the sum of per-request
-durations, not true wallclock, so a supplier that fetches concurrently (Bolt fetches its cards
-with `asyncio.gather`, `scripts/live_check.py`) records the sum of its parallel fetches; the
-budgets are sized around that. The synthetic `_catalog` bucket is skipped in drift analysis because
+inherited the 90s default. Until 23 December 2026 the fetch time was the sum of the requests'
+durations, which counted the two suppliers whose fetches overlap several times over: Bolt fetches
+its cards with `asyncio.gather` (`scripts/live_check.py`), and EnergyVision's index walk asks eight
+documents at a time and grew with every card put up, to 319.5 s for a check that took 113
+(issue #225). The synthetic `_catalog` bucket is skipped in drift analysis because
 it aggregates every supplier's discovery fetch under one name (`scripts/live_check.py`). When a
 budget is blown, `live_check.yml` opens or updates a dedicated drift issue (see below). Tuning a
 false-firing drift alert means adjusting the override, not the code.

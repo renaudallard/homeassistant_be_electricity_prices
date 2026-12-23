@@ -471,13 +471,16 @@ _DAY_NIGHT: Any = None
 _IMPACT_BAND: Any = None
 
 
-# Per-supplier fetch-time (summed per-request durations) + bytes-received
-# accounting. Populated via an aiohttp TraceConfig that tags every
-# request with whichever supplier is currently being checked (set by the
-# _attributed() context manager). Surfaces silent slowdowns and PDF-size
+# Per-supplier fetch-time (how long at least one request was open) +
+# bytes-received accounting. Populated via an aiohttp TraceConfig that tags
+# every request with whichever supplier is currently being checked (set by
+# the _attributed() context manager). Surfaces silent slowdowns and PDF-size
 # jumps in the report; both are leading indicators that a supplier
 # reworked its tariff publication.
 METRICS: dict[str, dict[str, float]] = {}
+# The spans of time each supplier's fetch time is made of, in order and apart
+# from one another (_cover).
+_SPANS: dict[str, list[tuple[float, float]]] = {}
 _CURRENT_SUPPLIER: ContextVar[str | None] = ContextVar(
     "be_live_check_supplier", default=None
 )
@@ -494,6 +497,21 @@ def _metrics_bucket(supplier: str) -> dict[str, float]:
             "failed_s": 0.0,
         },
     )
+
+
+def _cover(spans: list[tuple[float, float]], start: float, end: float) -> float:
+    """Add a request open from ``start`` to ``end`` to ``spans`` and return the
+    time it adds to them, less than its own where it ran beside others.
+
+    Requests are added as they end, so the spans one overlaps are the last.
+    """
+    counted = 0.0
+    while spans and spans[-1][1] >= start:
+        first, last = spans.pop()
+        counted += last - first
+        start = min(start, first)
+    spans.append((start, end))
+    return end - start - counted
 
 
 async def _on_request_start(
@@ -514,7 +532,10 @@ async def _on_request_end(
         return
     bucket = _metrics_bucket(supplier)
     bucket["fetches"] += 1.0
-    bucket["elapsed_s"] += time.monotonic() - getattr(ctx, "start", time.monotonic())
+    now = time.monotonic()
+    bucket["elapsed_s"] += _cover(
+        _SPANS.setdefault(supplier, []), getattr(ctx, "start", now), now
+    )
     # Two things this hook does NOT cover, both counted elsewhere:
     #  - Body bytes. `response.content_length` is just the ``Content-Length``
     #    header verbatim and is None on ``Transfer-Encoding: chunked``
@@ -6655,11 +6676,10 @@ def _validate_energy(
 def _render_metrics(metrics: dict[str, dict[str, float]]) -> str:
     """Per-supplier fetch-time + bytes-received block for the report.
 
-    The time column is the SUM of per-request durations (not true
-    wallclock): concurrent fetches add up even though they overlap in
-    real time. Empty when nothing was traced (e.g. the catalog-only
-    report). Emits a leading blank line so it slots cleanly between
-    sections without collapsing into an adjacent table.
+    The time column is how long at least one of the supplier's requests was
+    open: fetches that overlap count once. Empty when nothing was traced
+    (e.g. the catalog-only report). Emits a leading blank line so it slots
+    cleanly between sections without collapsing into an adjacent table.
     """
     if not metrics:
         return ""
@@ -7265,24 +7285,22 @@ _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     "energyvision": 8_000_000,
 }
 
-# Per-supplier latency budgets (override the global). NOTE: elapsed_s
-# is the SUM of per-request durations (accumulated in _on_request_end),
-# not true wallclock, so a supplier that fetches concurrently records
-# the sum of its parallel fetches even though they overlap in real
-# time. Sized to "observed slow-day summed fetch time + ~20-25%
-# headroom" so the retry helper's per-PDF overhead (1-3s per fired
+# Per-supplier latency budgets (override the global). elapsed_s is how long
+# at least one of the supplier's requests was open (_on_request_end), so
+# fetches that overlap count once: bolt's PDFs (see _check_bolt) and
+# energyvision's index walk, eight documents at a time. Summed, that walk
+# read 319.5 s where the whole check took 113, and grew with each card the
+# supplier put up (issue #225). Sized to "observed slow-day fetch time +
+# ~20-25% headroom" so the retry helper's per-PDF overhead (1-3s per fired
 # retry, see _fetch_with_retry) doesn't push a normal slow day over
-# budget. bolt fetches its six ~5 MB PDFs concurrently (see _check_bolt),
-# so on a slow-CDN day (issue #13) the six 20-30 s fetches sum to ~180 s
-# even though real wallclock stays well under _SUPPLIER_HARD_TIMEOUT_S and the
-# snapshot succeeds; budget it accordingly so it doesn't false-fire.
-# The same professional editions double the fetch count for bolt, engie
-# and mega. elapsed_s is the SUM of per-request durations, so it scales
-# with the count even where the fetches overlap. Every value here must
-# stay under _SUPPLIER_HARD_TIMEOUT_S, or the supplier is killed before
-# it can ever report the drift these budgets exist to catch.
+# budget. The professional editions double the fetch count for bolt, engie
+# and mega. Every value here must stay under _SUPPLIER_HARD_TIMEOUT_S, or
+# the supplier is killed before it can ever report the drift these budgets
+# exist to catch.
 _LATENCY_BUDGET_OVERRIDES: dict[str, float] = {
-    "bolt": 400.0,
+    # Its check took 165 to 215 s, parsing included, on the slow day of its
+    # move to a new CDN, 18 December 2026.
+    "bolt": 240.0,
     # EBEM and Luminus (below) are slow only from GitHub runners, the same
     # shape as eneco: from a residential line their 6 and 20 fetches sum to
     # 0.7s and 1.4s for byte-identical payloads. Sized off 63 attempts
@@ -7310,11 +7328,12 @@ _LATENCY_BUDGET_OVERRIDES: dict[str, float] = {
     # report, which showed 1 failure where the run had 13 (issue #75).
     "energyknights": 150.0,
     # EnergyVision walks its document index since 19 December 2026 for the
-    # later versions of each card: 285 requests where it made 98, for the
-    # same 7.1 MB. On GitHub runners they summed to 137-212 s across the
-    # attempts of the 20 and 21 December runs, against 44-89 s for the 98
-    # earlier in December (issue #219).
-    "energyvision": 270.0,
+    # later versions of each card: 296 requests where it made 98, for the
+    # same 7.1 MB. Its check took 74 to 113 s on GitHub runners, parsing
+    # included, over the 17 attempts of 20 to 23 December, and the walk gets
+    # longer with each month's cards until the site rebuilds the snapshot it
+    # starts from (issues #219 and #225).
+    "energyvision": 180.0,
     "engie": 260.0,
     # See the EBEM note above.
     "luminus": 210.0,

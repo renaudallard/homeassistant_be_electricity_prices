@@ -197,6 +197,44 @@ def test_every_latency_budget_stays_under_the_hard_cap() -> None:
     assert cap > lc.LATENCY_WARN_THRESHOLD_S
 
 
+@pytest.mark.parametrize(
+    ("requests", "waited"),
+    [
+        pytest.param([(0, 2), (3, 4)], 3, id="one after the other"),
+        pytest.param([(0, 2), (2, 4)], 4, id="back to back"),
+        pytest.param([(0, 3), (0, 3), (0, 3)], 3, id="together"),
+        pytest.param([(0, 2), (1, 5), (4, 6)], 6, id="in a chain"),
+        pytest.param([(0, 1), (5, 6), (2, 9)], 8, id="over a pause of the others"),
+        pytest.param([(0, 1), (3, 4), (6, 9), (3, 9)], 7, id="over some of them"),
+    ],
+)
+async def test_requests_open_at_once_count_once_in_the_fetch_time(
+    monkeypatch: pytest.MonkeyPatch, requests: list[tuple[int, int]], waited: int
+) -> None:
+    """The fetch time is how long a supplier was waited for. Summed over its
+    requests, EnergyVision's index walk, eight documents at a time, read
+    319.5 s for a check that took 113 and filed issue #225."""
+    clock = 0.0
+    monkeypatch.setattr(lc, "time", SimpleNamespace(monotonic=lambda: clock))
+    monkeypatch.setattr(lc, "METRICS", {})
+    monkeypatch.setattr(lc, "_SPANS", {})
+    contexts = [SimpleNamespace() for _ in requests]
+    events = sorted(
+        (at, hook, n) for n, span in enumerate(requests) for hook, at in enumerate(span)
+    )
+    for supplier in ("bolt", "energyvision"):
+        with lc._attributed(supplier):
+            for at, hook, n in events:
+                clock = float(at)
+                call = (lc._on_request_start, lc._on_request_end)[hook]
+                await call(None, contexts[n], None)
+    assert {s: m["elapsed_s"] for s, m in lc.METRICS.items()} == {
+        "bolt": waited,
+        "energyvision": waited,
+    }
+    assert lc.METRICS["bolt"]["fetches"] == len(requests)
+
+
 def _blown(supplier: str) -> dict[str, dict[str, float]]:
     """Metrics that blow both budgets for one supplier."""
     return {
