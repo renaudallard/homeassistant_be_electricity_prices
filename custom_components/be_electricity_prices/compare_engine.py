@@ -33,6 +33,7 @@ code, and how they are shown is somebody else's job.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from dataclasses import replace
@@ -297,6 +298,9 @@ class _SweepEngine(_HouseholdMixin):
         cached = _sweep_rows(self.hass, self.config_entry.entry_id, sweep["region"])
         rows: list[RankedRow] = []
         for row in sweep["rows"]:
+            # With the months' cards cached nothing below waits, and a year is
+            # walked per row: the event loop gets its turn between them.
+            await asyncio.sleep(0)
             if row.is_own:
                 # The own row is the column's whole point: every other figure
                 # is only readable against it. It never carried one, because
@@ -471,6 +475,8 @@ class _SweepEngine(_HouseholdMixin):
             if own is not None:
                 rows.append(own)
             for supplier, contract, quarter_hourly in sweep["candidates"]:
+                # Between cards the shared cache answers without waiting too.
+                await asyncio.sleep(0)
                 try:
                     rows.append(
                         await self._sweep_one(sweep, supplier, contract, quarter_hourly)

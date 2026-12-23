@@ -1417,6 +1417,52 @@ async def test_last_year_s_year_to_date_is_not_shown_as_this_year_s(
         assert ("with_ytd" in result["data_schema"].schema) is not shown
 
 
+async def test_a_ranking_hands_the_event_loop_a_turn_per_row(
+    hass: HomeAssistant,
+) -> None:
+    """With the cards cached nothing in either pass waited, and Home Assistant
+    stood still for the whole of it: 1,7 to 3,6 s on a build machine, every
+    night, for a year walked by each of 50 contracts."""
+    import asyncio
+
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    turns = 0
+    seen: list[int] = []
+
+    async def ticking() -> None:
+        nonlocal turns
+        while True:
+            turns += 1
+            await asyncio.sleep(0)
+
+    async def priced(_self: Any, _sweep: Any, *candidate: Any) -> RankedRow:
+        seen.append(turns)
+        return RankedRow(str(candidate), None)
+
+    task = hass.async_create_task(ticking())
+    engine = _SweepEngine(hass, entry, {})
+    with patch.object(_SweepEngine, "_sweep_one", priced):
+        result = await engine.run_full_sweep(coord)
+        assert not isinstance(result, str)
+        assert len(set(seen)) == len(seen) == result.total
+        sweep = engine.build_sweep()
+        assert isinstance(sweep, dict)
+        sweep["rows"] = list(result.rows)
+        sweep["household"] = await engine._resolve_household(
+            coord, candidates=sweep["candidates"]
+        )
+        before = turns
+        await engine.fill_ytd_column(sweep, coord)
+        assert turns - before >= len(result.rows)
+    task.cancel()
+
+
 async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(
     hass: Any,
 ) -> None:
