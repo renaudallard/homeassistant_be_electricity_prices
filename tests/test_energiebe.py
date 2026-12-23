@@ -2276,9 +2276,13 @@ def test_a_crafted_feed_in_heading_is_read_in_time_linear_in_its_length() -> Non
     )
 
     def timed(text: str) -> float:
-        start = time.perf_counter()
-        _FEED_IN_RE.search(text)
-        return time.perf_counter() - start
+        """The best of five reads: whatever else runs holds one up."""
+        times = []
+        for _ in range(5):
+            start = time.perf_counter()
+            _FEED_IN_RE.search(text)
+            times.append(time.perf_counter() - start)
+        return min(times)
 
     for unit in ("Terugleververgoeding\n" + " " * 50, "Terugleververgoeding\n"):
         small = timed(unit * 2_000)
