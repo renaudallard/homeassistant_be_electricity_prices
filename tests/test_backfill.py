@@ -54,6 +54,7 @@ from custom_components.be_electricity_prices import (
     backfill_window,
     energy_meters,
     snapshot_months,
+    snapshot_store,
 )
 from custom_components.be_electricity_prices.cohort import _CohortLegs
 from custom_components.be_electricity_prices.const import (
@@ -61,6 +62,9 @@ from custom_components.be_electricity_prices.const import (
     DOMAIN,
 )
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
+from custom_components.be_electricity_prices.coordinator_profiles import (
+    month_rlp_blend,
+)
 from custom_components.be_electricity_prices.energy_meters import (
     recorder_loaded as _real_recorder_loaded,
 )
@@ -81,6 +85,7 @@ from custom_components.be_electricity_prices.providers.base import (
 )
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from custom_components.be_electricity_prices.spot_stats import _bucket_by_local_month
+from custom_components.be_electricity_prices.synergrid import RLP_BLENDS
 from tests import (
     fixture_text,
     make_entry,
@@ -4853,6 +4858,58 @@ async def test_a_backfill_weights_each_year_on_its_own_load_profile(
         {(12, 31, 23): 2026.0},
     ]
     assert [c.rlp_weights for c in contexts] == [c.rlp_index_weights for c in contexts]
+
+
+async def test_a_month_on_an_rlp_indexed_card_is_weighted_once_the_card_left_it(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Luminus BasicFlex went from the RLP-weighted Belpex to the plain one on
+    its November 2026 card, and no card prints October's index. The profile
+    was loaded for the card pricing today only, so October moved to the plain
+    mean on 1 November, about 0,8 c/kWh low."""
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    entry = make_entry(api_key="k", solar_regime="none")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    plain = VariableRates(current=0.2, month_indexed=True)
+    weighted = dataclasses.replace(plain, rlp_indexed=True, rlp_blend="columns")
+    snapshot = make_snapshot(energy=plain)
+    coord._snapshot = coord._snapshot_raw = snapshot
+    october = dataclasses.replace(snapshot, energy=weighted)
+    key = snapshot_store._month_key(
+        entry.data["supplier"],
+        entry.data["contract"],
+        entry.data["region"],
+        date(2026, 10, 1),
+    )
+    snapshot_store._monthly_snapshots(hass)[key] = october
+    coord._ensure_historical_spots = AsyncMock()  # type: ignore[method-assign]
+    noon = datetime(2026, 10, 20, 10, tzinfo=UTC)
+    coord._historical_spots = {noon: 0.1, noon + timedelta(hours=1): 0.3}
+    curves = {blend: {(10, 20, 12): 3.0, (10, 20, 13): 1.0} for blend in RLP_BLENDS}
+    coord._profiles_deferred = False
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_profiles.fetch_rlp_blends",
+        new=AsyncMock(return_value=curves),
+    ):
+        flags = await coord._tick_profiles(snapshot, {noon: 0.1})
+        context = await backfill_window._build_context(
+            hass, entry, coord, [noon, noon + timedelta(days=30)]
+        )
+    assert flags == (False, False, False)
+    assert coord._walk_rlp_blend == "columns"
+    assert coord.rlp_weights_for_blend("columns") == curves["columns"]
+    assert context.rlp_index_weights == curves["columns"]
+    # Settled by a later card, it needs no profile; nor does the same leg
+    # where the card pricing today is weighted already.
+    settled = dataclasses.replace(weighted, index_realised=0.17)
+    snapshot_store._monthly_snapshots(hass)[key] = dataclasses.replace(
+        october, energy=settled
+    )
+    span = date(2026, 10, 1), date(2026, 11, 20)
+    assert month_rlp_blend(hass, entry.data, snapshot, plain, *span) is None
+    snapshot_store._monthly_snapshots(hass)[key] = october
+    assert month_rlp_blend(hass, entry.data, snapshot, weighted, *span) is None
 
 
 async def test_a_backfill_downloads_no_earlier_profile_nothing_reads(

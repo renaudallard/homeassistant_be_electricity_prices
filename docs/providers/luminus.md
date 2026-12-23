@@ -96,6 +96,9 @@ month splice hands it that value only where the card's leg is on the same index
 itself, which billed on the plain 232,86 left November 0,55 c/kWh short. One without
 keeps the plain value as the nearest it has, about 0,55 c/kWh under, where the
 November card's rate under its new formula was 2,16 over.
+An entry with no signing date is billed October on October's own card, still on
+Belpex RLP M, which no later card settles: the tick loads that profile although the
+running card names none (`month_rlp_blend`, `coordinator_profiles.py`).
 
 ComfyFlex and ComfyFlex+ print the same per-meter rows with a second term,
 "Compteur mono-horaire = 0,1099 x Belpex + 0,0000 x Endex 1-0-3 + 4,5041", and index

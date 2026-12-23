@@ -430,6 +430,7 @@ class BePricesCoordinator(
         self._rlp_weights: RlpWeights = {}
         self._rlp_weights_year: int | None = None
         self._rlp_blend: str = "distinct"
+        self._walk_rlp_blend: str | None = None
         # Every blend this process holds, the entry's own included. The
         # compare page prices foreign cards and each is billed on the index
         # its own card names, so one reduction is not enough.

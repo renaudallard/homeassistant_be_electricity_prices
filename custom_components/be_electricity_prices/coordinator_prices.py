@@ -64,10 +64,12 @@ from .const import (
     SOLAR_REGIME_INJECTION,
 )
 from .contract_periods import (
+    current_period_start,
     periods_need_rlp,
     periods_need_spots,
     previous_periods,
 )
+from .coordinator_profiles import month_rlp_blend
 from .day_night import day_start_for
 from .injection import (
     _bake_monthly_injection,
@@ -119,6 +121,7 @@ class _PricesMixin:
     _historical_spots: dict[datetime, float]
     _last_error: str
     _rlp_blend: str
+    _walk_rlp_blend: str | None
     _rlp_fetched_at: datetime | None
     _snapshot: SupplierSnapshot | None
     _spot_source: str
@@ -340,6 +343,25 @@ class _PricesMixin:
             or periods_need_rlp(gate_periods)
         )
         blend = _rlp_blend_for(priced.energy)
+        # And when a card of an earlier month of the year does, whatever the
+        # leg priced today is indexed on. Its own blend, which the walk takes
+        # beside the one a net is spread over (all come off the same read).
+        self._walk_rlp_blend = (
+            month_rlp_blend(
+                self.hass,
+                self.entry.data,
+                self._snapshot,
+                priced.energy,
+                current_period_start(
+                    self.entry.data, ytd_window_start(self.entry, gate_day)
+                ),
+                gate_day,
+            )
+            if own_hours
+            else None
+        )
+        if self._walk_rlp_blend and not wants_rlp:
+            wants_rlp, blend = True, self._walk_rlp_blend
         # FIRST tick only, same reason as the spots and the archived cards
         # above: this one runs inside config-entry setup. A cold profile is
         # 18 s of download and xlsb parse on a Raspberry Pi, and every

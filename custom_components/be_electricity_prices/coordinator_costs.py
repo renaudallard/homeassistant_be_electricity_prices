@@ -264,6 +264,7 @@ class _CostsMixin:
     _rlp_fetched_at: datetime | None
     _rlp_weights: RlpWeights
     _rlp_weights_year: int | None
+    _walk_rlp_blend: str | None
     _session: aiohttp.ClientSession
     _snapshot: SupplierSnapshot | None
     _snapshot_raw: SupplierSnapshot | None
@@ -292,6 +293,7 @@ class _CostsMixin:
         ) -> None: ...
         async def _ensure_rlp_weights(self, blend: str = "distinct") -> None: ...
         async def async_request_reprice(self) -> None: ...
+        def rlp_weights_for_blend(self, blend: str) -> RlpWeights | None: ...
         def _billed_peak_kw(self) -> float: ...
         def _billed_peaks_by_month(self) -> dict[str, float]: ...
         def _ytd_months(self, today: date) -> list[date]: ...
@@ -349,6 +351,13 @@ class _CostsMixin:
         own_quarters = own_day_ahead(self.entry.data, self._historical_spot_quarters)
         # Each closed month's own mean, where the tick bills a capacity charge.
         monthly_peaks = self._billed_peaks_by_month() if billed_peak else {}
+        # The load profile an earlier month's card names for its index, where
+        # the leg priced today names none.
+        walk_index = (
+            self.rlp_weights_for_blend(self._walk_rlp_blend)
+            if self._walk_rlp_blend
+            else None
+        )
         # The one bill, over each window this tick prices it on.
         bill = partial(
             _compute_current_year_cost,
@@ -363,6 +372,7 @@ class _CostsMixin:
             rlp_weights=(
                 (self._rlp_weights or None) if (rlp_weighted or allocating) else None
             ),
+            rlp_index_weights=walk_index,
             billed_peak_kw=billed_peak,
             monthly_peaks=monthly_peaks,
             cached_only=cached_months_only,
@@ -582,6 +592,7 @@ class _CostsMixin:
                         if (rlp_weighted or allocating)
                         else None
                     ),
+                    rlp_index_weights=walk_index,
                     billed_peak_kw=billed_peak,
                     monthly_peaks=monthly_peaks,
                     cached_only=cached_months_only,

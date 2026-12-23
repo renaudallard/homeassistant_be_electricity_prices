@@ -72,6 +72,7 @@ from .bill_check import _months, has_own_card
 from .cohort import _cohort_legs
 from .const import CONF_SOLAR_REGIME, CONF_SUPPLIER, DOMAIN, SOLAR_REGIME_COMPENSATION
 from .contract_periods import recorded_contracts
+from .coordinator_profiles import month_rlp_blend
 from .energy_meters import memoise_meter_reads, noting_failed_reads
 from .fees import (
     bills_capacity,
@@ -86,6 +87,7 @@ from .spot_stats import (
     _rlp_blend_for,
     _spp_weighting_enabled,
     own_day_ahead,
+    spots_available,
 )
 from .ytd_cost import _compute_current_year_cost
 
@@ -316,15 +318,25 @@ async def window_cost(
             dt_util.as_utc(dt_util.start_of_local_day(start)),
             dt_util.as_utc(dt_util.start_of_local_day(fetched_to)),
         )
-        rlp = None
-        if _energy_is_rlp_indexed(priced.energy) or allocating:
-            blend = _rlp_blend_for(priced.energy)
-            await coordinator._ensure_rlp_weights(blend)
+        rlp = rlp_index = None
 
+        async def load_profile(blend: str) -> Curve | None:
             async def rlp_of(year: int) -> tuple[Curve | None, bool]:
                 return await coordinator.rlp_year_curve(year, blend)
 
-            rlp = await _profile(rlp_of, start, end, _local_key, "load", profiles)
+            return await _profile(rlp_of, start, end, _local_key, "load", profiles)
+
+        month_blend = month_rlp_blend(
+            coordinator.hass, entry.data, snapshot, priced.energy, start, end
+        )
+        if _energy_is_rlp_indexed(priced.energy) or allocating:
+            blend = _rlp_blend_for(priced.energy)
+            await coordinator._ensure_rlp_weights(blend)
+            rlp = await load_profile(blend)
+        elif month_blend is not None:
+            await coordinator._ensure_rlp_weights(month_blend)
+        if month_blend is not None and spots_available(entry.data):
+            rlp_index = await load_profile(month_blend)
         spp = None
         if _spp_weighting_enabled(entry, priced):
             await coordinator._ensure_spp_weights()
@@ -351,6 +363,7 @@ async def window_cost(
                 spot_quarters=own_day_ahead(entry.data, quarters),
                 spp_weights=spp,
                 rlp_weights=rlp,
+                rlp_index_weights=rlp_index,
                 billed_peak_kw=(
                     coordinator._billed_peak_kw() if bills_capacity(entry.data) else 0.0
                 ),
@@ -425,7 +438,7 @@ async def window_cost(
         "meters_silent": silent,
         # Whether a compensation net was spread on the load profile, or an
         # RLP-indexed month weighted on it; else priced as metered.
-        "load_profile": rlp is not None,
-        "profiles_not_read": profiles,
+        "load_profile": (rlp or rlp_index) is not None,
+        "profiles_not_read": list(dict.fromkeys(profiles)),
         "breakdown": {key: round(value, 4) for key, value in sorted(breakdown.items())},
     }

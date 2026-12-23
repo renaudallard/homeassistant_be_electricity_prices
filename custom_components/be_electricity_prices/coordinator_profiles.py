@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -49,10 +50,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER, DOMAIN
 from .month_registers import RegisterSource, registers_for
+from .providers import EnergyRates, SupplierSnapshot
 from .snapshot_codec import _MigratingStore
-from .spot_stats import _rlp_weighted_month_mean, _spp_weighted_month_mean
+from .snapshot_store import cached_month_card
+from .spot_stats import (
+    _energy_is_rlp_indexed,
+    _rlp_blend_for,
+    _rlp_weighted_month_mean,
+    _spp_weighted_month_mean,
+)
 from .synergrid import (
     RLP_BLENDS,
     RlpWeights,
@@ -62,6 +70,44 @@ from .synergrid import (
 from .synergrid_rlp import fetch_rlp_blends
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def month_rlp_blend(
+    hass: HomeAssistant,
+    data: Mapping[str, Any],
+    snapshot: SupplierSnapshot | None,
+    energy: EnergyRates,
+    start: date,
+    end: date,
+) -> str | None:
+    """The load profile blend a month from ``start`` to ``end`` is indexed on
+    by the card it is billed on, where ``energy``, the leg priced today, names
+    none.
+
+    Luminus moved BasicFlex off the weighted Belpex on its November 2026 card,
+    and no card prints October's index: without the profile October went to
+    the plain mean from 1 November. Read off the month cards held, today's
+    ``snapshot`` standing in for a month without one, as the walk bills them.
+    """
+    if _energy_is_rlp_indexed(energy):
+        return None
+    month = start.replace(day=1)
+    while month <= end:
+        card = (
+            cached_month_card(
+                hass,
+                data[CONF_SUPPLIER],
+                data[CONF_CONTRACT],
+                data.get(CONF_REGION, ""),
+                month,
+            )
+            or snapshot
+        )
+        leg = None if card is None else card.energy
+        if _energy_is_rlp_indexed(leg) and getattr(leg, "index_realised", None) is None:
+            return _rlp_blend_for(leg)
+        month = (month + timedelta(days=32)).replace(day=1)
+    return None
 
 
 class _ProfilesMixin:

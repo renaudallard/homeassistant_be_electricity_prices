@@ -80,6 +80,7 @@ from .contract_periods import (
     previous_periods,
 )
 from .coordinator import BePricesCoordinator
+from .coordinator_profiles import month_rlp_blend
 from .day_night import day_start_for
 from .first_year import first_year_volume
 from .fluvius import ensure_analog_surcharge, ensure_tariff_sheet
@@ -512,6 +513,25 @@ async def _build_context(
             # year's own. A net is spread over the held one, which is all it
             # reads: the cost series never reaches into an earlier year.
             rlp_weights = await coordinator.rlp_weights_for_year(hours_year, blend)
+    # A month billed on another card, as the live tick loads its profile.
+    month_blend = (
+        month_rlp_blend(
+            hass,
+            entry.data,
+            snap,
+            gated.energy,
+            dt_util.as_local(hours[0]).date(),
+            dt_util.as_local(hours[-1]).date(),
+        )
+        if hours and snapshot is None and spots_available(entry.data)
+        else None
+    )
+    if month_blend is not None:
+        if rlp_weights is None:
+            await coordinator._ensure_rlp_weights(month_blend)
+        rlp_index_weights = await coordinator.rlp_weights_for_year(
+            hours_year, month_blend
+        )
     # A cache hit whenever the live tick has run, which resolves the same row
     # to freeze the signed energy rate; identity for an entry with no start
     # date or a supplier with no archive.
