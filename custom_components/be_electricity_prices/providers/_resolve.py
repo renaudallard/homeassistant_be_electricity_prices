@@ -56,7 +56,6 @@ from ..vat_rates import residential_vat, standard_vat
 from ._rates import (
     EnergyRates,
     FixedRates,
-    InjectionRates,
     SpotMonthlyRates,
     VariableRates,
 )
@@ -115,33 +114,6 @@ def _vat_dso(dso: DsoOverlay, factor: float) -> DsoOverlay:
     )
 
 
-def _vat_injection(injection: InjectionRates, factor: float) -> InjectionRates:
-    def scaled(value: float | None) -> float | None:
-        return None if value is None else value * factor
-
-    return replace(
-        injection,
-        current=scaled(injection.current),
-        factor=scaled(injection.factor),
-        base=scaled(injection.base),
-        peak=scaled(injection.peak),
-        transition=scaled(injection.transition),
-        offpeak=scaled(injection.offpeak),
-        factor_peak=scaled(injection.factor_peak),
-        base_peak=scaled(injection.base_peak),
-        factor_transition=scaled(injection.factor_transition),
-        base_transition=scaled(injection.base_transition),
-        factor_offpeak=scaled(injection.factor_offpeak),
-        base_offpeak=scaled(injection.base_offpeak),
-        impact_pic=scaled(injection.impact_pic),
-        impact_medium=scaled(injection.impact_medium),
-        impact_eco=scaled(injection.impact_eco),
-        # The guaranteed floor is a rate like the rest; left as printed it
-        # would sit ex-VAT beside grossed coefficients.
-        minimum=scaled(injection.minimum),
-    )
-
-
 def apply_vat(snapshot: SupplierSnapshot, *, include_vat: bool) -> SupplierSnapshot:
     """Resolve a snapshot against the entry's VAT preference.
 
@@ -166,8 +138,12 @@ def apply_vat(snapshot: SupplierSnapshot, *, include_vat: bool) -> SupplierSnaps
     is 1.0 and the numbers stay as the card printed them.
 
     Two values are exempt outright and stay as parsed whatever the card's
-    basis. Injection is baked only when the card taxes it
-    (``InjectionRates.vat_applies``); residential injection is VAT-exempt.
+    basis. Residential injection is VAT-exempt. Professional cards tax theirs
+    ("soumis a la TVA (21%), sauf si votre entreprise n'est pas assujettie TVA,
+    ou bien si elle en est exemptee"), but an entry priced with VAT is a
+    business that cannot deduct it, which is one that charges none either; a
+    business that can owes the VAT it is paid to the state. Grossed, the
+    feed-in of an exempt business was credited 21% too high.
     The Flemish energy fund is never baked at all: the cards say so in as
     many words, Engie footnoting its ``Cotisation Fonds Energie Region
     Flamande`` with "Vous ne payez pas de TVA sur ces couts" and DATS 24 its
@@ -183,16 +159,10 @@ def apply_vat(snapshot: SupplierSnapshot, *, include_vat: bool) -> SupplierSnaps
     if rate == 0.0:
         return snapshot
     factor = 1.0 + rate if include_vat else 1.0
-    injection = snapshot.injection
     return replace(
         snapshot,
         energy=_vat_energy(snapshot.energy, factor),
         dsos={k: _vat_dso(v, factor) for k, v in snapshot.dsos.items()},
-        injection=(
-            _vat_injection(injection, factor)
-            if injection is not None and injection.vat_applies
-            else injection
-        ),
         # energy_fund_eur_per_month is deliberately absent: the levy is
         # VAT-free, so it is billed exactly as the card prints it.
         taxes=replace(
@@ -250,15 +220,8 @@ def apply_vat(snapshot: SupplierSnapshot, *, include_vat: bool) -> SupplierSnaps
             if snapshot.welcome_credit_kwh_rate is None
             else snapshot.welcome_credit_kwh_rate * factor
         ),
-        # A bonus on the feed-in price, so it takes that price's VAT
-        # treatment rather than the consumption credit's: grossed where the
-        # card taxes its feed-in, left as printed where it does not.
-        welcome_credit_injection_eur_per_kwh=(
-            None
-            if snapshot.welcome_credit_injection_eur_per_kwh is None
-            else snapshot.welcome_credit_injection_eur_per_kwh
-            * (factor if injection is not None and injection.vat_applies else 1.0)
-        ),
+        # welcome_credit_injection_eur_per_kwh is absent as well: a bonus on
+        # the feed-in price, credited without VAT like it.
     )
 
 

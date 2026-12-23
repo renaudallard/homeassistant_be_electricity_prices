@@ -208,12 +208,15 @@ instead, and an entry that says so on the `domicile` step bills it off the Flemi
 government's table for the year of each month billed (`resolve_domicile`,
 `energy_fund.py`; see [config-flow.md](config-flow.md#domicile-whether-someone-is-domiciled-at-a-flemish-connection)).
 
-Injection is the other, and is conditional: residentially it is VAT-exempt and never VAT-scaled,
-but professional cards tax it at 21% (*"Le prix d'injection est soumis a la TVA"*,
-the reverse of the residential wording). An extractor whose card taxes it sets
-`InjectionRates.vat_applies` and `apply_vat` grosses those rates too - they are
-not in the per-component path either (see
-[Injection math](#injection-feed-in-math)).
+Injection is the other: residentially it is VAT-exempt, and a professional card's is
+credited as printed, excluding VAT, whatever `CONF_INCLUDE_VAT` says. Those cards tax it at
+21% *"sauf si votre entreprise n'est pas assujettie TVA, ou bien si elle en est exemptée"*
+(Engie), *"sauf si vous êtes soumis au régime d'exonération des petites entreprises"*
+(Mega). An entry priced with VAT is a business that cannot deduct it, which is one that
+charges none either, and a business that can owes what it is paid to the state. Grossed up
+to December 2026, the feed-in of an exempt business was credited 21% too high, 25 EUR a
+year on 2.000 kWh of Mega Smart Fixed. `InjectionRates.vat_applies` records what the card
+says, for the live check.
 
 ### The federal energy contribution stops at a date, not at a card
 

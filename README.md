@@ -231,11 +231,8 @@ extra settings appear:
 - **Prices include VAT** — professional electricity is taxed at 21%. Leave this
   on if your business cannot deduct VAT; turn it off if it can, and every price,
   fee and cost sensor reports the ex-VAT amount you actually bear. Injection
-  follows the same choice (unlike residential injection, which is VAT-exempt
-  outright), except where the card exempts it: TotalEnergies' professional
-  feed-in card and Mega's professional dynamic card do, and their feed-in is
-  credited as printed, as is the same TotalEnergies offer its professional
-  cards printed until September 2026, which say nothing of its VAT. A residential contract is always priced with its VAT, whether its
+  is credited as the card prints it, excluding VAT, either way: the cards add
+  VAT only for a business liable to it, which owes it to the state. A residential contract is always priced with its VAT, whether its
   card prints prices with it or, like Ecopower's, without, so the setting is
   hidden for them.
 - **Estimated yearly consumption** — the Engie, Mega and TotalEnergies

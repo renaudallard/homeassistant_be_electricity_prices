@@ -1139,24 +1139,24 @@ def test_the_settlement_help_bills_bolt_variable_on_its_month() -> None:
             assert text.startswith("[%key:") or quarter in text, (name, flow, step)
 
 
-def test_the_vat_help_names_the_feed_in_cards_it_does_not_move() -> None:
-    """The professional step said the feed-in follows the VAT box. It does
-    only where the card taxes it: TotalEnergies' professional feed-in card
-    and Mega's professional Dynamic card exempt theirs, which is credited as
-    printed whatever the box says (test_mega.py, test_totalenergies_pro.py)."""
+def test_the_vat_help_says_the_feed_in_leaves_vat_out() -> None:
+    """The professional step said the feed-in follows the VAT box, where it is
+    credited as the card prints it whatever the box says."""
     import json
     from pathlib import Path
 
     root = Path("custom_components/be_electricity_prices")
-    for name in (
-        "strings.json",
-        *(f"translations/{lang}.json" for lang in ("en", "fr", "nl", "de")),
+    for name, words in (
+        ("strings.json", "excluding VAT, either way"),
+        ("translations/en.json", "excluding VAT, either way"),
+        ("translations/fr.json", "hors TVA, dans les deux cas"),
+        ("translations/nl.json", "in beide gevallen"),
+        ("translations/de.json", "in beiden Fällen"),
     ):
         data = json.loads((root / name).read_text(encoding="utf-8"))
         for flow in ("config", "options"):
             text = data[flow]["step"]["professional"]["data_description"]["include_vat"]
-            for supplier in ("TotalEnergies", "Mega"):
-                assert text.startswith("[%key:") or supplier in text, (name, flow)
+            assert text.startswith("[%key:") or words in text, (name, flow)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

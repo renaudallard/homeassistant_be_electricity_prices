@@ -261,7 +261,8 @@ pro lane is just `_ContractDef.segment` feeding `_in_force` and `_document_url`.
 - **It prices excluding VAT at 21%**, so the snapshot carries `vat_rate=0.21`. The distribution
   block is still headed `TTC`, but its numbers match the other suppliers' ex-VAT tables to the
   cent, so the label is stale rather than the values - do not trust that heading.
-- **Injection is taxed** (`vat_applies=True`), against the residential exemption.
+- **Injection is taxed** (`vat_applies=True`), against the residential exemption, and credited
+  as printed like every professional card's (`apply_vat`).
 - **No residential card states its VAT rate either.** The variable cards' settlement formula and
   Impact bands are grossed by the residential rate (`_RESIDENTIAL_VAT`), recorded on the snapshot
   as `TaxOverlay.assumed_vat_rate`; a fixed card grosses nothing and records none.

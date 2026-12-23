@@ -125,7 +125,7 @@ on `professional` for each:
 | Federal excise | one `Toutes consommations` rate since August 2026 | still a degressive schedule: 0-20.000 / 20.000-50.000 / 50.000-1.000.000 kWh, read into `federal_excise_bands` |
 | Energy contribution | folded into the excise, absent from the card | printed (`0,19261` c€/kWh) up to the November 2026 card, absent from December 2026 |
 | Flemish energy fund | `Résidentiel (avec domicile)` / `(sans domicile)` | one `Professionnel (basse tension)` row, used by every pro product |
-| Injection | `n'est pas soumis à la TVA` | `est soumis à la TVA (21%)`, so `vat_applies=True` |
+| Injection | `n'est pas soumis à la TVA` | `est soumis à la TVA (21%), sauf si votre entreprise n'est pas assujettie TVA, ou bien si elle en est exemptée`, so `vat_applies=True`, credited as printed |
 
 The dynamic formula is printed *hors TVA* on both. The residential parser
 therefore scales it by the parsed 6% multiplier so it matches the rest of that

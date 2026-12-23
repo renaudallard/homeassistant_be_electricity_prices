@@ -3625,34 +3625,6 @@ async def test_an_impact_month_settles_its_feed_in_bands_on_the_quarter_after() 
     assert settled.injection.spp_settled and not settled.provisional
 
 
-def test_a_professional_card_s_feed_in_bands_carry_its_vat() -> None:
-    """A professional card's feed-in is taxed and grossed by apply_vat, the
-    figures per band with the rest."""
-    from custom_components.be_electricity_prices.providers._rates import (
-        InjectionRates,
-    )
-    from custom_components.be_electricity_prices.providers._resolve import apply_vat
-    from custom_components.be_electricity_prices.providers.base import TaxOverlay
-    from tests import make_snapshot
-
-    snap = make_snapshot(
-        taxes=TaxOverlay(
-            federal_excise=0.01421, energy_contribution=0.0019261, vat_rate=0.21
-        ),
-        injection=InjectionRates(
-            current=0.0621,
-            impact_eco=0.0441,
-            impact_medium=0.0917,
-            impact_pic=0.1093,
-            vat_applies=True,
-        ),
-    )
-    inj = apply_vat(snap, include_vat=True).injection
-    assert inj is not None
-    for field, figure in _OCTOBER_BANDS.items():
-        assert getattr(inj, field) == pytest.approx(figure * 1.21)
-
-
 def test_the_comparison_credits_an_impact_entry_per_band() -> None:
     """The annual estimate averages the band figures by the household's own
     export shape over the CWaPE bands, as it averages a register pair."""

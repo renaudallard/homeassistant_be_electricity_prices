@@ -84,7 +84,7 @@ per config entry (`providers/base.py`).
 | Flanders (`REGION_FLANDERS`) | One of the three regions. Eight Fluvius sub-areas, VREG regulator, the capacity tariff, `flanders_renewables` levy, Energiefonds. | `const.py`, `providers/base.py` |
 | Fluvius | The single Flemish DSO, but with eight sub-areas that have materially different distribution rates; each is a distinct canonical DSO key. | `const.py` |
 | Fluvius sub-areas (8) | Antwerpen, Halle-Vilvoorde, Imewo, Intergem (Midden-Vlaanderen), Iveka (Kempen), Limburg, West, Zenne-Dijle. Stored verbatim in `CONF_DSO`, so the keys are stable forever. | `const.py` |
-| injection (feed-in) | Solar energy fed back to the grid; compensated via `InjectionRates`. Residential injection is exempt from VAT, so its values are NEVER VAT-inclusive regardless of the consumption snapshot's `vat_rate`; professional cards tax it at 21% and set `vat_applies`, which makes `apply_vat` gross the injection rates too. | `providers/_resolve.py` |
+| injection (feed-in) | Solar energy fed back to the grid; compensated via `InjectionRates`. Residential injection is exempt from VAT, so its values are NEVER VAT-inclusive regardless of the consumption snapshot's `vat_rate`; professional cards print it excluding VAT and it is credited as printed, `vat_applies` recording that they tax it. | `providers/_resolve.py` |
 | InjectionRates | Injection compensation dataclass: a monthly `current` indicative and/or the hourly `factor * spot + base` formula, plus optional per-TOU-slot triplet, itself carrying a month coefficient pair per slot when the card indexes each slot monthly. Values may go negative at low spot. | `providers/_rates.py` |
 | injection regime (`SOLAR_REGIME_INJECTION`) | Post-2024 Walloon installs and Flemish smart meters: each injected kWh is credited at the supplier's own injection price. Creates the `injection_price` sensor. | `const.py`, README.md#configuration |
 | ImpactRates | Wallonia Tarif Impact energy dataclass, three rates on the CWaPE `pic`/`medium`/`eco` bands (no weekend exception). Requires an SMR3 meter and DSO Impact opt-in. | `providers/_rates.py` |
@@ -141,9 +141,8 @@ per config entry (`providers/base.py`).
   labels onto these keys, never the reverse.
 - `vat_rate = 0.0` does not mean "no VAT": it means the prices are already
   VAT-inclusive. Injection is a separate case: residential injection is
-  VAT-exempt whatever `vat_rate` says, and a professional card that taxes it
-  sets `InjectionRates.vat_applies`, which `apply_vat` grosses with the rest of
-  the card (`providers/_rates.py`, `providers/_resolve.py`).
+  VAT-exempt whatever `vat_rate` says, and a professional card's is credited
+  as printed, excluding VAT (`apply_vat`, `providers/_resolve.py`).
 - The `exclusive_night` distribution rate falls back to `distribution_offpeak`
   when an extractor has not mapped the column yet (`providers/base.py`); the
   supplier `exclusive_night` energy rate falls back to `single` / `current`

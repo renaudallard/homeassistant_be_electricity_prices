@@ -15338,10 +15338,10 @@ def test_a_free_volume_valued_at_the_card_rate_takes_the_energy_vat() -> None:
     assert _credit(card, False) == pytest.approx(750.0 * 0.2)
 
 
-def test_the_feed_in_bonus_takes_the_feed_in_price_vat() -> None:
+@pytest.mark.parametrize("include_vat", [True, False])
+def test_the_feed_in_bonus_is_credited_as_printed(include_vat: bool) -> None:
     """A professional card prints the bonus HTVA ("1 c EUR/kWh (HTVA)"). It is
-    a bonus on the feed-in price, so it is grossed where the card taxes its
-    feed-in and left as printed where it does not."""
+    a bonus on the feed-in price, which is credited without VAT."""
     from custom_components.be_electricity_prices.providers._resolve import apply_vat
     from custom_components.be_electricity_prices.providers.base import (
         InjectionRates,
@@ -15352,16 +15352,8 @@ def test_the_feed_in_bonus_takes_the_feed_in_price_vat() -> None:
         injection=InjectionRates(current=0.05, vat_applies=True),
     )
     taxed = replace(taxed, taxes=replace(taxed.taxes, vat_rate=0.21))
-    assert apply_vat(
-        taxed, include_vat=True
-    ).welcome_credit_injection_eur_per_kwh == pytest.approx(0.0121)
-    assert apply_vat(
-        taxed, include_vat=False
-    ).welcome_credit_injection_eur_per_kwh == pytest.approx(0.01)
-    exempt = replace(taxed, injection=InjectionRates(current=0.05, vat_applies=False))
-    assert apply_vat(
-        exempt, include_vat=True
-    ).welcome_credit_injection_eur_per_kwh == pytest.approx(0.01)
+    resolved = apply_vat(taxed, include_vat=include_vat)
+    assert resolved.welcome_credit_injection_eur_per_kwh == 0.01
 
 
 async def test_the_year_to_date_credits_the_feed_in_bonus_to_a_seller_only(
@@ -17880,26 +17872,6 @@ async def test_projection_takes_the_remaining_welcome_credit_off_the_year(
         expired == pytest.approx(without, abs=0.01)
         and diag4["welcome_credit_eur"] == 0.0
     )
-
-
-def test_apply_vat_grosses_the_injection_floor_with_the_rates() -> None:
-    """A card that taxes injection and guarantees a floor: the floor is a
-    rate like the coefficients beside it and was left as printed, ex-VAT
-    beside grossed rates."""
-    from custom_components.be_electricity_prices.providers._rates import InjectionRates
-    from custom_components.be_electricity_prices.providers._resolve import apply_vat
-    from custom_components.be_electricity_prices.providers.base import TaxOverlay
-
-    net = make_snapshot(
-        injection=InjectionRates(
-            current=0.05, factor=1.0, base=-0.01, minimum=0.01, vat_applies=True
-        ),
-        taxes=TaxOverlay(federal_excise=0.04, energy_contribution=0.0, vat_rate=0.21),
-    )
-    gross = apply_vat(net, include_vat=True)
-    assert gross.injection is not None
-    assert gross.injection.current == pytest.approx(0.05 * 1.21)
-    assert gross.injection.minimum == pytest.approx(0.01 * 1.21)
 
 
 def test_a_direct_debit_reduction_takes_the_standing_charge_s_basis() -> None:

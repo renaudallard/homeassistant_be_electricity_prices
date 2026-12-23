@@ -730,11 +730,9 @@ class InjectionRates:
 
     Belgian residential injection is exempt from VAT, so values here are
     NEVER VAT-incl on a residential card regardless of the consumption
-    snapshot's vat_rate. Professional injection is not exempt - the cards
-    print *"Le prix d'injection est soumis a la TVA (21%)"* - so a
-    professional extractor sets ``vat_applies`` and ``apply_vat`` grosses
-    these rates with the rest of the card. At least one of (current,
-    factor+base) must be populated:
+    snapshot's vat_rate. Professional cards tax theirs for a business liable
+    to VAT, and are credited as printed all the same (``apply_vat``). At least
+    one of (current, factor+base) must be populated:
 
       - ``current`` is the supplier's monthly indicative price (e.g. Eneco's
         "Maandprijs" of 4.76 c/kWh on Power Fix). Used when no live spot is
@@ -915,10 +913,9 @@ class InjectionRates:
     # A signing cohort then keeps the figure its own card printed, where a
     # printed figure with no such statement tracks each month's card.
     fixed_for_term: bool = False
-    # True when the card taxes injection (professional cards do, at 21%).
-    # None of these rates passes through the pricing engine's per-component
-    # VAT gross-up, so ``apply_vat`` bakes them, like the fixed fees. Left
-    # False by every residential extractor, where injection is exempt.
+    # True when the card says a business liable to VAT is paid it on its
+    # feed-in, as most professional cards do. What the card states, which the
+    # live check holds the parsers to: no credit is grossed (``apply_vat``).
     vat_applies: bool = False
 
 

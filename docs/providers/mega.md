@@ -240,7 +240,7 @@ a wrong-region card mis-prices silently.
 `vat_applies` is read off the card's own sentence rather than off the edition
 (`_injection_vat_applies`, `providers/_mega_cards.py`), because the two sentences
 do not split the way the editions do: the professional dynamic card is exempt.
-Keying on the edition grossed that one card's feed-in credit by 21%. A card
+No credit is grossed by it (`apply_vat`): it records what the card states. A card
 printing neither sentence falls back to the edition, which is what every card
 did before.
 
