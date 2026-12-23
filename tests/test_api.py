@@ -1380,6 +1380,33 @@ async def test_an_unpublished_day_is_not_asked_again_for_twenty_minutes(
     assert len(session.fallback_params) == 2
 
 
+async def test_a_failed_request_for_today_is_asked_again_at_once(freezer: Any) -> None:
+    """Started before its network was up, Home Assistant retries the setup
+    within seconds. The failure was remembered as a day not published yet, so
+    each retry was refused for twenty minutes with the sources reachable."""
+    freezer.move_to("2026-04-30 09:00:00+02:00")
+    session = _Counting(entsoe=EntsoeError("503"), fallback_body="Bad Gateway")
+    with pytest.raises(EntsoeError):
+        await fetch_day_ahead_or_fallback(
+            None,
+            session,  # type: ignore[arg-type]
+            _TODAY_START,
+            _WINDOW_END,
+        )
+    session = _Counting(
+        entsoe=EntsoeError("503"), fallback_body=_day_body(_TODAY_START, 24)
+    )
+    freezer.tick(timedelta(seconds=15))
+    prices, source = await fetch_day_ahead_or_fallback(
+        None,
+        session,  # type: ignore[arg-type]
+        _TODAY_START,
+        _WINDOW_END,
+    )
+    assert source == "energy-charts"
+    assert len(prices) == 24
+
+
 async def test_an_entry_with_a_key_still_asks_entsoe_each_time(freezer: Any) -> None:
     """Only the keyless layer is shared. A keyed entry asking ENTSO-E itself
     is what notices a revoked key and raises its Repairs card."""

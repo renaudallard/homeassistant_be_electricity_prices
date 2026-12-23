@@ -140,7 +140,7 @@ backup, and every entry asks for the same Belgian curve, so `fill_missing_days`
   short to every entry. Older days, a backfill's year, are not held; each entry
   asks for them once and keeps them itself.
 - **A miss is remembered for 20 minutes.** `_missed_days` records a recent day a
-  source had nothing for, or failed on, and that source is not asked for it
+  source had nothing for, or failed on where the day is tomorrow, and that source is not asked for it
   again for `_MISS_TTL`: tomorrow before the auction no longer costs one request
   per entry per tick.
 - **Requests in flight are shared.** `_inflight` lets entries refreshing at once,

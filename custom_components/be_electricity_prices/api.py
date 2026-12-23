@@ -958,8 +958,11 @@ async def fill_missing_days(
         except EntsoeError as err:
             _LOGGER.debug("%s left %s unpriced: %s", name, sorted(missing), err)
             errors.append(str(err))
+            # Tomorrow alone: today is out, so a request that failed is a
+            # source or a network down, and a setup retried seconds after a
+            # start with no network was refused from here for 20 minutes.
             for d in missing:
-                if d >= recent:
+                if d > dt_util.now().date():
                     _missed_days[(name, d)] = (now, str(err))
             continue
         by_day: dict[date, dict[datetime, float]] = {}
