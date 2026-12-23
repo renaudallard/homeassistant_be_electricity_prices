@@ -21,7 +21,7 @@ here is copied from a source comment or a test assertion for orientation only.
 ## Overview
 
 Cociter is a Wallonian citizen energy cooperative. It sells only in Wallonia,
-so both contracts set `regions=_COCITER_REGIONS`, defined as
+so all three contracts set `regions=_COCITER_REGIONS`, defined as
 `frozenset({REGION_WALLONIA})` (`cociter.py`,
 `cociter.py`) and
 `EXTRACTOR.regions()` (the union over contracts, see
@@ -201,7 +201,7 @@ text with pypdf off the event loop.
 
 ### Energy: `_extract_energy`
 
-The yearly abonnement is common to both products, matched by
+The yearly abonnement is common to the three products, matched by
 `(\d+,\d+) €/an ... TVAC` (`cociter.py`), read from the start of its
 digits. A miss is fatal
 (`ExtractorError`, `cociter.py`) rather than a silent zero standing charge.
@@ -316,8 +316,8 @@ rather than assumed (`_cociter_rows.py`, `_cociter_settle.py`):
 - The BELIX is in €/MWh, as the footnote under the table says: "Il est
   exprimé en €/MWh." (`belix_in_eur_per_mwh`). It is compared with its
   whitespace folded, since the notes print "€/ MWh" too. Its figure must
-  also be the size of one in €/MWh, 30 or more (`belix_sized`): the cards
-  have printed 61,07 to 174,19, and a BELIX restated in c€/kWh on every row
+  also be the size of one in €/MWh, 30 or more (`belix_sized`): the lowest
+  a card has printed is 61,07, and a BELIX restated in c€/kWh on every row
   along with every factor gives each printed rate back.
 - The BELPEX the dynamic and feed-in formulas multiply is in €/MWh, as the
   notes near the end of the card say: "Les cotations journalières BEL PEX
@@ -614,7 +614,7 @@ Three parsing subtleties:
 
 Both regexes accept any `SIGN_CHARS` sign between the BELPEX factor and base,
 and tolerate the split `QUARTER HOURL Y` spelling. A miss is fatal
-(`cociter.py`): both products always publish an injection formula, so
+(`cociter.py`): the three products always publish an injection formula, so
 absence is layout drift, not a fee-free contract. Failing loud keeps last-good
 data and surfaces the breakage in logs and live-check.
 `test_injection_missing_formula_raises` (`test_cociter.py`) confirms the

@@ -26,10 +26,9 @@
 """Standing charges: the capacity tariff, the Brussels OSP fee, the prosumer
 forfait and the annual fixed fees.
 
-Split out of coordinator.py. A true leaf: nothing here imports another module
-of this package beyond const and providers, and the live sensor, the
-year-to-date walk, the backfill and the compare quote all read these, which is
-why they must not be duplicated per caller."""
+Split out of coordinator.py. The live sensor, the year-to-date walk, the
+backfill and the compare quote all read these, which is why they must not be
+duplicated per caller."""
 
 from __future__ import annotations
 

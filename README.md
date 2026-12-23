@@ -1057,8 +1057,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   sensors after leaving a bi-hourly meter, the capacity sensors after leaving
   Flanders or moving to an exclusive-night circuit) is removed rather than left
   unavailable; its history stays.
-  Turning the setting back on creates it afresh, under its default entity
-  ID, name and area, so a rename or area you gave it has to be set again.
+  Turning the setting back on brings it back with the entity ID, name, icon
+  and area you gave it.
   A Flemish entry set up before the analog meter's replacement day was
   asked, whose meter is not set as analog, is asked it once after the meter
   step (see step 4 above): leave it empty if the meter was digital all this

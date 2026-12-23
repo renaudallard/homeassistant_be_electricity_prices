@@ -69,7 +69,7 @@ Nineteen products are declared in `_CONTRACTS` (`engie.py`): ten
 residential, and nine professional editions of the same families. Every
 `Contract` exposed to the registry (`engie.py`) sets `regions` from the
 contract's `months_per_region` keys (`engie.py`) and `professional` from
-its `segment`; `spot_indexed_injection` and `month_indexed_energy` are both set from `_EPEXDAM_INJECTION_CONTRACTS`,
+its `segment`; `month_indexed_energy` is set from `_EPEXDAM_ENERGY_CONTRACTS` and `spot_indexed_injection` from `_EPEXDAM_INJECTION_CONTRACTS`,
 the products whose feed-in credit is a formula on the monthly EPEXDAM that their
 energy leg never fetches spots for (the EPEXDAM variable cards and both Empower
 Flextime editions, whose credit is one such formula per slot). Dynamic contracts
@@ -629,7 +629,7 @@ unlike the mandatory levies which raise.
 
 ## Injection
 
-`_extract_injection` (`_engie_cards.py`) produces five shapes of the injection
+`_extract_injection` (`_engie_cards.py`) produces six shapes of the injection
 taxonomy (see [../pricing-model.md](../pricing-model.md)) depending on the
 contract:
 

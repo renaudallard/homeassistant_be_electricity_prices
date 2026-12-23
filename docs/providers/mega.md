@@ -647,7 +647,7 @@ Brussels (`_extract_brussels_dsos`, `_mega_overlays.py`) maps the single Sibelga
 terme_fixe <=13kVA (€/an), terme_fixe >13kVA (€/an). Brussels has no capacity charge
 (capacity is Flanders-only), so both flat annual euros (the metering fee and the
 Sibelga <=13kVA fixed term) are folded into `data_management_per_year`; the >13kVA
-term (group 8) is not billed here. The Brugel OSP annual fee table is parsed by the
+term (group 8) goes to `power_term_above_13kva`. The Brugel OSP annual fee table is parsed by the
 shared `parse_brussels_osp` (`_parse.py`) and keyed by connection-power tier. The
 test `test_smart_fixed_brussels_extracts_sibelga_row` (`test_mega.py`) pins the
 folded fee to 14.73 + 50.0744 and the OSP tiers to
@@ -906,7 +906,7 @@ The land mines a future maintainer must know, drawn from the module comments:
   July 2026 they print all three like the static cards. The data-management fee is
   broken out into a separate paragraph on every card (`_mega_overlays.py`).
 - **Brussels folds two flat annual euros** (metering fee + Sibelga <=13kVA term) into
-  `data_management_per_year`; the >13kVA term is intentionally dropped
+  `data_management_per_year`; the >13kVA term is `power_term_above_13kva`
   (`_mega_overlays.py`).
 - **Off-peak Fixed retired (July 2026), revived (August 2026)** with a B2B
   edition it previously lacked. `discover()` surfaced the return the same day;

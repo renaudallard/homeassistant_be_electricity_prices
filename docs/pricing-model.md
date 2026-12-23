@@ -1677,7 +1677,9 @@ def _injection_needs_spot(snapshot, entry) -> bool:   # injection.py
     inj = snapshot.injection
     return (
         inj is not None
-        and inj.current is None
+        and not inj.month_indexed
+        and not inj.spp_indexed
+        and (inj.current is None or inj.slot_indexed)
         and inj.factor is not None
         and inj.base is not None
         and not isinstance(snapshot.energy, DynamicRates)   # (c), not (b)
@@ -2128,8 +2130,8 @@ def _brussels_osp_fee(overlay, entry) -> float:      # fees.py
 
 The table lives on `DsoOverlay.brussels_osp_by_tier` and is populated only on the
 Sibelga overlay (`providers/base.py`). The user picks the tier in the
-config flow; the four residential tiers are `le1_44`, `le6`, `le9_6`, `le13`
-(residential connections are <=13 kVA), default `le6`
+config flow; the eight tiers are `le1_44`, `le6`, `le9_6`, `le13`, `le18`, `le36`, `le56`
+and `gt56`, the first four a home's up to 13 kVA, default `le6`
 (`const.py`). Returns `0.0` outside Brussels or when the card omits the
 OSP table. The fee is added to the Brussels annual cost in `_annual_static_fees`
 (`fees.py`), not to the per-kWh all-in.

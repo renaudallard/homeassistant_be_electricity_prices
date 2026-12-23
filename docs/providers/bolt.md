@@ -893,10 +893,6 @@ case-insensitive helper handles. A missing Sibelga row returns an empty dict (pe
   metrics row: a transient aiohttp timeout, not a regression. (Before `error_text`
   (`_pdf.py`) the same failure printed nothing after the colon, so an empty tail in an old
   run log means the same thing.)
-- **First-of-month fixed fallback.** Missing current-month fix card falls back to the previous month
-  with a warning; Brussels-local month math avoids the UTC seam (`bolt.py`). Only a genuinely
-  absent card qualifies: a textless card and a transient fetch failure both re-raise, or they would
-  serve last month's prices with no staleness signal at all.
 - **RESA/REW swap.** Compensating label inversion plus a self-disarming ERROR invariant; re-validate
   every 6 months (`_bolt_overlays.py`).
 - **Negative injection second column.** July 2026 fix cards; the anchor token tolerates a minus

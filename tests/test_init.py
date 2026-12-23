@@ -822,8 +822,7 @@ async def test_an_entity_the_options_stop_creating_leaves_the_registry(
 
 async def test_a_disabled_entity_keeps_its_row(hass: HomeAssistant) -> None:
     """A row the user disabled is their choice, even for an entity the
-    settings no longer create: removing it would bring the entity back
-    enabled if the setting is turned on again."""
+    settings no longer create."""
     from contextlib import ExitStack
 
     entry = make_entry()

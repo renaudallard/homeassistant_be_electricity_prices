@@ -124,11 +124,11 @@ made on what each platform set out to create, which it records in
 added: Home Assistant logs a platform whose setup raises and carries on, and
 removing that platform's rows would lose the user's renames, areas and icons.
 If any platform did not record its set, nothing is removed. A row the user
-disabled is kept, since removing it would bring it back enabled.
-Turning the setting back on creates the entity afresh: its registry row went
-with the removal, so it comes back under its default entity ID, name and area,
-and a rename, area or icon the user gave it has to be set again. The history
-recorded under the old entity ID stays in the recorder.
+disabled is kept: it is their choice.
+Turning the setting back on brings the entity back: Home Assistant keeps a
+removed row and restores its entity ID (where nothing took it meanwhile), name,
+icon, area and disabled state. The history recorded under the entity ID stays
+in the recorder.
 
 ### Sensor catalog
 
@@ -1071,7 +1071,7 @@ Top-level keys in `strings.json`:
 | `config` | config-flow steps, `abort`, `error` (see [config-flow.md](config-flow.md)) |
 | `options` | options/compare flow steps |
 | `selector` | option labels for `region`, `capacity_mode`, `meter`, `dso_tariff_mode`, `connection_kva_tier`, `solar_regime`, `custom_injection_mode`, `day_hours` |
-| `services` | names and field descriptions for the five services |
+| `services` | names and field descriptions for the six services |
 | `exceptions` | `ServiceValidationError` messages |
 | `issues` | Repairs cards: `snapshot_stale`, `extractor_failed`, `extractor_unreachable`, `extractor_card_missing`, `extractor_unreadable`, `extractor_unreadable_no_prices`, `card_read_by_ocr`, `entsoe_auth_failed`, `supplier_deprecated`, `supplier_deprecated_no_successor`, `supplier_deprecated_ended`, `supplier_deprecated_ended_no_successor`, `contract_withdrawn`, `contract_withdrawn_no_spots`, `exclusive_night_rate_missing`, `impact_rates_missing`, `prosumer_tariff_missing`, `feed_in_uncredited`, `compensation_kva_missing`, `connection_fee_missing`, `brussels_power_term_missing`, `excise_law_unread`, `recorder_missing`, `time_zone_not_belgian`, `direct_debit_unanswered`, `register_pair_incomplete`, `register_pair_covered`, `brussels_power_term_indicative`, `federal_levies_unread`, `bill_check_off` |
 | `entity` | entity names under `sensor.*`, `binary_sensor.*` and `button.*` |

@@ -442,7 +442,7 @@ async def _fetch_validated_pdf_bytes(
     bubble a bare TimeoutError out of discover/fetch and crash the
     live-check. The ``network error fetching`` prefix is load-bearing -
     :func:`is_transient_fetch_error` keys on it to decide whether to retry -
-    so only this function and :func:`fetch_text` may write it.
+    so it is for a request that failed and nothing else.
     """
     try:
         async with checked_request(
