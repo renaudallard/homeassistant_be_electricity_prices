@@ -44,6 +44,7 @@ from ._pdf_bound import (
     _READING,
     _ascii85_held,
     _damaged,
+    _followed,
     _font_range,
     _held_to_the_bound,
     _parsed,
@@ -346,6 +347,17 @@ def _count_pdfminer_text() -> None:
     LTChar.__init__ = laid_out  # type: ignore[method-assign]
 
 
+def _count_pdfminer_references() -> None:
+    """Have pdfminer count what each reference it resolves names, as
+    :func:`_followed` says. Done once whatever the copy of this module, over
+    the other wrappers too where a release of either integration from before
+    put them in place without this one, and only holding :data:`_HOLDING`."""
+    from pdfminer.pdftypes import PDFObjRef
+
+    if not hasattr(PDFObjRef.resolve, _MARK):
+        PDFObjRef.resolve = _followed(PDFObjRef.resolve)  # type: ignore[method-assign]
+
+
 def _hold_pdfminer_to_the_bound() -> None:
     """Have pdfminer held to the bound while a card is read, and left as it
     is otherwise. Every stream it reads goes through ``PDFStream.get_data``,
@@ -382,6 +394,7 @@ def _hold_pdfminer_to_the_bound() -> None:
         _count_pdfminer_text()
         _hold_pdfminer_parsers()
         if hasattr(pdftypes.PDFStream.get_data, _MARK):
+            _count_pdfminer_references()
             return
         names = vars(pdftypes)
         get_data = pdftypes.PDFStream.get_data
@@ -589,6 +602,7 @@ def _hold_pdfminer_to_the_bound() -> None:
         # An object that is a reference to itself, or a ring of them, has
         # pdfminer resolve it for good, from what it has parsed already.
         pdftypes.PDFObjRef.resolve = _parsed(pdftypes.PDFObjRef.resolve)  # type: ignore[method-assign]
+        _count_pdfminer_references()
         # Every parser goes through fillbuf at each step, a content parser
         # through its own.
         PSBaseParser.fillbuf = _stepped(PSBaseParser.fillbuf)  # type: ignore[method-assign]
@@ -642,8 +656,9 @@ def bounded_pdfminer() -> Iterator[None]:
     itself, and a path not yet painted has no more than
     :data:`_MAX_PATH_SEGMENTS` segments. A parser's stack shows as nothing
     where pdfminer formats it, at each keyword it reads. It
-    parses no more than :data:`_MAX_PARSED` tokens, references resolved and
-    resources walked, a content stream's for each page drawing it and a
+    parses no more than :data:`_MAX_PARSED` tokens, references resolved,
+    entries of the arrays and dictionaries they name and resources walked,
+    a content stream's for each page drawing it and a
     form's for each draw, takes no more than :data:`_MAX_STEPS` steps,
     gathers no token, comment, line or inline image longer than
     :data:`_MAX_TOKEN_BYTES`, which it grows a byte or a buffer at a time,

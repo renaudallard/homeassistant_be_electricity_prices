@@ -137,7 +137,9 @@ _MAX_CARD_OBJECTS = 180_000
 # 4879 cards the archive held that day: 18 707 such bytes and 17 913 such
 # fields at most, and 1 177 730 counted at most with them, where it counted
 # 1 161 358, and pdfminer 1 177 205, both on a Bolt fixed card of October
-# 2026 in French, of 4,2 MB.
+# 2026 in French, of 4,2 MB. The entries of what a reference names
+# (:func:`_followed`) took the most over the 364 fixtures of 2026-12-23 from
+# 860 108 to 873 677 under pypdf and from 912 887 to 921 000 under pdfminer.
 _MAX_PARSED = 3_000_000
 
 # The most a reader may build of a card's fonts, counted as it builds them:
@@ -481,6 +483,44 @@ def _parsed(parse: Any) -> Any:
             reading.parse()
         return parse(*args, **kwargs)
 
+    return counted
+
+
+def _entries(value: Any) -> int:
+    """How many entries ``value`` holds, those of the arrays and
+    dictionaries written in it included, and none a reference names."""
+    count = 0
+    inside = [value]
+    while inside:
+        held = inside.pop()
+        if isinstance(held, dict):
+            held = held.values()
+        elif not isinstance(held, (list, tuple)):
+            continue
+        count += len(held)
+        inside += (entry for entry in held if isinstance(entry, (dict, list, tuple)))
+    return count
+
+
+def _followed(resolve: Any) -> Any:
+    """``resolve``, by which a reader follows a reference, counted while a
+    card is read as one object parsed for each entry of what it names: a
+    reader copies, walks or shows an array again at each reference to it,
+    where it counted where it is written alone. One of 19 000 numbers a
+    page's box named 3000 times took 57 s and 1,4 GB, from a 62 kB file."""
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        value = resolve(*args, **kwargs)
+        reading = _READING.get()
+        if reading is not None and isinstance(value, (dict, list)):
+            # Kept with the value, so that no other takes its id meanwhile.
+            sizes = vars(reading).setdefault("sizes", {})
+            if id(value) not in sizes:
+                sizes[id(value)] = (value, _entries(value))
+            reading.parse(sizes[id(value)][1])
+        return value
+
+    setattr(counted, _MARK, True)
     return counted
 
 

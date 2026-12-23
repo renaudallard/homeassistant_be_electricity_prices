@@ -2512,7 +2512,7 @@ def test_the_resources_pdfminer_walks_for_each_draw_count(
     """pdfminer walks a form's resources each time the form is drawn,
     looking up each font: a few bytes drawing a form again walk them all
     again."""
-    monkeypatch.setattr(_pdf_bound, "_MAX_PARSED", 5000)
+    monkeypatch.setattr(_pdf_bound, "_MAX_PARSED", 10_000)
     with pytest.raises(ExtractorError, match=r"^PDF has a reader parse more than"):
         extract(_drawn_pdf(b"/X0 Do " * 20, b"", fonts=300))
     with pytest.raises(CardNotReadableError, match="no text layer"):
@@ -4306,3 +4306,89 @@ def test_a_price_printed_near_zero_is_held_to_its_rounding() -> None:
     assert not formula_gives(0.05, 0.095, 26.8, -2.5, tolerance=0.02)
     assert formula_gives(0.05, 0.095, 26.8, -2.5, tolerance=0.02, floor=0.005)
     assert not formula_gives(0.05, 0.95, 26.8, -2.5, tolerance=0.02, floor=0.005)
+
+
+def _referred_pdf(shape: str, references: int, entries: int) -> bytes:
+    """One array of ``entries`` named ``references`` times: by a page's box,
+    by the document's title, by the widths of a font, or as the widths or
+    the encoding of a font each."""
+    text = b"BT /F1 9 Tf 1 0 0 1 30 800 Tm (%s) Tj /G0 9 Tf (AB) Tj ET" % (
+        b"Prijs " * 150
+    )
+    item = b"/a" if shape == "encodings" else b"5"
+    array = b"[" + b" ".join([item] * entries) + b"]"
+    first = b"7 0 R" if shape == "widths" else b"1 7 0 R"
+    listed = (
+        b"[" + b" ".join([first if shape != "box" else b"7 0 R"] * references) + b"]"
+    )
+    simple = b"<</Type/Font/Subtype/Type1/BaseFont/X/FirstChar 0/LastChar 255%s>>"
+    font = {
+        "widths": simple % b"/Widths 7 0 R",
+        "encodings": simple
+        % b"/Widths[500]/Encoding<</Type/Encoding/Differences 7 0 R>>",
+        "box": simple % b"/Widths[500]",
+        "cid": b"<</Type/Font/Subtype/Type0/BaseFont/X/Encoding/Identity-H/DescendantFonts"
+        b"[<</Type/Font/Subtype/CIDFontType2/BaseFont/X/CIDSystemInfo<</Registry(Adobe)"
+        b"/Ordering(Identity)/Supplement 0>>/W 6 0 R>>]>>",
+    }[shape]
+    fonts = references if shape in ("widths", "encodings") else 1
+    names = b" ".join(b"/G%d %d 0 R" % (n, 8 + n) for n in range(fonts))
+    return _pdf_from(
+        (
+            b"<</Type/Catalog/Pages 2 0 R>>",
+            b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]%s/Contents 4 0 R"
+            b"/Resources<</Font<</F1 5 0 R %s>>>>>>"
+            % (b"/CropBox 6 0 R" if shape == "box" else b"", names),
+            b"<</Length %d>>\nstream\n%s\nendstream" % (len(text), text),
+            b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            listed,
+            array,
+            *(font,) * fonts,
+        )
+    )
+
+
+@pytest.mark.parametrize("shape", ["box", "cid", "widths", "encodings"])
+def test_an_array_counts_at_each_reference_to_it(shape: str) -> None:
+    """A reader copies or walks it again each time, where it counted where
+    it is written alone: a box naming one of 19 000 numbers 3000 times took
+    57 s and 1,4 GB, from a 62 kB file."""
+    started = time.process_time()
+    with pytest.raises(ExtractorError, match="parse more than 3000000 objects"):
+        extract_pdf_text_layout(_referred_pdf(shape, 400, 19_000))
+    assert time.process_time() - started < 10.0
+    if shape != "box":
+        assert "Prijs" in extract_pdf_text_layout(_referred_pdf(shape, 4, 200))
+
+
+def test_an_array_pypdf_reads_counts_at_each_reference_to_it() -> None:
+    with pytest.raises(ExtractorError, match="parse more than 3000000 objects"):
+        extract_pdf_text(_referred_pdf("encodings", 400, 19_000))
+    assert "Prijs" in extract_pdf_text(_referred_pdf("encodings", 4, 200))
+
+
+def test_the_reference_count_is_put_over_wrappers_that_lack_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It goes in over the wrappers a release from before put in place
+    without it, once, and counts an array each time it is named."""
+    from pdfminer.pdftypes import PDFObjRef
+    from pypdf.generic import IndirectObject
+
+    named = [1, [2, {"a": [3, 4]}]]
+    for kind, name, hold in (
+        (PDFObjRef, "resolve", _pdf_bound_pdfminer._hold_pdfminer_to_the_bound),
+        (IndirectObject, "get_object", _pdf_bound_pypdf._hold_pypdf_to_the_bound),
+    ):
+        hold()
+        monkeypatch.setattr(kind, name, lambda self: named)
+        hold()
+        first = vars(kind)[name]
+        hold()
+        assert vars(kind)[name] is first
+        assert first(None) is named
+        with _pdf_bound._held_to_the_bound() as reading:
+            assert first(None) is named
+            assert first(None) is named
+        assert reading.parsed == 14

@@ -43,7 +43,12 @@ from pypdf import PageObject
 from pypdf import _cmap as pypdf_cmap
 from pypdf import _reader as pypdf_reader
 from pypdf import filters as pypdf_filters
-from pypdf.generic import DecodedStreamObject, EncodedStreamObject, StreamObject
+from pypdf.generic import (
+    DecodedStreamObject,
+    EncodedStreamObject,
+    IndirectObject,
+    StreamObject,
+)
 from pypdf.generic import _data_structures as pypdf_structures
 
 from ._pdf_bound import (
@@ -53,6 +58,7 @@ from ._pdf_bound import (
     _READING,
     _ascii85_held,
     _damaged,
+    _followed,
     _font_range,
     _held_to_the_bound,
     _parsed,
@@ -407,6 +413,15 @@ def _count_pypdf_content() -> None:
         structures["_CONTENT_STREAM_SIMPLE_TOKEN"] = _CountedTokens(pattern)
 
 
+def _count_pypdf_references() -> None:
+    """Have pypdf count what each reference it follows names, as
+    :func:`_followed` says. Done once whatever the copy of this module, over
+    the other wrappers too where a release of either integration from before
+    put them in place without this one."""
+    if not hasattr(IndirectObject.get_object, _MARK):
+        IndirectObject.get_object = _followed(IndirectObject.get_object)  # type: ignore[method-assign]
+
+
 def _hold_pypdf_to_the_bound() -> None:
     """Have pypdf held to the bound while a card is read, and left as it is
     otherwise. Every stream it reads goes through ``get_data``, every one it
@@ -428,6 +443,7 @@ def _hold_pypdf_to_the_bound() -> None:
     _count_pypdf_reader()
     _count_pypdf_rebuilds()
     _count_pypdf_content()
+    _count_pypdf_references()
     if hasattr(EncodedStreamObject.get_data, _MARK):
         return
     decompress = pypdf_filters.decompress
@@ -584,7 +600,8 @@ def bounded_pypdf() -> Iterator[None]:
     since pypdf never decodes an image to read text, and ASCII85 past
     :data:`_MAX_ASCII85_BYTES`. pypdf parses no more than
     :data:`_MAX_PARSED` operands, operators and elements of arrays and
-    dictionaries, a content stream's each time it is interpreted, bytes
+    dictionaries, a content stream's each time it is interpreted, those of
+    what a reference names each time it is followed, bytes
     its reader module passes over one at a time, fields of the entries of
     a cross-reference stream and bytes read again of an object stream, reads
     no more than :data:`_MAX_LINES_BACK` lines backwards from the end of

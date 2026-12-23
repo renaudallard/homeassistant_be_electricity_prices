@@ -948,7 +948,11 @@ Internals worth knowing:
   stream, all of whose objects it reads each time it reads one of them
   (5000 bytes listed 2000 times took 6,4 s, from a 440-byte file; a
   stream listing each object once, as every shipped fixture's and every
-  archived card's does, counts nothing). On 2026-11-19 a shipped fixture
+  archived card's does, counts nothing), and each entry of an array or
+  dictionary a reference names, each time the reference is followed, since a
+  reader copies or walks it again there (one of 19 000 numbers a page's box
+  named 3000 times took 57 s and 1,4 GB, from a 62 kB file; the most a
+  fixture counts went from 912 887 to 921 000 with them). On 2026-11-19 a shipped fixture
   passed over 17 677 such bytes at most and read 17 703 such fields, and
   the most a fixture counts under pypdf went from 892 347 to 912 876 with
   them (912 887 under pdfminer, a Bolt card of 2,7 MB), while across the
