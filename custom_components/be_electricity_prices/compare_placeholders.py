@@ -502,17 +502,17 @@ class _PlaceholdersMixin(OptionsFlow):
             baseline_inj_price = (
                 _compare_injection_credit(
                     baseline_snapshot,
-                    self.config_entry,
+                    hh.baseline_entry,
                     spot_dict,
                     avg_spot,
                     await _credit_month_spot_for(
                         baseline_snapshot,
-                        entry=self.config_entry,
+                        entry=hh.baseline_entry,
                         own=True,
-                        raw=coord._snapshot,
+                        raw=hh.baseline_raw,
                     ),
                     inj_hour_weights,
-                    raw_snapshot=coord._snapshot,
+                    raw_snapshot=hh.baseline_raw,
                     credit_year=hh.own_credit_year,
                     year_basis=hh.year_spot is not None,
                 )
@@ -521,7 +521,7 @@ class _PlaceholdersMixin(OptionsFlow):
             )
             baseline_annual = _annual_bill(
                 baseline_snapshot,
-                self.config_entry,
+                hh.baseline_entry,
                 peak_kw,
                 hh.baseline_per_kwh,
                 annual_kwh,
@@ -541,7 +541,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 # moved the credit the note says the change is worth.
                 welcome_credit_eur=await _own_welcome_credit(
                     self.hass,
-                    self.config_entry,
+                    hh.baseline_entry,
                     baseline_snapshot,
                     hh.signing_snapshot,
                     dt_util.as_local(now_utc),

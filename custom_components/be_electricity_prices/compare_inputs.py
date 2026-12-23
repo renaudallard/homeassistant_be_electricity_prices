@@ -754,6 +754,10 @@ class _HouseholdQuote:
     placeholders: dict[str, str]
     current_snapshot: Any
     raw_snapshot: Any
+    # The contract as configured, on the volumes typed for the quote, and its
+    # card before the signed legs and after.
+    baseline_entry: Any
+    baseline_raw: Any
     baseline_snapshot: Any
     hour_weights: Any
     inj_hour_weights: Any

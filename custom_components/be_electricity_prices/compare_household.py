@@ -751,16 +751,16 @@ class _HouseholdMixin:
         parsed_snapshot, raw_snapshot = coord._snapshot_raw, coord._snapshot
         # The card the entry is actually configured on, which the baseline
         # leg prices, on the volumes the page bills.
-        baseline_snapshot = raw_snapshot
+        baseline_raw = raw_snapshot
         baseline_entry = self.config_entry
         if volumes is not None:
             baseline_entry = _quote_entry(
                 self.config_entry, stored_regime, meter=None, volumes=volumes
             )
-            _, baseline_snapshot = self._own_card(coord, baseline_entry)
+            _, baseline_raw = self._own_card(coord, baseline_entry)
         if quote_entry is not self.config_entry:
             parsed_snapshot, raw_snapshot = self._own_card(coord, quote_entry)
-        current_snapshot = raw_snapshot
+        current_snapshot, baseline_snapshot = raw_snapshot, baseline_raw
         signing_unread = None
         if current_snapshot is not None and baseline_snapshot is not None:
             current_snapshot = await self._on_signed_legs(quote_entry, current_snapshot)
@@ -912,6 +912,8 @@ class _HouseholdMixin:
             current_snapshot=current_snapshot,
             raw_snapshot=raw_snapshot,
             parsed_snapshot=parsed_snapshot,
+            baseline_entry=baseline_entry,
+            baseline_raw=baseline_raw,
             baseline_snapshot=baseline_snapshot,
             hour_weights=hour_weights,
             inj_hour_weights=inj_hour_weights,

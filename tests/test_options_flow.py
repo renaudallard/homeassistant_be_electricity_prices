@@ -12571,6 +12571,80 @@ async def test_typed_volumes_split_a_tranche_on_both_sides_of_the_quote(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_note_prices_the_contract_as_configured_on_the_typed_kwh(
+    hass: HomeAssistant,
+) -> None:
+    """With a year's kWh typed, the two figures the note sets side by side are
+    both for them. The contract as configured kept the ceiling on Flemish
+    network charges of the 5.000 kWh metered on a bill for 1.500."""
+    from custom_components.be_electricity_prices.providers._rates import (
+        FixedRates,
+        InjectionRates,
+    )
+    from custom_components.be_electricity_prices.providers.base import DsoOverlay
+    from tests import make_snapshot
+
+    entry = make_entry(
+        supplier="eneco",
+        contract="power_fix",
+        region="flanders",
+        dso="fluvius_antwerpen",
+        consumption_kwh="sensor.cons",
+        solar_regime="injection",
+        solar_kva=5.0,
+    )
+    entry.add_to_hass(hass)
+    card = make_snapshot(
+        supplier="eneco",
+        contract="power_fix",
+        energy=FixedRates(single=0.12),
+        dsos={
+            "fluvius_antwerpen": DsoOverlay(
+                distribution_single=0.04,
+                transport=0.01,
+                capacity_eur_per_kw_year=52.0,
+                network_ceiling_eur_per_kwh=0.2,
+            )
+        },
+        injection=InjectionRates(current=0.05),
+    )
+    coord = _real_coordinator(hass, entry, card, peak_kw=9.0)
+    coord._annual_kwh = 5000.0
+    coord._annual_kwh_full_year = True
+    entry.runtime_data = coord
+
+    async def _register(
+        _hass: HomeAssistant, entity_id: str, start: Any, end: Any
+    ) -> dict[Any, float]:
+        return _spread(5000.0, start, end) if entity_id == "sensor.cons" else {}
+
+    async def quote(regime: str) -> dict[str, str]:
+        with (
+            patch(
+                "custom_components.be_electricity_prices.energy_meters"
+                "._recorder_daily_kwh",
+                new=_register,
+            ),
+            patch.object(type(coord), "_billed_peak_kw", return_value=9.0),
+        ):
+            return await _drive_compare(
+                hass,
+                entry,
+                other_snap=card,
+                other_supplier="eneco",
+                other_contract="power_fix",
+                regime=regime,
+                whatif_kwh=(1500.0, 1000.0),
+            )
+
+    configured = (await quote("injection"))["current_annual"]
+    asked = await quote("none")
+    # 1.000 kWh of export credited at 5 c is all that sets the two apart.
+    assert float(asked["current_annual"]) == pytest.approx(float(configured) + 50.0)
+    assert f"{configured} EUR/year as configured" in asked["solar_note"]
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize("asked", ["injection", "compensation"])
 async def test_the_own_year_of_a_what_if_starts_from_the_card_it_quotes(
     hass: HomeAssistant, freezer: Any, asked: str
