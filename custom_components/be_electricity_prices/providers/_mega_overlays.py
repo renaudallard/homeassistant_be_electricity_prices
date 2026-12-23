@@ -352,9 +352,11 @@ _RISTOURNE_CAP_RE = re.compile(
 # it, and prints no reduced alternative. "Si vous souscrivez a un nouveau
 # contrat Cosy Flex ET OPTEZ POUR LA DOMICILIATION, vous beneficiez d'une
 # ristourne (*) composee de ...". Cosy Flex, Smart Fixed and both their pro
-# twins say this; every other card grants a base either way.
+# twins say this, and Online Flex's of April to June 2024 did; every other
+# card grants its ristourne either way. The Cosy Flex cards of March to August
+# 2025, and pro Smart Fixed's up to May, print "soucrivez".
 _RISTOURNE_CONDITIONAL_RE = re.compile(
-    r"souscrivez[^.]{0,160}?optez\s+pour\s+la\s+domiciliation[^.]{0,160}?ristourne",
+    r"sous?crivez[^.]{0,160}?optez\s+pour\s+la\s+domiciliation[^.]{0,160}?ristourne",
     re.IGNORECASE,
 )
 

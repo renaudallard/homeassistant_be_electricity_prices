@@ -958,9 +958,10 @@ A fourth shape makes the payment method decide the whole offer instead of a shar
 vous beneficiez d'une ristourne composee de ..."*, with no reduced alternative stated, so
 a household paying another way is granted nothing. `ristourne_requires_direct_debit`
 (`_mega_overlays.py`) reads it and `resolve_direct_debit` drops the base, the per-kWh leg
-and the cap together. Cosy Flex, Smart Fixed and both their pro twins state it; pro Cosy
-Flex has printed each wording in different months, which is why it is parsed off the card
-rather than listed. The two readings are exclusive and the supplement wins: a card
+and the cap together. Cosy Flex, Smart Fixed and both their pro twins state it, 45 of
+their cards of March to August 2025 as *"Si vous soucrivez"*, and Online Flex's of April to
+June 2024 did; pro Cosy Flex has printed each wording in different months, which is why it
+is parsed off the card rather than listed. The two readings are exclusive and the supplement wins: a card
 printing it is offering the rest a smaller credit, not none.
 
 Beside the ristourne every Mega card with a feed-in formula prints a bonus on the first

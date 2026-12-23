@@ -3166,6 +3166,22 @@ def test_a_ristourne_conditional_on_direct_debit_is_granted_to_nobody_else() -> 
     assert credited(supplemented, direct_debit=False) > 0.0
 
 
+def test_a_conditional_ristourne_is_read_on_the_cards_that_misspell_it() -> None:
+    """ "Si vous soucrivez a un nouveau contrat Cosy Flex et optez pour la
+    domiciliation": six months of cards were read as granting it to everyone,
+    so a contract of May 2025 paid by transfer was credited 359,34 EUR at
+    3500 kWh on its anniversary in 2026."""
+    card = parse_snapshot(
+        "mega_cosy_flex", fixture_text("mega_cosy_flex_v_2025-05.pdf"), "flanders"
+    )
+    assert card.welcome_credit_requires_direct_debit
+    other = resolve_direct_debit(card, direct_debit=False)
+    assert other.welcome_credit_eur is None
+    assert other.welcome_credit_eur_per_kwh is None
+    paying = resolve_direct_debit(card, direct_debit=True)
+    assert paying.welcome_credit_eur == pytest.approx(121.9)
+
+
 def test_a_conditional_offer_clears_every_shape_of_the_credit() -> None:
     """The clear listed three amounts and left the share and the volume behind,
     so a card both direct-debit-conditional and percentage-stated would credit
