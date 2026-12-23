@@ -802,22 +802,24 @@ async def test_a_consumption_meter_silent_all_window_is_named(
     assert got["meters_not_read"] == []
 
 
+_INJ_PAIR: dict[str, Any] = {
+    "solar_regime": "injection",
+    "injection_kwh": None,
+    "day_injection_kwh": "sensor.inj_day",
+    "night_injection_kwh": "sensor.inj_night",
+}
+
+
 @pytest.mark.parametrize(
     ("dead", "wired"),
     [
-        ("sensor.cons_day", {"solar_regime": "injection"}),
-        ("sensor.cons_night", {"solar_regime": "injection"}),
-        ("sensor.cons_night", {"solar_regime": "none"}),
-        (
-            "sensor.inj_night",
-            {
-                "solar_regime": "injection",
-                "injection_kwh": None,
-                "day_injection_kwh": "sensor.inj_day",
-                "night_injection_kwh": "sensor.inj_night",
-            },
-        ),
+        (["sensor.cons_day"], {"solar_regime": "injection"}),
+        (["sensor.cons_night"], {"solar_regime": "injection"}),
+        (["sensor.cons_night"], {"solar_regime": "none"}),
+        (["sensor.inj_night"], _INJ_PAIR),
+        (["sensor.cons_night", "sensor.inj_night"], _INJ_PAIR),
     ],
+    ids=["day", "night", "night-no-solar", "feed-in", "one-of-each"],
 )
 @pytest.mark.parametrize(
     "energy",
@@ -829,13 +831,14 @@ async def test_the_dead_half_of_a_register_pair_is_named(
     hass_admin_user: Any,
     freezer: Any,
     energy: Any,
-    dead: str,
+    dead: list[str],
     wired: dict[str, Any],
 ) -> None:
     """One register of a day/night pair records nothing, so the pair is not
     billed. The answer named the feed-in meter for a dead half of the
     consumption pair, which reported every day of the window, and nobody
-    without solar or for a dead half of the feed-in pair."""
+    without solar or for a dead half of the feed-in pair. With one dead in
+    each pair it named the feed-in one alone."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     snap = make_snapshot(energy=energy, injection=_FEED_IN)
     entry = await _entry(
@@ -852,7 +855,7 @@ async def test_the_dead_half_of_a_register_pair_is_named(
     async def query(
         _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
     ) -> Any:
-        return [] if entity_id == dead else _rows(entity_id, start, end, period)
+        return [] if entity_id in dead else _rows(entity_id, start, end, period)
 
     with (
         _offline({}),
@@ -865,7 +868,7 @@ async def test_the_dead_half_of_a_register_pair_is_named(
             hass, entry.entry_id, "2026-02-01", "2026-04-30", hass_admin_user.id
         )
     assert got["covered"] is False
-    assert got["meters_silent"] == {dead: 89}
+    assert got["meters_silent"] == dict.fromkeys(dead, 89)
     assert got["meters_not_read"] == []
 
 

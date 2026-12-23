@@ -301,7 +301,10 @@ async def _resolve_daily_kwh(
                     # year that used no night energy, 32% under the real bill
                     # with every day counted as seen.
                     if billed is not None:
-                        billed[side] = billed["silent"] = (night_id if d else day_id,)
+                        dead = night_id if d else day_id
+                        billed[side] = (dead,)
+                        # After the other pair's, which can have one too.
+                        billed["silent"] = (*billed.get("silent", ()), dead)
                     if silent_days is not None:
                         silent_days.update(d or n)
                     return False
