@@ -785,7 +785,11 @@ def _resolve_snapshot(
     resolved = resolve_direct_debit(resolved, direct_debit=_direct_debit(entry, snap))
     # The energy fund of a connection nobody is domiciled at, for the year of
     # the month billed. Anywhere, since apply_vat never touches the fund.
-    resolved = resolve_domicile(resolved, month, domiciled=_domiciled(entry, snap))
+    # A professional card prints that rate for its own year alone.
+    fund_printed = _domiciled(entry, snap) and not (
+        professional and past_last_card(entry, snap, month, REGION_FLANDERS)
+    )
+    resolved = resolve_domicile(resolved, month, domiciled=fund_printed)
     # Beside the direct-debit answer and for the same reason: which meter the
     # entry has decides whether the card grants the credit at all, and baking
     # it here keeps the six cost paths reading one credit.

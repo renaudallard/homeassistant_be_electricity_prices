@@ -1989,7 +1989,9 @@ step that nobody is domiciled at the address (issue #197) needs the other rate.
 Most Flemish cards print it, under as many labels ("sans domicile",
 "niet-gedomicilieerd", "Résidence secondaire", "niet-residentieel"), but Wase
 Wind's print no fund at all and Dots' December 2026 cards still printed 2025's
-9,88 for 2026's 10,07, so it is read from the one publisher instead.
+9,88 for 2026's 10,07, so it is read from the one publisher instead. So does a
+professional product no longer sold (Mega's Off-peak Fixed) from the year after its
+last card, which prints its own year's rate.
 
 ### What it fetches and how
 

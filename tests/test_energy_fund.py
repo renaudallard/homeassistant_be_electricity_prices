@@ -35,13 +35,14 @@ from custom_components.be_electricity_prices.entry_answers import (
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     SupplierSnapshot,
+    TaxOverlay,
 )
 from custom_components.be_electricity_prices.providers.engie import parse_snapshot
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _proxy_for_month,
     _resolve_snapshot,
 )
-from tests import fixture_text
+from tests import fixture_text, make_entry, make_snapshot
 from tests.harness import MockConfigEntry
 
 _PAGE = (
@@ -267,6 +268,42 @@ def test_the_resolver_bills_the_rate_for_the_month_billed() -> None:
     assert january.taxes.energy_fund_eur_per_month == 10.61
     kept = _resolve_snapshot(_entry({}), card, delivery_month=date(2026, 12, 1))
     assert kept.taxes.energy_fund_eur_per_month == 0.0
+
+
+def test_a_professional_product_no_longer_sold_takes_the_new_year_s_rate() -> None:
+    """Mega's Off-peak Fixed (pro) has no card after October 2026's: from
+    1 January it billed 2027's network beside 2026's 10,07 of the fund."""
+    data = {
+        "region": REGION_FLANDERS,
+        "supplier": "mega",
+        "contract": "mega_pro_offpeak_fixed",
+    }
+    assert reads_energy_fund_table(data)
+    assert not reads_energy_fund_table({**data, "region": REGION_WALLONIA})
+    assert not reads_energy_fund_table({**data, "contract": "mega_pro_smart_flex"})
+    energy_fund._HELD.update(_PUBLISHED)
+    card = make_snapshot(
+        supplier="mega",
+        contract="mega_pro_offpeak_fixed",
+        taxes=TaxOverlay(
+            federal_excise=0.05,
+            energy_contribution=0.0,
+            energy_fund_eur_per_month=10.05,
+            vat_rate=0.21,
+        ),
+    )
+    entry = make_entry(**data, dso="fluvius_antwerpen")
+    billed = [
+        _resolve_snapshot(
+            entry, card, delivery_month=month
+        ).taxes.energy_fund_eur_per_month
+        for month in (date(2026, 12, 1), date(2027, 1, 1))
+    ]
+    assert billed == [10.05, 10.61]
+    # One still sold brings the year's own rate on its next card.
+    sold = replace(card, contract="mega_pro_smart_flex")
+    kept = _resolve_snapshot(entry, sold, delivery_month=date(2027, 1, 1))
+    assert kept.taxes.energy_fund_eur_per_month == 10.05
 
 
 def test_the_store_round_trips_and_never_replaces_what_is_held() -> None:

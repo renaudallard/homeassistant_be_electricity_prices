@@ -79,7 +79,7 @@ from .energy_meters import (
     _kwh_sensor_ids,
     _recorder_daily_kwh,
 )
-from .entry_answers import bills_without_domicile
+from .entry_answers import bills_fund_table
 from .fees import (
     billed_peak_for,
 )
@@ -281,10 +281,10 @@ _ENTRY_FACTS = (CONF_DAY_HOURS,)
 
 def reads_energy_fund_table(data: Mapping[str, Any]) -> bool:
     """Whether this entry reads the Flemish energy fund table: its own
-    settings, or those of a contract recorded before a switch, say nobody is
-    domiciled at the connection (``bills_without_domicile``)."""
-    return bills_without_domicile(data) or any(
-        bills_without_domicile(_with_household_facts(settings, data))
+    settings, or those of a contract recorded before a switch, bill a rate
+    off it (``bills_fund_table``)."""
+    return bills_fund_table(data) or any(
+        bills_fund_table(_with_household_facts(settings, data))
         for _until, settings in recorded_contracts(data)
     )
 

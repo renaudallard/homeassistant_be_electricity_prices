@@ -62,6 +62,7 @@ from .providers import (
     offers_green_option,
     offers_quarter_hourly,
     sold_without_domicile,
+    withdrawn_on,
 )
 from .providers.base import SupplierSnapshot
 
@@ -168,10 +169,18 @@ def _domicile_answer(data: Mapping[str, Any]) -> bool:
     return bool(data.get(CONF_DOMICILED, DEFAULT_DOMICILED))
 
 
-def bills_without_domicile(data: Mapping[str, Any]) -> bool:
-    """Whether these settings say nobody is domiciled at a Flemish connection,
-    so the Flemish table is read for them (energy_fund.py)."""
-    return data.get(CONF_REGION) == REGION_FLANDERS and not _domicile_answer(data)
+def bills_fund_table(data: Mapping[str, Any]) -> bool:
+    """Whether the Flemish table is read for these settings (energy_fund.py):
+    they say nobody is domiciled at a Flemish connection, or are those of a
+    professional product no longer sold, whose last card prints the rate of
+    its own year (``snapshot_resolve``)."""
+    if data.get(CONF_REGION) != REGION_FLANDERS:
+        return False
+    supplier, contract = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    return not _domicile_answer(data) or (
+        is_professional(supplier, contract)
+        and withdrawn_on(supplier, contract) is not None
+    )
 
 
 def _domiciled(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
