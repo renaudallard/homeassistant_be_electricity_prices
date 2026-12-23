@@ -6246,7 +6246,7 @@ async def test_card_figures_are_what_the_entrys_meter_bills_on(
     green option already in, which a typed base gets on top: 37,10 EUR a year
     twice on Engie's Dynamic. A night circuit was shown the ordinary fee, 70
     EUR against EBEM's 35,04, and the single-rate formula of Energy Knights
-    Essentia, which prints one per meter."""
+    Essentia, which prints one per meter: a digital one is billed the pair."""
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
@@ -6279,6 +6279,7 @@ async def test_card_figures_are_what_the_entrys_meter_bills_on(
         ("dynamic", green, ("1.1", "0.007562 EUR/kWh", "60 EUR")),
         ("mono", essentia, ("1.0918", "0.00742 EUR/kWh", "70 EUR")),
         ("bi", essentia, ("1.1024 / 1.0706", "0.00742 EUR/kWh", "70 EUR")),
+        ("dynamic", essentia, ("1.1024 / 1.0706", "0.00742 EUR/kWh", "70 EUR")),
         ("exclusive_night", essentia, ("1.05682", "0.00848 EUR/kWh", "35.04 EUR")),
     ):
         entry = make_entry(meter=meter)

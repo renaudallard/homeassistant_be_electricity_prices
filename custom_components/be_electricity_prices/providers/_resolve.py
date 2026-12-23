@@ -46,6 +46,7 @@ from ..const import (
     FEDERAL_CONTRIBUTION_ZEROED_FROM,
     FLUVIUS_KEYS,
     METER_BI,
+    METER_DYNAMIC,
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
     PROFESSIONAL_CONTRIBUTION_ZEROED_FROM,
@@ -925,7 +926,7 @@ def card_formulas(
         )
         if meter == METER_EXCLUSIVE_NIGHT and night is not None:
             pairs = [(night, energy.base_exclusive_night or 0.0)]
-        elif meter == METER_BI and day is not None and off is not None:
+        elif meter in (METER_BI, METER_DYNAMIC) and day is not None and off is not None:
             pairs = [(day, energy.base_peak or 0.0), (off, energy.base_offpeak or 0.0)]
     return [(factor / share, (base - lift) / share) for factor, base in pairs]
 
