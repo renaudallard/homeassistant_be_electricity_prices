@@ -303,14 +303,15 @@ async def fetch(
     contract = _contract_in(contract_id, region)
     dated = None if contract.withdrawn is None else last_card_month(contract.withdrawn)
     snapshot, _text = await _fetch_card(session, contract, region, dated=dated)
+    if snapshot.injection is None:
+        injection, _text = await _fetch_injection(
+            session, contract, region, snapshot.publication_label, dated=dated
+        )
+        snapshot = replace(snapshot, injection=injection)
     # Here and not in the reader: a past month's card keeps a short table.
+    # Last, since the card archive keeps the card the error carries.
     require_every_area("TotalEnergies", snapshot, REGION_DSO_KEYS[region])
-    if snapshot.injection is not None:
-        return snapshot
-    injection, _text = await _fetch_injection(
-        session, contract, region, snapshot.publication_label, dated=dated
-    )
-    return snapshot if injection is None else replace(snapshot, injection=injection)
+    return snapshot
 
 
 def _card_kept(contract_id: str, region: str, month: date) -> bool:
