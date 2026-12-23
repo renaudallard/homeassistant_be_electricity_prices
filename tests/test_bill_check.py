@@ -210,8 +210,10 @@ _BILL = [
 def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
     """``lines`` checked by an entry on the October 2022 Flex card, each month
     on its archived row and the signing card, as the month cache has them,
-    or, with ``signing_read=False``, with that card's read failed just now."""
+    or, with ``signing_read=False``, with that card's read failed just now, or,
+    with ``signing_held=False``, with no archive holding it."""
     signing_read = data.pop("signing_read", True)
+    signing_held = data.pop("signing_held", True)
     signing = _quarterly_card(
         {"012210": fixture_text("eneco_flex_oct22.pdf")}, date(2022, 10, 1)
     )
@@ -222,6 +224,8 @@ def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
         month = args[5]
         if month != date(2022, 10, 1):
             return archived.get(month)
+        if not signing_held:
+            return None
         if signing_read:
             return signing
         # No row, and the failure marker the read leaves.
@@ -319,6 +323,54 @@ def test_the_lines_the_signing_card_prices_wait_for_its_read(freezer: Any) -> No
         else:
             assert now == was
     assert [r["label"] for r in unread if r["status"] == "off"] == ["Distribution fixe"]
+
+
+def test_the_lines_of_a_card_nothing_holds_are_left_out(freezer: Any) -> None:
+    """Signed on a month no archive holds, each month is priced on its own
+    card for good: the lines that card prices are left out, not read as off."""
+    freezer.move_to("2026-11-24 12:00:00+01:00")
+    held = _checked(_BILL)
+    unheld = _checked(_BILL, signing_held=False)
+    assert held is not None and unheld is not None
+    signed = {"Redevance fixe", "Conso. simple", "Coûts énergie verte"}
+    for was, now in zip(held, unheld, strict=True):
+        if was["label"] in signed:
+            assert now["status"] == "not_compared"
+            assert now["reason"] == (
+                "no card is held for 2022-10, the month the contract was signed"
+            )
+        else:
+            assert now == was
+
+
+@pytest.mark.parametrize(
+    ("moved", "left_out"),
+    [
+        # Renewed after the bill: all of it was on the earlier card.
+        ({"tariff_card_date": "2026-09-01"}, 7),
+        # Renewed inside it: the lines from October on are held to the card.
+        ({"tariff_card_date": "2025-10-01"}, 5),
+        # An old card, supplied from a renewal inside the bill.
+        ({"contract_start_date": "2025-10-01"}, 5),
+    ],
+)
+def test_a_renewal_leaves_out_what_was_billed_before_it(
+    freezer: Any, moved: dict[str, str], left_out: int
+) -> None:
+    """The months before the card the entry names were on the contract it
+    renewed, whose prices the entry no longer knows: held to each month's new
+    customer card, a right bill read off on seven lines."""
+    freezer.move_to("2026-11-24 12:00:00+01:00")
+    results = _checked(_BILL, **moved)
+    assert results is not None
+    before = [r for r in results if "billed on the terms" in (r["reason"] or "")]
+    assert len(before) == left_out
+    assert {r["label"] for r in before} == {
+        "Redevance fixe",
+        "Conso. simple",
+        "Coûts énergie verte",
+    }
+    assert all(r["status"] == "not_compared" for r in before)
 
 
 def _one(label: str, code: str | None, period: tuple[str, str], **kw: Any) -> Any:

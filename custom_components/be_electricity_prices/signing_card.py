@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -54,8 +54,9 @@ from .const import (
     CONF_CONTRACT,
     CONF_REGION,
     CONF_SUPPLIER,
+    MANUAL_PER_KWH_KEYS,
 )
-from .providers import EXTRACTORS, holds_signing_card
+from .providers import EXTRACTORS, holds_signing_card, takes_signing_rate
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .signing_month import _cohort_first_month, _tariff_card_month, signing_day_of
 from .snapshot_codec import (
@@ -211,6 +212,72 @@ def signing_card_failed(
     return month_card_failed(hass, extractor.id, contract, region, start)
 
 
+class SignedTerms(NamedTuple):
+    """What is known of the prices the entry's contract was signed at."""
+
+    month: date
+    """The month whose card it was signed on."""
+    first: date
+    """The first month billed at them (``_cohort_first_month``). One before
+    it was on whatever the household had then, which the entry does not know."""
+    held: bool
+    """Whether they can be had: False where no archive holds the card and no
+    signing rate was typed. A read that failed just now is held to be one that
+    will work (``signing_card_not_read``)."""
+
+    def bills(self, month: date) -> bool:
+        """Whether ``month`` is billed at them rather than on its own card,
+        which a new customer signed that month."""
+        return self.held and month >= self.first
+
+
+async def signed_terms(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    entry: ConfigEntry,
+) -> SignedTerms | None:
+    """The terms ``entry``'s contract was signed at, for a caller that holds
+    what it priced to a bill; None with no signing month named, or a supplier
+    billing everybody the month's card. Reads as ``signing_card_not_read``."""
+    signing = _tariff_card_month(entry)
+    if signing is None or not holds_signing_card(entry.data.get(CONF_SUPPLIER)):
+        return None
+    held = (
+        signing >= dt_util.now().date().replace(day=1)
+        or (
+            takes_signing_rate(entry.data)
+            and any(entry.data.get(key) is not None for key in MANUAL_PER_KWH_KEYS)
+        )
+        or await _signing_card(hass, session, extractor, entry, signing) is not None
+        or signing_card_failed(
+            hass,
+            extractor,
+            entry.data[CONF_CONTRACT],
+            entry.data.get(CONF_REGION, ""),
+            signing,
+            entry,
+        )
+    )
+    return SignedTerms(signing, _cohort_first_month(entry, signing), held)
+
+
+async def _signing_card(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    entry: ConfigEntry,
+    signing: date,
+) -> SupplierSnapshot | None:
+    """The card ``entry`` was signed on in ``signing``: the day's where it
+    names one, else the month's."""
+    contract = entry.data[CONF_CONTRACT]
+    region = entry.data.get(CONF_REGION, "")
+    return await signing_day_card(
+        hass, session, extractor, contract, region, signing, entry
+    ) or await month_card(hass, session, extractor, contract, region, signing, entry)
+
+
 async def signing_card_not_read(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
@@ -238,16 +305,15 @@ async def signing_card_not_read(
         or not holds_signing_card(entry.data.get(CONF_SUPPLIER))
     ):
         return None
-    contract = entry.data[CONF_CONTRACT]
-    region = entry.data.get(CONF_REGION, "")
-    if (
-        await signing_day_card(
-            hass, session, extractor, contract, region, signing, entry
-        )
-        is None
+    await _signing_card(hass, session, extractor, entry, signing)
+    if signing_card_failed(
+        hass,
+        extractor,
+        entry.data[CONF_CONTRACT],
+        entry.data.get(CONF_REGION, ""),
+        signing,
+        entry,
     ):
-        await month_card(hass, session, extractor, contract, region, signing, entry)
-    if signing_card_failed(hass, extractor, contract, region, signing, entry):
         return signing
     return None
 

@@ -2264,7 +2264,9 @@ dates at more than one rate) and a `status`:
   outside Wallonia, or, while the card the contract was signed on cannot be
   read, an energy, standing charge or green energy line of the months that
   card prices (each month is priced on its own card meanwhile, which is not
-  what the contract bills).
+  what the contract bills). The same lines are left out for good before the
+  first month the entry's tariff card prices, billed on the contract you
+  renewed, and where no archive holds the card you signed on.
 
 Lines are matched on the line type Eneco hides in its electricity bills
 (the same in every language), else on the French label printed on the

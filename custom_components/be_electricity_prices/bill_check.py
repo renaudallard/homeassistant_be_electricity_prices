@@ -100,7 +100,7 @@ from .providers import after_last_card
 from .providers import get as get_extractor
 from .providers._resolve import card_residential_vat
 from .providers.base import ExtractorError, SupplierSnapshot
-from .signing_card import signing_card_not_read
+from .signing_card import SignedTerms, signed_terms, signing_card_not_read
 from .signing_month import _cohort_first_month
 from .snapshot_months import month_card
 
@@ -400,6 +400,7 @@ async def check_lines(
     snapshot_for: MonthSnapshot,
     entry: ConfigEntry,
     signed: date | None = None,
+    terms: SignedTerms | None = None,
 ) -> list[dict[str, Any]]:
     """Every line of a bill, held to what ``entry`` bills for it.
 
@@ -413,6 +414,11 @@ async def check_lines(
     its own card meanwhile, so a line that card prices is left out from the
     first month the contract bills off it (``_cohort_first_month``): held to
     the month's card, a line billed right read as off.
+
+    ``terms`` is what is known of the prices the contract was signed at. The
+    lines the card signed on prices are left out for good where nothing holds
+    that card, and before the first month it bills: a renewal moves the entry
+    onto a later card, and those months were on the contract before it.
     """
     since = current_period_start(entry.data, date.min)
     unread_from = None if signed is None else _cohort_first_month(entry, signed)
@@ -455,6 +461,18 @@ async def check_lines(
                 )
             )
             continue
+        if terms is not None and kind in _SIGNED:
+            reason = None
+            if line.start < terms.first:
+                reason = f"billed on the terms before the card of {terms.month:%Y-%m}"
+            elif not terms.held:
+                reason = (
+                    f"no card is held for {terms.month:%Y-%m}, "
+                    "the month the contract was signed"
+                )
+            if reason is not None:
+                results.append(_result(line, STATUS_NOT_COMPARED, reason=reason))
+                continue
         results.append(await _check_line(line, kind, snapshot_for, entry))
     return results
 
@@ -547,6 +565,12 @@ async def check_bill(
         _month_snapshots(coordinator),
         coordinator.entry,
         await signing_unread(coordinator),
+        await signed_terms(
+            coordinator.hass,
+            coordinator._session,
+            get_extractor(coordinator._supplier_tuple[0]),
+            coordinator.entry,
+        ),
     )
 
 
