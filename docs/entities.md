@@ -677,7 +677,7 @@ decides.
 
 ## Monthly peak reset
 
-There is no button entity. The reset that drops the Flemish monthly peak is
+No button resets it. The reset that drops the Flemish monthly peak is
 the options menu's `reset_monthly_peak` step (`async_step_reset_monthly_peak`,
 `config_flow.py`), offered only where `bills_capacity` (`fees.py`) holds, a
 Flemish entry that is not an exclusive-night circuit: elsewhere no capacity
@@ -924,8 +924,10 @@ register from `_register_for` (`spot_stats.py`), and its energy from
 `compute_breakdown` (`pricing.py`), weighted on the load profile only where
 a register's price moves within its month (`_varies`). The profile is the
 one the entry's tick holds, else the installation's shared curves, so a call
-never loads one into the entry. An hour to come with no day-ahead, and a
-month whose index is not out yet, take the last closed month's spot of
+never loads one into the entry. The running month's index stands on its own
+mean to date. An hour to come with no day-ahead, and a later month whose
+index is not out yet, one of the running quarter included, take the last
+closed month's spot, or the index its card states, of
 their register (`_later_spot`), which is walked for that even when the
 window starts later and fails nothing. A Bolt variable month is resolved
 after the day-ahead is fetched, on those hours and its own year's curve
