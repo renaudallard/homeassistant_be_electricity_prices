@@ -127,15 +127,19 @@ def _extract_supplier_prosumer(text: str, region: str, kind: str) -> float | Non
 
     Brussels cards carry no compensation regime and omit the line, and so
     did the Flanders Dynamic card up to June 2026, so a miss there is
-    legitimate; it prints the line from July 2026. Everywhere else (all
-    Wallonia cards and the Flanders non-dynamic cards) the forfait is
+    legitimate; it prints the line from July 2026. The Walloon Dynamic cards
+    of May and June 2026 print neither it nor the "Tarif Prosumer" table.
+    Everywhere else (the other Wallonia and Flanders cards) the forfait is
     mandatory, so a miss is a layout drift; raise rather than silently
     drop it, the same way the injection and tax parsers do.
     """
     value = _PV_FORFAIT_RE.search(text)
     if value is not None:
         return to_float(value.group(1)) * 12.0
-    if region == REGION_BRUSSELS or (region == REGION_FLANDERS and kind == "dynamic"):
+    if region == REGION_BRUSSELS or (
+        kind == "dynamic"
+        and (region == REGION_FLANDERS or "Tarif Prosumer" not in text)
+    ):
         return None
     raise ExtractorError("could not parse Mega PV compensation-regime forfait")
 

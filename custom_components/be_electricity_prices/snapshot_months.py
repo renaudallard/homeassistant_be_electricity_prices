@@ -59,7 +59,9 @@ from .const import (
     CARD_ARCHIVE_URL,
     CONF_CARD_ARCHIVE,
     CONF_DSO,
+    CONF_SOLAR_REGIME,
     DEFAULT_CARD_ARCHIVE,
+    SOLAR_REGIME_COMPENSATION,
     SUPPLIER_CUSTOM,
 )
 from .providers import after_last_card, withdrawn_on
@@ -73,7 +75,12 @@ from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
 )
-from .snapshot_areas import _search_end, _short_of, _with_nearest_area
+from .snapshot_areas import (
+    _search_end,
+    _short_of,
+    _with_held_prosumer,
+    _with_nearest_area,
+)
 from .snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _archived_snapshot_from_dict,
@@ -651,13 +658,12 @@ async def month_row(
     snap = await row(year_month)
     if snap is None or entry is None or not nearest_area:
         return snap
-    return await _with_nearest_area(
-        snap,
-        str(entry.data.get(CONF_DSO, "")),
-        year_month,
-        row,
-        partial(_month_held, hass, extractor.id, contract, region),
-    )
+    dso = str(entry.data.get(CONF_DSO, ""))
+    held = partial(_month_held, hass, extractor.id, contract, region)
+    snap = await _with_nearest_area(snap, dso, year_month, row, held)
+    if entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_COMPENSATION:
+        return snap
+    return _with_held_prosumer(snap, dso, year_month, held)
 
 
 async def _month_row(

@@ -35,10 +35,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.core import HomeAssistant
 
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import _mega_cards as cards_mod
@@ -65,7 +66,7 @@ from custom_components.be_electricity_prices.providers.mega import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import fetch as mega_fetch
-from tests import FIXTURES, fixture_text
+from tests import FIXTURES, fixture_text, make_entry
 
 
 def test_mega_is_registered() -> None:
@@ -544,6 +545,67 @@ def test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic() -> None:
         "mega_dynamic", fixture_text("mega_dynamic_v.pdf"), "flanders"
     )
     assert flanders_dynamic.supplier_prosumer_eur_per_kva_year is None
+
+
+def test_the_walloon_dynamic_card_of_may_2026_reads_without_a_prosumer_table() -> None:
+    # Those of May and June 2026 print neither the forfait nor the "Tarif
+    # Prosumer" table, and were refused whole: both months, and a contract
+    # signed in them, were billed on a later card.
+    text = fixture_text("mega_dynamic_w_2026-05.pdf")
+    snap = parse_snapshot("mega_dynamic", text, "wallonia")
+    assert isinstance(snap.energy, DynamicRates)
+    assert snap.energy.base == pytest.approx(0.01431)
+    assert snap.supplier_prosumer_eur_per_kva_year is None
+    assert snap.dsos["ores"].prosumer_eur_per_kva_year is None
+    # The table without the forfait is still a layout that changed.
+    with pytest.raises(ExtractorError, match="forfait"):
+        parse_snapshot("mega_dynamic", text + "\nTarif Prosumer", "wallonia")
+
+
+@pytest.mark.parametrize("regime", ["compensation", "injection"])
+async def test_a_month_without_a_prosumer_tariff_takes_the_years(
+    hass: HomeAssistant, freezer: Any, regime: str
+) -> None:
+    """The tariff is the operator's, one figure all year, so the May card of
+    Mega's Walloon Dynamic owes the one the April card prints."""
+    from custom_components.be_electricity_prices.snapshot_months import month_card
+
+    freezer.move_to("2026-09-10 12:00:00+02:00")
+    april = parse_snapshot(
+        "mega_dynamic", fixture_text("mega_dynamic_w.pdf"), "wallonia"
+    )
+    may = parse_snapshot(
+        "mega_dynamic", fixture_text("mega_dynamic_w_2026-05.pdf"), "wallonia"
+    )
+    asked: list[int] = []
+
+    async def served(_s: object, _c: str, _r: str, month: date) -> Any:
+        asked.append(month.month)
+        return {4: april, 5: may}.get(month.month)
+
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_dynamic",
+        region="wallonia",
+        dso="ores",
+        solar_regime=regime,
+        solar_kva=5.0,
+        include_vat=True,
+        card_archive=False,
+    )
+    extractor = replace(EXTRACTORS["mega"], fetch_for_month=served)
+    args = (hass, MagicMock(), extractor, "mega_dynamic", "wallonia")
+    alone = await month_card(*args, date(2026, 5, 1), entry, nearest_area=True)
+    assert alone is not None and alone.dsos["ores"].prosumer_eur_per_kva_year is None
+    await month_card(*args, date(2026, 4, 1), entry, nearest_area=True)
+    card = await month_card(*args, date(2026, 5, 1), entry, nearest_area=True)
+    assert card is not None
+    owed = april.dsos["ores"].prosumer_eur_per_kva_year
+    assert owed is not None
+    got = card.dsos["ores"].prosumer_eur_per_kva_year
+    assert got == (pytest.approx(owed) if regime == "compensation" else None)
+    # Read off what is held, never asked for.
+    assert asked == [5, 4]
 
 
 def test_flanders_dynamic_smaller_dso_table_with_external_data_fee() -> None:

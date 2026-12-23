@@ -847,8 +847,12 @@ EUR/kVA/month annualises to 91.56 EUR/kVA/yr (`test_mega.py`).
 
 Absence is legitimate only on Brussels cards and on the Flanders Dynamic card up to
 June 2026; from July 2026 that card prints the forfait too (76,92 EUR/kVA/yr in July,
-116,40 in December), as the Walloon Dynamic card does. Everywhere else a miss is a
-layout drift and raises (`_mega_overlays.py`).
+116,40 in December), as the Walloon Dynamic card does. That one left out both this line
+and the `Tarif Prosumer` table in May and June 2026, which parses: a compensation entry
+takes the regulated tariff of those months from another card of the year
+(`_with_held_prosumer`, `snapshot_areas.py`) and owes no forfait the card does not ask.
+Everywhere else a miss is a layout drift and raises (`_mega_overlays.py`), the Dynamic
+card printing the table without the line included.
 `test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic` (`test_mega.py`) pins
 the two legitimate-`None` cases, the Flemish one on a card from before July 2026.
 
@@ -947,6 +951,7 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_smart_fixed_b.pdf` | Smart Fixed, Brussels (Sibelga row, OSP tiers, no PV forfait) |
 | `mega_smart_flex_w.pdf` | Smart Flex, Wallonia (variable contract, PV forfait) |
 | `mega_dynamic_w.pdf` | Dynamic, Wallonia (consumption + injection formulas, connection fee) |
+| `mega_dynamic_w_2026-05.pdf` | Dynamic, Wallonia, May 2026 (no prosumer table, no PV forfait) |
 | `mega_dynamic_v.pdf` | Dynamic, Flanders, before July 2026 (2-column Fluvius rows, external data fee, no prosumer, no PV forfait) |
 | `mega_offpeak_impact_w.pdf` | Off-peak Impact, Wallonia (three-tier rates, per-tier injection, Impact DSO triplet) |
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |

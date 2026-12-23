@@ -24,7 +24,8 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 """A network area a month's card lacks, from the nearest card of its year
-that prints it (``_with_nearest_area``, applied by ``snapshot_months.month_card``).
+that prints it (``_with_nearest_area``, applied by ``snapshot_months.month_card``),
+and the prosumer tariff alone where only that is missing (``_with_held_prosumer``).
 """
 
 from __future__ import annotations
@@ -149,4 +150,34 @@ async def _with_nearest_area(
             month,
         )
         return replace(card, dsos={**card.dsos, dso: other.dsos[dso]})
+    return card
+
+
+def _with_held_prosumer(
+    card: SupplierSnapshot,
+    dso: str,
+    year_month: date,
+    held: Callable[[date], _Held],
+) -> SupplierSnapshot:
+    """``card`` with the prosumer tariff of ``dso`` off another card of its
+    year, where its own prints the area without one.
+
+    Mega's Walloon Dynamic cards of May and June 2026 leave the table out that
+    those of April and July print: a compensation entry owes the regulated
+    tariff in those months too. It is one figure all year, so any month the
+    cache already holds gives it and none is fetched for it. A product whose
+    cards never print it is left as it is, and ``prosumer_tariff_missing``
+    says so of the card held.
+    """
+    overlay = card.dsos.get(dso)
+    if overlay is None or overlay.prosumer_eur_per_kva_year is not None:
+        return card
+    for month in _nearest_months(year_month, dt_util.now().date().replace(day=1)):
+        row = held(month)[1]
+        other = None if row is None else row.dsos.get(dso)
+        if other is not None and other.prosumer_eur_per_kva_year is not None:
+            lent = replace(
+                overlay, prosumer_eur_per_kva_year=other.prosumer_eur_per_kva_year
+            )
+            return replace(card, dsos={**card.dsos, dso: lent})
     return card
