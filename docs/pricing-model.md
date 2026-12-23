@@ -1066,6 +1066,8 @@ Two rules the cards make necessary:
   a whole attributed that exclusion to the campaign.
 - `welcome_credit_excludes_night_meter` is settled by `resolve_welcome_credit_meter`
   against the entry's own meter, beside the direct-debit answer and for the same reason.
+  The same resolver keeps a volume credit (`welcome_credit_kwh`) off an exclusive-night
+  entry: the card grants it once per contract, and the main meter's entry has it.
 
 What a past month can be credited is bounded by what was CAPTURED. Luminus's own archive
 endpoint serves a month's tariff without its campaign, so a signing before the project's

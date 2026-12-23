@@ -555,12 +555,17 @@ def resolve_welcome_credit_meter(
     :func:`resolve_direct_debit` is: a transform that has to reach every cost
     path is baked into the snapshot the entry reads.
 
-    Identity on every card that states no such exclusion, and on every meter
-    but the excluded one, so this is free for every existing entry. The flag
-    is cleared either way, the way the direct-debit answer is, so no later
-    reader can apply it twice.
+    A volume of free energy is granted once per contract, priced at its
+    single rate, and a night circuit is a second entry on the same contract:
+    credited there too, Luminus's 675 kWh counted twice.
+
+    Identity on every other card, and on every meter but the night one, so
+    this is free for every existing entry. The flag is cleared either way,
+    the way the direct-debit answer is, so no later reader can apply it twice.
     """
     if not snapshot.welcome_credit_excludes_night_meter:
+        if snapshot.welcome_credit_kwh and meter == METER_EXCLUSIVE_NIGHT:
+            return replace(snapshot, welcome_credit_kwh=None)
         return snapshot
     if meter != METER_EXCLUSIVE_NIGHT:
         return replace(snapshot, welcome_credit_excludes_night_meter=False)

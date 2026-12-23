@@ -15086,6 +15086,12 @@ def test_a_campaign_the_card_denies_a_night_meter_is_not_credited() -> None:
     assert dropped.welcome_credit_eur is None
     assert dropped.welcome_credit_excludes_night_meter is False
 
+    # A volume is granted once per contract, on the main meter's entry.
+    volume = make_snapshot(welcome_credit_kwh=675.0)
+    assert resolve_welcome_credit_meter(volume, "bi") is volume
+    night = resolve_welcome_credit_meter(volume, "exclusive_night")
+    assert night.welcome_credit_kwh is None
+
     # A card stating no exclusion is identity on every meter.
     plain = make_snapshot(welcome_credit_eur=50.0)
     assert resolve_welcome_credit_meter(plain, "exclusive_night") is plain
