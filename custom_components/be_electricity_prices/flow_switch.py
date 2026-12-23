@@ -362,12 +362,15 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     the day before ``until``, ready for the new contract to be picked.
 
     The settings are kept whole, so the old contract is priced on exactly what
-    was configured for it. A switch from an earlier year prices nothing this
-    year and is dropped. The start date moves to the switch day, since the
-    contract now being set up is the new one, and the answers that belonged to
-    the old contract go: its card month, a typed signing rate and its end date,
-    none of which describe the new one. So does the box that bills the year
-    from the contract start, which would leave the old contract out of the year.
+    was configured for it. The switches of earlier years price nothing this
+    year and are dropped, but for the last: the contract after it, held into
+    this year, was signed with a supplier the household may have had already,
+    which decides a new customer's credit. The start date moves to the switch
+    day, since the contract now being set up is the new one, and the answers
+    that belonged to the old contract go: its card month, a typed signing rate
+    and its end date, none of which describe the new one. So does the box that
+    bills the year from the contract start, which would leave the old contract
+    out of the year.
     The meter's day hours are not kept with the old contract: every contract
     reads the entry's (``_ENTRY_FACTS``), so a later correction reaches it.
     """
@@ -378,10 +381,11 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
         for key, value in data.items()
         if key != CONF_PREVIOUS_CONTRACTS and key not in _ENTRY_FACTS
     }
+    records = recorded_contracts(data)
+    earlier = sum(when <= date(until.year, 1, 1) for when, _settings in records)
     kept = [
         {"until": when.isoformat(), "data": dict(settings)}
-        for when, settings in recorded_contracts(data)
-        if when > date(until.year, 1, 1)
+        for when, settings in records[max(earlier - 1, 0) :]
     ]
     out = {
         **data,
@@ -406,8 +410,8 @@ def _removable_switch(
 
     Only such a switch prices anything, so only it can be a mistake worth
     undoing. One recorded in an earlier year is a real change of supplier
-    long settled, kept until the next switch drops it, and removing it would
-    put back a contract the household left before the year began.
+    long settled, and removing it would put back a contract the household
+    left before the year began.
     """
     from .contract_periods import recorded_contracts
 

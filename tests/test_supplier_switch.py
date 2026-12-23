@@ -201,6 +201,13 @@ def test_a_new_customers_credit_is_not_for_a_household_the_supplier_has() -> Non
         first, second = previous_periods(ended, date(2026, 1, 1), date(2026, 9, 24))
         assert credit(second.data, "luminus_comfy") == granted
         assert credit(first.data, str(left["contract"])) == 0.2
+        # Nor when it is left in a later year than it began, or that switch
+        # is removed again.
+        later = _record_switch(moved, date(2027, 7, 1))
+        later.update(supplier="eneco", contract="power_fix")
+        (only,) = previous_periods(later, date(2027, 1, 1), date(2027, 8, 1))
+        assert credit(only.data, "luminus_comfy") == granted
+        assert credit(_remove_last_switch(later), "luminus_comfy") == granted
 
 
 def test_the_key_moves_with_the_periods_it_was_priced_for() -> None:
@@ -376,6 +383,7 @@ def test_recording_a_switch_keeps_the_contract_and_clears_its_answers() -> None:
             ytd_from_contract_start=True,
             manual_energy_single=0.2,
             previous_contracts=[
+                {"until": "2024-06-01", "data": _held("eneco", "power_flex")},
                 {"until": "2025-06-01", "data": _held("bolt", "bolt_variable")},
                 {"until": "2026-02-01", "data": _held("engie", "engie_easy_fixed")},
             ],
@@ -383,8 +391,9 @@ def test_recording_a_switch_keeps_the_contract_and_clears_its_answers() -> None:
     )
     out = _record_switch(data, date(2026, 6, 15))
     records = out[CONF_PREVIOUS_CONTRACTS]
-    # Last year's switch prices nothing this year and goes.
-    assert [r["until"] for r in records] == ["2026-02-01", "2026-06-15"]
+    # Of the earlier years' switches the last stays, which the contract held
+    # into this year began with.
+    assert [r["until"] for r in records] == ["2025-06-01", "2026-02-01", "2026-06-15"]
     held = records[-1]["data"]
     assert held["supplier"] == data["supplier"]
     assert held[CONF_CONTRACT_START_DATE] == "2025-03-01"
