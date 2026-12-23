@@ -969,7 +969,7 @@ vous pouvez egalement beneficier d'un bonus de 1,06 c EUR/kWh (TVA de 6% incluse
 votre injection sur le reseau de distribution pour votre premiere annee de souscription"*,
 1 c/kWh HTVA on the professional cards and up to 5,32 on Smart Flex.
 `welcome_credit_injection_eur_per_kwh` carries it (`extract_injection_bonus`,
-`_mega_overlays.py`), `apply_vat` grosses it only where the card taxes its feed-in, and
+`_mega_overlays.py`), as printed whatever the card's VAT basis, as the feed-in is, and
 `_welcome_credit_eur` adds it after the ceiling, which the card states for the ristourne
 alone. It is paid with the ristourne and on its wait, the two footnotes agreeing on every
 archived card. Only a household whose export is SOLD earns it: that is the injection

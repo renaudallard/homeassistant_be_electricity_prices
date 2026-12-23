@@ -407,7 +407,7 @@ def _extract_injection(
         # And each slot is its own EPEXDAM formula, printed at the previous
         # month's index like the rest of the card. Not grossed: injection is
         # exempt on the residential edition and HTVA throughout on the
-        # professional one, where vat_applies carries the 21% to apply_vat.
+        # professional one, which is credited as printed.
         if current is not None:
             slot_coefs = _band_coefficients(
                 text, current, 1.0, _FLEXTIME_BANDS, (peak, transition, offpeak)
@@ -431,9 +431,9 @@ def _extract_injection(
         injection_match = formulas[1]
         # Groups: (base_sign, base_magnitude, factor_sign, factor_magnitude).
         base_pdf_cents, factor_pdf = _signed_pair(injection_match)
-        # Both sides are printed on the card's own VAT basis: residential
-        # injection is VAT-exempt, professional injection is grossed later
-        # by apply_vat off vat_applies.
+        # Both sides are printed on the card's own VAT basis and credited on
+        # it: residential injection is VAT-exempt, professional injection is
+        # HTVA.
         factor = factor_pdf * 10.0
         base = base_pdf_cents / 100.0
         formula = injection_match.group(0)
@@ -455,10 +455,9 @@ def _extract_injection(
         # for a signing cohort alone (``forward_indexed``).
         #
         # Injection is not grossed on either edition: residential is exempt,
-        # and a professional card is HTVA throughout with vat_applies carrying
-        # the 21% for apply_vat. The card proves it - its injection formula
-        # reproduces the printed figure with no 1,06 while the energy one
-        # needs it.
+        # and a professional card is HTVA throughout and credited as printed.
+        # The card proves it - its injection formula reproduces the printed
+        # figure with no 1,06 while the energy one needs it.
         for index in ("EPEXDAM", "ENDEX101"):
             single = _index_formulas(text, current, 1.0, index).get("single")
             if single is not None:

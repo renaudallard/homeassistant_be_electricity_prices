@@ -935,7 +935,7 @@ def _extract_promotion(
         else:
             flat = figure
     # "(hors TVA)" on every card: a residential feed-in carries no VAT, and a
-    # professional one is grossed by apply_vat with the rest of the feed-in.
+    # professional one is credited as printed like the rest of the feed-in.
     bonus = None if injection is None else to_float(injection.group(1)) / 100.0
     return Promotion(
         month=month, flat_eur=flat, per_kwh=per_kwh, injection_per_kwh=bonus
