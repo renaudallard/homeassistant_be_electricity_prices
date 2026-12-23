@@ -871,8 +871,8 @@ name days no card of their own priced: `retry`, the days left out of the price
 series because a card read failed just now (a service call is to be repeated
 once the card can be read), and `stand_in`, the days of an earlier contract no
 archive kept a card for, imported on today's card (`backfill.py`). A third list,
-`not_cleared`, names each price series a `clear` overwrote without deleting it,
-because some of its hours could not be priced, with how many.
+`not_cleared`, names each price series a `clear` did not delete, because some of
+its hours could not be priced, with how many; those that could are overwritten.
 
 `end` defaults to the current hour so the in-progress hour the live coordinator
 is about to write itself stays untouched, and is held to the newest hour the
@@ -892,7 +892,7 @@ a window starting after the end year's year-to-date start
 kept, that bills from it) is rejected
 (unless it ends on or before the current year-to-date start, where the cost
 series is left out of both the
-wipe and the re-import and there is nothing to protect)
+wipe and the re-import, and this year's price rows go with the rest)
 when `clear` is on. Use it only for a full-year re-run after a tariff card
 changed; for a narrower window leave `clear` off and rely on the upsert.
 

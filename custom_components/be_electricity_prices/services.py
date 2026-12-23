@@ -329,10 +329,11 @@ async def _async_backfill_service(call: ServiceCall) -> ServiceResponse:
 
     Defaults match the auto-backfill path (Jan 1 of the current local
     year through "now"); pass ``start`` / ``end`` to redo a narrower
-    window after fixing a tariff card. ``clear=True`` first deletes each
-    price series the window writes back whole; any other keeps its rows,
-    and ``async_import_statistics`` upserts on (statistic_id, start) so
-    a re-run silently overwrites the requested hours.
+    window after fixing a tariff card. ``clear=True`` first deletes the
+    whole of each price series every hour of the window could be priced
+    for; any other keeps its rows, and ``async_import_statistics`` upserts
+    on (statistic_id, start) so a re-run silently overwrites the requested
+    hours.
     """
     # Validate the live state here so a call during a reload window or
     # before the first snapshot surfaces a localized ServiceValidationError,

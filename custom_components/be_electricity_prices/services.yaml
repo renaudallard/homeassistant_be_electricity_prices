@@ -147,9 +147,9 @@ backfill_statistics:
         or the contract start date if the entry, or a contract kept by a
         recorded supplier switch, bills from it) is rejected
         with clear on, unless the window ends on or before the current
-        year-to-date start: the cost
-        series is left out of both the wipe and the re-import there, so
-        there is nothing to protect. For a narrower window, leave this off: the import upserts on
+        year-to-date start: the cost series is left out of both the wipe
+        and the re-import there, and this year's price rows go with the
+        rest. For a narrower window, leave this off: the import upserts on
         (statistic_id, hour) so a re-run already overwrites the
         requested hours without touching anything outside the range.
       default: false

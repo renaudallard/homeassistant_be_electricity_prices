@@ -39,8 +39,8 @@ Two entry points:
 
 * :func:`backfill_range`: service-call path. Always runs over the
   requested range, so a user who fixed their tariff card can redo a
-  window; ``clear=True`` first deletes each price series it can write
-  back whole.
+  window; ``clear=True`` first deletes the whole of each price series it
+  has a row for every hour of the window of.
 * :func:`backfill_if_missing`: automatic run called from
   ``async_setup_entry``. Probes the recorder for statistics at the Jan
   1 anchor, of a price sensor and of the running cost, and only runs when
@@ -578,17 +578,16 @@ async def _backfill_range(
         # series-scoped), but a sub-year window only repopulates
         # [start, end]; everything outside it, including the
         # Jan 1..start head of the current year, would be gone for
-        # good. Refuse the narrow-window + clear combination so the
-        # destructive wipe can only run when the re-import covers the
-        # cleared rows (start on or before the year anchor).
+        # good. Refuse the narrow-window + clear combination, so a wipe
+        # cannot take the head of the year it does not write back.
         #
-        # Only when the cost leg is in play. A window ending in a finished
-        # year leaves the cost series out of both the wipe and the re-import,
-        # so nothing destructive is left to guard: refusing there denied the
-        # price rebuild the user asked for, with a message that was false for
-        # exactly that window (a start in the year BEFORE the one they typed
-        # as `end` is not "after 1 January of the end year", and the remedy it
-        # suggests is already satisfied).
+        # Only when the cost leg is in play. Refusing a window that ends in a
+        # finished year denied the price rebuild the user asked for, with a
+        # message that was false for exactly that window (a start in the year
+        # BEFORE the one they typed as `end` is not "after 1 January of the
+        # end year", and the remedy it suggests is already satisfied). Such a
+        # clear does take this year's price rows, as any takes those after
+        # its window, which the action's description says.
         anchor = dt_util.as_local(cost_anchor_utc).date().isoformat()
         raise ServiceValidationError(
             "clear=True deletes the entire statistics series, but this "
@@ -723,7 +722,8 @@ async def _backfill_range(
     if kept:
         result["not_cleared"] = kept
         _LOGGER.warning(
-            "backfill for %s overwrote these series without clearing them: %s",
+            "backfill for %s did not clear these series, only overwrote the "
+            "hours it could price: %s",
             entry.entry_id,
             "; ".join(kept),
         )
