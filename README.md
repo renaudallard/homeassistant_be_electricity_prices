@@ -1963,7 +1963,9 @@ contract signed on a Flex card from before April 2023, for instance, is billed
 on the quarter's Belpex-RLP, which Eneco lists only once the quarter is over.
 Once a day the integration checks the last twelve closed months of such a
 contract, energy or feed-in (one with nothing indexed for longer than that
-is not checked at all, the feed-in counting only on the injection regime): a month whose index has settled (the supplier
+is not checked at all, the feed-in counting only on the injection regime, and not
+on a Bolt variable card settled per quarter-hour, whose credit is final slot by
+slot): a month whose index has settled (the supplier
 published it, or the next card names it) has its price sensors written again
 on the settled price, as this action writes them, and again only if that
 figure is later revised; `current_year_cost` already bills it and is left
@@ -2104,7 +2106,8 @@ far, as the live price is. An hour still to come with no day-ahead price, or a
 later month, takes the last closed month's price of its
 register, not that of the running month's first days, and on a Bolt variable
 card that month's register spreads with it. Each month in `months` has
-`month`, `registers`, `provisional` (true for such a month, for a closed
+`month`, `registers`, `provisional` (true for such a month, the running one of
+an indexed contract billed at the rate its card prints included, for a closed
 one whose day-ahead is not all held, priced on the hours that are, and for
 a month after this one on a card that is not fixed) and `stand_in_card`
 (a closed month no card of its own was found for, priced on the current

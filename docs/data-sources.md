@@ -984,9 +984,10 @@ narrow-window-plus-clear combination: if `clear=True` and the window starts afte
 Jan 1 of the end year, it raises `ServiceValidationError` (`backfill.py`),
 because the wipe would remove the Jan 1 to start head of the year while the
 re-import only repopulates the requested range, leaving those rows gone for good.
-Two losses of the same kind are left to the description's warning: the rows of
-earlier years, and those after the window's `end`, which on a window ending by
-the start of this year are this year's whole price history.
+A window ending by the start of this year is not refused, since the cost is not
+written there. Two losses of the same kind are left to the description's warning:
+the rows of earlier years, and those after the window's `end`, which on such a
+window are this year's whole price history.
 The `services.yaml` description and every locale's strings warn about this
 destructive scope. Without `clear`, no deletion happens and the upsert alone
 overwrites the requested hours.
