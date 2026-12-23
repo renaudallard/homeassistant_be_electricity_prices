@@ -200,7 +200,7 @@ async def _compute_year_end_cost(
     breakdown["energy_basis"] = (
         "each month's own card to date, then today's card to 31 December"
         + (
-            ", its index held at this month's"
+            f", its index held at this {index_period(card.energy)}'s"
             if isinstance(card.energy, SpotMonthlyRates)
             else ""
         )
