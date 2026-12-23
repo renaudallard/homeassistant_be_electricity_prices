@@ -185,7 +185,9 @@ month at the current rate. Return-value semantics:
   row holds the estimate the card printed and the supplier's path is what
   settles the month on the next card: a settled answer replaces the row, one
   still provisional or a failure leaves the row billing but provisional, and
-  `None` leaves it as it is. An extractor with `settle_month` is never asked
+  so does `None` until the month after has closed too, since on the 1st a site
+  can still show the month just closed as the running one; from then on `None`
+  leaves the row as it is. An extractor with `settle_month` is never asked
   for a replacement: whichever tier gave the month's card, it is re-priced in
   place until its month-indexed legs carry `index_realised` and its feed-in
   figures per register, where the card prints them, `spp_settled`

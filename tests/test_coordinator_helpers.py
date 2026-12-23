@@ -5706,7 +5706,17 @@ async def test_a_live_row_of_a_month_indexed_card_is_settled_by_the_supplier(
     assert snap.energy == caught.energy
     assert snap.provisional
 
-    # Nothing in the supplier's archive for the month: the row is all there is.
+    # No card for the month on its site while the month after runs: it may
+    # still show September as the running month, as Mega's listing can on the
+    # 1st, and filed as settled the estimate billed September for good.
+    snap, _ = await _september_from_a_live_row(hass, caught, None)
+    assert snap == replace(caught, provisional=True)
+    freezer.move_to("2026-10-31 23:00:00+01:00")
+    snap, _ = await _september_from_a_live_row(hass, caught, None)
+    assert snap == replace(caught, provisional=True)
+
+    # Still none with that month closed too: the row is all there is.
+    freezer.move_to("2026-11-01 01:00:00+01:00")
     snap, _ = await _september_from_a_live_row(hass, caught, None)
     assert snap is caught
 

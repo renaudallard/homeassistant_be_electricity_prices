@@ -239,8 +239,11 @@ async def _settled_by_supplier(
     it is asked. A settled answer replaces the row. An answer still waiting on
     that card, or a failure to ask, keeps the row but marks it provisional, so
     it bills now, is asked again on the provisional TTL and is never stored
-    as settled. A supplier that holds no card for the month has nothing better
-    to offer, and the row stands as it is.
+    as settled. So does no card for the month while the month after it runs:
+    on the 1st a site can still show the month just closed as the running one,
+    which Mega's lookup answers None to, and the estimate filed as settled
+    then billed the month for good. Later the supplier has nothing better to
+    offer, and the row stands as it is.
     """
     try:
         own = await fetch_for_month(session, contract, region, year_month)
@@ -255,7 +258,9 @@ async def _settled_by_supplier(
         )
         return replace(archived, provisional=True)
     if own is None:
-        return archived
+        today = dt_util.now().date()
+        since = (today.year - year_month.year) * 12 + today.month - year_month.month
+        return archived if since > 1 else replace(archived, provisional=True)
     if own.provisional:
         return replace(archived, provisional=True)
     return own
