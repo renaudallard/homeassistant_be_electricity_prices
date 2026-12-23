@@ -162,7 +162,6 @@ machinery.
 | `tests/test_backfill.py` | Recorder cost-statistics backfill |
 | `tests/test_price_history.py` | The daily price history check: the twelve months watched and the present terms' first whole month (the card's month, or the day signed on), the legs watched (a solar-weighted feed-in and a day-ahead mean included), a month settled only once every leg is, one still open two weeks on written once and again once settled, a mean on the day-ahead counting only once its month's prices are in, a feed-in counting only on the injection regime, the figures alone counting (a fee edit moves nothing, the feed-in's register mark does), a month written once settled and again only if revised, never back to the provisional rate, never on today's card or before the watch or the terms, a month not written whole tried again, one the recorder holds nothing of at either end left alone, nothing without a card, a recorder or a series, no check while the automatic backfill has days to write, an unload midway, a month on two meters, once a day from the running month, and the store across a restart, an edit and a garbled day; `tests/test_setup_meter_reads.py` holds the real setup to leaving the check to the refresh after it |
 | `tests/test_backfill_pending.py` | An automatic backfill cut short between its two legs (a reload, a restart or an error in the cost walk) writes the running cost at the next setup, beside a service call too, and one that completed leaves the next setup nothing to do |
-| `tests/test_backfill_recorder.py` | The backfill against a real recorder on an in-memory database |
 | `tests/test_diagnostics.py` | Diagnostics dump |
 | `tests/test_markdown_text.py` | Text from a supplier's server reaches the Repairs cards, the fix flow, the compare page and the ranking escaped (`escape_markdown`, `markdown_text.py`): every ASCII punctuation character backslash-escaped, so no link or image forms |
 | `tests/test_meter_log_names.py` | Every log line about a meter, warning or debug, names the setting holding it (`meter_setting`, `meter_settings`, `energy_meters.py`), never the household's own entity id, which diagnostics redact |
@@ -284,7 +283,8 @@ Almost every backfill test mocks the recorder (`tests/test_backfill.py` patches
 `recorder.get_instance`), which is right when the assertion is about *what we write*. Use
 `tests/recorder/` only when the assertion is about *how HA compiles what we wrote* — currently
 just the backfill→live `sum` seam, which is invisible to a mock, the automatic backfill's probe
-finding the running cost it imported (`tests/recorder/test_backfill_probe.py`), and how a meter
+finding the running cost it imported (`tests/recorder/test_backfill_probe.py`), what its clear
+option leaves of a series (`tests/recorder/test_backfill_clear.py`), and how a meter
 outage compiles (`tests/recorder/test_meter_outage.py`: a short one lands on the first day back,
 a window beginning in it reads the day before it, a purged one starts the sum over), and
 how a history imported by hand reads (`tests/recorder/test_imported_history.py`: the first

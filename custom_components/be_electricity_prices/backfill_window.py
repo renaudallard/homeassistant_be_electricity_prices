@@ -348,7 +348,7 @@ async def _existing_stat_window(
     return bool(rows.get(statistic_id))
 
 
-async def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
+def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
     """Delete every statistic row for ``statistic_ids``: the WHOLE series.
 
     The recorder's ``async_clear_statistics`` is the only public primitive
@@ -360,7 +360,8 @@ async def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
     this destructive scope.
 
     Queued for the recorder's own thread, which refuses the call from any
-    other, and waited for, so the import that follows lands on an empty series.
+    other. The rows imported next are queued behind it, so they land on an
+    empty series.
     """
     try:
         from homeassistant.components.recorder import (  # type: ignore[attr-defined]
@@ -368,9 +369,7 @@ async def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
         )
     except ImportError:
         return
-    instance = get_instance(hass)
-    instance.async_clear_statistics(statistic_ids)
-    await instance.async_block_till_done()
+    get_instance(hass).async_clear_statistics(statistic_ids)
 
 
 @dataclass(frozen=True)

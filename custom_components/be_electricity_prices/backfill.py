@@ -623,7 +623,7 @@ async def _backfill_range(
             if sid is not None and _compiled(hass, sid):
                 ids.append(sid)
         if ids:
-            await _clear_all(hass, ids)
+            _clear_all(hass, ids)
 
     counts = await _backfill_price_sensors(
         hass, entry, coordinator, hours, spots, quarters
