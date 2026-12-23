@@ -3405,6 +3405,60 @@ async def test_an_unlisted_products_past_month_is_built_off_its_last_card(
     assert urls == [_B2C_BASE + expected]
 
 
+async def test_a_withdrawn_products_last_month_settles_on_another_card(
+    freezer: Any,
+) -> None:
+    """Off-peak Flex's October 2026 card is its last, so no November card of
+    its own stated October's index and the month stayed on September's, the
+    single rate 2 cents and the feed-in 3,3 cents under what Mega billed. Its
+    other variable cards state that index, and the last card is asked for its
+    own month though it is the only name there is."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    text = (FIXTURES / "archive_text_mega_offpeak_flex_v_2026-10.txt").read_text(
+        encoding="utf-8"
+    )
+    card = _B2C_BASE + "VL-102026-Offpeak-Bi-Var.pdf"
+    printed = parse_snapshot("mega_offpeak_flex", text, "flanders", card)
+    assert isinstance(printed.energy, VariableRates)
+    assert printed.energy.current == pytest.approx(0.2138)
+    assert printed.injection is not None
+    stated = replace(
+        printed,
+        contract="mega_smart_flex",
+        energy=replace(printed.energy, index_realised=0.18189),
+        injection=replace(printed.injection, index_realised=0.1415),
+    )
+    asked: list[str] = []
+    real = mega_mod.fetch_for_month
+
+    async def fetch_for_month(
+        session: Any, contract_id: str, region: str, month: date
+    ) -> SupplierSnapshot | None:
+        asked.append(contract_id)
+        if contract_id == "mega_smart_flex":
+            return answers.pop(0)
+        return await real(session, contract_id, region, month)
+
+    answers: list[SupplierSnapshot | None] = [stated, None]
+    fetched = AsyncMock(return_value=text)
+    with (
+        patch.object(mega_mod, "_fetch_listing_html", new=AsyncMock(return_value="")),
+        patch.object(mega_mod, "fetch_pdf_text", new=fetched),
+        patch.object(mega_mod, "fetch_for_month", new=fetch_for_month),
+    ):
+        args = (None, "mega_offpeak_flex", "flanders", date(2026, 10, 1))
+        settled = await real(*args)  # type: ignore[arg-type]
+        waiting = await real(*args)  # type: ignore[arg-type]
+    assert fetched.call_args_list[0].args[1] == card
+    assert asked == ["mega_smart_flex"] * 2
+    assert settled is not None and not settled.provisional
+    assert isinstance(settled.energy, VariableRates)
+    assert settled.energy.current == pytest.approx(0.2342, abs=5e-5)
+    assert settled.injection is not None
+    assert settled.injection.current == pytest.approx(0.0932, abs=5e-5)
+    assert waiting is not None and waiting.provisional
+
+
 @pytest.mark.parametrize(
     ("moment", "asked"),
     [

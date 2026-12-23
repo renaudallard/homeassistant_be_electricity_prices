@@ -134,7 +134,8 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import Contract
+from ._rates import Contract, last_card_month
+from ._settle import settled_as
 from ._validity import (
     archive_validity_check,
     parse_valid_until,
@@ -500,7 +501,9 @@ async def _archive_pdf_urls(
     return _moved_urls(
         current_url,
         year_month,
-        allow_current=allow_current,
+        # A withdrawn product's last card is that of the month its name
+        # gives, a past one, and no current card.
+        allow_current=allow_current or contract.withdrawn is not None,
         first_day_first=first_day_first,
     )
 
@@ -727,6 +730,11 @@ async def fetch_for_month(
     )
 
 
+# The variable product a withdrawn one's last month settles on. The November
+# 2026 cards of Smart, Cosy and Online Flex state one index for October.
+_SETTLES_WITHDRAWN = "mega_smart_flex"
+
+
 async def _apply_realized_for_month(
     session: aiohttp.ClientSession,
     contract: _ContractDef,
@@ -760,6 +768,15 @@ async def _apply_realized_for_month(
     """
     if contract.kind not in ("variable", "tou_impact"):
         return snap
+    if contract.withdrawn is not None and year_month.replace(day=1) == last_card_month(
+        contract.withdrawn
+    ):
+        # No card of its own follows. The variable cards state one index for
+        # the month, so it settles on the one another of them does.
+        other = await fetch_for_month(session, _SETTLES_WITHDRAWN, region, year_month)
+        if other is None or other.provisional:
+            return replace(snap, provisional=True)
+        return settled_as(snap, other)
     following = await _realized_rates_for_month(
         session, contract, region, region_code, year_month
     )

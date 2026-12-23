@@ -270,7 +270,11 @@ did before.
    `last_card` is asked for this month's card under that name, its months
    moved (`_moved_urls`, `mega.py`): a withdrawn product, or Zen Fixed and
    Dynamic, which the November 2026 listing dropped in every region while Mega
-   still sold both and published their cards.
+   still sold both and published their cards. A withdrawn product's last month
+   has no next card of its own to state its index, so Off-peak Flex's October
+   2026 settles on the one Smart Flex's November card states
+   (`_SETTLES_WITHDRAWN`, `mega.py`): the November cards of all three Flex
+   products state the same.
 4. Download the PDF text (`fetch_pdf_text`, `_pdf.py`) and hand it to
    `parse_snapshot`, which asserts the card's own `Client résidentiel - <Region>`
    header matches the requested region (`_assert_card_region`, `mega.py`) so a
