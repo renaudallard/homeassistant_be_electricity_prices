@@ -3233,6 +3233,18 @@ def test_a_flat_half_for_direct_debit_alone_leaves_the_rest_to_everyone() -> Non
         assert answered.welcome_credit_cap_eur == pytest.approx(800.0)
 
 
+def test_the_ceiling_of_the_first_smart_flex_cards_is_read() -> None:
+    """ "Le montant total de la ristourne de bienvenue est plafonne a 371 EUR",
+    as the December 2023 and January 2024 cards word it: without the ceiling
+    a contract of then drawing 12.000 kWh was credited 452,62 EUR."""
+    card = parse_snapshot(
+        "mega_smart_flex", fixture_text("mega_smart_flex_b_2024-01.pdf"), "brussels"
+    )
+    assert card.welcome_credit_eur == pytest.approx(58.3)
+    assert card.welcome_credit_eur_per_kwh == pytest.approx(0.03286)
+    assert card.welcome_credit_cap_eur == pytest.approx(371.0)
+
+
 def test_a_conditional_offer_clears_every_shape_of_the_credit() -> None:
     """The clear listed three amounts and left the share and the volume behind,
     so a card both direct-debit-conditional and percentage-stated would credit

@@ -355,7 +355,8 @@ _RISTOURNE_INCREASED_RE = re.compile(
     r"ristourne[^.]{0,80}?major[ée]e\s+de\s+([\d.,]+)", re.IGNORECASE
 )
 _RISTOURNE_CAP_RE = re.compile(
-    r"ristourne\s+est\s+plafonn[ée]e?\s+[àa]\s+([\d.,]+)\s*€", re.IGNORECASE
+    r"ristourne(?:\s+de\s+bienvenue)?\s+est\s+plafonn[ée]e?\s+[àa]\s+([\d.,]+)\s*€",
+    re.IGNORECASE,
 )
 # Shape D: the whole offer hangs on the direct debit instead of growing with
 # it, and prints no reduced alternative. "Si vous souscrivez a un nouveau
