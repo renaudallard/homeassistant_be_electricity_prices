@@ -1015,8 +1015,11 @@ and the note names it (`_card_caveats`). It also stands where the own side is it
 on a printed rate, an entry with no source on such a card, whatever key is typed on
 the page: moved alone, a candidate on the very same card read a year dearer. The feed-in
 is still read off the card before the move (`raw_snapshot`), since Cociter credits it
-per hour beside a monthly energy. The year-to-date walks keep taking the card as
-printed.
+per hour beside a monthly energy. The year-to-date walks take another contract's
+cards as they stand in the archive (`_cohort_legs` gives it no leg), the running
+month's included: the index of every closed month takes a year of day-ahead, which the
+page does not fetch for it. A card indexed on the month or the quarter stands there on
+an earlier index, beside an own row on each month's.
 
 ### The ranking branch
 

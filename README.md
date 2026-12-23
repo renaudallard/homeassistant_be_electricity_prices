@@ -1125,7 +1125,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   are a full year's, since a partial window of feed-in cannot be netted
   against a scaled year of consumption), and
   a **year-to-date what-if** that re-prices your actual YTD kWh month
-  by month on each supplier's archived cards (the alternative at today's
+  by month on each supplier's archived cards (the alternative at the rate
+  each of its cards printed, or at today's
   rate when either supplier keeps no archive back to the window's first
   day, or a spot-priced side's day-ahead prices are missing) with
   pro-rated annual fees, plus
@@ -1173,7 +1174,7 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   sorting the two together puts the least certain number on top and calls it
   the cheapest. The one-off quote above is the place to cross that line,
   because it explains one pair at a time and has room to say why.
-  **Every row is priced on the same month.** A card billed on the month's or the
+  **Every yearly figure is on the same month.** A card billed on the month's or the
   quarter's index usually prints a rate worked at an earlier one's, so read as
   printed the oldest index ranks first whenever prices rise: Luminus' ComfyFlex+
   stood 220 to 313 € a year too low in December 2026. Such a row is priced on the
@@ -1232,6 +1233,11 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   figure only when it replayed the *same* real archived months your own side
   did — a supplier that keeps no month-addressable card would otherwise reuse
   today's card for January and print a confident number that is up to 23% out.
+  It bills another contract's months at the rate its cards printed, or the one its
+  supplier settled a month at where a later card states it, and yours as your
+  sensors do. A contract indexed on the month or the quarter so stands there on an
+  earlier index than an indexed contract of yours: hold those two against each
+  other on the yearly figure.
   A contract whose feed-in tariff is indexed on the spot price likewise prints
   a figure only where the day-ahead history to credit it is on hand, since that
   credit is dropped whole rather than estimated, and so does a contract priced
