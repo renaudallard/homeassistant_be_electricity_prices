@@ -1646,7 +1646,8 @@ print no indicative at all, so the absent `current` is the tell. Bolt prints one
 own footnotes call it an illustration of a per-quarter-hour settlement, so the
 card is flagged `slot_indexed` and the formula wins over the printed figure (on a
 variable card, for the dynamic settlement alone);
-`current` survives only as the fallback for an entry with no ENTSO-E key. Every
+`current` is kept as printed and never credited, so an entry with no day-ahead source
+gets no credit and the `feed_in_uncredited` notice. Every
 predicate that asks "does this credit price off the spot" has to accept both
 tells, or the flagged cards silently fall back on a rate they do not bill.
 Shape (d) needs

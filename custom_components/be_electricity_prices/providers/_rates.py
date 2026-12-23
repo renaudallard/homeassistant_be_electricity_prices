@@ -845,8 +845,9 @@ class InjectionRates:
     #
     # Without it the engine prefers a printed ``current`` on any card whose
     # ENERGY is static, which is right for the cards that publish a realized
-    # monthly rate and wrong for these. ``current`` is still kept, as the
-    # fallback for an entry with no ENTSO-E key. Mutually exclusive with
+    # monthly rate and wrong for these. ``current`` is still kept, as
+    # what the card prints; an entry with no day-ahead source is credited
+    # nothing and told so (``feed_in_uncredited``). Mutually exclusive with
     # ``month_indexed`` / ``spp_indexed``: a credit settles per slot or per
     # month, never both.
     slot_indexed: bool = False

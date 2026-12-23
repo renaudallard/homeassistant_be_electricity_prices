@@ -454,9 +454,10 @@ class _IssuesMixin:
     def _sync_feed_in_uncredited_issue(self) -> None:
         """Flag a feed-in credit nothing can price.
 
-        A feed-in formula on the day-ahead market with no figure printed to
-        fall back on credits nothing without day-ahead prices: the custom
-        fixed mode's formula is the case (the shape of discussion #157). The
+        A feed-in formula on the day-ahead market that no printed figure
+        stands in for credits nothing without day-ahead prices: the custom
+        fixed mode's formula (the shape of discussion #157), and a card whose
+        figure is an illustration (``slot_indexed``, Bolt's fixed ones). The
         live feed-in price is unknown and every cost leaves the credit out,
         silently. The flow asks such an entry for a key or the keyless box,
         but the step is optional and an entry set up before 2026.12.0 never
@@ -469,8 +470,7 @@ class _IssuesMixin:
             self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
             and inj is not None
             and inj.factor is not None
-            and inj.current is None
-            and inj.peak is None
+            and (inj.slot_indexed or (inj.current is None and inj.peak is None))
             and not self._card_is_final()
             and not spots_available(self.entry.data),
         )

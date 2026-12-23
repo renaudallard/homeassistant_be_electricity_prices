@@ -3005,10 +3005,27 @@ _FORMULA_ONLY = InjectionRates(factor=1.0, base=-0.01, month_indexed=True)
             replace(_FORMULA_ONLY, current=0.05),
             False,
         ),
+        # Bolt's fixed cards, whose figures are an illustration.
+        (
+            "power_flex",
+            {"solar_regime": "injection"},
+            InjectionRates(
+                factor=0.94, base=-0.011, current=0.062, peak=0.06, slot_indexed=True
+            ),
+            True,
+        ),
         # A withdrawn product says so on its own card.
         ("power_fix", {"solar_regime": "injection"}, _FORMULA_ONLY, False),
     ],
-    ids=["no source", "key", "keyless", "no solar", "printed figure", "withdrawn"],
+    ids=[
+        "no source",
+        "key",
+        "keyless",
+        "no solar",
+        "printed figure",
+        "illustration",
+        "withdrawn",
+    ],
 )
 async def test_a_feed_in_formula_nothing_can_price_raises_a_card(
     hass: HomeAssistant,

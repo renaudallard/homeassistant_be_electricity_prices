@@ -1060,7 +1060,7 @@
     },
     "feed_in_uncredited": {
       "title": "{supplier} ({contract}): geen injectievergoeding zonder day-ahead prijzen",
-      "description": "Deze invoer valt onder het injectietarief, en de injectievergoeding is een formule op de day-ahead markt, zonder gedrukt bedrag om op terug te vallen. Deze invoer heeft geen day-ahead prijzen, dus er wordt geen injectie gecrediteerd en de kosten laten ze weg. Om ze te crediteren, voeg je een ENTSO-E API-sleutel toe of vink je 'Day-ahead prijzen zonder sleutel gebruiken (energy-charts, SMARD)' aan in 'Instellingen wijzigen'."
+      "description": "Deze invoer valt onder het injectietarief, en de injectievergoeding is een formule op de day-ahead markt die door geen gedrukt bedrag wordt vervangen. Deze invoer heeft geen day-ahead prijzen, dus er wordt geen injectie gecrediteerd en de kosten laten ze weg. Om ze te crediteren, voeg je een ENTSO-E API-sleutel toe of vink je 'Day-ahead prijzen zonder sleutel gebruiken (energy-charts, SMARD)' aan in 'Instellingen wijzigen'."
     },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) publiceert geen distributietarief voor exclusief nacht",

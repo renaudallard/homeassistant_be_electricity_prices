@@ -1635,9 +1635,10 @@ successful refresh:
   the supplier's own PV forfait is billed and the network half is left out
   rather than borrowed from another supplier's card.
 - **`feed_in_uncredited_<entry>`** — the entry is on the injection tariff
-  and its feed-in credit is a formula on the day-ahead market with no figure
-  printed to fall back on (the custom supplier's fixed mode with a feed-in
-  formula), and it has neither an ENTSO-E key nor the keyless setting, so no
+  and its feed-in credit is a formula on the day-ahead market that no
+  printed figure stands in for (the custom supplier's fixed mode with a
+  feed-in formula, or a Bolt fixed contract, whose printed figure only
+  illustrates the formula), and it has neither an ENTSO-E key nor the keyless setting, so no
   feed-in is credited. It clears once either is set. A withdrawn product says
   so on its own card instead.
 - **`compensation_kva_missing_<entry>`** — the entry is on the Walloon

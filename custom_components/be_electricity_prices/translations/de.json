@@ -1060,7 +1060,7 @@
     },
     "feed_in_uncredited": {
       "title": "{supplier} ({contract}): keine Einspeisevergütung ohne Day-Ahead-Preise",
-      "description": "Dieser Eintrag hat den Einspeisetarif, und seine Einspeisevergütung ist eine Formel auf den Day-Ahead-Markt, ohne gedruckten Betrag, auf den zurückgegriffen werden kann. Dieser Eintrag hat keine Day-Ahead-Preise, daher wird keine Einspeisung gutgeschrieben und die Kosten lassen sie weg. Um sie gutzuschreiben, fügen Sie unter „Einstellungen bearbeiten“ einen ENTSO-E API-Schlüssel hinzu oder setzen das Häkchen bei „Day-Ahead-Preise ohne Schlüssel verwenden (energy-charts, SMARD)“."
+      "description": "Dieser Eintrag hat den Einspeisetarif, und seine Einspeisevergütung ist eine Formel auf den Day-Ahead-Markt, die kein gedruckter Betrag ersetzt. Dieser Eintrag hat keine Day-Ahead-Preise, daher wird keine Einspeisung gutgeschrieben und die Kosten lassen sie weg. Um sie gutzuschreiben, fügen Sie unter „Einstellungen bearbeiten“ einen ENTSO-E API-Schlüssel hinzu oder setzen das Häkchen bei „Day-Ahead-Preise ohne Schlüssel verwenden (energy-charts, SMARD)“."
     },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) veröffentlicht keinen Verteilungstarif für Exklusiv-Nacht",

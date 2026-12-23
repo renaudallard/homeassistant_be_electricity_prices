@@ -357,7 +357,8 @@ pro card drops the `N% TVA` phrase the multiplier reads.
 
 `_extract_injection` does not branch on the settlement at all: the card applies the injection
 formula per quarter-hour whichever way consumption is settled, so both readings share one leg, with
-the printed indicative kept as the fallback for an entry with no ENTSO-E key. Bolt has no `tou` /
+the printed indicative kept beside it and never credited: an entry with no day-ahead source
+gets no credit and the `feed_in_uncredited` notice. Bolt has no `tou` /
 `tou_impact` product; `_extract_energy` still raises on any other kind.
 
 ## Fetch strategy
@@ -587,7 +588,8 @@ formula.
 `_with_slot_formula` therefore parses the figure AND the `Belpex * 0,94 - 11,33` row beside it,
 marking the leg `slot_indexed`. That flag is what stops the pricing engine preferring a printed
 `current` on a card whose ENERGY is static — correct for a card publishing a realized monthly rate,
-wrong for this one. The figure is kept as the fallback for an entry with no ENTSO-E key. This is
+wrong for this one. The figure is kept as printed and never credited: an entry with no
+day-ahead source gets no credit, and the `feed_in_uncredited` notice says so. This is
 INJECTION SHAPE (c): per-slot formula on a static-energy card, the same shape a ticked settlement has
 always had, and VAT-exempt on both. A card generation that prints no formula table keeps the figure
 alone rather than losing the credit.
@@ -1154,8 +1156,8 @@ later quarter's, the card archive's row, settled by the daily run while the next
 was served, holds the month, and an unsettled one is handed back as it is. A replay after a
 parser change puts each register's index back on the re-parsed card (`settled_as`, `_settle.py`).
 The feed-in leg settles on the same table, on its SPP-weighted rows, for an entry on the variable
-settlement; on the dynamic one it is credited per quarter-hour, or at its printed indicative
-without a key. A month is settled once both have: a next card whose feed-in rows do not read
+settlement; on the dynamic one it is credited per quarter-hour, and not at all
+without day-ahead prices. A month is settled once both have: a next card whose feed-in rows do not read
 settles the energy and keeps the month `provisional`. The Impact block's figures per band settle
 with them, on a Walloon row stored before the bands were read too; where that block does not read
 they are dropped, so an Impact entry is credited the quarter's single figure in every band rather

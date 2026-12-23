@@ -1060,7 +1060,7 @@
     },
     "feed_in_uncredited": {
       "title": "{supplier} ({contract}): no feed-in credit without day-ahead prices",
-      "description": "This entry is on the injection tariff, and its feed-in credit is a formula on the day-ahead market with no figure printed to fall back on. This entry has no day-ahead prices, so no feed-in is credited and the costs leave it out. To credit it, add an ENTSO-E API key or tick 'Use keyless day-ahead prices (energy-charts, SMARD)' in 'Edit settings'."
+      "description": "This entry is on the injection tariff, and its feed-in credit is a formula on the day-ahead market that no printed figure stands in for. This entry has no day-ahead prices, so no feed-in is credited and the costs leave it out. To credit it, add an ENTSO-E API key or tick 'Use keyless day-ahead prices (energy-charts, SMARD)' in 'Edit settings'."
     },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) does not publish an exclusive-night distribution rate",

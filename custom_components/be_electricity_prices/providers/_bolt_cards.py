@@ -646,7 +646,7 @@ def _with_slot_formula(text: str, current: float) -> InjectionRates:
     The formula row is picked out by ``factor < 1``, the same discriminator
     the dynamic branch uses: Bolt redistributes a fraction of the spot on the
     injection side and marks it up on every consumption row. ``current`` is
-    kept as the fallback for an entry with no ENTSO-E key.
+    kept as printed, never credited (``slot_indexed``).
     """
     inj = next(
         (m for m in _BELPEX_FORMULA_RE.finditer(text) if to_float(m.group(1)) < 1.0),
@@ -678,7 +678,7 @@ def _extract_injection(text: str) -> InjectionRates | None:
     dynamic settlement; on its variable one it credits the SPP-weighted
     figures it prints per register, which ``with_spp_registers`` puts beside
     this reading. ``_with_slot_formula`` keeps both halves: the printed
-    indicative, which is the fallback for an entry with no ENTSO-E key, and
+    indicative, never credited, and
     the formula that is actually billed.
 
     Injection is a flat monthly indicative ("Prix mensuel 5,31 4,03")

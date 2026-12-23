@@ -1060,7 +1060,7 @@
     },
     "feed_in_uncredited": {
       "title": "{supplier} ({contract}) : aucune injection créditée sans prix day-ahead",
-      "description": "Cette entrée est au tarif d'injection, et son injection est créditée selon une formule sur le marché day-ahead, sans montant imprimé sur lequel se rabattre. Cette entrée n'a pas de prix day-ahead : aucune injection n'est donc créditée, et les coûts l'omettent. Pour la créditer, ajoutez une clé API ENTSO-E ou cochez « Utiliser les prix day-ahead sans clé (energy-charts, SMARD) » dans « Modifier les paramètres »."
+      "description": "Cette entrée est au tarif d'injection, et son injection est créditée selon une formule sur le marché day-ahead qu'aucun montant imprimé ne remplace. Cette entrée n'a pas de prix day-ahead : aucune injection n'est donc créditée, et les coûts l'omettent. Pour la créditer, ajoutez une clé API ENTSO-E ou cochez « Utiliser les prix day-ahead sans clé (energy-charts, SMARD) » dans « Modifier les paramètres »."
     },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) ne publie pas de tarif de distribution exclusif nuit",
