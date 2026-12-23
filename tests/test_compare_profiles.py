@@ -742,6 +742,42 @@ async def test_the_year_to_date_of_a_quoted_card_reads_the_installation_s_curve(
     assert walked == [None, _EVENING]
 
 
+async def test_the_own_contract_is_weighted_alike_on_both_sides(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An earlier card of the own contract named a load profile and today's
+    names none (Luminus BasicFlex, October 2026). Its own row weighted that
+    month and the same contract on the other side did not: 0,44 to 0,96 EUR
+    apart for a bill quoted against itself."""
+    from custom_components.be_electricity_prices import ytd_cost
+    from tests.test_options_flow import _compare_placeholders
+
+    freezer.move_to("2026-12-20 12:00:00+01:00")
+    entry = make_entry(supplier="luminus", contract="luminus_basicflex", api_key="key")
+    entry.add_to_hass(hass)
+    card = _stub_snapshot("luminus", "luminus_basicflex", 0.18)
+    coord = _real_coordinator(hass, entry, card)
+    coord._walk_rlp_blend = "columns"
+    coord._rlp_blend_weights = {"columns": _EVENING}
+    entry.runtime_data = coord
+    walked: list[Any] = []
+
+    async def walk(*_a: Any, rlp_index_weights: Any = None, **_k: Any) -> float:
+        walked.append(rlp_index_weights)
+        return 100.0
+
+    with patch.object(ytd_cost, "_compute_current_year_cost", walk):
+        await _compare_placeholders(
+            hass,
+            entry,
+            supplier="luminus",
+            contract="luminus_basicflex",
+            target_snapshot=card,
+            meter="mono",
+        )
+    assert walked == [_EVENING, _EVENING]
+
+
 async def test_the_ranking_s_year_to_date_reads_the_installation_s_curve(
     hass: HomeAssistant, freezer: Any
 ) -> None:

@@ -1209,8 +1209,8 @@ day split by. The entry's own bill wants the same curve for both unless an earli
 month was billed on a card naming another profile than the one priced today, or
 the only one to name any (Luminus BasicFlex, October 2026): `month_rlp_blend`
 reads it off the month cards for every path that prices those months, the tick's
-walks and the comparison's own row (`walk_index_weights`), the backfill, bill_cost
-and energy_rate. An
+walks and the comparison's own row, the own contract quoted against itself included
+(`walk_index_weights`), the backfill, bill_cost and energy_rate. An
 earlier contract after a recorded supplier switch is priced the same way, live
 (`price_previous_periods`, `contract_periods.py`) and in the backfill, whose
 context carries the two as `rlp_index_weights` and `rlp_weights`

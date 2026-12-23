@@ -177,7 +177,7 @@ def _own_rlp_index_weights(entry: ConfigEntry) -> RlpWeights | None:
 
 
 def _coordinator_rlp_index_weights(
-    entry: ConfigEntry, snapshot: SupplierSnapshot | None
+    entry: ConfigEntry, snapshot: SupplierSnapshot | None, *, own: bool = False
 ) -> RlpWeights | None:
     """The RLP curve the quoted card's own index names, or ``None``.
 
@@ -195,11 +195,16 @@ def _coordinator_rlp_index_weights(
     entry with no profile at all gets. Held by the entry, else by the
     installation (``quoted_rlp_weights``). Never downloaded from here.
 
+    ``own`` is the entry's own contract quoted against itself, whose months are
+    the own row's: they take its curve, not the one today's card names.
+
     Reads the leg with ``getattr`` rather than an attribute, like its sibling
     reads the coordinator: the caller wraps the whole year-to-date in
     ``suppress(Exception)``, so anything raised here does not surface as a fault
     but as the entire column quietly going blank.
     """
+    if own:
+        return _own_rlp_index_weights(entry)
     energy = getattr(snapshot, "energy", None)
     if not _energy_is_rlp_indexed(energy):
         return None

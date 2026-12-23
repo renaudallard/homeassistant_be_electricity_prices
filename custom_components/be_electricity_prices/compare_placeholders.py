@@ -856,7 +856,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     # by side and the delta between them is what the page says.
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
                     rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, other_snap
+                        self.config_entry, other_snap, own=own_contract
                     ),
                     spp_weights=_coordinator_spp_weights(
                         self.config_entry, other_snap, own_entry=None
