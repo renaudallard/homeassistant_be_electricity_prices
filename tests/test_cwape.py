@@ -631,6 +631,27 @@ async def test_a_covered_year_reads_a_grid_published_again(freezer: Any) -> None
         assert grid == _grid("aieg"), dso
 
 
+async def test_a_file_put_in_the_place_of_another_is_billed(freezer: Any) -> None:
+    """The CWaPE puts a file corrected in the record of the first, under its
+    date: RESA's 2028 grid of 30 November 2026 gained a workbook in December.
+    The file read first billed until Home Assistant restarted."""
+    session = _december_session()
+    file = f"AIESH%20-%20{_PERIODIC}2026.xlsx"
+    first = next(
+        doc for doc in cwape.parse_listing(_LISTING_DECEMBER) if doc.url.endswith(file)
+    )
+    await cwape.ensure_network(session, 2026, "aiesh")
+    listing = json.loads(_LISTING_DECEMBER)
+    _published_again(session, listing, file, first.published.isoformat())
+    session.pages[cwape._LISTING_URL] = json.dumps(
+        [item for item in listing if not item["field_file"].endswith(file)]
+    ).encode()
+    freezer.tick(timedelta(days=1, seconds=1))
+    await cwape.ensure_network(session, 2026, "aiesh")
+    grid, _transport = cwape.cached_network(date(2026, 12, 1), "aiesh")
+    assert grid == _grid("aieg")
+
+
 def _grid_files(
     documents: list[Any], year: int, operator: tuple[str, str]
 ) -> list[str]:

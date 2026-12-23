@@ -269,12 +269,17 @@ def cached_network(
 def valid_on[T: (GridTerms, TransportTerms)](held: Iterable[T], day: date) -> T | None:
     """The grid of ``held`` valid on ``day``, else the latest that began
     before it, never one that begins after, or ``None``. Of grids beginning
-    on the same day, the one published last: a grid approved again."""
+    on the same day, the one published last: a grid approved again. Of two
+    published on the same day, the one read last: the CWaPE puts a file
+    corrected in the place of the first, under the date of the first."""
     started = [terms for terms in held if terms.valid_from <= day]
     valid = [terms for terms in started if day <= terms.valid_to]
     if not (valid or started):
         return None
-    return max(valid or started, key=lambda terms: (terms.valid_from, terms.published))
+    return max(
+        reversed(valid or started),
+        key=lambda terms: (terms.valid_from, terms.published),
+    )
 
 
 def _covers[T: (GridTerms, TransportTerms)](held: Iterable[T], year: int) -> bool:

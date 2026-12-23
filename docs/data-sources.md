@@ -1886,11 +1886,14 @@ AIESH's and REW's 2023 grids for March to December, then January and
 February the day after, where ORES's and RESA's 2023 grids each cover the
 whole year. Between grids beginning on the same day the one published last is
 billed (`valid_on`), so the one replaced bills only while its successor has
-not read. A process that read the replaced grid holds a year it covers, so
-each operator's year asks the listing again once a day (`_RELIST_S`,
-`_checked`) for a grid published since. Each day's grid is read off its workbook, else its
-PDF: RESA's new 2028 electricity grid is published as a PDF alone, beside the
-workbook of the one it replaces. RESA lists its 2028 gas grid among these,
+not read. A file corrected goes in the record of the first and keeps its date,
+as the workbook RESA's 2028 grid gained in December 2026 did: of two grids of
+one day the one read last is billed. A process that read the replaced grid
+holds a year it covers, so each operator's year asks the listing again once a
+day (`_RELIST_S`, `_checked`) for a grid published since. Each day's grid is
+read off its workbook, else its PDF: RESA's new 2028 electricity grid was
+first published as a PDF alone, beside the workbook of the one it replaces.
+RESA lists its 2028 gas grid among these,
 titled as electricity, so a file named "GAZ" is left out.
 
 An operator's grid is read off its workbook (`parse_grid`), the sheet titled
