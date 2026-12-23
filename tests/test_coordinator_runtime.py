@@ -3461,7 +3461,10 @@ async def test_a_card_address_answering_404_is_not_reported_as_a_layout_change(
 
 
 async def _refresh_with_unreadable_card(
-    hass: HomeAssistant, entry: Any, archived: Any
+    hass: HomeAssistant,
+    entry: Any,
+    archived: Any,
+    coord: BePricesCoordinator | None = None,
 ) -> None:
     """One tick whose card is page images, with ``archived`` on the branch."""
     from custom_components.be_electricity_prices import (
@@ -3471,7 +3474,7 @@ async def _refresh_with_unreadable_card(
         CardNotReadableError,
     )
 
-    coord = BePricesCoordinator(hass, entry)
+    coord = coord or BePricesCoordinator(hass, entry)
 
     async def _textless_fetch(*args: Any, **kwargs: Any) -> None:
         raise CardNotReadableError("card has no text layer: 172 characters")
@@ -3522,6 +3525,37 @@ async def test_an_unreadable_card_is_priced_off_the_archives_reading(
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("moment", "raised"),
+    [("2026-12-01 00:05:00+01:00", False), ("2026-12-06 00:05:00+01:00", True)],
+)
+async def test_an_archive_reading_late_in_the_month_is_not_a_card_gone_dark(
+    hass: HomeAssistant, freezer: Any, moment: str, raised: bool
+) -> None:
+    """The archive files a new month's Ecofix card on the 1st or the 2nd, so
+    at midnight every entry was told that the card can no longer be read. The
+    entry prices on last month's reading meanwhile. A card that was readable
+    until now is told at once, and so is a reading not in by the 6th."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2026-11-20 12:00:00+01:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    snap = make_snapshot(supplier="ecofix", contract="ecofix_flexy")
+    await _refresh_with_unreadable_card(
+        hass, entry, ArchivedCard(snapshot=snap, read_by_ocr=True)
+    )
+    coord = hass.data["_ocr_coord"]
+    freezer.move_to(moment)
+    await _refresh_with_unreadable_card(hass, entry, None, coord)
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"extractor_unreadable_{entry.entry_id}"
+    )
+    assert (issue is not None) is raised
+    assert coord._snapshot is not None
 
 
 async def test_a_row_the_card_itself_was_read_from_raises_no_ocr_notice(

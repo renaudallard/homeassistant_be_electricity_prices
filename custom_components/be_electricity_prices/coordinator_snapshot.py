@@ -659,8 +659,11 @@ class _SnapshotMixin:
             self._replay_stale_snapshot("publishes its tariff card as page images")
         elif self._snapshot is None:
             await self._serve_stand_in_card(result.error_message)
+        # A card that stopped being readable is told at once, but not to an
+        # entry priced on the archive's reading of one: the archive files the
+        # new month's a day or two into it.
         held = (
-            not unreadable
+            (not unreadable or self._card_read_by_ocr)
             and self._snapshot is not None
             and dt_util.now().day <= _MONTH_START_HOLD_DAYS
         )
