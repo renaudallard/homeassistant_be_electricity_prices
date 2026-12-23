@@ -781,6 +781,9 @@ def _taxes(text: str) -> TaxOverlay:
 EXTRACTOR = SupplierExtractor(
     id=_SUPPLIER,
     label=_LABEL,
+    # "Van toepassing op afname en injectie in de periode 1/1/2026 tot
+    # 1/1/2027": the card prices the year of use, not the year signed.
+    one_card_for_all=True,
     # 3,6 s to read the slowest card, Vol dynamisch energiedelen's two (0,74
     # and 2,8 s), on a Raspberry Pi 4, plus 10%.
     sweep_cost_s=4.0,

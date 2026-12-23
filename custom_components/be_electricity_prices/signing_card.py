@@ -54,10 +54,8 @@ from .const import (
     CONF_CONTRACT,
     CONF_REGION,
     CONF_SUPPLIER,
-    SUPPLIER_CUSTOM,
-    SUPPLIER_SOCIAL,
 )
-from .providers import EXTRACTORS
+from .providers import EXTRACTORS, holds_signing_card
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .signing_month import _cohort_first_month, _tariff_card_month, signing_day_of
 from .snapshot_codec import (
@@ -237,7 +235,7 @@ async def signing_card_not_read(
         signing is None
         or signing >= dt_util.now().date().replace(day=1)
         or until < _cohort_first_month(entry, signing)
-        or entry.data.get(CONF_SUPPLIER) in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL)
+        or not holds_signing_card(entry.data.get(CONF_SUPPLIER))
     ):
         return None
     contract = entry.data[CONF_CONTRACT]

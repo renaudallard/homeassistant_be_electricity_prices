@@ -636,6 +636,12 @@ class SupplierExtractor:
     # base du prix du marche de l'electricite de ce mois-ci"), which an entry
     # with a day-ahead source computes (``month_registers.py``).
     month_registers: bool = False
+    # Set where every customer on a product is billed the card of the month,
+    # whenever they signed: the social tariff, one card for every protected
+    # customer, and Wase Wind, whose cards apply to what is drawn and fed in
+    # over the year they name. No signing card then holds a price
+    # (``providers.holds_signing_card``).
+    one_card_for_all: bool = False
     # Set when the supplier has announced it is leaving the residential
     # market: the date its contracts stop being supplied, and the registry
     # id of the supplier taking them over. Two effects, both deliberate:

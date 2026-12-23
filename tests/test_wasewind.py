@@ -35,7 +35,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from custom_components.be_electricity_prices import fluvius
+from custom_components.be_electricity_prices import cohort, fluvius
 from custom_components.be_electricity_prices.const import (
     DOMAIN,
     FLUVIUS_KEYS,
@@ -226,6 +226,48 @@ def test_the_2027_cards_are_read_in_their_new_layout() -> None:
     assert feed_in.month_indexed
     assert (feed_in.factor, feed_in.base) == pytest.approx((0.2, 0.02))
     assert feed_in.current == pytest.approx(0.049122)
+
+
+@pytest.mark.parametrize("contract", [_VAST_DYNAMISCH, _VAST_VARIABEL])
+async def test_a_contract_of_2026_is_billed_on_the_card_of_the_month(
+    contract: str, freezer: Any
+) -> None:
+    """The cards apply to what is used in their period, "van toepassing op
+    afname en injectie in de periode 1/1/2026 tot 1/1/2027", so a household of
+    2026 is on the 2027 card from January. Neither its signing card nor a rate
+    typed for it holds a price."""
+    freezer.move_to("2027-01-15 12:00:00+01:00")
+    january = _snap(contract, "2027-00")
+    signed = _snap(contract, "2026-11")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "wasewind",
+            "contract": contract,
+            "region": REGION_FLANDERS,
+            "dso": "fluvius_antwerpen",
+            "meter": "mono",
+            "contract_start_date": "2026-11-05",
+            "manual_energy_factor": 9.0,
+            "manual_energy_base": 9.0,
+        },
+    )
+    with (
+        patch.object(cohort, "month_card", AsyncMock(return_value=signed)) as read,
+        patch.object(cohort, "_month_card_retrievable", lambda *_: True),
+    ):
+        session: Any = None
+        legs = await cohort._cohort_legs(
+            session,
+            session,
+            wasewind.EXTRACTOR,
+            contract,
+            REGION_FLANDERS,
+            entry,
+            january,
+        )
+    read.assert_not_awaited()
+    assert legs.splice(january) == january
 
 
 def test_vol_dynamisch_energiedelen() -> None:

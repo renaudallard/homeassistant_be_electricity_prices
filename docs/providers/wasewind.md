@@ -182,6 +182,15 @@ vote in the network consensus (`_SHEET_NETWORK_SUPPLIERS`), since they carry
 the sheet itself, and none in the federal tax consensus, whose block they do
 not print.
 
+## Contracts signed earlier
+
+Each card applies "op afname en injectie in de periode 1/1/2026 tot 1/1/2027":
+it prices the year of use, not the year signed, and Vast-variabel's factor
+moved within 2026 (0,138 in January, 0,122 in December) on cards of that one
+period. So every customer is billed the card of the month whenever they
+signed (`one_card_for_all`), a contract of 2026 on the 2027 cards from January
+2027, and no signing rate is asked for.
+
 ## Not modelled
 
 - Energiedelen on Vol dynamisch, 136,98 € a year including 21% VAT, billed pro

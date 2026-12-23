@@ -76,6 +76,7 @@ from .const import (
     CONF_METER,
     CONF_REGION,
     CONF_SOLAR_REGIME,
+    CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
     DSO_MODE_BI_HORAIRE,
     MEASURED_FULL_YEAR_DAYS,
@@ -85,6 +86,7 @@ from .const import (
     SOLAR_REGIME_NONE,
 )
 from .day_night import day_start_for
+from .providers import holds_signing_card
 from .providers._rates import (
     DynamicRates,
     SpotMonthlyRates,
@@ -285,7 +287,9 @@ async def _compute_projected_year_cost(
                 if isinstance(priced.energy, DynamicRates)
                 else _NO_INDEX_BASIS
             )
-        elif _tariff_card_month(entry) is not None:
+        elif _tariff_card_month(entry) is not None and holds_signing_card(
+            entry.data.get(CONF_SUPPLIER)
+        ):
             basis = _COHORT_SPOT_BASIS.format(
                 period=index_period(priced.energy),
                 setting=(

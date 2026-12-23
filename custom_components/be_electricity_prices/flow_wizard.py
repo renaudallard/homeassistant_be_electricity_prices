@@ -75,7 +75,6 @@ from .const import (
     SPOT_PRICED_CONTRACT_KINDS,
     SUPPLIER_CUSTOM,
     SUPPLIER_ENECO,
-    SUPPLIER_SOCIAL,
 )
 from .fees import bills_capacity, compensation_lacks_kva
 from .flow_card_answers import _CardAnswersMixin
@@ -136,6 +135,7 @@ from .flow_switch import (
     _without_dates,
 )
 from .providers import (
+    holds_signing_card,
     offers_quarter_hourly,
     reads_cards_by_day,
     settlement_answer,
@@ -349,8 +349,9 @@ class _WizardStepsMixin(_CardAnswersMixin):
         """Offer the signing-rate override for a start date or a tariff card
         month on a contract of a real supplier: its rates and yearly fee on a
         fixed, dynamic or spot-monthly one (``takes_signing_rate``), the fee
-        alone on any other (``_signed_rate_schema``). The social tariff is one
-        card for everybody, and a custom entry types its own figures.
+        alone on any other (``_signed_rate_schema``). The social tariff and
+        Wase Wind bill everybody the month's card, and a custom entry types
+        its own figures (``holds_signing_card``).
 
         Offered whether or not the supplier keeps an archive: the archive only
         ever knew the published card, so a promotional, brokered or negotiated
@@ -358,7 +359,7 @@ class _WizardStepsMixin(_CardAnswersMixin):
         (``_manual_energy_leg``), which is the only reason it is worth asking
         an archive supplier's customer at all.
         """
-        if self._data.get(CONF_SUPPLIER) in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL):
+        if not holds_signing_card(self._data.get(CONF_SUPPLIER)):
             return False
         # Either date puts the entry on a signing cohort, so either one is
         # reason to offer the rate that cohort actually signed at. Gating on

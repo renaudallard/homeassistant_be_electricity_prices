@@ -36,7 +36,12 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
-from ..const import CONF_CONTRACT, CONF_QUARTER_HOURLY, CONF_SUPPLIER
+from ..const import (
+    CONF_CONTRACT,
+    CONF_QUARTER_HOURLY,
+    CONF_SUPPLIER,
+    SUPPLIER_CUSTOM,
+)
 from ._moved import with_moved_fallbacks
 from ._rates import (
     Contract,
@@ -323,6 +328,17 @@ def settlement_answer(data: Mapping[str, Any]) -> bool:
     return bool(data.get(CONF_QUARTER_HOURLY, False))
 
 
+def holds_signing_card(supplier_id: str | None) -> bool:
+    """Whether a contract of this supplier keeps the prices of the card it was
+    signed on. Not one billing everybody the month's card
+    (``SupplierExtractor.one_card_for_all``), nor the custom supplier, whose
+    prices are the ones typed."""
+    if supplier_id == SUPPLIER_CUSTOM:
+        return False
+    extractor = EXTRACTORS.get(supplier_id or "")
+    return extractor is None or not extractor.one_card_for_all
+
+
 def takes_signing_rate(data: Mapping[str, Any]) -> bool:
     """Whether a typed signing rate applies to the contract ``data`` names.
 
@@ -361,6 +377,7 @@ __all__ = [
     "bands_are_fixed",
     "effective_kind",
     "get",
+    "holds_signing_card",
     "offers_direct_debit",
     "offers_green_option",
     "offers_quarter_hourly",

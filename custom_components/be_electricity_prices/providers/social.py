@@ -608,6 +608,7 @@ _CONTRACT_IDS = frozenset({CONTRACT_ENGIE, CONTRACT_LUMINUS, CONTRACT_OTHER})
 EXTRACTOR = SupplierExtractor(
     id=SUPPLIER_SOCIAL,
     label="Social tariff (CREG, protected customers only)",
+    one_card_for_all=True,
     # The CREG card and Engie's social card, the slower of the two supplier
     # cards, measured on a Raspberry Pi 4.
     sweep_cost_s=0.7,
