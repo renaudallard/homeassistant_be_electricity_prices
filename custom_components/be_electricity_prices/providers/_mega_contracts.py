@@ -57,18 +57,19 @@ class _ContractDef:
     # CWaPE IMPACT DSO tariff (Wallonia-specific).
     regions: frozenset[str] = ALL_REGIONS
     # B2C (residential) or B2B (professional), the segment in the card's
-    # filename. The professional cards are absent from the public listing,
-    # so a B2B contract also carries the filename tokens needed to build
-    # its URL directly; see _pro_pdf_url.
+    # filename. The public listing links none of the professional cards but
+    # the SME pair, so a B2B contract also carries the filename tokens
+    # needed to build its URL directly; see _pro_pdf_url.
     segment: str = "B2C"
     file_family: str = ""  # "Smart", "Cosy", "Dynamic", ...
     file_variant: str = ""  # "-Fixed" or empty
     # True for a professional card Mega DOES link from the public listing,
-    # which the SME pair is and no other B2B card is. It only affects
-    # discovery: the catalog baseline counts advertised products, so an
-    # unlisted B2B edition cannot vouch for a product name the listing shows
-    # (that is what hid Zen Fixed's return), while a listed one has to, or it
-    # is reported as new every day.
+    # which the SME pair is and no other B2B card is. The catalog baseline
+    # counts advertised products, so an unlisted B2B edition cannot vouch for
+    # a product name the listing shows (that is what hid Zen Fixed's return),
+    # while a listed one has to, or it is reported as new every day. The pair
+    # is also the one filed in two editions, which ``mega._pro_pdf_urls``
+    # names and orders on this.
     b2b_listed: bool = False
     # The month of its first card. The CDN is asked for none before it: the
     # daily archive run looks again for every month it holds no row for.
@@ -168,8 +169,8 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # treatment as Zen Fixed above; discover() re-surfaces it if Mega revives
     # the product.
     # The professional editions. Mega publishes these to the same CDN but
-    # never links them from the public listing, so they are addressed by
-    # building the filename. Online Flex, Off-peak Flex and Off-peak Impact
+    # links only the SME pair from the public listing, so they are addressed
+    # by building the filename. Online Flex, Off-peak Flex and Off-peak Impact
     # have no B2B card; Off-peak Fixed gained one when it returned in August
     # 2026, and Zen Fixed kept its own through the month its residential
     # edition was off the listing. Off-peak Fixed's went with its residential

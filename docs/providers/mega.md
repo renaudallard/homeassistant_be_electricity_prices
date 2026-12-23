@@ -365,8 +365,8 @@ fails, or when the card is another month's, so the walk falls back to the proxy
 (`mega.py`). `test_a_past_month_is_the_newest_card_mega_issued_in_it` (`test_mega.py`)
 pins the three Smart Fixed cards of April 2026.
 
-A **professional** contract skips all of that: the B2B cards are absent from the
-listing, so `fetch_for_month` builds the filename with `_pro_pdf_url` for the
+A **professional** contract skips all of that: the listing links no B2B card but the
+SME pair, so `fetch_for_month` builds the filename with `_pro_pdf_url` for the
 requested month exactly as `fetch` does (`mega.py`). Routing them through the
 listing matched the residential card of the same `product_name` (`Smart Fixed` is
 shared by `mega_smart_fixed` and `mega_pro_smart_fixed`) and billed a B2B contract

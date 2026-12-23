@@ -298,8 +298,8 @@ def _pro_pdf_url(
     """Build the professional card's URL for a month.
 
     Mega serves the B2B cards from the same CDN as the residential ones
-    but never links them from the public listing, so there is nothing to
-    scrape: the filename is the residential grammar with the B2B segment,
+    but links only the SME pair from the public listing, so none is scraped
+    from it: the filename is the residential grammar with the B2B segment,
 
         Mega-FR-EL-B2B-<REGION>-<MMYYYY>-<Family>01<MM>[-<Variant>].pdf
 
@@ -391,7 +391,7 @@ async def probe(
     if contract is None or region_code is None:
         return None
     if contract.professional:
-        # No listing carries the professional cards, and the built URL
+        # The listing links only the SME pair of them, and the built URL
         # only changes at a month boundary - returning it would pin the
         # snapshot for a whole month and swallow a mid-month re-publish.
         # Fall back to the time-based TTL instead.
@@ -504,7 +504,7 @@ async def _archive_pdf_urls(
     """The CDN URLs ``contract``'s card of the 1st of one month may sit under,
     or none.
 
-    Professional cards never appear in the public listing, so they take the
+    Professional cards are not read off the public listing: they take the
     same built filenames ``fetch`` tries with the requested month. Residential
     ones take the name the listing links, or the last one it linked where it
     no longer links the product, moved to that day (``issued_on``). The day
@@ -652,9 +652,9 @@ async def fetch_for_month(
     later card had replaced: the 2,65 c/kWh off a first year on Cosy Flex in
     November 2026, 6,36 from the 17th.
 
-    The professional cards never appear in the listing the residential names
-    come from: they take the same built filename ``fetch`` uses, with the
-    requested month. Resolving them through the listing matched the
+    The professional cards do not take their name from the listing, as the
+    residential ones do, but the one ``fetch`` builds, with the requested
+    month. Resolving them through the listing matched the
     residential card of the same product name and billed a B2B contract at
     residential rates.
 

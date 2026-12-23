@@ -512,8 +512,8 @@ async def test_a_signing_card_that_does_not_read_is_asked_again(freezer: Any) ->
 
 
 def test_fetch_for_month_builds_the_b2b_url_for_a_professional_contract() -> None:
-    # The professional cards are absent from the public listing, and the
-    # B2C entry they used to match carries the same product name ("Smart
+    # Smart Fixed's professional card is absent from the public listing, and
+    # the B2C entry it used to match carries the same product name ("Smart
     # Fixed"), so resolving them through the listing billed a B2B contract
     # at residential rates. The archive must build the B2B filename the
     # same way fetch() does, without touching the listing at all.

@@ -35,7 +35,7 @@ is Cosy Flex's of 11 December 2026. Every product has a card of the 1st, and
 in a third of the product months of 2026 more came after it, most with another
 discount for a new customer and some at another price: Cosy Fixed was sold at
 14,62 c/kWh up to 5 March 2026 and at 17,13 from the 6th. The listing links the
-running month's newest card only, and the professional cards not at all, so
+running month's newest card only, and no professional card but the SME pair, so
 for any other the days are asked for one by one: a name with no card under it
 answers a HEAD with a web page. A name with no day in it,
 "Offpeak-Impact-Var", is the month's one card.
