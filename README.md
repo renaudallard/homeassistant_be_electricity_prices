@@ -1251,7 +1251,9 @@ one, starting from what you have now. From then on:
   publishes today, with that month's federal levies, as for your own
   contract), the new one from its first day. The
   `previous_contracts` attribute lists each earlier contract with its dates
-  and cost, and `previous_contracts_eur` their total.
+  and cost, and `previous_contracts_eur` their total. Its standing charge is
+  billed by the day: a card that charges six months or the whole first year to
+  who leaves early makes the old supplier's final bill higher than that.
 - Under the Walloon compensation regime each contract nets its own injection,
   as the regulator rules for a switch during the year (CWaPE communication
   CD-14d03, section 5.1.2): a surplus banked before the switch does not offset

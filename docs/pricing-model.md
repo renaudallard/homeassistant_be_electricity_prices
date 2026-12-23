@@ -1094,6 +1094,13 @@ grants 26,28, and capped a site exporting more than it used below its own energi
 It binds only on a very small connection: around 1.100 kWh a year against a 200 EUR
 credit.
 
+The standing charge a contract left early still owes is not billed. The cards of
+Luminus, TotalEnergies, OCTA+, energie.be, Mega, Elegant, Energy Knights, Frank,
+Belvus and Dots charge a minimum of six months or the whole first year, and
+`_ytd_static_fees` prorates every window by its days, a closed contract's
+included (`price_previous_periods`, `contract_periods.py`): after a switch it is 3 to
+83 EUR short of the final bill on a residential contract left after three months.
+
 The amount is read from the SIGNING month's card (`signing_month_snapshot`), because the
 credit belongs to the product version signed and EnergyVision moved its figure four times
 between March and September 2026.
