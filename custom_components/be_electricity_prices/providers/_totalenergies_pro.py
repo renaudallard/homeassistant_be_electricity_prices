@@ -91,7 +91,7 @@ from .base import (
 # the Dutch "Verbruik     **".
 _SUPPLIER_HEAD_RE = re.compile(r"(?m)^[ \t]*(?:Consommation|Verbruik)[ \t*]*$")
 _ROW_FORMULA_RE = re.compile(
-    rf"\d+(?:\.\d+)?[ \t]*\*[ \t]*BELPEXM_RLP[ \t]*[{SIGN_CHARS}][ \t]*\d+(?:\.\d+)?"
+    rf"(?<![\d.])\d+(?:\.\d+)?[ \t]*\*[ \t]*BELPEXM_RLP[ \t]*[{SIGN_CHARS}][ \t]*\d+(?:\.\d+)?"
 )
 _FIGURES_RE = re.compile(r"\d+,\d+(?:[ \t]+\d+,\d+)*")
 # Four meter rates, the yearly fee and the green energy contribution.

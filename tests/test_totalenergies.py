@@ -45,6 +45,7 @@ from custom_components.be_electricity_prices.cohort import (
 from custom_components.be_electricity_prices.providers import (
     EXTRACTORS,
     _totalenergies_cards,
+    _totalenergies_pro,
     _totalenergies_range,
     totalenergies,
 )
@@ -2817,6 +2818,11 @@ _FLEMISH_FEED_IN = "Injection pour l'électricité en Région flamande\n"
             ),
             _FLEMISH_FEED_IN + "TotalEnergies Injection Variable" + "\n" * 100_000,
             id="feed-in card",
+        ),
+        pytest.param(
+            _totalenergies_pro._ROW_FORMULA_RE.search,
+            "1" * 100_000,
+            id="professional row digits",
         ),
     ],
 )

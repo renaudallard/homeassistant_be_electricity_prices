@@ -194,7 +194,7 @@ _PRINTED_RE: Final = re.compile(
     rf"^({_LEGS})[ \t]+([{SIGN_CHARS}]?)({_PRICE})[ \t]*$", re.MULTILINE
 )
 # "geschatte Belpex: 180,03122", the figure on the same line or the next.
-_ESTIMATE_RE: Final = re.compile(rf"Belpex:[ \t]*\n?[ \t]*({_PRICE})")
+_ESTIMATE_RE: Final = re.compile(rf"Belpex:[ \t]*+(?:\n[ \t]*+)?({_PRICE})")
 # "Vlaamse nutsregulator in november 2026" or "in november,", the year on
 # the next line on the 2027 cards.
 _MONTH_RE: Final = re.compile(
@@ -257,7 +257,7 @@ _FIXED_FEED_IN_HEAD_RE: Final = re.compile(
     r"Injectievergoeding[ \t]+in[ \t]+c€/kWh[ \t]*$", re.MULTILINE
 )
 _PV_RE: Final = re.compile(
-    rf"^Tariefelement analoge meter[ \t]*\+[ \t]*pv[ \t]*€[ \t]*({_NUM})[ \t]*/?[ \t]*kva[ \t]*/[ \t]*jaar",
+    rf"^Tariefelement analoge meter[ \t]*\+[ \t]*pv[ \t]*€[ \t]*({_NUM})[ \t]*+(?:/[ \t]*+)?kva[ \t]*/[ \t]*jaar",
     re.MULTILINE | re.IGNORECASE,
 )
 # The index each formula names, defined in EUR/MWh in the card's footnote,

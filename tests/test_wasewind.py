@@ -888,6 +888,16 @@ async def test_discover_reads_the_year_s_household_tariffs(freezer: Any) -> None
             id="month blanks",
         ),
         pytest.param(
+            lambda: wasewind._ESTIMATE_RE.search("Belpex:" + " " * 200_000),
+            id="estimate blanks",
+        ),
+        pytest.param(
+            lambda: wasewind._PV_RE.search(
+                "Tariefelement analoge meter + pv € 1" + " " * 200_000
+            ),
+            id="pv blanks",
+        ),
+        pytest.param(
             lambda: wasewind._FEE_RE.search("Abonnement € " + " " * 200_000),
             id="fee blanks",
         ),
