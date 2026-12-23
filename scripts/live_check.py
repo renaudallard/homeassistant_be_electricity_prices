@@ -2770,8 +2770,8 @@ _CATALOG_PARTIAL: frozenset[str] = frozenset({"engie"})
 # asks for a residential product with a last_card under that name. A name is
 # one of them only if every contract still sold under it is found that way;
 # it stays registered, so the listing showing it again is not new either.
-# Mega's November 2026 listing dropped Zen Fixed, Dynamic and the SME pair
-# while their cards were published, and the row reported all four every day.
+# Mega's listing left out Zen Fixed, Dynamic and the SME pair on 1 November
+# 2026 while their cards were published, and the row reported all four.
 _CATALOG_OFF_LISTING: dict[str, Callable[[types.ModuleType], set[str]]] = {
     "mega": lambda m: (
         {c.product_name for c in m._CONTRACTS if c.withdrawn is None}

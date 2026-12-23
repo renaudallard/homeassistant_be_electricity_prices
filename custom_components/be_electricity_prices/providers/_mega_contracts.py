@@ -99,10 +99,11 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # ordinary fixed path with no parser change. Its B2B edition never went
     # away, which is why the catalog diff stayed quiet through the gap: the
     # professional contract carries the same product_name and covered the
-    # listing entry for it. It left the listing again with the November 2026
-    # cards, in all three regions, while the fixed-price page still sells it
-    # and the CDN serves its November card under October's name moved a
-    # month, so it is asked for by that name.
+    # listing entry for it. The listing left it out again on 1 November 2026,
+    # in all three regions, and had it back the next day, while the
+    # fixed-price page sold it and the CDN served its November card under
+    # October's name moved a month: it is asked for by that name whenever
+    # the listing leaves it out.
     _ContractDef(
         "mega_zen_fixed",
         "Mega Zen Fixed (3 years)",
@@ -145,9 +146,9 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Off-peak Impact",
         regions=frozenset({REGION_WALLONIA}),
     ),
-    # Dynamic left the listing with the November 2026 cards the same way, in
-    # the two regions still linking it, while the dynamic tariff page still
-    # sells it and the CDN serves its November card in all three.
+    # Dynamic was off the listing on 1 November 2026 the same way, in the two
+    # regions linking it, while the dynamic tariff page sold it and the CDN
+    # served its November card in all three.
     _ContractDef(
         "mega_dynamic",
         "Mega Dynamic",

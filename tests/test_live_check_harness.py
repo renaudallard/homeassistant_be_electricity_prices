@@ -5927,10 +5927,10 @@ def test_a_withdrawn_suppliers_catalog_failure_does_not_set_the_exit_bit() -> No
 
 
 def test_a_product_found_without_the_listing_is_not_reported_gone() -> None:
-    """Mega's November 2026 listing dropped Zen Fixed, Dynamic and the SME
-    pair while their cards stayed on the CDN, where the integration finds
-    them by name, so their absence is no news. A product the listing is the
-    only way to find still is, and a name found again is not new."""
+    """Mega's listing left Zen Fixed, Dynamic and the SME pair out on 1
+    November 2026 while their cards stayed on the CDN, where the integration
+    finds them by name, so their absence is no news. A product the listing is
+    the only way to find still is, and a name found again is not new."""
 
     def _mega(found: set[str]) -> SimpleNamespace:
         async def _discover(_session: Any) -> set[str]:

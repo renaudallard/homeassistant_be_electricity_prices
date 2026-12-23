@@ -71,12 +71,12 @@ name, which their archive is built off and `fetch` asks this month's card
 under: the last card until October ends, then the CDN's stub, which the
 coordinator takes for a withdrawn product's last card being its last. The
 B2B Off-peak Fixed followed on 1 November (see
-[The professional editions](#the-professional-editions)). The November 2026
-listing also dropped Zen Fixed and Dynamic, in every region, while the
-fixed-price and dynamic tariff pages still sell both and the CDN serves their
-November cards. Neither is withdrawn: each carries its October name as
-`last_card`, and `fetch` asks for this month's card under it for as long as
-the listing links none. The live check's catalog row does not report them
+[The professional editions](#the-professional-editions)). On 1 November 2026
+the listing also left out Zen Fixed and Dynamic, in every region, and had both
+back the next day, while the fixed-price and dynamic tariff pages sold them and
+the CDN served their November cards. Neither is withdrawn: each carries its
+October name as `last_card`, and `fetch` asks for this month's card under it
+whenever the listing links none. The live check's catalog row does not report them
 gone, nor the SME pair, whose professional cards are built by name.
 
 The table lists the residential products; the professional editions are
@@ -86,7 +86,7 @@ described under [The professional editions](#the-professional-editions).
 | --- | --- | --- | --- | --- |
 | `mega_smart_fixed` | Mega Smart Fixed (2 years) | `fixed` | all three | flagship fixed product |
 | `mega_smart_flex` | Mega Smart Flex (2 years) | `variable` | all three | monthly-indexed "Flex" |
-| `mega_zen_fixed` | Mega Zen Fixed (3 years) | `fixed` | all three | off the listing for the August 2026 card, and from November 2026, asked for by name |
+| `mega_zen_fixed` | Mega Zen Fixed (3 years) | `fixed` | all three | off the listing at the start of August 2026 and on 1 November 2026; asked for by name then |
 | `mega_online_fixed` | Mega Online Fixed | `fixed` | all three | |
 | `mega_online_flex` | Mega Online Flex | `variable` | all three | |
 | `mega_cosy_fixed` | Mega Cosy Fixed | `fixed` | all three | publishes on a non-1st day |
@@ -94,7 +94,7 @@ described under [The professional editions](#the-professional-editions).
 | `mega_offpeak_fixed` | Mega Off-peak Fixed | `fixed` | all three | retired July 2026, back for the August 2026 card, withdrawn 2026-10-30 |
 | `mega_offpeak_flex` | Mega Off-peak Flex | `variable` | all three | withdrawn 2026-10-30 |
 | `mega_offpeak_impact_var` | Mega Off-peak Impact | `tou_impact` | Wallonia only | CWaPE Tarif réseau IMPACT + SMR3 meter |
-| `mega_dynamic` | Mega Dynamic | `dynamic` | all three | hourly-billed (see below); off the listing from November 2026, asked for by name |
+| `mega_dynamic` | Mega Dynamic | `dynamic` | all three | hourly-billed (see below); off the listing on 1 November 2026; asked for by name then |
 
 Notes on the enumeration:
 
@@ -284,8 +284,8 @@ did before.
    `last_card` is asked for this month's newest card under that name, its months
    moved (`issued_on`, `_mega_days.py`; `_card_in_force`, `mega.py`), on the days the
    listing shows for the others: a withdrawn product, or Zen Fixed and
-   Dynamic, which the November 2026 listing dropped in every region while Mega
-   still sold both and published their cards. A withdrawn product's last month
+   Dynamic, which the listing left out in every region on 1 November 2026 while
+   Mega sold both and published their cards. A withdrawn product's last month
    has no next card of its own to state its index, so Off-peak Flex's October
    2026 settles on the one Smart Flex's November card states
    (`_SETTLES_WITHDRAWN`, `mega.py`): the November cards of all three Flex

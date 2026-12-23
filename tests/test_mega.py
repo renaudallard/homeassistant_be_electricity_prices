@@ -3684,7 +3684,7 @@ def test_off_peak_is_withdrawn() -> None:
     [
         ("mega_offpeak_fixed", ["VL-092026-Offpeak-Bi0109-Fix.pdf"]),
         ("mega_offpeak_flex", ["VL-092026-Offpeak-Bi-Var.pdf"]),
-        # Still sold, but off the listing from November 2026. September had
+        # Still sold, but off the listing on 1 November 2026. September had
         # two cards of it, and the listing linked "-Fixed".
         (
             "mega_zen_fixed",
@@ -3797,8 +3797,8 @@ async def test_a_withdrawn_product_is_asked_for_this_month_by_name(
 async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
     freezer: Any, contract_id: str, card: str
 ) -> None:
-    """The November 2026 listing dropped Zen Fixed and Dynamic while Mega
-    still sold both and published their cards: this month's newest is asked
+    """Mega's listing left Zen Fixed and Dynamic out on 1 November 2026 while
+    Mega sold both and published their cards: this month's newest is asked
     for under the last listed name, moved a month."""
     freezer.move_to("2026-11-18 12:00:00+01:00")
     cards = {f"B2C-VL-112026-{card.format(day)}.pdf": day for day in ("01", "17")}
