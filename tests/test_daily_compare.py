@@ -204,7 +204,9 @@ def test_the_ranking_carries_the_year_to_date_and_is_not_recorded() -> None:
         RankedRow("Luminus Comfy Fixed", 1310.20),
     )
     entry = make_entry(daily_compare=True)
-    sensor = PotentialSavingSensor(_coord(entry, _result(rows=rows)))  # type: ignore[arg-type]
+    # Ran just now: an earlier year's column is left out.
+    result = _result(rows=rows, ran_at=dt_util.utcnow())
+    sensor = PotentialSavingSensor(_coord(entry, result))  # type: ignore[arg-type]
     ranking = sensor.extra_state_attributes["ranking"]
     assert [r.get("ytd_eur") for r in ranking] == [612.40, 708.11, None]
 
@@ -305,11 +307,12 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
         "rows": [own, other],
         # The own label is deliberately NOT here, exactly as build_sweep
         # leaves it: that is the condition the bug lived in.
-        "labels": {"Mega Online Fixed": ("mega", "online_fixed")},
+        "labels": {"Mega Online Fixed": ("mega", "online_fixed", False)},
         "household": SimpleNamespace(
             spot_dict={},
-            today_local=dt_util.now().date(),
-            ytd_from=date(dt_util.now().year, 1, 1),
+            # In January no month has closed, and the gate below is open.
+            today_local=date(2026, 9, 20),
+            ytd_from=date(2026, 1, 1),
             current_snapshot=object(),
             raw_snapshot=object(),
             parsed_snapshot=None,
@@ -332,6 +335,7 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
             return_value=set(),
         ),
         patch.object(compare_engine, "get_extractor", return_value=object()),
+        patch.object(engine, "_sweep_card", AsyncMock()) as sweep_card,
         patch.object(compare_engine, "_sweep_rows", return_value={}),
     ):
         rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
@@ -339,8 +343,9 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
     by_label = {r.label: r for r in rows}
     assert by_label["Eneco Zon & Wind Flex"].ytd == 708.11
     # The alternative still answers to the coverage gate, which an empty
-    # baseline closes: no archived months, no figure.
+    # baseline closes before its card is read: no archived months, no figure.
     assert by_label["Mega Online Fixed"].ytd is None
+    sweep_card.assert_not_awaited()
 
 
 async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figure(
@@ -1443,7 +1448,8 @@ async def test_a_stored_ranking_with_a_year_to_date_does_not_offer_it_again(
         rows=(
             RankedRow("Mega Online Fixed", 1102.75, ytd=812.40),
             RankedRow("Eneco Zon & Wind Flex", 1272.75, is_own=True, ytd=930.10),
-        )
+        ),
+        ran_at=dt_util.utcnow(),
     )
     entry.runtime_data = coord
 
