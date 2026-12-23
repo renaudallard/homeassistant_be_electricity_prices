@@ -913,7 +913,7 @@
     },
     "energy_rate": {
       "name": "Prix de l'énergie",
-      "description": "Donne le prix de l'énergie de chaque mois, registre par registre, selon le régime de TVA de l'entrée, tel que le contrat est facturé sur ses cartes et son index, pour projeter la prochaine facture d'un fournisseur. Un prix qui varie au sein d'un registre est pondéré sur le profil de consommation. Un mois dont l'index ou les prix day-ahead ne sont pas encore tous publiés est calculé sur ceux du dernier mois complet et marqué provisoire. Indique les années dont le profil de consommation propre n'a pas pu être lu à l'instant, et le mois où le contrat a été signé si sa carte n'a pas pu être lue à l'instant.",
+      "description": "Donne le prix de l'énergie de chaque mois, registre par registre, selon le régime de TVA de l'entrée, tel que le contrat est facturé sur ses cartes et son index, pour projeter la prochaine facture d'un fournisseur. Un prix qui varie au sein d'un registre est pondéré sur le profil de consommation. Un mois dont l'index ou les prix day-ahead ne sont pas encore tous publiés est marqué provisoire : l'index du mois en cours est calculé sur ses prix connus à ce jour, et ce qui reste à venir est calculé sur ceux du dernier mois complet. Indique les années dont le profil de consommation propre n'a pas pu être lu à l'instant, et le mois où le contrat a été signé si sa carte n'a pas pu être lue à l'instant.",
       "fields": {
         "entry_id": {
           "name": "ID de l'entrée",

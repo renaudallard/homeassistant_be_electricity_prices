@@ -2044,8 +2044,9 @@ every household, and a Bolt variable month of an entry with a day-ahead
 source is billed on its own index per register, taken on the same hours and the same
 year's profile; a year whose own profile could not be read just now is
 weighted on another year's where one is held, else on none, and listed in
-`profiles_not_read`. An hour still to come with no day-ahead price, or a
-month whose index is not out yet, takes the last closed month's price of its
+`profiles_not_read`. The running month's index is taken on its own prices so
+far, as the live price is. An hour still to come with no day-ahead price, or a
+later month, takes the last closed month's price of its
 register, not that of the running month's first days, and on a Bolt variable
 card that month's register spreads with it. Each month in `months` has
 `month`, `registers`, `provisional` (true for such a month, for a closed

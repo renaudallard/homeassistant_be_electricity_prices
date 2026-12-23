@@ -363,6 +363,71 @@ async def test_a_month_indexed_card_holds_the_latest_index(
     assert months["2027-01"]["provisional"] is True
 
 
+async def test_a_later_month_of_the_quarter_waits_for_a_closed_one(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """On the first of a quarter ComfyFlex's later months took the quarter's
+    first day for their index, 0,05 EUR/kWh too much on 1 April 2026."""
+    freezer.move_to("2026-12-02 12:00:00+01:00")
+    leg = SpotMonthlyRates(factor=1.0, base=0.0, quarter_indexed=True)
+    card = make_snapshot(energy=leg)
+    entry = await _entry(hass, card)
+    spots = _spots(date(2026, 10, 1), date(2026, 12, 3), 0.1, 0.1)
+    with _offline(card, spots=spots):
+        got = await _rates(hass, entry.entry_id, "2026-12-01", "2026-12-31")
+    assert _by_month(got)["2026-12"]["registers"]["single"] == pytest.approx(0.1)
+
+    freezer.move_to("2026-10-01 12:00:00+02:00")
+    september = make_snapshot(
+        energy=SpotMonthlyRates(factor=1.0, base=0.0, index_realised=0.08)
+    )
+    spots = _spots(date(2026, 10, 1), date(2026, 10, 2), 0.3, 0.3)
+    with _offline(card, {date(2026, 9, 1): september}, spots=spots):
+        got = await _rates(hass, entry.entry_id, "2026-10-01", "2026-12-31")
+    months = _by_month(got)
+    assert [m["registers"]["single"] for m in months.values()] == pytest.approx(
+        [0.3, 0.08, 0.08]
+    )
+    assert all(m["provisional"] for m in months.values())
+
+
+async def test_a_stated_index_is_what_the_months_ahead_are_priced_on(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A closed Mega month bills the rates its card states, at an index it
+    names too. The hours' own prices were handed on instead, per register:
+    4,4 c/kWh too much by day and 3,2 too little by night."""
+    freezer.move_to(NOW)
+    card = make_snapshot(energy=SpotMonthlyRates(factor=1.0, base=0.0))
+    november = make_snapshot(
+        energy=VariableRates(
+            current=0.2, peak=0.22, offpeak=0.18, month_indexed=True, index_realised=0.1
+        )
+    )
+    entry = await _entry(hass, card, meter="bi")
+    spots = _spots(NOVEMBER, date(2026, 12, 18), 0.4, 0.02)
+    with _offline(card, {NOVEMBER: november}, spots=spots):
+        got = await _rates(hass, entry.entry_id, "2026-11-01", "2027-01-31")
+    months = _by_month(got)
+    assert months["2026-11"]["registers"] == {"offpeak": 0.18, "peak": 0.22}
+    assert months["2026-11"]["provisional"] is False
+    assert months["2027-01"]["registers"] == {"offpeak": 0.1, "peak": 0.1}
+
+
+async def test_a_price_printed_at_an_earlier_index_is_provisional(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """With no day-ahead source the running month is billed at the printed
+    price, an estimate until the month's index is out."""
+    freezer.move_to(NOW)
+    card = make_snapshot(energy=VariableRates(current=0.27, month_indexed=True))
+    entry = await _entry(hass, card, keyless_spots=False)
+    with _offline(card):
+        got = await _rates(hass, entry.entry_id, "2026-12-01", "2026-12-31")
+    assert got["months"][0]["registers"] == {"single": 0.27}
+    assert got["months"][0]["provisional"] is True
+
+
 async def test_a_closed_month_with_missing_prices_is_provisional(
     hass: HomeAssistant, freezer: Any
 ) -> None:

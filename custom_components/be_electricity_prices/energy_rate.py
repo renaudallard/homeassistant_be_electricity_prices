@@ -453,9 +453,20 @@ async def _walk(
             continue
         card = await card_of(local.date())
         register = _register_for(local, meter, dso_mode, region, day_start=day_start)
-        if _index_open(card.energy, month, running):
+        is_open = _index_open(card.energy, month, running)
+        if is_open:
             held.provisional = True
         spot = _hour_spot(card.energy, local, hour, spots, bucket, means, today, curve)
+        # The index the card itself states, over the hour's own price: a Mega
+        # card bills its stated rates, and handed on the hours' prices of
+        # each register, day too dear and night too cheap.
+        settled = getattr(card.energy, "index_realised", None)
+        if settled is not None:
+            spot = settled
+        elif is_open and month > running:
+            # A later month of the running quarter: the quarter's first days
+            # are no index for it.
+            spot = None
         if spot is not None:
             held.spot[register] = held.spot.get(register, 0.0) + weight * spot
             held.spot_weight[register] = held.spot_weight.get(register, 0.0) + weight

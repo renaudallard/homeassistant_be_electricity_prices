@@ -913,7 +913,7 @@
     },
     "energy_rate": {
       "name": "Energieprijs",
-      "description": "Geeft de energieprijs van elke maand, register per register, volgens de btw-regeling van de invoer, zoals het contract op zijn tariefkaarten en index gefactureerd wordt, om de komende factuur van een leverancier te ramen. Een prijs die binnen een register varieert, wordt gewogen met het verbruiksprofiel. Een maand waarvan de index of de day-ahead-prijzen nog niet allemaal gepubliceerd zijn, krijgt die van de laatste volledige maand en is voorlopig. Noemt de jaren waarvan het eigen verbruiksprofiel zonet niet gelezen kon worden, en de maand waarin het contract werd ondertekend als de kaart daarvan zonet niet gelezen kon worden.",
+      "description": "Geeft de energieprijs van elke maand, register per register, volgens de btw-regeling van de invoer, zoals het contract op zijn tariefkaarten en index gefactureerd wordt, om de komende factuur van een leverancier te ramen. Een prijs die binnen een register varieert, wordt gewogen met het verbruiksprofiel. Een maand waarvan de index of de day-ahead-prijzen nog niet allemaal gepubliceerd zijn, is voorlopig: de index van de lopende maand wordt berekend op haar prijzen tot nu toe, en wat nog moet komen krijgt de prijs van de laatste volledige maand. Noemt de jaren waarvan het eigen verbruiksprofiel zonet niet gelezen kon worden, en de maand waarin het contract werd ondertekend als de kaart daarvan zonet niet gelezen kon worden.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",

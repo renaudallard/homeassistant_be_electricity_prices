@@ -913,7 +913,7 @@
     },
     "energy_rate": {
       "name": "Energiepreis",
-      "description": "Gibt den Energiepreis jedes Monats an, Register für Register, nach der MwSt.-Regelung des Eintrags, wie der Vertrag auf seinen Tarifkarten und seinem Index abgerechnet wird, um die kommende Rechnung eines Lieferanten hochzurechnen. Ein Preis, der sich innerhalb eines Registers ändert, wird mit dem Lastprofil gewichtet. Ein Monat, dessen Index oder Day-Ahead-Preise noch nicht alle veröffentlicht sind, wird mit denen des letzten vollständigen Monats berechnet und als vorläufig markiert. Nennt die Jahre, deren eigenes Lastprofil gerade nicht gelesen werden konnte, und den Monat der Vertragsunterzeichnung, wenn dessen Karte gerade nicht gelesen werden konnte.",
+      "description": "Gibt den Energiepreis jedes Monats an, Register für Register, nach der MwSt.-Regelung des Eintrags, wie der Vertrag auf seinen Tarifkarten und seinem Index abgerechnet wird, um die kommende Rechnung eines Lieferanten hochzurechnen. Ein Preis, der sich innerhalb eines Registers ändert, wird mit dem Lastprofil gewichtet. Ein Monat, dessen Index oder Day-Ahead-Preise noch nicht alle veröffentlicht sind, wird als vorläufig markiert: Der Index des laufenden Monats wird aus seinen bisherigen Preisen berechnet, und was noch aussteht, wird mit denen des letzten vollständigen Monats berechnet. Nennt die Jahre, deren eigenes Lastprofil gerade nicht gelesen werden konnte, und den Monat der Vertragsunterzeichnung, wenn dessen Karte gerade nicht gelesen werden konnte.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",
