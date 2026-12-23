@@ -3631,6 +3631,15 @@ async def test_compare_solar_requires_volumes_without_an_injection_meter(
         )
         assert result["step_id"] == "compare_solar"
         assert result["errors"] == {"whatif_consumption_kwh": "invalid_number"}
+        # One volume alone was dropped without a word on the entry's own regime.
+        for alone in ("whatif_consumption_kwh", "whatif_injection_kwh"):
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"solar_regime": "compensation", alone: 4000}
+            )
+            assert result["step_id"] == "compare_solar"
+            assert result["errors"] == {
+                "whatif_consumption_kwh": "whatif_volumes_required"
+            }
         # Keeping the entry's own regime needs no volumes.
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"solar_regime": "compensation"}

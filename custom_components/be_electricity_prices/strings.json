@@ -336,7 +336,7 @@
       "compensation_kva_missing": "[%key:component::be_electricity_prices::config::error::compensation_kva_missing%]",
       "invalid_number": "[%key:component::be_electricity_prices::config::error::invalid_number%]",
       "supplier_region_unavailable": "This supplier does not sell residential electricity in the selected region. Pick a different supplier or region.",
-      "whatif_volumes_required": "Quoting a different regime needs your yearly consumption and injection in kWh: this entry has no injection meter wired, so they cannot be read from your meters.",
+      "whatif_volumes_required": "Fill in both yearly volumes in kWh, consumption and injection: this entry has no injection meter wired, so they cannot be read from your meters. Leave both empty only when you keep the entry's own regime.",
       "switch_date_outside_year": "The switch date must fall between 2 January and today.",
       "switch_date_before_last": "The switch date must be after the last switch recorded this year.",
       "switch_date_before_start": "The switch date must be after the start date of the contract you are leaving.",

@@ -336,7 +336,7 @@
       "compensation_kva_missing": "Het Waalse prosumententarief van het compensatieregime wordt op het omvormervermogen berekend: vul het in kVA in.",
       "invalid_number": "Typ een getal met een decimale komma of punt, zoals 0,25, binnen wat dit veld aanneemt. Een prijs in EUR/kWh getypt in c€/kWh is honderd keer te hoog.",
       "supplier_region_unavailable": "Deze leverancier biedt geen residentiële elektriciteit aan in de gekozen regio. Kies een andere leverancier of regio.",
-      "whatif_volumes_required": "Een ander regime offreren vereist je jaarlijkse afname en injectie in kWh: aan deze invoer is geen injectiemeter gekoppeld, dus ze kunnen niet uit je meters gelezen worden.",
+      "whatif_volumes_required": "Vul beide jaarvolumes in kWh in, afname en injectie: aan deze invoer is geen injectiemeter gekoppeld, dus ze kunnen niet uit je meters gelezen worden. Laat ze enkel allebei leeg als je het regime van de invoer behoudt.",
       "switch_date_outside_year": "De wisseldatum moet tussen 2 januari en vandaag liggen.",
       "switch_date_before_last": "De wisseldatum moet na de laatste geregistreerde wissel van dit jaar liggen.",
       "switch_date_before_start": "De wisseldatum moet na de startdatum liggen van het contract dat je verlaat.",

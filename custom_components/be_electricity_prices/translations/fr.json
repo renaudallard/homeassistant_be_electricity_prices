@@ -336,7 +336,7 @@
       "compensation_kva_missing": "Le tarif prosumer wallon du régime de compensation est calculé sur la puissance de l'onduleur : indiquez-la en kVA.",
       "invalid_number": "Saisissez un nombre avec une virgule ou un point décimal, par exemple 0,25, dans les limites de ce champ. Un prix en EUR/kWh saisi en c€/kWh est cent fois trop élevé.",
       "supplier_region_unavailable": "Ce fournisseur ne vend pas d'électricité résidentielle dans la région sélectionnée. Choisissez un autre fournisseur ou une autre région.",
-      "whatif_volumes_required": "Chiffrer un autre régime demande vos volumes annuels prélevés et injectés en kWh : aucun compteur d'injection n'est associé à cette entrée, ils ne peuvent donc pas être lus.",
+      "whatif_volumes_required": "Indiquez les deux volumes annuels en kWh, prélevé et injecté : aucun compteur d'injection n'est associé à cette entrée, ils ne peuvent donc pas être lus. Laissez-les vides tous les deux uniquement si vous gardez le régime de l'entrée.",
       "switch_date_outside_year": "La date du changement doit se situer entre le 2 janvier et aujourd'hui.",
       "switch_date_before_last": "La date du changement doit suivre le dernier changement enregistré cette année.",
       "switch_date_before_start": "La date du changement doit suivre la date de début du contrat que vous quittez.",

@@ -487,11 +487,16 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
             )
             if errors:
                 user_input = {k: v for k, v in user_input.items() if k not in errors}
-            elif picked != stored and ask_volumes and any(v is None for v in typed):
+            elif ask_volumes and (
+                any(v is None for v in typed)
+                if picked != stored
+                else typed.count(None) == 1
+            ):
                 # Refuse rather than quietly quoting the override off a
                 # possibly-netted register: the error names what is
                 # missing, where silently dropping the override would look
-                # exactly like the picker not working.
+                # exactly like the picker not working. One volume alone is
+                # no more use on the entry's own regime, and was dropped.
                 errors[CONF_WHATIF_CONSUMPTION_KWH] = "whatif_volumes_required"
             else:
                 self._compare.update(user_input)
