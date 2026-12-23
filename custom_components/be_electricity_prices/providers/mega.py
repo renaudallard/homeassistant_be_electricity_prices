@@ -667,7 +667,7 @@ async def fetch_for_month(
         return None
     contract = _CONTRACTS_BY_ID[contract_id]
     region_code = _REGION_TO_CODE.get(region)
-    if region_code is None:
+    if region_code is None or year_month < contract.first_card:
         return None
     urls = await _archive_pdf_urls(session, contract, region_code, year_month)
     if not urls:
@@ -725,7 +725,7 @@ async def fetch_on_day(
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     region_code = _REGION_TO_CODE.get(region)
-    if contract is None or region_code is None:
+    if contract is None or region_code is None or day < contract.first_card:
         return None
     first = day.replace(day=1)
     urls = await _archive_pdf_urls(

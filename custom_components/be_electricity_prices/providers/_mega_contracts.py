@@ -70,6 +70,9 @@ class _ContractDef:
     # (that is what hid Zen Fixed's return), while a listed one has to, or it
     # is reported as new every day.
     b2b_listed: bool = False
+    # The month of its first card. The CDN is asked for none before it: the
+    # daily archive run looks again for every month it holds no row for.
+    first_card: date = date.min
     # The first day Mega no longer sold it (``Contract.withdrawn``).
     withdrawn: date | None = None
     # The name past the region code of the last card the listing linked,
@@ -257,6 +260,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         file_family="SME",
         file_variant="-Fixed",
         b2b_listed=True,
+        first_card=date(2026, 9, 1),
     ),
     _ContractDef(
         "mega_pro_sme_flex",
@@ -266,6 +270,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         segment="B2B",
         file_family="SME",
         b2b_listed=True,
+        first_card=date(2026, 9, 1),
     ),
 )
 

@@ -2660,6 +2660,26 @@ async def test_this_months_sme_card_is_the_one_the_listing_links(
     assert cdn.read == [december.format(read)]
 
 
+@pytest.mark.parametrize("contract", ["mega_pro_sme_fixed", "mega_pro_sme_flex"])
+async def test_no_sme_card_is_asked_for_from_before_mega_sold_them(
+    contract: str,
+) -> None:
+    """Mega filed the first of September 2026. The daily archive run looks for
+    every month of the last year it holds no row for, and asked for two to
+    four names in each of them, every day."""
+    now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 12, 23)))
+    with _cdn({}) as cdn, now:
+        for asked in (
+            mega_mod.fetch_for_month(None, contract, "wallonia", date(2026, 8, 1)),  # type: ignore[arg-type]
+            mega_mod.fetch_on_day(None, contract, "wallonia", date(2026, 8, 31)),  # type: ignore[arg-type]
+        ):
+            assert await asked is None
+        assert not cdn.asked and not cdn.read
+        september = date(2026, 9, 1)
+        await mega_mod.fetch_for_month(None, contract, "wallonia", september)  # type: ignore[arg-type]
+        assert cdn.asked
+
+
 def test_an_sme_card_takes_its_discount_off_the_first_year() -> None:
     """ "une reduction de 1,3 c/kWh (HTVA) sur le prix de l'energie [...] et
     d'une reduction de 180 EUR (HTVA) sur la redevance fixe [...] plafonne a
