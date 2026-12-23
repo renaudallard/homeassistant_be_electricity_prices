@@ -106,7 +106,7 @@ async def test_a_night_circuit_tracks_no_peak_and_is_billed_none(
     Antwerpen, and 130,92 on the 2,5 kW minimum with the sensor cleared or a
     fixed peak stated. Every path prices the charge off the billed peak."""
     freezer.move_to("2026-10-23 12:00:00+02:00")
-    hass.states.async_set(_PEAK, "5.2", {"unit_of_measurement": "kW"})
+    hass.states.async_set(_PEAK, "6.4", {"unit_of_measurement": "kW"})
     billed: dict[str, float] = {}
     for label, entry in (
         ("main", _flemish("mono", capacity_mode="sensor", capacity_peak_sensor=_PEAK)),
@@ -131,7 +131,7 @@ async def test_a_night_circuit_tracks_no_peak_and_is_billed_none(
             assert coord._peak_kw == 0.0, label
             assert coord._peak_history == {}, label
     assert billed == {
-        "main": pytest.approx((6.0 + 5.2) / 2),
+        "main": pytest.approx((6.0 + 6.4) / 2),
         "night": 0.0,
         "night, sensor cleared": 0.0,
         "night, fixed": 0.0,
@@ -385,7 +385,7 @@ async def test_the_tick_publishes_the_months_it_averages(
     coord._set_snapshot(_card())
     coord._peak_month = date(2026, 12, 1)
     coord._peak_history = {"2025-12-01": 9.0, "2026-08-01": 4.2, "2026-11-01": 12.1}
-    hass.states.async_set(_PEAK, "6.3", {"unit_of_measurement": "kW"})
+    hass.states.async_set(_PEAK, "8.3", {"unit_of_measurement": "kW"})
     coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
     with (
         patch(
@@ -403,10 +403,10 @@ async def test_the_tick_publishes_the_months_it_averages(
     assert data.capacity_peak_window == {
         "2026-08-01": 4.2,
         "2026-11-01": 12.1,
-        "2026-12-01": 6.3,
+        "2026-12-01": 8.3,
     }
     assert data.capacity_peak_months == 3
-    assert data.capacity_billed_peak_kw == pytest.approx((4.2 + 12.1 + 6.3) / 3)
+    assert data.capacity_billed_peak_kw == pytest.approx((4.2 + 12.1 + 8.3) / 3)
 
 
 async def test_the_tick_reads_the_areas_sheet_and_the_year_before_it(

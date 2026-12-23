@@ -988,7 +988,7 @@ async def test_the_digital_meter_is_billed_on_its_own_months(
     coord: Any = SimpleNamespace(
         hass=hass,
         entry=_entry(analog_meter=False, analog_meter_replaced="2026-07-15"),
-        _peak_kw=3.8,
+        _peak_kw=5.8,
         _peak_month=date(2026, 10, 1),
         _peak_history=dict(history),
     )
@@ -998,9 +998,9 @@ async def test_the_digital_meter_is_billed_on_its_own_months(
     coord._peak_window = lambda: _PeakMixin._peak_window(coord)
     await _PeakMixin._track_monthly_peak(coord)
     assert coord._peak_history == history
-    assert _PeakMixin._peak_terms(coord) == [4.6, 5.2, 4.9, 3.8]
+    assert _PeakMixin._peak_terms(coord) == [4.6, 5.2, 4.9, 5.8]
     coord.entry = _entry(analog_meter=False, analog_meter_replaced=None)
-    assert _PeakMixin._peak_terms(coord) == [7.5, 6.1, 4.6, 5.2, 4.9, 3.8]
+    assert _PeakMixin._peak_terms(coord) == [7.5, 6.1, 4.6, 5.2, 4.9, 5.8]
 
 
 def test_the_help_does_not_clear_a_day_of_last_year() -> None:

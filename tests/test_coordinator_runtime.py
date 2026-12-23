@@ -7248,14 +7248,14 @@ async def test_billed_peak_averages_the_last_twelve_months(
         f"2025-{m:02d}-01": kw
         for m, kw in zip(range(6, 12), [6.0, 5.5, 4.5, 3.5, 3.0, 2.8], strict=True)
     }
-    hass.states.async_set(entity_id, "4.0", {"unit_of_measurement": "kW"})
+    hass.states.async_set(entity_id, "5.0", {"unit_of_measurement": "kW"})
 
     await coord._track_monthly_peak()
 
-    assert coord._peak_kw == 4.0  # this month, raw
+    assert coord._peak_kw == 5.0  # this month, raw
     # Every month clears the 2.5 kW floor, so the per-month Max is a no-op:
-    # (6.0 + 5.5 + 4.5 + 3.5 + 3.0 + 2.8 + 4.0) / 7
-    assert coord._billed_peak_kw() == pytest.approx(29.3 / 7)
+    # (6.0 + 5.5 + 4.5 + 3.5 + 3.0 + 2.8 + 5.0) / 7
+    assert coord._billed_peak_kw() == pytest.approx(30.3 / 7)
 
 
 async def test_billed_peak_floors_each_month_before_averaging(
@@ -7305,9 +7305,21 @@ async def test_billed_peak_ignores_the_unmeasured_running_month(
 
     assert coord._billed_peak_kw() == pytest.approx(6.0)
 
-    # Once the month HAS a reading it counts, even a low one.
-    coord._peak_kw = 1.0
+    # Its first readings are not its peak either: it counts once they reach
+    # the mean of the closed months.
+    for reading in (0.4, 1.0, 5.9):
+        coord._peak_kw = reading
+        assert coord._billed_peak_kw() == pytest.approx(6.0)
+    coord._peak_kw = 8.0
+    assert coord._billed_peak_kw() == pytest.approx((6 * 6.0 + 8.0) / 7)
+    # Closed, it counts at its own peak, however low.
+    coord._peak_history["2026-04-01"] = 1.0
+    coord._peak_kw = 0.4
     assert coord._billed_peak_kw() == pytest.approx((6 * 6.0 + 2.5) / 7)
+    # With no month closed yet it is all there is.
+    coord._peak_history = {}
+    coord._peak_kw = 3.1
+    assert coord._billed_peak_kw() == pytest.approx(3.1)
 
 
 async def test_months_counted_matches_the_months_actually_averaged(
@@ -7331,10 +7343,11 @@ async def test_months_counted_matches_the_months_actually_averaged(
     assert len(coord._peak_terms()) == 6
     assert coord._billed_peak_kw() == pytest.approx(6.0)
 
-    # A reading arrives: the seventh term joins both the mean and the count.
-    coord._peak_kw = 1.0
+    # Its peak reaches the mean: the seventh term joins both the mean and the
+    # count.
+    coord._peak_kw = 7.0
     assert len(coord._peak_terms()) == 7
-    assert coord._billed_peak_kw() == pytest.approx((6 * 6.0 + 2.5) / 7)
+    assert coord._billed_peak_kw() == pytest.approx((6 * 6.0 + 7.0) / 7)
 
     # Nothing anywhere: the floor is returned without averaging anything.
     coord._peak_history = {}
@@ -7348,8 +7361,8 @@ async def test_the_peak_window_lists_the_months_averaged(
 ) -> None:
     """monthly_peaks_kw names each month the mean takes, in date order and as
     measured (#222): a month out of the twelve is left out, one below the
-    floor shows its own reading, and the running month joins once it has
-    one."""
+    floor shows its own reading, and the running month joins once its peak
+    reaches the others' mean."""
     freezer.move_to("2026-12-21 12:00:00+01:00")
     entry = _flanders_sensor_entry("sensor.house_power")
     entry.add_to_hass(hass)
@@ -7437,15 +7450,15 @@ async def test_month_rollover_banks_the_closed_month_and_prunes(
     coord._peak_kw = 7.0
 
     freezer.move_to("2026-01-05 12:00:00+01:00")
-    hass.states.async_set(entity_id, "1.0", {"unit_of_measurement": "kW"})
+    hass.states.async_set(entity_id, "4.0", {"unit_of_measurement": "kW"})
     await coord._track_monthly_peak()
 
     assert "2025-12-01" in coord._peak_history
     assert coord._peak_history["2025-12-01"] == 7.0
     assert len(coord._peak_history) == 12
-    assert coord._peak_terms() == [3.0] * 10 + [7.0, 1.0]  # January 2025 out
+    assert coord._peak_terms() == [3.0] * 10 + [7.0, 4.0]  # January 2025 out
     assert coord._peak_month == date(2026, 1, 1)
-    assert coord._peak_kw == 1.0
+    assert coord._peak_kw == 4.0
 
 
 async def test_each_closed_month_is_billed_on_its_own_mean(
@@ -7465,7 +7478,7 @@ async def test_each_closed_month_is_billed_on_its_own_mean(
     months = ["2025-12-01"] + [f"2026-{m:02d}-01" for m in range(1, 12)]
     coord._peak_history = dict(zip(months, peaks, strict=True)) | {"garbage": 9.0}
     coord._peak_month = date(2026, 12, 1)
-    coord._peak_kw = 3.0
+    coord._peak_kw = 4.0
 
     billed = coord._billed_peaks_by_month()
 
@@ -7473,10 +7486,10 @@ async def test_each_closed_month_is_billed_on_its_own_mean(
     assert list(billed) == months[1:]
     assert billed["2026-11-01"] == pytest.approx(sum(floored) / 12)
     # November 2025 was never banked: it counts at today's mean.
-    today_kw = (sum(floored[1:]) + 3.0) / 12
+    today_kw = (sum(floored[1:]) + 4.0) / 12
     assert billed["2026-10-01"] == pytest.approx((sum(floored[:11]) + today_kw) / 12)
     # December's running mean leaves December 2025 out and takes its own peak.
-    assert coord._billed_peak_kw() == pytest.approx((sum(floored[1:]) + 3.0) / 12)
+    assert coord._billed_peak_kw() == pytest.approx((sum(floored[1:]) + 4.0) / 12)
 
 
 async def test_the_tick_bills_each_closed_month_on_its_own_peak(
@@ -7682,7 +7695,8 @@ async def test_a_tick_in_fixed_mode_keeps_the_measured_months(
     freezer.move_to("2026-09-10 12:00:00+02:00")
     hass.states.async_set(sensor, "4.0", {"unit_of_measurement": "kW"})
     await coord._track_monthly_peak()
-    assert len(coord._peak_terms()) == 9
+    # September is under the mean of the eight, so it waits for its end.
+    assert len(coord._peak_terms()) == 8
 
     hass.config_entries.async_update_entry(
         entry, data={**data, "capacity_mode": "fixed", "capacity_fixed_kw": 5.0}
@@ -7699,7 +7713,7 @@ async def test_a_tick_in_fixed_mode_keeps_the_measured_months(
     await coord._track_monthly_peak()
     # September was banked on the rollover, and fixed mode banked nothing.
     assert coord._peak_history == {**measured, "2026-09-01": 4.0}
-    assert coord._billed_peak_kw() == pytest.approx((3 * 6.0 + 6 * 4.0 + 2.6) / 10)
+    assert coord._billed_peak_kw() == pytest.approx((3 * 6.0 + 6 * 4.0) / 9)
 
 
 def _peak_blob_from_0_28_5() -> dict[str, object]:

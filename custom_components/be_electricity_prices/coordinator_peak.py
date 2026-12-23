@@ -285,11 +285,13 @@ class _PeakMixin:
     def _peak_terms(self) -> list[float]:
         """The monthly peaks that go into the mean, newest last.
 
-        Only count the in-progress month once it HAS a measurement. It is
-        reset to 0 on the local 1st, and a zero floored to 2.5 is not a
-        measured peak: including it dropped the twelve-term mean at every
-        rollover, stepping capacity_cost and current_year_cost down for the
-        first hours of every month and back up as the month accrued. This is
+        Only count the in-progress month once its peak has reached the mean
+        of the others. It is reset to 0 on the local 1st and builds up over
+        the month, so what it reads before is not the month's peak: including
+        it dropped the mean at every rollover, stepping capacity_cost and
+        current_year_cost down for the first days of every month and back up
+        as the month accrued, by a fifth in an entry's first months. A month
+        that stays under the mean joins it when it closes. This is
         the same rule ``_billed_peak_kw`` documents for a month that was never
         measured, and for the same reason: Fluvius estimates a missing month
         as the mean of the validated ones, and inserting a set's own mean
@@ -299,7 +301,7 @@ class _PeakMixin:
         The count is published as ``capacity_peak_months``, so it has to come
         from here rather than be recomputed at the call site: reporting
         ``len(self._peak_history) + 1`` claimed a month the mean had not taken
-        for as long as the in-progress one stayed unmeasured. None in fixed
+        for as long as the in-progress one stayed out of it. None in fixed
         mode, which bills the configured kW and takes no mean, whatever
         measured months it keeps for a return to the sensor.
 
@@ -318,8 +320,12 @@ class _PeakMixin:
             return {}
         month = self._running_month()
         peaks = self._window_peaks(month)
+        peaks.pop(month.isoformat(), None)
         if self._peak_kw > 0.0:
-            peaks[month.isoformat()] = self._peak_kw
+            floor = capacity_floor_kw()
+            closed = [max(kw, floor) for kw in peaks.values()]
+            if not closed or max(self._peak_kw, floor) >= sum(closed) / len(closed):
+                peaks[month.isoformat()] = self._peak_kw
         return peaks
 
     def _running_month(self) -> date:
