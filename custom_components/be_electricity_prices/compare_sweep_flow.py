@@ -116,6 +116,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
 
     _sweep: dict[str, Any]
     _sweep_task: asyncio.Task[Any] | None = None
+    _ytd_task: asyncio.Task[Any] | None = None
 
     async def async_step_compare_all(
         self, user_input: dict[str, Any] | None = None
@@ -398,21 +399,44 @@ class _SweepStepsMixin(_CompareStepsMixin):
     async def async_step_compare_all_ytd(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Fill the year-to-date column, then show the table.
+        """Fill the year-to-date column behind a progress step, then show the
+        table.
 
         The pass itself lives on the engine, because the scheduled sweep runs
-        the same one: see ``_SweepEngine.fill_ytd_column``.
+        the same one: see ``_SweepEngine.fill_ytd_column``. As a task, since
+        with the months' cards not cached it reads several hundred of them: in
+        one request, a proxy that gives up on a silent one cancelled the pass
+        and showed an error in the table's place.
         """
         from .coordinator import BePricesCoordinator
 
-        reason = await self._ensure_household()
-        if reason is not None:
-            return self.async_abort(reason=reason)
-        # The same coordinator _ensure_household just resolved, for its spot
-        # cache: the pass credits a spot-indexed feed-in off it.
-        coord = getattr(self.config_entry, "runtime_data", None)
-        if not isinstance(coord, BePricesCoordinator):
-            return self.async_abort(reason="compare_all_entry_reloading")
-        self._sweep["rows"] = await self._engine.fill_ytd_column(self._sweep, coord)
+        if self._ytd_task is None:
+            reason = await self._ensure_household()
+            if reason is not None:
+                return self.async_abort(reason=reason)
+            # The same coordinator _ensure_household just resolved, for its
+            # spot cache: the pass credits a spot-indexed feed-in off it.
+            coord = getattr(self.config_entry, "runtime_data", None)
+            if not isinstance(coord, BePricesCoordinator):
+                return self.async_abort(reason="compare_all_entry_reloading")
+            self._ytd_task = self.hass.async_create_task(
+                self._engine.fill_ytd_column(self._sweep, coord),
+                "be_electricity_prices ranking year to date",
+                # Not eagerly, for the reason the sweep gives.
+                eager_start=False,
+            )
+        if not self._ytd_task.done():
+            return self.async_show_progress(
+                step_id="compare_all_ytd",
+                progress_action="pricing_year",
+                progress_task=self._ytd_task,
+            )
+        task, self._ytd_task = self._ytd_task, None
+        try:
+            self._sweep["rows"] = task.result()
+        except Exception:  # the annual ranking still stands
+            _LOGGER.exception(
+                "Year-to-date column failed for %s", self.config_entry.title
+            )
         self._sweep["ytd_done"] = True
-        return await self.async_step_compare_all_result()
+        return self.async_show_progress_done(next_step_id="compare_all_result")

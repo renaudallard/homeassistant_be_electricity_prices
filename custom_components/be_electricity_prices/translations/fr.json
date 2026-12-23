@@ -748,7 +748,8 @@
       }
     },
     "progress": {
-      "sweeping": "{priced} contrats sur {total} calculés. Les fiches les plus rapides sont récupérées en premier : une pause est un fournisseur lent, pas un blocage.\n\n{ranking}"
+      "sweeping": "{priced} contrats sur {total} calculés. Les fiches les plus rapides sont récupérées en premier : une pause est un fournisseur lent, pas un blocage.\n\n{ranking}",
+      "pricing_year": "Calcul de l'année jusqu'ici sur la carte de chaque contrat pour chaque mois. La première fois, ces cartes sont récupérées et cela peut prendre quelques minutes."
     }
   },
   "selector": {

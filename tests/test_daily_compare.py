@@ -37,6 +37,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices.compare_table import (
@@ -54,6 +55,16 @@ from tests import device_info_field, make_entry
 from tests.harness import MockConfigEntry
 
 _RAN_AT = datetime(2026, 8, 30, 3, 17, tzinfo=dt_util.UTC)
+
+
+async def _past_progress(hass: Any, result: Any) -> Any:
+    """The first step after the progress steps of an options flow."""
+    for _ in range(400):
+        if result["type"] is not FlowResultType.SHOW_PROGRESS:
+            break
+        await hass.async_block_till_done()
+        result = await hass.config_entries.options.async_configure(result["flow_id"])
+    return result
 
 
 def _result(**kw: Any) -> DailyCompare:
@@ -1362,13 +1373,7 @@ async def test_refresh_box_reprices_instead_of_serving_the_stored_rows(
         # It really swept: a progress step is the proof, since the stored
         # path never reaches one.
         saw_progress = result["type"] is data_entry_flow.FlowResultType.SHOW_PROGRESS
-        for _ in range(400):
-            if result["type"] is not data_entry_flow.FlowResultType.SHOW_PROGRESS:
-                break
-            await hass.async_block_till_done()
-            result = await hass.config_entries.options.async_configure(
-                result["flow_id"]
-            )
+        result = await _past_progress(hass, result)
         assert saw_progress
         assert result["step_id"] == "compare_all_result"
         # Freshly priced rows, so the stored run's timestamp is gone.
@@ -1402,6 +1407,9 @@ async def test_year_to_date_works_on_a_stored_ranking(hass: Any) -> None:
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"with_ytd": True}
     )
+    # Behind a progress step, not in one silent request a proxy gives up on.
+    assert result["type"] is data_entry_flow.FlowResultType.SHOW_PROGRESS
+    result = await _past_progress(hass, result)
     assert result["type"] is data_entry_flow.FlowResultType.FORM
     assert result["step_id"] == "compare_all_result"
     # Having run, the pass does not offer itself again.
@@ -1574,8 +1582,6 @@ async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(
     from dataclasses import replace
     from unittest.mock import AsyncMock, patch
 
-    from homeassistant import data_entry_flow
-
     from custom_components.be_electricity_prices.providers import EXTRACTORS
     from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
 
@@ -1601,17 +1607,12 @@ async def test_refresh_after_the_year_to_date_pass_keeps_the_own_row(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"with_ytd": True}
         )
+        result = await _past_progress(hass, result)
         assert result["step_id"] == "compare_all_result"
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"refresh": True}
         )
-        for _ in range(400):
-            if result["type"] is not data_entry_flow.FlowResultType.SHOW_PROGRESS:
-                break
-            await hass.async_block_till_done()
-            result = await hass.config_entries.options.async_configure(
-                result["flow_id"]
-            )
+        result = await _past_progress(hass, result)
         assert result["step_id"] == "compare_all_result"
 
     ranking = result["description_placeholders"]["ranking"]
@@ -2081,7 +2082,6 @@ async def test_a_new_dialog_sweep_prices_the_cards_published_since_the_last_one(
 ) -> None:
     """The dialog read the same scratch, so a ranking opened again days later
     in the same Home Assistant session re-priced the old cards."""
-    from homeassistant import data_entry_flow
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
     from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
@@ -2091,13 +2091,7 @@ async def test_a_new_dialog_sweep_prices_the_cards_published_since_the_last_one(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
-        for _ in range(400):
-            if result["type"] is not data_entry_flow.FlowResultType.SHOW_PROGRESS:
-                break
-            await hass.async_block_till_done()
-            result = await hass.config_entries.options.async_configure(
-                result["flow_id"]
-            )
+        result = await _past_progress(hass, result)
         assert result["step_id"] == "compare_all_result"
         placeholders = result["description_placeholders"]
         assert placeholders is not None

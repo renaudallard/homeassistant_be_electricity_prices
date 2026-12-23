@@ -748,7 +748,8 @@
       }
     },
     "progress": {
-      "sweeping": "{priced} van {total} contracten berekend. De snelste kaarten worden eerst opgehaald: een pauze is een trage leverancier, geen blokkade.\n\n{ranking}"
+      "sweeping": "{priced} van {total} contracten berekend. De snelste kaarten worden eerst opgehaald: een pauze is een trage leverancier, geen blokkade.\n\n{ranking}",
+      "pricing_year": "Dit jaar tot nu toe wordt berekend op de kaart van elk contract van elke maand. De eerste keer worden die kaarten opgehaald en kan dat enkele minuten duren."
     }
   },
   "selector": {

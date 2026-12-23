@@ -748,7 +748,8 @@
       }
     },
     "progress": {
-      "sweeping": "Priced {priced} of {total} contracts. The fastest cards are fetched first, so the slowest suppliers arrive last and a pause is one of them, not a stall.\n\n{ranking}"
+      "sweeping": "Priced {priced} of {total} contracts. The fastest cards are fetched first, so the slowest suppliers arrive last and a pause is one of them, not a stall.\n\n{ranking}",
+      "pricing_year": "Pricing this year so far on each contract's own card of each month. The first time, those cards are fetched and it can take a few minutes."
     }
   },
   "selector": {

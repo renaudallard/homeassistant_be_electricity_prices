@@ -748,7 +748,8 @@
       }
     },
     "progress": {
-      "sweeping": "{priced} von {total} Verträgen berechnet. Die schnellsten Tarifkarten zuerst: eine Pause ist ein langsamer Anbieter, keine Blockade.\n\n{ranking}"
+      "sweeping": "{priced} von {total} Verträgen berechnet. Die schnellsten Tarifkarten zuerst: eine Pause ist ein langsamer Anbieter, keine Blockade.\n\n{ranking}",
+      "pricing_year": "Das bisherige Jahr wird auf der Tarifkarte jedes Vertrags für jeden Monat berechnet. Beim ersten Mal werden diese Karten abgerufen, was einige Minuten dauern kann."
     }
   },
   "selector": {
