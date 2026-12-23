@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import logging
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
@@ -94,6 +95,11 @@ def _text_cache_dir() -> Path:
 
 
 _TEXT_CACHE = _text_cache_dir()
+
+# pdfminer logs every token it reads at DEBUG, which the harness turns on for
+# a run with captured logs: a Frank card took over 60 s to lay out instead of
+# 15, past the test timeout whenever the text cache was cold.
+logging.getLogger("pdfminer").setLevel(logging.INFO)
 
 
 def compare_page_sources() -> dict[str, str]:
