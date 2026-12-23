@@ -38,8 +38,9 @@ coordinator's persistent cache) and pushes ``mean`` rows through
 Two entry points:
 
 * :func:`backfill_range`: service-call path. Always runs over the
-  requested range; with ``clear=True`` deletes the range first so a
-  user who fixed their tariff card can redo a window.
+  requested range, so a user who fixed their tariff card can redo a
+  window; ``clear=True`` first deletes each price series it can write
+  back whole.
 * :func:`backfill_if_missing`: automatic run called from
   ``async_setup_entry``. Probes the recorder for statistics at the Jan
   1 anchor, of a price sensor and of the running cost, and only runs when

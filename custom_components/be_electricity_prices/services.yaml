@@ -89,7 +89,7 @@ backfill_statistics:
     redo a window after fixing a tariff card or to seed history
     further back than the automatic year-to-date anchor. Re-runs are safe:
     rows are upserted by (statistic_id, hour). Pass clear=true to
-    delete the target series first when the underlying tariff
+    delete the price series first when the underlying tariff
     changed. A window ending on or before the start of the year-to-date
     window (1 January, or the contract start date if the entry, or a
     contract kept by a recorded supplier switch, bills from it) rebuilds

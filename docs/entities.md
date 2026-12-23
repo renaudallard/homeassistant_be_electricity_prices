@@ -871,8 +871,8 @@ name days no card of their own priced: `retry`, the days left out of the price
 series because a card read failed just now (a service call is to be repeated
 once the card can be read), and `stand_in`, the days of an earlier contract no
 archive kept a card for, imported on today's card (`backfill.py`). A third list,
-`not_cleared`, names each price series a `clear` left as it was because some of
-its hours could not be priced, with how many.
+`not_cleared`, names each price series a `clear` overwrote without deleting it,
+because some of its hours could not be priced, with how many.
 
 `end` defaults to the current hour so the in-progress hour the live coordinator
 is about to write itself stays untouched, and is held to the newest hour the
