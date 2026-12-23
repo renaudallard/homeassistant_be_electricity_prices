@@ -114,6 +114,7 @@ from .const import (
     CONF_SWITCH_DATE,
     DOMAIN,
     METER_EXCLUSIVE_NIGHT,
+    METER_MONO,
     SUPPLIER_ENECO,
 )
 from .fees import (
@@ -130,11 +131,12 @@ from .flow_switch import (
 )
 from .flow_wizard import _WizardStepsMixin
 from .peak_statistics import reads_dsmr_monthly_peak
+from .pricing import yearly_fixed_fee_for_meter
 from .providers import (
     get as get_extractor,
 )
-from .providers._rates import SpotMonthlyRates
-from .providers._resolve import card_formula
+from .providers._rates import DynamicRates, SpotMonthlyRates
+from .providers._resolve import card_formulas
 from .providers.base import ExtractorError
 from .snapshot_resolve import analog_answer, analog_meter
 
@@ -171,7 +173,8 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
     fee including VAT, as its box asks. A deducting business holds its fee
     without VAT, so it is grossed back for the comparison. "-" where the
     entry has no card yet or the card has no such figure, so no box shows a
-    raw placeholder.
+    raw placeholder. The formula and the fee are the ones the entry's meter
+    bills on, both of a day/night pair where the card prints one per register.
 
     Only while the step is about the contract that card is for: ``data`` is
     what this edit has chosen so far, and an edit that moves the entry to
@@ -186,11 +189,18 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
     if snapshot is None or _another_contract(entry.data, data):
         return figures
     energy = snapshot.energy
-    shown = {field: getattr(energy, field, None) for field, _ in _CARD_FIGURES.values()}
-    if isinstance(energy, SpotMonthlyRates):
+    meter = entry.data.get(CONF_METER)
+    shown: dict[str, list[float]] = {
+        field: [] if (value := getattr(energy, field, None)) is None else [value]
+        for field, _ in _CARD_FIGURES.values()
+    }
+    if isinstance(energy, (DynamicRates, SpotMonthlyRates)):
         # The pair the card prints, which is how a typed one is read, rather
-        # than the blend a first-1.800-kWh tranche was folded into.
-        shown["factor"], shown["base"] = card_formula(energy)
+        # than the blend a first-1.800-kWh tranche was folded into, or one
+        # with the green option in, which a typed base gets on top.
+        pairs = card_formulas(energy, meter)
+        shown["factor"] = [factor for factor, _ in pairs]
+        shown["base"] = [base for _, base in pairs]
     taxes = snapshot.taxes
     if taxes.renewables_signed:
         # The card prints its prices with the green contribution in them, and
@@ -201,14 +211,13 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
             + taxes.brussels_renewables
         )
         shown = {
-            field: value if value is None or field == "factor" else value + included
-            for field, value in shown.items()
+            field: values if field == "factor" else [v + included for v in values]
+            for field, values in shown.items()
         }
     for key, (field, unit) in _CARD_FIGURES.items():
-        value = shown[field]
-        if value is not None:
-            figures[key] = f"{round(value, 6):g}{unit}"
-    fee = energy.yearly_fixed_fee
+        if values := dict.fromkeys(f"{round(v, 6):g}" for v in shown[field]):
+            figures[key] = f"{' / '.join(values)}{unit}"
+    fee = yearly_fixed_fee_for_meter(energy, meter or METER_MONO)
     if not taxes.vat_rate and taxes.published_vat_rate:
         fee *= 1.0 + taxes.published_vat_rate
     figures["card_fee"] = f"{round(fee, 2):g} EUR"

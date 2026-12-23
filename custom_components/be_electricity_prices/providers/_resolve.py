@@ -45,6 +45,7 @@ from ..const import (
     DSO_SIBELGA,
     FEDERAL_CONTRIBUTION_ZEROED_FROM,
     FLUVIUS_KEYS,
+    METER_BI,
     METER_EXCLUSIVE_NIGHT,
     METER_MONO,
     PROFESSIONAL_CONTRIBUTION_ZEROED_FROM,
@@ -54,6 +55,7 @@ from ..const import (
 from ..excise_law import protected_excise, standard_excise
 from ..vat_rates import residential_vat, standard_vat
 from ._rates import (
+    DynamicRates,
     EnergyRates,
     FixedRates,
     SpotMonthlyRates,
@@ -904,13 +906,28 @@ def resolve_volume_tier(
     return replace(snapshot, energy=replace(energy, **changes))
 
 
-def card_formula(energy: SpotMonthlyRates) -> tuple[float, float]:
-    """The factor and base the card prints, before a tranche was folded into
-    them by :func:`resolve_volume_tier`. The leg's own pair where nothing was."""
-    share = energy.tier_formula_share
-    if not share:
-        return energy.factor, energy.base
-    return energy.factor / share, (energy.base - (energy.tier_base or 0.0)) / share
+def card_formulas(
+    energy: DynamicRates | SpotMonthlyRates, meter: str | None
+) -> list[tuple[float, float]]:
+    """The factor and base the card prints for ``meter``: the night circuit's
+    own pair, or one per register, where it prints them. Before a tranche was
+    folded in (:func:`resolve_volume_tier`) or the green option added
+    (:func:`resolve_green_option`)."""
+    pairs = [(energy.factor, energy.base)]
+    share, lift = 1.0, energy.green_option_base or 0.0
+    if isinstance(energy, SpotMonthlyRates):
+        share = energy.tier_formula_share or 1.0
+        lift += energy.tier_base or 0.0
+        night, day, off = (
+            energy.factor_exclusive_night,
+            energy.factor_peak,
+            energy.factor_offpeak,
+        )
+        if meter == METER_EXCLUSIVE_NIGHT and night is not None:
+            pairs = [(night, energy.base_exclusive_night or 0.0)]
+        elif meter == METER_BI and day is not None and off is not None:
+            pairs = [(day, energy.base_peak or 0.0), (off, energy.base_offpeak or 0.0)]
+    return [(factor / share, (base - lift) / share) for factor, base in pairs]
 
 
 def card_residential_vat(snapshot: SupplierSnapshot, month: date) -> float:

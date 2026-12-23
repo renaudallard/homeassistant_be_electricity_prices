@@ -1119,14 +1119,14 @@ def test_a_typed_signing_pair_keeps_the_tranche() -> None:
     from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
     from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
     from custom_components.be_electricity_prices.providers._resolve import (
-        card_formula,
+        card_formulas,
         resolve_volume_tier,
     )
 
     folded = resolve_volume_tier(_tiered_1800(), 3500.0).energy
     assert isinstance(folded, SpotMonthlyRates)
     own = (1.12 * 1.06, 0.020 * 1.06)
-    assert card_formula(folded) == pytest.approx(own)
+    assert card_formulas(folded, "mono") == [pytest.approx(own)]
 
     def typed(**boxes: float) -> float:
         leg = _manual_energy_leg(_entry(**boxes), folded)  # type: ignore[arg-type]

@@ -6202,6 +6202,64 @@ async def test_card_figures_show_the_pair_a_tiered_card_prints(
     )
 
 
+async def test_card_figures_are_what_the_entrys_meter_bills_on(
+    hass: HomeAssistant,
+) -> None:
+    """A figure shown and typed back changes nothing. The base came with the
+    green option already in, which a typed base gets on top: 37,10 EUR a year
+    twice on Engie's Dynamic. A night circuit was shown the ordinary fee, 70
+    EUR against EBEM's 35,04, and the single-rate formula of Energy Knights
+    Essentia, which prints one per meter."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
+    from custom_components.be_electricity_prices.config_flow import _card_figures
+    from custom_components.be_electricity_prices.coordinator import (
+        BePricesCoordinator,
+    )
+    from custom_components.be_electricity_prices.providers._rates import (
+        DynamicRates,
+        SpotMonthlyRates,
+    )
+    from tests import make_entry
+
+    essentia = SpotMonthlyRates(
+        factor=1.0918,
+        base=0.00742,
+        factor_peak=1.1024,
+        base_peak=0.00742,
+        factor_offpeak=1.0706,
+        base_offpeak=0.00742,
+        factor_exclusive_night=1.05682,
+        base_exclusive_night=0.00848,
+        yearly_fixed_fee=70.0,
+        yearly_fixed_fee_exclusive_night=35.04,
+    )
+    green = DynamicRates(
+        factor=1.1, base=0.018162, yearly_fixed_fee=60.0, green_option_base=0.0106
+    )
+    for meter, energy, expected in (
+        ("dynamic", green, ("1.1", "0.007562 EUR/kWh", "60 EUR")),
+        ("mono", essentia, ("1.0918", "0.00742 EUR/kWh", "70 EUR")),
+        ("bi", essentia, ("1.1024 / 1.0706", "0.00742 EUR/kWh", "70 EUR")),
+        ("exclusive_night", essentia, ("1.05682", "0.00848 EUR/kWh", "35.04 EUR")),
+    ):
+        entry = make_entry(meter=meter)
+        coord = BePricesCoordinator(hass, entry)
+        coord._snapshot = replace(
+            _stub_snapshot("eneco", "power_fix", 0.15), energy=energy
+        )
+        entry.runtime_data = coord
+        figures = _card_figures(entry, entry.data)
+        shown = tuple(figures[k] for k in ("card_factor", "card_base", "card_fee"))
+        assert shown == expected, meter
+
+    typed = make_entry(manual_energy_base=0.007562)
+    leg = _manual_energy_leg(typed, green)
+    assert isinstance(leg, DynamicRates)
+    assert leg.base == pytest.approx(green.base)
+
+
 async def test_card_figures_are_only_shown_for_the_contract_they_belong_to(
     hass: HomeAssistant,
 ) -> None:
