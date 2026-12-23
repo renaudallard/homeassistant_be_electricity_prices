@@ -4099,10 +4099,25 @@ async def test_an_ignored_key_notice_stays_ignored_while_the_key_is_refused(
         freezer.move_to("2026-10-05 08:00:00+02:00")
         await coord._async_update_data()
 
-    issue = registry.async_get_issue(DOMAIN, issue_id)
-    assert issue is not None
-    assert issue.dismissed_version is not None
-    assert issue.created == first.created
+        # Nor does an hour that says nothing about the key: ENTSO-E down with
+        # the keyless sources, then answered for by one of them.
+        curve = {dt_util.utcnow().replace(minute=0): 0.1}
+        for answer, source, kept in (
+            (EntsoeError("ENTSO-E: HTTP 503; fallback: down"), "", True),
+            (None, "energy-charts", True),
+            (None, "entsoe+energy-charts", False),
+        ):
+            coord._spot_source = source
+            coord._fetch_spot_prices = AsyncMock(  # type: ignore[method-assign]
+                side_effect=answer, return_value=curve
+            )
+            let_the_fetch_interval_pass(coord)
+            await coord._async_update_data()
+            issue = registry.async_get_issue(DOMAIN, issue_id)
+            assert (issue is not None) is kept, source
+            if issue is not None:
+                assert issue.dismissed_version is not None
+                assert issue.created == first.created
 
 
 async def test_the_projection_is_handed_the_day_ahead_history(

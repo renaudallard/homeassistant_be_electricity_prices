@@ -50,6 +50,7 @@ from .cohort import (
     ytd_window_start,
 )
 from .const import (
+    CONF_API_KEY,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_METER,
@@ -120,6 +121,7 @@ class _PricesMixin:
     _rlp_blend: str
     _rlp_fetched_at: datetime | None
     _snapshot: SupplierSnapshot | None
+    _spot_source: str
     _snapshot_raw: SupplierSnapshot | None
     _spp_fetched_at: datetime | None
     entry: ConfigEntry
@@ -203,7 +205,11 @@ class _PricesMixin:
         # a fresh fetch fails but a cached snapshot is still usable
         # (the kept-cached path). Without the gate the unconditional
         # clear immediately undoes that legitimate alert.
+        #
+        # Nor is it cleared by an answer that says nothing about the key: a
+        # failed request, or a curve the keyless sources gave.
         auth_error: str | None = None
+        no_verdict = False
         if not self._last_error:
             self._sync_extractor_issue(None)
         if isinstance(priced.energy, (DynamicRates, SpotMonthlyRates)):
@@ -212,6 +218,7 @@ class _PricesMixin:
             # share the hard-fail-on-cold-start path.
             try:
                 spot_prices = await self._fetch_spot_prices()
+                no_verdict = self._key_not_asked()
                 if (self._last_error or "").startswith(SPOT_ERROR_PREFIXES):
                     # The blip a previous tick recorded has cleared. Only that
                     # message: a probe match clears an extractor error, and
@@ -240,9 +247,9 @@ class _PricesMixin:
                     "ENTSO-E refresh failed; serving cached spots: %s",
                     self._last_error,
                 )
+                no_verdict = True
                 spot_prices = self._fallback_spots()
                 if not spot_prices:
-                    self._sync_entsoe_auth_issue(False)
                     raise UpdateFailed(self._last_error) from err
         elif _injection_needs_spot(
             self._snapshot, self.entry
@@ -256,6 +263,7 @@ class _PricesMixin:
             # back to the cached curve, then to no injection price.
             try:
                 spot_prices = await self._fetch_spot_prices()
+                no_verdict = self._key_not_asked()
             except (EntsoeError, EntsoeAuthError) as err:
                 _LOGGER.debug(
                     "injection spot fetch failed (energy unaffected): %s",
@@ -266,9 +274,19 @@ class _PricesMixin:
                     # until the key is replaced, and the key step promised a
                     # notice when that happens.
                     auth_error = shown_text(str(err))
+                else:
+                    no_verdict = True
                 spot_prices = self._fallback_spots()
-        self._sync_entsoe_auth_issue(auth_error is not None, auth_error or "")
+        if not no_verdict:
+            self._sync_entsoe_auth_issue(auth_error is not None, auth_error or "")
         return spot_prices
+
+    def _key_not_asked(self) -> bool:
+        """Whether the curve in hand came from the keyless sources alone though
+        the entry has a key: ENTSO-E was down, so the key may still be refused."""
+        return bool(self.entry.data.get(CONF_API_KEY)) and (
+            "entsoe" not in self._spot_source
+        )
 
     async def _tick_profiles(
         self, priced: SupplierSnapshot, spot_prices: dict[datetime, float]
