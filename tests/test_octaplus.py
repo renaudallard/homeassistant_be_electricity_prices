@@ -1968,3 +1968,31 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
         found = None
     assert not found
     assert time.perf_counter() - started < 2.0
+
+
+def test_a_card_up_to_2025_reads_its_belpex_rlp_formulas() -> None:
+    """Until December 2025 the cards name the index "Belpex RLP": "la formule
+    tarifaire est la suivante avec une valeur Belpex RLP de 71,05€/MWh HTVA:
+    compteur monohoraire : Belpex RLP * 1,15 + 10". Read with no formula, a
+    contract signed on one was billed each later card's instead. At the value
+    the card quotes, each formula gives the price it prints."""
+    text = _text("octaplus_smartvariable_w_jul2024.pdf")
+    quoted = re.search(r"valeur Belpex RLP de ([\d,]+)", text)
+    assert quoted is not None
+    index = float(quoted.group(1).replace(",", ".")) / 1000
+    energy = parse_snapshot("octaplus_smartvariable", text, "wallonia").energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed and energy.rlp_indexed
+    assert energy.formula_factor == pytest.approx(1.15 * 1.06)
+    for factor, base, printed in (
+        (energy.formula_factor, energy.formula_base, energy.current),
+        (energy.formula_factor_peak, energy.formula_base_peak, energy.peak),
+        (energy.formula_factor_offpeak, energy.formula_base_offpeak, energy.offpeak),
+    ):
+        assert factor is not None and base is not None and printed is not None
+        assert factor * index + base == pytest.approx(printed, abs=1e-4)
+    flux = parse_snapshot(
+        "octaplus_flux", _text("octaplus_flux_w_jul2025.pdf"), "wallonia"
+    ).energy
+    assert isinstance(flux, VariableRates)
+    assert flux.formula_factor == pytest.approx(1.058 * 1.06)

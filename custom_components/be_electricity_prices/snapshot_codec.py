@@ -562,7 +562,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # to March 2026, which state in a footnote that an Impact connection pays the
 # day/night pair by band, where a v100 row carried no day_night_under_impact.
 # v102: OCTA+'s variable cards weight their index on the load profile, which
-# a v101 row left on the plain mean.
+# a v101 row left on the plain mean, and those up to December 2025, which name
+# it Belpex RLP, their formulas, which a v101 row did not read.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no

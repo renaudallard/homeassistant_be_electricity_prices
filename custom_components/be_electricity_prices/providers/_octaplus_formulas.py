@@ -99,11 +99,12 @@ def _belpex_month_feed_in_rows(text: str) -> list[re.Match[str]]:
 # configuration. Both card generations, same as the SPP sibling above:
 #   April  "compteur monohoraire : Epex RLP * 1,15 + 10"
 #   August "mono-horaire (simple) : Epex RLP M * 1,150 + 10,000"
+# The cards up to December 2025 name it "Belpex RLP", the same index.
 # Stated in EUR/MWh HTVA until October 2026, in c€/kWh since. The meter label
 # sits before the formula and the two generations word it differently, so each
 # meter gets its own lead-in.
 _RLP_FORMULA = (
-    rf"Epex\s*RLP\s*(?:M\s*)?[x*]\s*(\d+(?:[.,]\d+)?)\s*([{SIGN_CHARS}+])\s*"
+    rf"(?:Bel|E)pex\s*RLP\s*(?:M\s*)?[x*]\s*(\d+(?:[.,]\d+)?)\s*([{SIGN_CHARS}+])\s*"
     rf"(\d+(?:[.,]\d+)?)"
 )
 _RLP_METER_RES: dict[str, re.Pattern[str]] = {

@@ -646,6 +646,10 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   129,32 for June and August), 22 to 24 EUR a year too low at 3500 kWh. The
   cards themselves print a forecast and never what a month settled at, so an
   entry with no day-ahead source keeps the printed figure.
+  The cards up to December 2025 name the same index "Belpex RLP"
+  (`test_a_card_up_to_2025_reads_its_belpex_rlp_formulas`): a contract signed on
+  one is billed on its own formulas, 1,058 + 4,66 on Flux and 1,15 + 10 on Smart
+  Variable.
 - **That column is an ESTIMATE, not the rate**: it sits under `Prix estimés` and
   the card says the delivery month's Epex is only known at month-end. Billing it
   flat is a month-lag mis-credit, which is what `_SPP_FORMULA_RE` and
