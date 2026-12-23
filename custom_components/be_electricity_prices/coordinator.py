@@ -600,6 +600,12 @@ class BePricesCoordinator(
                     self._last_error = shown_text(str(err))
                 self._sync_stale_issue(self._snapshot_overdue())
             raise
+        except asyncio.CancelledError:
+            # An automation that restarts itself cancels the update it asked
+            # for, which marks the entry failed. Counted as a tick, it held the
+            # next one for a quarter of an hour on "the last tick failed".
+            self._last_fetch_at = None
+            raise
 
     async def async_request_refresh_after_tick(self) -> None:
         """Request a refresh that a tick still running cannot swallow.
