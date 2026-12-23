@@ -126,14 +126,18 @@ of the household one, per delivery month, so a Q3 2026 card bills July at
 
 ## Rules that do not apply
 
-The network component replaces the distribution operator's tariffs, so two
-regional rules are skipped for a social snapshot:
+The network component replaces the distribution operator's tariffs, so three
+rules are skipped for a social snapshot:
 
 - the VREG network ceiling (`resolve_vreg_network_ceiling`), which caps the
   Flemish capacity and network terms the social tariff does not have;
 - Sibelga's power term (`omits_brussels_power_term`), which the social cards
   of both Engie and Luminus leave out in Brussels, where they print the excise
-  alone.
+  alone;
+- the network of the delivery year (`billed_outside_its_year`,
+  `network_year.py`): a December card held into January keeps the CREG's
+  component, since the regulator's sheet of the new year holds the commercial
+  tariffs.
 
 ## Comparison and archive
 

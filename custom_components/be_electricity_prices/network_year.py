@@ -53,6 +53,7 @@ from .const import (
     REGION_BRUSSELS,
     REGION_FLANDERS,
     REGION_WALLONIA,
+    SUPPLIER_SOCIAL,
 )
 from .cwape import cached_network as cached_cwape_network
 from .fluvius import held_area_terms
@@ -80,7 +81,12 @@ def card_year(snap: SupplierSnapshot) -> int | None:
 
 def billed_outside_its_year(snap: SupplierSnapshot, month: date) -> bool:
     """Whether ``month`` falls in a calendar year other than the one ``snap``
-    prices. Never for a card that cannot be dated."""
+    prices. Never for a card that cannot be dated, nor for the social tariff:
+    its network is one component the CREG sets with the quarter's price, and
+    the regulator's sheet holds the commercial tariffs, the capacity term
+    included, that a protected customer is not billed."""
+    if snap.supplier == SUPPLIER_SOCIAL:
+        return False
     year = card_year(snap)
     return year is not None and month.year != year
 

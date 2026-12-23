@@ -28,7 +28,12 @@ from custom_components.be_electricity_prices import (
     ytd_cost,
 )
 from custom_components.be_electricity_prices.const import DOMAIN
-from custom_components.be_electricity_prices.providers import EXTRACTORS, mega, trevion
+from custom_components.be_electricity_prices.providers import (
+    EXTRACTORS,
+    mega,
+    social,
+    trevion,
+)
 from custom_components.be_electricity_prices.providers._pdf_render import (
     extract_pdf_text,
 )
@@ -548,3 +553,40 @@ async def test_a_quoted_card_of_another_year_reads_the_year_s_sheet(
         forget()
         assert await row() == pytest.approx(on_sheet[1])
     assert reader.await_count == 2
+
+
+@pytest.mark.parametrize(
+    ("region", "dso"),
+    [
+        ("flanders", _ZENNE_DIJLE),
+        ("wallonia", "ores"),
+        ("brussels", "sibelga"),
+    ],
+)
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held")
+def test_the_social_tariff_keeps_its_network_in_a_new_year(
+    region: str, dso: str, _brugel_held: brugel.NetworkTerms
+) -> None:
+    """The CREG's price holds its own network component, so a December card
+    held into January is billed on it still: the regulators' sheets of 2027,
+    all read here, are the commercial tariffs, with a capacity and a prosumer
+    term a protected customer does not pay."""
+    snap = social.build_snapshot(
+        social.CONTRACT_OTHER,
+        region,
+        social.parse_creg(fixture_text("creg_social_2026_q4.pdf")),
+        date(2026, 12, 1),
+        injection=None,
+        connection_fee=0.00075,
+        source_url="t://",
+    )
+    fluvius._area[(2027, _ZENNE_DIJLE)] = _zenne_dijle(2027)
+    grid = cwape.parse_grid((_FIXTURES / "cwape_ores_2027.xlsx").read_bytes())
+    assert grid is not None
+    cwape._grids["ores"] = {"2027": grid}
+    brugel._network[2027] = _brugel_held
+    january = date(2027, 1, 1)
+    data = _entry("social", social.CONTRACT_OTHER, region, dso).data
+    assert network_year.own_year_sheet(region, january, dso)
+    assert network_year.delivery_year_network(data, snap, january, region) is snap
+    assert snapshot_resolve.sheet_network(data, january, snap) == {}
