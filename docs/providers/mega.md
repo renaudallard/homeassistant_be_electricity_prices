@@ -158,19 +158,19 @@ the residential one of the same product (every month of 2024 to 2026, Wallonia),
 below: read off the card of the 1st, the professional Smart Fixed of April 2026 stayed
 at 16,86 c/kWh to the end of the month, sold at 15,65 from the 22nd. Of the days after
 the 1st it asks only for those the listing's links show for this month, which are the
-same (`days_listed`, `_mega_days.py`; `_pro_card_in_force`, `mega.py`): thirty cards
-asked for on every day would be some nine hundred requests of each daily run, to a site
-that has shut the GitHub runners out before. Where the page does not load, or shows
-another month, every day is asked for.
+same (`days_listed`, `_mega_days.py`; `_pro_card_in_force`, `mega.py`): asked for on
+every day so far, the 27 cards on sale would take a daily run some eight hundred requests
+by the end of a month, to a site that has shut the GitHub runners out before. Where the
+page does not load, or shows another month, every day is asked for.
 
 Mega spells the variant suffix two ways and moves a product
 between them: Off-peak has always been `-Fix`, and the October 2026 pro Zen Fixed
 card came out as `-Fix` too while `-Fixed` answered the stub. So `_pro_pdf_urls`
-(`mega.py`) yields the registry's spelling and then the other one, and every pro
-path (`fetch`, `fetch_for_month`, the next-month settlement) follows the first of them
-that is filed (`issued_cards`, `_mega_days.py`). From March to September 2026 the
-residential Zen Fixed had a
-card under each spelling, with different ristournes; the listing linked `-Fixed`, so
+(`mega.py`) yields the registry's spelling and then the other one, each in both editions
+for the SME pair (below), and every pro path (`fetch`, `fetch_for_month`, the next-month
+settlement) follows the first of them that is filed (`issued_cards`, `_mega_days.py`).
+From March to September 2026 the residential Zen Fixed had a card under each spelling,
+with different ristournes; the listing linked `-Fixed`, so
 that one is asked for first in those months (`_ZEN_TWICE`). A month Mega has not published resolves to the CDN's
 HTML stub, which `fetch_pdf_text` rejects, so a wrong guess fails loud; `fetch`
 then falls back to the previous month's last card, which covers the day or two of lag around
@@ -182,10 +182,10 @@ back on it served last month's index, overlays and taxes as this month's for the
 has moved rather than lagged, and rolling back served the September pro Zen Fixed
 card for all of October. Past the grace the fetch raises, so the entry keeps the card
 it holds and says why. The live check's publication row reads the same grace and the
-same two spellings. Last month's card, once read for the fallback, is kept for the
-rest of the grace (`_ROLLED_BACK`): a card already expired when fetched is asked for
-again every hour to notice this month's, and each ask downloaded last month's whole
-card again, which is superseded and cannot change.
+same names, and counts an SME card published in either edition. Last month's card, once
+read for the fallback, is kept for the rest of the grace (`_ROLLED_BACK`): a card already
+expired when fetched is asked for again every hour to notice this month's, and each ask
+downloaded last month's whole card again, which is superseded and cannot change.
 
 Consequences of having no listing:
 

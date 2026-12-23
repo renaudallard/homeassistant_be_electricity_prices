@@ -1570,8 +1570,8 @@ def test_pro_contracts_are_registered_and_flagged() -> None:
 
 
 def test_pro_pdf_url_is_built_not_scraped() -> None:
-    """Mega serves the professional cards from the same CDN but never
-    links them from the public listing, so the filename is constructed."""
+    """Mega serves the professional cards from the same CDN but links none
+    of them but the SME pair, so the filename is constructed."""
     from custom_components.be_electricity_prices.providers.mega import (
         _CONTRACTS_BY_ID,
         _pro_pdf_url,
@@ -2723,8 +2723,8 @@ async def test_pro_card_missing_past_the_grace_is_reported_not_rolled_back() -> 
 
 async def test_a_professional_contract_is_priced_on_the_newest_card() -> None:
     """Mega issues its professional cards again on the days it issues the
-    residential ones, and nothing links them, so only the one of the 1st was
-    ever read: the professional Smart Fixed of April 2026 stayed at 16,86
+    residential ones, and links only the SME pair, so the one of the 1st alone
+    was ever read: the professional Smart Fixed of April 2026 stayed at 16,86
     c/kWh to the end of the month, sold at 15,65 from the 22nd."""
     april = "B2B-WL-042026-Smart{}04-Fixed.pdf"
     text = fixture_text("mega_pro_smart_fixed_w.pdf")
@@ -2754,9 +2754,9 @@ async def test_a_professional_contract_is_priced_on_the_newest_card() -> None:
 async def test_only_the_days_the_listing_shows_are_asked_for(
     listed: str | None, asked: list[str] | None
 ) -> None:
-    """Thirty professional cards asked for on each day of a month were some
-    nine hundred requests of every daily run, to a site that has shut the
-    runners out before."""
+    """Every professional card asked for on every day so far takes a daily
+    run some eight hundred requests by the end of a month, to a site that has
+    shut the runners out before."""
     april = "B2B-WL-042026-Smart{}04-Fixed.pdf"
     text = fixture_text("mega_pro_smart_fixed_w.pdf")
     now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 4, 24)))

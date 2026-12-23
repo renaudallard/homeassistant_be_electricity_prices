@@ -1109,10 +1109,11 @@ which is how Aspiravi's one registered product was filed as a new one (issue #11
 `test_every_supplier_that_discovers_has_a_catalog_baseline` catches the gap before release.
 
 Mega and Bolt advertise only their **residential** cards -- Bolt's `discover` filters on the
-`res` segment and Mega's listing carries only `-B2C-` hrefs -- while a professional edition
-reuses the residential product name (Mega) or slug (Bolt). Counting the professional
-contracts let a B2B card vouch for a product that had left the residential listing: Mega
-dropped Zen Fixed from the listing for the August 2026 card and put it back in September, and
+`res` segment and Mega's listing links no professional card but the SME pair, which counts as
+advertised -- while the other professional editions reuse the residential product name (Mega)
+or slug (Bolt). Counting those professional contracts let a B2B card vouch for a product that
+had left the residential listing: Mega
+dropped Zen Fixed from the listing at the start of August 2026 and put it back that month, and
 the diff stayed quiet through both because `mega_pro_zen_fixed` carried the name the whole
 time. Engie is deliberately not filtered: its surface is the public sitemap, which does not
 split by segment. TotalEnergies' professional products have file names of their own
@@ -1121,8 +1122,8 @@ residential one and the baseline holds both.
 
 `test_catalog_baseline_ignores_editions_the_listing_never_shows`
 (`tests/test_live_check_harness.py`) pins the rule against stub contracts rather than the
-registry, because every product Mega sells to businesses it also sells residentially today --
-the two baselines are identical until the day they are not.
+registry, because every product Mega sells to businesses without linking its card it also sells
+residentially today -- the two baselines are identical until the day they are not.
 
 A `discover()` that comes back empty fails its row (`<supplier>/catalog: discover() returned no
 ids`), since a supplier that still trades always has a catalog. A `discover()` whose listing fails

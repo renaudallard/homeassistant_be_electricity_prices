@@ -3175,7 +3175,8 @@ async def _check_mega_professional(
     this only fails past the same grace the extractor reads. Mega does not
     publish ahead: next month's URL is a stub today, so failing without
     that grace would file an issue every month. Each card is looked for
-    under both spellings of its fixed variant, as the extractor does.
+    under every name the extractor asks for: both spellings of its fixed
+    variant, and both editions of an SME card, whichever is filed.
     """
     today = mega.dt_util.now().date()
     label = "mega/freshness: professional cards published for the current month"
