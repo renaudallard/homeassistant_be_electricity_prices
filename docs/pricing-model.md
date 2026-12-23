@@ -827,7 +827,8 @@ card's guarantee counts *"1 800 kWh facturés à ce tarif fixe"*. Shared out ove
 draw until December 2026, the block of a home drawing 3.500 and feeding in 2.000 kWh
 covered half of the 1.500 kWh billed instead of all of them, 31 to 69 EUR a year too much.
 The excise band and the network ceiling keep the draw. A quote resolves both sides on the
-regime it asks and on the volumes typed for it (`_quote_entry`, `compare_inputs.py`, and
+regime it asks and on the volumes typed for it, or else on those measured, whichever
+regime the export was measured under (`_quote_entry`, `compare_inputs.py`, and
 `_own_card`, `compare_household.py`), and the contract as configured on the entry's own
 regime, so typed gross volumes are not split over the netted register they replace.
 

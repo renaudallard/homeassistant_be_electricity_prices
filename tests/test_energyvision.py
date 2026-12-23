@@ -31,11 +31,12 @@ import re
 import time
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from custom_components.be_electricity_prices import snapshot_resolve
+from custom_components.be_electricity_prices.compare_inputs import _quote_entry
 from custom_components.be_electricity_prices.const import (
     DSO_AIEG,
     DSO_AIESH,
@@ -2568,3 +2569,10 @@ def test_the_tranche_is_filled_by_the_kwh_a_netting_meter_leaves() -> None:
         quoted_annual_netted_kwh=2000.0,
     )
     assert _blended_rate(quoted, mean) == pytest.approx(0.1060)
+    # As one does that asks a home selling its export what compensation costs.
+    meters = SimpleNamespace(
+        _annual_kwh=3500.0, _annual_kwh_full_year=True, _annual_injection_kwh=2000.0
+    )
+    selling = _entry(meters, solar_regime="injection")
+    asked = _quote_entry(cast(Any, selling), "compensation", meter=None)
+    assert _blended_rate(cast(Any, asked), mean) == pytest.approx(0.1060)

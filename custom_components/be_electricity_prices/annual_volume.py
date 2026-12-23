@@ -119,6 +119,15 @@ def entry_annual_kwh(entry: ConfigEntry, coordinator: Any = None) -> float:
     return float(DEFAULT_ANNUAL_CONSUMPTION_KWH)
 
 
+def measured_export_kwh(entry: ConfigEntry, coordinator: Any = None) -> float | None:
+    """The full trailing year the coordinator read off the feed-in meter, sold
+    or netted alike; None short of a year of it, or without a coordinator."""
+    if coordinator is None:
+        coordinator = getattr(entry, "runtime_data", None)
+    measured: float | None = getattr(coordinator, "_annual_injection_kwh", None)
+    return measured
+
+
 def entry_annual_injection_kwh(entry: ConfigEntry, coordinator: Any = None) -> float:
     """How much this household SELLS back in a year, in kWh, or 0.0.
 
@@ -138,9 +147,7 @@ def entry_annual_injection_kwh(entry: ConfigEntry, coordinator: Any = None) -> f
     """
     if entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_INJECTION:
         return 0.0
-    if coordinator is None:
-        coordinator = getattr(entry, "runtime_data", None)
-    measured = getattr(coordinator, "_annual_injection_kwh", None)
+    measured = measured_export_kwh(entry, coordinator)
     if measured is None:
         measured = entry.data.get(QUOTED_ANNUAL_INJECTION_KWH)
     return float(measured) if measured else 0.0
@@ -158,9 +165,7 @@ def entry_annual_netted_kwh(entry: ConfigEntry, coordinator: Any = None) -> floa
     """
     if entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_COMPENSATION:
         return 0.0
-    if coordinator is None:
-        coordinator = getattr(entry, "runtime_data", None)
-    measured = getattr(coordinator, "_annual_injection_kwh", None)
+    measured = measured_export_kwh(entry, coordinator)
     if measured is None:
         measured = entry.data.get(QUOTED_ANNUAL_NETTED_KWH)
     return float(measured) if measured else 0.0

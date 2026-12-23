@@ -47,7 +47,7 @@ from .annual_volume import (
     QUOTED_ANNUAL_NETTED_KWH,
     entry_annual_injection_kwh,
     entry_annual_kwh,
-    entry_annual_netted_kwh,
+    measured_export_kwh,
 )
 from .cohort_legs import month_index_leg
 from .compare_table import _row_label
@@ -495,7 +495,7 @@ def _quote_entry(
     # the projection, which only the coordinator's tick runs.
     drawn, exported = volumes or (
         entry_annual_kwh(entry),
-        entry_annual_netted_kwh(entry),
+        measured_export_kwh(entry) or 0.0,
     )
     overrides[CONF_ANNUAL_CONSUMPTION_KWH] = drawn
     # The measured export is the other one, and the year-to-date engine
@@ -505,7 +505,8 @@ def _quote_entry(
     # it. Frozen as the real entry answers it, so a regime the household is
     # not on still gets none.
     overrides[QUOTED_ANNUAL_INJECTION_KWH] = entry_annual_injection_kwh(entry)
-    # And what the meter nets away under compensation, which fills no tranche.
+    # And what a meter on compensation nets away, which fills no tranche: read
+    # only where the quoted regime is that one, whichever the household is on.
     overrides[QUOTED_ANNUAL_NETTED_KWH] = exported
     # Only entry.data is ever read through this (audited across the quote,
     # fee, injection and year-to-date helpers), so the mapping is a
