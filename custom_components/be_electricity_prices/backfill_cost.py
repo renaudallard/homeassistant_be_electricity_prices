@@ -407,8 +407,11 @@ async def _import_cost_rows(
     # One join at a time, each read once the one before it is written: the
     # adjustment moves the live rows by what lies between the two chains,
     # and two joins that read before either wrote moved them twice, the
-    # automatic backfill's and a service call's alike.
+    # automatic backfill's and a service call's alike. A join cancelled by a
+    # reload lets go of the lock with its shift still queued, so the queue is
+    # waited out before the reads too.
     async with _join_lock(hass, sid):
+        await instance.async_block_till_done()
         base = await _chain_before(hass, sid, first, reset)
         if base is None:
             return UNANSWERED

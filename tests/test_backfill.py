@@ -4407,7 +4407,14 @@ async def test_a_cost_chain_the_recorder_did_not_answer_imports_nothing(
     instance.async_adjust_statistics.assert_called_once_with(
         sid, first["start"], pytest.approx(last_year + 0.19), "EUR"
     )
-    instance.async_block_till_done.assert_awaited_once()
+    # The queue is waited out before the reads, for a shift a cancelled run
+    # left in it, and after the import.
+    names = [call[0] for call in instance.mock_calls]
+    waits = [n for n, name in enumerate(names) if name == "async_block_till_done"]
+    adjusted = names.index("async_adjust_statistics")
+    waited = max(n for n in waits if n < adjusted)
+    assert "async_add_executor_job" in names[waited:adjusted]
+    assert waits[-1] > adjusted
 
 
 async def test_a_cost_waits_for_the_sensors_first_live_row(
