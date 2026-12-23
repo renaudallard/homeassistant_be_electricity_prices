@@ -873,6 +873,7 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
             "own_annual_eur": result.own,
             "cheapest": best.label if best is not None else None,
             "cheapest_annual_eur": best.annual if best is not None else None,
+            "volume_basis": result.basis or None,
             "priced": result.priced,
             "total": result.total,
             "last_run": result.ran_at.isoformat(),

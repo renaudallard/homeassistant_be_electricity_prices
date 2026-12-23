@@ -58,7 +58,7 @@ from .compare_inputs import (
     _spots_cover,
 )
 from .compare_quote import _annual_bill, _candidate_welcome_credit
-from .compare_table import DailyCompare, RankedRow
+from .compare_table import DailyCompare, RankedRow, _ranking_basis
 from .compare_weighting import _compare_injection_credit, _tou_weighted_per_kwh
 from .const import (
     CONF_CONTRACT,
@@ -529,6 +529,10 @@ class _SweepEngine(_HouseholdMixin):
             total=len(sweep["candidates"]),
             ran_at=dt_util.utcnow(),
             inputs=inputs,
+            basis=_ranking_basis(
+                sweep["household"].placeholders,
+                metered=sweep["household"].ytd_kwh is not None,
+            ),
         )
 
     def build_sweep(self) -> dict[str, Any] | str:

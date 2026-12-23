@@ -56,6 +56,16 @@ from tests.harness import MockConfigEntry
 
 _RAN_AT = datetime(2026, 8, 30, 3, 17, tzinfo=dt_util.UTC)
 
+# A household for a sweep whose rows are stubbed: the volume the ranking names.
+_HOME = SimpleNamespace(
+    placeholders={
+        "annual_kwh": "3500",
+        "consumption_source": "365 days measured",
+        "solar_note": "",
+    },
+    ytd_kwh=3400.0,
+)
+
 
 async def _past_progress(hass: Any, result: Any) -> Any:
     """The first step after the progress steps of an options flow."""
@@ -160,6 +170,7 @@ def test_sensor_publishes_the_saving_and_the_ranking() -> None:
     assert attrs["priced"] == 2
     assert attrs["total"] == 3
     assert attrs["last_run"] == _RAN_AT.isoformat()
+    assert attrs["volume_basis"] is None
 
     # Cheapest first, and a row that could not be priced sorts last with its
     # reason rather than being dropped: a missing row reads as "not
@@ -1570,6 +1581,50 @@ async def test_the_year_to_date_pass_reads_again_a_card_dropped_since(
     assert set(_sweep_rows(hass, entry.entry_id, region)) == ranked
 
 
+async def test_the_ranking_says_what_volume_it_is_priced_on(
+    hass: HomeAssistant,
+) -> None:
+    """A home with no meter wired is ranked on the default 3.500 kWh, with fees
+    alone as its year to date, and the page called both its measured volumes.
+    The night's ranking keeps the line, across a restart too."""
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.coordinator_persist import (
+        _daily_compare_from_dict,
+        _daily_compare_to_dict,
+    )
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    priced = AsyncMock(return_value=RankedRow("Mega Online Fixed", 900.0))
+
+    async def page() -> str:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare_all"}
+        )
+        result = await _past_progress(hass, result)
+        return str(result["description_placeholders"]["ranking"])
+
+    with patch.object(_SweepEngine, "_sweep_one", priced):
+        live = await page()
+        night = await _SweepEngine(hass, entry, {}).run_full_sweep(coord)
+    first = live.splitlines()[0]
+    assert first.startswith("Priced on a year of 3500 kWh consumed (default 3500 kWh")
+    assert first.endswith("so a YTD figure holds fees alone.")
+    assert isinstance(night, DailyCompare)
+    assert night.basis == first
+    restored = _daily_compare_from_dict(_daily_compare_to_dict(night))
+    coord.daily_compare = restored
+    assert (await page()).splitlines()[0] == first
+    assert PotentialSavingSensor(coord).extra_state_attributes["volume_basis"] == first
+    # One stored before the line existed has none, rather than today's volume.
+    coord.daily_compare = replace(night, basis="")
+    assert "Priced on" not in await page()
+
+
 async def test_a_sweep_out_of_time_goes_on_from_its_own_page(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -1730,7 +1785,7 @@ async def test_the_scheduled_sweep_fills_the_year_to_date_column(
             "build_sweep",
             return_value={"candidates": [("mega", "x", False)], "rows": []},
         ),
-        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=None)),
+        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=_HOME)),
         patch.object(_SweepEngine, "_sweep_own_row", AsyncMock(return_value=None)),
         patch.object(_SweepEngine, "_sweep_one", AsyncMock(return_value=priced)),
         patch.object(_SweepEngine, "fill_ytd_column", _fake_fill),
@@ -1759,7 +1814,7 @@ async def test_the_scheduled_sweep_records_the_settings_it_ran_on(
             "build_sweep",
             return_value={"candidates": [], "rows": []},
         ),
-        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=None)),
+        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=_HOME)),
         patch.object(_SweepEngine, "_sweep_own_row", AsyncMock(return_value=None)),
         patch.object(_SweepEngine, "fill_ytd_column", AsyncMock(return_value=[])),
     ):
@@ -1790,7 +1845,7 @@ async def test_a_failed_year_to_date_pass_keeps_the_annual_ranking(
             "build_sweep",
             return_value={"candidates": [("mega", "x", False)], "rows": []},
         ),
-        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=None)),
+        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=_HOME)),
         patch.object(_SweepEngine, "_sweep_own_row", AsyncMock(return_value=None)),
         patch.object(_SweepEngine, "_sweep_one", AsyncMock(return_value=priced)),
         patch.object(_SweepEngine, "fill_ytd_column", _boom),
@@ -1828,9 +1883,10 @@ async def test_a_busy_recorder_keeps_yesterday_s_ranking(
         _save_persistent=AsyncMock(),
     )
 
-    async def household(*_a: Any, **_k: Any) -> None:
+    async def household(*_a: Any, **_k: Any) -> Any:
         if busy == "household":
             energy_meters._note_failed_read("sensor.cons")
+        return _HOME
 
     async def row(*_a: Any, **_k: Any) -> RankedRow:
         if busy == "row":
@@ -1890,7 +1946,7 @@ async def test_a_busy_recorder_leaves_the_year_to_date_column_out(
             "build_sweep",
             return_value={"candidates": [("mega", "x", False)], "rows": []},
         ),
-        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=None)),
+        patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=_HOME)),
         patch.object(_SweepEngine, "_sweep_own_row", AsyncMock(return_value=None)),
         patch.object(_SweepEngine, "_sweep_one", AsyncMock(return_value=priced)),
         patch.object(_SweepEngine, "fill_ytd_column", busy_pass),

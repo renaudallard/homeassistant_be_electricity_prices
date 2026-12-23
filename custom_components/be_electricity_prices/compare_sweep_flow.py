@@ -45,7 +45,7 @@ from homeassistant.util import dt as dt_util
 from .compare_engine import _SweepEngine, evict_sweep_rows
 from .compare_flow import _REFRESH_FIELD, _YTD_FIELD, _CompareStepsMixin
 from .compare_inputs import _candidate_label, _effective_regime
-from .compare_table import RankedRow, _ranking_table
+from .compare_table import RankedRow, _ranking_basis, _ranking_table
 from .const import (
     COMPARE_SWEEP_BUDGET_S,
     SOLAR_REGIME_INJECTION,
@@ -136,6 +136,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
         if stored is not None and stored.rows:
             self._sweep["rows"] = list(stored.current_rows)
             self._sweep["ran_at"] = stored.ran_at
+            self._sweep["basis"] = stored.basis
             # The scheduled run fills the year-to-date column itself, so a
             # ranking that already carries one is not offered the pass again.
             if any(row.ytd is not None for row in stored.current_rows):
@@ -197,9 +198,17 @@ class _SweepStepsMixin(_CompareStepsMixin):
         coord = getattr(self.config_entry, "runtime_data", None)
         if not isinstance(coord, BePricesCoordinator):
             return "compare_all_entry_reloading"
-        sweep["household"] = await self._engine._resolve_household(
+        household = await self._engine._resolve_household(
             coord,
             candidates=sweep["candidates"],
+        )
+        sweep["household"] = household
+        # A stored ranking keeps the volume its own rows were priced on.
+        sweep.setdefault(
+            "basis",
+            _ranking_basis(
+                household.placeholders, metered=household.ytd_kwh is not None
+            ),
         )
         return None
 
@@ -329,7 +338,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
                 # Deferred is not reported mid-sweep: rows behind the current
                 # one are still candidates, and printing a pending count that
                 # only grows reads as failure rather than as progress.
-                "ranking": _ranking_table(sweep["rows"]),
+                "ranking": _ranking_table(sweep["rows"], basis=sweep.get("basis", "")),
             },
             progress_task=self._sweep_task,
         )
@@ -366,6 +375,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
                 # A sweep that ran out of time goes on with a new budget.
                 self._sweep.pop("started_at", None)
                 self._sweep.pop("household", None)
+                self._sweep.pop("basis", None)
                 self._sweep.pop("ytd_done", None)
                 return await self._sweep_start()
             if user_input.get(_YTD_FIELD):
@@ -393,6 +403,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
             description_placeholders={
                 "ranking": _ranking_table(
                     sweep["rows"],
+                    basis=sweep.get("basis", ""),
                     deferred=deferred,
                     ran_at=ran_at,
                 ),

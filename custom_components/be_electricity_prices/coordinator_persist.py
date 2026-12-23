@@ -869,6 +869,7 @@ def _daily_compare_to_dict(result: Any) -> dict[str, Any]:
         "priced": result.priced,
         "total": result.total,
         "inputs": result.inputs,
+        "basis": result.basis,
         "rows": [
             {
                 "label": row.label,
@@ -922,7 +923,8 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
     if not isinstance(priced, int) or not isinstance(total, int):
         return None
     inputs = blob.get("inputs", "")
-    if not isinstance(inputs, str):
+    basis = blob.get("basis", "")
+    if not isinstance(inputs, str) or not isinstance(basis, str):
         return None
     raw_rows = blob.get("rows")
     if not isinstance(raw_rows, list):
@@ -965,4 +967,5 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
         total=total,
         ran_at=ran_at,
         inputs=inputs,
+        basis=basis,
     )

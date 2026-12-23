@@ -33,7 +33,7 @@ wording change cannot touch a bill.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -210,6 +210,10 @@ class DailyCompare:
     edited since reloads the entry with the same supplier and contract, and
     re-prices both sides or moves the household to another group of
     candidates.
+
+    ``basis`` is the volume the rows were priced on and where it came from
+    (``_ranking_basis``): a home with no meter wired is ranked on the default
+    3.500 kWh, which nothing else in the ranking says.
     """
 
     rows: tuple[RankedRow, ...]
@@ -218,6 +222,7 @@ class DailyCompare:
     total: int
     ran_at: datetime
     inputs: str = ""
+    basis: str = ""
 
     @property
     def current_rows(self) -> tuple[RankedRow, ...]:
@@ -300,9 +305,30 @@ def _no_day_ahead(own: bool, others: bool) -> str:
     return f"{note}, your own contract's included" if own else note
 
 
+def _ranking_basis(household: Mapping[str, str], *, metered: bool) -> str:
+    """The volume a ranking is priced on, as the one-off quote states it.
+
+    ``household`` is the household half of the quote's placeholders;
+    ``metered`` whether any consumption was read for this year.
+    """
+    basis = (
+        f"Priced on a year of {household['annual_kwh']} kWh consumed "
+        f"({household['consumption_source']})."
+    )
+    if household["solar_note"]:
+        note = household["solar_note"]
+        basis += f" {note[0].upper()}{note[1:]}."
+    if not metered:
+        basis += (
+            " No consumption is read for this year, so a YTD figure holds fees alone."
+        )
+    return basis
+
+
 def _ranking_table(
     rows: Sequence[RankedRow],
     *,
+    basis: str = "",
     deferred: int = 0,
     ran_at: datetime | None = None,
 ) -> str:
@@ -341,7 +367,7 @@ def _ranking_table(
     # for the same reason: a ranking that does not show you where you
     # currently sit cannot answer either question.
     own = next((r.annual for r in priced if r.is_own), None)
-    out: list[str] = []
+    out: list[str] = [basis, ""] if basis else []
     for n, row in enumerate(priced, 1):
         annual = row.annual if row.annual is not None else 0.0
         line = f"{n}. {_eur(annual)} EUR - {row.label}"
