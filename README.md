@@ -1993,6 +1993,10 @@ own table until the read works, is listed in `network_months_not_read`;
 the month the contract was signed in, when the window reaches the months that
 card prices and it could not be read just now, each month then billed on its
 own card until the read works, is `signing_month_not_read` (`null` otherwise); a
+month priced on its own card because the terms it was billed at are not known,
+before the card the entry names or on a contract signed in a month nothing
+holds a card of with no signing rate typed, is listed in `months_on_own_card`
+(none for an entry naming no signing month); a
 meter the recorder failed to read is listed in `meters_not_read`; a meter that
 stopped recording while the meter on the other side carried on, or recorded
 nothing in the window, is listed in `meters_silent` with the days it did not
@@ -2002,7 +2006,8 @@ cost on the entry's VAT basis (`cost`: VAT included, unless a professional
 entry turned off *Prices include VAT*), `covered`, true when the meters have
 a reading for every day, every day or hour was priced in full, no month is
 on a stand-in card or left with a card or a network sheet not read, the card
-signed on was read where the window reaches its months, every year had its own
+signed on was read where the window reaches its months, no month is priced on
+its own card for want of the contract's, every year had its own
 profile where one was asked for and no read failed (false when a month's card lacks the
 entry's network, an hour has no day-ahead for its energy, or an exported
 hour had no feed-in credit), and the walk's `breakdown`: the kWh billed

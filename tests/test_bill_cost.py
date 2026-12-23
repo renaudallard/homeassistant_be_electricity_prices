@@ -789,16 +789,19 @@ async def test_a_withdrawn_product_bills_on_its_last_card_for_good(
     assert got["months_on_stand_in_card"] == stand_in
 
 
-def _signed_on_november(fails: bool) -> Any:
+def _signed_on_november(archive: str) -> Any:
     """A supplier whose November 2025 card prices 0,20 EUR/kWh, every other
-    month 0,30, and whose November read times out when ``fails``."""
+    month 0,30, and whose November read times out when ``archive`` "fails",
+    or finds no card when it holds "none"."""
 
     async def fetch_for_month(
         _s: Any, _c: str, _r: str, month: date
-    ) -> SupplierSnapshot:
+    ) -> SupplierSnapshot | None:
         if month == date(2025, 11, 1):
-            if fails:
+            if archive == "fails":
                 raise ExtractorError("network error fetching the card: timeout")
+            if archive == "none":
+                return None
             return replace(SNAP, energy=FixedRates(single=0.20))
         return SNAP
 
@@ -806,23 +809,30 @@ def _signed_on_november(fails: bool) -> Any:
 
 
 @pytest.mark.parametrize(
-    ("fails", "start", "held"),
-    [(False, None, False), (True, None, True), (True, "2026-02-01", False)],
-    ids=["read", "failed", "failed, supplied from February"],
+    ("archive", "start", "unread", "own_card"),
+    [
+        ("holds", None, None, []),
+        ("fails", None, "2025-11", []),
+        ("fails", "2026-02-01", None, ["2026-01"]),
+        ("none", None, None, ["2026-01"]),
+    ],
+    ids=["read", "failed", "failed, supplied from February", "not archived"],
 )
 async def test_a_signing_card_not_read_is_not_covered(
     hass: HomeAssistant,
     hass_admin_user: Any,
     freezer: Any,
-    fails: bool,
+    archive: str,
     start: str | None,
-    held: bool,
+    unread: str | None,
+    own_card: list[str],
 ) -> None:
     """A fixed contract signed on November 2025's card: January bills at the
     rate it locked. Where that card's read fails just now, the walk bills
     January on its own card until it works, so the answer names the month
-    signed and is not covered. Supplied from February, January bills on its
-    own card whatever became of the signing card's read, and is covered."""
+    signed and is not covered. Supplied from February, January was on a
+    contract the entry does not know, and where no archive holds November's
+    card its rate is not known either: January is named, and not covered."""
     from custom_components.be_electricity_prices import async_setup
 
     freezer.move_to("2026-03-20 12:00:00+01:00")
@@ -844,7 +854,7 @@ async def test_a_signing_card_not_read_is_not_covered(
     with (
         patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
         patch.object(
-            bill_cost, "get_extractor", return_value=_signed_on_november(fails)
+            bill_cost, "get_extractor", return_value=_signed_on_november(archive)
         ),
         patch.object(
             bill_cost, "_ensure_dynamic_spots", AsyncMock(return_value=({}, {}))
@@ -855,8 +865,9 @@ async def test_a_signing_card_not_read_is_not_covered(
         got = await _cost(
             hass, entry.entry_id, "2026-01-01", "2026-01-31", hass_admin_user.id
         )
-    assert got["covered"] is not held
-    assert got["signing_month_not_read"] == ("2025-11" if held else None)
+    assert got["covered"] is (archive == "holds")
+    assert got["signing_month_not_read"] == unread
+    assert got["months_on_own_card"] == own_card
     assert got["months_on_stand_in_card"] == got["months_not_read"] == []
 
 

@@ -80,7 +80,7 @@ from .fees import (
 from .meter_daily import _resolve_daily_kwh
 from .meter_hourly import _metered_sides
 from .providers import get as get_extractor
-from .signing_card import signing_card_not_read
+from .signing_card import signed_terms, signing_card_not_read
 from .snapshot_months import month_card
 from .spot_stats import (
     _energy_is_rlp_indexed,
@@ -412,6 +412,15 @@ async def window_cost(
     signing = await signing_card_not_read(
         coordinator.hass, coordinator._session, extractor, entry, end
     )
+    # And those priced on their own card for good, since the terms they were
+    # billed at are not known: before the card the contract was signed on, or
+    # signed on one nothing holds.
+    terms = await signed_terms(coordinator.hass, coordinator._session, extractor, entry)
+    own_card: list[JsonValueType] = [
+        f"{month:%Y-%m}"
+        for month in _months(start, end)
+        if terms is not None and not terms.bills(month)
+    ]
     unread: list[JsonValueType] = [*sorted(failed)]
     # A meter whose read failed looks silent too, and is named as not read.
     silent = {sensor: days for sensor, days in silent.items() if sensor not in failed}
@@ -425,6 +434,7 @@ async def window_cost(
             and not not_read
             and not network
             and signing is None
+            and not own_card
             and not profiles
             and not failed
             and not silent
@@ -434,6 +444,7 @@ async def window_cost(
         "months_not_read": not_read,
         "network_months_not_read": network,
         "signing_month_not_read": None if signing is None else f"{signing:%Y-%m}",
+        "months_on_own_card": own_card,
         "meters_not_read": unread,
         "meters_silent": silent,
         # Whether a compensation net was spread on the load profile, or an
