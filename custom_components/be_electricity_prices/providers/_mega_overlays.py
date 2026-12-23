@@ -443,13 +443,13 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
     direct_debit_eur = to_float(supplement.group(1)) if supplement else None
     if base:
         flat_eur = to_float(base.group(1))
-    elif fixed:
-        flat_eur = to_float(fixed.group(1) or fixed.group(2))
-    elif total:
-        flat_eur = to_float(total.group(1))
+    elif whole := fixed or total:
+        flat_eur = to_float(next(filter(None, whole.groups())))
         # Shape E states what a direct-debit payer gets and what anyone else
         # loses, so the base is the difference and the loss the supplement:
-        # the split shape A prints outright.
+        # the split shape A prints outright. The pro Cosy Fixed cards of
+        # October 2025 to January 2026 grant their whole flat half so, "et, si
+        # vous optez pour la domiciliation, d'une reduction de 40 EUR".
         diminished = _RISTOURNE_DIMINISHED_RE.search(flat)
         if diminished and direct_debit_eur is None:
             loss = to_float(diminished.group(1))

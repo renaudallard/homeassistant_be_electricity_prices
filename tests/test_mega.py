@@ -3214,6 +3214,25 @@ def test_the_supplement_worded_as_an_increase_is_read(
     assert not card.welcome_credit_requires_direct_debit
 
 
+def test_a_flat_half_for_direct_debit_alone_leaves_the_rest_to_everyone() -> None:
+    """ "une reduction de 0,3 c EUR/kWh ... et, si vous optez pour la
+    domiciliation, d'une reduction de 40 EUR": pro Cosy Fixed's cards of
+    October 2025 to January 2026 print no split, and the 40 EUR were credited
+    to every household."""
+    text = (FIXTURES / "archive_text_mega_pro_cosy_fixed_w_2025-12.txt").read_text(
+        encoding="utf-8"
+    )
+    card = parse_snapshot("mega_pro_cosy_fixed", text, "wallonia")
+    assert not card.welcome_credit_requires_direct_debit
+    other = resolve_direct_debit(card, direct_debit=False)
+    paying = resolve_direct_debit(card, direct_debit=True)
+    assert other.welcome_credit_eur == 0.0
+    assert paying.welcome_credit_eur == pytest.approx(40.0)
+    for answered in (other, paying):
+        assert answered.welcome_credit_eur_per_kwh == pytest.approx(0.003)
+        assert answered.welcome_credit_cap_eur == pytest.approx(800.0)
+
+
 def test_a_conditional_offer_clears_every_shape_of_the_credit() -> None:
     """The clear listed three amounts and left the share and the volume behind,
     so a card both direct-debit-conditional and percentage-stated would credit
