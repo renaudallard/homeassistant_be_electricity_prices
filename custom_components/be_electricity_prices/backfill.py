@@ -553,7 +553,7 @@ async def _backfill_range(
             retry_from if pending is None else min(pending, retry_from)
         )
     if clear and not skip_cost and start_utc > cost_anchor_utc:
-        # clear=True wipes the WHOLE series (clear_statistics is
+        # clear=True wipes the WHOLE series (the recorder's delete is
         # series-scoped), but a sub-year window only repopulates
         # [start, end]; everything outside it, including the
         # Jan 1..start head of the current year, would be gone for
@@ -603,16 +603,9 @@ async def _backfill_range(
         keys = list(_PRICE_SENSOR_KEYS)
         # The price series are re-imported over the WHOLE requested window, so
         # wiping them is always matched by the re-import. The cost series is
-        # not: it is deliberately re-imported only over the end year
-        # (cost_hours above), while _clear_all is series-scoped and deletes
-        # every row it has. On a window that reaches back past 1 January of the
-        # end year that combination permanently destroyed prior years' cost
-        # history. Only wipe it when the request IS exactly the end year, which
-        # (given the guard above rejects a later start) means start == anchor.
-        # Skipping the wipe is safe: async_import_statistics upserts on
-        # (statistic_id, start), so the re-imported year still lands.
-        if start_utc == cost_anchor_utc and not skip_cost:
-            keys.append(_COST_SENSOR_KEY)
+        # left out: its hours are overwritten where they stand, and a run that
+        # cannot price it (``held``) writes none of them, which would leave
+        # nothing of the years it held.
         if entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION:
             keys.append(_INJECTION_PRICE_SENSOR_KEY)
         for key in keys:

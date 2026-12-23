@@ -976,7 +976,7 @@ runs it from that day whatever the probe finds.
 
 ### `clear=True` is series-scoped and guarded
 
-The recorder's only public deletion primitive here is `clear_statistics`, which
+The recorder's only public deletion primitive here is `async_clear_statistics`, queued for its own thread, which
 is series-scoped, not range-scoped: `_clear_all` (`backfill_window.py`) deletes the
 entire series for the given statistic ids. `backfill_range` therefore refuses the
 narrow-window-plus-clear combination: if `clear=True` and the window starts after
@@ -991,9 +991,8 @@ That guard only covers windows starting AFTER the anchor. The mirror case is a
 window reaching back BEFORE it: the price series are re-imported over the whole
 requested range, but the cost series is deliberately re-imported over the end
 year only, so a series-scoped wipe destroyed every prior year of cost history
-and never put it back. The cost sensor is therefore excluded from the wipe
-unless the window IS exactly the end year (`start_utc == cost_anchor_utc`).
-Skipping it is safe: `async_import_statistics` upserts on
+and never put it back, and a run that cannot price the cost writes none of it. The
+cost sensor is therefore always left out of the wipe. That is safe: `async_import_statistics` upserts on
 `(statistic_id, start)`, so the re-imported year still lands over whatever was
 there.
 
@@ -1009,7 +1008,7 @@ first two matter to this module:
   `async_import_statistics` and `StatisticData` / `StatisticMetaData` /
   `StatisticMeanType` (`_recorder_models`, `backfill_window.py`),
   `statistics_during_period` for the missing-probe (`backfill_window.py`),
-  `clear_statistics` for the destructive path (`_clear_all`, `backfill_window.py`),
+  `async_clear_statistics` for the destructive path (`_clear_all`, `backfill_window.py`),
   and the hourly-kWh reconstruction that reads past consumption. Loading after
   the recorder ensures its statistics tables are ready when the automatic
   backfill task fires at setup. None of them is imported at module scope, so

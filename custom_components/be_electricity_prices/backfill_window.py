@@ -350,23 +350,26 @@ async def _existing_stat_window(
 async def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
     """Delete every statistic row for ``statistic_ids``: the WHOLE series.
 
-    The recorder's ``clear_statistics`` is the only public primitive
+    The recorder's ``async_clear_statistics`` is the only public primitive
     here and it is series-scoped, not range-scoped. Callers must
     therefore restrict the use of ``clear=True`` to full-year re-runs;
     a narrower window with ``clear=True`` would wipe rows OUTSIDE the
     requested range and leave them gone. The user-facing service
     description in services.yaml + every locale's strings warn about
     this destructive scope.
+
+    Queued for the recorder's own thread, which refuses the call from any
+    other, and waited for, so the import that follows lands on an empty series.
     """
     try:
         from homeassistant.components.recorder import (  # type: ignore[attr-defined]
             get_instance,
         )
-        from homeassistant.components.recorder.statistics import clear_statistics
     except ImportError:
         return
     instance = get_instance(hass)
-    await instance.async_add_executor_job(clear_statistics, instance, statistic_ids)
+    instance.async_clear_statistics(statistic_ids)
+    await instance.async_block_till_done()
 
 
 @dataclass(frozen=True)

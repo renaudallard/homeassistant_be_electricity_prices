@@ -2746,8 +2746,8 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
     assert any("current_price" in sid for sid in wiped)
     assert not any("current_year_cost" in sid for sid in wiped)
 
-    # A window that IS exactly the end year still wipes the cost series, since
-    # the re-import then covers every row the wipe removes.
+    # Nor does a window that IS the end year: the import overwrites its hours,
+    # and one that cannot price the cost would leave an empty series.
     cleared.clear()
     start = datetime(2026, 1, 1, 0, 0, tzinfo=BRUSSELS)
     with (
@@ -2760,7 +2760,7 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
         patch("homeassistant.components.recorder.get_instance", return_value=instance),
     ):
         await bf.backfill_range(hass, entry, start, end, clear=True)
-    assert cleared and any("current_year_cost" in sid for sid in cleared[0])
+    assert cleared and not any("current_year_cost" in sid for sid in cleared[0])
 
 
 def test_normalize_window_clamps_a_future_end_to_now(freezer: Any) -> None:

@@ -135,8 +135,9 @@ backfill_statistics:
     clear:
       name: Clear ENTIRE series before re-import
       description: >-
-        Destructive: deletes EVERY existing row of the target
-        statistic series, not just the requested range, and the
+        Destructive: deletes EVERY existing row of the price
+        series, not just the requested range (the cost series is
+        overwritten, never wiped), and the
         re-import only repopulates the requested range. Use ONLY when
         re-running the whole year-to-date window (the default range); a
         window that starts after the end year's year-to-date start (Jan 1,

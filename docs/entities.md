@@ -880,7 +880,8 @@ lost that hour for every entity, and after a restart its catch-up of the hours
 Home Assistant was down waits for startup to finish. Re-runs are safe: rows are
 upserted on `(statistic_id, hour)`.
 `clear=true` is destructive: it deletes the ENTIRE
-target series (not just the requested range) and then repopulates only the
+price series (not just the requested range; the cost series is overwritten, never
+wiped) and then repopulates only the
 requested range, so a window starting after the end year's year-to-date start
 (Jan 1, or the contract start date on an entry, or a contract a recorded switch
 kept, that bills from it) is rejected
