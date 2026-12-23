@@ -651,6 +651,27 @@ _Segment = tuple[
 ]
 
 
+def _earlier_periods(
+    entry: ConfigEntry, first: date, last: date
+) -> list[ContractPeriod]:
+    """The earlier contracts' days in the calendar years ``[first, last]``
+    touches, oldest first.
+
+    The running year's are those its bill walks. A year before it is asked for
+    whole: from 1 January, a backfill reaching back over last year's switch
+    priced the days before it on the new contract, over rows that were right.
+    """
+    today = dt_util.now().date()
+    periods: list[ContractPeriod] = []
+    for year in range(first.year, min(last.year, today.year) + 1):
+        if year == today.year:
+            opens, closes = ytd_window_start(entry, today), today
+        else:
+            opens, closes = date(year, 1, 1), date(year, 12, 31)
+        periods += previous_periods(entry.data, opens, closes)
+    return periods
+
+
 async def _contract_segments(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -663,12 +684,12 @@ async def _contract_segments(
     oldest first.
 
     Each piece is priced on the contract that supplied it: the stand-in entry,
-    card and the card that was resolved from of a contract held earlier in the
-    year (``period_card``), or the entry itself with ``None`` for its own
+    card and the card that was resolved from of a contract held earlier
+    (``period_card``), or the entry itself with ``None`` for its own
     contract and cards. An entry that
     recorded no switch gets one piece, which is what every run was before. An
-    hour outside every earlier contract's days, including one in a previous
-    year, stays on the entry's own contract, as it always was.
+    hour outside every earlier contract's days stays on the entry's own
+    contract, as it always was.
 
     An earlier contract none of whose cards can be had is priced on the stand-in
     ``period_card`` hands back, as the live sensor bills it;
@@ -690,7 +711,9 @@ async def _contract_segments(
         return []
     today = dt_util.now().date()
     window_start = ytd_window_start(entry, today)
-    periods = previous_periods(entry.data, window_start, today)
+    periods = _earlier_periods(
+        entry, dt_util.as_local(hours[0]).date(), dt_util.as_local(hours[-1]).date()
+    )
     if not periods:
         return _by_year([(entry, None, None, hours)])
     own_start = current_period_start(entry.data, window_start)
@@ -768,9 +791,8 @@ async def _stand_in_spans(
     will change. Asking here also fills the month cache both passes then
     read.
     """
-    today = dt_util.now().date()
     spans: list[tuple[date, date, str, bool]] = []
-    periods = previous_periods(entry.data, ytd_window_start(entry, today), today)
+    periods = _earlier_periods(entry, first, last)
     # The entry's own contract holds every day no earlier one does.
     own = [(first, last)]
     for period in periods:

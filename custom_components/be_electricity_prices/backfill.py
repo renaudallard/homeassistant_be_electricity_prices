@@ -76,6 +76,7 @@ from .backfill_window import (
     _clear_all,
     _compiled_until,
     _contract_segments,
+    _earlier_periods,
     _existing_stat_window,
     _floor_to_hour_utc,
     _hour_iter,
@@ -87,7 +88,6 @@ from .backfill_window import (
 )
 from .cohort import (
     _cohort_energy_leg,
-    ytd_window_start,
 )
 from .const import (
     CONF_CONTRACT,
@@ -96,7 +96,7 @@ from .const import (
     CONF_SUPPLIER,
     SOLAR_REGIME_INJECTION,
 )
-from .contract_periods import periods_need_spots, previous_periods
+from .contract_periods import periods_need_spots
 from .coordinator import BePricesCoordinator
 from .coordinator_data import ytd_window_reset
 from .injection import (
@@ -203,10 +203,11 @@ async def _ensure_dynamic_spots(
     )
     if cohort is not None:
         eff_energy = cohort
-    # A contract the household held earlier in the year may settle on the
-    # day-ahead when this one does not, and its hours are in the window too.
-    today = dt_util.now().date()
-    earlier = previous_periods(entry.data, ytd_window_start(entry, today), today)
+    # A contract the household held earlier may settle on the day-ahead when
+    # this one does not, and its hours are in the window too.
+    earlier = _earlier_periods(
+        entry, dt_util.as_local(start).date(), dt_util.as_local(end).date()
+    )
     if (
         not _energy_needs_spot(eff_energy)
         and not _injection_needs_spot(snap, entry)

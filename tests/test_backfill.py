@@ -4868,6 +4868,58 @@ async def test_a_backfill_weights_each_year_on_its_own_load_profile(
     assert [c.rlp_weights for c in contexts] == [c.rlp_index_weights for c in contexts]
 
 
+async def test_a_backfill_into_last_year_keeps_that_year_s_switch(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Asked on 20 December, the days before October's switch were priced on
+    the contract that supplied them; asked again on 5 January, on the new one,
+    over the rows that were right."""
+    held = {**make_entry(supplier="engie", contract="engie_easy_fixed").data}
+    entry = make_entry(
+        contract_start_date="2026-10-01",
+        previous_contracts=[{"until": "2026-10-01", "data": held}],
+    )
+    coord = SimpleNamespace(_session=None, _snapshot=make_snapshot())
+    hours = [
+        datetime(2026, 9, 15, 10, tzinfo=UTC),
+        datetime(2026, 11, 15, 10, tzinfo=UTC),
+        datetime(2027, 1, 2, 10, tzinfo=UTC),
+    ]
+    old = SimpleNamespace(data=held)
+
+    async def card(*args: Any) -> Any:
+        assert args[3].data["supplier"] == "engie"
+        return old, None, make_snapshot(), True, True, False, None
+
+    freezer.move_to("2027-01-05 10:00:00+01:00")
+    with (
+        patch.object(backfill_window, "period_card", card),
+        patch.object(backfill_window, "ensure_period_analog_rates", AsyncMock()),
+        patch.object(backfill_window, "_months_not_read", AsyncMock(return_value=[])),
+    ):
+        segments = await backfill_window._contract_segments(
+            hass,
+            entry,
+            coord,  # type: ignore[arg-type]
+            hours,
+        )
+        spans = await backfill_window._stand_in_spans(
+            hass,
+            entry,
+            coord,  # type: ignore[arg-type]
+            date(2026, 6, 1),
+            date(2027, 1, 4),
+        )
+    assert [(seg[0], seg[3]) for seg in segments] == [
+        (old, hours[:1]),
+        (entry, hours[1:2]),
+        (entry, hours[2:]),
+    ]
+    assert [(first, last) for first, last, _why, _failed in spans] == [
+        (date(2026, 1, 1), date(2026, 9, 30))
+    ]
+
+
 async def test_a_month_on_an_rlp_indexed_card_is_weighted_once_the_card_left_it(
     hass: HomeAssistant, freezer: Any
 ) -> None:
