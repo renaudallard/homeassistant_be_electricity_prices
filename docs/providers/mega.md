@@ -143,8 +143,7 @@ Mega publishes a B2B card for ten of its products, to the same CDN. It links
 only the SME pair from the public listing; for every other one the
 `data-product-element` anchors carry `Mega-FR-EL-B2C-` hrefs alone. There is
 nothing to scrape, so the pro lane builds the URL instead (`_pro_pdf_url`,
-`mega.py`) -- SME included, since the built filename is the same one the
-listing links:
+`mega.py`), the SME pair's included:
 
 ```
 https://my.mega.be/resources/tarif/Mega-FR-EL-B2B-<REGION>-<MMYYYY>-<Family>01<MM>[-<Variant>].pdf
@@ -224,8 +223,14 @@ September 2026 month and flagged by the catalog check the day they appeared
 (issue #82). They are the only pair with no residential edition at all, and
 they parse on the existing professional path with no parser change: the
 ordinary mono / jour / nuit / exclusif-nuit block, a 180 EUR/yr fee, the three
-excise tranches, and an Epex SPP injection formula on the Flex card. Their
-filenames carry `-ND` on both variants (`SME01<MM>-ND`, `SME01<MM>-ND-Fixed`).
+excise tranches, and an Epex SPP injection formula on the Flex card. Mega files
+each in two editions at the same prices: `SME01<MM>-ND-Fixed` and `SME01<MM>-ND`
+grant nothing, `SME01<MM>-Fixed` and `SME01<MM>` a new contract 180 EUR and
+1,3 c/kWh off its first year, 1480 EUR at most, and 1 c/kWh more for its
+feed-in, all excluding VAT. The listing linked the `-ND` pair in September and still on
+5 October 2026, and the other on 9 October and since, so the other is read first from
+October (`_pro_pdf_urls`, `mega.py`): on the `-ND` cards an SME contract signed since had
+no discount.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
 gained one when it returned in August 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it

@@ -247,7 +247,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # September 2026 cards. They are the only professional cards it links
     # from the public listing, hence b2b_listed, and they have no
     # residential edition at all. The filenames follow the same grammar as
-    # every other B2B card, with -ND on both variants.
+    # every other B2B card, and each is filed twice (``mega._pro_pdf_urls``).
     _ContractDef(
         "mega_pro_sme_fixed",
         "Mega SME Fixed (pro)",
@@ -255,7 +255,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "SME Fixed",
         segment="B2B",
         file_family="SME",
-        file_variant="-ND-Fixed",
+        file_variant="-Fixed",
         b2b_listed=True,
     ),
     _ContractDef(
@@ -265,7 +265,6 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "SME Flex",
         segment="B2B",
         file_family="SME",
-        file_variant="-ND",
         b2b_listed=True,
     ),
 )

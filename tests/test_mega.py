@@ -2603,6 +2603,52 @@ def test_pro_pdf_urls_try_both_spellings_of_the_fixed_variant() -> None:
     assert len(_pro_pdf_urls(_CONTRACTS_BY_ID["mega_pro_smart_flex"], "WL", month)) == 1
 
 
+@pytest.mark.parametrize(
+    ("month", "read"), [("09", "-ND"), ("10", ""), ("11", ""), ("12", "")]
+)
+async def test_an_sme_contract_is_on_the_card_the_listing_links(
+    month: str, read: str
+) -> None:
+    """Mega files the SME pair in two editions at one price: "-ND", which its
+    listing linked in September and the first days of October 2026, and one
+    that takes 180 EUR and 1,3 c/kWh off a new contract's first year, which
+    it has linked since. Read as "-ND" all along, the discount was missed."""
+    from custom_components.be_electricity_prices.providers.mega import (
+        _CONTRACTS_BY_ID,
+        _pro_pdf_urls,
+    )
+
+    first = date(2026, int(month), 1)
+    for contract, variant in (
+        ("mega_pro_sme_fixed", "-Fixed"),
+        ("mega_pro_sme_flex", ""),
+    ):
+        names = [
+            f"B2B-WL-{month}2026-SME01{month}{edition}{variant}.pdf"
+            for edition in ("-ND", "")
+        ]
+        urls = _pro_pdf_urls(_CONTRACTS_BY_ID[contract], "WL", first)
+        with _cdn(dict.fromkeys(names, "a card")):
+            issued = await days_mod.issued_cards(None, urls, first)  # type: ignore[arg-type]
+        assert issued == {
+            first: f"{_CDN}B2B-WL-{month}2026-SME01{month}{read}{variant}.pdf"
+        }
+
+
+def test_an_sme_card_takes_its_discount_off_the_first_year() -> None:
+    """ "une reduction de 1,3 c/kWh (HTVA) sur le prix de l'energie [...] et
+    d'une reduction de 180 EUR (HTVA) sur la redevance fixe [...] plafonne a
+    1480 EUR (HTVA)", and a bonus of 1 c/kWh on the feed-in."""
+    text = (FIXTURES / "archive_text_mega_pro_sme_fixed_w_2026-12.txt").read_text(
+        encoding="utf-8"
+    )
+    snap = parse_snapshot("mega_pro_sme_fixed", text, "wallonia")
+    assert snap.welcome_credit_eur == pytest.approx(180.0)
+    assert snap.welcome_credit_eur_per_kwh == pytest.approx(0.013)
+    assert snap.welcome_credit_cap_eur == pytest.approx(1480.0)
+    assert snap.welcome_credit_injection_eur_per_kwh == pytest.approx(0.01)
+
+
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:
     """The renamed card is found for the month it belongs to, instead of the
     previous month's being served in its place all month."""

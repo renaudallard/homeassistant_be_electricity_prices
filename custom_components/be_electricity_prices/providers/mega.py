@@ -324,13 +324,21 @@ def _pro_pdf_urls(c: _ContractDef, region_code: str, year_month: date) -> list[s
     Off-peak has always been "-Fix" and the rest "-Fixed", until the October
     2026 pro Zen Fixed card came out as "-Fix" while "-Fixed" answered the
     CDN's HTML stub. So the registry's spelling is tried first and the other
-    one after it.
+    one after it. The SME pair is filed in two editions at one price, "-ND"
+    without the first-year ristourne and one with it: the listing linked "-ND"
+    until the first days of October 2026, and the other since.
     """
     variants = [c.file_variant]
     if c.file_variant.endswith("-Fixed"):
         variants.append(c.file_variant[: -len("ed")])
     elif c.file_variant.endswith("-Fix"):
         variants.append(c.file_variant + "ed")
+    if c.b2b_listed:
+        undiscounted = [f"-ND{v}" for v in variants]
+        if year_month < date(2026, 10, 1):
+            variants = undiscounted + variants
+        else:
+            variants += undiscounted
     return [_pro_pdf_url(c, region_code, year_month, v) for v in variants]
 
 
