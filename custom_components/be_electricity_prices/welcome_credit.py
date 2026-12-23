@@ -278,6 +278,7 @@ def _welcome_credit_eur(
     first_year_injection_kwh: float = 0.0,
     *,
     metered: FirstYearVolume | None = None,
+    drawn_kwh: float | None = None,
 ) -> float:
     """The one-off welcome credit accrued over ``[window_start, today]``, in EUR.
 
@@ -344,9 +345,12 @@ def _welcome_credit_eur(
     heures pleines et creuses pendant 12 mois"*), or as a VOLUME of free
     energy (*"Cashback de 750 kWh apres 12 mois"*). Both need a rate, and
     ``energy_eur_per_kwh`` is the supplier's energy component per kWh over
-    this window, as the caller billed it. A percentage then folds into the
-    per-kWh leg and a volume into the flat one, so neither opens a path of
-    its own and both inherit the cap, the accrual and the VAT basis.
+    this window, as the caller billed it. A volume folds into the flat leg and
+    inherits its accrual. A percentage comes off each kWh drawn (*"pour chaque
+    kWh consomme d'une remise de 20 %"*): a caller that walked the window hands
+    the kWh its first-year days drew as ``drawn_kwh``, and the credit is that
+    share of what they were billed. A quote of the year ahead has drawn none
+    and takes the percentage of ``first_year_kwh``, by the day like the rest.
     The ceiling is the card's and applies before ``eligible_eur`` prorates the
     running figure, because it caps the whole credit rather than this window's
     share of it.
@@ -373,8 +377,16 @@ def _welcome_credit_eur(
     # makes this work on every rate shape: it blends a bi-hourly card by the
     # hours actually drawn instead of needing register weights, and a variable
     # or spot-priced card by what it really billed.
+    drawn = 0.0
     if snapshot.welcome_credit_pct_of_energy and energy_eur_per_kwh > 0.0:
-        per_kwh += snapshot.welcome_credit_pct_of_energy * energy_eur_per_kwh
+        discount = snapshot.welcome_credit_pct_of_energy * energy_eur_per_kwh
+        if (
+            drawn_kwh is None
+            or snapshot.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY
+        ):
+            per_kwh += discount
+        else:
+            drawn = discount * drawn_kwh
     if per_kwh and first_year_kwh > 0.0:
         amount += per_kwh * first_year_kwh
     # A volume of free energy, at the rate the card says to value it at. Not
@@ -427,7 +439,7 @@ def _welcome_credit_eur(
     injection_bonus = getattr(snapshot, "welcome_credit_injection_eur_per_kwh", None)
     if injection_bonus and first_year_injection_kwh > 0.0:
         bonus = injection_bonus * first_year_injection_kwh
-    if amount + bonus <= 0.0 or start is None:
+    if amount + bonus + drawn <= 0.0 or start is None:
         return 0.0
     if snapshot.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:
         amount += bonus
@@ -456,7 +468,7 @@ def _welcome_credit_eur(
     credited = max(days, bonus_days) if bonus else days
     if credited <= 0:
         return 0.0
-    accrued = (amount * max(days, 0) + bonus * bonus_days) / _WELCOME_YEAR_DAYS
+    accrued = (amount * max(days, 0) + bonus * bonus_days) / _WELCOME_YEAR_DAYS + drawn
     cap = max(eligible_eur, 0.0) * credited / ((today - window_start).days + 1)
     return min(accrued, cap)
 

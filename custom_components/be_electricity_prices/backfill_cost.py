@@ -946,6 +946,12 @@ async def _accrue_cost(
             ),
             first_year_injection_kwh=ctx.annual_injection_kwh,
             metered=ctx.first_year,
+            drawn_kwh=first_year_net_kwh(
+                running_credit_kwh,
+                running_consumption_kwh,
+                running_consumption_kwh - running_net_kwh,
+                compensation=is_compensation,
+            ),
         )
         rebate = (
             gross_network_rebate(

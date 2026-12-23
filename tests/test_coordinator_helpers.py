@@ -15016,6 +15016,20 @@ def test_a_percentage_campaign_is_credited_against_the_realised_rate() -> None:
     )
     assert credited == pytest.approx(0.33 * rate * 3500.0)
     assert credited == pytest.approx(254.56, abs=0.01)
+    # A window that walked its days credits the kWh they drew, whatever share
+    # of the year they are: "pour chaque kWh consomme". A winter quarter of a
+    # heat pump draws well over a quarter of its year.
+    winter = _welcome_credit_eur(
+        card,
+        date(2026, 10, 1),
+        date(2026, 1, 1),
+        date(2026, 12, 31),
+        99_999.0,
+        8000.0,
+        rate,
+        drawn_kwh=2836.0,
+    )
+    assert winter == pytest.approx(0.33 * rate * 2836.0)
 
     # A volume of free energy is NOT scaled by the year either: the card grants
     # 750 kWh once, not 750 a year. It is valued at the CARD's single rate
@@ -15188,7 +15202,7 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
     for name, func in windowed.items():
         source = inspect.getsource(func)
         assert "_welcome_credit_eur(" in source, name
-        assert "first_year_net_kwh(" in source, (
+        assert "first_year_net_kwh" in source, (
             f"{name} calls _welcome_credit_eur without converting its window "
             "volume to the first contract year"
         )
@@ -16962,8 +16976,8 @@ async def test_a_percentage_credit_is_valued_on_the_contracts_own_months(
 
     year = await _credit(None)
     month = await _credit(date(2026, 9, 1))
-    # Sixteen days of the campaign, both times at September's 0,25.
-    assert month > 0.0
+    # The sixteen days of the campaign drew 160 kWh at September's 0,25.
+    assert month == pytest.approx(0.33 * 160.0 * 0.25)
     assert year == pytest.approx(month)
 
 

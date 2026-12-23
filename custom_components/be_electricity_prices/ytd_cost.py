@@ -155,6 +155,16 @@ def window_welcome_credit(
     The one place the leaf's arguments are read off a walk, for the bill and
     for the month's share of the year's credit (``coordinator_costs``).
     """
+    consumed = stats.get("consumption_ytd_kwh", 0.0)
+    credited_kwh = stats.get("credit_consumption_kwh", 0.0)
+    net = partial(
+        first_year_net_kwh,
+        window_consumption_kwh=consumed,
+        window_injection_kwh=stats.get("injection_ytd_kwh", 0.0),
+        compensation=(
+            entry.data.get(CONF_SOLAR_REGIME, "none") == SOLAR_REGIME_COMPENSATION
+        ),
+    )
     return _welcome_credit_eur(
         signing,
         _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE)),
@@ -166,34 +176,24 @@ def window_welcome_credit(
         # consommation nette d'electricite"), and the accrual inside places it
         # in the window; passing the year-to-date volume instead billed it on
         # whatever share of a year had gone by.
-        first_year_net_kwh(
-            entry_annual_kwh(entry),
-            stats.get("consumption_ytd_kwh", 0.0),
-            stats.get("injection_ytd_kwh", 0.0),
-            compensation=(
-                entry.data.get(CONF_SOLAR_REGIME, "none") == SOLAR_REGIME_COMPENSATION
-            ),
-        ),
+        net(entry_annual_kwh(entry)),
         # What a percentage credit is a percentage of, and what a volume of
         # free energy is worth: the rate this contract really billed in the
         # window's first-year days, blended across whatever registers and
         # hours it drew. The whole window's rate took in the months before the
         # start, so a September signing's months summed to less than its year.
-        window_energy_rate(
-            stats.get("credit_energy_component_eur", 0.0),
-            stats.get("credit_consumption_kwh", 0.0),
-        )
-        if stats.get("credit_consumption_kwh", 0.0) > 0.0
-        else window_energy_rate(
-            stats.get("energy_component_ytd_eur", 0.0),
-            stats.get("consumption_ytd_kwh", 0.0),
-        ),
+        window_energy_rate(stats.get("credit_energy_component_eur", 0.0), credited_kwh)
+        if credited_kwh > 0.0
+        else window_energy_rate(stats.get("energy_component_ytd_eur", 0.0), consumed),
         # A year of SOLD export for a first-year feed-in bonus, zero off the
         # injection regime or without a measured year of it.
         first_year_injection_kwh=entry_annual_injection_kwh(entry),
         # Both volumes above estimate a first year still running; once it has
         # closed, what it metered is the volume and stays it.
         metered=metered,
+        # A percentage comes off the kWh those days drew, which no estimate
+        # of a year stands in for.
+        drawn_kwh=net(credited_kwh),
     )
 
 

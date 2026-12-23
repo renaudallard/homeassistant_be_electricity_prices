@@ -1047,10 +1047,15 @@ MaxxFlex Wallonia against a printed 18,87, 23,85 on ComfyFlex+ against 18,00). T
 carries it as `welcome_credit_kwh_rate`, which takes precedence over the printed rate;
 MaxxFix's card still says *"des couts energetiques"* and keeps the printed one.
 
-A percentage then folds into the per-kWh leg and a volume into the flat one, so neither
-opens a path of its own and both inherit the cap, the accrual and the VAT basis. The percentage is paid *"au pro rata sur
-vos prochains decomptes"*, which is the pro-rata kind, where a volume is a cashback at the
-wait the card states.
+A volume folds into the flat leg and inherits its cap, accrual and VAT basis; it is a
+cashback at the wait the card states. A percentage comes off each kWh drawn: *"vous
+beneficiez pour chaque kWh consomme d'une remise de 20 % sur les couts energetiques ...
+pendant 12 mois"* on the October 2026 cards, and *"au pro rata sur vos prochains
+decomptes"* on September's, whose statements carry what was drawn. So the walks hand the
+kWh the window's first-year days drew (`drawn_kwh`, net under compensation) and the credit
+is that share of what they were billed. Spread by the day over a year's volume instead, a
+heat pump home signed in October 2026 was credited 59,72 EUR too little by 31 December. A
+quote of the year ahead has drawn nothing yet and takes the percentage of the yearly volume.
 
 Two rules the cards make necessary:
 
