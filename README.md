@@ -1126,7 +1126,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   against a scaled year of consumption), and
   a **year-to-date what-if** that re-prices your actual YTD kWh month
   by month on each supplier's archived cards (the alternative at the rate
-  each of its cards printed, or at today's
+  its cards printed or its supplier settled the month at, a spot-priced one
+  on the day-ahead, or at today's
   rate when either supplier keeps no archive back to the window's first
   day, or a spot-priced side's day-ahead prices are missing) with
   pro-rated annual fees, plus
@@ -1174,18 +1175,20 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   sorting the two together puts the least certain number on top and calls it
   the cheapest. The one-off quote above is the place to cross that line,
   because it explains one pair at a time and has room to say why.
-  **Every yearly figure is on the same month.** A card billed on the month's or the
+  **Every indexed row is on the same month.** A card billed on the month's or the
   quarter's index usually prints a rate worked at an earlier one's, so read as
   printed the oldest index ranks first whenever prices rise: Luminus' ComfyFlex+
   stood 220 to 313 € a year too low in December 2026. Such a row is priced on the
   month or the quarter that runs, as your own contract is, once every day of it
   so far is held, which takes an ENTSO-E key or the keyless setting. Without one
   every such row, yours included, stays on the rate its card prints. It is
-  marked `~` either way, since the period can still move it.
+  marked `~` either way, since the period can still move it. A card that states
+  no formula, as Mega's pro Smart Flex in Flanders since October 2026, cannot be
+  moved and keeps its printed rate, without the mark.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
   do not all weight it the same way: Eneco averages the three regional
-  curves, energie.be, Ecofix, Ecopower, Mega, Luminus, TotalEnergies, Belvus and
+  curves, energie.be, Ecofix, Ecopower, Mega, Luminus, OCTA+, TotalEnergies, Belvus and
   Frank Energie's Variabel tiers weight every DSO column, Energy Knights, Trevion,
   EBEM and EnergyVision read the Flemish
   curve alone, and Bolt's variable cards read the Walloon curve in every
@@ -1235,9 +1238,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   today's card for January and print a confident number that is up to 23% out.
   It bills another contract's months at the rate its cards printed, or the one its
   supplier settled a month at where a later card states it, and yours as your
-  sensors do. A contract indexed on the month or the quarter so stands there on an
-  earlier index than an indexed contract of yours: hold those two against each
-  other on the yearly figure.
+  sensors do. A card that prints a rate worked at another month's index so stays
+  on that rate in the running month or quarter, and in every month no later card
+  settles (OCTA+ and Ecofix), beside an indexed contract of yours on each month's
+  own: hold those two against each other on the yearly figure.
   A contract whose feed-in tariff is indexed on the spot price likewise prints
   a figure only where the day-ahead history to credit it is on hand, since that
   credit is dropped whole rather than estimated, and so does a contract priced

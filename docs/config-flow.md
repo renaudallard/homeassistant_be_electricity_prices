@@ -1016,10 +1016,14 @@ on a printed rate, an entry with no source on such a card, whatever key is typed
 the page: moved alone, a candidate on the very same card read a year dearer. The feed-in
 is still read off the card before the move (`raw_snapshot`), since Cociter credits it
 per hour beside a monthly energy. The year-to-date walks take another contract's
-cards as they stand in the archive (`_cohort_legs` gives it no leg), the running
-month's included: the index of every closed month takes a year of day-ahead, which the
-page does not fetch for it. A card indexed on the month or the quarter stands there on
-an earlier index, beside an own row on each month's.
+closed months off the archive, at the rate the card printed or a later one settled the
+month at, and the running month off its current card (`_cohort_legs` gives it no leg):
+the index of every closed month takes a year of day-ahead, which the page does not
+fetch for it. A card that prints a rate worked at another month's index so stays on that
+rate in the running month or quarter, and in every month no later card settles (OCTA+,
+Ecofix, Wase Wind's Vast-variabel), beside an own row on each month's. A card priced on
+the month's mean itself, and Bolt's variable ones once the day-ahead is held, are on each
+month's own index there too.
 
 ### The ranking branch
 
