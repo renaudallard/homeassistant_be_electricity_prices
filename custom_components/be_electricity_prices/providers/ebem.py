@@ -99,6 +99,7 @@ from .base import (
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
+    no_card_listed,
 )
 
 _LISTING_URL = "https://www.ebem.be/tarieven/"
@@ -431,9 +432,12 @@ async def _find_latest(
 ) -> tuple[str, str]:
     """Pick the most recent (path, MM, YYYY) row of ``pdf_kind`` from the listing."""
     html = await fetch_text(session, _LISTING_URL)
-    matches = [m for m in _PDF_RE.findall(html) if m[1].lower() == pdf_kind]
+    linked = _PDF_RE.findall(html)
+    matches = [m for m in linked if m[1].lower() == pdf_kind]
     if not matches:
-        raise ExtractorError(f"no EBEM {pdf_kind!r} card linked at {_LISTING_URL}")
+        raise no_card_listed(
+            _LISTING_URL, f"no EBEM {pdf_kind!r} card linked at {_LISTING_URL}", linked
+        )
     # Sort by (YYYY, MM) ascending so the last entry is the freshest.
     matches.sort(key=lambda m: (m[3], m[2]))
     path, _, mm, yyyy = matches[-1]

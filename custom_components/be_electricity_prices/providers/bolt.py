@@ -138,6 +138,7 @@ from .base import (
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
+    no_card_listed,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -339,12 +340,18 @@ def _in_force(html: str, contract: _ContractDef, region: str) -> str:
         dt_util.now().date(),
     )
     if card is None:
-        raise ExtractorError(
-            f"Bolt: the listing advertises no {contract.slug}/{contract.segment} "
-            "card in force"
-        )
+        raise _none_in_force(contract, listed)
     year, slug, segment, code, day = card
     return f"{_CDN_URL}/{year}/{slug}_{segment}_el_fr_{code}_{day}.pdf"
+
+
+def _none_in_force(contract: _ContractDef, others: object) -> ExtractorError:
+    return no_card_listed(
+        _LISTING_URL,
+        f"Bolt: the listing advertises no {contract.slug}/{contract.segment} "
+        "card in force",
+        others,
+    )
 
 
 def _filed_suffix(
@@ -367,10 +374,7 @@ def _filed_suffix(
         and version.isdigit()
     ]
     if not versions:
-        raise ExtractorError(
-            f"Bolt: the listing advertises no {contract.slug}/{contract.segment} "
-            "card in force"
-        )
+        raise _none_in_force(contract, filed)
     return max(versions, key=int)
 
 

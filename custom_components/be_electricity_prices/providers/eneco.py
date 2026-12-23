@@ -98,6 +98,7 @@ from .base import (
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
+    no_card_listed,
 )
 
 _BASE_URL = "https://cdn.eneco.be/downloads/nl/general/tk"
@@ -163,8 +164,10 @@ async def fetch(
         slug = _CONTRACT_SLUGS[contract_id]
         url = f"{_BASE_URL}/BC_032_01{yymm}_NL_ENECO_POWER_{slug}.pdf"
     if url is None:
-        raise ExtractorError(
-            f"Eneco listing page did not advertise a PDF for {contract_id!r}"
+        raise no_card_listed(
+            _LISTING_URL,
+            f"Eneco listing page did not advertise a PDF for {contract_id!r}",
+            any(_resolve_url(listing, other) for other in _CONTRACT_SLUGS),
         )
     text = await fetch_pdf_text(session, url)
     snap = parse_snapshot(text, contract_id, url, region)

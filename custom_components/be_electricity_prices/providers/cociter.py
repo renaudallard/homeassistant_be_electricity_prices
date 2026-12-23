@@ -107,6 +107,7 @@ from .base import (
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
+    no_card_listed,
     with_vat_basis,
 )
 
@@ -916,7 +917,11 @@ async def _find_latest(
     html = await fetch_text(session, _INDEX_URL)
     matches = _listed(html, pattern)
     if not matches:
-        raise ExtractorError(f"no matching tariff card linked at {_INDEX_URL}")
+        raise no_card_listed(
+            _INDEX_URL,
+            f"no matching tariff card linked at {_INDEX_URL}",
+            any(_listed(html, other) for other in (_VAR_RE, _DYN_RE, _VAI_RE)),
+        )
     # Rank on (month, re-upload counter). Sorting on the month alone left
     # ties in listing order, so a month carrying both the original and a
     # correction resolved to whichever came last in the HTML. fetch_for_month

@@ -108,6 +108,7 @@ from .base import (
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
+    no_card_listed,
     with_vat_basis,
 )
 
@@ -283,7 +284,9 @@ async def _listed(session: aiohttp.ClientSession) -> dict[str, dict[date, str]]:
 def _newest(cards: dict[str, dict[date, str]], product: _Product) -> str:
     months = cards.get(product.file)
     if not months:
-        raise ExtractorError(f"{_LABEL}: no {product.label} card listed")
+        raise no_card_listed(
+            _CURRENT_URL, f"{_LABEL}: no {product.label} card listed", cards
+        )
     return months[max(months)]
 
 

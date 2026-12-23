@@ -107,6 +107,7 @@ from .base import (
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
+    no_card_listed,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -440,10 +441,9 @@ async def _resolve_card_url(session: aiohttp.ClientSession, tariff_type: str) ->
         raise ExtractorError(
             "energie.be contracts API parse error: no 'contracts' list in the response"
         )
+    listed: dict[str, str] = {}
     for contract in contracts:
         if not isinstance(contract, dict):
-            continue
-        if contract.get("tariffType") != tariff_type:
             continue
         residential = contract.get("contractTypeElRes")
         url = (
@@ -455,10 +455,14 @@ async def _resolve_card_url(session: aiohttp.ClientSession, tariff_type: str) ->
         # and a document off _CARD_HOSTS is no card of energie.be's; treat
         # either as a missing card instead.
         if isinstance(url, str) and on_hosts(url, _CARD_HOSTS) is not None:
-            return url
-    raise ExtractorError(
-        f"energie.be: no residential {tariff_type} card in contracts API"
-    )
+            listed.setdefault(str(contract.get("tariffType")), url)
+    if tariff_type not in listed:
+        raise no_card_listed(
+            _CONTRACTS_URL,
+            f"energie.be: no residential {tariff_type} card in contracts API",
+            listed,
+        )
+    return listed[tariff_type]
 
 
 async def _resolve_archive_url(

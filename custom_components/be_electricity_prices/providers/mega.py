@@ -146,6 +146,7 @@ from .base import (
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
+    no_card_listed,
     with_vat_basis,
 )
 
@@ -443,8 +444,13 @@ async def fetch(
         )
         listed_url = moved[0] if moved else None
     if listed_url is None:
-        raise ExtractorError(
-            f"Mega {contract_id}: no listing entry for region {region!r}"
+        raise no_card_listed(
+            _LISTING_URL,
+            f"Mega {contract_id}: no listing entry for region {region!r}",
+            any(
+                _find_pdf_url(listing, other.product_name, region_code)
+                for other in _CONTRACTS
+            ),
         )
     text = await fetch_pdf_text(session, listed_url)
     return _live_card(contract_id, text, region, listed_url)

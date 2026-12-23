@@ -110,8 +110,9 @@ therefore reads the card off the listing on every fetch rather than trusting a c
 compares an old listing's versions as numbers. A pinned `_11` billed June's formula for ten weeks
 after `_13` shipped on 2026-08-01.
 When the listing cannot be read the fetch fails in the fetch helper's words, so a timeout or a
-5xx stays transient and the coordinator keeps the card it holds; a listing that advertises no
-such card fails as the catalog change it is. Up to 0.34.8 both fell back to a fixed version,
+5xx stays transient and the coordinator keeps the card it holds; a listing that advertises
+other cards and not this one fails as a card missing, and one that advertises none as a page
+no longer read (`no_card_listed`). Up to 0.34.8 both fell back to a fixed version,
 `_13`, which on 1 October 2026 was September's card: still served, still parsing, and billing
 last quarter's 14,18 c/kWh where October's card prints 19,05.
 

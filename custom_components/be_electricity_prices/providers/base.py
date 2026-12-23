@@ -708,6 +708,14 @@ class ExtractorError(Exception):
     """Raised when a supplier's source cannot be fetched or parsed."""
 
 
+def no_card_listed(url: str, message: str, others: object) -> ExtractorError:
+    """The error for a product ``url``, its supplier's listing, links no card
+    of: a card missing while the listing links ``others`` of the supplier's,
+    said as the 404 it amounts to (``_pdf.is_missing_card_error``), and a
+    listing this version no longer reads where it links none."""
+    return ExtractorError(f"HTTP 404 fetching {url}: {message}" if others else message)
+
+
 class CardNotReadableError(ExtractorError):
     """The card downloaded fine but carries no text layer to read.
 

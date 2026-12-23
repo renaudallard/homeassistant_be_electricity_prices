@@ -767,7 +767,7 @@ contribution 0), so the pair covers both sides of that change.
 | "price row head ... not found" / "no price under ..." / "the feed-in price not found" | `price_row_by_position`, `_FEED_IN_RE` (`_energiebe_row.py`) | a card of 16 December 2026 or later moved a head, a value off its column, or renamed the feed-in page's heading |
 | "the price row's heads are not on one line" | `price_row_by_position` (`_energiebe_row.py`) | the heads' tops differ by more than 3 points; the fixed card of 16 December 2026 already differs by 2,1 |
 | "fixed contract served an indexed (variable/dynamic) card" / "does not print a 'vaste prijs'" | `_resolve_card_url` or the card itself | the contracts API pointed the Fixed entry at another product's PDF, or the fixed card started printing a formula |
-| "energie.be: no residential Variable card in contracts API" (or `Fixed`) | `_resolve_card_url` | the contracts API changed its `tariffType` / `contractTypeElRes` shape, or dropped the product |
+| "energie.be: no residential Variable card in contracts API" (or `Fixed`) | `_resolve_card_url` | the contracts API changed its `tariffType` / `contractTypeElRes` shape; opened by "HTTP 404 fetching", it still lists the other products and dropped this one |
 | "energie.be contracts API parse error" | `_resolve_card_url` | the endpoint stopped returning JSON (an HTML error page, a login wall) |
 | "energie.be: injection indicative row not found" | `_INJECTION_CURRENT_RE` | the variable card's "Zonnestroom" column label changed |
 | Variable price plausible but consistently off | the `spot_monthly` mean, not the parser | the month is still filling in, or the ENTSO-E cache has gaps; the rate firms up as the month completes |
