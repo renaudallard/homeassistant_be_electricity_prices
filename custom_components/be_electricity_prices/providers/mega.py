@@ -498,7 +498,7 @@ async def _archive_pdf_urls(
     current_url = _current_url(listing, contract, region_code)
     if current_url is None:
         return []
-    return _moved_urls(
+    urls = _moved_urls(
         current_url,
         year_month,
         # A withdrawn product's last card is that of the month its name
@@ -506,6 +506,20 @@ async def _archive_pdf_urls(
         allow_current=allow_current or contract.withdrawn is not None,
         first_day_first=first_day_first,
     )
+    if (
+        contract.contract_id == "mega_zen_fixed"
+        and _ZEN_TWICE[0] <= year_month <= _ZEN_TWICE[1]
+    ):
+        listed = [url.replace("-Fix.pdf", "-Fixed.pdf") for url in urls]
+        urls = list(dict.fromkeys([*listed, *urls]))
+    return urls
+
+
+# The months Mega served two residential Zen Fixed cards of, "-Fixed" and
+# "-Fix", at one energy price and with another ristourne: September 2026's
+# grants 74,2 and 106 EUR without direct debit. The listing linked "-Fixed"
+# then, and has "-Fix" alone since.
+_ZEN_TWICE = (date(2026, 3, 1), date(2026, 9, 1))
 
 
 def _last_card_url(contract: _ContractDef, region_code: str) -> str:

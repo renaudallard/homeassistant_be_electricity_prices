@@ -157,7 +157,9 @@ between them: Off-peak has always been `-Fix`, and the October 2026 pro Zen Fixe
 card came out as `-Fix` too while `-Fixed` answered the stub. So `_pro_pdf_urls`
 (`mega.py`) yields the registry's spelling and then the other one, and every pro
 path (`fetch`, `fetch_for_month`, the next-month settlement) tries them in turn
-(`_fetch_first_card`). A month Mega has not published resolves to the CDN's
+(`_fetch_first_card`). From March to September 2026 the residential Zen Fixed had a
+card under each spelling, with different ristournes; the listing linked `-Fixed`, so
+that one is asked for first in those months (`_ZEN_TWICE`). A month Mega has not published resolves to the CDN's
 HTML stub, which `fetch_pdf_text` rejects, so a wrong guess fails loud; `fetch`
 then falls back to the previous month, which covers the day or two of lag around
 a month boundary. Only that case takes the fallback: a transient failure (a timeout,

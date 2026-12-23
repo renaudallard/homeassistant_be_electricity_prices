@@ -3383,14 +3383,18 @@ def test_off_peak_is_withdrawn() -> None:
 @pytest.mark.parametrize(
     ("contract_id", "expected"),
     [
-        ("mega_offpeak_fixed", "VL-092026-Offpeak-Bi0109-Fix.pdf"),
-        ("mega_offpeak_flex", "VL-092026-Offpeak-Bi-Var.pdf"),
-        # Still sold, but off the listing from November 2026.
-        ("mega_zen_fixed", "VL-092026-Zen0109-Fix.pdf"),
+        ("mega_offpeak_fixed", ["VL-092026-Offpeak-Bi0109-Fix.pdf"]),
+        ("mega_offpeak_flex", ["VL-092026-Offpeak-Bi-Var.pdf"]),
+        # Still sold, but off the listing from November 2026. September had
+        # two cards of it, and the listing linked "-Fixed".
+        (
+            "mega_zen_fixed",
+            ["VL-092026-Zen0109-Fixed.pdf", "VL-092026-Zen0109-Fix.pdf"],
+        ),
     ],
 )
 async def test_an_unlisted_products_past_month_is_built_off_its_last_card(
-    contract_id: str, expected: str
+    contract_id: str, expected: list[str]
 ) -> None:
     """The listing no longer links it: the October card's name is moved to
     the month asked for, as the listing's link would have been."""
@@ -3402,7 +3406,7 @@ async def test_an_unlisted_products_past_month_is_built_off_its_last_card(
             "VL",
             date(2026, 9, 1),
         )
-    assert urls == [_B2C_BASE + expected]
+    assert urls == [_B2C_BASE + name for name in expected]
 
 
 async def test_a_withdrawn_products_last_month_settles_on_another_card(
