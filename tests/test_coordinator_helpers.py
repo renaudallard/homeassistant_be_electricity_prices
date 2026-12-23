@@ -17450,9 +17450,7 @@ def test_annual_volume_precedence_puts_a_typed_figure_above_a_scaled_one() -> No
     and a seasonally uncorrected extrapolation of a winter quarter can cross a
     band: a 30.000 kWh entry whose 90 days scale to 52.000 would be billed the
     50.000+ rate on a volume it never reaches."""
-    from custom_components.be_electricity_prices.snapshot_resolve import (
-        entry_annual_kwh,
-    )
+    from custom_components.be_electricity_prices.annual_volume import entry_annual_kwh
 
     def entry(typed: float | None, kwh: float | None, full: bool) -> Any:
         data = {} if typed is None else {"annual_consumption_kwh": typed}
@@ -17704,10 +17702,8 @@ async def test_annual_volume_and_entry_annual_kwh_resolve_the_same_volume() -> N
     with 90 days of meter scaling to 52.000 had its excise band resolved on
     30.000 and its rows priced on 52.000."""
     from custom_components.be_electricity_prices import compare_quote
+    from custom_components.be_electricity_prices.annual_volume import entry_annual_kwh
     from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
-    from custom_components.be_electricity_prices.snapshot_resolve import (
-        entry_annual_kwh,
-    )
 
     async def _resolve(
         typed: float | None, kwh: float, days: int

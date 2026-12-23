@@ -46,6 +46,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_injection_kwh, entry_annual_kwh
 from .cohort import (
     _cohort_legs,
     _effective_snapshot_for_month,
@@ -96,11 +97,7 @@ from .providers.base import (
     SupplierSnapshot,
 )
 from .signing_month import _parse_iso_date
-from .snapshot_resolve import (
-    entry_annual_injection_kwh,
-    entry_annual_kwh,
-    meter_segment,
-)
+from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
     _day_register_weights,

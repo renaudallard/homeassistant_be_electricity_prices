@@ -42,6 +42,11 @@ from typing import Any, cast
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import (
+    QUOTED_ANNUAL_INJECTION_KWH,
+    entry_annual_injection_kwh,
+    entry_annual_kwh,
+)
 from .compare_table import _row_label
 from .const import (
     CONF_ANNUAL_CONSUMPTION_KWH,
@@ -65,11 +70,6 @@ from .providers import get as get_extractor
 from .providers._rates import SpotMonthlyRates
 from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
-from .snapshot_resolve import (
-    QUOTED_ANNUAL_INJECTION_KWH,
-    entry_annual_injection_kwh,
-    entry_annual_kwh,
-)
 from .spot_stats import (
     _energy_is_rlp_indexed,
     _injection_is_spp_indexed,

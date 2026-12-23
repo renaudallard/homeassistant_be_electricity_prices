@@ -5133,10 +5133,10 @@ async def test_a_year_of_sold_export_is_measured_for_the_feed_in_bonus(
         compare_quote,
         coordinator_meters,
     )
-    from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
-    from custom_components.be_electricity_prices.snapshot_resolve import (
+    from custom_components.be_electricity_prices.annual_volume import (
         entry_annual_injection_kwh,
     )
+    from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 
     freezer.move_to("2026-09-20 12:00:00+02:00")
     volume = compare_quote._AnnualVolume(3500.0, 365, "measured", measured=True)

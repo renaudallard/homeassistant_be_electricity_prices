@@ -41,6 +41,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_kwh
 from .brugel import cached_power_term
 from .const import (
     CONF_CONTRACT,
@@ -64,12 +65,7 @@ from .snapshot_codec import (
     _snapshot_from_dict,
 )
 from .snapshot_months import ArchivedCard
-from .snapshot_resolve import (
-    _resolve_snapshot,
-    entry_analog_surcharge,
-    entry_annual_kwh,
-    sheet_network,
-)
+from .snapshot_resolve import _resolve_snapshot, entry_analog_surcharge, sheet_network
 from .snapshot_stand_ins import (
     card_for_unreadable_month,
     card_of_last_month_sold,

@@ -41,6 +41,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 
+from .annual_volume import entry_annual_kwh
 from .const import (
     CONF_CONNECTION_KVA_TIER,
     CONF_DOUBLE_FLOW_METER,
@@ -72,7 +73,7 @@ from .providers.base import (
     DsoOverlay,
     SupplierSnapshot,
 )
-from .snapshot_resolve import analog_meter, entry_annual_kwh
+from .snapshot_resolve import analog_meter
 
 
 def bills_capacity(data: Mapping[str, Any]) -> bool:

@@ -279,7 +279,7 @@ Schema `_professional_schema` (`flow_schemas.py`), gated on `_contract_is_profes
 excluding VAT and may band the federal excise by annual volume, so the step asks whether
 prices should include VAT (`CONF_INCLUDE_VAT`, default on) and the estimated yearly
 consumption (`CONF_ANNUAL_CONSUMPTION_KWH`, default 3500 kWh). The volume is what
-`entry_annual_kwh` (`snapshot_resolve.py`) falls back to until a full year has been
+`entry_annual_kwh` (`annual_volume.py`) falls back to until a full year has been
 measured. A NaN volume, which the number field's bounds let through from a client other
 than the frontend, brings the step back with `invalid_number`. On a residential contract
 `_ask_professional` pops both keys, so a switch back from a professional contract cannot

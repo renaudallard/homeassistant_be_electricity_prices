@@ -49,6 +49,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_injection_kwh, entry_annual_kwh
 from .brugel import ensure_power_term
 from .cohort import (
     _cohort_legs,
@@ -100,8 +101,6 @@ from .snapshot_resolve import (
     analog_meter,
     ensure_custom_network,
     ensure_delivery_year_sheet,
-    entry_annual_injection_kwh,
-    entry_annual_kwh,
     network_sheet_unread,
 )
 from .spot_stats import (

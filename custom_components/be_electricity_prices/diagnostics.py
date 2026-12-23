@@ -35,6 +35,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_kwh
 from .cohort import ytd_window_start
 from .const import (
     CONF_API_KEY,
@@ -58,7 +59,6 @@ from .meter_hourly import _metered_sides
 from .pricing import breakdown_row
 from .providers.base import ExtractorError
 from .sensor_values import _current_injection
-from .snapshot_resolve import entry_annual_kwh
 from .snapshot_store import (
     _monthly_snapshots,
     _shared_failed_fetches,

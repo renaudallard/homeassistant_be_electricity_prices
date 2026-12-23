@@ -41,6 +41,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_kwh
 from .compare_inputs import _QuoteEntry
 from .const import CONF_CONTRACT, CONF_DSO, CONF_REGION, CONF_SUPPLIER, SUPPLIER_CUSTOM
 from .providers import get as get_extractor
@@ -50,11 +51,7 @@ from .providers._resolve import without_welcome_credit
 from .providers.base import CardNotReadableError, SupplierExtractor, SupplierSnapshot
 from .providers.custom import build_snapshot as build_custom_snapshot
 from .snapshot_months import month_card_failed, month_row
-from .snapshot_resolve import (
-    _resolve_snapshot,
-    ensure_delivery_year_sheet,
-    entry_annual_kwh,
-)
+from .snapshot_resolve import _resolve_snapshot, ensure_delivery_year_sheet
 from .snapshot_stand_ins import (
     _unsettled,
     card_for_unreadable_month,

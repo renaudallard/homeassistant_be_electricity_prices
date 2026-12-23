@@ -40,6 +40,7 @@ from homeassistant.config_entries import OptionsFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
+from .annual_volume import entry_annual_injection_kwh
 from .cohort import _signed_in
 from .compare_engine import _SweepEngine
 from .compare_household import _meters_rewired
@@ -91,7 +92,6 @@ from .markdown_text import escape_markdown
 from .providers import get as get_extractor
 from .providers import settlement_answer
 from .signing_month import _parse_iso_date, _tariff_card_month
-from .snapshot_resolve import entry_annual_injection_kwh
 from .spot_stats import own_day_ahead, quarter_start
 
 
