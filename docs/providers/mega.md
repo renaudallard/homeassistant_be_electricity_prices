@@ -270,7 +270,7 @@ did before.
    `test_resolver_falls_back_to_sibling_region_when_block_missing` (`test_mega.py`)
    covers the fallback. When no region links the product, one with a
    `last_card` is asked for this month's card under that name, its months
-   moved (`_moved_urls`, `mega.py`): a withdrawn product, or Zen Fixed and
+   moved (`issued_on`, `_mega_days.py`): a withdrawn product, or Zen Fixed and
    Dynamic, which the November 2026 listing dropped in every region while Mega
    still sold both and published their cards. A withdrawn product's last month
    has no next card of its own to state its index, so Off-peak Flex's October
@@ -299,52 +299,48 @@ when the listing fetch fails.
 ### Historical fetch (archive)
 
 `fetch_for_month(session, contract_id, region, year_month)` (`mega.py`) uses
-the fact that Mega's CDN keeps every monthly issue under a stable URL. The month
-appears twice in the filename: the `<MMYYYY>` segment and the `<MM>` half of the
-product's effective-date `<DD><MM>` suffix. Both must rotate to the requested month
-while the effective day `<DD>` is preserved (most products publish on the 1st; Cosy,
-for example, uses another day). The rewrite:
+the fact that Mega's CDN keeps every card it issued. A file name gives its month
+twice, in the `-<MMYYYY>-` segment and in the `<MM>` half of the `<DD><MM>` before the
+variant, and `<DD>` is the day the card came out. Every product has a card of the 1st
+(checked for every month from January 2024 to December 2026, Wallonia), and a third of
+the product months of 2026 got more after it: of the 48 later residential cards, 41
+changed something, the first-year ristourne as a rule and the price on ten of them.
+Cosy Fixed went from 14,62 to 17,13 c/kWh on 6 March 2026. The month's card is the
+newest, the one in force on its last day, or today for the running month:
 
-1. Resolve the current URL from the listing (never guess a suffix).
-2. Match the first `-MMYYYY-` segment of the file name, after its last slash and
-   before the `.pdf` it ends in (`_month_segment`, `mega.py`), and capture the current
-   month, then substitute the requested `MMYYYY` (year untouched). The segment is
-   searched for inside those bounds rather than checked ahead from each candidate,
-   which read the rest of a name made of such segments again from every one.
-3. In the filename tail after the `-MMYYYY-` segment, rewrite the two-digit
-   effective-date month while preserving the day (`Online0106-Fixed ->
-   Online0105-Fixed`, `Cosy1306 -> Cosy1305`) (`mega.py`).
-   The rewrite cannot anchor on `.pdf` because the suffix can sit mid-token before a
-   `-Fixed` / `-Green` / `-Fix` variant.
-4. Download, parse, then cross-check the parsed card against the requested month
-   with `archive_validity_check` (`_validity.py`), passing `_FR_MONTH_NAMES`
-   (`mega.py`). If validity or the month text does not match, return `None` so
-   the YTD walk falls back to the proxy snapshot rather than mis-billing.
+1. Name the card of the 1st (`_archive_pdf_urls`, `mega.py`): the name the listing links
+   for the product, or the last one it linked, moved to that day (`issued_on`,
+   `_mega_days.py`: `Smart2204-Fixed -> Smart0103-Fixed`). The rewrite cannot anchor on
+   `.pdf`, because the day can sit before a `-Fixed` / `-Green` / `-Fix` variant. The
+   month segment is the first in the file name, after its last slash and before the
+   `.pdf` it ends in (`month_segment`), searched for inside those bounds rather than
+   checked ahead from each candidate, which read the rest of a name made of such
+   segments again from every one. The month the listing itself shows is refused,
+   whatever day its card came out on, so the current card is never served as a past
+   month's.
+2. HEAD that name, then the name on every later day of the month, eight at a time
+   (`issued_cards`, `_mega_days.py`). A name with no card under it answers 200 with a web
+   page, which `head_or_raise` reports as a missing card, and a HEAD that fails any other
+   way raises, so a day that did not answer is not taken for a day without a card. A
+   month with no card of the 1st is not searched: a month before the product existed
+   costs one request more, not thirty. A name with no day in it (`Offpeak-Impact-Var`) is
+   the month's one card.
+3. Download the newest one (`_card_in_force`, `mega.py`), parse, then cross-check it
+   against the requested month with `archive_validity_check` (`_validity.py`), passing
+   `_FR_MONTH_NAMES` (`mega.py`). If validity or the month text does not match, return
+   `None` so the YTD walk falls back to the proxy snapshot rather than mis-billing.
 
-The day the listing shows today is no guide to another month's, though. Mega
-publishes every card on the 1st and re-issues some later in the month: Cosy Flex has
-both a `Cosy0101` and a `Cosy0801` for January 2026, and both an April `Cosy0104` and
-`Cosy0804`. With the listing on a re-issue, the rewrite asked for February as
-`Cosy0802`, which does not exist, so `_archive_pdf_urls` also returns the card of the
-1st, as the second candidate. The settlement of a month reads it first
-(`first_day_first`): the original and the re-issue state the same figures for the
-month before (checked on January, April and September 2026), and the 1st is the one
-always published. Rewriting the listing's day alone left the January and April 2026
-Cosy Flex rows on the estimate, April billing 15,34 c/kWh where the May card states
-13,81.
+The day the listing shows is no guide to another month's. With it on `Cosy0804`, the
+February card was asked for as `Cosy0802`, which does not exist, and the January and
+April 2026 Cosy Flex rows stayed on the estimate, April billing 15,34 c/kWh where the May
+card states 13,81. The settlement of a month reads the next month's card of the 1st and
+looks for no later one: both state the same figures for the month before (checked on
+January, April and September 2026).
 
-`fetch_for_month` returns `None` when the URL 404s, when the CDN serves its HTML
-stub for a non-archived effective day (the PDF magic-byte check in
-`_is_pdf_payload`, `_pdf_payload.py`, rejects it) under every candidate, when the parse
-fails, or when the requested month falls outside the archive, so the walk falls back
-to the proxy (`mega.py`).
-
-The test `test_fetch_for_month_rewrites_effective_date_month_preserving_day`
-(`test_mega.py`) is the canonical regression: Smart Fixed publishes on day 22 with
-the suffix mid-token (`Smart2204-Fixed`), exactly the case the old `01<MM>.pdf$`
-rewrite missed. Requesting March 2026 must yield a URL ending
-`-032026-Smart2203-Fixed.pdf` (both months rotate, day 22 stays, year untouched),
-and then the card of the 1st, `-032026-Smart0103-Fixed.pdf`.
+`fetch_for_month` returns `None` when Mega has no card for the month, when the parse
+fails, or when the card is another month's, so the walk falls back to the proxy
+(`mega.py`). `test_a_past_month_is_the_newest_card_mega_issued_in_it` (`test_mega.py`)
+pins the three Smart Fixed cards of April 2026.
 
 A **professional** contract skips all of that: the B2B cards are absent from the
 listing, so `fetch_for_month` builds the filename with `_pro_pdf_url` for the
@@ -355,8 +351,8 @@ at residential rates on every archived month. Unlike `fetch`, the card archive h
 **no previous-month retry**: a month Mega never published must return `None` so the
 caller falls back to the current-card proxy rather than billing the neighbouring
 month's card. `test_fetch_for_month_builds_the_b2b_url_for_a_professional_contract`
-(`test_mega.py`) pins the `-B2B-` segment, the variant suffix and the single
-fetch attempt.
+(`test_mega.py`) pins the `-B2B-` segment, the variant suffix and that no other
+month is asked for.
 
 ### Catalog discovery
 

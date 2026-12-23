@@ -2993,6 +2993,32 @@ def test_a_replay_walks_up_to_the_reupload_the_row_read(tmp_path: Path) -> None:
     assert not asyncio.run(_pdf.head_ok(replay, later))  # type: ignore[arg-type]
 
 
+def test_a_replay_finds_the_later_mega_card_the_row_read(tmp_path: Path) -> None:
+    """Mega names a card by the day it came out, and a month's cards are
+    looked for from the one of the 1st: a row that read the card of the 11th
+    got a 404 for that one and could not be replayed."""
+    from custom_components.be_electricity_prices.providers._mega_days import (
+        issued_cards,
+    )
+
+    base = "https://my.mega.be/resources/tarif/Mega-FR-EL-B2C-WL-122026-"
+    first = f"{base}Smart0112-Fixed.pdf"
+    replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
+
+    def newest(read: str) -> str | None:
+        replay.pdfs = {read: "abc"}
+        issued = asyncio.run(
+            issued_cards(replay, [first], date(2026, 12, 31))  # type: ignore[arg-type]
+        )
+        return issued[max(issued)] if issued else None
+
+    for read in (first, f"{base}Smart1112-Fixed.pdf"):
+        assert newest(read) == read
+    # Another product's card, or another variant's, is not a later one.
+    for read in (f"{base}Cosy1112-Fixed.pdf", f"{base}Smart1112.pdf"):
+        assert newest(read) is None
+
+
 def test_a_replay_keeps_the_reupload_a_december_2025_row_read(tmp_path: Path) -> None:
     """The walk leaves out an upload made after its month closed, by the
     Last-Modified the site gives it, and the replay gave every kept card

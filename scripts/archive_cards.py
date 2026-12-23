@@ -638,18 +638,18 @@ class _ReplaySession:
         return self._get(url)
 
     def head(self, url: str, **_kw: Any) -> Any:
-        return self._Pending(self._probe(url, uploads=True), self._digest(url) or "")
+        return self._Pending(self._probe(url, earlier=True), self._digest(url) or "")
 
     def _digest(self, url: str) -> str | None:
         """The kept card answering ``url``: the row's own, else a related one."""
         return self.pdfs.get(url) or self.related.get(url)
 
-    async def _probe(self, url: str, uploads: bool = False) -> bytes | None:
+    async def _probe(self, url: str, earlier: bool = False) -> bytes | None:
         held = self._digest(url) is not None
-        return b"" if held or (uploads and self._earlier_upload(url)) else None
+        return b"" if held or (earlier and self._earlier_version(url)) else None
 
-    def _earlier_upload(self, url: str) -> bool:
-        """Whether ``url`` is an upload of a card made before the one the row
+    def _earlier_version(self, url: str) -> bool:
+        """Whether ``url`` is a version of a card made before the one the row
         read, which the site still serves.
 
         Drupal files a card uploaded again as ``<name>_0.pdf``, then ``_1``,
@@ -657,20 +657,15 @@ class _ReplaySession:
         uploads up with HEAD requests until one is missing, so a row that
         read ``_4`` was asked ``_0`` first, got a 404 and fell back to the
         plain name, which it does not hold: six rows stayed at the schema
-        they were read under, five without their excise bands.
+        they were read under, five without their excise bands. Mega names a
+        card by the day it came out and is asked for the one of the 1st
+        before any later one, "Cosy0112" for a row that read "Cosy1112".
         """
-        asked = _UPLOAD_RE.fullmatch(url)
-        if asked is None:
-            return False
-        for read in self.pdfs:
-            held = _UPLOAD_RE.fullmatch(read)
-            if (
-                held is not None
-                and held[1] == asked[1]
-                and int(held[2]) > int(asked[2])
-            ):
-                return True
-        return False
+        asked = _version(url)
+        return asked is not None and any(
+            held is not None and held[1] == asked[1] and held[0] > asked[0]
+            for held in map(_version, self.pdfs)
+        )
 
     async def _fetch(self, url: str) -> bytes:
         digest = self._digest(url)
@@ -764,8 +759,23 @@ class _ReplaySession:
         return self._Pending(self._fetch(url), self._digest(url) or "")
 
 
-# A Drupal upload of a card made again: ``<name>_<n>.pdf``.
-_UPLOAD_RE = re.compile(r"(.+)_(\d+)\.pdf")
+# The number that tells the versions of one card apart in its name: Drupal's
+# upload ("<name>_<n>.pdf"), and the day of the month Mega issued it on
+# ("...-122026-Cosy1112.pdf", "...-122026-Smart1112-Fixed.pdf").
+_VERSION_RES = (
+    re.compile(r"(?P<card>.+_)(?P<version>\d+)(?P<rest>\.pdf)"),
+    re.compile(r"(?P<card>.+-(\d\d)\d{4}-\D+)(?P<version>\d\d)(?P<rest>\2[-.].+)"),
+)
+
+
+def _version(url: str) -> tuple[int, tuple[str, str]] | None:
+    """Which version of its card ``url`` names and the rest of its name, or
+    None where the name tells no versions apart."""
+    for pattern in _VERSION_RES:
+        named = pattern.fullmatch(url)
+        if named is not None:
+            return int(named["version"]), (named["card"], named["rest"])
+    return None
 
 
 def _file_name(url: str) -> str:
