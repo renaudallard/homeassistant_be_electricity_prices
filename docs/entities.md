@@ -1007,8 +1007,10 @@ attributes plus every scalar `CoordinatorData` field:
 `energy_fund_eur_per_month`, `injection_price_eur_per_kwh`,
 `current_year_cost_eur`, `projected_year_cost_eur`, `annual_kwh_priced` (the
 yearly volume the excise band, the network ceiling and any volume tranche were
-resolved against, which a blended tiered rate otherwise hides), and `hourly`
-(every slot as `{start, energy, network, taxes, all_in}` rounded to 6 dp).
+resolved against, which a blended tiered rate otherwise hides),
+`annual_kwh_netted` (what a meter on compensation nets off it, which the tranche
+alone leaves out), and `hourly` (every slot as `{start, energy, network, taxes,
+all_in}` rounded to 6 dp).
 
 It also carries `injection_price_current_slot`, which is not a `CoordinatorData`
 field but the value the `injection_price` entity is showing at dump time. The two

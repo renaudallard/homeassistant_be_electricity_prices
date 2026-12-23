@@ -35,7 +35,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .annual_volume import entry_annual_kwh
+from .annual_volume import entry_annual_kwh, entry_annual_netted_kwh
 from .cohort import ytd_window_start
 from .const import (
     CONF_API_KEY,
@@ -337,8 +337,10 @@ async def async_get_config_entry_diagnostics(
             # says which side of the tranche the split put the household on.
             # Not the same as consumption.rolling_year_kwh below, which is the
             # raw window sum; this is what survived the coverage gate, or the
-            # typed estimate, or the household default.
+            # typed estimate, or the household default. Beside it the export a
+            # meter on compensation nets away, which fills no tranche.
             "annual_kwh_priced": round(entry_annual_kwh(entry), 1),
+            "annual_kwh_netted": round(entry_annual_netted_kwh(entry), 1),
             "hourly": [breakdown_row(dt_util.as_local(h), bd) for h, bd in hourly],
         },
         # rolling_year_kwh is the raw sum of the wired sensors;

@@ -227,6 +227,14 @@ async def test_diagnostics_includes_snapshot_and_hourly(hass: HomeAssistant) -> 
     assert coord["current_year_cost_eur"] == 345.67
     assert len(coord["hourly"]) == 1
     assert coord["hourly"][0]["all_in"] == 0.312
+    # Under 90 days of meter, so the household default, and no year of export.
+    assert (coord["annual_kwh_priced"], coord["annual_kwh_netted"]) == (3500.0, 0.0)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "solar_regime": "compensation"}
+    )
+    entry.runtime_data._annual_injection_kwh = 2000.0
+    dump = await async_get_config_entry_diagnostics(hass, entry)
+    assert dump["coordinator"]["annual_kwh_netted"] == 2000.0
 
 
 async def test_diagnostics_reports_the_injection_price_the_entity_shows(
