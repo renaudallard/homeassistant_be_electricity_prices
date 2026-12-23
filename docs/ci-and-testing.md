@@ -772,7 +772,8 @@ still files, and expires on the day the supplier's next card is due, when a card
 news again. It lapses with the month the card the check read is for
 (`_held_month`), not the run's day: a card is still served, and accepted as fresh, in the first
 five days of the month after it, and lapsing on 1 December filed November's known defects
-(`test_a_known_card_defect_lapses_with_the_month_of_its_card`). Added for issue #114, where three October 2026 TotalEnergies URLs
+(`test_a_known_card_defect_lapses_with_the_month_of_its_card`). A fetch that failed read no card
+and is held to the month before for those same days. Added for issue #114, where three October 2026 TotalEnergies URLs
 served the Dutch card, the Brussels injection card and a card with no green energy contribution.
 The first went once the parser read Dutch cards, the other two once a French card that does not
 parse fell back to its Dutch edition. Mega's Flemish professional Smart Flex card printed no

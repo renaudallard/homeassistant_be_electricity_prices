@@ -7158,10 +7158,11 @@ def test_a_known_card_defect_is_reported_apart_until_it_expires(
     assert "## Known card defects" in report
     assert "## Failures" not in report
     lc.CHECKS.clear()
-    freezer.move_to("2026-11-01 08:00:00+01:00")
-    lc._record(label, False, detail)
-    (row,) = lc.CHECKS
-    assert not row.expected
+    # No card to say the month: covered while October's may still be served.
+    for day in (1, 5, 6):
+        freezer.move_to(f"2026-11-0{day} 08:00:00+01:00")
+        lc._record(label, False, detail)
+    assert [row.expected for row in lc.CHECKS] == [True, True, False]
     lc.CHECKS.clear()
 
 

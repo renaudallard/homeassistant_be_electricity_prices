@@ -992,9 +992,12 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
 def _mark_if_known_defect(label: str, detail: str, card: object = None) -> str:
     """Prefix the card-defect marker when this exact failure was looked at,
     on ``card``, the one the check read, while its allowance covers the
-    month that card is held in; the run's month without one."""
+    month that card is held in. Without one, a fetch that failed, the month
+    before stays covered as long as its card is still accepted as fresh."""
     known = _KNOWN_CARD_DEFECTS.get((label, detail))
     today = datetime.now(ZoneInfo("Europe/Brussels")).date()
+    if card is None:
+        today -= timedelta(days=_PERIOD_GRACE_DAYS)
     if known is None or not _allowed(known[0], _held_month(card, today)):
         return detail
     return f"{_ALLOWED_CARD_MARKER}: {detail}; {known[1]}"
