@@ -843,7 +843,11 @@ Internals worth knowing:
   times in 12 s, and one of 1233 bytes is refused at the 26 679th
   rebuild, in 10,5 s, where the parse count stopped it at the 47 796th,
   in 18 s. Of the 326 shipped fixtures, 17, Luminus cards of 180 to
-  220 kB, have the table rebuilt once and read as before.
+  220 kB, have the table rebuilt once and read as before. Each entry a
+  section of a table declares counts 200 bytes before pypdf reads it, from
+  6.21.2, whose reader asks how many with a method of its own: a table of
+  1 000 000 entries, a 20 MB file, held 170 MB more and took 7,3 s. The most
+  a shipped fixture declares is 5972, a DATS 24 card.
   A check made beforehand, on a
   reading of the file, missed what the readers do: pypdf counted nothing for a
   page's content written into the page (a 175 kB file decoded 60 MB), a form

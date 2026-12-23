@@ -3157,6 +3157,89 @@ def test_the_rebuild_count_is_put_over_wrappers_that_lack_it(
     assert reading.left == _pdf_bound._MAX_DECODED_STREAM_BYTES - 2000
 
 
+def _table_pdf(entries: int) -> bytes:
+    """A PDF of no page whose cross-reference table declares ``entries``
+    entries more, each naming its catalog."""
+    out = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+    pages = len(out)
+    out += b"2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (entries + 3)
+    out += b"%010d 00000 n \n%010d 00000 n \n" % (9, pages)
+    out += b"%010d 00000 n \n" % 9 * entries
+    out += b"trailer<</Size %d/Root 1 0 R>>\n" % (entries + 3)
+    return out + b"startxref\n%d\n%%%%EOF\n" % xref
+
+
+def test_the_entries_a_cross_reference_table_declares_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """pypdf reads every entry a cross-reference table declares into its
+    dictionaries before anything else counts: a table of 1 000 000 entries,
+    a 20 MB file, held 170 MB more and took 7,3 s. From 6.21.2, where pypdf
+    reads how many with a method of its own, each counts before pypdf reads
+    them, and the card whose tables declare the most of the fixtures
+    reads as pypdf reads it."""
+    import io
+    import time
+
+    import pypdf
+
+    from tests import FIXTURES
+
+    if not hasattr(pypdf.PdfReader, "_read_standard_xref_table__handle_size"):
+        pytest.skip("pypdf before 6.21.2 reads how many where nothing counts it")
+    started = time.perf_counter()
+    with pytest.raises(ExtractorError, match=r"^PDF streams decode to more than"):
+        extract_pdf_text(_table_pdf(1_000_000))
+    assert time.perf_counter() - started < 2.0
+    payload = (FIXTURES / "dats24_groen_variabel_2024-08.pdf").read_bytes()
+    whole = "\n".join(
+        page.extract_text() for page in pypdf.PdfReader(io.BytesIO(payload)).pages
+    )
+    assert extract_pdf_text(payload) == whole
+    monkeypatch.setattr(_pdf_bound, "_MAX_DECODED_STREAM_BYTES", 1 << 20)
+    with pytest.raises(
+        ExtractorError, match=r"^PDF streams decode to more than 1048576"
+    ):
+        extract_pdf_text(_table_pdf(6000))
+    assert extract_pdf_text(_table_pdf(4000)) == ""
+
+
+def test_the_table_count_is_put_over_wrappers_that_lack_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The count of the entries a cross-reference table declares goes in
+    over the wrappers a release from before put in place without it, once,
+    counts them while a card is read, and is left out where pypdf has no
+    such method."""
+    import pypdf
+
+    reader = pypdf.PdfReader
+    name = "_read_standard_xref_table__handle_size"
+    sizes = iter((7, 9, None))
+
+    def bare(self: Any, stream: Any) -> int | None:
+        return next(sizes)
+
+    monkeypatch.setattr(reader, name, bare, raising=False)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    first = vars(reader)[name]
+    assert first is not bare
+    assert hasattr(first, _pdf_bound._MARK)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert vars(reader)[name] is first
+    assert first(None, None) == 7
+    with _pdf_bound._held_to_the_bound() as reading:
+        assert first(None, None) == 9
+        assert first(None, None) is None
+    entry = _pdf_bound_pypdf._TABLE_ENTRY_BYTES
+    assert reading.left == _pdf_bound._MAX_DECODED_STREAM_BYTES - 9 * entry
+    monkeypatch.delattr(reader, name)
+    _pdf_bound_pypdf._hold_pypdf_to_the_bound()
+    assert name not in vars(reader)
+
+
 def test_the_reader_count_is_put_over_wrappers_that_lack_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
