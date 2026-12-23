@@ -48,6 +48,7 @@ from .const import (
     CONF_DSO,
     CONF_REGION,
     CONF_SUPPLIER,
+    MONTH_START_HOLD_DAYS,
 )
 from .energy_fund import non_residential_fund
 from .excise_law import protected_excise, standard_excise
@@ -89,14 +90,6 @@ from .vat_rates import residential_vat, standard_vat
 # moment a fetch succeeds; the 7-day snapshot_stale issue stays the backstop
 # for a breakage that outlives every threshold.
 _EXTRACTOR_ISSUE_THRESHOLD = 2
-
-# From the 1st to the 5th of a month a card that is missing or does not
-# parse raises no Repairs card while the entry still prices on a card.
-# Suppliers are often late then and change their cards then, and the daily
-# live check files such a failure on its next run, so a fix can be out
-# before the 6th. An entry with no card at all says why at once, since its
-# sensors are unavailable.
-_MONTH_START_HOLD_DAYS = 5
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -662,7 +655,7 @@ class _SnapshotMixin:
         held = (
             (not unreadable or self._card_read_by_ocr)
             and self._snapshot is not None
-            and dt_util.now().day <= _MONTH_START_HOLD_DAYS
+            and dt_util.now().day <= MONTH_START_HOLD_DAYS
         )
         if not transient:
             # A 404 or 410, or a web page where the card should be, says the

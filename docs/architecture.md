@@ -430,7 +430,7 @@ repair issue only once it survives `_EXTRACTOR_ISSUE_THRESHOLD` consecutive atte
 (`coordinator_snapshot.py`), so a single CDN timeout does not false-alarm. One that will not
 heal by itself, a layout the parser does not read or an address with no card, raises its
 repair issue on the first attempt, held only in the first days of a month while a card still
-prices the entry (`_MONTH_START_HOLD_DAYS`).
+prices the entry (`MONTH_START_HOLD_DAYS`).
 
 The ENTSO-E spot curve is fetched only for contracts whose price reads it (`coordinator_prices.py`):
 

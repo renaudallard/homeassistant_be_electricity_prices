@@ -671,6 +671,57 @@ async def test_another_suppliers_household_reads_the_fee_off_the_luminus_card() 
     assert snap.taxes.region_connection_fee_unavailable
 
 
+@pytest.mark.parametrize(
+    "contract", [social.CONTRACT_ENGIE, social.CONTRACT_LUMINUS, social.CONTRACT_OTHER]
+)
+async def test_a_supplier_s_card_that_is_late_holds_no_creg_price_back(
+    contract: str,
+) -> None:
+    """The CREG's card of a quarter is out weeks ahead, Engie's and Luminus's
+    on the day or after: until then the feed-in and the Walloon fee stand on
+    the card of the month before, and the new price is billed. Refused with
+    the late card, 26,851 c/kWh stayed for the 29,536 of 1 January 2027. From
+    the 6th the card is missing, not late."""
+    products = '[{"Product": "Tarif social Electricité", "ProductId": "x"}]'
+
+    async def pdf(_session: object, url: str, **_kw: object) -> str:
+        if "creg.be" in url:
+            quarter = "2027_q1" if "2027-Q1" in url else "2026_q4"
+            return fixture_text(f"creg_social_{quarter}.pdf")
+        if "engie" in url:
+            return fixture_text("engie_social_w_2026-10.pdf")
+        if "2027-01" in url:
+            return "Pour les contrats conclus en Octobre-Décembre 2026"
+        return fixture_text("luminus_social_w_2026-10.pdf")
+
+    async def fetch(day: int) -> SupplierSnapshot:
+        with (
+            patch.object(social, "fetch_pdf_text", side_effect=pdf),
+            patch.object(social, "fetch_text", AsyncMock(return_value=products)),
+            patch.object(
+                social.dt_util,
+                "now",
+                return_value=datetime(2027, 1, day, 9, tzinfo=BRUSSELS),
+            ),
+        ):
+            return await social.fetch(AsyncMock(), contract, REGION_WALLONIA)
+
+    snap = await fetch(1)
+    assert isinstance(snap.energy, VariableRates)
+    network = snap.dsos["ores"].distribution_single + snap.dsos["ores"].transport
+    assert snap.energy.current + network == pytest.approx(0.29536)
+    assert snap.publication_label == "Q1 2027"
+    assert snap.taxes.region_connection_fee == pytest.approx(0.00075)
+    assert not snap.taxes.region_connection_fee_unavailable
+    if contract == social.CONTRACT_OTHER:
+        assert snap.injection is None
+        assert (await fetch(6)).taxes.region_connection_fee_unavailable
+        return
+    assert snap.injection is not None and snap.injection.current is not None
+    with pytest.raises(ExtractorError, match="not this quarter's CREG prices"):
+        await fetch(6)
+
+
 async def test_an_engie_card_naming_another_month_is_not_that_month_s() -> None:
     """The month offset counts back from the newest card Engie serves, so on
     the 1st, before December's card is out, the offset for November reaches

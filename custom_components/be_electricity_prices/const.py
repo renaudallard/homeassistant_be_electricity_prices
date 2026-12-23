@@ -771,6 +771,15 @@ RESOLUTION_QUARTER: Final = "PT15M"
 # the dynamic branch piggybacks on this tick to refresh ENTSO-E spots.
 UPDATE_INTERVAL_MINUTES: Final = 60
 
+# From the 1st to the 5th of a month a card that is missing or does not
+# parse raises no Repairs card while the entry still prices on a card.
+# Suppliers are often late then and change their cards then, and the daily
+# live check files such a failure on its next run, so a fix can be out
+# before the 6th. An entry with no card at all says why at once, since its
+# sensors are unavailable. The social tariff reads a supplier's card of the
+# month before for as long (providers/social.py).
+MONTH_START_HOLD_DAYS: Final = 5
+
 STORAGE_VERSION: Final = 2
 # The costs store apart from it (coordinator.py, _costs_store).
 COSTS_STORAGE_VERSION: Final = 1

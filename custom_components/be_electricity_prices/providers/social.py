@@ -48,12 +48,14 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
+from typing import NamedTuple
 
 import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    MONTH_START_HOLD_DAYS,
     REGION_BRUSSELS,
     REGION_DSO_KEYS,
     REGION_FLANDERS,
@@ -511,6 +513,76 @@ def build_snapshot(
     )
 
 
+class _SupplierTerms(NamedTuple):
+    """What a supplier's social card adds to the CREG's."""
+
+    injection: InjectionRates | None = None
+    fee: float | None = None
+    pair: bool = False
+    """Whether it says an Impact connection pays the day/night pair by band."""
+
+
+async def _supplier_terms(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    month: date,
+    card: CregCard,
+    *,
+    archived: bool,
+) -> _SupplierTerms:
+    """The terms of the supplier's social card, held to ``card``, the CREG's
+    for ``month``: ``month``'s card, but for Engie the one it serves today
+    unless ``archived``."""
+    if contract_id == CONTRACT_ENGIE:
+        served = month if archived else dt_util.now().date()
+        text, _ = await _engie_card(session, region, served, archived=archived)
+        injection, fee = parse_engie(text, card)
+        # The Walloon card heads its day and night prices the way Engie's own
+        # Walloon cards do, "Bihoraire / IMPACT (19) Heures pleines /
+        # PIC-MEDIUM | Heures creuses / ECO", since April 2026, and its feed-in
+        # row sits under the same head as a pair of its own. The CREG card
+        # and Luminus's social card say nothing about Impact.
+        pair = _IMPACT_PAIR_RE.search(text) is not None
+        if pair:
+            injection = replace(injection, day_night_under_impact=True)
+        return _SupplierTerms(injection, fee, pair)
+    if contract_id == CONTRACT_LUMINUS or region == REGION_WALLONIA:
+        # Luminus prints the Walloon connection fee too, which is the same for
+        # every supplier, so a household on another supplier reads it there.
+        text, _ = await _luminus_card(session, region, month)
+        luminus, fee = parse_luminus(text, card)
+        return _SupplierTerms(luminus if contract_id == CONTRACT_LUMINUS else None, fee)
+    return _SupplierTerms()
+
+
+async def _terms_before(
+    session: aiohttp.ClientSession, contract_id: str, region: str, month: date
+) -> _SupplierTerms | None:
+    """The supplier's terms of the month before ``month``, whose own card it
+    has not put up in the month's first days, or ``None`` where that one does
+    not read either.
+
+    The CREG's card for a quarter is out weeks before it, the suppliers' on
+    the day or after. Refused with it, the regulated price of the quarter
+    before stayed: 26,851 for 29,536 c/kWh on 1 January 2027.
+    """
+    last = month.replace(day=1) - timedelta(days=1)
+    try:
+        return await _supplier_terms(
+            session,
+            contract_id,
+            region,
+            last,
+            await _creg_card(session, last),
+            archived=False,
+        )
+    except ExtractorError as err:
+        if is_transient_fetch_error(str(err)):
+            raise
+        return None
+
+
 async def _for_month(
     session: aiohttp.ClientSession,
     contract_id: str,
@@ -524,44 +596,36 @@ async def _for_month(
     if region not in REGION_DSO_KEYS:
         raise ExtractorError(f"social tariff: unknown region {region!r}")
     card = await _creg_card(session, month)
-    injection: InjectionRates | None = None
-    fee: float | None = None
-    pair = False
-    if contract_id == CONTRACT_ENGIE:
-        text, _ = await _engie_card(session, region, month, archived=archived)
-        injection, fee = parse_engie(text, card)
-        # The Walloon card heads its day and night prices the way Engie's own
-        # Walloon cards do, "Bihoraire / IMPACT (19) Heures pleines /
-        # PIC-MEDIUM | Heures creuses / ECO", since April 2026, and its feed-in
-        # row sits under the same head as a pair of its own. The CREG card
-        # and Luminus's social card say nothing about Impact.
-        pair = _IMPACT_PAIR_RE.search(text) is not None
-        if pair:
-            injection = replace(injection, day_night_under_impact=True)
-    elif contract_id == CONTRACT_LUMINUS or region == REGION_WALLONIA:
-        # Luminus prints the Walloon connection fee too, which is the same for
-        # every supplier, so a household on another supplier reads it there.
-        try:
-            text, _ = await _luminus_card(session, region, month)
-            luminus_injection, fee = parse_luminus(text, card)
-        except ExtractorError as err:
-            # A card that cannot be read leaves the fee disclosed as missing,
-            # but a network failure says nothing about the card: raised, so
-            # the month is asked again rather than filed without the fee.
-            if contract_id == CONTRACT_LUMINUS or is_transient_fetch_error(str(err)):
-                raise
-            luminus_injection = None
-        if contract_id == CONTRACT_LUMINUS:
-            injection = luminus_injection
+    terms = _SupplierTerms()
+    try:
+        terms = await _supplier_terms(
+            session, contract_id, region, month, card, archived=archived
+        )
+    except ExtractorError as err:
+        # A network failure says nothing about the card: raised, so the month
+        # is asked again rather than filed without what the card prints.
+        if is_transient_fetch_error(str(err)):
+            raise
+        late = (
+            None
+            if archived or month.day > MONTH_START_HOLD_DAYS
+            else await _terms_before(session, contract_id, region, month)
+        )
+        if late is not None:
+            terms = late
+        elif contract_id != CONTRACT_OTHER:
+            raise
+        # A household on another supplier loses the fee alone, which is
+        # disclosed as missing.
     return build_snapshot(
         contract_id,
         region,
         card,
         month,
-        injection=injection,
-        connection_fee=fee,
+        injection=terms.injection,
+        connection_fee=terms.fee,
         source_url=_creg_url(card.quarter),
-        day_night_under_impact=pair,
+        day_night_under_impact=terms.pair,
     )
 
 

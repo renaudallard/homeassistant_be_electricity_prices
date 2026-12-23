@@ -219,7 +219,11 @@ the one figure known while the quarter runs, which is what is credited.
 
 Both cards print the quarter's CREG prices on their consumption row, and that
 is what dates them: a card whose row is not the quarter's CREG price is
-refused.
+refused. The CREG's card is out weeks before its quarter and theirs on the day
+or after, so in a month's first five days (`MONTH_START_HOLD_DAYS`) the live
+card takes the feed-in and the Walloon fee off the supplier's card of the month
+before, held to that month's CREG card (`_terms_before`), beside the new
+regulated price.
 
 ## Live check
 
@@ -234,7 +238,7 @@ runners are not served the law, so the card carries `protected_excise_unread`.
 
 ## Tests
 
-`tests/test_social.py`, on six CREG cards from Q4 2022 to Q4 2026 (one per
+`tests/test_social.py`, on seven CREG cards from Q4 2022 to Q1 2027 (every
 layout), the Walloon social cards of Engie for September 2023 (the older formula
 spelling) and
 October 2026, and those of Luminus for June 2025 (two dated feed-in rows) and
