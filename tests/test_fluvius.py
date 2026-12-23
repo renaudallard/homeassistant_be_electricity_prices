@@ -663,15 +663,18 @@ def test_the_sheet_is_read_before_the_card_is_resolved() -> None:
     )
 
     body = inspect.getsource(BePricesCoordinator._update_body)
-    assert body.index("ensure_tariff_sheet(") < body.index("_maybe_refresh_snapshot()")
-    # An analog meter's area sheet likewise.
-    assert body.index("ensure_analog_surcharge(") < body.index(
-        "_maybe_refresh_snapshot()"
-    )
-    # And a custom entry's network before its card is built.
-    assert body.index("ensure_custom_network(") < body.index(
-        "_refresh_custom_snapshot()"
-    )
+    published = inspect.getsource(BePricesCoordinator._ensure_published_rates)
+    # The ceiling, an analog meter's area sheet, and a custom entry's network
+    # before its card is built.
+    for read in (
+        "ensure_tariff_sheet(",
+        "ensure_analog_surcharge(",
+        "ensure_custom_network(",
+    ):
+        assert read in published
+    read_at = body.index("_ensure_published_rates()")
+    assert read_at < body.index("_maybe_refresh_snapshot()")
+    assert read_at < body.index("_refresh_custom_snapshot()")
     resolver = inspect.getsource(snapshot_resolve._resolve_snapshot)
     assert "cached_network_ceiling(month.year)" in resolver
     # A backfill asks for every year its window prices, not just this one.

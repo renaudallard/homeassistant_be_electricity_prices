@@ -273,7 +273,7 @@ def test_the_resolver_bills_the_rate_for_the_month_billed() -> None:
 def test_a_professional_product_no_longer_sold_takes_the_new_year_s_rate() -> None:
     """Mega's Off-peak Fixed (pro) has no card after October 2026's: from
     1 January it billed 2027's network beside 2026's 10,07 of the fund."""
-    data = {
+    data: dict[str, Any] = {
         "region": REGION_FLANDERS,
         "supplier": "mega",
         "contract": "mega_pro_offpeak_fixed",
