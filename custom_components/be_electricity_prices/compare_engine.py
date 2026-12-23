@@ -55,6 +55,7 @@ from .compare_inputs import (
     _HouseholdQuote,
     _keyless_stale_spots,
     _needs_missing_spots,
+    _spots_cover,
 )
 from .compare_quote import _annual_bill, _candidate_welcome_credit
 from .compare_table import DailyCompare, RankedRow
@@ -202,6 +203,7 @@ class _SweepEngine(_HouseholdMixin):
         hist_spots, hist_quarters = cache, cache_quarters
         if _keyless_stale_spots(current, cache, quarter_start(hh.ytd_from), today):
             hist_spots, hist_quarters = {}, {}
+        spots_held = _spots_cover(hist_spots, hh.ytd_from, today)
         own_ytd: float | None = None
         own_start = current_period_start(current, hh.ytd_from)
         # Judged on the same raw card the walk below is handed, so the guard
@@ -330,14 +332,12 @@ class _SweepEngine(_HouseholdMixin):
             meter, _dso_mode, target_entry, resolved = await self._target_side(
                 hh, supplier, contract, quarter_hourly, snap
             )
-            # Spot-priced kinds are excluded for the same reason the
-            # one-to-one page excludes them: the archive engine bills each
-            # past hour at factor*spot+base and needs a historical spot for
-            # every hour of the year, which the cache below is not required
-            # to hold. Called without it the energy leg silently vanishes,
-            # measured 33,7% low on a dynamic card: in a column the table
-            # sorts.
-            if (
+            # A spot-priced kind only where the cache covers the window, as
+            # the one-to-one page asks: the archive engine bills each past
+            # hour at factor*spot+base. Called without its spot the energy leg
+            # silently vanishes, measured 33,7% low on a dynamic card: in a
+            # column the table sorts.
+            if not spots_held and (
                 _contract_kind(supplier, contract, quarter_hourly=quarter_hourly)
                 in SPOT_PRICED_CONTRACT_KINDS
             ):

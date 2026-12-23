@@ -1218,7 +1218,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   today's card for January and print a confident number that is up to 23% out.
   A contract whose feed-in tariff is indexed on the spot price likewise prints
   a figure only where the day-ahead history to credit it is on hand, since that
-  credit is dropped whole rather than estimated. Nothing is saved.
+  credit is dropped whole rather than estimated, and so does a contract priced
+  on the spot itself. Nothing is saved.
   A tick box on the last setup step, **off by default**, runs the whole ranking
   **once a day in the background** instead of on demand. It publishes a
   **Potential yearly saving** sensor — the euro a year the cheapest alternative

@@ -963,6 +963,60 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
     assert handed_to["candidate"] == ((spots, {}) if handed else ({}, {}))
 
 
+@pytest.mark.parametrize("held", [True, False], ids=["year held", "a day short"])
+async def test_a_spot_priced_row_takes_a_figure_once_the_window_s_spots_are_held(
+    hass: HomeAssistant, freezer: Any, held: bool
+) -> None:
+    """A dynamic household's alternatives are all spot-priced, and the pass
+    skipped every one: the box filled its own row alone. The one-off quote
+    replays the same pair on the day-ahead the entry holds."""
+    from custom_components.be_electricity_prices import compare_engine
+    from tests import make_snapshot
+
+    freezer.move_to("2026-03-20T12:00:00+01:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"supplier": "eneco", "contract": "power_dynamic", "api_key": "k"},
+    )
+    entry.add_to_hass(hass)
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    first = date(2026, 1, 1)
+    sweep = {
+        "region": "flanders",
+        "rows": [RankedRow(label="Luminus Dynamic", annual=1300.0)],
+        "labels": {"Luminus Dynamic": ("luminus", "luminus_dynamic", False)},
+        "household": SimpleNamespace(
+            today_local=date(2026, 3, 20),
+            ytd_from=first,
+            raw_snapshot=None,
+            quote_entry=entry,
+            peak_kw=0.0,
+            monthly_peaks={},
+        ),
+    }
+    card = make_snapshot()
+    spots = _one_hour_a_day(first, date(2026, 3, 19 if held else 18))
+    base = "custom_components.be_electricity_prices."
+    with (
+        patch(
+            base + "ytd_cost._compute_current_year_cost", AsyncMock(return_value=9.5)
+        ),
+        patch(base + "snapshot_months._snapshot_for_month", AsyncMock()),
+        patch(
+            base + "snapshot_months.archived_months_present",
+            return_value={(2026, 1), (2026, 2)},
+        ),
+        patch.object(engine, "_sweep_card", AsyncMock(return_value=(card, False, ""))),
+        patch.object(
+            engine,
+            "_target_side",
+            AsyncMock(return_value=("dynamic", "bi_horaire", entry, card)),
+        ),
+    ):
+        (row,) = await engine.fill_ytd_column(sweep, _coord_with_spots(spots))
+    assert row.ytd == (9.5 if held else None)
+
+
 async def test_a_row_needing_spots_that_are_absent_prints_no_figure(
     hass: HomeAssistant,
 ) -> None:
