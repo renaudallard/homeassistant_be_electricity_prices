@@ -10536,32 +10536,13 @@ async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
     no card, its download timed out, and the archive's December card priced
     it, valid until the 31st. Dated to the 1st of its month it counted as
     three weeks old, so the Repairs card called it out of date (#226)."""
-    from custom_components.be_electricity_prices import snapshot_months
-    from custom_components.be_electricity_prices.snapshot_stand_ins import month_after
-
     await hass.config.async_set_time_zone("Europe/Brussels")
     freezer.move_to(now)
     entry = make_entry(contract="power_fix_one")
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    ends = month_after(month) - timedelta(days=1)
-    row = make_snapshot(valid_until=ends if dated else None)
-
-    async def _timed_out(*args: Any, **kwargs: Any) -> None:
-        raise ExtractorError("network error fetching https://card.test/x: TimeoutError")
-
-    fetch = AsyncMock(side_effect=_timed_out)
-    with (
-        patch(
-            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
-            return_value=make_stub_extractor(fetch=fetch),
-        ),
-        patch.object(
-            snapshot_months,
-            "_archived_card_from_github",
-            _archive_holding({month: row}),
-        ),
-    ):
+    row = make_snapshot(valid_until=_month_end(month) if dated else None)
+    with _timing_out(_archive_holding({month: row})) as fetch:
         await coord._maybe_refresh_snapshot()
         assert coord._snapshot_raw is row
         assert coord._snapshot_overdue() is out_of_date
@@ -10573,6 +10554,144 @@ async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
         # Unread for a week it is out of date, this month's card or not.
         freezer.tick(timedelta(days=7))
         assert coord._snapshot_overdue()
+
+
+@contextmanager
+def _timing_out(archive: AsyncMock) -> Iterator[AsyncMock]:
+    """A supplier whose every download times out, with ``archive`` as the card
+    archive; yields the download."""
+    from custom_components.be_electricity_prices import snapshot_months
+
+    fetch = AsyncMock(
+        side_effect=ExtractorError(
+            "network error fetching https://card.test/x: TimeoutError"
+        )
+    )
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+            return_value=make_stub_extractor(fetch=fetch),
+        ),
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+    ):
+        yield fetch
+
+
+def _month_end(month: date) -> date:
+    return (month + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["archived", "own"])
+@pytest.mark.parametrize(
+    ("since", "filed"),
+    [
+        ("2026-12-01 00:30:00+01:00", "2026-12-02 02:30:00+01:00"),
+        ("2026-12-30 18:00:00+01:00", "2027-01-02 02:30:00+01:00"),
+    ],
+    ids=["set up on the 1st", "set up before the turn"],
+)
+async def test_the_archives_new_month_is_taken_once_it_is_filed(
+    hass: HomeAssistant, freezer: Any, since: str, filed: str, own: bool
+) -> None:
+    """The archive files a new month's cards on the 2nd. An entry on the last
+    month's, its supplier failing, takes the new one on the next refresh, be
+    the card it holds the archive's or one it read itself. It stayed on it
+    until that card had gone unread for a week."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to(since)
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    new_month = datetime.fromisoformat(filed).date().replace(day=1)
+    last_month = (new_month - timedelta(days=1)).replace(day=1)
+    held = make_snapshot(valid_until=_month_end(last_month))
+    new = make_snapshot(valid_until=_month_end(new_month))
+    rows = {last_month: held}
+    if own:
+        coord._set_snapshot(held)
+        coord._snapshot_fetched_at = dt_util.utcnow()
+    with _timing_out(_archive_holding(rows)):
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is held
+        freezer.move_to(filed)
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is held
+        rows[new_month] = new
+        freezer.tick(timedelta(hours=1))
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is new
+    assert not coord._snapshot_overdue()
+
+
+@pytest.mark.freeze_time("2026-12-26 09:00:00+01:00")
+@pytest.mark.parametrize("dated", [1, 25])
+async def test_the_archives_new_reading_replaces_one_of_an_older_parser(
+    hass: HomeAssistant, dated: int
+) -> None:
+    """A December card stored by one release and read by its parser, started
+    by the next while the supplier fails: it priced the entry until January's
+    came, although the archive had read the same card again. An archived card
+    the older release had dated to the 1st was called out of date all
+    along."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    card = make_snapshot(
+        supplier="eneco", contract="power_fix_one", valid_until=date(2026, 12, 31)
+    )
+    older = _SNAPSHOT_SCHEMA_VERSION - 1
+    stored = {
+        "entry_supplier": "eneco",
+        "entry_contract": "power_fix_one",
+        "entry_region": "wallonia",
+        "snapshot": _snapshot_to_dict(
+            card, datetime(2026, 12, dated, tzinfo=UTC), None, schema_version=older
+        ),
+    }
+    with patch.object(coord._store, "async_load", AsyncMock(return_value=stored)):
+        await coord.async_load_persistent()
+    assert coord._snapshot is None
+
+    row = ArchivedCard(snapshot=replace(card), read_by_ocr=False, schema_version=older)
+    archive = AsyncMock(return_value=row)
+    with _timing_out(archive):
+        # The archive has not read it again yet: the stored card prices.
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_schema_version == older
+        assert coord._snapshot_overdue() is (dated == 1)
+
+        archive.return_value = replace(row, schema_version=_SNAPSHOT_SCHEMA_VERSION)
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is row.snapshot
+    assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
+    assert not coord._snapshot_overdue()
+
+
+@pytest.mark.freeze_time("2026-12-15 12:00:00+01:00")
+@pytest.mark.parametrize(
+    ("contract", "ends"),
+    [("power_fix_one", date(2026, 12, 31)), ("power_fix", date(2026, 10, 31))],
+    ids=["current", "withdrawn"],
+)
+async def test_a_failed_fetch_leaves_the_archive_alone(
+    hass: HomeAssistant, contract: str, ends: date
+) -> None:
+    """The archive has nothing better than the month's own card, nor than the
+    last one of a product its supplier withdrew."""
+    entry = make_entry(contract=contract)
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    held = make_snapshot(valid_until=ends)
+    coord._set_snapshot(held)
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=2)
+    archive = _archive_holding({date(2026, 12, 1): make_snapshot()})
+    with _timing_out(archive) as fetch:
+        await coord._maybe_refresh_snapshot()
+    fetch.assert_awaited_once()
+    archive.assert_not_awaited()
+    assert coord._snapshot_raw is held
 
 
 def _archive_holding(rows: dict[date, SupplierSnapshot]) -> AsyncMock:

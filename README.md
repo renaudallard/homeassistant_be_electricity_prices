@@ -2768,14 +2768,17 @@ update changes the stored card format, so this matters when the entry is
 new, its signing date changes, or such an update is installed.
 
 The archive also stands in for the running month's card when that cannot be
-had. An entry whose card is current keeps pricing on it. One whose card is
-more than a week past its validity, or was not refreshed for a week, takes
-the archive's newest card when that is a later one. One that holds none (a
-new entry, or one whose stored card an update set aside and which is too old
-to replay) is priced on the newest card the archive holds, this month's first
-and back up to a year, so its sensors keep values, and the Repairs card about
-the failed fetch stays up until a fetch succeeds. The card taken counts as out
-of date after a week without a fetch, or a week past its own month.
+had. An entry whose card is current keeps pricing on it. One whose card has
+ended takes the archive's newest card if that is a later one: at once when the
+supplier cannot be read, a week after its card ended when the supplier answers
+but still serves that card. While the supplier cannot be read, a stored card
+that an older version of the integration read also gives way to the archive's
+newer reading of it. An entry that holds no card (a new one, or one whose
+stored card an update set aside and which is too old to replay) is priced on
+the newest card the archive holds, this month's first and back up to a year,
+so its sensors keep values, and the Repairs card about the failed fetch stays
+up until a fetch succeeds. The card taken counts as out of date after six days
+without a fetch, or a week past its own month.
 The same run writes `vat.json`: for each month, the VAT rate the cards agree
 on, when at least three suppliers state one rate and none states another. The
 integration reads it once a day to price what a card leaves without a rate

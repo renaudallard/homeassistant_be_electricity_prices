@@ -120,13 +120,18 @@ def _month_now() -> tuple[int, int]:
     return today.year, today.month
 
 
-def _newer_card(card: SupplierSnapshot, held: SupplierSnapshot) -> bool:
-    """Whether ``card`` ends later than ``held``, each by the date it states
-    or else the month its title names (``card_valid_until``). Not when either
-    says neither: a card that cannot be dated is not taken over one held."""
+def _newer_card(archived: ArchivedCard, held: SupplierSnapshot, schema: int) -> bool:
+    """Whether the archive's card takes the place of ``held``, which the
+    parser of ``schema`` read: it ends later, each by the date it states or
+    else the month its title names (``card_valid_until``), or it ends the
+    same day and a newer parser read it. Not when either says neither: a card
+    that cannot be dated is not taken over one held."""
+    card = archived.snapshot
     mine = card_valid_until(card.valid_until, card.publication_label)
     theirs = card_valid_until(held.valid_until, held.publication_label)
-    return mine is not None and theirs is not None and mine > theirs
+    if mine is None or theirs is None:
+        return False
+    return (mine, archived.schema_version) > (theirs, schema)
 
 
 class _SnapshotMixin:
@@ -181,6 +186,8 @@ class _SnapshotMixin:
 
         def _supply_ended(self) -> bool: ...
         def _snapshot_overdue(self) -> bool: ...
+        def _card_ended(self, days: int = 0) -> bool: ...
+        def _card_is_final(self) -> bool: ...
         def _entry_contract(self) -> Contract | None: ...
 
         def _sync_extractor_issue(
@@ -612,8 +619,7 @@ class _SnapshotMixin:
         self._last_error = result.error_message
         if err is None:
             # The refused card is known, the failure row behind it gone.
-            if self._snapshot is None:
-                await self._serve_stand_in_card(result.error_message)
+            await self._serve_stand_in_card(result.error_message)
             return
         # A transient network failure (timeout / reset / 5xx / anti-bot 403)
         # usually recovers on the next tick, so defer its softer "could not
@@ -648,7 +654,7 @@ class _SnapshotMixin:
             # here, before the repair below picks which of the two unreadable
             # cards to raise.
             self._replay_stale_snapshot("publishes its tariff card as page images")
-        elif self._snapshot is None:
+        elif not unreadable:
             await self._serve_stand_in_card(result.error_message)
         # A card that stopped being readable is told at once, but not to an
         # entry priced on the archive's reading of one: the archive files the
@@ -768,27 +774,40 @@ class _SnapshotMixin:
         )
 
     async def _serve_stand_in_card(self, error: str) -> None:
-        """Give an entry left with no card the closest one there is.
+        """Give an entry whose supplier gives it no card the closest one.
 
         Any failure but page images can heal on a later fetch, but until then
         the card the schema gate rejected beats no prices at all, and last
-        month's card beats it being missing too.
+        month's card beats it being missing too. An entry whose card has ended
+        or was read by an older parser asks the archive as well, which may
+        have the new month's by now, or the same card read again. Left to the
+        week ``_snapshot_overdue`` allows, an entry set up on the 1st on last
+        month's archived card stayed on it for six days.
         """
-        self._replay_stale_snapshot(f"could not be refreshed ({error})", refetch=True)
         if self._snapshot is None:
+            self._replay_stale_snapshot(
+                f"could not be refreshed ({error})", refetch=True
+            )
+        if self._snapshot is None or (
+            not self._card_is_final()
+            and (
+                self._card_ended()
+                or self._snapshot_schema_version < _SNAPSHOT_SCHEMA_VERSION
+            )
+        ):
             await self._serve_archived_card(error)
 
     async def _serve_archived_card(self, error: str) -> None:
         """Price an entry off the card archive's newest row for its card.
 
-        Reached when a fetch fails and nothing is held, not even a card an
-        upgrade set aside, and when the card held has gone stale. The row is
-        taken only if nothing is held or it is a later card than the one held
-        (``_newer_card``). Unlike a withdrawn product's last card it is no
-        answer, so a failure's Repairs card stays up, and it is dated a TTL
-        back with no probe key: no sibling takes it for a fresh card, and the
-        next refresh asks the supplier. An earlier month's is dated to that
-        month's end at the latest. Dated to the start of its month, this
+        Reached when a fetch fails and nothing current is held
+        (``_serve_stand_in_card``), and when the card held has gone stale. The
+        row is taken only if nothing is held or it is a newer card than the
+        one held (``_newer_card``). Unlike a withdrawn product's last card it
+        is no answer, so a failure's Repairs card stays up, and it is dated a
+        TTL back with no probe key: no sibling takes it for a fresh card, and
+        the next refresh asks the supplier. An earlier month's is dated to
+        that month's end at the latest. Dated to the start of its month, this
         month's own card was called out of date from the 8th on.
         """
         self._archive_asked = True
@@ -808,7 +827,7 @@ class _SnapshotMixin:
             return
         month, archived = found
         if self._snapshot is not None and not _newer_card(
-            archived.snapshot, self._snapshot
+            archived, self._snapshot, self._snapshot_schema_version
         ):
             return
         self._set_snapshot(archived.snapshot)

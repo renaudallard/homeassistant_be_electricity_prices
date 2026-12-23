@@ -247,15 +247,20 @@ class _IssuesMixin:
         """
         if self._supply_ended() or self._card_is_final():
             return False
-        if self._snapshot_age_hours() > SNAPSHOT_STALE_DAYS * 24:
-            return True
+        return self._snapshot_age_hours() > SNAPSHOT_STALE_DAYS * 24 or (
+            self._card_ended(SNAPSHOT_STALE_DAYS)
+        )
+
+    def _card_ended(self, days: int = 0) -> bool:
+        """Whether the card in hand ended more than ``days`` days ago, by the
+        date it states or else the month its title names
+        (``card_valid_until``). Not when it says neither."""
         card = self._snapshot_raw
         if card is None:
             return False
         valid_until = card_valid_until(card.valid_until, card.publication_label)
-        return (
-            valid_until is not None
-            and dt_util.now().date() > valid_until + timedelta(days=SNAPSHOT_STALE_DAYS)
+        return valid_until is not None and (
+            dt_util.now().date() > valid_until + timedelta(days=days)
         )
 
     def _sync_stale_issue(self, stale: bool) -> None:
