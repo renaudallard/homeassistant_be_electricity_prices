@@ -154,9 +154,9 @@ of July 2023 to December 2024 were read against their address: each title names
 the address's month, and the year, where the title's reads or a
 `VERSIE 2024 E08` stamp gives it, is the address's too. Not all of them parse:
 the 18 dynamic cards predate the current dynamic layout, and the `elek` cards of
-July, August, September and December 2023 and October 2024 are refused, so
+July, August, September and December 2023 are refused, so
 those months stay on the proxy as before. A month whose following card is refused cannot be settled and
-stays `provisional` (2023-11, 2024-09), asked again on the month cache's TTL
+stays `provisional` (2023-11), asked again on the month cache's TTL
 when a walk reaches it. `test_a_2024_month_is_billed_on_its_own_card`
 (`tests/test_ebem.py`) reads August 2024 off its real card, settled on the 67,08
 EUR/MWh September's card prints.

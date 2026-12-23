@@ -894,6 +894,22 @@ def test_the_listing_pattern_reads_the_2023_and_2024_card_names() -> None:
     assert label == "2026-05"
 
 
+def test_a_card_naming_the_index_whole_on_its_rows_reads() -> None:
+    """October 2024 prints "0,110 Belpex RLP0 + 2,2" where every other month
+    puts the RLP0 on the line below: the card was refused, so September never
+    settled and a contract signed on it had none."""
+    snap = parse_snapshot("ebem_variable", _layout("ebem_variable_2024-10.pdf"))
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert (
+        energy.current,
+        energy.peak,
+        energy.offpeak,
+        energy.exclusive_night,
+    ) == pytest.approx((0.103564, 0.110859, 0.09554, 0.09554))
+    assert energy.yearly_fixed_fee == 90.0
+
+
 @pytest.mark.parametrize(
     ("contract_id", "fee"), [("ebem_variable", 90.0), ("ebem_basic_plus", 75.0)]
 )

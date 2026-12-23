@@ -405,7 +405,10 @@ def _extract_energy(text: str, contract_id: str) -> EnergyRates:
     # ebem_variable: parse all four meter-type rows. Mirror the dynamic +
     # injection regexes by accepting any sign char between factor and
     # base; today every row prints '+', but a re-render to a Unicode
-    # minus or to a negative offset would otherwise raise.
+    # minus or to a negative offset would otherwise raise. October 2024 names
+    # the index whole on each row, "Belpex RLP0 + 2,2", where the others put
+    # the RLP0 on the line below.
+    text = re.sub(r"\bBelpex RLP0(?= [+-])", "Belpex", text)
     rows = {
         "mono": "Enkelvoudige teller",
         "peak": "Dubbele teller piek",
