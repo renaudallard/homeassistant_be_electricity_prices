@@ -2486,11 +2486,14 @@ def _spread(total: float, start: Any, end: Any) -> dict[Any, float]:
 
 
 async def test_compare_uses_measured_rolling_year_kwh(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """When a consumption sensor is configured and the recorder has
     history, the annual estimate must use the measured rolling-year
     kWh instead of the 3500 kWh fallback."""
+    # The fake recorder tells the two windows apart by their length, and at
+    # the end of December the year to date is as long as the rolling year.
+    freezer.move_to("2026-10-23 13:00:00+02:00")
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
