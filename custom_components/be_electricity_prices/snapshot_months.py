@@ -90,6 +90,7 @@ from .snapshot_resolve import _resolve_snapshot
 from .snapshot_store import (
     _MONTHLY_FAILURE_TTL,
     _MONTHLY_PROVISIONAL_TTL,
+    MONTH_ROW_RECALLED,
     _asked_while_it_ran,
     _belgian_close,
     _month_generation,
@@ -717,7 +718,11 @@ async def _month_row(
         close = _belgian_close(stamped, year_month)
         if (
             cached_only
-            or (close is None and not _month_row_is_provisional(row, year_month, today))
+            or (
+                close is None
+                and stamped != MONTH_ROW_RECALLED
+                and not _month_row_is_provisional(row, year_month, today)
+            )
             or (
                 stamped is not None
                 and dt_util.utcnow() - stamped < _MONTHLY_PROVISIONAL_TTL

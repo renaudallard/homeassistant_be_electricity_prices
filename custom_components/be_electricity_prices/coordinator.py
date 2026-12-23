@@ -90,9 +90,9 @@ from .snapshot_codec import (
 )
 from .snapshot_store import (
     _bump_tuple_generation,
-    _drop_monthly_rows,
     _shared_failed_fetches,
     _shared_snapshots,
+    recall_monthly_rows,
 )
 from .synergrid import RlpWeights, SppWeights
 from .welcome_credit import (
@@ -689,8 +689,9 @@ class BePricesCoordinator(
         # (Eneco reissues a corrected volume under the same month) would go on
         # being billed from the first card fetched for the life of the HA
         # process, and this service, which exists precisely to pick up a
-        # corrected card, could not clear it.
-        for month_key in _drop_monthly_rows(self.hass, key, key[0]):
+        # corrected card, could not clear it. Asked for again rather than
+        # dropped, so a month bills on its card until the answer is in.
+        for month_key in recall_monthly_rows(self.hass, key):
             _bump_tuple_generation(self.hass, month_key)
         if not wait:
             # Behind a tick still holding the lock, the debouncer drops a

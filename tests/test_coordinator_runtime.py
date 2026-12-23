@@ -2059,10 +2059,10 @@ async def test_probe_match_through_the_shared_cache_refreshes_fetched_at(
     )
 
 
-async def test_force_refresh_drops_the_per_month_archive_rows(
+async def test_force_refresh_asks_for_the_per_month_archive_rows_again(
     hass: HomeAssistant,
 ) -> None:
-    """The refresh service must clear the per-month archive cache too.
+    """The refresh service must have the per-month archive rows read again too.
 
     The year-to-date walk runs Jan 1 through today INCLUSIVE, so the CURRENT
     delivery month is cached there with no TTL. A supplier that re-issues
@@ -2070,9 +2070,14 @@ async def test_force_refresh_drops_the_per_month_archive_rows(
     volumes) would otherwise keep being billed from the first card fetched
     for the life of the HA process, and this service, whose whole purpose is
     to pick up a corrected card, could not clear it.
+
+    The row bills its month until the new card is in: dropped at once, a
+    refresh pressed with the network down billed the year on today's card.
     """
+    from custom_components.be_electricity_prices.snapshot_months import month_row
     from custom_components.be_electricity_prices.snapshot_store import (
         _monthly_failed_fetches,
+        _monthly_fetched_at,
         _monthly_snapshots,
     )
 
@@ -2084,16 +2089,41 @@ async def test_force_refresh_drops_the_per_month_archive_rows(
     key = coord._shared_key()
     mine = (key[0], key[1], key[2], "2026-08")
     other = ("someone_else", key[1], key[2], "2026-08")
-    _monthly_snapshots(hass)[mine] = _fake_snapshot()
+    failed = (key[0], key[1], key[2], "2026-07")
+    stale = _fake_snapshot()
+    _monthly_snapshots(hass)[mine] = stale
     _monthly_snapshots(hass)[other] = _fake_snapshot()
+    asked_at = datetime(2026, 9, 2, tzinfo=UTC)
+    _monthly_fetched_at(hass).update({mine: asked_at, other: asked_at})
     _monthly_failed_fetches(hass)[mine] = datetime(2026, 8, 1, tzinfo=UTC)
+    # A month whose read failed has no row, and is asked again all the same.
+    _monthly_failed_fetches(hass)[failed] = dt_util.utcnow()
+    answers: list[Any] = [RuntimeError("down"), replace(stale, publication_label="new")]
+
+    async def fetch(*_a: Any) -> Any:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    extractor = replace(make_stub_extractor(), id=key[0], fetch_for_month=fetch)
+    args = (hass, AsyncMock(), extractor, key[1], key[2], date(2026, 8, 1))
+    assert await month_row(*args) is stale
+    assert len(answers) == 2
 
     await coord.async_force_refresh()
 
-    assert mine not in _monthly_snapshots(hass)
-    assert mine not in _monthly_failed_fetches(hass)
+    assert not _monthly_failed_fetches(hass)
+    # The read fails: the month keeps its card, and asks again later.
+    assert await month_row(*args) is stale
+    assert len(answers) == 1
+    _monthly_failed_fetches(hass).clear()
+    renewed = await month_row(*args)
+    assert renewed is not None and renewed.publication_label == "new"
+    # And that answer is for good.
+    assert await month_row(*args) is renewed
     # Another supplier's rows are none of this entry's business.
-    assert other in _monthly_snapshots(hass)
+    assert _monthly_fetched_at(hass)[other] == asked_at
 
 
 async def test_force_refresh_not_defeated_by_sibling_cache(

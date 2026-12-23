@@ -42,7 +42,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -673,22 +673,19 @@ def evict_shared_caches(
 def _drop_monthly_rows(
     hass: HomeAssistant, key: tuple[str, str, str], extractor_id: str
 ) -> list[tuple[str, str, str, str]]:
-    """Drop every per-month archive row pinned to one supplier tuple.
+    """Drop every per-month archive row pinned to one supplier tuple, and the
+    marker of every month whose read failed.
 
-    Returns the keys removed so a caller can clean up alongside them. A closed
-    month's parsed card has no TTL, so whoever wants that re-fetched has to say
-    so: on unload that is eviction, on the refresh service it is the user
-    asking for the current card again. Rows that can still move expire on
-    their own (``_MONTHLY_PROVISIONAL_TTL``).
+    Returns the keys removed so a caller can clean up alongside them: on
+    unload, the eviction of an entry's tuple.
     """
     monthly = _monthly_snapshots(hass)
     monthly_failed = _monthly_failed_fetches(hass)
     monthly_stamped = _monthly_fetched_at(hass)
-    _, contract, region = key
     stale = [
         k
-        for k in monthly
-        if k[0] == extractor_id and k[1] == contract and k[2] == region
+        for k in {*monthly, *monthly_failed}
+        if k[:3] == (extractor_id, key[1], key[2])
     ]
     skipped = _monthly_archive_skipped(hass)
     for k in stale:
@@ -697,6 +694,29 @@ def _drop_monthly_rows(
         monthly_stamped.pop(k, None)
         skipped.discard(k)
     return stale
+
+
+# The stamp of a row the refresh service asked for again (``_month_row``).
+MONTH_ROW_RECALLED = datetime.fromtimestamp(0, UTC)
+
+
+def recall_monthly_rows(
+    hass: HomeAssistant, key: tuple[str, str, str]
+) -> list[tuple[str, str, str, str]]:
+    """Have every per-month row of one supplier tuple asked for again, for the
+    refresh service: a closed month's card has no TTL, so nothing else would.
+
+    Each keeps billing its month until the answer is in. Dropped at once, a
+    refresh pressed with the network down billed the whole year on today's
+    card, 1.946 EUR for 1.554 on an Engie Easy Variable year, and the store
+    saved beside it had nothing for a restart to bring back.
+    """
+    failed = _monthly_failed_fetches(hass)
+    for k in [k for k in failed if k[:3] == key]:
+        del failed[k]
+    held = [k for k in _monthly_snapshots(hass) if k[:3] == key]
+    _monthly_fetched_at(hass).update(dict.fromkeys(held, MONTH_ROW_RECALLED))
+    return held
 
 
 def _shared_lock(hass: HomeAssistant, key: tuple[str, str, str]) -> asyncio.Lock:
