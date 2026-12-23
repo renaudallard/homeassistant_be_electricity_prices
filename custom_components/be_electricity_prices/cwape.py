@@ -113,6 +113,10 @@ _OPERATORS: Final[Mapping[str, tuple[str, str]]] = {
 FIRST_YEAR: Final = 2026
 _TIMEOUT: Final = 30
 _FAILURE_RETRY_S: Final = 6 * 3600
+# How long a file that did not answer keeps the site's others from being asked.
+# Shorter than its own wait, or one that never comes would be the only one ever
+# asked.
+_SITE_RETRY_S: Final = 3600
 # How long a year whose grids are held goes without asking the listing for
 # one published again.
 _RELIST_S: Final = 24 * 3600
@@ -324,7 +328,7 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
                 return
             for doc in _wanted(documents, wanted, operator, grid, transport):
                 # Every file is on the one site: once it did not answer, none
-                # of them is asked for until the backoff ends.
+                # of them is asked for until its backoff ends.
                 if _backing_off(_SITE):
                     return
                 if not _held_or_backing_off(doc.url):
@@ -347,7 +351,8 @@ def _backing_off(url: str) -> bool:
     failed = _failed_at.get(url)
     if failed is None:
         return False
-    if (dt_util.utcnow() - failed).total_seconds() < _FAILURE_RETRY_S:
+    wait = _SITE_RETRY_S if url == _SITE else _FAILURE_RETRY_S
+    if (dt_util.utcnow() - failed).total_seconds() < wait:
         return True
     del _failed_at[url]
     return False
@@ -498,7 +503,9 @@ async def _read(session: aiohttp.ClientSession, doc: _Document, dso: str) -> Non
         terms = await read_document(session, doc)
     except Exception as err:  # the docstring promises no raise
         _LOGGER.warning("CWaPE %r could not be read: %s", shown, error_text(err))
-        _failed_at[_SITE if did_not_answer(err) else doc.url] = dt_util.utcnow()
+        _failed_at[doc.url] = dt_util.utcnow()
+        if did_not_answer(err):
+            _failed_at[_SITE] = _failed_at[doc.url]
         return
     if terms is None:
         _LOGGER.warning("CWaPE %r gives no household network rates", shown)

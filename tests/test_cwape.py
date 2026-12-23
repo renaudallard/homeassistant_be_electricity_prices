@@ -558,6 +558,32 @@ async def test_a_grid_published_again_wins_the_days_both_cover(
     assert grid.single == pytest.approx(0.1197949, abs=1e-7)
 
 
+async def test_a_file_that_never_comes_leaves_the_others_their_turn(
+    freezer: Any,
+) -> None:
+    """RESA's newest grid ran past the time allowed at every try. It held the
+    others back for as long as itself and was asked first again, so neither
+    the grid before it nor the transport was ever read."""
+    session = _december_session()
+    get = session.get
+
+    def slow(url: str, *args: object, **kwargs: object) -> _Response:
+        if not url.endswith(_RESA_2027):
+            return get(url, *args, **kwargs)  # type: ignore[no-any-return]
+        session.asked.append(url)
+        raise TimeoutError
+
+    session.get = slow
+    await cwape.ensure_network(session, 2027, DSO_RESA)
+    assert _files(session.asked)[1:] == [_RESA_2027]
+    freezer.tick(timedelta(seconds=cwape._SITE_RETRY_S + 1))
+    await cwape.ensure_network(session, 2027, DSO_RESA)
+    grid, transport = cwape.cached_network(date(2027, 1, 1), DSO_RESA)
+    assert grid is not None and transport is not None
+    assert grid.single == pytest.approx(0.1077724, abs=1e-7)
+    assert _files(session.asked).count(_RESA_2027) == 1
+
+
 def _published_again(session: Any, listing: list[Any], file: str, day: str) -> str:
     """List ``file``'s record again as published on ``day``, served as AIEG's
     2026 workbook to tell it apart, and give the new file's name."""

@@ -191,10 +191,14 @@ class NetworkTerms:
 # transient one still heals without a restart.
 _FAILURE_RETRY_S: Final = 6 * 3600
 _cache: dict[int, tuple[float, float]] = {}
-_failed_at: dict[int, datetime] = {}
-# The key in _failed_at of a Brugel that did not answer at all: every file is
-# on one host, so neither the grid nor another year is asked for meanwhile.
-_HOST: Final = 0
+# When each file last failed: "sheet 2026", "grid 2026" for that year's page.
+_failed_at: dict[str, datetime] = {}
+# The key there of a Brugel that did not answer at all: every file is on one
+# host, so neither the grid nor another year is asked for meanwhile. For less
+# long than the file itself, or one that never comes would be the only one
+# ever asked.
+_HOST: Final = "host"
+_HOST_RETRY_S: Final = 3600
 # Years whose cached term is the grid's indicative figure. The final sheet is
 # still asked for on the failure schedule, and replaces it when it answers.
 _indicative: set[int] = set()
@@ -296,40 +300,21 @@ async def _fetch_power_term(
     The final sheet first. Without it, the indicative figure already held, or
     else the grid's page for the year.
     """
-    for key in (_HOST, year):
-        failed = _failed_at.get(key)
-        if failed is None:
-            continue
-        if (dt_util.utcnow() - failed).total_seconds() < _FAILURE_RETRY_S:
-            return _cache.get(year)
-        del _failed_at[key]
-
-    network = None
-    try:
-        text = await _sheet_text(session, year)
-        pair = _parse(text) if text else None
-        network = _parse_network(text) if text else None
-    except Exception as err:  # the docstring promises no raise
-        # The backoff is recorded below whatever happened, so a failure that
-        # reaches here still costs one attempt rather than one per tick.
-        _LOGGER.warning("Brugel %d tariff sheet could not be read: %s", year, err)
-        pair = None
-    if network is not None:
-        _network[year] = network
-    elif pair is not None:
-        # Read for the power term, so a sheet that no longer gives the rest
-        # leaves a custom entry asking for it on the figures it typed.
-        _LOGGER.warning("Brugel %d tariff sheet gives no network rates", year)
-    if pair is None:
-        _failed_at[year] = dt_util.utcnow()
-        if year in _cache or _HOST in _failed_at:
-            return _cache.get(year)
+    pair = None
+    if _may_ask(f"sheet {year}"):
+        pair = await _final_term(session, year)
+        if pair is None:
+            _failed_at[f"sheet {year}"] = dt_util.utcnow()
+        else:
+            _indicative.discard(year)
+    if pair is None and year not in _cache and _may_ask(f"grid {year}"):
         pair = await _indicative_term(session, year)
         if pair is None:
-            return None
-        _indicative.add(year)
-    else:
-        _indicative.discard(year)
+            _failed_at[f"grid {year}"] = dt_util.utcnow()
+        else:
+            _indicative.add(year)
+    if pair is None:
+        return _cache.get(year)
     _cache[year] = pair
     _LOGGER.debug(
         "Brugel %d power term: %.2f / %.2f EUR/year excl. VAT%s",
@@ -337,6 +322,39 @@ async def _fetch_power_term(
         *pair,
         " (indicative)" if year in _indicative else "",
     )
+    return pair
+
+
+def _may_ask(file: str) -> bool:
+    """Whether neither ``file`` nor the host failed too lately to ask it."""
+    for key, wait in ((_HOST, _HOST_RETRY_S), (file, _FAILURE_RETRY_S)):
+        failed = _failed_at.get(key)
+        if failed is None:
+            continue
+        if (dt_util.utcnow() - failed).total_seconds() < wait:
+            return False
+        del _failed_at[key]
+    return True
+
+
+async def _final_term(
+    session: aiohttp.ClientSession, year: int
+) -> tuple[float, float] | None:
+    """The year's term off its final sheet, whose network is kept beside it,
+    or ``None``."""
+    try:
+        text = await _sheet_text(session, year)
+        pair = _parse(text) if text else None
+        network = _parse_network(text) if text else None
+    except Exception as err:  # the docstring promises no raise
+        _LOGGER.warning("Brugel %d tariff sheet could not be read: %s", year, err)
+        return None
+    if network is not None:
+        _network[year] = network
+    elif pair is not None:
+        # Read for the power term, so a sheet that no longer gives the rest
+        # leaves a custom entry asking for it on the figures it typed.
+        _LOGGER.warning("Brugel %d tariff sheet gives no network rates", year)
     return pair
 
 

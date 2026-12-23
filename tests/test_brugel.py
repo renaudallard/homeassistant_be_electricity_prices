@@ -384,7 +384,7 @@ async def test_a_failure_is_only_attempted_once() -> None:
     forever."""
     session = _Session(b"<html>nope</html>")
     await brugel.ensure_power_term(session, 2026)  # type: ignore[arg-type]
-    assert 2026 in brugel._failed_at
+    assert "sheet 2026" in brugel._failed_at
     after_first = session.calls
     assert after_first > 0
 
@@ -624,6 +624,30 @@ async def test_a_brugel_that_does_not_answer_costs_one_request() -> None:
     with pytest.raises(TimeoutError):
         await brugel.read_network_terms(session, 2027)  # type: ignore[arg-type]
     assert len(session.asked) == 2
+
+
+async def test_a_sheet_that_never_comes_leaves_the_grid_its_turn(
+    freezer: Any,
+) -> None:
+    """A file that ran past the time allowed held every other back for as long
+    as itself and was asked first again, so the grid's figure was never read."""
+    freezer.move_to("2027-01-05 12:00:00+01:00")
+    asked: list[str] = []
+
+    async def _pdf(_session: object, url: str) -> str:
+        asked.append(url)
+        if url != brugel._GRID_URL:
+            raise TimeoutError
+        return _GRID
+
+    session = cast(Any, None)
+    with patch.object(brugel, "_read_pdf", _pdf):
+        assert await brugel.ensure_power_term(session, 2027) is None
+        assert asked == [brugel._sheet_urls(2027)[0]]
+        freezer.tick(brugel._HOST_RETRY_S + 1)
+        assert await brugel.ensure_power_term(session, 2027) == (53.22, 106.43)
+        assert asked[1:] == [brugel._GRID_URL]
+        assert brugel.power_term_is_indicative(2027)
 
 
 async def test_the_indicative_grid_gives_no_network() -> None:

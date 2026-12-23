@@ -1775,8 +1775,10 @@ Brugel publishes Sibelga's distribution tariffs once a year as one PDF stating
 `https://brugel.brussels/publication/document/notype/<year-1>/fr/Tarif-distribution-<name>-<year>.pdf`.
 The name was `Elec` for 2026 and is `Electricite` for 2027, so both are asked
 (`_sheet_urls`), the later first, and the next only when one answers that it
-does not serve the file: a Brugel that does not answer costs one timeout per six
-hours, the multi-year grid and the year before not asked for meanwhile. On
+does not serve the file. A file that fails is asked again after six hours, and
+one that does not answer holds the multi-year grid and the year before back for
+an hour (`_HOST`), so a Brugel that is down costs one timeout at a time and a
+file that never comes does not keep the others from being read. On
 2026-12-09 no year before 2026 was served under either name.
 Every Brussels entry reads it for the power term of Sibelga's fixed charge
 (`ensure_power_term`, `cached_power_term`), which Bolt's cards leave out. A
@@ -1947,9 +1949,9 @@ year before's stand in, and each stands on its own: on 2 December 2026 the
 CWaPE lists every operator's 2027 grid but no 2027 transport grid, so the
 2026 transport grid is billed beside each operator's 2027 grid until it is.
 `ensure_network` reads what is not held, once per document for the life of the
-process, the listing and a document that did not read being kept six hours (a
-file that does not answer keeps every other one waiting as long, since all are on
-one site),
+process, the listing and a document that did not read being kept six hours (one
+that does not answer keeps the others waiting for an hour, since all are on one
+site, and they are asked before it is again),
 its warning showing the document's address as the listing gives it escaped and
 cut to 500 characters, and the error cut too; and
 where a year's documents do not cover every month of it, it reads the year
