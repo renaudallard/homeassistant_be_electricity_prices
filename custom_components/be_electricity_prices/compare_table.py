@@ -699,10 +699,10 @@ def _card_caveats(
     # A card whose rate IS the delivery month's index prints one computed from
     # an EARLIER month's and says so, worth 8,1% under in May and 15,4% over
     # in February on the energy leg of the 2026 cards. Most print the previous
-    # month's; Ecofix's Flexy prints one to three months back. Only the entry's own
-    # side is ever re-resolved against the current month, and only when it has
-    # an ENTSO-E key: _cohort_energy_leg returns None for any other contract,
-    # by design, since an alternative has no signing history to price at. The
+    # month's; Ecofix's Flexy prints one to three months back. The entry's own
+    # side is resolved against the running month when it has a day-ahead
+    # source (``_month_indexed_leg``), and any other when the page holds every
+    # day of it so far (``compare_household._on_running_month``). The
     # refreshed leg comes back as SpotMonthlyRates and so carries no
     # month_indexed flag, which is what keeps this off a side that did get it.
     # Bolt's variable card is the same on the quarter, and its refreshed leg

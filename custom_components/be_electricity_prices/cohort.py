@@ -316,7 +316,8 @@ async def _cohort_legs(
 
     Both legs are ``None`` for a ``contract`` that isn't the entry's own (the
     OptionsFlow compare path walks an alternative contract with no signing
-    history, so it must always price at the current card).
+    history; its page puts a card on the running month's index itself,
+    ``compare_household._on_running_month``).
     """
     if contract != entry.data.get(CONF_CONTRACT):
         return _CohortLegs(None, None)

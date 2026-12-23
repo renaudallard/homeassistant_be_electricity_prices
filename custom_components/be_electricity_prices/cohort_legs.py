@@ -848,12 +848,16 @@ def _month_indexed_leg(
     better served by a rate a month stale than by no energy leg at all. Same
     reasoning, and the same guard, as the variable cohort below.
     """
+    return month_index_leg(snapshot) if spots_available(entry.data) else None
+
+
+def month_index_leg(snapshot: SupplierSnapshot) -> EnergyRates | None:
+    """The leg :func:`_month_indexed_leg` gives, whatever source the entry
+    has: a comparison prices its candidates on the days the page holds."""
     energy = snapshot.energy
     if not isinstance(energy, (VariableRates, TimeOfUseRates, ImpactRates)):
         return None
     if not (energy.month_indexed or getattr(energy, "quarter_indexed", False)):
-        return None
-    if not spots_available(entry.data):
         return None
     if getattr(energy, "settled_as_stated", False):
         # The month's rates are what the supplier states it settled at, on

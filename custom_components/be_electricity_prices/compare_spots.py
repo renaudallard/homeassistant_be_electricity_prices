@@ -35,7 +35,6 @@ same household.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime
 from typing import Any, NamedTuple
@@ -43,12 +42,7 @@ from typing import Any, NamedTuple
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
-from .compare_inputs import (
-    _credit_index_for,
-    _detached_spot_view,
-    _keyless_stale_spots,
-    _needs_month_mean,
-)
+from .compare_inputs import _credit_index_for, _needs_month_mean
 from .compare_table import IndexGaps
 from .compare_weighting import _consumption_weighted_spot, _tou_weighted_per_kwh
 from .const import SOLAR_REGIME_COMPENSATION, SOLAR_REGIME_INJECTION
@@ -57,6 +51,7 @@ from .spot_stats import (
     _energy_is_rlp_indexed,
     _injection_is_spp_indexed,
     _rlp_blend_for,
+    quarter_start,
     spots_available,
 )
 
@@ -90,7 +85,7 @@ def _household_spots(
     hour_weights: Any,
     inj_hour_weights: Any,
     rolling_inj_kwh: float,
-    month_view_for: Callable[[], Awaitable[Any]],
+    month_view_for: Callable[..., Awaitable[Any]],
     year_spot: float | None = None,
 ) -> _HouseholdSpots:
     """The spot readers of one household (``_resolve_household``).
@@ -98,9 +93,10 @@ def _household_spots(
     ``spot_dict`` is the day-ahead window the page holds and ``avg_spot``
     its mean, ``year_spot`` the past year's weighted by the household's draw
     where the caller prices a per-slot leg on it, ``month_view_for`` the
-    page's running month as fetched (``compare_household._page_month``),
-    ``spot_key`` and ``spot_keyless`` how a quarter is fetched,
-    ``hour_weights`` and ``inj_hour_weights`` when the household draws and
+    page's running month as fetched, or its quarter from the first day it is
+    handed (``compare_household._page_month``), ``spot_key`` and
+    ``spot_keyless`` the page's day-ahead source, ``hour_weights`` and
+    ``inj_hour_weights`` when the household draws and
     exports, and ``rolling_inj_kwh`` the year's export a feed-in is credited
     on. ``regime`` is the one quoted, ``stored_regime`` the entry's own.
     """
@@ -234,22 +230,9 @@ def _household_spots(
         ):
             # A quarter-indexed card bills the quarter's index (Luminus
             # ComfyFlex, a Bolt card not rebuilt on its month's), so the
-            # quarter is fetched, into a copy, and resolved the way the live
-            # price is.
-            first = today_local.replace(
-                month=(today_local.month - 1) // 3 * 3 + 1, day=1
-            )
-            view = _detached_spot_view(
-                coord,
-                isolate=_keyless_stale_spots(
-                    current, coord._historical_spots, first, today_local
-                ),
-            )
-            # A failed fetch degrades to the month mean below.
-            with contextlib.suppress(Exception):
-                await view._ensure_historical_spots(
-                    first, today_local, spot_key, keyless=spot_keyless
-                )
+            # quarter is fetched, and resolved the way the live price is. A
+            # failed fetch degrades to the month mean below.
+            view = await month_view_for(quarter_start(today_local))
             quarter: float | None = view._quarter_index(
                 snapshot.energy, today_local.year, today_local.month, spot_dict
             )

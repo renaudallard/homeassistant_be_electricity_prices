@@ -1002,6 +1002,21 @@ reads it for the entry's own card alone, so a supplier late with its January
 card was quoted on the old year's grid. Each reader keeps the sheet per area and
 year, so a ranking reads it once.
 
+A card billed on the delivery month's or quarter's index prints a rate worked at
+an earlier one's. The own side is spliced onto the running one
+(`_month_indexed_leg`, `cohort_legs.py`), and any other contract's energy is put on
+it by the same reader, `month_index_leg`, on the page and in the ranking alike
+(`_on_running_month`, `compare_household.py`): both sides of a delta are then of one
+month. It holds only where the page's day-ahead covers every day of the period so far
+(`_spots_cover`), read from the page's one fetch of the month or the quarter
+(`_page_month`); short of a day, or with no source at all, the printed rate stands
+and the note names it (`_card_caveats`). It also stands where the own side is itself
+on a printed rate, an entry with no source on such a card, whatever key is typed on
+the page: moved alone, a candidate on the very same card read a year dearer. The feed-in
+is still read off the card before the move (`raw_snapshot`), since Cociter credits it
+per hour beside a monthly energy. The year-to-date walks keep taking the card as
+printed.
+
 ### The ranking branch
 
 `_SweepStepsMixin` (`compare_sweep_flow.py`) is a separate branch reached from the

@@ -1135,9 +1135,12 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   forecast. A dynamic contract is priced on the past year of day-ahead
   prices your entry holds, each hour weighted by what you drew in it, once
   a full year of those prices and of your hourly consumption is held, and
-  on today's and tomorrow's prices until then; one indexed on the month on
-  this month's index so far. The page's note says which, since a figure on
-  today's prices moves from day to day. It is meant for ranking one supplier
+  on today's and tomorrow's prices until then; one indexed on the month, or on
+  the quarter, on its index so far, whether its card prints a formula alone or
+  a rate worked at an earlier month's index. That takes day-ahead prices for
+  every day of the period, so an ENTSO-E key or the keyless setting; without
+  them the rate the card prints stands. The page's note says which, since a
+  figure on today's prices moves from day to day. It is meant for ranking one supplier
   against another, and both sides are quoted on the same volume so the
   comparison stays fair even where the absolute figure is off. Solar
   regimes are honoured: compensation nets consumption against
@@ -1166,6 +1169,14 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   sorting the two together puts the least certain number on top and calls it
   the cheapest. The one-off quote above is the place to cross that line,
   because it explains one pair at a time and has room to say why.
+  **Every row is priced on the same month.** A card billed on the month's or the
+  quarter's index usually prints a rate worked at an earlier one's, so read as
+  printed the oldest index ranks first whenever prices rise: Luminus' ComfyFlex+
+  stood 220 to 313 € a year too low in December 2026. Such a row is priced on the
+  month or the quarter that runs, as your own contract is, once every day of it
+  so far is held, which takes an ENTSO-E key or the keyless setting. Without one
+  every such row, yours included, stays on the rate its card prints. It is
+  marked `~` either way, since the period can still move it.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
   do not all weight it the same way: Eneco averages the three regional

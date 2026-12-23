@@ -115,7 +115,7 @@ class _SweepEngine(_HouseholdMixin):
         self.hass = hass
         self.config_entry = config_entry
         self._compare = overrides
-        self._quoted_month = None
+        self._quoted_months = {}
 
     async def fill_ytd_column(
         self, sweep: dict[str, Any], coord: Any
@@ -748,12 +748,16 @@ class _SweepEngine(_HouseholdMixin):
             return RankedRow(
                 label=label, annual=None, status=f"does not serve DSO {hh.dso}"
             )
+        # A rate printed at an earlier month's index, billed on the running
+        # one like the own row's; its feed-in is still read off the card, as
+        # the own side's is off its raw one.
+        card = await self._on_running_month(hh, resolved)
         per_kwh = _tou_weighted_per_kwh(
-            resolved,
+            card,
             hh.dso,
             region,
             dt_util.as_local(hh.now_utc),
-            await hh.spot_for(resolved),
+            await hh.spot_for(card),
             meter,
             dso_mode,
             hour_weights=hh.hour_weights,
@@ -767,12 +771,12 @@ class _SweepEngine(_HouseholdMixin):
         # for its cashback (Frank's Korting) ranks on the year it would cost,
         # not on the year it would cost someone the credit was never offered.
         welcome_credit = _candidate_welcome_credit(
-            resolved,
+            card,
             hh.today_local,
             dt_util.as_local(hh.now_utc),
             hh.dso,
             region,
-            await hh.spot_for(resolved),
+            await hh.spot_for(card),
             meter,
             dso_mode,
             hh.hour_weights,
@@ -782,17 +786,20 @@ class _SweepEngine(_HouseholdMixin):
             day_start=hh.day_start,
         )
         credit = _compare_injection_credit(
-            resolved,
+            card,
             target_entry,
             hh.spot_dict,
             hh.avg_spot,
-            await hh.credit_month_spot_for(resolved, entry=target_entry, own=False),
+            await hh.credit_month_spot_for(
+                card, entry=target_entry, own=False, raw=resolved
+            ),
             hh.inj_hour_weights,
+            raw_snapshot=resolved,
             meter=meter,
             credit_year=hh.credit_year,
         )
         annual = _annual_bill(
-            resolved,
+            card,
             target_entry,
             hh.peak_kw,
             per_kwh,
@@ -804,26 +811,26 @@ class _SweepEngine(_HouseholdMixin):
             # hour-of-day shape or the netting values exported kWh at the
             # hours the household draws them instead of the hours the panels
             # produce. Omitted, a compensation row came out 23% low.
-            export_per_kwh=await hh.export_rate_for(resolved, meter, dso_mode),
+            export_per_kwh=await hh.export_rate_for(card, meter, dso_mode),
             register_weights=hh.register_weights_for(meter, dso_mode),
-            register_rates=await hh.register_rates_for(resolved, meter, dso_mode),
+            register_rates=await hh.register_rates_for(card, meter, dso_mode),
             meter=meter,
             welcome_credit_eur=welcome_credit,
         )
-        gaps = hh.index_gaps(resolved)
+        gaps = hh.index_gaps(card)
         return RankedRow(
             label=label,
             annual=annual,
             read_by_ocr=read_by_ocr,
             provisional=_provisional(snap, hh),
-            feed_in_uncredited=_feed_in_left_out(resolved, credit, hh),
+            feed_in_uncredited=_feed_in_left_out(card, credit, hh),
             # The target inherits the household's answer, which the entry
             # holds only where its own card asks the question.
             direct_debit_assumed=offers_direct_debit(supplier, contract)
             and CONF_DIRECT_DEBIT not in self.config_entry.data,
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
-            dynamic=isinstance(resolved.energy, DynamicRates),
+            dynamic=isinstance(card.energy, DynamicRates),
         )
 
 

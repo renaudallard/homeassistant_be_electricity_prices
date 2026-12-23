@@ -35,8 +35,8 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 from homeassistant.config_entries import ConfigEntry
@@ -49,6 +49,7 @@ from .annual_volume import (
     entry_annual_kwh,
     entry_annual_netted_kwh,
 )
+from .cohort_legs import month_index_leg
 from .compare_table import _row_label
 from .const import (
     CONF_ANNUAL_CONSUMPTION_KWH,
@@ -77,6 +78,7 @@ from .spot_stats import (
     _injection_is_spp_indexed,
     _rlp_blend_for,
     _spp_weighting_enabled,
+    index_window_start,
     spots_available,
 )
 from .synergrid import RLP_BLENDS, RlpWeights, SppWeights
@@ -537,15 +539,45 @@ def _spots_cover(spots: Mapping[datetime, float], start: date, today: date) -> b
     A window that is today alone (1 January, or a contract's first day) has
     no closed day to check, and an empty cache passed it: it is covered only
     by today's own hours."""
-    held = {dt_util.as_local(when).date() for when in spots}
+
+    def held(day: date) -> bool:
+        midnight = dt_util.start_of_local_day(day).astimezone(UTC)
+        # Every local day has at least these, the shortest one 23.
+        return any(midnight + timedelta(hours=hour) in spots for hour in range(23))
+
     if start >= today:
-        return today in held
-    day = start
-    while day < today:
-        if day not in held:
-            return False
-        day += timedelta(days=1)
-    return True
+        return held(today)
+    return all(
+        held(start + timedelta(days=past)) for past in range((today - start).days)
+    )
+
+
+def _on_running_index(
+    card: SupplierSnapshot, today: date
+) -> tuple[SupplierSnapshot, date] | None:
+    """``card``, a candidate's, with its energy billed on the running month's
+    index, or the quarter's, and the first day that index reads, or ``None``
+    for a card that prints no rate of an earlier one.
+
+    Such a card prints its rate at an index gone by: the month before's on
+    most, up to three back on some, the quarter before's on Luminus
+    ComfyFlex. The household's own contract is priced on the running one
+    (``cohort_legs._month_indexed_leg``), so a table keeping the printed rate
+    of the others ranked the card with the oldest index first whenever prices
+    rose: in December 2026 ComfyFlex+ stood 220 to 313 EUR a year too low. A
+    Bolt card already rebuilt on the running month (``register_months``) is on
+    it.
+
+    For the caller to use only where it holds every day of that index so far
+    (``_spots_cover``): a mean over some of them is not the index.
+    """
+    if getattr(card.energy, "register_months", False):
+        return None
+    leg = month_index_leg(card)
+    if leg is None:
+        return None
+    priced = replace(card, energy=leg)
+    return priced, index_window_start(today, priced, {})
 
 
 def _keyless_stale_spots(

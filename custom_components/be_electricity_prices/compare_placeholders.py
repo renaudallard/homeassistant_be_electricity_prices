@@ -214,11 +214,11 @@ class _PlaceholdersMixin(OptionsFlow):
         other_register_rates: Any = None
         other_snap = None
         other_raw = None
-        # The quoted card before the own contract's cohort splice, for what the
+        # The quoted card before the own contract's cohort splice, or before
+        # any other's energy goes onto the running month's index, for what the
         # own side reads off raw_snapshot: the energy kind the feed-in credit
         # asks whether it rides a month mean, and the card the year-to-date
-        # walk resolves the cohort on per month. The same card as other_snap
-        # for any other contract, which is not spliced.
+        # walk resolves the cohort on per month.
         other_card = None
         own_contract = (
             self._compare[CONF_SUPPLIER] == current[CONF_SUPPLIER]
@@ -326,6 +326,8 @@ class _PlaceholdersMixin(OptionsFlow):
                     other_snap,
                 )
                 other_snap = legs.splice(other_snap)
+            else:
+                other_snap = await self._engine._on_running_month(hh, other_snap)
             if dso not in other_snap.dsos:
                 placeholders["error"] = (
                     f"{self._compare[CONF_SUPPLIER]} doesn't serve DSO {dso}"

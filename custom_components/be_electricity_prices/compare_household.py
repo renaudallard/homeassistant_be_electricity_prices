@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections import ChainMap
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
@@ -46,6 +47,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .cohort import signing_month_snapshot, ytd_window_start
+from .cohort_legs import month_index_leg
 from .compare_inputs import (
     _credit_year,
     _detached_spot_view,
@@ -56,7 +58,9 @@ from .compare_inputs import (
     _label_for_contract,
     _label_for_supplier,
     _months_billed,
+    _on_running_index,
     _quote_entry,
+    _spots_cover,
     _spots_cover_a_year,
     _target_dso_mode,
     _window_peak_kw,
@@ -121,7 +125,7 @@ from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
-from .spot_stats import own_day_ahead
+from .spot_stats import own_day_ahead, spots_available
 from .ytd_legs import _days_through
 
 _LOGGER = logging.getLogger(__name__)
@@ -171,8 +175,9 @@ class _HouseholdMixin:
     # value: a valued class attribute would change hasattr() and instance-dict
     # behaviour. __init__ over there is what actually creates these.
     _compare: dict[str, Any]
-    # The page's running month, fetched once (_page_month).
-    _quoted_month: tuple[tuple[Any, ...], Any] | None
+    # The page's running month, and its quarter, by their first day, each
+    # fetched once (_page_month).
+    _quoted_months: dict[date, tuple[tuple[Any, ...], Any]]
     config_entry: ConfigEntry
     hass: HomeAssistant
 
@@ -241,24 +246,28 @@ class _HouseholdMixin:
             ),
         )
 
-    async def _page_month(self, coord: Any, window: dict[datetime, float]) -> Any:
+    async def _page_month(
+        self, coord: Any, window: dict[datetime, float], first: date | None = None
+    ) -> Any:
         """The running month fetched once for the page and the day, with the
         key typed on the page or the entry's, into a copy of the household's
         day-ahead, or into an empty one where that is stale
         (``_keyless_stale_spots``): the month mean the household's sides bill
-        (``compare_spots._household_spots``) and the register indices a
-        quote is rebuilt on, one fetch for both, so they cannot part.
+        (``compare_spots._household_spots``), the register indices a quote is
+        rebuilt on and the days a candidate's index is read off, one fetch for
+        all, so they cannot part. From ``first`` where given, the first day of
+        the quarter for a card indexed on it.
 
         Beside ``window``, the page's day-ahead, the hours its month mean
         merges in (``_billable_spots``), which every caller hands in."""
         current = self.config_entry.data
         today = dt_util.now().date()
+        first = first or today.replace(day=1)
         key = (today, *self._page_day_ahead())
-        held = self._quoted_month
+        held = self._quoted_months.get(first)
         if held is not None and held[0] == key:
             held[1]._tick_spots = window
             return held[1]
-        first = today.replace(day=1)
         view = _detached_spot_view(
             coord,
             isolate=_keyless_stale_spots(
@@ -269,9 +278,38 @@ class _HouseholdMixin:
         # card's rates then stand, and the next ask fetches again.
         with contextlib.suppress(Exception):
             await view._ensure_historical_spots(first, today, key[1], keyless=key[2])
-            self._quoted_month = (key, view)
+            self._quoted_months[first] = (key, view)
         view._tick_spots = window
         return view
+
+    async def _on_running_month(
+        self, hh: Any, card: SupplierSnapshot
+    ) -> SupplierSnapshot:
+        """``card``, a candidate's, with its energy on the running month's
+        index, or the quarter's, as the household's own contract bills it
+        (:func:`_on_running_index`).
+
+        As printed where the page does not hold every day of that index so
+        far, and where the own side bills a rate printed the same way, its
+        entry having no day-ahead source: a key typed on the page moves the
+        candidates alone, and two rates of last month compare better than one
+        of last month and one of this."""
+        coord = getattr(self.config_entry, "runtime_data", None)
+        priced = _on_running_index(card, hh.today_local)
+        if coord is None or priced is None or not any(self._page_day_ahead()):
+            return card
+        own = hh.raw_snapshot
+        if (
+            own is not None
+            and month_index_leg(own) is not None
+            and not spots_available(self.config_entry.data)
+        ):
+            return card
+        moved, first = priced
+        view = await self._page_month(coord, hh.spot_dict, first)
+        # Looked up in both rather than merged, which copies a year per row.
+        held = ChainMap(hh.spot_dict, view._historical_spots)
+        return moved if _spots_cover(held, first, hh.today_local) else card
 
     async def _target_side(
         self,

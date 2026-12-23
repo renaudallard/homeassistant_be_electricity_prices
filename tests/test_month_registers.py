@@ -445,7 +445,7 @@ def _page(hass: Any, coord: Any, own: Any) -> Any:
     page = SimpleNamespace(
         hass=hass,
         config_entry=SimpleNamespace(runtime_data=coord, data=own.data),
-        _quoted_month=None,
+        _quoted_months={},
         _compare={},
     )
     for name in ("_quote_registers", "_page_month", "_page_day_ahead"):
@@ -517,7 +517,7 @@ async def test_a_quote_is_priced_on_the_month_it_fetched(
     leg = out.energy
     assert isinstance(leg, VariableRates) and leg.register_months
     assert again.energy == leg
-    assert page._quoted_month is not None and month is page._quoted_month[1]
+    assert month is page._quoted_months[date(2026, 10, 1)][1]
     # Fetched once for the page, into the copy, not into the household's own
     # cache.
     assert fetched == [1]
