@@ -44,13 +44,13 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BELGIAN_TIME,
     DOMAIN,
 )
 from .providers._pdf import is_transient_fetch_error, shown_text
@@ -209,7 +209,7 @@ def _row_is_fresh(
     if probe_key is not None:
         key, held, month = (row.probe_key or "").partition(_HELD_IN)
         if held:
-            return key == probe_key and month == f"{now.astimezone(_BELGIUM):%Y-%m}"
+            return key == probe_key and month == f"{now.astimezone(BELGIAN_TIME):%Y-%m}"
         return row.probe_key == probe_key
     age = now - row.fetched_at
     valid_until = card_valid_until(
@@ -533,7 +533,7 @@ def _held_key(probe_key: str | None, now: datetime) -> str | None:
     """The probe key a running month's stand-in is kept under."""
     if probe_key is None:
         return None
-    return f"{probe_key}{_HELD_IN}{now.astimezone(_BELGIUM):%Y-%m}"
+    return f"{probe_key}{_HELD_IN}{now.astimezone(BELGIAN_TIME):%Y-%m}"
 
 
 def _in_force(snapshot: SupplierSnapshot) -> bool:
@@ -542,7 +542,7 @@ def _in_force(snapshot: SupplierSnapshot) -> bool:
     if _not_begun(snapshot):
         return False
     until = card_valid_until(snapshot.valid_until, snapshot.publication_label)
-    return until is None or until >= dt_util.now(_BELGIUM).date()
+    return until is None or until >= dt_util.now(BELGIAN_TIME).date()
 
 
 def _holds(row: SupplierSnapshot, local: _SharedSnapshot | None) -> bool:
@@ -560,7 +560,7 @@ async def _running_month_card(
     """The running month's own card from the supplier's archive, or None
     where it has none for the month, cannot be reached or answers another
     month's."""
-    first = dt_util.now(_BELGIUM).date().replace(day=1)
+    first = dt_util.now(BELGIAN_TIME).date().replace(day=1)
     fetch_for_month = extractor.month_fetcher(contract, region, first)
     if fetch_for_month is None:
         return None
@@ -823,11 +823,6 @@ def _asked_while_it_ran(
     return dt_util.as_local(stamped).date() < after
 
 
-# Cards are Belgian, whatever zone Home Assistant keeps: a supplier can still
-# put up or correct a month's card until the month is over in Belgium.
-_BELGIUM = ZoneInfo("Europe/Brussels")
-
-
 def _belgian_close(stamped: datetime | None, year_month: date) -> datetime | None:
     """When the month is over in Belgium, for a row asked once Home
     Assistant's day said its month was over but before it was over in
@@ -843,7 +838,7 @@ def _belgian_close(stamped: datetime | None, year_month: date) -> datetime | Non
     after = date(
         year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
     )
-    close = datetime.combine(after, time(), _BELGIUM)
+    close = datetime.combine(after, time(), BELGIAN_TIME)
     local = datetime.combine(after, time(), dt_util.get_default_time_zone())
     return close if stamped is not None and local <= stamped < close else None
 

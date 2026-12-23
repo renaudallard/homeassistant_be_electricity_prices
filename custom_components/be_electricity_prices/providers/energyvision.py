@@ -104,12 +104,12 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
-from zoneinfo import ZoneInfo
 
 import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    BELGIAN_TIME,
     DSO_SIBELGA,
     REGION_BRUSSELS,
     REGION_WALLONIA,
@@ -181,9 +181,6 @@ from .base import (
 )
 from .energiebe import _NUM
 
-# The supplier's months end at midnight in Brussels, whatever zone Home
-# Assistant runs in.
-_BRUSSELS = ZoneInfo("Europe/Brussels")
 # The listing of every card on the EnergyVision site, Flemish and Walloon
 # alike. Since 30 October 2026 its script draws the cards and the page
 # links none.
@@ -472,7 +469,7 @@ async def _uploads_newest_first(
     asked again rather than settled on a draft.
     """
     following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
-    month_end = datetime.combine(following, time(), _BRUSSELS)
+    month_end = datetime.combine(following, time(), BELGIAN_TIME)
     stem = url.removesuffix(".pdf")
     found: list[str] = []
     for n in range(_MAX_REUPLOADS):

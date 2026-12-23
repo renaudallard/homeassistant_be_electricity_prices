@@ -51,6 +51,7 @@ from defusedxml.common import DefusedXmlException  # type: ignore[import-untyped
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BELGIAN_TIME,
     ENERGY_CHARTS_BE_ZONE,
     ENERGY_CHARTS_UNIT,
     ENERGY_CHARTS_URL,
@@ -504,13 +505,15 @@ class EnergyChartsClient:
                     f"energy-charts: rate limited, not retrying for {wait:.0f}s"
                 )
             _energy_charts_retry_at = None
-        # The endpoint windows on the LOCAL (Brussels) day and takes plain
-        # dates, inclusive at both ends. Callers hand us local-midnight
-        # anchored UTC instants, so resolve the local days they span and
-        # trim the response back to the exact window afterwards. `end` is
-        # exclusive for us, so step back inside it before taking its date.
-        start_day = dt_util.as_local(period_start).date()
-        end_day = dt_util.as_local(period_end - timedelta(seconds=1)).date()
+        # The endpoint windows on the Brussels day and takes plain dates,
+        # inclusive at both ends. Callers hand us UTC instants anchored on
+        # Home Assistant's midnight, so resolve the Brussels days they span
+        # and trim the response back to the exact window afterwards. Asked in
+        # Home Assistant's own days, one set to UTC or London never got the
+        # last hour of the last day. `end` is exclusive for us, so step back
+        # inside it before taking its date.
+        start_day = period_start.astimezone(BELGIAN_TIME).date()
+        end_day = (period_end - timedelta(seconds=1)).astimezone(BELGIAN_TIME).date()
         if end_day < start_day:
             return {}
         params = {

@@ -267,8 +267,9 @@ entry on the host, and the compare page, share one bucket, so an
 instance-level cooldown would have the second entry walk into the 429 the
 first one just earned.
 
-The endpoint takes plain dates on the local (Brussels) day, inclusive at both
-ends, so the client resolves the local days the UTC window spans and trims the
+The endpoint takes plain dates on the Brussels day, inclusive at both ends, so
+the client resolves the Brussels days the UTC window spans (`BELGIAN_TIME`,
+`const.py`, whatever zone Home Assistant is set to) and trims the
 response back afterwards. A range it holds no data for answers **200 with a
 plain-text body** (`end must be >= start`), not JSON, which the parser rejects
 as `EntsoeError` rather than letting a decode error escape. So are a body

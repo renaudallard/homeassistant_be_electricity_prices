@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Final
+from zoneinfo import ZoneInfo
 
 DOMAIN: Final = "be_electricity_prices"
 
@@ -63,6 +64,10 @@ DSO_RESA: Final = "resa"
 DSO_REW: Final = "rew"
 
 DSO_SIBELGA: Final = "sibelga"
+
+# Suppliers' months and the day-ahead auction's days turn on Belgian time,
+# whatever zone Home Assistant is set to.
+BELGIAN_TIME: Final = ZoneInfo("Europe/Brussels")
 
 FLUVIUS_KEYS: Final[frozenset[str]] = frozenset(
     {

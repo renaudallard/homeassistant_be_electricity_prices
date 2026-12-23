@@ -844,6 +844,22 @@ async def test_fallback_fills_a_day_entsoe_has_not_published() -> None:
     assert list(prices) == sorted(prices)
 
 
+async def test_a_day_of_another_zone_is_asked_in_brussels_days() -> None:
+    """Home Assistant on UTC: its 30 April ends at 02:00 on 1 May in Brussels.
+    Asked for 30 April alone, the last two hours never came, and the day was
+    complete enough not to be asked for again."""
+    body = _day_body(_TODAY_START, 48, quarters=False)
+    session = _FakeSession(entsoe="", fallback_body=body)
+    start = datetime(2026, 4, 30, tzinfo=UTC)
+    prices = await EnergyChartsClient(session).fetch_day_ahead(  # type: ignore[arg-type]
+        start, start + timedelta(days=1)
+    )
+    assert session.fallback_params == [
+        {"bzn": "BE", "start": "2026-04-30", "end": "2026-05-01"}
+    ]
+    assert len(prices) == 24
+
+
 async def test_a_failed_fill_keeps_the_entsoe_answer() -> None:
     """Before the auction is out energy-charts has nothing either. That is no
     error: ENTSO-E's today stands as it was and the next tick asks again."""
