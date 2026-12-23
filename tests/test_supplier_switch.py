@@ -161,6 +161,48 @@ def test_a_switch_outside_the_window_prices_nothing() -> None:
     assert current_period_start({}, date(2026, 1, 1)) == date(2026, 1, 1)
 
 
+def test_a_new_customers_credit_is_not_for_a_household_the_supplier_has() -> None:
+    """Luminus grants its campaign to new customers alone, and a household
+    moving between two of its contracts was credited it on the ranking, on a
+    quote and, once the move was recorded, on its own bill."""
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    def credit(data: Any, contract: str, *, new_customers: bool = True) -> float:
+        card = dataclasses.replace(
+            make_snapshot(supplier="luminus", contract=contract),
+            welcome_credit_pct_of_energy=0.2,
+            welcome_credit_new_customers=new_customers,
+        )
+        entry = cast(ConfigEntry, _QuoteEntry(data=dict(data)))
+        resolved = _resolve_snapshot(entry, card)
+        # Answered for this entry, so no later reader asks it again.
+        assert resolved.welcome_credit_new_customers is False
+        return resolved.welcome_credit_pct_of_energy or 0.0
+
+    elsewhere = _held("eneco", "power_fix")
+    plus = _held("luminus", "luminus_comfy_plus")
+    # A contract not held yet: new to one household, a change of tariff to
+    # the other, unless the card asks for no new customer.
+    assert credit(elsewhere, "luminus_comfy") == 0.2
+    assert credit(plus, "luminus_comfy") == 0.0
+    assert credit(plus, "luminus_comfy", new_customers=False) == 0.2
+    # The one held: signed as a new customer unless the recorded switch says
+    # the contract it left was the same supplier's.
+    assert credit(plus, "luminus_comfy_plus") == 0.2
+    for left, granted in ((elsewhere, 0.2), (plus, 0.0)):
+        moved = _record_switch(left, date(2026, 4, 1))
+        moved.update(supplier="luminus", contract="luminus_comfy")
+        assert credit(moved, "luminus_comfy") == granted
+        # And no less once that one is left too: what it followed is kept.
+        ended = _record_switch(moved, date(2026, 8, 1))
+        ended.update(supplier="eneco", contract="power_fix")
+        first, second = previous_periods(ended, date(2026, 1, 1), date(2026, 9, 24))
+        assert credit(second.data, "luminus_comfy") == granted
+        assert credit(first.data, str(left["contract"])) == 0.2
+
+
 def test_the_key_moves_with_the_periods_it_was_priced_for() -> None:
     one = [ContractPeriod(date(2026, 1, 1), date(2026, 3, 31), _held("engie", "x"))]
     two = [

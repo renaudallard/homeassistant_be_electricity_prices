@@ -470,6 +470,7 @@ def test_every_snapshot_field_survives_the_round_trip() -> None:
         "welcome_credit_injection_eur_per_kwh": 0.0106,
         "welcome_credit_injection_years": 3,
         "welcome_credit_signing_month": date(2026, 10, 1),
+        "welcome_credit_new_customers": True,
         "network_year": 2025,
     }
     defaulted = {

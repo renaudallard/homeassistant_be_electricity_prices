@@ -241,6 +241,8 @@ def _extract_promo(text: str, card_month: str = "") -> dict[str, object]:
         out["welcome_credit_eur"] = to_float(eur.group(1))
     if not out:
         return {}
+    # The anchor every campaign is read from says so.
+    out["welcome_credit_new_customers"] = True
     cashback = _PROMO_CASHBACK_RE.search(payout)
     if cashback is not None:
         out["welcome_credit_kind"] = WELCOME_CREDIT_ANNIVERSARY

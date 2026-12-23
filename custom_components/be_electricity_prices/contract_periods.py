@@ -360,13 +360,17 @@ def previous_periods(
     # contracts held before it, which the box left out when it was ticked.
     first = max([window_start, *(min(own, until) for until, _, own in records)])
     periods: list[ContractPeriod] = []
+    # The switch each contract began with, which its own copy does not hold:
+    # one signed with the supplier it left earns no new customer's credit.
+    began: dict[str, Any] = {}
     for until, settings, own in records:
         begins = max(first, own)
         last = min(until - timedelta(days=1), today)
         if last >= begins:
-            periods.append(
-                ContractPeriod(begins, last, _with_household_facts(settings, data))
-            )
+            facts = {**_with_household_facts(settings, data), **began}
+            periods.append(ContractPeriod(begins, last, facts))
+        kept = {"until": until.isoformat(), "data": dict(settings)}
+        began = {CONF_PREVIOUS_CONTRACTS: [kept]}
         first = max(first, until)
     return periods
 

@@ -108,6 +108,40 @@ async def test_a_held_contract_is_not_granted_a_new_welcome_credit(
     assert float(p["delta_annual"]) == 0.0
 
 
+async def test_a_quote_grants_a_new_customers_credit_to_new_customers(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Luminus's campaign on a contract quoted to a household Luminus already
+    supplies: it changes tariff, and earns none of it."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    target = replace(
+        _stub_snapshot("luminus", "luminus_comfy", 0.18),
+        welcome_credit_eur=100.0,
+        welcome_credit_new_customers=True,
+    )
+    quoted = []
+    for supplier, contract in (
+        ("eneco", "power_fix"),
+        ("luminus", "luminus_comfy_plus"),
+    ):
+        entry = make_entry(supplier=supplier, contract=contract)
+        entry.add_to_hass(hass)
+        entry.runtime_data = _real_coordinator(
+            hass, entry, _stub_snapshot(supplier, contract, 0.18)
+        )
+        p = await _compare_placeholders(
+            hass,
+            entry,
+            supplier="luminus",
+            contract="luminus_comfy",
+            target_snapshot=target,
+            meter="mono",
+        )
+        assert p["error"] == ""
+        quoted.append(float(p["compare_annual"]))
+    assert quoted[1] - quoted[0] == pytest.approx(100.0, abs=0.01)
+
+
 # Laying out the Bolt Variable card took 90 s on a Raspberry Pi 4 at load 10
 # with its text not cached yet, past the suite's 60 s.
 @pytest.mark.timeout(180)

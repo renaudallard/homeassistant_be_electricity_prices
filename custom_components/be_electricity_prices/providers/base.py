@@ -502,6 +502,13 @@ class SupplierSnapshot:
     # ``signing_month_snapshot`` withholds such a credit from any contract
     # whose card month is not this one.
     welcome_credit_signing_month: date | None = None
+    # True when the card grants the credit to new customers alone: Luminus's
+    # "En tant que nouveau client, vous beneficiez d'une remise de 675 kWh",
+    # which its own site sets apart from "si vous etes deja client et que vous
+    # passez a un autre tarif". Other suppliers name the customers they have
+    # too, or ask only for a new contract. ``snapshot_resolve`` settles it for
+    # the entry and clears the flag, like the meter's above.
+    welcome_credit_new_customers: bool = False
     # The year of the network tariffs the card prints, where its reader knows
     # it is an earlier one than the card's own: Belvus's cards of January to
     # April 2026 print Fluvius's 2025 table. A month of a later year is billed

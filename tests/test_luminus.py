@@ -2247,6 +2247,9 @@ def test_the_new_customer_campaign_is_read_off_the_card() -> None:
         "luminus_comfy", fixture_text("luminus_comfy_w_may.pdf"), "wallonia"
     )
     assert may.welcome_credit_kwh == pytest.approx(1000.0)
+    # Each opens "En tant que nouveau client".
+    for card in (april, maxxflex, may):
+        assert card.welcome_credit_new_customers is True
 
     # A card running no campaign says so; most months are this.
     for fixture, contract in (
@@ -2256,6 +2259,7 @@ def test_the_new_customer_campaign_is_read_off_the_card() -> None:
         snap = parse_snapshot(contract, fixture_text(fixture), "wallonia")
         assert snap.welcome_credit_pct_of_energy is None, contract
         assert snap.welcome_credit_kwh is None, contract
+        assert snap.welcome_credit_new_customers is False, contract
 
     assert _extract_promo("no promo block on this card") == {}
 

@@ -1075,6 +1075,15 @@ Two rules the cards make necessary:
   against the entry's own meter, beside the direct-debit answer and for the same reason.
   The same resolver keeps a volume credit (`welcome_credit_kwh`) off an exclusive-night
   entry: the card grants it once per contract, and the main meter's entry has it.
+- `welcome_credit_new_customers` is settled beside it (`_resolve_new_customer_credit`,
+  `snapshot_resolve.py`). The campaign is for new customers alone, and luminus.be sets those
+  apart from *"si vous etes deja client et que vous passez a un autre tarif"*, so another
+  contract of the household's own supplier is quoted and ranked without it, and so is the
+  entry's own bill when its last recorded switch left a contract of the same supplier
+  (`previous_periods` hands each earlier contract the switch it began with). An entry with no
+  recorded switch is taken for a new customer's. No other card on file words its credit that
+  way: Mega's, EnergyVision's, OCTA+'s and Frank's name the customers they have as well, and
+  Bolt's asks only for a new contract.
 
 What a past month can be credited is bounded by what was CAPTURED. Luminus's own archive
 endpoint serves a month's tariff without its campaign, so a signing before the project's

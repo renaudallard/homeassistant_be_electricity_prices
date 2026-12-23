@@ -122,6 +122,7 @@ from .providers._resolve import (
     resolve_volume_tier,
     resolve_vreg_network_ceiling,
     resolve_welcome_credit_meter,
+    without_welcome_credit,
 )
 from .providers._settlement_grid import resolve_settlement_grid
 from .providers.base import SupplierSnapshot
@@ -155,9 +156,37 @@ def analog_answer(data: Mapping[str, Any]) -> bool:
     on, so that contract's answer stands until the box is answered."""
     if CONF_ANALOG_METER in data or data.get(CONF_SUPPLIER) != SUPPLIER_SOCIAL:
         return bool(data.get(CONF_ANALOG_METER, False))
+    return bool(_contract_before(data).get(CONF_ANALOG_METER, False))
+
+
+def _contract_before(data: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The settings of the contract the last recorded switch left, empty
+    without one."""
     kept = data.get(CONF_PREVIOUS_CONTRACTS) or [{}]
     last = kept[-1].get("data") if isinstance(kept[-1], Mapping) else None
-    return isinstance(last, Mapping) and bool(last.get(CONF_ANALOG_METER, False))
+    return last if isinstance(last, Mapping) else {}
+
+
+def _resolve_new_customer_credit(
+    entry: ConfigEntry, snapshot: SupplierSnapshot
+) -> SupplierSnapshot:
+    """Drop a welcome credit for new customers alone from a household the
+    supplier already had.
+
+    Another contract than the entry's, quoted or ranked, follows the entry's
+    own; the entry's follows the one its last recorded switch left, and
+    without one it is taken for a new customer's. The flag is cleared either
+    way, like the other per-entry answers.
+    """
+    if not snapshot.welcome_credit_new_customers:
+        return snapshot
+    before: Mapping[str, Any] = entry.data
+    if snapshot.contract == entry.data.get(CONF_CONTRACT):
+        before = _contract_before(entry.data)
+    snapshot = replace(snapshot, welcome_credit_new_customers=False)
+    if before.get(CONF_SUPPLIER) != snapshot.supplier:
+        return snapshot
+    return without_welcome_credit(snapshot)
 
 
 def analog_replaced_on(data: Mapping[str, Any]) -> date | None:
@@ -796,6 +825,7 @@ def _resolve_snapshot(
     resolved = resolve_welcome_credit_meter(
         resolved, entry.data.get(CONF_METER, METER_MONO)
     )
+    resolved = _resolve_new_customer_credit(entry, resolved)
     # And the feed-in floor of the card the household signed, where the card
     # read for every month is a later one (Goedkope stroom's 0925).
     resolved = resolve_signed_feed_in_floor(entry, resolved)

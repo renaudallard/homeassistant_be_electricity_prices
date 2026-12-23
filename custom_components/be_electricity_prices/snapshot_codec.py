@@ -570,7 +570,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # Mega's variable cards up to August 2025 carry their day and night formulas.
 # OCTA+'s Flemish cards of 2024 and early 2025 carry both halves of the green
 # cost, and four Smart Variable months and EBEM's October 2024 now read.
-# EnergyVision's cards from July 2026 say their welcome credit is capped.
+# EnergyVision's cards from July 2026 say their welcome credit is capped, and
+# Luminus's that theirs is for new customers (welcome_credit_new_customers).
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
@@ -817,6 +818,7 @@ def _snapshot_to_dict(
             if snap.welcome_credit_signing_month
             else None
         ),
+        "welcome_credit_new_customers": snap.welcome_credit_new_customers,
         "network_year": snap.network_year,
     }
 
@@ -926,6 +928,7 @@ def _snapshot_from_dict(
         welcome_credit_signing_month=_iso_date(
             data.get("welcome_credit_signing_month")
         ),
+        welcome_credit_new_customers=bool(data.get("welcome_credit_new_customers")),
         network_year=_year(data.get("network_year")),
     )
 
