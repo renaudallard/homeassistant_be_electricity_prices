@@ -3182,6 +3182,38 @@ def test_a_conditional_ristourne_is_read_on_the_cards_that_misspell_it() -> None
     assert paying.welcome_credit_eur == pytest.approx(121.9)
 
 
+@pytest.mark.parametrize(
+    ("contract", "fixture", "region", "base", "supplement"),
+    [
+        (
+            "mega_smart_fixed",
+            "mega_smart_fixed_v_2024-06.pypdf72.txt",
+            "flanders",
+            106.0,
+            10.6,
+        ),
+        (
+            "mega_pro_smart_flex",
+            "archive_text_mega_pro_smart_flex_w_2025-01.txt",
+            "wallonia",
+            30.0,
+            10.0,
+        ),
+    ],
+)
+def test_the_supplement_worded_as_an_increase_is_read(
+    contract: str, fixture: str, region: str, base: float, supplement: float
+) -> None:
+    """ "Si vos paiements sont effectues par domiciliation bancaire, la
+    ristourne sur la redevance fixe sera majoree de 10,6 euros", on every card
+    of April 2024 to May 2025 that does not hang the whole ristourne on it."""
+    text = (FIXTURES / fixture).read_text(encoding="utf-8")
+    card = parse_snapshot(contract, text, region)
+    assert card.welcome_credit_eur == pytest.approx(base)
+    assert card.welcome_credit_direct_debit_eur == pytest.approx(supplement)
+    assert not card.welcome_credit_requires_direct_debit
+
+
 def test_a_conditional_offer_clears_every_shape_of_the_credit() -> None:
     """The clear listed three amounts and left the share and the volume behind,
     so a card both direct-debit-conditional and percentage-stated would credit

@@ -951,7 +951,9 @@ another way loses (*"une ristourne de 100,7 EUR ... pour votre premiere annee ..
 paiements ne sont pas effectues par domiciliation bancaire, la ristourne sur la redevance
 fixe sera diminuee de 21,2 euros"*), read as a base of the difference and a supplement of
 the loss. Where a card prints both a total and the split, the two agree, which is how the
-reading was checked across the range.
+reading was checked across the range. The cards of April 2024 to May 2025 print the base
+alone and the supplement in a sentence of its own: *"la ristourne sur la redevance fixe
+sera majoree de 5,3 euros"*.
 
 A fourth shape makes the payment method decide the whole offer instead of a share of it:
 *"Si vous souscrivez a un nouveau contrat Cosy Flex **et optez pour la domiciliation**,

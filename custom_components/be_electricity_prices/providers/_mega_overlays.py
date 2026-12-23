@@ -345,6 +345,15 @@ _RISTOURNE_DIRECT_DEBIT_RE = re.compile(
     r"\s+par\s+domiciliation",
     re.IGNORECASE,
 )
+# The cards of April 2024 to May 2025 state that supplement in a sentence of
+# its own: "Si vos paiements sont effectues par domiciliation bancaire, la
+# ristourne sur la redevance fixe sera majoree de 5,3 euros", or "de 10 (HTVA)"
+# on some professional ones. Pro Online Fixed's of February 2025 kept the
+# residential card's "10,6 euros (TVA de 6% incluse)" among amounts before
+# VAT: read as printed, 0,60 EUR too much, once.
+_RISTOURNE_INCREASED_RE = re.compile(
+    r"ristourne[^.]{0,80}?major[ée]e\s+de\s+([\d.,]+)", re.IGNORECASE
+)
 _RISTOURNE_CAP_RE = re.compile(
     r"ristourne\s+est\s+plafonn[ée]e?\s+[àa]\s+([\d.,]+)\s*€", re.IGNORECASE
 )
@@ -414,7 +423,9 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
     flat = re.sub(r"\s+", " ", text)
     per_kwh = _RISTOURNE_PER_KWH_RE.search(flat)
     base = _RISTOURNE_BASE_RE.search(flat)
-    supplement = _RISTOURNE_DIRECT_DEBIT_RE.search(flat)
+    supplement = _RISTOURNE_DIRECT_DEBIT_RE.search(
+        flat
+    ) or _RISTOURNE_INCREASED_RE.search(flat)
     cap = _RISTOURNE_CAP_RE.search(flat)
     fixed = _RISTOURNE_FIXED_RE.search(flat)
     total = _RISTOURNE_TOTAL_RE.search(flat)
