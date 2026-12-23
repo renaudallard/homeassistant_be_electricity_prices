@@ -59,7 +59,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     VariableRates,
 )
 from custom_components.be_electricity_prices.providers.base import ExtractorError
-from custom_components.be_electricity_prices.providers.octaplus import parse_snapshot
+from custom_components.be_electricity_prices.providers.octaplus import (
+    _meter_value,
+    parse_snapshot,
+)
 from custom_components.be_electricity_prices.snapshot_codec import _energy_to_dict
 from tests import FIXTURES, fixture_text
 
@@ -854,6 +857,34 @@ def test_a_green_cost_with_its_figures_above_the_labels_is_read_whole() -> None:
     # One row of the two is a card that changed, not a cheaper one.
     with pytest.raises(ExtractorError, match="surcharge not found"):
         _extract_flanders_renewables("Coûts énergie verte 1,166\nTotal")
+
+
+def test_a_smart_variable_card_with_wrapped_labels_reads() -> None:
+    """Four months of 2024 and 2025 print the fee with no unit and each of the
+    day and night figures between the two words of its label: the card was
+    refused and a contract signed on it had none."""
+    text = _text("octaplus_smartvariable_w_aug2025.pdf")
+    snap = parse_snapshot("octaplus_smartvariable", text, "wallonia")
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert (
+        energy.current,
+        energy.peak,
+        energy.offpeak,
+        energy.exclusive_night,
+    ) == pytest.approx((0.1144, 0.127, 0.1018, 0.1064))
+    assert energy.yearly_fixed_fee == 65.0
+    assert snap.injection is not None
+    assert (snap.injection.factor, snap.injection.base) == pytest.approx(
+        (0.908, -0.03901)
+    )
+
+
+def test_a_wrapped_label_is_searched_in_time_linear_in_its_figures() -> None:
+    started = time.perf_counter()
+    assert _meter_value("Heures 1" + "1" * 200_000, "Heures", "creuses") is None
+    assert _meter_value("Heures 1 " * 50_000, "Heures", "creuses") is None
+    assert time.perf_counter() - started < 2.0
 
 
 def test_missing_regional_renewables_raises() -> None:

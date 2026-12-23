@@ -764,6 +764,7 @@ cards unless the row names another month):
 | `octaplus_dynamic_v_nov.pdf` | OCTA+ Dynamic, Flanders, **November 2026**. The consumption formula in c€/kWh, the feed-in one under a misprinted €/kWh, and the first-page estimates the month's V-test values reproduce. |
 | `octaplus_boostflex_w_nov.pdf` | OCTA+ Boost Flex, Wallonia, **November 2026**. Meter and Impact formulas in c€/kWh, `Epex SPP M * 0,0879 – 1,61` feed-in under €/kWh. |
 | `octaplus_boostflex_w_nov_reissue.pdf` | OCTA+ Boost Flex, Wallonia, **November 2026**, the card put up again on 5 November: `Epex SPP M * 0,8790 – 1,61` under the same €/kWh, the factor for the parameter in c€/kWh. The same bytes as the card archive's row for the month. |
+| `octaplus_smartvariable_w_aug2025.pdf` | OCTA+ Smart Variable, Wallonia, **August 2025**, from the archive endpoint. `Redevance fixe 65,00` with no unit and the day and night figures between the two words of their labels, as on June 2024, January and February 2025. |
 | `octaplus_smartvariable_w_nov.pdf` | OCTA+ Smart Variable, Wallonia, **November 2026**, of 5 November: `Epex SPP M * 0,8520 – 1,34` under €/kWh. The same bytes as the card archive's row for the month. |
 | `octaplus_dynamic_v_nov_reissue.pdf` | OCTA+ Dynamic, Flanders, **November 2026**, of 5 November: `Epex 15' * 0,9220 – 1,31` under €/kWh. The same bytes as the card archive's row for the month. |
 

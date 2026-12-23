@@ -545,7 +545,8 @@ def _extract_yearly_fee(text: str) -> float:
     rather than default to 0 so the coordinator surfaces the failure
     and serves the cached snapshot until the layout is fixed.
     """
-    match = re.search(r"Redevance fixe \(€/an\)\s+([\d.,]+)", text)
+    # Some 2024 and 2025 Smart Variable cards leave the unit out.
+    match = re.search(r"Redevance fixe(?: \(€/an\))?\s+([\d.,]+)", text)
     if match is None:
         raise ExtractorError("OCTA+: yearly fee (Redevance fixe) not found")
     return to_float(match.group(1))
@@ -614,8 +615,13 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     #   "Heures creuses 13,77 4,72"
     #   "Compteur exclusif nuit 14,85 -"
     mono = _meter_value(text, r"Compteur monohoraire")
-    peak = _meter_value(text, r"Heures pleines")
-    offpeak = _meter_value(text, r"Heures creuses")
+    # The same cards print each figure between the two words of its label.
+    peak = _meter_value(text, r"Heures pleines") or _meter_value(
+        text, r"Heures", rest=r"(?:Compteur )?pleines"
+    )
+    offpeak = _meter_value(text, r"Heures creuses") or _meter_value(
+        text, r"Heures", rest="creuses"
+    )
     excl = _meter_value(text, r"Compteur exclusif nuit")
     if mono is None:
         raise ExtractorError(f"could not parse OCTA+ {kind} energy block")
@@ -733,8 +739,11 @@ def _with_impact_bands[Rates: (FixedRates, VariableRates)](
     return replace(rates, impact_pic=pic, impact_medium=medium, impact_eco=eco)
 
 
-def _meter_value(text: str, label_pattern: str) -> float | None:
-    match = re.search(rf"{label_pattern}\s+([\d.,]+)", text)
+def _meter_value(text: str, label_pattern: str, rest: str = "") -> float | None:
+    """The first figure of the row ``label_pattern`` names, whose label goes on
+    with ``rest`` on the line after the figures, where one is given."""
+    wrapped = rf"[^\n]{{0,60}}+\n{rest}\b" if rest else ""
+    match = re.search(rf"{label_pattern}\s++([\d.,]++){wrapped}", text)
     if not match:
         return None
     return to_float(match.group(1)) / 100.0
