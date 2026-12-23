@@ -9300,8 +9300,11 @@ async def test_sweep_ranks_every_alternative_in_the_cell(
     assert ph is not None
     ranking = ph["ranking"]
     assert ranking, "the table must not be empty"
-    # Numbered, cheapest first, and the household's own contract is not a row.
-    assert ranking.lstrip().startswith("1.")
+    # The volume it is priced on, then the table: numbered, cheapest first,
+    # and the household's own contract is not a row.
+    basis, _blank, table = ranking.lstrip().partition("\n\n")
+    assert basis.startswith("Priced on a year of 3500 kWh")
+    assert table.startswith("1.")
     assert "power_fix" not in ranking
     # The table is the only token: region and group are internal slugs and
     # read as prose in every language.
@@ -9733,9 +9736,18 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
         schema = result["data_schema"]
         assert schema is not None
         assert compare_sweep_flow._YTD_FIELD in {str(k) for k in schema.schema}
-        await hass.config_entries.options.async_configure(
+        result = await hass.config_entries.options.async_configure(
             result["flow_id"], {compare_sweep_flow._YTD_FIELD: True}
         )
+        # The pass runs behind a progress step of its own.
+        for _ in range(400):
+            if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
+                break
+            await hass.async_block_till_done()
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"]
+            )
+        assert result["step_id"] == "compare_all_result"
 
     assert trace, "the year-to-date pass did nothing at all"
     # The household's own side is walked before its coverage is read: that
