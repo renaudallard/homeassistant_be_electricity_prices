@@ -811,13 +811,12 @@ async def _month_row(
     gen_at_entry = _month_generation(hass, cache_key)
     async with _monthly_lock(hass, cache_key):
         # Re-check under the lock so the second waiter doesn't repeat
-        # what the first just did: its answer carries a new stamp.
-        if (
-            cache_key in cache
-            and fetched_at.get(cache_key) != held_at
-            and not _unasked(hass, cache_key, entry)
-        ):
-            return cache[cache_key]
+        # what the first just did: its answer carries a new stamp. One found
+        # without the archive that this entry may ask is the card held now.
+        if cache_key in cache and fetched_at.get(cache_key) != held_at:
+            if not _unasked(hass, cache_key, entry):
+                return cache[cache_key]
+            held, held_at = cache[cache_key], fetched_at.get(cache_key)
         if failed_lately():
             return held
         fetch_failed = False

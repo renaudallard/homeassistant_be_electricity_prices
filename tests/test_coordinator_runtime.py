@@ -13030,6 +13030,42 @@ async def test_a_settled_month_does_not_go_back_to_an_estimate(
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_an_entry_takes_the_card_its_sibling_read_while_it_waited(
+    hass: HomeAssistant,
+) -> None:
+    """Both entries read the month as Home Assistant starts, the archive down.
+    The one with the box off got the supplier's card, which then failed for
+    the other: that one billed the month on the current card."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("luminus", "luminus_comfy", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    own = AsyncMock(side_effect=[make_snapshot(publication_label="own"), TimeoutError])
+
+    async def later(*_args: Any) -> SupplierSnapshot:
+        await asyncio.sleep(0)
+        card: SupplierSnapshot = await own()
+        return card
+
+    extractor = replace(make_stub_extractor(), id=tup[0], fetch_for_month=later)
+    with patch.object(
+        sm, "_archived_card_from_github", AsyncMock(side_effect=TimeoutError)
+    ):
+        cards = await asyncio.gather(
+            *(
+                sm.month_card(hass, None, extractor, *tup[1:], date(2026, 9, 1), entry)  # type: ignore[arg-type]
+                for entry in (off, on)
+            )
+        )
+    assert [card and card.publication_label for card in cards] == ["own", "own"]
+
+
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_card_asked_again_in_vain_survives_a_restart(
     hass: HomeAssistant,
 ) -> None:
