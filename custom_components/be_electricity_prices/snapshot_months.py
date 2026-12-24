@@ -848,7 +848,7 @@ async def _month_row(
         # supplier's next one: the supplier's copy may lack what the archive
         # read while the card was on sale, as Luminus's lacks the campaign for
         # new customers, and was downloaded again on each day without it.
-        unheard = archive_failed or (kept_off and cache_key not in skipped)
+        unheard = archive_failed or (kept_off and skipped.get(cache_key, True))
         waits = (
             kept is not None
             and extractor.settles_on_next_card
@@ -870,14 +870,21 @@ async def _month_row(
                     year_month,
                     snap,
                 )
-        elif unheard and (
-            extractor.settle_month is not None
-            or (fetch_for_month is not None and not waits)
+        elif (
+            kept is not None
+            and unheard
+            and (
+                extractor.settle_month is not None
+                or (fetch_for_month is not None and not waits)
+            )
         ):
-            snap = kept
+            # Whether it is still to be asked again is for the steps below.
+            snap = replace(kept, provisional=False)
+        own_copy = False
         if snap is None and fetch_for_month is not None:
             try:
                 snap = await fetch_for_month(session, contract, region, year_month)
+                own_copy = snap is not None
             except Exception as err:  # per-month fetch must never break the year loop
                 _LOGGER.debug(
                     "fetch_for_month failed for %s/%s/%s/%s: %s",
@@ -917,6 +924,7 @@ async def _month_row(
         ):
             # Nor does an estimate take the place of what the month settled at.
             snap = replace(kept, provisional=snap.provisional)
+            own_copy = False
         if snap is None and archive_failed:
             # The archive may well hold the month; ask again on the failure
             # marker rather than cache a None the TTL would hold for a day.
@@ -939,7 +947,9 @@ async def _month_row(
         # None carries here. Leaving the key absent lets the next refresh retry instead
         # of locking in stale "uncredited" output until the entry reloads.
         if not fetch_failed and _month_generation(hass, cache_key) == gen_at_entry:
-            answered = cache_key in cache and skipped.get(cache_key, True)
+            answered = (
+                cache_key in cache and skipped.get(cache_key, True) and not own_copy
+            )
             cache[cache_key] = snap
             fetched_at[cache_key] = dt_util.utcnow()
             for key in (cache_key, _without_archive(cache_key)):

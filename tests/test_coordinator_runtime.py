@@ -12974,6 +12974,79 @@ async def test_a_card_held_keeps_its_campaign_while_the_archive_is_down(
     assert archive.await_count == 2
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.parametrize("settled", [False, True], ids=["to settle", "settled"])
+@pytest.mark.parametrize("given_by", ["archive", "Luminus"])
+@pytest.mark.freeze_time("2026-12-20 10:00:00+01:00")
+async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
+    hass: HomeAssistant, freezer: Any, given_by: str, settled: bool, restarted: bool
+) -> None:
+    """The archive gave October's card, with the campaign Luminus leaves out of
+    its own copy, and the box was then unticked. The copy took its place at the
+    second read: two days later on a ComfyFlex card, whose quarter had yet to
+    settle, or the second time the refresh action asked. A copy Luminus gave
+    itself is still asked for again."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("luminus", "luminus_comfyflex", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    copy = make_snapshot(
+        energy=VariableRates(
+            current=0.24, quarter_indexed=True, index_realised=0.13 if settled else None
+        )
+    )
+
+    async def settle(*args: Any) -> SupplierSnapshot:
+        return replace(args[-1], provisional=True)
+
+    own = AsyncMock(return_value=copy)
+    extractor = replace(
+        make_stub_extractor(),
+        id=tup[0],
+        fetch_for_month=own,
+        settle_month=settle,
+        settles_on_next_card=True,
+    )
+    october = date(2026, 10, 1)
+    archive = _archive_holding(
+        {october: replace(copy, welcome_credit_pct_of_energy=0.27)}
+    )
+
+    async def campaign(entry: Any) -> float | None:
+        got = await sm.month_card(hass, None, extractor, *tup[1:], october, entry)  # type: ignore[arg-type]
+        assert got is not None
+        return got.welcome_credit_pct_of_energy
+
+    from_archive = given_by == "archive"
+    kept = 0.27 if from_archive else None
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await campaign(on if from_archive else off) == kept
+        for again in range(1, 5):
+            freezer.tick(timedelta(hours=25))
+            if settled:
+                recall_monthly_rows(hass, tup)
+            if restarted:
+                blob = rows.monthly_rows_to_store(hass, *tup, [october])
+                sm._monthly_snapshots(hass).clear()
+                sm._monthly_archive_skipped(hass).clear()
+                assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+            assert await campaign(off) == kept
+            assert archive.await_count == int(from_archive)
+            assert own.await_count == (0 if from_archive else 1 + again)
+        # The box ticked again, the archive is asked at once.
+        assert await campaign(on) == 0.27
+    assert archive.await_count == 1 + int(from_archive)
+
+
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_supplier_is_asked_once_for_a_month_the_archive_does_not_give(
     hass: HomeAssistant, freezer: Any

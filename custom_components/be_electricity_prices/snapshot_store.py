@@ -922,7 +922,7 @@ def _monthly_archive_skipped(
     hass: HomeAssistant,
 ) -> dict[tuple[str, str, str, str], bool]:
     """Month rows last answered without the project's archive, each with whether
-    a "no card" it holds is one the archive had given before.
+    the card or the "no card" it holds is one the archive had given before.
 
     The cache is shared by every entry on a tuple, and whether the archive may
     be asked is each entry's own choice. What an entry that switched it off
@@ -930,7 +930,8 @@ def _monthly_archive_skipped(
     entry that may ask it asks again: rather than bill that month on its
     current card, miss the correction it was asked to look for, or go without
     the campaign Luminus leaves out of its own archive. A "no card" of the
-    archive's own stands for that entry until it has its answer.
+    archive's own stands for that entry until it has its answer, and a card of
+    the archive's stays for one that may not ask it (``_month_row``).
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
     return bucket.setdefault(_MONTHLY_ARCHIVE_SKIPPED_KEY, {})  # type: ignore[no-any-return]

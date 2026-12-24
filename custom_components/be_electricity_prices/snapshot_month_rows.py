@@ -144,8 +144,10 @@ def monthly_rows_to_store(
         if skipped is False or (skipped and snap is not None):
             # Last asked for without the archive, which an entry restoring
             # this row may be allowed to ask. A "no card" the archive had
-            # given before is one like any other, asked again in a day.
+            # given before is one like any other, asked again in a day, while
+            # a card it gave stays for an entry that may not ask it.
             out[month_id]["_archive_skipped"] = True
+            out[month_id]["_archive_gave"] = skipped
     return out
 
 
@@ -226,7 +228,8 @@ def restore_monthly_rows(
             cache[cache_key] = snap
             stamped[cache_key] = stamp or dt_util.utcnow()
         if data.get("_archive_skipped") is True:
-            _monthly_archive_skipped(hass)[cache_key] = False
+            gave = data.get("_archive_gave") is True
+            _monthly_archive_skipped(hass)[cache_key] = gave
         else:
             _monthly_archive_skipped(hass).pop(cache_key, None)
         restored += 1
