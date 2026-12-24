@@ -518,19 +518,27 @@ def parse_snapshot(
 # and none on the October cards. A lump on the invoice after a year, on the
 # card's TVAC basis; Flux spells that out after the amount.
 #
-# The cards before June word their promotion differently, "une réduction (*)
-# de 60 € TVA incluse" for a contract signed within a window of a few days
-# the card states ("Proposition valable du 01/03/2026 au 06/03/2026"). A
-# signing month cannot tell those days apart, so that wording is not read.
+# The cards of July 2025 to May 2026 grant every new contract "une réduction
+# (*) de 60 € TVA incluse", its footnote saying "accordée après douze mois
+# ininterrompus de consommation" on a credit note as well: 30 on Fixed in 2025
+# and 60 in 2026 (Fixed Impact too), 84,80 on Flux and 110 from October, 65 on
+# Dynamic from February. March's Fixed cards keep it to a contract signed on
+# the first six days ("Proposition valable du 01/03/2026 au 06/03/2026"), which
+# a signing month cannot tell apart, so theirs is not read.
 _CREDIT_NOTE_RE = re.compile(
-    r"note\s+de\s+cr[ée]dit\s+de\s+(\d+(?:[.,]\d+)?)\s*€", re.IGNORECASE
+    r"(?:note\s+de\s+cr[ée]dit|r[ée]duction(?:\s+\(\*\))?)"
+    r"\s+de\s+(\d+(?:[.,]\d+)?)\s*€",
+    re.IGNORECASE,
 )
+_SIGNING_DAYS_RE = re.compile(r"Proposition\s+valable\s+du", re.IGNORECASE)
 
 
 def _extract_credit_note(text: str) -> float | None:
     """The year-one credit note in EUR, or None on a card that grants none."""
     match = _CREDIT_NOTE_RE.search(text)
-    return to_float(match.group(1)) if match else None
+    if match is None or _SIGNING_DAYS_RE.search(text):
+        return None
+    return to_float(match.group(1))
 
 
 # ---- energy block -------------------------------------------------------------

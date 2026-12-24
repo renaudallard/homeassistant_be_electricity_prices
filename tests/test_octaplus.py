@@ -800,27 +800,42 @@ def test_a_formula_in_a_unit_no_card_has_used_is_not_read() -> None:
     assert snap.injection.current == pytest.approx(0.0663)
 
 
-def test_the_year_one_credit_note_is_read_as_an_anniversary_lump() -> None:
-    """The June to September 2026 cards grant "une note de crédit de 180 €
-    après une année de consommation sur base de ce tarif". The April card's
-    promotion was limited to a few signing days and is not read, and the
-    October cards grant nothing."""
+@pytest.mark.parametrize(
+    ("contract", "fixture", "region", "granted"),
+    [
+        # "vous recevrez une réduction (*) de 60 € TVA incluse", accorded
+        # after "douze mois ininterrompus de consommation" on a credit note.
+        ("octaplus_flux", "octaplus_flux_w_jul2025.pdf", "wallonia", 84.8),
+        ("octaplus_fixed", "octaplus_fixed_w_nov2025.pdf", "wallonia", 30.0),
+        ("octaplus_fixed", "octaplus_fixed_v_jan.pdf", "flanders", 60.0),
+        ("octaplus_fixed", "octaplus_fixed_w.pdf", "wallonia", 60.0),
+        ("octaplus_fixed_impact", "octaplus_fixed_w.pdf", "wallonia", 60.0),
+        ("octaplus_dynamic", "octaplus_dynamic_w.pdf", "wallonia", 65.0),
+        # "une note de crédit de 180 € après une année de consommation".
+        ("octaplus_fixed", "octaplus_fixed_w_aug.pdf", "wallonia", 180.0),
+        # March 2026's holds for contracts signed on the 1st to the 6th only.
+        ("octaplus_fixed", "octaplus_fixed_v_mar.pdf", "flanders", None),
+        ("octaplus_fixed", "octaplus_fixed_w_mar2025.pdf", "wallonia", None),
+        ("octaplus_dynamic", "octaplus_dynamic_v_jan.pdf", "flanders", None),
+        ("octaplus_ecoflux", "octaplus_ecoflux_w_mar.pdf", "wallonia", None),
+        ("octaplus_boostfix", "octaplus_boostfix_w_oct.pdf", "wallonia", None),
+    ],
+)
+def test_the_year_one_credit_note_is_read_as_an_anniversary_lump(
+    contract: str, fixture: str, region: str, granted: float | None
+) -> None:
+    """Granted to every contract signed on the card once it has run a year.
+    The cards before June 2026 call it a "réduction", taken for an offer of a
+    few days, and their contracts were never credited."""
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
 
-    august = parse_snapshot(
-        "octaplus_fixed", _text("octaplus_fixed_w_aug.pdf"), "wallonia"
-    )
-    assert august.welcome_credit_eur == pytest.approx(180.0)
-    assert august.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY
-    assert august.welcome_credit_after_months == 12
-    april = parse_snapshot("octaplus_fixed", _text("octaplus_fixed_w.pdf"), "wallonia")
-    assert april.welcome_credit_eur is None
-    october = parse_snapshot(
-        "octaplus_boostfix", _text("octaplus_boostfix_w_oct.pdf"), "wallonia"
-    )
-    assert october.welcome_credit_eur is None
+    snap = parse_snapshot(contract, _text(fixture), region)
+    assert snap.welcome_credit_eur == granted
+    if granted is not None:
+        assert snap.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY
+        assert snap.welcome_credit_after_months == 12
 
 
 def test_a_card_granting_no_note_keeps_the_default_credit_kind() -> None:
@@ -836,7 +851,7 @@ def test_a_card_granting_no_note_keeps_the_default_credit_kind() -> None:
     )
     assert default == WELCOME_CREDIT_PRO_RATA
     for contract, fixture in (
-        ("octaplus_fixed", "octaplus_fixed_w.pdf"),
+        ("octaplus_fixed", "octaplus_fixed_w_mar2025.pdf"),
         ("octaplus_boostfix", "octaplus_boostfix_w_oct.pdf"),
     ):
         snap = parse_snapshot(contract, _text(fixture), "wallonia")

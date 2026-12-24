@@ -451,12 +451,17 @@ d'autres avantages)"*: 180 EUR on Fixed and Fixed Impact (150 in June), 110 on F
 invoice once a year has been consumed, with no cap stated, on the card's TVAC basis.
 Like every welcome credit it is read off the card of the contract's signing month,
 so it needs a contract start date. The card names existing customers too, but a
-customer who signed before June has no card granting it, and is not credited.
+customer who signed before June is credited what their own card grants.
 
-The cards before June word a different promotion, *"une réduction (*) de 60 € TVA
-incluse"* for a contract signed within a window of a few days the card states
-(*"Proposition valable du 01/03/2026 au 06/03/2026"*). A signing month cannot tell
-those days apart, so it is not read. The October 2026 cards grant nothing. A card
+The cards of July 2025 to May 2026 grant the same under other words: *"Si vous
+souscrivez un nouveau contrat Fixed, vous recevrez une réduction (*) de 60 € TVA
+incluse"*, the footnote adding *"uniquement accordée après douze mois ininterrompus
+de consommation [...] et octroyée sur une note de crédit"*. It is 30 EUR on Fixed in
+2025 and 60 in 2026, 60 on Fixed Impact, 84,80 on Flux and 110 from October 2025, and
+65 on Dynamic from February 2026, read since schema v102. The Fixed and Fixed Impact
+cards of March 2026 keep it to a contract signed on the first six days (*"Proposition
+valable du 01/03/2026 au 06/03/2026"*); a signing month cannot tell those days apart,
+so theirs is not read. The October 2026 cards grant nothing. A card
 granting no note keeps the snapshot's default `welcome_credit_kind`: marking it
 `anniversary` billed nothing differently and rewrote 175 archive rows that grant nothing.
 
