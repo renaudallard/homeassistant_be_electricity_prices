@@ -23,8 +23,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""The names Mega files a product's cards under, and the days of a month it
-issued them on.
+"""The cards Mega's listing links, the names it files a product's cards under,
+and the days of a month it issued them on.
 
 The CDN keeps every card under a name that gives its month twice and, before
 the second, the day it came out:
@@ -106,6 +106,30 @@ def with_undated(urls: list[str]) -> list[str]:
             tail = re.sub(rf"\d{{2}}{month[1]}(?=[-.])", "", tail, count=1)
             undated.append(url[: month.end()] + tail)
     return list(dict.fromkeys(urls + undated))
+
+
+# A product's link on the listing: `<a data-product-element="Smart Fixed" ...
+# href="...">`. The gas ones say "Mega-FR-NG", the SME pair's "B2B".
+_TAG_RE = re.compile(r'data-product-element="([^">]{1,80})"([^>]*+)')
+_CARD_RE = re.compile(
+    r'href="(https://my\.mega\.be/resources/tarif/'
+    r'Mega-FR-EL-B2C-([A-Z]{2})-\d{6}-[^"\s]{1,80}\.pdf)"'
+)
+
+
+def listed_cards(listing: str) -> dict[tuple[str, str], str]:
+    """The residential electricity cards ``listing`` links, by product name and
+    region code, the first where it links two.
+
+    Read in one pass: a search of the page for each product and region held
+    Home Assistant's event loop for a minute on a page of 8 MiB.
+    """
+    cards: dict[tuple[str, str], str] = {}
+    for tag in _TAG_RE.finditer(listing):
+        card = _CARD_RE.search(listing, tag.start(2), tag.end(2))
+        if card is not None:
+            cards.setdefault((tag[1], card[2]), card[1])
+    return cards
 
 
 def days_listed(listing: str, month: date) -> set[int] | None:

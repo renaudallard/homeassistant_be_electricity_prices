@@ -44,8 +44,8 @@ drifts whenever Mega launches a product variant. Because the suffix is unstable,
 extractor never constructs the URL from a hardcoded suffix. Instead it scrapes the
 public listing page `https://www.mega.be/fr/energie/cartes-tarifaires` (`_LISTING_URL`,
 `mega.py`), where every product card exposes an
-`<a data-product-element="<Product Name>" ... href="<PDF URL>">` anchor, and matches
-the anchor to its PDF with a regex (`_find_pdf_url`, `mega.py`).
+`<a data-product-element="<Product Name>" ... href="<PDF URL>">` anchor, and reads
+those links by product and region (`listed_cards`, `_mega_days.py`).
 
 The `source_url` recorded on the snapshot is the resolved PDF URL for the live
 `fetch` (`mega.py`); the pure `parse_snapshot` defaults it to `_LISTING_URL`
@@ -200,9 +200,9 @@ Consequences of having no listing:
 - **No probe.** The built URL only changes at a month boundary, so returning it
   as a freshness key would pin the snapshot for a whole month and swallow a
   mid-month re-publish. `probe` returns `None` for a pro contract and the
-  24-hour TTL takes over. That includes the listed SME pair: `_find_pdf_url`
-  pins `Mega-FR-EL-B2C-`, and only a fetch reads the card the listing links for
-  those two (`_pro_card_in_force`).
+  24-hour TTL takes over. That includes the listed SME pair: `listed_cards`
+  reads the `Mega-FR-EL-B2C-` links, and only a fetch reads the card the listing
+  links for those two (`_pro_card_in_force`).
 - **`discover()` cannot see them**, so a new professional product will not
   surface in the daily catalog diff -- with the SME pair the exception, since
   Mega does advertise those two. `_ContractDef.advertised` (`_mega_contracts.py`) is
@@ -291,17 +291,17 @@ did before.
 
 1. Validate the contract id and resolve the region to its `VL` / `WL` / `BX` code.
 2. GET the listing HTML (`_fetch_listing_html`, `mega.py`).
-3. Resolve the current PDF URL with `_resolve_pdf_url` (`mega.py`). It first
-   regexes the listing with `_find_pdf_url` (`mega.py`), which pins the pattern
-   to `data-product-element="<Product Name>"` followed by an `href` matching
-   `Mega-FR-EL-B2C-<REGION>-\d{6}-...\.pdf`. Pinning to `Mega-FR-EL-B2C-<REGION>-` is
-   what stops the gas links (`Mega-FR-NG-...`) and the other-region links from
-   matching (`mega.py`). The gap from the product's mention to its link stops at
-   the next mention of the same product, so a page of mentions with no link after
-   them is read once. When that regional block is missing but the card is
-   still published (Dynamic Wallonia, July 2026, #42), the resolver rewrites a
-   surviving sibling region's URL by swapping the `-B2C-<REGION>-` code
-   (`_REGION_SEGMENT_RE`, `mega.py`). The test
+3. Resolve the current PDF URL with `_resolve_pdf_url` (`mega.py`). It reads the
+   listing's links with `listed_cards` (`_mega_days.py`): in the tag of each
+   `data-product-element="<Product Name>"`, the `href` matching
+   `Mega-FR-EL-B2C-<REGION>-\d{6}-...\.pdf`, which leaves out the gas links
+   (`Mega-FR-NG-...`). One pass gives every product and region, so telling a
+   product off the listing from a page that no longer reads, or finding a card the
+   listing links for a signing day, does not search the page again for each
+   (`test_a_page_naming_products_it_links_no_card_of_is_read_once`). When that
+   regional block is missing but the card is still published (Dynamic Wallonia, July
+   2026, #42), the resolver rewrites a surviving sibling region's URL by swapping the
+   `-B2C-<REGION>-` code (`_REGION_SEGMENT_RE`, `mega.py`). The test
    `test_listing_url_finder_picks_electricity_for_region` (`test_mega.py`) confirms
    a Smart Fixed / WL match ends `Smart2204-Fixed.pdf` and never contains `NG`;
    `test_resolver_falls_back_to_sibling_region_when_block_missing` (`test_mega.py`)
@@ -1060,7 +1060,7 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 
 Ranked by how likely each is to break when Mega restyles or rotates its card, and why:
 
-1. `_find_pdf_url` (`mega.py`) and the listing HTML shape. If Mega changes the
+1. `listed_cards` (`_mega_days.py`) and the listing HTML shape. If Mega changes the
    `data-product-element` attribute, the CDN host, or the `Mega-FR-EL-B2C-<REGION>-`
    filename convention, every `fetch` / `probe` / `fetch_for_month` / `discover`
    fails at once. Start here on a total outage.

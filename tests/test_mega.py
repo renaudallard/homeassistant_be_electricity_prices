@@ -50,6 +50,7 @@ from custom_components.be_electricity_prices.providers import (
     _mega_overlays as overlays_mod,
 )
 from custom_components.be_electricity_prices.providers import mega as mega_mod
+from custom_components.be_electricity_prices.providers._mega_days import listed_cards
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
@@ -66,7 +67,6 @@ from custom_components.be_electricity_prices.providers.base import (
     SupplierSnapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import (
-    _find_pdf_url,
     _resolve_pdf_url,
     parse_snapshot,
 )
@@ -157,28 +157,23 @@ def test_mega_is_registered() -> None:
 
 def test_listing_url_finder_picks_electricity_for_region() -> None:
     listing = (FIXTURES / "mega_listing.html").read_text()
-    url = _find_pdf_url(listing, "Smart Fixed", "WL")
-    assert url is not None
+    cards = listed_cards(listing)
+    url = cards["Smart Fixed", "WL"]
     assert url.startswith("https://my.mega.be/resources/tarif/")
     assert "Mega-FR-EL-B2C-WL-" in url
     assert url.endswith("Smart2204-Fixed.pdf")
     # The same listing has gas variants and other regions; they must NOT
     # match Smart Fixed/Wallonia.
     assert "NG" not in url
-
-
-def test_listing_url_finder_returns_none_for_unknown_product() -> None:
-    listing = (FIXTURES / "mega_listing.html").read_text()
-    assert _find_pdf_url(listing, "Bogus Product", "WL") is None
+    assert ("Bogus Product", "WL") not in cards
 
 
 def test_resolver_returns_direct_url_when_block_present() -> None:
     # When the listing carries the requested region's block, the resolver
-    # is a pass-through of _find_pdf_url: no rewrite, byte-identical.
+    # is a pass-through of listed_cards: no rewrite, byte-identical.
     listing = (FIXTURES / "mega_listing.html").read_text()
-    assert _resolve_pdf_url(listing, "Dynamic", "WL") == _find_pdf_url(
-        listing, "Dynamic", "WL"
-    )
+    url = listed_cards(listing)["Dynamic", "WL"]
+    assert _resolve_pdf_url(listing, "Dynamic", "WL") == url
 
 
 def test_resolver_falls_back_to_sibling_region_when_block_missing() -> None:
@@ -192,8 +187,9 @@ def test_resolver_falls_back_to_sibling_region_when_block_missing() -> None:
         "",
         listing,
     )
-    assert _find_pdf_url(gapped, "Dynamic", "WL") is None
-    assert _find_pdf_url(gapped, "Dynamic", "VL") is not None
+    cards = listed_cards(gapped)
+    assert ("Dynamic", "WL") not in cards
+    assert ("Dynamic", "VL") in cards
     resolved = _resolve_pdf_url(gapped, "Dynamic", "WL")
     assert (
         resolved
@@ -204,6 +200,26 @@ def test_resolver_falls_back_to_sibling_region_when_block_missing() -> None:
 def test_resolver_returns_none_when_no_region_has_the_product() -> None:
     listing = (FIXTURES / "mega_listing.html").read_text()
     assert _resolve_pdf_url(listing, "Bogus Product", "WL") is None
+
+
+@pytest.mark.parametrize("asks", ["the card", "a signing day"])
+async def test_a_page_naming_products_it_links_no_card_of_is_read_once(
+    asks: str,
+) -> None:
+    """Searched for each product and region in turn, a page of 8 MiB held Home
+    Assistant's event loop for a minute."""
+    names = {c.product_name for c in mega_mod._CONTRACTS}
+    page = "".join(f'<a data-product-element="{name}" ' for name in sorted(names))
+    page = page.replace("Cosy Flex", "Cosy") + " " * 8_000_000
+    listing = AsyncMock(return_value=page)
+    started = time.perf_counter()
+    with _cdn({}), patch.object(mega_mod, "_fetch_listing_html", new=listing):
+        if asks == "the card":
+            with pytest.raises(ExtractorError, match="no listing entry"):
+                await mega_fetch(None, "mega_cosy_flex", "wallonia")  # type: ignore[arg-type]
+        else:
+            assert not await mega_mod._holds_a_listed_card(None)  # type: ignore[arg-type]
+    assert time.perf_counter() - started < 2.0
 
 
 async def test_a_past_month_is_the_newest_card_mega_issued_in_it(freezer: Any) -> None:
@@ -4424,7 +4440,7 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
             id="pv forfait blanks",
         ),
         pytest.param(
-            lambda html: _find_pdf_url(html, "Dynamic", "WL"),
+            listed_cards,
             'data-product-element="Dynamic" ' * 8_000,
             id="listing",
         ),

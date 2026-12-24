@@ -108,6 +108,7 @@ from ._mega_days import (
     issued_cards,
     issued_on,
     linked_first,
+    listed_cards,
     month_segment,
     with_undated,
 )
@@ -192,27 +193,6 @@ _REGION_SEGMENT_RE = re.compile(r"(?<=-B2C-)(?:BX|VL|WL)(?=-\d{6}-)")
 # ---- listing HTML -> PDF URL --------------------------------------------------
 
 
-def _find_pdf_url(listing_html: str, product_name: str, region_code: str) -> str | None:
-    """Find the current month's electricity PDF URL for product+region.
-
-    The listing HTML structure repeats per product: each `<a data-product-
-    element="<Product Name>" ... href="<PDF URL>">` carries an electricity
-    or gas link. We pin the regex to ``Mega-FR-EL-B2C-<REGION>-`` so the
-    gas links (``Mega-FR-NG-...``) and other-region links don't match.
-    """
-    # The gap to the link stops at the next mention of the same product: a
-    # page of those with no link after them was read to its end from each.
-    head = 'data-product-element="' + re.escape(product_name) + '"'
-    pattern = re.compile(
-        head + f"(?:(?!{head})[^>])*?"
-        r'href="(https://my\.mega\.be/resources/tarif/'
-        r"Mega-FR-EL-B2C-" + region_code + r"-\d{6}-[^\"]+\.pdf)\"",
-        re.S,
-    )
-    match = pattern.search(listing_html)
-    return match.group(1) if match else None
-
-
 def _resolve_pdf_url(
     listing_html: str, product_name: str, region_code: str
 ) -> str | None:
@@ -229,25 +209,23 @@ def _resolve_pdf_url(
     region resolves to the CDN's HTML stub, which fetch_pdf_text rejects,
     so a wrong guess fails loud instead of mis-pricing.
     """
-    url = _find_pdf_url(listing_html, product_name, region_code)
+    cards = listed_cards(listing_html)
+    url = cards.get((product_name, region_code))
     if url is not None:
         return url
     for sibling_code in _REGION_TO_CODE.values():
-        if sibling_code == region_code:
-            continue
-        sibling_url = _find_pdf_url(listing_html, product_name, sibling_code)
+        sibling_url = cards.get((product_name, sibling_code))
         if sibling_url is None:
             continue
-        rewritten, count = _REGION_SEGMENT_RE.subn(region_code, sibling_url, count=1)
-        if count:
-            _LOGGER.warning(
-                "Mega listing has no %s block for %r; resolved %s from the %s edition",
-                region_code,
-                product_name,
-                rewritten,
-                sibling_code,
-            )
-            return rewritten
+        rewritten = _REGION_SEGMENT_RE.sub(region_code, sibling_url, count=1)
+        _LOGGER.warning(
+            "Mega listing has no %s block for %r; resolved %s from the %s edition",
+            region_code,
+            product_name,
+            rewritten,
+            sibling_code,
+        )
+        return rewritten
     return None
 
 
@@ -472,13 +450,11 @@ async def fetch(
             session, [first], today, days_listed(listing, today)
         )
     else:
+        cards = listed_cards(listing)
         raise no_card_listed(
             _LISTING_URL,
             f"Mega {contract_id}: no listing entry for region {region!r}",
-            any(
-                _find_pdf_url(listing, other.product_name, region_code)
-                for other in _CONTRACTS
-            ),
+            any((other.product_name, region_code) in cards for other in _CONTRACTS),
         )
     return _live_card(contract_id, text, region, listed_url)
 
@@ -750,13 +726,8 @@ async def fetch_on_day(
 
 async def _holds_a_listed_card(session: aiohttp.ClientSession) -> bool:
     """Whether the CDN holds the first card the listing links."""
-    listing = await _fetch_listing_html(session)
-    linked = (
-        _find_pdf_url(listing, contract.product_name, region_code)
-        for contract in _CONTRACTS
-        for region_code in _REGION_TO_CODE.values()
-    )
-    url = next(filter(None, linked), None)
+    cards = listed_cards(await _fetch_listing_html(session))
+    url = next(iter(cards.values()), None)
     return url is not None and await is_filed(session, url)
 
 
