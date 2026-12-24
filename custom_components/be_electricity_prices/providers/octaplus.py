@@ -929,6 +929,10 @@ EXTRACTOR = SupplierExtractor(
                 for region in sorted(c.regions or _OCTAPLUS_REGIONS)
                 if c.first_card is not None
             ),
+            # "que vous soyez un nouveau client ou un client existant
+            # choisissant ce nouveau contrat", "tous nos clients, existants et
+            # nouveaux" on the cards of June to September 2026.
+            credit_on_renewal=True,
         )
         for c in _CONTRACTS
     ),

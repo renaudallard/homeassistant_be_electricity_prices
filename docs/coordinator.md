@@ -280,8 +280,8 @@ so does the first month billed on the cohort, the later of the card month and
 the start date's; the year-to-date window, the fee proration and the
 welcome-credit window keep reading the start date, which is about when the
 household began being supplied. The credit of a product that came after that date
-is the one exception: it counts from the card month (`credited_from`,
-`signing_month.py`).
+counts from the card month instead, and so does one its supplier grants on a
+renewal too, as OCTA+ (`credited_from`, `signing_month.py`).
 
 **Cohort resolution order** (`_cohort_legs`, `cohort.py`): the
 hand-entered signing rate first, then the archived signing-month card, then the

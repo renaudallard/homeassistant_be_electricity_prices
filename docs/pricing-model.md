@@ -866,7 +866,9 @@ place it in. That year counts from the start date. A household supplied since be
 product's first card (`Contract.first_cards`) moved to it later: the year then counts from
 the month of the card typed, where that is one of the product's first year, and there is
 no credit otherwise, since a later card may be the renewal of the one moved to
-(`credited_from`, `signing_month.py`). Only on the entry's own contract: a candidate on the
+(`credited_from`, `signing_month.py`). OCTA+'s cards grant theirs to the customers it had
+already as well, so there it counts from any card month typed after the start date
+(`Contract.credit_on_renewal`). Only on the entry's own contract: a candidate on the
 comparison page counts from the start date, whichever supplier it is of. `SupplierSnapshot`
 carries the amount and the rule its card states (`welcome_credit_kind`), and
 `_welcome_credit_eur` (`welcome_credit.py`) applies it:
@@ -1146,7 +1148,8 @@ while no source has given it and one of them, the archive or the supplier, does 
 no credit is given at all, unless the card in hand is still that month's own or both have
 said before that they hold none. A supply that began before its tariff card month, on a
 product sold already then, was renewed, and its first year's credit is the first card's,
-which no setting names: the renewed card's stands in for it, a known limit.
+which no setting names: the renewed card's stands in for it, a known limit (OCTA+ aside,
+whose renewed card grants its own).
 
 Where no card of the signing month can be had, today's stands in, and a campaign printed on
 it would then reach a contract never offered it. Bolt's Plenty offer is for *"un nouveau

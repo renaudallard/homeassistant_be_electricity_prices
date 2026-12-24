@@ -201,6 +201,10 @@ class Contract:
     # The month of the first card read, where the supplier has earlier ones.
     # One signed before it is granted no welcome credit either.
     first_read: date = date.min
+    # True where the cards grant the welcome credit to a customer the supplier
+    # already had as well, each time one is chosen: it then counts from the
+    # month of the card (``signing_month.credited_from``).
+    credit_on_renewal: bool = False
     # True when some of this product's cards print an earlier year's network
     # table (``SupplierSnapshot.network_year``), so an entry on it reads its
     # area's sheet to bill those months on.

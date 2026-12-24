@@ -450,13 +450,16 @@ d'autres avantages)"*: 180 EUR on Fixed and Fixed Impact (150 in June), 110 on F
 `welcome_credit_eur` with `welcome_credit_kind = "anniversary"`: a lump on the
 invoice once a year has been consumed, with no cap stated, on the card's TVAC basis.
 Like every welcome credit it is read off the card of the contract's signing month,
-so it needs a contract start date. The card names existing customers too, but a
-customer who signed before June is credited what their own card grants.
+so it needs a contract start date. The card names existing customers too, and a
+customer who signed before June is credited what their own card grants. One who chose a
+later card since, its month typed as the tariff card month, is credited that card's, a
+year from that month and not from the start date (`Contract.credit_on_renewal`).
 
 The cards of July 2025 to May 2026 grant the same under other words: *"Si vous
 souscrivez un nouveau contrat Fixed, vous recevrez une réduction (*) de 60 € TVA
 incluse"*, the footnote adding *"uniquement accordée après douze mois ininterrompus
-de consommation [...] et octroyée sur une note de crédit"*. It is 30 EUR on Fixed in
+de consommation [...] et octroyée sur une note de crédit"*, and from August 2025 naming
+*"un nouveau client ou un client existant choisissant ce nouveau contrat"*. It is 30 EUR on Fixed in
 2025 and 60 in 2026, 60 on Fixed Impact, 84,80 on Flux and 110 from October 2025, and
 65 on Dynamic from February 2026, read since schema v102. The Fixed and Fixed Impact
 cards of March 2026 keep it to a contract signed on the first six days (*"Proposition
@@ -464,9 +467,8 @@ valable du 01/03/2026 au 06/03/2026"*); a signing month cannot tell those days a
 so theirs is not read. The October 2026 cards grant nothing. Nor does a contract get a
 note that is dated before its product's first card (`first_card`), January 2026 for
 Fixed Impact and July 2025 for Flux: with no card of its own month it is priced on the
-last one, whose 180 or 110 EUR it was never granted. With a later card month typed, within
-the product's first year, it gets that card's, a year from that month (`credited_from`,
-`signing_month.py`). A card
+last one, whose 180 or 110 EUR it was never granted. With a later card month typed it
+gets that card's (`credited_from`, `signing_month.py`). A card
 granting no note keeps the
 snapshot's default `welcome_credit_kind`: marking it `anniversary` billed nothing
 differently and rewrote 175 archive rows that grant nothing.

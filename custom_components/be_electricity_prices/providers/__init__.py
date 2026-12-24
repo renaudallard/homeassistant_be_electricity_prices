@@ -225,6 +225,14 @@ def first_card_read(
     return max(read, first_card(supplier_id, contract_id, region))
 
 
+def credits_renewals(supplier_id: str | None, contract_id: str | None) -> bool:
+    """Whether the product's cards grant their welcome credit on a renewal too
+    (``Contract.credit_on_renewal``), read from the registry for the reason
+    :func:`offers_quarter_hourly` gives."""
+    contract = _contract(supplier_id, contract_id)
+    return contract is not None and contract.credit_on_renewal
+
+
 def _contract(supplier_id: str | None, contract_id: str | None) -> Contract | None:
     """The registry's contract for the pair, or ``None`` for a pair it does
     not know, which the OptionsFlow can hold after a catalogue change."""
