@@ -17913,7 +17913,9 @@ async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(
 
     # Given to another entry, whose box keeps it off the archive, it is no
     # answer for this one, which may ask and gets none either.
-    snapshot_store._monthly_archive_skipped(hass)[key] = False
+    snapshot_store._monthly_sources(hass)[key] = snapshot_store.RowSource(
+        snapshot_store.SUPPLIER, asked=False
+    )
     _monthly_failed_fetches(hass).clear()
     assert (await _signed(True)).welcome_credit_eur is None
     with patch.object(

@@ -49,11 +49,15 @@ from .snapshot_codec import (
     _snapshot_to_dict,
 )
 from .snapshot_store import (
+    ARCHIVE,
     MONTH_ROW_RECALLED,
+    OLDER,
+    SUPPLIER,
+    RowSource,
     _asked_while_it_ran,
-    _monthly_archive_skipped,
     _monthly_fetched_at,
     _monthly_snapshots,
+    _monthly_sources,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -140,14 +144,11 @@ def monthly_rows_to_store(
             out[month_id] = _snapshot_to_dict(snap, stamp or dt_util.utcnow())
             if snap.provisional:
                 out[month_id]["_provisional"] = True
-        skipped = _monthly_archive_skipped(hass).get(cache_key)
-        if skipped is False or (skipped and snap is not None):
-            # Last asked for without the archive, which an entry restoring
-            # this row may be allowed to ask. A "no card" the archive had
-            # given before is one like any other, asked again in a day, while
-            # a card it gave stays for an entry that may not ask it.
+        source = _monthly_sources(hass).get(cache_key, RowSource())
+        if source.giver != ARCHIVE:
+            out[month_id]["_giver"] = source.giver
+        if not source.asked:
             out[month_id]["_archive_skipped"] = True
-            out[month_id]["_archive_gave"] = skipped
     return out
 
 
@@ -227,10 +228,10 @@ def restore_monthly_rows(
                 snap = replace(snap, provisional=True)
             cache[cache_key] = snap
             stamped[cache_key] = stamp or dt_util.utcnow()
-        if data.get("_archive_skipped") is True:
-            gave = data.get("_archive_gave") is True
-            _monthly_archive_skipped(hass)[cache_key] = gave
-        else:
-            _monthly_archive_skipped(hass).pop(cache_key, None)
+        giver = data.get("_giver")
+        _monthly_sources(hass)[cache_key] = RowSource(
+            giver if giver in (OLDER, SUPPLIER) else ARCHIVE,
+            data.get("_archive_skipped") is not True,
+        )
         restored += 1
     return restored

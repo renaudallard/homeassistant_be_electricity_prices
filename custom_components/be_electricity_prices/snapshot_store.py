@@ -132,7 +132,7 @@ _MONTHLY_SNAPSHOTS_KEY = "monthly_snapshot_cache"
 # every month that failed, short enough that the next hourly tick does.
 _MONTHLY_FAILED_FETCHES_KEY = "monthly_snapshot_failed_fetches"
 _MONTHLY_FETCHED_AT_KEY = "monthly_snapshot_fetched_at"
-_MONTHLY_ARCHIVE_SKIPPED_KEY = "monthly_snapshot_archive_skipped"
+_MONTHLY_SOURCES_KEY = "monthly_snapshot_sources"
 _MONTHLY_FAILURE_TTL = timedelta(minutes=30)
 # How long a per-month archive row that can still MOVE is trusted. A card for
 # a closed month is immutable once parsed and is cached for the process life;
@@ -713,12 +713,12 @@ def _drop_monthly_rows(
         for k in {*monthly, *monthly_failed}
         if k[:3] == (extractor_id, key[1], key[2])
     ]
-    skipped = _monthly_archive_skipped(hass)
+    sources = _monthly_sources(hass)
     for k in stale:
         monthly.pop(k, None)
         monthly_failed.pop(k, None)
         monthly_stamped.pop(k, None)
-        skipped.pop(k, None)
+        sources.pop(k, None)
     return stale
 
 
@@ -808,11 +808,8 @@ def _month_key(
 def _monthly_fetched_at(
     hass: HomeAssistant,
 ) -> dict[tuple[str, str, str, str], datetime]:
-    """Per-(supplier, contract, region, YYYY-MM) time the row was cached.
-
-    Only read for a provisional row; a closed month's card never expires, so
-    its timestamp is written and then ignored.
-    """
+    """Per-(supplier, contract, region, YYYY-MM) time the row was last read, or
+    ``MONTH_ROW_RECALLED``."""
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
     return bucket.setdefault(_MONTHLY_FETCHED_AT_KEY, {})  # type: ignore[no-any-return]
 
@@ -918,23 +915,31 @@ def next_card_not_out(
     return ends is not None and ends < following
 
 
-def _monthly_archive_skipped(
-    hass: HomeAssistant,
-) -> dict[tuple[str, str, str, str], bool]:
-    """Month rows last answered without the project's archive, each with whether
-    the card or the "no card" it holds is one the archive had given before.
+# Who gave a month's row: the project's archive, the archive on a card an older
+# parser had read, or the supplier.
+ARCHIVE, OLDER, SUPPLIER = "archive", "older", "supplier"
 
-    The cache is shared by every entry on a tuple, and whether the archive may
-    be asked is each entry's own choice. What an entry that switched it off
-    found, a card included, says nothing about what the archive holds, so an
-    entry that may ask it asks again: rather than bill that month on its
-    current card, miss the correction it was asked to look for, or go without
-    the campaign Luminus leaves out of its own archive. A "no card" of the
-    archive's own stands for that entry until it has its answer, and a card of
-    the archive's stays for one that may not ask it (``_month_row``).
+
+class RowSource(NamedTuple):
+    """Who gave a month's row, a "no card" included, and whether the archive
+    was asked the last time the row was."""
+
+    giver: str = ARCHIVE
+    asked: bool = True
+
+
+def _monthly_sources(
+    hass: HomeAssistant,
+) -> dict[tuple[str, str, str, str], RowSource]:
+    """Each month row's source.
+
+    Entries share the rows, and whether the archive may be asked is each one's
+    own choice. What one that switched it off found says nothing of what the
+    archive holds, so an entry that may ask does (``_unasked``): it would miss
+    a correction, or the campaign Luminus leaves out of its own archive.
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
-    return bucket.setdefault(_MONTHLY_ARCHIVE_SKIPPED_KEY, {})  # type: ignore[no-any-return]
+    return bucket.setdefault(_MONTHLY_SOURCES_KEY, {})  # type: ignore[no-any-return]
 
 
 def _monthly_failed_fetches(

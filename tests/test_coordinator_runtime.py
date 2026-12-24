@@ -12780,6 +12780,10 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
             is None
         )
         assert archive.await_count == 0
+        for entry, answered in ((off, True), (on, False)):
+            assert answered is sm.month_card_cached(
+                hass, "bolt", "bolt_variable", "flanders", august, entry
+            )
         blob = rows.monthly_rows_to_store(
             hass, "bolt", "bolt_variable", "flanders", [august]
         )
@@ -12794,7 +12798,7 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
     # The same marker restored from a store is not an answer for it either.
     sm._monthly_snapshots(hass).clear()
     sm._monthly_fetched_at(hass).clear()
-    sm._monthly_archive_skipped(hass).clear()
+    sm._monthly_sources(hass).clear()
     rows.restore_monthly_rows(hass, "bolt", "bolt_variable", "flanders", blob)
     archive.reset_mock()
     with patch.object(sm, "_archived_card_from_github", archive):
@@ -12846,7 +12850,7 @@ async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
         if restarted:
             blob = rows.monthly_rows_to_store(hass, *tup, [august])
             sm._monthly_snapshots(hass).clear()
-            sm._monthly_archive_skipped(hass).clear()
+            sm._monthly_sources(hass).clear()
             assert rows.restore_monthly_rows(hass, *tup, blob) == 1
         assert await card(on) == "2"
         # Answered now, for both and for good.
@@ -12899,7 +12903,7 @@ async def test_a_card_the_supplier_gave_instead_is_still_asked_of_the_archive(
         if restarted:
             blob = rows.monthly_rows_to_store(hass, *tup, [october])
             sm._monthly_snapshots(hass).clear()
-            sm._monthly_archive_skipped(hass).clear()
+            sm._monthly_sources(hass).clear()
             assert rows.restore_monthly_rows(hass, *tup, blob) == 1
         assert await campaign(on) == 0.3
         # Answered now, for both and for good.
@@ -12976,7 +12980,7 @@ async def test_a_card_held_keeps_its_campaign_while_the_archive_is_down(
 
 @pytest.mark.parametrize("restarted", [False, True])
 @pytest.mark.parametrize("settled", [False, True], ids=["to settle", "settled"])
-@pytest.mark.parametrize("given_by", ["archive", "Luminus"])
+@pytest.mark.parametrize("given_by", ["archive", "older parser", "Luminus"])
 @pytest.mark.freeze_time("2026-12-20 10:00:00+01:00")
 async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
     hass: HomeAssistant, freezer: Any, given_by: str, settled: bool, restarted: bool
@@ -12984,8 +12988,9 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
     """The archive gave October's card, with the campaign Luminus leaves out of
     its own copy, and the box was then unticked. The copy took its place at the
     second read: two days later on a ComfyFlex card, whose quarter had yet to
-    settle, or the second time the refresh action asked. A copy Luminus gave
-    itself is still asked for again."""
+    settle, or the second time the refresh action asked, and at the first where
+    an older parser had read the card. A copy Luminus gave itself is still asked
+    for again."""
     from custom_components.be_electricity_prices import snapshot_month_rows as rows
     from custom_components.be_electricity_prices import snapshot_months as sm
     from custom_components.be_electricity_prices.snapshot_store import (
@@ -13017,8 +13022,10 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
         settles_on_next_card=True,
     )
     october = date(2026, 10, 1)
-    archive = _archive_holding(
-        {october: replace(copy, welcome_credit_pct_of_energy=0.27)}
+    older = given_by == "older parser"
+    caught = replace(copy, welcome_credit_pct_of_energy=0.27, provisional=older)
+    archive = AsyncMock(
+        return_value=sm.ArchivedCard(caught, read_by_ocr=False, parsed_before=older)
     )
 
     async def campaign(entry: Any) -> float | None:
@@ -13026,7 +13033,7 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
         assert got is not None
         return got.welcome_credit_pct_of_energy
 
-    from_archive = given_by == "archive"
+    from_archive = given_by != "Luminus"
     kept = 0.27 if from_archive else None
     with patch.object(sm, "_archived_card_from_github", archive):
         assert await campaign(on if from_archive else off) == kept
@@ -13037,7 +13044,7 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
             if restarted:
                 blob = rows.monthly_rows_to_store(hass, *tup, [october])
                 sm._monthly_snapshots(hass).clear()
-                sm._monthly_archive_skipped(hass).clear()
+                sm._monthly_sources(hass).clear()
                 assert rows.restore_monthly_rows(hass, *tup, blob) == 1
             assert await campaign(off) == kept
             assert archive.await_count == int(from_archive)
@@ -13045,6 +13052,137 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
         # The box ticked again, the archive is asked at once.
         assert await campaign(on) == 0.27
     assert archive.await_count == 1 + int(from_archive)
+
+
+@pytest.mark.parametrize("given_by", ["archive", "older parser", "Bolt"])
+@pytest.mark.freeze_time("2027-01-02 10:00:00+01:00")
+async def test_a_month_bolt_no_longer_offers_settles_on_the_card_held(
+    hass: HomeAssistant, freezer: Any, given_by: str
+) -> None:
+    """Bolt keeps no variable card of a past month. With the box unticked
+    October's, read by an older parser, was asked of Bolt every day and never
+    settled on January's card, and one Bolt itself had given went the same way
+    once it was taken down."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("bolt", "bolt_variable", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    older = given_by == "older parser"
+    rates = VariableRates(current=0.19, quarter_indexed=True)
+    october = replace(make_snapshot(energy=rates), provisional=older)
+    archive = AsyncMock(
+        return_value=sm.ArchivedCard(october, read_by_ocr=False, parsed_before=older)
+    )
+    january: dict[str, Any] = {}
+
+    async def settle(*args: Any) -> SupplierSnapshot:
+        assert not args[-1].provisional
+        settled = replace(rates, **january)
+        return replace(args[-1], energy=settled, provisional=not january)
+
+    own = AsyncMock(return_value=october)
+    extractor = replace(
+        make_stub_extractor(),
+        id=tup[0],
+        fetch_for_month=own,
+        settle_month=settle,
+        settles_on_next_card=True,
+    )
+
+    async def billed(entry: Any) -> tuple[float, bool]:
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 10, 1),
+            entry,
+        )
+        assert got is not None and isinstance(got.energy, VariableRates)
+        freezer.tick(timedelta(hours=25))
+        return got.energy.current, got.provisional
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed(off if given_by == "Bolt" else on) == (0.19, True)
+        own.return_value = None
+        assert await billed(off) == (0.19, True)
+        january.update(current=0.14, index_realised=0.09)
+        assert await billed(off) == (0.14, False)
+        asked = own.await_count
+        assert await billed(off) == (0.14, False)
+        assert own.await_count == asked
+
+
+@pytest.mark.parametrize("in_place", [False, True])
+@pytest.mark.freeze_time("2026-12-20 10:00:00+01:00")
+async def test_an_older_reading_is_asked_again_while_its_row_is_away(
+    hass: HomeAssistant, freezer: Any, in_place: bool
+) -> None:
+    """A row taken out of the archive to be read again is a month nobody has a
+    card of for a day. What the older parser read bills it until then, and gives
+    way once the row is back."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    older = replace(make_snapshot(publication_label="older"), provisional=True)
+    archive = AsyncMock(
+        side_effect=[
+            sm.ArchivedCard(older, read_by_ocr=False, parsed_before=True),
+            None,
+            None,
+            sm.ArchivedCard(make_snapshot(publication_label="new"), read_by_ocr=False),
+        ]
+    )
+    extractor = replace(
+        make_stub_extractor(),
+        fetch_for_month=AsyncMock(return_value=None),
+        settle_month=AsyncMock() if in_place else None,
+    )
+    args = (extractor, "stub", "flanders", date(2026, 10, 1), make_entry())
+    billed = []
+    with patch.object(sm, "_archived_card_from_github", archive):
+        for _ in range(5):
+            got = await sm.month_card(hass, None, *args)  # type: ignore[arg-type]
+            assert got is not None
+            billed.append(got.publication_label)
+            freezer.tick(timedelta(hours=25))
+    assert billed == ["older", "older", "older", "new", "new"]
+
+
+@pytest.mark.freeze_time("2026-12-20 10:00:00+01:00")
+async def test_a_card_to_settle_is_downloaded_once_while_the_archive_is_down(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """October's ComfyFlex card, off Luminus because GitHub did not answer,
+    settles on January's. What it settles on is asked for every day until then,
+    the card itself no more."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("luminus", "luminus_comfyflex", "wallonia")
+    entry = make_entry(supplier=tup[0], contract=tup[1], region=tup[2])
+    card = make_snapshot(energy=VariableRates(current=0.24, quarter_indexed=True))
+    own = AsyncMock(return_value=card)
+    settle = AsyncMock(return_value=replace(card, provisional=True))
+    extractor = replace(
+        make_stub_extractor(),
+        id=tup[0],
+        fetch_for_month=own,
+        settle_month=settle,
+        settles_on_next_card=True,
+    )
+    archive = AsyncMock(side_effect=TimeoutError)
+    october = date(2026, 10, 1)
+    with patch.object(sm, "_archived_card_from_github", archive):
+        for day in range(1, 5):
+            got = await sm.month_card(hass, None, extractor, *tup[1:], october, entry)  # type: ignore[arg-type]
+            assert got is not None and got.provisional
+            assert archive.await_count == settle.await_count == day
+            freezer.tick(timedelta(hours=25))
+    own.assert_awaited_once()
 
 
 @pytest.mark.parametrize("box_off", [False, True])
@@ -13184,12 +13322,212 @@ async def test_the_archives_card_stays_until_the_suppliers_own_is_settled(
         assert await billed(on) == ("archive", 1, 1)
         assert await billed(off) == ("archive", 1, 2)
         assert await billed(off) == ("archive", 1, 3)
+        # A day it is not listed, which settles nothing.
+        own.return_value = None
+        assert await billed(off) == ("archive", 1, 4)
         own.return_value = november("Mega", 0.1)
-        assert await billed(off) == ("Mega", 1, 4)
-        assert await billed(off) == ("Mega", 1, 4)
+        assert await billed(off) == ("Mega", 1, 5)
+        assert await billed(off) == ("Mega", 1, 5)
         # The refresh action.
         recall_monthly_rows(hass, tup)
-        assert await billed(off) == ("Mega", 1, 5)
+        assert await billed(off) == ("Mega", 1, 6)
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.parametrize("offered", [False, True])
+@pytest.mark.freeze_time("2026-12-26 10:00:00+01:00")
+async def test_an_older_parsers_reading_is_not_kept_without_the_archive(
+    hass: HomeAssistant, freezer: Any, offered: bool, restarted: bool
+) -> None:
+    """The day after an update the archive still holds what the older parser
+    read. Its box unticked before the next one, a home kept that for good: on
+    OCTA+'s Smart Variable the eleven months of 2026 billed 522 EUR for 543. The
+    supplier is asked instead, and where it has no card the reading stays, to
+    be asked for again. It stays while the archive is only away as well."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("octaplus", "octaplus_smartvariable", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    october = date(2026, 10, 1)
+    older = replace(make_snapshot(publication_label="older"), provisional=True)
+    archive = AsyncMock(
+        return_value=sm.ArchivedCard(older, read_by_ocr=False, parsed_before=True)
+    )
+    own = AsyncMock(
+        return_value=make_snapshot(publication_label="own") if offered else None
+    )
+    extractor = replace(make_stub_extractor(), id=tup[0], fetch_for_month=own)
+
+    async def billed(entry: Any) -> tuple[str, bool]:
+        got = await sm.month_card(hass, None, extractor, *tup[1:], october, entry)  # type: ignore[arg-type]
+        assert got is not None
+        freezer.tick(timedelta(hours=25))
+        return got.publication_label, got.provisional
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed(on) == ("older", True)
+        archive.side_effect = TimeoutError
+        assert await billed(on) == ("older", True)
+        assert own.await_count == 0
+        for asked in (1, 2):
+            if restarted:
+                blob = rows.monthly_rows_to_store(hass, *tup, [october])
+                sm._monthly_snapshots(hass).clear()
+                sm._monthly_sources(hass).clear()
+                assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+            assert await billed(off) == (("own", False) if offered else ("older", True))
+            assert own.await_count == (1 if offered else asked)
+    assert archive.await_count == 2
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.parametrize("archived", ["away", "no card", "unsettled"])
+@pytest.mark.parametrize("box", ["on", "off", "unticked", "one of two"])
+@pytest.mark.freeze_time("2026-12-01 00:40:00+01:00")
+async def test_the_refresh_action_asks_the_supplier_for_its_own_card_again(
+    hass: HomeAssistant, freezer: Any, box: str, archived: str, restarted: bool
+) -> None:
+    """Bolt put November's Fixe Pro card up again on 1 December, at 11,99 a
+    month for 5,99. A home that had read the first one off Bolt, because the
+    archive did not answer, had no card or held an estimate, and unticked its
+    box since, kept it for good, the refresh action included: 87 EUR a year
+    under the contract."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("bolt", "bolt_pro_fix", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    november = date(2026, 11, 1)
+
+    def card(label: str, index: float | None = 0.1) -> SupplierSnapshot:
+        return make_snapshot(
+            publication_label=label,
+            energy=VariableRates(
+                current=0.13, month_indexed=True, index_realised=index
+            ),
+        )
+
+    own = AsyncMock(return_value=card("first"))
+    extractor = replace(
+        make_stub_extractor(), id=tup[0], fetch_for_month=own, settles_on_next_card=True
+    )
+    estimate = sm.ArchivedCard(
+        card("archive", None), read_by_ocr=False, captured_live=True
+    )
+    archive = AsyncMock(
+        side_effect=TimeoutError if archived == "away" else None,
+        return_value=estimate if archived == "unsettled" else None,
+    )
+
+    async def billed(*entries: Any) -> str:
+        """Whose card bills the month for the last of them, a day on."""
+        if restarted:
+            blob = rows.monthly_rows_to_store(hass, *tup, [november])
+            sm._monthly_snapshots(hass).clear()
+            sm._monthly_sources(hass).clear()
+            assert rows.restore_monthly_rows(hass, *tup, blob) == len(blob)
+        label = ""
+        for entry in entries:
+            got = await sm.month_card(
+                hass,
+                None,  # type: ignore[arg-type]
+                extractor,
+                *tup[1:],
+                november,
+                entry,
+            )
+            assert got is not None
+            label = got.publication_label
+        freezer.tick(timedelta(hours=25))
+        return label
+
+    first, then = {
+        "on": ((on,), (on,)),
+        "off": ((off,), (off,)),
+        "unticked": ((on,), (off,)),
+        "one of two": ((off, on), (off, on)),
+    }[box]
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed(*first) == "first"
+        asked = own.await_count
+        own.return_value = card("corrected")
+        # A closed month's card is not asked for again by itself.
+        for _ in range(2):
+            assert await billed(*then) == "first"
+        assert own.await_count == asked
+        recall_monthly_rows(hass, tup)
+        assert await billed(*then) == "corrected"
+        # Bolt has it no more. That is an answer, not asked for every hour.
+        own.return_value = None
+        recall_monthly_rows(hass, tup)
+        assert await billed(*then) == "corrected"
+        asked = own.await_count
+        for _ in range(2):
+            assert await billed(*then) == "corrected"
+        if archived != "unsettled":
+            assert own.await_count == asked
+
+
+@pytest.mark.parametrize("box_off", [False, True])
+@pytest.mark.freeze_time("2026-11-30 21:00:00+01:00")
+async def test_a_refresh_on_the_last_evening_does_not_close_the_month(
+    hass: HomeAssistant, freezer: Any, box_off: bool
+) -> None:
+    """The refresh action pressed at 21:00 on 30 November, Bolt away: the row it
+    asks for again no longer says it was read while the month ran, and passed
+    for the closed month's card for good, though Bolt put another up on the 1st.
+    """
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("bolt", "bolt_pro_fix", "wallonia")
+    entry = make_entry(
+        supplier=tup[0], contract=tup[1], region=tup[2], card_archive=not box_off
+    )
+    own = AsyncMock(return_value=make_snapshot(publication_label="first"))
+    extractor = replace(make_stub_extractor(), id=tup[0], fetch_for_month=own)
+
+    async def billed() -> str:
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 11, 1),
+            entry,
+        )
+        assert got is not None
+        freezer.tick(timedelta(hours=2))
+        return got.publication_label
+
+    with patch.object(
+        sm, "_archived_card_from_github", AsyncMock(side_effect=TimeoutError)
+    ):
+        assert await billed() == "first"
+        recall_monthly_rows(hass, tup)
+        own.side_effect = TimeoutError
+        # At 23:00 and at 01:00.
+        assert await billed() == "first"
+        assert await billed() == "first"
+        own.side_effect = None
+        own.return_value = make_snapshot(publication_label="corrected")
+        assert await billed() == "corrected"
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
@@ -13414,12 +13752,14 @@ async def test_a_restart_brings_back_the_card_read_last(
     first card was read without the archive, and what says so goes with it."""
     from custom_components.be_electricity_prices import snapshot_month_rows as rows
     from custom_components.be_electricity_prices.snapshot_store import (
-        _monthly_archive_skipped,
+        SUPPLIER,
+        RowSource,
+        _monthly_sources,
     )
 
     tup = ("luminus", "luminus_comfy", "wallonia")
     march = (*tup, "2026-03")
-    _monthly_archive_skipped(hass)[march] = False
+    unasked = _monthly_sources(hass)[march] = RowSource(SUPPLIER, asked=False)
     blobs = []
     for day, label in ((1, "first"), (2, later)):
         _monthly_snapshots(hass)[march] = (
@@ -13427,7 +13767,7 @@ async def test_a_restart_brings_back_the_card_read_last(
         )
         _monthly_fetched_at(hass)[march] = datetime(2026, 12, day, tzinfo=UTC)
         blobs.append(rows.monthly_rows_to_store(hass, *tup, [date(2026, 3, 1)]))
-        _monthly_archive_skipped(hass).clear()
+        _monthly_sources(hass).clear()
     _monthly_snapshots(hass).clear()
     _monthly_fetched_at(hass).clear()
     for blob in reversed(blobs) if later_first else blobs:
@@ -13435,7 +13775,7 @@ async def test_a_restart_brings_back_the_card_read_last(
     card = _monthly_snapshots(hass)[march]
     assert card is not None and card.publication_label == (later or "first")
     assert _monthly_fetched_at(hass)[march].day == (2 if later else 1)
-    assert (march in _monthly_archive_skipped(hass)) is (later is None)
+    assert (_monthly_sources(hass)[march] == unasked) is (later is None)
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")

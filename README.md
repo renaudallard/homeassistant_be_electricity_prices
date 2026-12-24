@@ -1800,7 +1800,8 @@ Reads the supplier's card, the month cards of the present contract, the
 card of the day you signed on where you named that day, **and today's and
 tomorrow's** ENTSO-E prices again, for every loaded entry or only the one
 `entry_id` names. A month stays billed on the card held for it until the new one
-is read. Handy after a tariff card
+is read. With the card archive box off only your supplier is asked, so a card
+the archive gave may stay as it is. Handy after a tariff card
 update or to clear a transient fetch error without waiting for the next
 hourly tick. Only an administrator can call it, as with the backfill below; an
 automation can too.
@@ -2849,7 +2850,8 @@ own reading of the month's own sheet leaves unset, ahead of an earlier
 year's sheet standing in and of the figures typed or printed.
 The *Read past cards from the project's archive* box on the meters step,
 on by default, switches all four off per entry: the integration then never
-contacts GitHub, those months are priced on the current card, a rate a
+contacts GitHub, those months are priced on the current card unless this
+version has already read their own, a rate a
 card does not state is the last one read while the box was on, or else 6%
 for a household and 21% on a professional contract, and a card published as
 page images
