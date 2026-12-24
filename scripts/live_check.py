@@ -3257,10 +3257,9 @@ async def _check_mega_sme_edition(
             continue
         for code in mega._REGION_TO_CODE.values():
             urls = mega._pro_pdf_urls(contract, code, today)
-            names = [url.rsplit("/", 1)[1] for url in urls]
-            linked = [name for name in names if name in listing]
-            if linked and ("-ND" in linked[0]) != ("-ND" in names[0]):
-                moved.append(linked[0])
+            linked = mega.linked_first(listing, urls, today)[0]
+            if ("-ND" in linked) != ("-ND" in urls[0]):
+                moved.append(linked.rsplit("/", 1)[1])
     _expect(label, not moved, f"the listing links {', '.join(moved)}")
 
 

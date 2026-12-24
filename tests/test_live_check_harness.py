@@ -5867,6 +5867,9 @@ def test_a_row_whose_page_did_not_read_is_left_unjudged(
         ("122026-SME0112-Fixed", True),
         ("122026-SME0112-ND-Fixed", False),
         ("122026-SME0112-ND", False),
+        # Put up during the month, in either edition.
+        ("122026-SME1112-Fixed", True),
+        ("122026-SME1112-ND-Fixed", False),
         # The other spelling of the same edition, and a page of last month.
         ("122026-SME0112-Fix", True),
         ("112026-SME0111-ND-Fixed", True),

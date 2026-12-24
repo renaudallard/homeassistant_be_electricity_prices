@@ -109,12 +109,13 @@ class _Cdn:
 
 @contextlib.contextmanager
 def _cdn(
-    cards: Mapping[str, str | ExtractorError], listed: str | None = None
+    cards: Mapping[str, str | ExtractorError], listed: str | None = None, *also: str
 ) -> Iterator[_Cdn]:
     """Mega's site holding ``cards``, its listing linking ``listed`` as Smart
-    Fixed's or nothing."""
+    Fixed's, and ``also`` for other products, or nothing."""
     cdn = _Cdn(cards)
     link = f'<a data-product-element="Smart Fixed" href="{_CDN}{listed}">'
+    link += "".join(f'<a href="{_CDN}{name}">' for name in also)
     with (
         patch.object(
             mega_mod,
@@ -2637,24 +2638,36 @@ async def test_an_sme_contract_is_on_the_card_the_listing_links(
 @pytest.mark.parametrize(
     ("listed", "read"),
     [
-        ("B2B-WL-122026-SME0112-Fixed.pdf", ""),
-        ("B2B-WL-122026-SME0112-ND-Fixed.pdf", "-ND"),
+        ("B2B-WL-122026-SME0112-Fixed.pdf", "0112"),
+        ("B2B-WL-122026-SME0112-ND-Fixed.pdf", "0112-ND"),
         # Another region's says nothing of this one, and no page nothing at all.
-        ("B2B-VL-122026-SME0112-ND-Fixed.pdf", ""),
-        (None, ""),
+        ("B2B-VL-122026-SME0112-ND-Fixed.pdf", "0112"),
+        (None, "0112"),
+        # A later card of the month, in either edition.
+        ("B2B-WL-122026-SME1112-ND-Fixed.pdf", "1112-ND"),
+        ("B2B-WL-122026-SME1112-Fixed.pdf", "1112"),
+        # And the last of two, another product still on the first one's day.
+        ("B2B-WL-122026-SME2012-ND-Fixed.pdf", "2012-ND"),
+        ("B2B-WL-122026-SME2012-Fixed.pdf", "2012"),
     ],
 )
 async def test_this_months_sme_card_is_the_one_the_listing_links(
     listed: str | None, read: str
 ) -> None:
     """Both editions are filed every month, and which of the two Mega sells is
-    its listing's to say."""
+    its listing's to say, on a card put up during the month as well."""
     text = (FIXTURES / "archive_text_mega_pro_sme_fixed_w_2026-12.txt").read_text(
         encoding="utf-8"
     )
-    december = "B2B-WL-122026-SME0112{}-Fixed.pdf"
+    december = "B2B-WL-122026-SME{}-Fixed.pdf"
+    filed = {
+        december.format(day + edition): text
+        for day in ("0112", "1112", "2012")
+        if day[:2] <= read[:2]
+        for edition in ("", "-ND")
+    }
     now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 12, 23)))
-    with _cdn({december.format(e): text for e in ("", "-ND")}, listed) as cdn, now:
+    with _cdn(filed, listed, "B2C-WL-122026-Cosy1112.pdf") as cdn, now:
         await mega_fetch(None, "mega_pro_sme_fixed", "wallonia")  # type: ignore[arg-type]
     assert cdn.read == [december.format(read)]
 

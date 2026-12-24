@@ -102,6 +102,22 @@ def days_listed(listing: str, month: date) -> set[int] | None:
     return set(map(int, found)) or None
 
 
+def linked_first(listing: str, urls: list[str], until: date) -> list[str]:
+    """``urls``, the names a product's card of the 1st may have, after the
+    newest card of ``until``'s month that ``listing`` links under one of them.
+
+    Mega files an SME card in two editions and links one: a later card of the
+    month may be in the other, which the names of the 1st do not show.
+    """
+    first = until.replace(day=1)
+    for day in sorted(days_listed(listing, until) or (), reverse=True):
+        for url in urls if 1 <= day <= until.day else ():
+            card = issued_on(url, first + timedelta(days=day - 1))
+            if card.rsplit("/", 1)[1] in listing:
+                return [card, *(name for name in urls if name != card)]
+    return urls
+
+
 async def is_filed(session: aiohttp.ClientSession, url: str) -> bool:
     """Whether Mega files a card at ``url``. A failure that does not say so
     raises: taken for a missing card, it would hide a later one."""
@@ -127,16 +143,20 @@ async def issued_cards(
     ``urls`` are the names the card of the 1st may have, likeliest first, and
     the later days are asked under the first of them that is filed: on 15 May
     2026 a Zen Fixed came out as "-Fix" while the listing stayed on "-Fixed".
+    A later card the listing links goes before them (``linked_first``), and
+    counts as issued on its own day: one of a day in between is older.
     """
     first = until.replace(day=1)
+    month = [first + timedelta(days=n) for n in range(until.day)]
     for url in urls:
         if not await is_filed(session, url):
             continue
-        issued = {first: url}
-        after = [first + timedelta(days=n) for n in range(1, until.day)]
+        issued = {
+            next((day for day in month if issued_on(url, day) == url), first): url
+        }
         names = [
             (day, issued_on(url, day))
-            for day in after
+            for day in month[1:]
             if days is None or day.day in days
         ]
         later = [(day, name) for day, name in names if name != url]

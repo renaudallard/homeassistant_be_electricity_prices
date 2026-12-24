@@ -107,6 +107,7 @@ from ._mega_days import (
     is_filed,
     issued_cards,
     issued_on,
+    linked_first,
     month_segment,
 )
 from ._mega_overlays import (
@@ -335,10 +336,8 @@ def _pro_pdf_urls(c: _ContractDef, region_code: str, year_month: date) -> list[s
         variants.append(c.file_variant + "ed")
     if c.b2b_listed:
         undiscounted = [f"-ND{v}" for v in variants]
-        if year_month < date(2026, 10, 1):
-            variants = undiscounted + variants
-        else:
-            variants += undiscounted
+        first_linked = year_month < date(2026, 10, 1)
+        variants = undiscounted + variants if first_linked else variants + undiscounted
     return [_pro_pdf_url(c, region_code, year_month, v) for v in variants]
 
 
@@ -364,14 +363,13 @@ async def _pro_card_in_force(
 ) -> tuple[str, str]:
     """``contract``'s professional card in force on ``until``, today or the
     last day of the month before. Only the days the listing shows are asked
-    for, or every one where it cannot be read or shows another month, and the
-    edition it links of an SME card is asked for first."""
+    for, or every one where it cannot be read or shows another month, and an
+    SME card it links is asked for first."""
     try:
         listing = await _fetch_listing_html(session)
     except ExtractorError:
         listing = ""
-    urls = _pro_pdf_urls(contract, region_code, until)
-    urls.sort(key=lambda url: url.rsplit("/", 1)[1] not in listing)
+    urls = linked_first(listing, _pro_pdf_urls(contract, region_code, until), until)
     return await _card_in_force(session, urls, until, days_listed(listing, until))
 
 
