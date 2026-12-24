@@ -894,6 +894,11 @@ async def _month_row(
             # The archive may well hold the month; ask again on the failure
             # marker rather than cache a None the TTL would hold for a day.
             fetch_failed = True
+        elif snap is not None and archive_failed:
+            # The supplier's copy stands in until the archive has answered: it
+            # may lack what the archive read while the card was on sale, as
+            # Luminus's lacks the campaign for new customers.
+            snap = replace(snap, provisional=True)
         if fetch_failed:
             failed[marker] = dt_util.utcnow()
             snap = held
@@ -914,7 +919,7 @@ async def _month_row(
             fetched_at[cache_key] = dt_util.utcnow()
             for key in (cache_key, _without_archive(cache_key)):
                 failed.pop(key, None)
-            if kept_off and (snap is None or snap is held):
+            if kept_off:
                 skipped[cache_key] = answered
             else:
                 skipped.pop(cache_key, None)

@@ -12789,6 +12789,59 @@ async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
     assert archive.await_count == 2
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.parametrize("box_off", [False, True])
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_card_the_supplier_gave_instead_is_still_asked_of_the_archive(
+    hass: HomeAssistant, freezer: Any, box_off: bool, restarted: bool
+) -> None:
+    """Luminus's own archive leaves the campaign for new customers out of the
+    cards it keeps, and the project's has it. Read from Luminus once, while the
+    project's did not answer or by an entry with the box off, October's card
+    went without it for good: 256 EUR on a Comfy signed that month."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("luminus", "luminus_comfy", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    own = AsyncMock(return_value=make_snapshot())
+    extractor = replace(make_stub_extractor(), id=tup[0], fetch_for_month=own)
+    october = date(2026, 10, 1)
+    read = replace(make_snapshot(), welcome_credit_pct_of_energy=0.3)
+    archive = AsyncMock(side_effect=TimeoutError)
+
+    async def campaign(entry: Any) -> float | None:
+        got = await sm.month_card(hass, None, extractor, *tup[1:], october, entry)  # type: ignore[arg-type]
+        assert got is not None
+        return got.welcome_credit_pct_of_energy
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await campaign(off if box_off else on) is None
+        if not box_off:
+            # Asked again in a day, not on every tick.
+            freezer.tick(timedelta(hours=1))
+            assert await campaign(on) is None
+            assert archive.await_count == own.await_count == 1
+            freezer.tick(timedelta(days=1))
+        archive.reset_mock()
+        archive.side_effect = _archive_holding({october: read}).side_effect
+        if restarted:
+            blob = rows.monthly_rows_to_store(hass, *tup, [october])
+            sm._monthly_snapshots(hass).clear()
+            sm._monthly_archive_skipped(hass).clear()
+            assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+        assert await campaign(on) == 0.3
+        # Answered now, for both and for good.
+        freezer.tick(timedelta(days=3))
+        assert await campaign(off) == await campaign(on) == 0.3
+    assert archive.await_count == own.await_count == 1
+
+
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_card_asked_again_in_vain_survives_a_restart(
     hass: HomeAssistant,

@@ -6472,8 +6472,9 @@ async def test_a_blip_on_the_branch_still_asks_the_supplier(
         snap = await _snapshot_for_month(
             hass, MagicMock(), extractor, "test", "wallonia", date(2026, 9, 1), current
         )
-        assert snap is own
-        assert _monthly_snapshots(hass)[("test", "test", "wallonia", "2026-09")] is own
+        # For a day, since the branch may hold more than the supplier does.
+        assert snap == replace(own, provisional=True)
+        assert _monthly_snapshots(hass)[("test", "test", "wallonia", "2026-09")] is snap
         snap = await _snapshot_for_month(
             hass, MagicMock(), extractor, "test", "wallonia", date(2026, 10, 1), current
         )
