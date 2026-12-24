@@ -1115,6 +1115,27 @@ async def test_the_meters_the_walk_billed_are_the_ones_judged(
     assert got["covered"] is not bool(silent)
 
 
+async def test_an_hour_only_the_feed_in_reported_is_not_seen(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any
+) -> None:
+    """The consumption meter goes dark at noon on the last day of a contract
+    priced by the hour, beside a feed-in meter that does not. What was drawn
+    in those twelve hours is not known, but they were counted as seen, on the
+    feed-in meter's readings, and the bill was said to be covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    got = await _april(
+        hass,
+        hass_admin_user.id,
+        _BY_DAY_AND_HOUR[1],
+        {},
+        {"sensor.cons": lambda day, hour: (day, hour) < (date(2026, 4, 12), 12)},
+    )
+    hours = {key: got["breakdown"][f"hours_{key}"] for key in ("seen", "priced")}
+    assert hours == {"seen": 276, "priced": 276}
+    assert got["breakdown"]["hours_elapsed"] == 288
+    assert got["covered"] is False
+
+
 @pytest.mark.parametrize(
     ("contract", "stand_in"), [("power_fix", []), ("power_flex", ["2026-11"])]
 )

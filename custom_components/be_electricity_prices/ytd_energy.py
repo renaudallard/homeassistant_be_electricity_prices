@@ -384,8 +384,10 @@ async def _ytd_hourly_energy(
             hour += timedelta(hours=1)
     async for utc_hour in _in_turns(walked):
         unrecorded = utc_hour not in recorded
-        if not unrecorded:
-            hours_seen += 1
+        # An hour of feed-in after consumption's last one is credited, but not
+        # seen: what was drawn in it is not known.
+        seen = utc_hour in cons_per_hour
+        hours_seen += seen
         local = dt_util.as_local(utc_hour)
         snap_h = await _snap_for(meter_segment(entry.data, local.date()))
         # The HOUR's own leg decides, not the branch the caller dispatched on:
@@ -434,8 +436,7 @@ async def _ytd_hourly_energy(
                     dso_mode,
                     day_start=day_start,
                 )
-                if not unrecorded:
-                    hours_priced += 1
+                hours_priced += seen
         except (KeyError, ValueError) as err:
             # The month's card lacks the entry's DSO row (a supplier renamed
             # it, or a regex missed it that month): the hour cannot be billed
