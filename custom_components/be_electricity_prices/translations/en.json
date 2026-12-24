@@ -93,7 +93,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only the professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
+          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only the professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
+          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
         }
       },
       "green_option": {
@@ -726,7 +726,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only the professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026."
+          "direct_debit": "On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026."
         }
       },
       "compare_settlement": {
@@ -816,7 +816,7 @@
   "services": {
     "refresh": {
       "name": "Refresh",
-      "description": "Force every Belgian Electricity Prices entry, or only the one chosen under Entry ID, to re-fetch its supplier snapshot, the month cards its year-to-date cost is billed on and today's and tomorrow's ENTSO-E prices immediately, instead of waiting for the next refresh tick. This does not touch the cache of PAST hourly prices behind the year-to-date cost; use Clear price history for that.",
+      "description": "Force every Belgian Electricity Prices entry, or only the one chosen under Entry ID, to re-fetch its supplier snapshot, the month cards of its present contract and today's and tomorrow's ENTSO-E prices immediately, instead of waiting for the next refresh tick. This does not touch the cache of PAST hourly prices behind the year-to-date cost; use Clear price history for that.",
       "fields": {
         "entry_id": {
           "name": "Entry ID",
@@ -890,7 +890,7 @@
         },
         "clear": {
           "name": "Clear ENTIRE series before re-import",
-          "description": "Destructive: deletes every existing row of the price series (not just the requested range; the cost series is overwritten, never wiped), then the re-import repopulates only the requested range. A series with an hour in that range that cannot be priced just now is overwritten without being deleted, and the response names it. Use ONLY to re-run the whole year-to-date window; a window that starts after the end year's year-to-date start (Jan 1, or the contract start date if the entry, or a contract kept by a recorded supplier switch, bills from it) is rejected with clear on, unless the window ends on or before the current year-to-date start (the cost series is left out of both the wipe and the re-import there). For narrower windows, leave this off: the import upserts on (statistic_id, hour) and already overwrites the requested hours without touching anything outside the range."
+          "description": "Destructive: deletes every existing row of the price series (not just the requested range; the cost series is overwritten, never wiped), then the re-import repopulates only the requested range. A series with an hour in that range that cannot be priced just now is not deleted: the hours that could be priced are overwritten, and the response names the series. Use ONLY to re-run the whole year-to-date window; a window that starts after the end year's year-to-date start (Jan 1, or the contract start date if the entry, or a contract kept by a recorded supplier switch, bills from it) is rejected with clear on, unless the window ends on or before the current year-to-date start (the cost series is left out of both the wipe and the re-import there). For narrower windows, leave this off: the import upserts on (statistic_id, hour) and already overwrites the requested hours without touching anything outside the range."
         }
       }
     },

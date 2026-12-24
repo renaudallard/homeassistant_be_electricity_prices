@@ -173,8 +173,9 @@ class RankedRow:
     # The card prices a direct-debit payer differently and the entry holds no
     # answer, because the household's own card never asks, so the row is
     # priced as not paying by direct debit. On Mega Smart Fixed in Wallonia,
-    # whose ristourne goes to a direct-debit payer alone, that is about 429 EUR
-    # a year too dear, and the row says so rather than ranking on a guess.
+    # whose ristourne went to a direct-debit payer alone up to September 2026,
+    # that was about 429 EUR a year too dear, and the row says so rather than
+    # ranking on a guess.
     direct_debit_assumed: bool = False
     # The card names an index weighted by a Synergrid profile that was not
     # held, so its energy was priced on the plain monthly mean, or its

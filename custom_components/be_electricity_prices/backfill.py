@@ -426,7 +426,7 @@ async def backfill_range(
     re-run just overwrites. Pass ``clear=True`` to delete the existing
     price series first when the underlying tariff or formula changed enough
     that the old rows would mislead. One with an hour of the window this run
-    could not price is overwritten all the same and not deleted, which
+    could not price is not deleted, only overwritten where it could, which
     ``not_cleared`` says.
 
     The days whose card read failed just now are left out of the price
@@ -579,7 +579,8 @@ async def _backfill_range(
         # [start, end]; everything outside it, including the
         # Jan 1..start head of the current year, would be gone for
         # good. Refuse the narrow-window + clear combination, so a wipe
-        # cannot take the head of the year it does not write back.
+        # cannot take the head of the cost's window, which it does not
+        # write back.
         #
         # Only when the cost leg is in play. Refusing a window that ends in a
         # finished year denied the price rebuild the user asked for, with a

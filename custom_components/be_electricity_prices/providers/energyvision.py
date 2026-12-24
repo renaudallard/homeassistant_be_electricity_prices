@@ -210,7 +210,7 @@ _WELCOME_NOTE_RE = re.compile(
 _ANNIVERSARY_RE = re.compile(
     r"pas\s+toegekend\s+na\s+(?:één|een)\s+ononderbroken\s+jaar", re.IGNORECASE
 )
-# April to June 2026 add: "Indien de som van deze componenten lager is dan de
+# April to September 2026 add: "Indien de som van deze componenten lager is dan de
 # vermelde welkomstkorting, wordt de korting beperkt tot maximaal het bedrag
 # van deze som".
 _LUMP_CAP_RE = re.compile(r"korting\s+beperkt\s+tot\s+maximaal", re.IGNORECASE)

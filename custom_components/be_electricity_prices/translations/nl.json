@@ -93,7 +93,7 @@
           "direct_debit": "Ik betaal via domiciliëring"
         },
         "data_description": {
-          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
+          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen professionele kaarten dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "Ik betaal via domiciliëring"
         },
         "data_description": {
-          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
+          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen professionele kaarten dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
         }
       },
       "green_option": {
@@ -726,7 +726,7 @@
           "direct_debit": "Ik betaal via domiciliëring"
         },
         "data_description": {
-          "direct_debit": "Bij de producten van Mega is het de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen die alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding, op de kaarten tot september 2026."
+          "direct_debit": "Bij de producten van Mega is het de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen die alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen professionele kaarten dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding, op de kaarten tot september 2026."
         }
       },
       "compare_settlement": {
@@ -816,7 +816,7 @@
   "services": {
     "refresh": {
       "name": "Vernieuwen",
-      "description": "Laat elke Belgian Electricity Prices-invoer, of alleen de invoer gekozen onder Entry-ID, meteen de tariefkaart van de leverancier, de maandkaarten waarop de kost van dit jaar berekend wordt en de ENTSO-E-prijzen van vandaag en morgen opnieuw ophalen, in plaats van te wachten op de volgende ronde. Dit raakt de cache met VROEGERE uurprijzen achter de kost van dit jaar niet aan; gebruik daarvoor Prijsgeschiedenis wissen.",
+      "description": "Laat elke Belgian Electricity Prices-invoer, of alleen de invoer gekozen onder Entry-ID, meteen de tariefkaart van de leverancier, de maandkaarten van het huidige contract en de ENTSO-E-prijzen van vandaag en morgen opnieuw ophalen, in plaats van te wachten op de volgende ronde. Dit raakt de cache met VROEGERE uurprijzen achter de kost van dit jaar niet aan; gebruik daarvoor Prijsgeschiedenis wissen.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",
@@ -890,7 +890,7 @@
         },
         "clear": {
           "name": "VOLLEDIGE reeks wissen voor herimport",
-          "description": "Destructief: verwijdert elke bestaande rij van de prijsreeksen (niet alleen het gevraagde bereik; de kostenreeks wordt overschreven, nooit gewist), waarna de herimport alleen het gevraagde bereik opnieuw vult. Een reeks met een uur in dat bereik dat nu niet geprijsd kan worden, wordt overschreven zonder te worden verwijderd en staat in het antwoord. Gebruik dit ALLEEN om het volledige venster van dit jaar opnieuw te draaien; een venster dat begint na het begin van het venster van het eindjaar (1 januari, of de startdatum van het contract als de invoer, of een contract bewaard bij een geregistreerde leverancierswissel, daarvan uitgaat) wordt met clear aan geweigerd, tenzij het venster eindigt op of vóór het begin van het venster van dit jaar (daar blijft de kostenreeks buiten zowel het wissen als de herimport). Voor smallere vensters: laat dit uit; de import doet upsert op (statistic_id, uur) en overschrijft de gevraagde uren al zonder iets buiten het bereik aan te raken."
+          "description": "Destructief: verwijdert elke bestaande rij van de prijsreeksen (niet alleen het gevraagde bereik; de kostenreeks wordt overschreven, nooit gewist), waarna de herimport alleen het gevraagde bereik opnieuw vult. Een reeks met een uur in dat bereik dat nu niet geprijsd kan worden, wordt niet verwijderd: de uren die wel geprijsd konden worden, worden overschreven, en het antwoord noemt de reeks. Gebruik dit ALLEEN om het volledige venster van dit jaar opnieuw te draaien; een venster dat begint na het begin van het venster van het eindjaar (1 januari, of de startdatum van het contract als de invoer, of een contract bewaard bij een geregistreerde leverancierswissel, daarvan uitgaat) wordt met clear aan geweigerd, tenzij het venster eindigt op of vóór het begin van het venster van dit jaar (daar blijft de kostenreeks buiten zowel het wissen als de herimport). Voor smallere vensters: laat dit uit; de import doet upsert op (statistic_id, uur) en overschrijft de gevraagde uren al zonder iets buiten het bereik aan te raken."
         }
       }
     },

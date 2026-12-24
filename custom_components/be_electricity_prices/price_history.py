@@ -51,7 +51,8 @@ list that did not read after a restart). A mean the integration works out is
 taken as written only once the day-ahead the write fetched covers the month,
 so a month written while the transparency platform lacked some of it is
 written again the next day. A feed-in leg counts only on an entry on the
-injection regime, the only one with a feed-in price. The figures are kept
+injection regime, the only one with a feed-in price, and not where it is
+credited per slot, as a Bolt variable card's is. The figures are kept
 once each price series holding the month is written for every hour of it,
 with no day left out.
 

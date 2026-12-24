@@ -751,8 +751,8 @@ Iterates `async_loaded_entries(DOMAIN)`, or only the entry `entry_id` names
 translated `no_loaded_entry_with_id` error), and calls
 `coordinator.async_force_refresh(clear_history=...)` on each, skipping any
 entry whose `runtime_data` is still absent mid-reload
-(`services.py`). It fetches the supplier's card, the month cards the
-year-to-date cost is billed on and the ENTSO-E prices of today and tomorrow
+(`services.py`). It fetches the supplier's card, the month cards of the
+present contract and the ENTSO-E prices of today and tomorrow
 again, clearing a transient fetch error without waiting for the next hourly
 tick. The card held, and each month's (`recall_monthly_rows`,
 `snapshot_store.py`), stays until the new one is read. The cache of past spot
@@ -886,8 +886,8 @@ upserted on `(statistic_id, hour)`.
 `clear=true` is destructive: it deletes the ENTIRE
 price series (not just the requested range; the cost series is overwritten, never
 wiped) and then repopulates only the
-requested range. A series short of a row for any hour of that range is
-overwritten without being deleted (`wipe_at`, `_backfill_price_sensors`), since
+requested range. A series short of a row for any hour of that range is not
+deleted, only overwritten where there is one (`wipe_at`, `_backfill_price_sensors`), since
 the hours this run could not price would be gone for good. For the same reason
 a window starting after the end year's year-to-date start
 (Jan 1, or the contract start date on an entry, or a contract a recorded switch

@@ -727,7 +727,8 @@ settles; a month whose leg is priced on a mean worked out from the day-ahead
 covers all but `DAY_AHEAD_SHORT` of its hours, on an entry with a day-ahead
 source; one written settled is never written over by an open state (an index
 list that did not read after a restart). A feed-in leg counts only on the
-injection regime (`priced_legs`), the only one with a feed-in price. The
+injection regime, the only one with a feed-in price, and not where a Bolt variable
+card's is credited per slot (`priced_legs`). The
 settings digest the store is kept under is the one the coordinator was built
 with (`_price_history_settings`), so an edit saved before the reload is not
 stored as the old watch's. Never written either: a month before the watch began
@@ -747,7 +748,7 @@ Belgian residential injection is VAT-exempt, so `InjectionRates` values are neve
 |-------|--------|-------------------|---------|
 | (a) monthly-indicative only | `current` set, no usable `factor`/`base` for pricing | the printed `current` value, no spot | Engie fixed, Mega fixed and variable |
 | (b) hourly `factor*spot+base` | `factor`+`base`, energy is dynamic | `factor*spot+base` at the current slot | Engie, Luminus, Mega, OCTA+, TotalEnergies dynamic |
-| (c) spot-indexed on static energy | `factor`+`base`, `current is None` or `slot_indexed`, energy NOT dynamic | `factor*spot+base`, but the energy path fetches no spot | Bolt fixed cards; Cociter Variable and Variable Trihoraire until the entry has a day-ahead source, which bills their energy on the month's mean |
+| (c) spot-indexed on static energy | `factor`+`base`, `current is None` or `slot_indexed`, energy NOT dynamic | `factor*spot+base`, with a spot the energy path does not fetch for it | Bolt fixed cards; Cociter Variable and Variable Trihoraire, whose energy is billed on the month's mean once the entry has a day-ahead source |
 | (d) month-indexed formula | `current` + `factor`/`base` + `spp_indexed` or `month_indexed`, or the TOU triplet with its per-slot `factor_*`/`base_*` pairs | `factor*month_mean+base` for the DELIVERY month (per slot for the triplet), `current` or the printed triplet only while that mean is unpublished | Aspiravi Eco Plus Flex, DATS 24, EBEM Variabel/B@sic+, Ecofix Flexy, Elegant Flex/ComfortFlex/Zeker & Vast, Eneco Fix/Flex/Flex One, energie.be, Energy Knights Essentia, EnergyVision fixed, Luminus Comfy/ComfyFlex/MaxxFix/MaxxFlex/BasicFix/BasicFlex/SmartFlex (ComfyFlex settled a quarter at a time), Trevion Flex/LifePowr, Engie's EPEXDAM cards; Engie Empower Flextime per slot |
 | (e) register pair | `current` + `peak`/`offpeak` with `bi_hourly` | `peak` or `offpeak` by the meter registers on the entry's day/night schedule (`is_offpeak`, `day_start_for`), `current` on a single-register meter; by CWaPE band on every meter but a night circuit for a pair headed under Impact on an entry on that tariff (`day_night_under_impact`), `offpeak` in ECO | Trevion Groene Energie Vast; Engie's Walloon social card |
 

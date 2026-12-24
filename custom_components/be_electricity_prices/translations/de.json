@@ -93,7 +93,7 @@
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
+          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch gewerbliche. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
+          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch gewerbliche. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
         }
       },
       "green_option": {
@@ -726,7 +726,7 @@
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Bei den Produkten von Mega ist es der Willkommensrabatt: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren ihn nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr, auf den Karten bis September 2026."
+          "direct_debit": "Bei den Produkten von Mega ist es der Willkommensrabatt: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren ihn nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch gewerbliche. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr, auf den Karten bis September 2026."
         }
       },
       "compare_settlement": {
@@ -816,7 +816,7 @@
   "services": {
     "refresh": {
       "name": "Aktualisieren",
-      "description": "Lässt jeden Eintrag von Belgian Electricity Prices, oder nur den unter Entry-ID gewählten, sofort die Tarifkarte des Anbieters, die Monatskarten, nach denen die Kosten dieses Jahres abgerechnet werden, und die ENTSO-E-Preise von heute und morgen neu laden, statt auf den nächsten Durchlauf zu warten. Der Zwischenspeicher der VERGANGENEN Stundenpreise hinter den Kosten dieses Jahres bleibt unberührt; dafür ist Preisverlauf löschen da.",
+      "description": "Lässt jeden Eintrag von Belgian Electricity Prices, oder nur den unter Entry-ID gewählten, sofort die Tarifkarte des Anbieters, die Monatskarten seines aktuellen Vertrags und die ENTSO-E-Preise von heute und morgen neu laden, statt auf den nächsten Durchlauf zu warten. Der Zwischenspeicher der VERGANGENEN Stundenpreise hinter den Kosten dieses Jahres bleibt unberührt; dafür ist Preisverlauf löschen da.",
       "fields": {
         "entry_id": {
           "name": "Entry-ID",
@@ -890,7 +890,7 @@
         },
         "clear": {
           "name": "GESAMTE Reihe vor dem Import löschen",
-          "description": "Destruktiv: löscht jede vorhandene Zeile der Preisreihen (nicht nur den angeforderten Bereich; die Kostenreihe wird überschrieben, nie gelöscht); der erneute Import füllt anschließend nur den angeforderten Bereich. Eine Reihe mit einer Stunde in diesem Bereich, die gerade nicht bepreist werden kann, wird überschrieben, ohne gelöscht zu werden, und in der Antwort genannt. NUR verwenden, um den ganzen Zeitraum dieses Jahres neu zu befüllen; ein Fenster, das nach dem Beginn des Zeitraums im Endjahr beginnt (1. Januar, oder der Vertragsbeginn, wenn der Eintrag oder ein bei einem erfassten Lieferantenwechsel behaltener Vertrag ab dann abrechnet), wird mit clear abgelehnt, außer das Fenster endet spätestens am Beginn des Zeitraums dieses Jahres (dort bleibt die Kostenreihe sowohl beim Löschen als auch beim erneuten Import außen vor). Für schmalere Fenster: deaktiviert lassen; der Import macht einen Upsert auf (statistic_id, Stunde) und überschreibt die angeforderten Stunden bereits, ohne etwas außerhalb des Bereichs anzurühren."
+          "description": "Destruktiv: löscht jede vorhandene Zeile der Preisreihen (nicht nur den angeforderten Bereich; die Kostenreihe wird überschrieben, nie gelöscht); der erneute Import füllt anschließend nur den angeforderten Bereich. Eine Reihe mit einer Stunde in diesem Bereich, die gerade nicht bepreist werden kann, wird nicht gelöscht: Die Stunden, die bepreist werden konnten, werden überschrieben, und die Antwort nennt die Reihe. NUR verwenden, um den ganzen Zeitraum dieses Jahres neu zu befüllen; ein Fenster, das nach dem Beginn des Zeitraums im Endjahr beginnt (1. Januar, oder der Vertragsbeginn, wenn der Eintrag oder ein bei einem erfassten Lieferantenwechsel behaltener Vertrag ab dann abrechnet), wird mit clear abgelehnt, außer das Fenster endet spätestens am Beginn des Zeitraums dieses Jahres (dort bleibt die Kostenreihe sowohl beim Löschen als auch beim erneuten Import außen vor). Für schmalere Fenster: deaktiviert lassen; der Import macht einen Upsert auf (statistic_id, Stunde) und überschreibt die angeforderten Stunden bereits, ohne etwas außerhalb des Bereichs anzurühren."
         }
       }
     },

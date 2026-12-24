@@ -981,13 +981,14 @@ The recorder's only public deletion primitive here is `async_clear_statistics`, 
 is series-scoped, not range-scoped: `_clear_all` (`backfill_window.py`) deletes the
 entire series for the given statistic ids. `backfill_range` therefore refuses the
 narrow-window-plus-clear combination: if `clear=True` and the window starts after
-Jan 1 of the end year, it raises `ServiceValidationError` (`backfill.py`),
-because the wipe would remove the Jan 1 to start head of the year while the
-re-import only repopulates the requested range, leaving those rows gone for good.
-A window ending by the start of this year is not refused, since the cost is not
-written there. Two losses of the same kind are left to the description's warning:
-the rows of earlier years, and those after the window's `end`, which on such a
-window are this year's whole price history.
+the end year's year-to-date start (Jan 1, or the contract start date an entry bills
+from), it raises `ServiceValidationError` (`backfill.py`), because the wipe would
+remove the head of the running cost's year while the re-import only repopulates the
+requested range, leaving those rows gone for good. A window ending by the start of
+this year is not refused, since the cost is not written there. The other losses of
+the same kind are left to the description's warning: the rows of earlier years, those
+of this year before such a contract start, and those after the window's `end`, which
+on a window ending by the start of this year are its whole price history.
 The `services.yaml` description and every locale's strings warn about this
 destructive scope. Without `clear`, no deletion happens and the upsert alone
 overwrites the requested hours.
@@ -1005,7 +1006,7 @@ A price series is wiped only once its rows are built, just before their import, 
 only where every hour of the window has one (`wipe_at`, `_backfill_price_sensors`).
 Days left out for a card that could not be read, or hours without a day-ahead price,
 would otherwise be deleted by a run that cannot write them back; the series is then
-overwritten and listed under `not_cleared`.
+listed under `not_cleared`, and the hours that could be priced are overwritten.
 
 ### `after_dependencies` on `energy`, `recorder` and `utility_meter`
 

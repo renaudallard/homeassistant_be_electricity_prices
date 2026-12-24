@@ -823,7 +823,7 @@ peak, and one more on an Eneco entry:
 | --- | --- | --- |
 | `edit` | `async_step_edit` (`config_flow.py`) | Re-run the whole step chain pre-filled, save back to `entry.data` |
 | `switch` | `async_step_switch` (`config_flow.py`) | Record a supplier switch, then re-run the chain for the new contract; the switch path below |
-| `remove_switch` | `async_step_remove_switch` (`config_flow.py`) | Only offered while a switch is recorded in the running year (`_removable_switch`, `flow_switch.py`): one from an earlier year is a real, settled change, read only for a new customer's credit and by a backfill reaching into that year. Names the last one and, on submit, puts the entry back as it stood before it was recorded (`_remove_last_switch`, `flow_switch.py`); aborts `no_switch_recorded` if there is none this year |
+| `remove_switch` | `async_step_remove_switch` (`config_flow.py`) | Only offered while a switch is recorded in the running year (`_removable_switch`, `flow_switch.py`): one from an earlier year is a real, settled change, still read for a new customer's credit, by a backfill reaching into that year and by the actions and checks that price nothing before it. Names the last one and, on submit, puts the entry back as it stood before it was recorded (`_remove_last_switch`, `flow_switch.py`); aborts `no_switch_recorded` if there is none this year |
 | `compare` | `async_step_compare` (`compare_flow.py`) | One-off quote against another supplier; nothing saved |
 | `compare_all` | `async_step_compare_all` (`compare_sweep_flow.py`) | Rank every candidate card for the household; the ranking branch below |
 | `reset_monthly_peak` | `async_step_reset_monthly_peak` (`config_flow.py`) | Only offered where `bills_capacity` (`fees.py`) holds. Names how many monthly peaks are banked and, on submit, calls `reset_monthly_peak` (`coordinator_peak.py`) and aborts `monthly_peak_reset`; aborts `compare_all_entry_reloading` while the entry has no coordinator. It replaces the diagnostic button any user could press: the options flow is for administrators only |
@@ -1021,7 +1021,8 @@ month at, and the running month off its current card (`_cohort_legs` gives it no
 the index of every closed month takes a year of day-ahead, which the page does not
 fetch for it. A card that prints a rate worked at another month's index so stays on that
 rate in the running month or quarter, and in every month no later card settles (OCTA+,
-Ecofix, Wase Wind's Vast-variabel), beside an own row on each month's. A card priced on
+Ecofix, Wase Wind's Vast-variabel, and Luminus BasicFlex's October 2026), beside an own
+row on each month's. A card priced on
 the month's mean itself, and Bolt's variable ones once the day-ahead is held, are on each
 month's own index there too.
 

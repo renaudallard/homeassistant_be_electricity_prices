@@ -37,8 +37,9 @@ load profile: the same for every household, as a bill priced on it would be.
 A month after this one is priced on the card in hand. An hour still to come
 with no day-ahead price, or a month whose index is not out yet, takes the
 last closed month's price of its register: such a month, and one on a card that
-may still change, is marked provisional. So is a closed month whose
-day-ahead is not all held, priced on the hours that are. Network, levies,
+may still change, is marked provisional. So is a closed month of a leg priced
+by the hour whose day-ahead is not all held, priced on the hours that are, and
+one of a quarter still running for a leg on its index. Network, levies,
 the green energy cost and fixed fees are left out: the bill being projected
 prices those itself.
 """

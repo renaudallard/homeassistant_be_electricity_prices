@@ -3,7 +3,7 @@ refresh:
   description: >-
     Force-refresh every Belgian Electricity Prices entry, or only the one
     chosen under Entry ID: re-fetches the supplier snapshot, the month cards
-    the year-to-date cost is billed on (each month stays on the card held
+    of its present contract (each month stays on the card held
     until the new one is read) and TODAY's and tomorrow's ENTSO-E prices
     immediately. Useful after a tariff card update or to clear a temporary
     fetch error without waiting for the next refresh tick. It does NOT touch
@@ -141,8 +141,9 @@ backfill_statistics:
         series, not just the requested range (the cost series is
         overwritten, never wiped), and the
         re-import only repopulates the requested range. A series with an
-        hour in that range that cannot be priced just now is overwritten
-        without being deleted, and the response names it. Use ONLY when
+        hour in that range that cannot be priced just now is not deleted:
+        the hours that could be priced are overwritten, and the response
+        names the series. Use ONLY when
         re-running the whole year-to-date window (the default range); a
         window that starts after the end year's year-to-date start (Jan 1,
         or the contract start date if the entry, or a contract kept by a
