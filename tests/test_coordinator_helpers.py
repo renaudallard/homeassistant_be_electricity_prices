@@ -12413,8 +12413,8 @@ async def test_cohort_month_indexed_card_keeps_its_index_without_a_signing_card(
 async def test_cohort_energy_leg_skips_variable(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """Variable contracts are not re-priced from an archived card here (their
-    resolved rate would freeze the signing-month index); that lands later."""
+    """A variable card without a formula is not re-priced from: its printed
+    rate would freeze the signing month's index."""
     freezer.move_to("2026-07-15 12:00:00+02:00")
     current = make_snapshot(energy=VariableRates(current=0.22))
     archived = make_snapshot(energy=VariableRates(current=0.18))
@@ -12427,7 +12427,7 @@ async def test_cohort_energy_leg_skips_variable(
     leg = await _cohort_energy_leg(
         hass, MagicMock(), _fixed_extractor(_ffm), "test", "wallonia", entry, current
     )
-    assert leg is None
+    assert leg == current.energy
 
 
 async def test_cohort_energy_leg_none_for_compare_contract(

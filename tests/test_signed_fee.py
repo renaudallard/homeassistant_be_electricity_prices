@@ -29,6 +29,7 @@ from custom_components.be_electricity_prices.flow_wizard import _WizardStepsMixi
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers._rates import (
     ImpactRates,
+    SpotMonthlyRates,
     TimeOfUseRates,
     VariableRates,
 )
@@ -353,6 +354,52 @@ async def test_the_supplier_s_solar_charge_is_held_with_the_standing_charge(
             billed = await _effective_snapshot_for_month(*args, month, current, entry)
     assert billed.supplier_prosumer_eur_per_kva_year == (
         (signed or 0.0) if held else 116.4
+    )
+
+
+@pytest.mark.parametrize("api_key", [None, "k"])
+@pytest.mark.parametrize("month", [None, date(2026, 9, 1)])
+async def test_a_signing_card_without_a_formula_keeps_its_two_charges(
+    hass: HomeAssistant, freezer: Any, api_key: str | None, month: date | None
+) -> None:
+    """Mega's Online Flex card of April 2025 prints a price and no formula, so
+    each month bills the rate of its own card. The standing charge and the solar
+    charge became that card's too: 45,00 EUR a year for the 21,20 signed, and
+    116,40 EUR per kVA for 88,08."""
+    freezer.move_to("2026-12-22 12:00:00+01:00")
+    key = {} if api_key is None else {"api_key": api_key}
+    current = replace(
+        _card(replace(_DECEMBER, yearly_fixed_fee=45.0)),
+        supplier_prosumer_eur_per_kva_year=116.4,
+    )
+    signing = replace(
+        _card(VariableRates(current=0.1099, yearly_fixed_fee=21.2)),
+        supplier_prosumer_eur_per_kva_year=88.08,
+    )
+
+    async def billed(entry: MockConfigEntry) -> SupplierSnapshot:
+        args = (hass, MagicMock(), EXTRACTORS["engie"], "engie_flow", "wallonia")
+        with (
+            patch(
+                "custom_components.be_electricity_prices.cohort.month_card",
+                AsyncMock(return_value=signing),
+            ),
+            patch(
+                "custom_components.be_electricity_prices.cohort._snapshot_for_month",
+                AsyncMock(return_value=current),
+            ),
+        ):
+            if month is None:
+                return (await _cohort_legs(*args, entry, current)).splice(current)
+            return await _effective_snapshot_for_month(*args, month, current, entry)
+
+    unsigned = await billed(_flow(contract_start_date=None, **key))
+    assert unsigned.energy.yearly_fixed_fee == 45.0
+    assert isinstance(unsigned.energy, SpotMonthlyRates) == (api_key is not None)
+    assert await billed(_flow(**key)) == replace(
+        unsigned,
+        energy=replace(unsigned.energy, yearly_fixed_fee=21.2),
+        supplier_prosumer_eur_per_kva_year=88.08,
     )
 
 

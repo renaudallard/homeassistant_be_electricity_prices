@@ -388,9 +388,6 @@ async def _cohort_legs(
     # unread until the month rolled over and the price jumped under the user.
     archived: EnergyRates | None = None
     archived_snap: SupplierSnapshot | None = None
-    # A signed leg left unbilled for want of an index, whose standing charge
-    # still is the contract's.
-    unindexed: EnergyRates | None = None
     # What a retrieved signing card does not price and why, for its label.
     unbilled = "not re-priced: no formula on it to re-price"
     # The index the month being billed settled at, None on the live tick.
@@ -481,7 +478,7 @@ async def _cohort_legs(
             # through a cold start or an ENTSO-E outage.
             if isinstance(cohort, SpotMonthlyRates):
                 if settled is None and not spots_available(entry.data):
-                    unindexed, cohort = cohort, None
+                    cohort = None
                     unbilled = "not re-priced while the month runs: no ENTSO-E key"
                 else:
                     cohort = replace(cohort, index_realised=settled)
@@ -494,7 +491,6 @@ async def _cohort_legs(
                     snap_start.energy, month_snapshot or current_snapshot
                 )
                 if cohort is None:
-                    unindexed = snap_start.energy
                     unbilled = "not re-priced: the month's card names no index"
             archived = cohort
     # The typed rate overlays whichever card was retrieved, so a user who
@@ -551,15 +547,17 @@ async def _cohort_legs(
         # entry keeps the printed rate, the same answer the gate above
         # reached.
         energy = _month_indexed_leg(month_snapshot or current_snapshot, entry)
-    if energy is None and unindexed is not None:
-        # The rate a keyless cohort cannot re-price stays printed, and only
-        # that: the standing charge does not depend on the index, and a keyed
-        # cohort pays the signing card's every month. The running month and
-        # the projections kept the current card's instead, so a Mega Cosy
-        # Flex contract signed in January 2026 paid 90,10 EUR a year on its
-        # settled months and 105,00 on October.
+    if manual is None and archived is None and archived_snap is not None:
+        # A signing card not re-priced, for want of an index or of a formula,
+        # leaves its rate alone to the billed month's card: the standing
+        # charge depends on neither, and a keyed cohort pays the signing
+        # card's every month. The running month and the projections kept the
+        # current card's instead, so a Mega Cosy Flex contract signed in
+        # January 2026 paid 90,10 EUR a year on its settled months and 105,00
+        # on October.
         energy = _with_standing_charge(
-            (month_snapshot or current_snapshot).energy, unindexed
+            (month_snapshot or current_snapshot).energy if energy is None else energy,
+            archived_snap.energy,
         )
     # The fee follows no index, so one typed on a contract whose prices no
     # signing rate replaces goes onto whichever leg bills, the card's own where
@@ -569,8 +567,8 @@ async def _cohort_legs(
         source = "hand-entered signing rate"
     elif archived is not None:
         source = "archived signing-month card"
-    elif unindexed is not None:
-        source = "card's printed rate, standing charge off the signing-month card"
+    elif archived_snap is not None:
+        source = "billed month's card, standing charge off the signing-month card"
     elif energy is not None:
         source = "billed month's card, re-priced on its own index"
     else:
@@ -681,7 +679,7 @@ async def _cohort_legs(
         yearly_fee=yearly_fee,
         prosumer_rate=(
             None
-            if archived_snap is None or (archived is None and unindexed is None)
+            if archived_snap is None
             else archived_snap.supplier_prosumer_eur_per_kva_year or 0.0
         ),
     )

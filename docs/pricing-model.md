@@ -587,7 +587,10 @@ cache at all, and drops them only for a month that has not settled, which then
 bills its printed rate as an entry with no start date does. Its rate and nothing
 else: the standing charge does not depend on the index, so such a month, the
 live tick and the projections bill the signing card's
-(`_with_standing_charge`, `cohort_legs.py`), as a keyed cohort does every month.
+(`_with_standing_charge`, `cohort_legs.py`), as a keyed cohort does every month. A
+signing card that prints no formula, as Mega's Online Flex of April 2025,
+leaves each month on its own card's rate and is billed its standing charge the same
+way, key or not.
 Engie's Easy Variable needs no key at all: its formulas read ENDEX101, a futures
 average each month's card names for its own month before the month starts
 (`forward_indexed`), so a cohort is billed its signing pairs at the value the
