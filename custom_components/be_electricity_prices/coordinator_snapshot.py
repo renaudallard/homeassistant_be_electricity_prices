@@ -92,6 +92,11 @@ from .vat_rates import residential_vat, standard_vat
 # for a breakage that outlives every threshold.
 _EXTRACTOR_ISSUE_THRESHOLD = 2
 
+# How old a card an older parser read is before the archive is asked for a
+# newer reading of it, in hours. A supplier may put a month's card up again,
+# and the archive, which reads each once a day, has that one by then.
+_ARCHIVE_CAUGHT_UP_HOURS = 48
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -804,10 +809,11 @@ class _SnapshotMixin:
         Any failure but page images can heal on a later fetch, but until then
         the card the schema gate rejected beats no prices at all, and last
         month's card beats it being missing too. An entry whose card has ended
-        or was read by an older parser asks the archive as well, which may
-        have the new month's by now, or the same card read again. Left to the
-        week ``_snapshot_overdue`` allows, an entry set up on the 1st on last
-        month's archived card stayed on it for six days.
+        or was read by an older parser (``_ARCHIVE_CAUGHT_UP_HOURS``) asks the
+        archive as well, which may have the new month's by now, or the same
+        card read again. Left to the week ``_snapshot_overdue`` allows, an
+        entry set up on the 1st on last month's archived card stayed on it for
+        six days.
         """
         if self._snapshot is None:
             self._replay_stale_snapshot(
@@ -817,7 +823,10 @@ class _SnapshotMixin:
             not self._card_is_final()
             and (
                 self._card_ended()
-                or self._snapshot_schema_version < _SNAPSHOT_SCHEMA_VERSION
+                or (
+                    self._snapshot_schema_version < _SNAPSHOT_SCHEMA_VERSION
+                    and self._snapshot_age_hours() >= _ARCHIVE_CAUGHT_UP_HOURS
+                )
             )
         ):
             await self._serve_archived_card(error)

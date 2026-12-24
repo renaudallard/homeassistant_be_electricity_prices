@@ -10681,13 +10681,16 @@ async def test_a_supplier_still_on_last_months_card_does_not_put_it_back(
 @pytest.mark.freeze_time("2026-12-26 09:00:00+01:00")
 @pytest.mark.parametrize("dated", [1, 25])
 async def test_the_archives_new_reading_replaces_one_of_an_older_parser(
-    hass: HomeAssistant, dated: int
+    hass: HomeAssistant, freezer: Any, dated: int
 ) -> None:
     """A December card stored by one release and read by its parser, started
     by the next while the supplier fails: it priced the entry until January's
     came, although the archive had read the same card again. An archived card
-    the older release had dated to the 1st was called out of date all
-    along."""
+    the older release had dated to the 1st was called out of date all along.
+
+    Not within two days: Bolt put its Plenty card of November 2026 up again
+    on the 3rd, with a yearly fee of 47,88 EUR for 11,88, and the archive had
+    only the first until its next run."""
     from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 
     entry = make_entry(contract="power_fix_one")
@@ -10719,6 +10722,10 @@ async def test_the_archives_new_reading_replaces_one_of_an_older_parser(
 
         archive.return_value = replace(row, schema_version=_SNAPSHOT_SCHEMA_VERSION)
         await coord._maybe_refresh_snapshot()
+        if dated == 25:
+            assert coord._snapshot_schema_version == older
+            freezer.tick(timedelta(days=1))
+            await coord._maybe_refresh_snapshot()
     assert coord._snapshot_raw is row.snapshot
     assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
     assert not coord._snapshot_overdue()
