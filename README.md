@@ -2051,9 +2051,12 @@ the month the contract was signed in, when the window reaches the months that
 card prices and it could not be read just now, each month then billed on its
 own card until the read works, is `signing_month_not_read` (`null` otherwise); a
 month priced on its own card because the terms it was billed at are not known,
-before the card the entry names or on a contract signed in a month nothing
-holds a card of with no signing rate typed, is listed in `months_on_own_card`
-(none for an entry naming no signing month); a
+before the card the entry names, on a contract signed in a month nothing
+holds a card of, or after the month signed in on a card printing no formula, with
+no signing rate typed, is listed in `months_on_own_card`
+(none for an entry naming no signing month; nor is a month whose index is not
+settled yet, billed at the rate its card prints on an entry with no
+day-ahead source); a
 meter the recorder failed to read is listed in `meters_not_read`; a meter with
 no reading for some of the days, one register of a day/night pair included, is
 listed in `meters_silent` with how many (`sensor.inj: 25`): it recorded

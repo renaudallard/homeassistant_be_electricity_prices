@@ -337,6 +337,16 @@ def _typed_every_billed_rate(entry: ConfigEntry, leg: EnergyRates) -> bool:
     return all(data.get(box) is not None for box in boxes)
 
 
+def prices_later_months(signed: SupplierSnapshot) -> bool:
+    """Whether a contract signed on ``signed`` is billed its terms in a later
+    month: at its rate, or on its formula. A variable card printing none
+    leaves each month on that month's own card."""
+    return (
+        getattr(signed.energy, "forward_indexed", False)
+        or _cohort_energy_from_archived(signed) is not None
+    )
+
+
 def _cohort_energy_from_archived(
     archived: SupplierSnapshot,
 ) -> EnergyRates | None:

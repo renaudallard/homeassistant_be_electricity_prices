@@ -32,6 +32,7 @@ compensation). Its quantities are made up.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -54,11 +55,14 @@ from custom_components.be_electricity_prices import (
 from custom_components.be_electricity_prices.bill_check import (
     BillCheckSensor,
     check_bill,
+    check_lines,
 )
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.markdown_text import escape_markdown
+from custom_components.be_electricity_prices.providers._rates import VariableRates
 from custom_components.be_electricity_prices.sensor import async_setup_entry
+from custom_components.be_electricity_prices.signing_card import SignedTerms
 from tests import fixture_text, make_entry, make_snapshot
 from tests.harness import (
     MockConfigEntry,
@@ -211,13 +215,20 @@ def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
     """``lines`` checked by an entry on the October 2022 Flex card, each month
     on its archived row and the signing card, as the month cache has them,
     or, with ``signing_read=False``, with that card's read failed just now, or,
-    with ``signing_held=False``, with no archive holding it."""
+    with ``signing_held=False``, with no archive holding it. The card of the
+    month ``without_formula`` prints none."""
     signing_read = data.pop("signing_read", True)
     signing_held = data.pop("signing_held", True)
+    without_formula = data.pop("without_formula", None)
     signing = _quarterly_card(
         {"012210": fixture_text("eneco_flex_oct22.pdf")}, date(2022, 10, 1)
     )
     archived = _archived_flex_months()
+    if without_formula is not None:
+        card = archived[without_formula]
+        archived[without_formula] = replace(
+            card, energy=VariableRates(current=card.energy.current)
+        )
     hass: Any = SimpleNamespace(data={})
 
     async def row(*args: Any, **_k: Any) -> Any:
@@ -337,10 +348,61 @@ def test_the_lines_of_a_card_nothing_holds_are_left_out(freezer: Any) -> None:
         if was["label"] in signed:
             assert now["status"] == "not_compared"
             assert now["reason"] == (
-                "no card is held for 2022-10, the month the contract was signed"
+                "the card of 2022-10 the contract was signed on is not held, "
+                "or prints no formula"
             )
         else:
             assert now == was
+
+
+def test_a_card_without_a_formula_prices_the_month_it_was_signed_in(
+    freezer: Any,
+) -> None:
+    """A later month is billed on its own card there, a new customer's price,
+    so its line is left out. The month it was signed in is on that card."""
+    freezer.move_to("2026-11-24 12:00:00+01:00")
+    signed: dict[str, Any] = {
+        "tariff_card_date": "2025-10-01",
+        "contract_start_date": "2025-10-01",
+        "without_formula": date(2025, 10, 1),
+    }
+    october = _one("Conso. simple", _ENERGY, ("2025-10-01", "2025-10-31"), **signed)
+    assert (october["status"], october["reason"]) == ("off", None)
+    november = _one("Conso. simple", _ENERGY, ("2025-11-01", "2025-11-30"), **signed)
+    assert (november["status"], november["reason"]) == (
+        "not_compared",
+        "the card of 2025-10 the contract was signed on is not held, "
+        "or prints no formula",
+    )
+
+
+def test_the_month_signed_in_is_left_out_where_no_card_of_it_is_held() -> None:
+    """Eneco's Vast has no card after October 2026. Supplied from 10 November,
+    the contract was signed on an earlier one the entry does not name, and the
+    right line of a bill read off against October's."""
+    november = date(2026, 11, 1)
+    entry = make_entry(**(_DATA | {"contract_start_date": "2026-11-10"}))
+    line = _line(
+        "energy",
+        "Conso. simple",
+        _ENERGY,
+        ("2026-11-10", "2026-11-30"),
+        "kWh",
+        0.1735,
+    )
+    card = AsyncMock(return_value=_archived_flex_months()[november])
+
+    def checked(held: bool) -> dict[str, Any]:
+        terms = SignedTerms(november, november, held, lasting=False)
+        return _run(check_lines([line], card, entry, None, terms))[0]  # type: ignore[no-any-return]
+
+    assert checked(held=True)["status"] == "off"
+    unknown = checked(held=False)
+    assert (unknown["status"], unknown["reason"]) == (
+        "not_compared",
+        "the card of 2026-11 the contract was signed on is not held, "
+        "or prints no formula",
+    )
 
 
 @pytest.mark.parametrize(

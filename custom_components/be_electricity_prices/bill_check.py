@@ -417,8 +417,9 @@ async def check_lines(
 
     ``terms`` is what is known of the prices the contract was signed at. The
     lines the card signed on prices are left out for good where nothing holds
-    that card, and before the first month it bills: a renewal moves the entry
-    onto a later card, and those months were on the contract before it.
+    that card, past the month it was signed in where it prints no formula, and
+    before the first month it bills: a renewal moves the entry onto a later
+    card, and those months were on the contract before it.
     """
     since = current_period_start(entry.data, date.min)
     unread_from = None if signed is None else _cohort_first_month(entry, signed)
@@ -465,10 +466,10 @@ async def check_lines(
             reason = None
             if line.start < terms.first:
                 reason = f"billed on the terms before the card of {terms.month:%Y-%m}"
-            elif not terms.held:
+            elif not terms.bills(line.end.replace(day=1)):
                 reason = (
-                    f"no card is held for {terms.month:%Y-%m}, "
-                    "the month the contract was signed"
+                    f"the card of {terms.month:%Y-%m} the contract was signed on "
+                    "is not held, or prints no formula"
                 )
             if reason is not None:
                 results.append(_result(line, STATUS_NOT_COMPARED, reason=reason))

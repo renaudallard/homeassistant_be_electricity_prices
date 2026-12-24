@@ -66,6 +66,7 @@ from custom_components.be_electricity_prices.providers._rates import (
     InjectionRates,
     SpotMonthlyRates,
     TimeOfUseRates,
+    VariableRates,
 )
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
@@ -76,6 +77,9 @@ from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 
 SNAP = make_snapshot(energy=FixedRates(single=0.30))
+INDEXED = VariableRates(
+    current=0.20, formula_factor=1.0, formula_base=0.02, index_realised=0.10
+)
 
 # December 2025 banks 5 kWh a day; January 2026 draws 10 kWh a day.
 DECEMBER = date(2025, 12, 1)
@@ -1168,16 +1172,25 @@ async def test_a_withdrawn_product_bills_on_its_last_card_for_good(
 def _signed_on_november(archive: str) -> Any:
     """A supplier whose November 2025 card prices 0,20 EUR/kWh, every other
     month 0,30, and whose November read times out when ``archive`` "fails",
-    or finds no card when it holds "none"."""
+    or finds no card when it holds "none". One "without a formula" prints
+    November's price alone. One that "settles" bills every month on a formula
+    at the index that month settled at, and one that "names" its index at the
+    futures average the month's card prints, as Engie's Easy Variable."""
 
     async def fetch_for_month(
         _s: Any, _c: str, _r: str, month: date
     ) -> SupplierSnapshot | None:
+        if archive == "settles":
+            return replace(SNAP, energy=INDEXED)
+        if archive == "names":
+            return replace(SNAP, energy=replace(INDEXED, forward_indexed=True))
         if month == date(2025, 11, 1):
             if archive == "fails":
                 raise ExtractorError("network error fetching the card: timeout")
             if archive == "none":
                 return None
+            if archive == "without a formula":
+                return replace(SNAP, energy=VariableRates(current=0.20))
             return replace(SNAP, energy=FixedRates(single=0.20))
         return SNAP
 
@@ -1191,8 +1204,19 @@ def _signed_on_november(archive: str) -> Any:
         ("fails", None, "2025-11", []),
         ("fails", "2026-02-01", None, ["2026-01"]),
         ("none", None, None, ["2026-01"]),
+        ("settles", None, None, []),
+        ("names", None, None, []),
+        ("without a formula", None, None, ["2026-01"]),
     ],
-    ids=["read", "failed", "failed, supplied from February", "not archived"],
+    ids=[
+        "read",
+        "failed",
+        "failed, supplied from February",
+        "not archived",
+        "a formula",
+        "a formula on futures",
+        "no formula",
+    ],
 )
 async def test_a_signing_card_not_read_is_not_covered(
     hass: HomeAssistant,
@@ -1208,7 +1232,8 @@ async def test_a_signing_card_not_read_is_not_covered(
     January on its own card until it works, so the answer names the month
     signed and is not covered. Supplied from February, January was on a
     contract the entry does not know, and where no archive holds November's
-    card its rate is not known either: January is named, and not covered."""
+    card, or it prints no formula, its terms are not known either: January is
+    named, and not covered."""
     from custom_components.be_electricity_prices import async_setup
 
     freezer.move_to("2026-03-20 12:00:00+01:00")
@@ -1241,10 +1266,66 @@ async def test_a_signing_card_not_read_is_not_covered(
         got = await _cost(
             hass, entry.entry_id, "2026-01-01", "2026-01-31", hass_admin_user.id
         )
-    assert got["covered"] is (archive == "holds")
+    assert got["covered"] is (unread is None and not own_card)
     assert got["signing_month_not_read"] == unread
     assert got["months_on_own_card"] == own_card
     assert got["months_on_stand_in_card"] == got["months_not_read"] == []
+
+
+@pytest.mark.parametrize(
+    ("held", "last", "own_card"),
+    [
+        (True, "2026-01-31", []),
+        (True, "2026-02-28", ["2026-02"]),
+        (False, "2026-01-31", ["2026-01"]),
+    ],
+)
+async def test_the_month_signed_in_needs_no_formula(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    held: bool,
+    last: str,
+    own_card: list[str],
+) -> None:
+    """A contract signed in January on a card without a formula, as Mega's pro
+    Smart Flex in Flanders since October 2026: January bills on that very card,
+    and only February on one the household did not sign. January was named too.
+    It is where nothing holds a January card, as for an Eneco Vast supplied from
+    November 2026, whose last card is October's: which one was signed on is not
+    known, and the answer said it was covered."""
+    from custom_components.be_electricity_prices import async_setup
+
+    freezer.move_to("2026-03-20 12:00:00+01:00")
+    assert await async_setup(hass, {})
+    entry = make_entry(
+        contract="power_fix_one",
+        solar_regime="none",
+        consumption_kwh="sensor.cons",
+        card_archive=False,
+        contract_start_date="2026-01-01",
+    )
+    entry.add_to_hass(hass)
+    coordinator = BePricesCoordinator(hass, entry)
+    coordinator._set_snapshot(SNAP)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    entry.runtime_data = coordinator
+    card = replace(SNAP, energy=VariableRates(current=0.20)) if held else None
+    extractor = replace(
+        make_stub_extractor(), fetch_for_month=AsyncMock(return_value=card)
+    )
+    with (
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
+        patch.object(bill_cost, "get_extractor", return_value=extractor),
+        patch.object(
+            bill_cost, "_ensure_dynamic_spots", AsyncMock(return_value=({}, {}))
+        ),
+        patch.object(bill_cost, "ensure_year_sheets", new=AsyncMock()),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=SNAP)),
+    ):
+        got = await _cost(hass, entry.entry_id, "2026-01-01", last, hass_admin_user.id)
+    assert got["months_on_own_card"] == own_card
+    assert got["covered"] is (not own_card)
 
 
 @pytest.fixture

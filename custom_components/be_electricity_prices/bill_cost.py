@@ -431,7 +431,7 @@ async def window_cost(
     )
     # And those priced on their own card for good, since the terms they were
     # billed at are not known: before the card the contract was signed on, or
-    # signed on one nothing holds.
+    # signed on one nothing holds or that prints no formula.
     terms = await signed_terms(coordinator.hass, coordinator._session, extractor, entry)
     own_card: list[JsonValueType] = [
         f"{month:%Y-%m}"

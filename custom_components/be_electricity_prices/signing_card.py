@@ -50,6 +50,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .cohort_legs import prices_later_months
 from .const import (
     CONF_CONTRACT,
     CONF_REGION,
@@ -221,14 +222,19 @@ class SignedTerms(NamedTuple):
     """The first month billed at them (``_cohort_first_month``). One before
     it was on whatever the household had then, which the entry does not know."""
     held: bool
-    """Whether they can be had: False where no archive holds the card and no
-    signing rate was typed. A read that failed just now is held to be one that
+    """Whether they can be had: False where no signing rate was typed and no
+    archive holds the card. A read that failed just now is held to be one that
     will work (``signing_card_not_read``)."""
+    lasting: bool
+    """Whether they price the later months too, which a card printing no
+    formula does not."""
 
     def bills(self, month: date) -> bool:
         """Whether ``month`` is billed at them rather than on its own card,
         which a new customer signed that month."""
-        return self.held and month >= self.first
+        return (
+            month >= self.first and self.held and (self.lasting or month == self.month)
+        )
 
 
 async def signed_terms(
@@ -243,23 +249,26 @@ async def signed_terms(
     signing = _tariff_card_month(entry)
     if signing is None or not holds_signing_card(entry.data.get(CONF_SUPPLIER)):
         return None
-    held = (
-        signing >= dt_util.now().date().replace(day=1)
-        or (
-            takes_signing_rate(entry.data)
-            and any(entry.data.get(key) is not None for key in MANUAL_PER_KWH_KEYS)
-        )
-        or await _signing_card(hass, session, extractor, entry, signing) is not None
-        or signing_card_failed(
-            hass,
-            extractor,
-            entry.data[CONF_CONTRACT],
-            entry.data.get(CONF_REGION, ""),
-            signing,
-            entry,
-        )
+    held = lasting = signing >= dt_util.now().date().replace(day=1) or (
+        takes_signing_rate(entry.data)
+        and any(entry.data.get(key) is not None for key in MANUAL_PER_KWH_KEYS)
     )
-    return SignedTerms(signing, _cohort_first_month(entry, signing), held)
+    if not held:
+        card = await _signing_card(hass, session, extractor, entry, signing)
+        lasting = (
+            prices_later_months(card)
+            if card is not None
+            else signing_card_failed(
+                hass,
+                extractor,
+                entry.data[CONF_CONTRACT],
+                entry.data.get(CONF_REGION, ""),
+                signing,
+                entry,
+            )
+        )
+        held = lasting or card is not None
+    return SignedTerms(signing, _cohort_first_month(entry, signing), held, lasting)
 
 
 async def _signing_card(
