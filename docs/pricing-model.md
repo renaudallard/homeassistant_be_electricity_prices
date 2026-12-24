@@ -894,8 +894,9 @@ Mega's ristourne is not a lump. It is *"une reduction de 4.929 c EUR/kWh ... sur
 l'energie ... pour votre premiere annee de consommation nette d'electricite"* plus a flat
 cut off the standing charge, so the amount depends on how much the household uses. Most
 cards put a ceiling over the total and some do not: Dynamic's and the Off-peak ones, their
-pro twins included, state none, nor do the residential ones since October 2026 and pro Cosy
-Fixed's since September, and those are billed uncapped because that is what their card says.
+pro twins included, state none, nor do the first ones of Cosy, Online Flex and Smart Fixed,
+the residential ones since October 2026 and pro Cosy Fixed's since September, and those are
+billed uncapped because that is what their card says.
 `welcome_credit_eur_per_kwh` carries the per-kWh half and is measured on the volume the
 energy price was actually charged on, because the card says *"nette"* and a reduction
 *"sur le prix de l'energie"* can only come off what that price billed. Only the
@@ -976,7 +977,8 @@ EXPORT, the Smart ones since September 2024 and Dynamic's never: *"Si vous injec
 l'energie, en regime de commercialisation contrainte,
 vous pouvez egalement beneficier d'un bonus de 1,06 c EUR/kWh (TVA de 6% incluse) ... pour
 votre injection sur le reseau de distribution pour votre premiere annee de souscription"*,
-1 c/kWh HTVA on the professional cards and up to 5,32 on Smart Flex.
+1 c/kWh HTVA on the professional cards, 0,53 TVAC on the residential ones since October 2026
+and up to 5,32 on Smart Flex's of July 2026.
 `welcome_credit_injection_eur_per_kwh` carries it (`extract_injection_bonus`,
 `_mega_overlays.py`), as printed whatever the card's VAT basis, as the feed-in is, and
 `_welcome_credit_eur` adds it after the ceiling, which the card states for the ristourne
@@ -994,8 +996,8 @@ volume. A what-if into the injection regime from another one gets no bonus in th
 year-to-date columns, since the household has no measured year of SOLD export to credit.
 The annual columns and the projection credit it on the year of export they already
 quote.
-The Smart cards add "et disposez d'une puissance de raccordement inferieure ou egale a
-10 kVA", which the entry cannot answer: the flow asks no connection power on the
+The Smart cards of July 2026 add "et disposez d'une puissance de raccordement inferieure ou
+egale a 10 kVA", which the entry cannot answer: the flow asks no connection power on the
 injection regime, so the bonus is credited as printed.
 
 The residential Online Fixed cards from October 2026 and the Zen Fixed cards from
@@ -1131,9 +1133,10 @@ The amount is read from the SIGNING month's card (`signing_month_snapshot`), bec
 credit belongs to the product version signed and EnergyVision moved its figure four times
 between March and September 2026. Until that card has been read, on the tick inside setup or
 while no source has given it and one of them, the archive or the supplier, does not answer,
-no credit is given at all, unless the card in hand is still that month's own. A supply that
-began before its tariff card month was renewed, and its first year's credit is the first
-card's, which no setting names: the renewed card's stands in for it, a known limit.
+no credit is given at all, unless the card in hand is still that month's own or both have
+said before that they hold none. A supply that began before its tariff card month was
+renewed, and its first year's credit is the first card's, which no setting names: the
+renewed card's stands in for it, a known limit.
 
 Where no card of the signing month can be had, today's stands in, and a campaign printed on
 it would then reach a contract never offered it. Bolt's Plenty offer is for *"un nouveau

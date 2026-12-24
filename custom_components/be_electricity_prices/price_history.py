@@ -52,9 +52,9 @@ taken as written only once the day-ahead the write fetched covers the month,
 so a month written while the transparency platform lacked some of it is
 written again the next day. A feed-in leg counts only on an entry on the
 injection regime, the only one with a feed-in price, and not where it is
-credited per slot, as a Bolt variable card's is. The figures are kept
-once each price series holding the month is written for every hour of it,
-with no day left out.
+credited per slot, as a Bolt variable card's is when settled per
+quarter-hour. The figures are kept once each price series holding the month
+is written for every hour of it, with no day left out.
 
 Only the months on the entry's present terms are written: none before the
 watch began (the running month when it first ran, or the month after any

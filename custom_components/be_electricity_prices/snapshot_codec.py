@@ -576,7 +576,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # EnergyVision's cards of July to September 2026 say their welcome credit is
 # capped, Luminus's that theirs is for new customers
 # (welcome_credit_new_customers), and some of Mega's of December 2023 to
-# January 2026 its direct-debit share or its ceiling, in words of their own.
+# January 2026 its direct-debit share, its ceiling or a wait of thirteen
+# months, in words of their own.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no

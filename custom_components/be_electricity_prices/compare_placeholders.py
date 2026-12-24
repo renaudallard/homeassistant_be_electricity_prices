@@ -777,7 +777,7 @@ class _PlaceholdersMixin(OptionsFlow):
             hist_spots = coord._historical_spots
             # The slots go with them, or a floored feed-in formula would be
             # replayed off the hour mean where the annual row above credits
-            # each slot.
+            # each slot until a full year is held.
             hist_quarters = coord._historical_spot_quarters
             # The cache of an entry with no source that stops short of the
             # window is what a contract it held earlier left: it would credit

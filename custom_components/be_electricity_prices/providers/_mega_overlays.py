@@ -480,11 +480,12 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
 # The marker is "(**)" beside a ristourne and "(*)" on the Off-peak cards,
 # the decimal a comma or a dot, the basis TVAC on a residential card and
 # HTVA on a professional one, which the caller's VAT resolution handles as
-# it does every other figure on the card. The Smart cards word it "pendant 12
-# mois a compter du debut de fourniture ... visant votre injection" and add
-# "et disposez d'une puissance de raccordement inferieure ou egale a 10 kVA",
-# a condition the entry cannot answer: the flow asks for no connection power
-# on the injection regime, so the bonus is credited as printed.
+# it does every other figure on the card. The Smart cards of July 2026 word
+# it "pendant 12 mois a compter du debut de fourniture", Smart Fixed's as
+# "visant votre injection", and add "et disposez d'une puissance de
+# raccordement inferieure ou egale a 10 kVA", a condition the entry cannot
+# answer: the flow asks for no connection power on the injection regime, so
+# the bonus is credited as printed.
 #
 # Paid on the ristourne's wait. The bonus footnote states its own ("Le bonus
 # vous est uniquement accorde apres douze mois ininterrompus d'injection")
@@ -932,12 +933,12 @@ def _yearly_osp(tiers: dict[str, float] | None) -> dict[str, float] | None:
     """The Brugel OSP tiers as the yearly fees they are.
 
     Mega headed the table "(€/mois)" on its cards up to June 2024 and
-    "(€/an)" from July 2024, but only its January and February 2024 Smart
-    cards print monthly figures under it (1,05 for the 1,44 to 6 kVA tier);
-    from March to June 2024 the monthly heading tops the yearly ones (12,59,
-    as Engie printed in March). The heading cannot tell them apart, the size
-    can: that tier has been 11,88 to 13,36 a year on every Brussels
-    card since 2023, and about 1 a month, so a figure under the floor is
+    "(€/an)" from July 2024, but only those up to February 2024 print monthly
+    figures under it (0,95 to 1,05 for the 1,44 to 6 kVA tier); from March to
+    June 2024 the monthly heading tops the yearly ones (12,59, as Engie
+    printed in March). The heading cannot tell them apart, the size can: that
+    tier has come to 11,40 to 13,36 a year on every Brussels card since
+    October 2023, and about 1 a month, so a figure under the floor is
     monthly and every tier is taken twelve times. A zero is no monthly fee:
     no card has printed one there, and read as one it would take every
     other tier twelve times.

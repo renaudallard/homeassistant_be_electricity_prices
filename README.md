@@ -2804,7 +2804,7 @@ whose stored card an update set aside and which is too old to replay) is priced
 on the newest card the archive holds, this month's first and back up to a year,
 so its sensors keep values, and the Repairs card about the failed fetch stays up
 until a fetch succeeds. The card taken counts as out of date after six days
-without a fetch, or a week past its own month.
+without a fetch, or a week past the month it is used in.
 The same run writes `vat.json`: for each month, the VAT rate the cards agree
 on, when at least three suppliers state one rate and none states another. The
 integration reads it once a day to price what a card leaves without a rate

@@ -166,8 +166,9 @@ async def issued_cards(
     ``days`` are the only ones to ask for beside the 1st, where they are known.
 
     ``urls`` are the names the card of the 1st may have, likeliest first, and
-    the later days are asked under the first of them that is filed: on 15 May
-    2026 a Zen Fixed came out as "-Fix" while the listing stayed on "-Fixed".
+    the later days are asked under the first of them that is filed: a Zen Fixed
+    came out as "-Fix" on 15 May 2026, and the listing linked "-Fixed" the day
+    before as in August.
     A later card the listing links goes before them (``linked_first``), and
     counts as issued on its own day: one of a day in between is older.
     """

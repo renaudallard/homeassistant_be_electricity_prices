@@ -860,7 +860,7 @@ class _SnapshotMixin:
         end at the latest. Dated to the start of its month, this month's own
         card was called out of date from the 8th on. One that names no month
         it is good for is dated a month later still: of those on sale only
-        Ecopower's, in use the month after the one it is filed under.
+        Ecopower's, still in use the month after the one it is filed under.
         """
         self._archive_asked = True
         today = dt_util.now().date()

@@ -170,9 +170,16 @@ card came out as `-Fix` too while `-Fixed` answered the stub. So `_pro_pdf_urls`
 for the SME pair (below), then the same names without their day (`with_undated`,
 `_mega_days.py`, below), and every pro path (`fetch`, `fetch_for_month`, the next-month
 settlement) follows the first of them that is filed (`issued_cards`, `_mega_days.py`).
-From February to September 2026 the residential Zen Fixed had a card under each spelling,
-with different ristournes; the listing linked `-Fixed`, so
-that one is asked for first in those months (`_ZEN_TWICE`). A month Mega has not published resolves to the CDN's
+From February to September 2026 Zen Fixed had a card under each spelling, with different
+ristournes; the listing linked the residential `-Fixed` on every copy of it from those
+months, so that one is asked for first in them (`_ZEN_TWICE`), as it is for the
+professional one, which nothing links. On 15 May only the `-Fix` one was issued again,
+residential and professional, at the same price, and no copy shows what the listing
+linked from then to the end of the month: a contract signed in those days is read on the
+`-Fixed` card of the 1st, whose residential edition grants 74,2 EUR and 42,4 more by
+direct debit after fourteen months, where the other grants 106 and 5,3 after twelve. A
+month Mega has not published
+resolves to the CDN's
 HTML stub, which `fetch_pdf_text` rejects, so a wrong guess fails loud; `fetch`
 then falls back to the previous month's last card, which covers the day or two of lag around
 a month boundary. Only that case takes the fallback: a transient failure (a timeout,
@@ -722,13 +729,12 @@ folded fee to 14.73 + 50.0744 and the OSP tiers to
 `{le1_44: 0.0, le6: 13.36, le9_6: 21.37, le13: 26.71}` (illustrative).
 
 Mega headed that table "(€/mois)" on its cards up to June 2024 and "(€/an)" from July
-2024, but only the January and February 2024 Smart cards print monthly figures under it
-(1,05 for 1,44 to 6 kVA); from March to June 2024 the monthly heading tops the yearly
-fees (12,59, as Engie printed). `_yearly_osp`
-(`_mega_overlays.py`) tells them apart by size: a 1,44 to 6 kVA figure under 6 EUR is
-monthly, and every tier is taken twelve times, rounded to the cent. A zero there is no
-monthly card and is left as read. That tier has been
-11,88 to 13,36 a year on every Brussels card since 2023
+2024, but only those up to February 2024 print monthly figures under it (0,95 to 1,05
+for 1,44 to 6 kVA); from March to June 2024 the monthly heading tops the yearly fees
+(12,59, as Engie printed). `_yearly_osp` (`_mega_overlays.py`) tells them apart by size:
+a 1,44 to 6 kVA figure under 6 EUR is monthly, and every tier is taken twelve times,
+rounded to the cent. A zero there is no monthly card and is left as read. That tier has
+come to 11,40 to 13,36 a year on every Brussels card since October 2023
 (`test_brussels_osp_printed_per_month_read_as_yearly`, `test_mega.py`).
 
 ### Publication label and validity
@@ -875,18 +881,20 @@ vous pouvez egalement beneficier d'un bonus (\*\*) de 1,06 c€/kWh (TVA de 6% i
 ... pour votre injection sur le reseau de distribution pour votre premiere annee de
 souscription"*. `extract_injection_bonus` (`_mega_overlays.py`) reads it into
 `welcome_credit_injection_eur_per_kwh` on every archived card that prints it and on
-none that does not: 1,06 TVAC on the residential cards, 1 HTVA on the professional ones,
-3,52 to 5,32 on Smart Fixed and Smart Flex. The Off-peak cards mark it `(*)` and the
-Smart cards write "visant votre injection"; the pattern takes both.
+none that does not: 1,06 TVAC on the residential cards up to September 2026 and 0,53
+since, 1 HTVA on the professional ones, and 3,52 to 5,32 on the July 2026 cards of Smart
+Fixed, Smart Flex and their professional twins. Off-peak Fixed's and Off-peak Flex's cards
+up to May 2026 mark it `(*)` and Smart Fixed's of that July write "visant votre
+injection"; the pattern takes both.
 
 "Commercialisation" is the export being SOLD to the supplier, which is the injection
 regime: under compensation the meter nets it and the card prints no feed-in price to add
 a bonus to. So it is credited on the injection regime only, on a full measured year of
 export, the first year's own once it has closed, when and how the ristourne is paid (at the anniversary, the two footnotes stating
 the same wait on all but a few cards of March to May 2025, or pro rata from the first advance invoice on the
-October 2026 residential cards) and outside the ristourne's ceiling. The Smart cards' "puissance de
-raccordement inferieure ou egale a 10 kVA" is not checked: the flow asks no connection
-power on the injection regime. How the five cost paths credit it is in
+October 2026 residential cards) and outside the ristourne's ceiling. The "puissance de
+raccordement inferieure ou egale a 10 kVA" of those July 2026 cards is not checked: the flow
+asks no connection power on the injection regime. How the five cost paths credit it is in
 [../pricing-model.md](../pricing-model.md).
 
 The first year is the rule, not the whole story. The residential Online Fixed cards from

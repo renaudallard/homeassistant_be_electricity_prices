@@ -532,7 +532,8 @@ def iso_month(label: str) -> date | None:
     """The first of the month a title like "2026-12" names, or ``None``.
     ``label_month_end`` leaves it alone: Ecopower dates its card by the month
     its index settled, an earlier one than it is used in, so it only says
-    which of two such cards is the later one."""
+    which of two such cards is the later one, and that a card has not begun
+    (``_not_begun``)."""
     iso = _ISO_MONTH_RE.fullmatch(label)
     return None if iso is None else date(int(iso.group(1)), int(iso.group(2)), 1)
 
