@@ -818,8 +818,27 @@ _INJ_PAIR: dict[str, Any] = {
         (["sensor.cons_night"], {"solar_regime": "none"}),
         (["sensor.inj_night"], _INJ_PAIR),
         (["sensor.cons_night", "sensor.inj_night"], _INJ_PAIR),
+        (["sensor.cons_day", "sensor.cons_night", "sensor.inj_night"], _INJ_PAIR),
+        (["sensor.cons_night", "sensor.inj_day", "sensor.inj_night"], _INJ_PAIR),
+        (["sensor.cons_night", "sensor.inj"], {"solar_regime": "injection"}),
+        (["sensor.cons_day", "sensor.cons_night"], {"solar_regime": "none"}),
+        (
+            ["sensor.cons_day", "sensor.cons_night", "sensor.inj"],
+            {"solar_regime": "injection"},
+        ),
     ],
-    ids=["day", "night", "night-no-solar", "feed-in", "one-of-each"],
+    ids=[
+        "day",
+        "night",
+        "night-no-solar",
+        "feed-in",
+        "one-of-each",
+        "consumption-and-a-half",
+        "a-half-and-feed-in",
+        "a-half-and-one-feed-in-meter",
+        "no-consumption",
+        "nothing",
+    ],
 )
 @pytest.mark.parametrize(
     "energy",
@@ -838,7 +857,9 @@ async def test_the_dead_half_of_a_register_pair_is_named(
     billed. The answer named the feed-in meter for a dead half of the
     consumption pair, which reported every day of the window, and nobody
     without solar or for a dead half of the feed-in pair. With one dead in
-    each pair it named the feed-in one alone."""
+    each pair it named the feed-in one alone, and with one dead beside a
+    whole side that is, only the half: the meter emptying the bill was found
+    once the first was repaired. With no meter recording it named none."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     snap = make_snapshot(energy=energy, injection=_FEED_IN)
     entry = await _entry(

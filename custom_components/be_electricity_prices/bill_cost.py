@@ -248,8 +248,8 @@ async def _silent_meters(
     otherwise. That includes a walk that counted nothing, as either does when
     no day is left to bill, a consumption meter silent the whole window or a
     register pair with one half silent throughout, and takes the fees-only
-    floor."""
-    if "hours_seen" not in breakdown:
+    floor: every meter that recorded nothing is named then."""
+    if not breakdown.get("hours_seen"):
         billed: dict[str, tuple[str, ...]] = {}
         days: set[date] = set()
         await _resolve_daily_kwh(

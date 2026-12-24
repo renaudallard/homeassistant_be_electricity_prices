@@ -210,9 +210,10 @@ async def _resolve_daily_kwh(
     side did not report which the comparison acted on: a silent injection
     side's, billed without their feed-in, a silent consumption side's, left
     out of both, and with neither silent those before the feed-in meter's
-    first reading (:func:`_before_feed_in`); of a refused pair, the days its
-    other half reported. Such a call reads the recorder rather than the memo,
-    which keeps only the kWh.
+    first reading (:func:`_before_feed_in`); where nothing can be billed, for
+    a refused pair or for want of any reading, the whole window, and every
+    meter that recorded none of it is named. Such a call reads the recorder
+    rather than the memo, which keeps only the kWh.
 
     Returns ``None`` when no consumption meter is wired, when either side
     has an uncovered partial register wiring, or when no day is left to bill.
@@ -305,8 +306,6 @@ async def _resolve_daily_kwh(
                         billed[side] = (dead,)
                         # After the other pair's, which can have one too.
                         billed["silent"] = (*billed.get("silent", ()), dead)
-                    if silent_days is not None:
-                        silent_days.update(d or n)
                     return False
                 for day in days:
                     row = out.setdefault(day, [0.0, 0.0, 0.0, 0.0])
@@ -397,7 +396,22 @@ async def _resolve_daily_kwh(
     silent, both, feed_in = _silent_periods(
         reported.get(0), reported.get(2), out.keys()
     )
-    if billed is not None and silent is not None:
+    if billed is not None and not (
+        cons_ok and inj_ok and (out or any(reported.values()))
+    ):
+        # Nothing is billed: a pair was refused for its dead half, or no meter
+        # recorded a day. Each one that recorded none is named, that half
+        # alone where the other side is dead too left the meter that empties
+        # the bill out, and each was silent for the whole window.
+        for slot, side in ((0, "consumption"), (2, "injection")):
+            if slot in reported and not reported[slot]:
+                billed["silent"] = (*billed.get("silent", ()), *billed[side])
+        if silent_days is not None and "silent" in billed:
+            silent_days.update(
+                window_start + timedelta(days=n)
+                for n in range((today - window_start).days + 1)
+            )
+    elif billed is not None and silent is not None:
         slot, other = (0, 2) if silent == "consumption" else (2, 0)
         billed["silent"] = _silent_sensors(
             billed.get(silent, ()), last.get(slot, ()), reported.get(other, set())
