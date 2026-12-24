@@ -13133,6 +13133,43 @@ async def test_a_restart_in_an_outage_keeps_the_credit_of_a_month_with_no_card(
         assert archive.await_count == own.await_count == 2
 
 
+@pytest.mark.parametrize("later_first", [False, True])
+@pytest.mark.parametrize("later", ["corrected", None])
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_restart_brings_back_the_card_read_last(
+    hass: HomeAssistant, later: str | None, later_first: bool
+) -> None:
+    """The entries of one contract each store the months they share. One had
+    March's card read again after a correction; the other had not saved since
+    when Home Assistant restarted, and loading first it brought the old card
+    back for good. A "no card" takes no card's place, whichever is later. The
+    first card was read without the archive, and what says so goes with it."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _monthly_archive_skipped,
+    )
+
+    tup = ("luminus", "luminus_comfy", "wallonia")
+    march = (*tup, "2026-03")
+    _monthly_archive_skipped(hass)[march] = False
+    blobs = []
+    for day, label in ((1, "first"), (2, later)):
+        _monthly_snapshots(hass)[march] = (
+            None if label is None else make_snapshot(publication_label=label)
+        )
+        _monthly_fetched_at(hass)[march] = datetime(2026, 12, day, tzinfo=UTC)
+        blobs.append(rows.monthly_rows_to_store(hass, *tup, [date(2026, 3, 1)]))
+        _monthly_archive_skipped(hass).clear()
+    _monthly_snapshots(hass).clear()
+    _monthly_fetched_at(hass).clear()
+    for blob in reversed(blobs) if later_first else blobs:
+        rows.restore_monthly_rows(hass, *tup, blob)
+    card = _monthly_snapshots(hass)[march]
+    assert card is not None and card.publication_label == (later or "first")
+    assert _monthly_fetched_at(hass)[march].day == (2 if later else 1)
+    assert (march in _monthly_archive_skipped(hass)) is (later is None)
+
+
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_card_asked_again_in_vain_survives_a_restart(
     hass: HomeAssistant,
@@ -13161,8 +13198,12 @@ async def test_a_card_asked_again_in_vain_survives_a_restart(
     with patch.object(sm, "_archived_card_from_github", archive):
         assert await card() == "november"
         archive.side_effect = TimeoutError
+        blob = rows.monthly_rows_to_store(hass, *tup, [november])
         recall_monthly_rows(hass, tup)
+        # Another entry on the contract is reloaded before the answer.
+        rows.restore_monthly_rows(hass, *tup, blob)
         assert await card() == "november"
+        assert archive.await_count == 2
         blob = rows.monthly_rows_to_store(hass, *tup, [november])
         sm._monthly_snapshots(hass).clear()
         sm._monthly_fetched_at(hass).clear()

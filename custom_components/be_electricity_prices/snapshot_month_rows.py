@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
@@ -48,6 +49,7 @@ from .snapshot_codec import (
     _snapshot_to_dict,
 )
 from .snapshot_store import (
+    MONTH_ROW_RECALLED,
     _asked_while_it_ran,
     _monthly_archive_skipped,
     _monthly_fetched_at,
@@ -157,19 +159,21 @@ def restore_monthly_rows(
     """Seed the per-month archive cache from a stored blob, returning the
     number of months restored.
 
-    A row already in the cache is left alone: this process fetched it, which
-    outranks what the last one wrote. A row that no longer parses, or that was
-    written under an older snapshot schema, is dropped rather than migrated,
-    the same healing gate the live snapshot uses, so a parser fix reaches
-    these months as soon as ``_SNAPSHOT_SCHEMA_VERSION`` moves, and so is a
-    marker for a month that had no card, which such a fix can find. And a
-    row for what is now the running month is dropped too: the file may be
-    older than the clock is, and the running month's card must be re-asked
-    whatever the disk says. A row written as provisional comes back
-    provisional, with the time it was cached, so the month cache asks for it
-    again on its TTL. A marker does the same, however old: dropped, the month
-    counted as never asked, and an entry restarted while its supplier or the
-    archive was away went without the welcome credit until they answered.
+    A card already in the cache stays unless the one stored was read later:
+    the entries of one contract share the cache and each stores it, and the
+    first to load may have saved before a card was corrected. A row that no
+    longer parses, or that was written under an older snapshot schema, is
+    dropped rather than migrated, the same healing gate the live snapshot
+    uses, so a parser fix reaches these months as soon as
+    ``_SNAPSHOT_SCHEMA_VERSION`` moves, and so is a marker for a month that had
+    no card, which such a fix can find. And a row for what is now the running
+    month is dropped too: the file may be older than the clock is, and the
+    running month's card must be re-asked whatever the disk says. A row
+    written as provisional comes back provisional, with the time it was
+    cached, so the month cache asks for it again on its TTL. A marker does the
+    same, however old: dropped, the month counted as never asked, and an entry
+    restarted while its supplier or the archive was away went without the
+    welcome credit until they answered.
     """
     today = dt_util.now().date()
     cache = _monthly_snapshots(hass)
@@ -183,15 +187,14 @@ def restore_monthly_rows(
         except ValueError:
             continue
         cache_key = (supplier, contract, region, month_id)
-        if cache_key in cache:
-            continue
+        stamp: datetime | None = None
+        with suppress(KeyError, TypeError, ValueError):
+            stamp = datetime.fromisoformat(data["_cached_at"])
         if data.get("_absent"):
+            if cache_key in cache or stamp is None:
+                continue
             # An updated extractor may be able to find a previously missing card.
             if data.get("_schema_version") != _SNAPSHOT_SCHEMA_VERSION:
-                continue
-            try:
-                stamp = datetime.fromisoformat(data["_cached_at"])
-            except (KeyError, TypeError, ValueError):
                 continue
             if _asked_while_it_ran(stamp, month, today):
                 continue
@@ -203,6 +206,14 @@ def restore_monthly_rows(
             cache[cache_key] = None
             stamped[cache_key] = stamp
         else:
+            held_at = stamped.get(cache_key)
+            if cache.get(cache_key) is not None and (
+                stamp is None
+                or held_at is None
+                or held_at == MONTH_ROW_RECALLED
+                or stamp <= held_at
+            ):
+                continue
             try:
                 snap = _snapshot_from_dict(data)
             except (KeyError, ValueError, TypeError) as err:
@@ -213,11 +224,10 @@ def restore_monthly_rows(
             if data.get("_provisional") is True:
                 snap = replace(snap, provisional=True)
             cache[cache_key] = snap
-            try:
-                stamped[cache_key] = datetime.fromisoformat(data["_cached_at"])
-            except (KeyError, TypeError, ValueError):
-                stamped[cache_key] = dt_util.utcnow()
+            stamped[cache_key] = stamp or dt_util.utcnow()
         if data.get("_archive_skipped") is True:
             _monthly_archive_skipped(hass)[cache_key] = False
+        else:
+            _monthly_archive_skipped(hass).pop(cache_key, None)
         restored += 1
     return restored
