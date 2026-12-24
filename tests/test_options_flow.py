@@ -12106,6 +12106,10 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _monthly_fetched_at,
+        _monthly_snapshots,
+    )
 
     freezer.move_to("2026-10-05 12:00:00+02:00")
     entry = make_entry(
@@ -12175,6 +12179,45 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
     # 205 of 365 days of 200 EUR, on both paths.
     assert engine == pytest.approx(200.0 * 205 / 365, abs=0.02)
     assert fallback == pytest.approx(engine, abs=0.02)
+
+    # The own contract, quoted on its own facts, off the card it was signed on
+    # and not today's, which grants the 200 EUR.
+    march = ("eneco", "power_fix", "wallonia", "2026-03")
+
+    async def _own_page(granted: float, archive: bool) -> float:
+        _monthly_snapshots(hass)[march] = replace(
+            coord._snapshot, welcome_credit_eur=granted
+        )
+        _monthly_fetched_at(hass)[march] = dt_util.utcnow()
+        fake = replace(
+            EXTRACTORS["eneco"],
+            fetch_for_month=AsyncMock(return_value=None),
+            # Or one that begins after the window does.
+            archive_covers=lambda _c, _r, month: archive or month.month > 1,
+        )
+        with patch.dict(EXTRACTORS, {"eneco": fake}):
+            placeholders = await _drive_compare(
+                hass,
+                entry,
+                other_snap=replace(coord._snapshot, welcome_credit_eur=200.0),
+                other_supplier="eneco",
+                other_contract="power_fix",
+            )
+        return float(placeholders["compare_ytd"])
+
+    with (
+        patch(
+            "custom_components.be_electricity_prices.energy_meters._recorder_deltas",
+            new=_fake_deltas,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.energy_meters._live_today_kwh",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        for archive in (True, False):
+            credit = await _own_page(0.0, archive) - await _own_page(35.0, archive)
+            assert credit == pytest.approx(35.0 * 205 / 365, abs=0.02)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

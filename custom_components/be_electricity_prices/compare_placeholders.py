@@ -898,19 +898,19 @@ class _PlaceholdersMixin(OptionsFlow):
             # capacity tariff, so it is kept here too, by day of the year as
             # they bill it.
             #
-            # The own row is the household's actual year, so it is priced the
-            # way the current_year_cost sensor prices it, on the coordinator's
-            # own spots, whichever model the quoted side needs. One rate times
-            # the window's kWh put it off the sensor beside it: 280 EUR under
-            # it on a year that left a fixed contract for a dynamic one in May,
-            # and 1920,87 against 1751,84 on a fixed card signed in a past
-            # month. Only the quoted side stays the what-if it was.
+            # The own row is the household's actual year, priced as the
+            # current_year_cost sensor prices it whichever model the quoted
+            # side needs. One rate times the window's kWh put it 280 EUR under
+            # that sensor on a year that left a fixed contract for a dynamic one
+            # in May, and 169 EUR over it on a card signed in a past month.
             current_ytd: float | None
             try:
                 current_ytd = await _own_year()
             except Exception:  # degrade to '-'
                 current_ytd = None
-            credited = _signed_as(other_snap, target_entry)
+            credited = hh.signing_snapshot
+            if not own_contract:
+                credited = _signed_as(other_snap, target_entry)
             compare_ytd = _annual_bill(
                 other_snap,
                 target_entry,
@@ -927,10 +927,10 @@ class _PlaceholdersMixin(OptionsFlow):
                 fee_proration=fee_proration,
                 prosumer_proration=month_proration,
                 meter=meter,
-                # Credited as the engine credits a candidate: off the card it
-                # prints today, as if signed when the household signed its
-                # own contract. Started today, the credit accrued one day of
-                # the window while the own row beside it had all of them.
+                # Credited as the engine credits it: the own contract off the
+                # card it was signed on, a candidate off the card it prints
+                # today, as if signed on the same day. Started today, the credit
+                # accrued one day of the window, the own row's all of them.
                 welcome_credit_eur=_ytd_welcome_credit(
                     other_snap,
                     credited,
