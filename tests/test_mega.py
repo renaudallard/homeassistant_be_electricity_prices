@@ -3056,6 +3056,10 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
         ("mega_smart_fixed", "wallonia", "2022-05-01", "2026-03-01", "2022-05-01"),
         ("mega_smart_fixed", "wallonia", "2022-05-01", None, None),
         ("mega_smart_fixed", "wallonia", "2023-08-01", None, "2023-08-01"),
+        # Off the market on 30 October 2026, its October card the last.
+        ("mega_offpeak_fixed", "wallonia", "2025-06-01", "2026-10-15", "2026-10-01"),
+        ("mega_offpeak_fixed", "wallonia", "2025-06-01", "2026-11-15", None),
+        ("mega_offpeak_fixed", "wallonia", "2026-03-10", "2026-11-15", "2026-03-10"),
     ],
 )
 def test_a_contract_older_than_its_product_is_credited_from_the_card_it_moved_to(

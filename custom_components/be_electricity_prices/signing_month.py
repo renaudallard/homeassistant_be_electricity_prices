@@ -48,7 +48,12 @@ from .const import (
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
 )
-from .providers import credits_renewals, feed_in_floor_from, first_card
+from .providers import (
+    after_last_card,
+    credits_renewals,
+    feed_in_floor_from,
+    first_card,
+)
 from .providers.base import SupplierSnapshot
 
 
@@ -109,7 +114,8 @@ def credited_from(entry: ConfigEntry) -> date | None:
     household supplied by Mega since 2022 that took Zen Fixed, first sold in
     February 2026, on March's card is owed that card's discount fourteen months
     from March. A later card may be a renewal's, which is owed nothing, but on a
-    product credited then too (``Contract.credit_on_renewal``).
+    product credited then too (``Contract.credit_on_renewal``). A month past a
+    withdrawn product's last card is none it was chosen in, and says nothing.
 
     Read off the household's own contract, for a candidate on the comparison
     page too: each is credited as if signed when it signed its own."""
@@ -119,12 +125,15 @@ def credited_from(entry: ConfigEntry) -> date | None:
     if began is None or signed is None:
         return began
     own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
-    if signed > began and credits_renewals(*own):
+    chosen = signed > began and not after_last_card(*own, signed)
+    if chosen and credits_renewals(*own):
         return signed
     first = first_card(*own, data.get(CONF_REGION, ""))
     if first <= began:
         return began
-    return signed if first <= signed < first.replace(year=first.year + 1) else None
+    if chosen and first <= signed < first.replace(year=first.year + 1):
+        return signed
+    return None
 
 
 def signing_month_of(data: Mapping[str, Any]) -> date | None:

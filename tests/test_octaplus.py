@@ -2130,6 +2130,10 @@ def test_only_a_card_with_impact_prices_stores_them() -> None:
         ("octaplus_fixed", "wallonia", "2023-05-01", "2026-06-01", "2026-06-01"),
         # Signed the month before the supply began.
         ("octaplus_fixed", "wallonia", "2026-08-12", "2026-07-01", "2026-08-12"),
+        # Withdrawn on 1 October 2026: a later month has no card to choose.
+        ("octaplus_fixed", "wallonia", "2024-03-10", "2026-11-20", "2024-03-10"),
+        ("octaplus_flux", "wallonia", "2025-10-05", "2026-10-10", "2025-10-05"),
+        ("octaplus_flux", "wallonia", "2025-05-10", "2026-10-10", None),
     ],
 )
 def test_a_contract_older_than_its_product_is_given_no_note(
@@ -2139,7 +2143,8 @@ def test_a_contract_older_than_its_product_is_given_no_note(
     listed since July 2025. Dated before, a contract had no card to stand on
     and was credited what the last one grants, 180 and 110 EUR. One that typed
     the card it is on since is given that card's, a year from its month: OCTA+
-    grants it to the customers it already had too."""
+    grants it to the customers it already had too. A month typed after the last
+    card moved the 110 EUR due on 5 October 2026 to October 2027."""
     card = make_snapshot(
         supplier="octaplus", contract=contract, welcome_credit_eur=180.0
     )
