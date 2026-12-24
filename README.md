@@ -1199,7 +1199,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   your entries downloaded and never download one themselves, while the daily
   ranking below downloads them, at most once a month, for an entry with an
   ENTSO-E key or the keyless setting. A card priced without its profile says
-  so: an energy index is then priced on the plain monthly mean and a feed-in
+  so: an energy index is then priced on the plain monthly mean (its year to
+  date on the profile your own contract uses, where it has one) and a feed-in
   one on the figure its card prints, the one-off quote's note names it, and
   the ranking tags the row `NO PROFILE`. Without either source no profile
   would help, since there is no day-ahead to weigh: every feed-in that settles

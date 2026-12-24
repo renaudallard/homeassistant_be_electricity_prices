@@ -8785,6 +8785,7 @@ async def _compare_placeholders(
     api_key: str | None = None,
     solar_regime: str | None = None,
     direct_debit: bool = False,
+    quarter_hourly: bool | None = None,
     fetch_error: Exception | None = None,
 ) -> dict[str, str]:
     """Drive the 1:1 compare branch to its result step and return every
@@ -8795,7 +8796,8 @@ async def _compare_placeholders(
     reshapes a token is exactly what a per-field assertion misses.
 
     ``fetch_error`` is raised by the target's fetch in place of returning
-    ``target_snapshot``.
+    ``target_snapshot``. ``quarter_hourly`` is the settlement asked for, the
+    entry's own where None.
     """
     from dataclasses import replace
 
@@ -8819,9 +8821,10 @@ async def _compare_placeholders(
             result["flow_id"], {"contract": contract}
         )
         if result["step_id"] == "compare_settlement":
+            if quarter_hourly is None:
+                quarter_hourly = bool(entry.data.get("quarter_hourly", False))
             result = await hass.config_entries.options.async_configure(
-                result["flow_id"],
-                {"quarter_hourly": bool(entry.data.get("quarter_hourly", False))},
+                result["flow_id"], {"quarter_hourly": quarter_hourly}
             )
         result = await _answer_direct_debit(hass, result, direct_debit)
         if result["step_id"] == "compare_meter":

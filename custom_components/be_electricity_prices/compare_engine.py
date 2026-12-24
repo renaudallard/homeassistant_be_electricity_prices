@@ -48,7 +48,6 @@ from homeassistant.util import dt as dt_util
 from .compare_household import _HouseholdMixin, _meters_rewired
 from .compare_inputs import (
     _candidate_label,
-    _coordinator_rlp_index_weights,
     _coordinator_rlp_weights,
     _coordinator_spp_weights,
     _effective_regime,
@@ -71,6 +70,7 @@ from .const import (
     SPOT_PRICED_CONTRACT_KINDS,
 )
 from .coordinator_persist import settings_digest
+from .coordinator_profiles import month_index_weights
 from .energy_meters import memoise_meter_reads, meter_settings, noting_failed_reads
 from .flow_contracts import (
     _contract_kind,
@@ -393,8 +393,16 @@ class _SweepEngine(_HouseholdMixin):
                     billed_peak_kw=hh.peak_kw,
                     monthly_peaks=hh.monthly_peaks,
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, snap
+                    rlp_index_weights=await month_index_weights(
+                        self.hass,
+                        session,
+                        get_extractor(supplier),
+                        contract,
+                        target_entry,
+                        resolved,
+                        hh.ytd_from,
+                        today,
+                        coord.quoted_rlp_weights,
                     ),
                     # On the card the walk bills, resolved for the row: a Bolt
                     # variable card credits figures per register only once its

@@ -41,11 +41,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -53,7 +54,9 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER, DOMAIN
 from .month_registers import RegisterSource, registers_for
 from .providers import EnergyRates, SupplierSnapshot
+from .providers.base import SupplierExtractor
 from .snapshot_codec import _MigratingStore
+from .snapshot_months import month_row
 from .snapshot_store import cached_month_card
 from .spot_stats import (
     _energy_is_rlp_indexed,
@@ -109,6 +112,42 @@ def month_rlp_blend(
             return _rlp_blend_for(leg)
         month = (month + timedelta(days=32)).replace(day=1)
     return None
+
+
+async def month_index_weights(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    entry: ConfigEntry,
+    snapshot: SupplierSnapshot,
+    start: date,
+    end: date,
+    held: Callable[[str], RlpWeights | None],
+) -> RlpWeights | None:
+    """The load curve the months of ``contract`` from ``start`` to ``end`` are
+    indexed on (:func:`month_rlp_blend`), as ``held`` gives it by blend, for a
+    walk that is not the entry's own: an earlier contract's, or a card a
+    comparison quotes.
+
+    That index belongs to the card, not to the household: Eneco's Belpex-RLP-M
+    is the equal mean of the three regional curves, energie.be's Belpex_RLP the
+    column-weighted one, Energy Knights' and Trevion's the Fluvius curve alone,
+    and all of them sit in one Flanders ranking. ``None`` where no card names
+    one or nothing holds it, which leaves the walk the household's own curve,
+    or the plain mean where the entry holds none.
+
+    Where ``snapshot``, the card priced today, names none, the months' cards
+    are read first, which the walk handed this curve reads after it.
+    """
+    region = entry.data.get(CONF_REGION, "")
+    month = start.replace(day=1)
+    while month <= end and not _energy_is_rlp_indexed(snapshot.energy):
+        await month_row(hass, session, extractor, contract, region, month, entry)
+        month = (month + timedelta(days=32)).replace(day=1)
+    data = {CONF_SUPPLIER: extractor.id, CONF_CONTRACT: contract, CONF_REGION: region}
+    blend = month_rlp_blend(hass, data, snapshot, snapshot.energy, start, end)
+    return held(blend) if blend else None
 
 
 class _ProfilesMixin:
@@ -338,11 +377,13 @@ class _ProfilesMixin:
 
         A card is billed on the index its own card names, so the compare page
         asks for the blend of the side it is pricing rather than reading the
-        entry's own. ``None`` means this process has not loaded that reduction,
-        and the caller falls back to the plain arithmetic mean exactly as an
-        entry with no profile at all does: a foreign blend is a different index,
-        not a coarser one, and standing in for it understates or overstates
-        that card alone.
+        entry's own. ``None`` means this process has not loaded that reduction.
+        A yearly figure then falls back to the plain arithmetic mean exactly as
+        an entry with no profile at all does: a foreign blend is a different
+        index, not a coarser one, and standing in for it understates or
+        overstates that card alone. A walk of the days billed takes the
+        household's own curve, where the entry holds one
+        (:func:`month_index_weights`).
 
         The entry's own blend answers from ``_rlp_weights`` when the map has
         not been filled, so asking for it is never worse than reading that

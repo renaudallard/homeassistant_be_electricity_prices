@@ -1127,9 +1127,7 @@ async def test_the_compare_page_weights_a_card_on_its_own_blend(
     row priced most of them on an index their card never names: measured on the
     August 2026 Belgian day-ahead curve the reductions stood 2,2 EUR/MWh apart,
     which is enough to reorder neighbouring rows."""
-    from custom_components.be_electricity_prices.compare_inputs import (
-        _coordinator_rlp_index_weights,
-    )
+    from custom_components.be_electricity_prices import coordinator_profiles
     from custom_components.be_electricity_prices.providers._rates import (
         SpotMonthlyRates,
     )
@@ -1160,12 +1158,31 @@ async def test_the_compare_page_weights_a_card_on_its_own_blend(
         ("columns", 2.0),
         ("flanders", 3.0),
     )
-    for blend, value in cards:
-        weights = _coordinator_rlp_index_weights(entry, _card(blend))  # type: ignore[arg-type]
-        assert weights == {(9, 15, 10): value}
-    plain = SimpleNamespace(energy=SpotMonthlyRates(factor=1.0, base=0.0))
-    assert _coordinator_rlp_index_weights(entry, plain) is None  # type: ignore[arg-type]
-    assert _coordinator_rlp_index_weights(entry, None) is None
+    with patch.object(coordinator_profiles, "month_row", AsyncMock()) as read:
+
+        async def quoted(card: Any) -> Any:
+            return await coordinator_profiles.month_index_weights(
+                hass,
+                None,  # type: ignore[arg-type]
+                SimpleNamespace(id="mega"),  # type: ignore[arg-type]
+                "mega_smart_flex",
+                entry,
+                card,
+                date(2026, 8, 5),
+                date(2026, 9, 20),
+                coord.quoted_rlp_weights,
+            )
+
+        for blend, value in cards:
+            assert await quoted(_card(blend)) == {(9, 15, 10): value}
+        # Only a card naming none has its months read for one that does.
+        assert read.await_count == 0
+        plain = SimpleNamespace(energy=SpotMonthlyRates(factor=1.0, base=0.0))
+        assert await quoted(plain) is None
+    assert [call.args[5] for call in read.await_args_list] == [
+        date(2026, 8, 1),
+        date(2026, 9, 1),
+    ]
 
 
 async def test_the_tick_prices_energy_on_the_rlp_mean_and_injection_on_the_plain_one(

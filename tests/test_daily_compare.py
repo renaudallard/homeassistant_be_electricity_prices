@@ -40,6 +40,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
+from custom_components.be_electricity_prices import compare_engine
 from custom_components.be_electricity_prices.compare_table import (
     DailyCompare,
     RankedRow,
@@ -66,6 +67,17 @@ _HOME = SimpleNamespace(
     ytd_kwh=3400.0,
     signing_unread=None,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_month_curve() -> Any:
+    """The year-to-date pass reads the profile a candidate's months name off
+    their cards, which the stub extractors here have none of
+    (test_compare_profiles.py prices with one)."""
+    with patch.object(
+        compare_engine, "month_index_weights", AsyncMock(return_value=None)
+    ):
+        yield
 
 
 async def _past_progress(hass: Any, result: Any) -> Any:
@@ -109,10 +121,11 @@ def _coord(
 
 
 def _coord_with_spots(spots: dict[datetime, float]) -> SimpleNamespace:
-    """The only thing the year-to-date pass asks a coordinator for."""
+    """The only things the year-to-date pass asks a coordinator for."""
     return SimpleNamespace(
         _historical_spots=spots,
         _historical_spot_quarters={},
+        quoted_rlp_weights=lambda _blend: None,
     )
 
 
@@ -231,8 +244,6 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
     The coordinator hands the same function ``coord._snapshot``, so the page
     hands it the raw card too.
     """
-    from custom_components.be_electricity_prices import compare_engine
-
     entry = MockConfigEntry(domain=DOMAIN, data={"supplier": "eneco", "contract": "x"})
     entry.add_to_hass(hass)
     engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
@@ -271,9 +282,6 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
         patch.object(
             compare_engine, "_coordinator_rlp_weights", lambda *_a, **_k: None
         ),
-        patch.object(
-            compare_engine, "_coordinator_rlp_index_weights", lambda *_a, **_k: None
-        ),
     ):
         await engine.fill_ytd_column(sweep, None)
 
@@ -295,8 +303,6 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
     not be priced. The number was being computed at the top of the pass, to
     warm the month cache, and thrown away.
     """
-    from custom_components.be_electricity_prices import compare_engine
-
     entry = MockConfigEntry(domain=DOMAIN, data={"supplier": "eneco", "contract": "x"})
     entry.add_to_hass(hass)
     engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
@@ -359,7 +365,6 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
     an ex-VAT card's running month carried fees short of VAT: one row, two
     answers, in a column the table sorts.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.providers._rates import ImpactRates
     from custom_components.be_electricity_prices.providers.base import TaxOverlay
     from custom_components.be_electricity_prices.snapshot_resolve import (
@@ -471,7 +476,6 @@ async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
     two could never be equal, and no candidate row ever printed a figure for
     exactly the households the option exists for.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.cohort import ytd_window_start
     from tests import make_snapshot
 
@@ -598,7 +602,6 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
     and it billed them at its fees alone. Its column is left blank.
     """
     from custom_components.be_electricity_prices import (
-        compare_engine,
         contract_periods,
     )
     from custom_components.be_electricity_prices.cohort import ytd_window_start
@@ -758,7 +761,6 @@ async def test_the_running_month_does_not_split_the_year_to_date_column(
     every month and for good between a Mega and an Eneco household. A closed
     month a candidate cannot replay still keeps its figure out.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.cohort import ytd_window_start
     from tests import make_snapshot
 
@@ -900,7 +902,6 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
     the cache with a key, none without a source, whose cache can only be an
     earlier contract's. Only the candidates drop a keyless entry's stale one.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.providers._rates import ImpactRates
     from tests import make_snapshot
 
@@ -998,7 +999,6 @@ async def test_a_spot_priced_row_takes_a_figure_once_the_window_s_spots_are_held
     """A dynamic household's alternatives are all spot-priced, and the pass
     skipped every one: the box filled its own row alone. The one-off quote
     replays the same pair on the day-ahead the entry holds."""
-    from custom_components.be_electricity_prices import compare_engine
     from tests import make_snapshot
 
     freezer.move_to("2026-03-20T12:00:00+01:00")
@@ -1087,7 +1087,6 @@ async def test_the_pass_reads_the_meter_once_for_every_candidate(
     memoised it, so pricing N candidates against one household made N+1
     identical full-window queries in a job that runs nightly and unattended.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.energy_meters import (
         _sum_hourly_kwh,
         memoise_meter_reads,
@@ -2096,7 +2095,6 @@ async def test_a_card_published_as_images_is_priced_from_the_archive_reading(
     broken, where a stale reading would be the wrong answer, which is why the
     fallback tests the exception type rather than its message.
     """
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.providers.base import (
         CardNotReadableError,
         ExtractorError,
@@ -2414,7 +2412,6 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
     card for good, so they hold no card of their own. Left out of the own
     contract's baseline, every candidate covering November missed it and
     lost its year-to-date figure. A product still sold is unchanged."""
-    from custom_components.be_electricity_prices import compare_engine
     from custom_components.be_electricity_prices.providers._rates import FixedRates
     from custom_components.be_electricity_prices.snapshot_store import (
         _monthly_snapshots,
@@ -2488,15 +2485,12 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
             compare_engine, "_coordinator_rlp_weights", lambda *_a, **_k: None
         ),
         patch.object(
-            compare_engine, "_coordinator_rlp_index_weights", lambda *_a, **_k: None
-        ),
-        patch.object(
             compare_engine, "_coordinator_spp_weights", lambda *_a, **_k: None
         ),
     ):
         rows = await engine.fill_ytd_column(
             sweep,
-            SimpleNamespace(_historical_spots={}, _historical_spot_quarters={}),
+            _coord_with_spots({}),
         )
     assert {row.label: row.ytd for row in rows} == {
         "Mega": 700.0,

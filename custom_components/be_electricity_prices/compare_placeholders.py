@@ -45,7 +45,6 @@ from .cohort import _signed_in
 from .compare_engine import _SweepEngine
 from .compare_household import _meters_rewired
 from .compare_inputs import (
-    _coordinator_rlp_index_weights,
     _coordinator_rlp_weights,
     _coordinator_spp_weights,
     _detached_spot_view,
@@ -89,6 +88,7 @@ from .const import (
     SOLAR_REGIME_INJECTION,
     SPOT_PRICED_CONTRACT_KINDS,
 )
+from .coordinator_profiles import month_index_weights
 from .first_year import first_year_volume
 from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
@@ -776,11 +776,8 @@ class _PlaceholdersMixin(OptionsFlow):
             # prices both sides. A no-op for monthly-indicative contracts.
             hist_spots = coord._historical_spots
             # The slots go with them, or a floored feed-in formula would be
-            # replayed here off the hour mean while the annual row printed
-            # right above it credits each slot. Unreachable today, this
-            # block needs an archive-capable pair and the only supplier
-            # that floors exposes no archive, and threaded so it stays
-            # unreachable rather than latent.
+            # replayed off the hour mean where the annual row above credits
+            # each slot.
             hist_quarters = coord._historical_spot_quarters
             # The cache of an entry with no source that stops short of the
             # window is what a contract it held earlier left: it would credit
@@ -832,7 +829,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 hist_quarters = {**coord._historical_spot_quarters, **hist_quarters}
             if spot_priced and not _spots_cover(hist_spots, ytd_from, today_local):
                 archive_capable = False
-        if archive_capable and other_card is not None and current_snapshot is not None:
+        if archive_capable and other_card and other_snap and current_snapshot:
             try:
                 current_ytd_val = await _own_year()
                 compare_ytd_val = await _compute_current_year_cost(
@@ -851,12 +848,18 @@ class _PlaceholdersMixin(OptionsFlow):
                     billed_peak_kw=peak_kw,
                     monthly_peaks=hh.monthly_peaks,
                     # The household's profile for the load shape, the quoted
-                    # card's own blend for the index it settles on. This pair
-                    # is the whole point of the argument: the two rows sit side
-                    # by side and the delta between them is what the page says.
+                    # months' own for the index they settle on.
                     rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    rlp_index_weights=_coordinator_rlp_index_weights(
-                        self.config_entry, other_snap, own=own_contract
+                    rlp_index_weights=await month_index_weights(
+                        self.hass,
+                        session,
+                        other_extractor,
+                        self._compare[CONF_CONTRACT],
+                        target_entry,
+                        other_snap,
+                        ytd_from,
+                        today_local,
+                        coord.quoted_rlp_weights,
                     ),
                     spp_weights=_coordinator_spp_weights(
                         self.config_entry, other_snap, own_entry=None

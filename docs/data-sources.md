@@ -1205,7 +1205,8 @@ and 135,66 (`flanders`) EUR/MWh, against a plain arithmetic mean of 129,32. All
 three sit in a single Flanders ranking, so reading the entry's own for every row
 priced most of them 2,2 EUR/MWh away from what they bill, which is enough to
 reorder neighbouring rows on a page whose whole job is the order.
-`_coordinator_rlp_index_weights` therefore looks up the quoted card's blend, and
+`month_index_weights` (`coordinator_profiles.py`) therefore looks up the blend the
+quoted contract's own months name, and
 `_ytd_hourly_energy` takes it as `rlp_index_weights` beside the household's own
 `rlp_weights`: the first is the published index a month leg resolves against,
 the second is the load shape a compensation net is spread over and a bi-hourly
@@ -1213,8 +1214,10 @@ day split by. The entry's own bill wants the same curve for both unless an earli
 month was billed on a card naming another profile than the one priced today, or
 the only one to name any (Luminus BasicFlex, October 2026): `month_rlp_blend`
 reads it off the month cards for every path that prices those months, the tick's
-walks and the comparison's own row, the own contract quoted against itself included
-(`walk_index_weights`), the backfill, bill_cost and energy_rate. An
+walks and the comparison's own row (`walk_index_weights`), the backfill, bill_cost
+and energy_rate, and `month_index_weights` for the cards a comparison quotes, the own
+contract quoted against itself included: a switch recorded this year leaves its row
+the months since, and another settlement another index. An
 earlier contract after a recorded supplier switch is priced the same way, live
 (`price_previous_periods`, `contract_periods.py`) and in the backfill, whose
 context carries the two as `rlp_index_weights` and `rlp_weights`
@@ -1230,17 +1233,19 @@ their month means on carry those curves (`_detached_spot_view`,
 nothing holds the blend the quote falls back to the plain arithmetic mean, the
 same answer an entry with no profile at all gets, and says so: the one-off
 quote's note names the card and the ranking tags its row `NO PROFILE`
-(`profile_missing`). The dialog never downloads; the nightly ranking fetches
-every blend, one download for all of them, before it prices, and never twice
-inside the refresh window. It does so only for an entry with a day-ahead source:
+(`profile_missing`). Its year to date is then weighted on the household's own
+curve, where the entry holds one. The dialog never downloads; the nightly
+ranking fetches every blend, one download for all of them, before it prices,
+and never twice inside the refresh window. It does so only for an entry with a day-ahead source:
 without one no month index is resolved whatever curve is held, so a row is never
 tagged for a missing profile there; the page says once that every
 month-indexed feed-in is credited at its printed figure (`IndexGaps`,
 `compare_table.py`).
 
-All four `_compute_current_year_cost` call sites in `compare_flow.py` pass it,
-the household's own rows included, where it says the same thing as the default
-it would fall back to. That uniformity is the guard:
+All four `_compute_current_year_cost` call sites of the comparison pages
+(`compare_engine.py`, `compare_placeholders.py`) pass it, the household's own
+rows included, where it says the same thing as the default it would fall back
+to. That uniformity is the guard:
 `test_every_compare_year_to_date_call_passes_the_profiles` reads the source and
 holds every call to the list, and it is what caught the one-off quote page still
 pricing its target row on the household's blend after the ranking page had been

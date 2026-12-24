@@ -45,6 +45,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.be_electricity_prices import coordinator_profiles
 from custom_components.be_electricity_prices.compare_table import (
     DailyCompare,
     IndexGaps,
@@ -62,6 +63,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     InjectionRates,
     SpotMonthlyRates,
     VariableRates,
+)
+from custom_components.be_electricity_prices.snapshot_store import (
+    _month_key,
+    _monthly_snapshots,
 )
 from tests import make_entry
 from tests.test_options_flow import _real_coordinator, _stub_snapshot
@@ -153,7 +158,6 @@ async def test_a_quoted_card_is_weighted_on_the_installation_s_curve(
     installation did: the quoted card is weighted on that curve, not priced on
     the plain mean."""
     from custom_components.be_electricity_prices.compare_inputs import (
-        _coordinator_rlp_index_weights,
         _own_rlp_index_weights,
     )
     from custom_components.be_electricity_prices.spot_stats import (
@@ -172,10 +176,8 @@ async def test_a_quoted_card_is_weighted_on_the_installation_s_curve(
     assert weighted != pytest.approx(_mean_of_month(spots, 2026, 9))
     assert await household.spot_for(card) == pytest.approx(weighted)
     assert household.index_gaps(card) == IndexGaps()
-    # The year to date of a quoted card reads the same curve; the household's
-    # own row takes what its sensor's walk takes, here none.
+    # The household's own row takes what its sensor's walk takes, here none.
     entry = coord.entry
-    assert _coordinator_rlp_index_weights(entry, card) == _EVENING
     assert _own_rlp_index_weights(entry) is None
     coord._walk_rlp_blend = "flanders"
     coord._rlp_blend_weights = {"flanders": _EVENING}
@@ -742,23 +744,114 @@ async def test_the_year_to_date_of_a_quoted_card_reads_the_installation_s_curve(
     assert walked == [None, _EVENING]
 
 
-async def test_the_own_contract_is_weighted_alike_on_both_sides(
-    hass: HomeAssistant, freezer: Any
+@pytest.mark.parametrize(
+    ("supplier", "contract", "own_walk"),
+    [
+        ("luminus", "luminus_basicflex", "columns"),
+        # A switch recorded in December: the entry's own months are those
+        # since, the quoted side's the whole year.
+        ("luminus", "luminus_basicflex", None),
+        # Another contract's household.
+        ("eneco", "power_fix", None),
+    ],
+)
+async def test_a_quoted_month_is_weighted_on_the_profile_its_card_named(
+    hass: HomeAssistant,
+    freezer: Any,
+    supplier: str,
+    contract: str,
+    own_walk: str | None,
 ) -> None:
-    """An earlier card of the own contract named a load profile and today's
-    names none (Luminus BasicFlex, October 2026). Its own row weighted that
-    month and the same contract on the other side did not: 0,44 to 0,96 EUR
-    apart for a bill quoted against itself."""
+    """An earlier card of BasicFlex named a load profile and today's names
+    none (October 2026). The household's own row weighted that month and the
+    same contract on the other side did not: 0,44 to 0,96 EUR apart for a bill
+    quoted against itself."""
     from custom_components.be_electricity_prices import ytd_cost
     from tests.test_options_flow import _compare_placeholders
 
     freezer.move_to("2026-12-20 12:00:00+01:00")
-    entry = make_entry(supplier="luminus", contract="luminus_basicflex", api_key="key")
+    _profile_cache(hass)[("rlp", 2026, "columns")] = (_EVENING, dt_util.utcnow())
+    entry = make_entry(supplier=supplier, contract=contract, api_key="key")
     entry.add_to_hass(hass)
-    card = _stub_snapshot("luminus", "luminus_basicflex", 0.18)
+    coord = _real_coordinator(hass, entry, _stub_snapshot(supplier, contract, 0.18))
+    coord._walk_rlp_blend = own_walk
+    if own_walk is not None:
+        coord._rlp_blend_weights = {own_walk: _EVENING}
+    entry.runtime_data = coord
+    walked: list[Any] = []
+    read: list[date] = []
+
+    async def walk(*_a: Any, rlp_index_weights: Any = None, **_k: Any) -> float:
+        walked.append(rlp_index_weights)
+        return 100.0
+
+    async def month_row(*args: Any, **_k: Any) -> Any:
+        # Read off the archive here for the first time, October's naming the
+        # profile.
+        month = args[5]
+        read.append(month)
+        card = _stub_snapshot("luminus", "luminus_basicflex", 0.18)
+        if month.month == 10:
+            card = replace(
+                card,
+                energy=VariableRates(
+                    current=0.2,
+                    month_indexed=True,
+                    rlp_indexed=True,
+                    rlp_blend="columns",
+                ),
+            )
+        key = _month_key("luminus", "luminus_basicflex", args[4], month)
+        _monthly_snapshots(hass)[key] = card
+        return card
+
+    with (
+        patch.object(ytd_cost, "_compute_current_year_cost", walk),
+        patch.object(coordinator_profiles, "month_row", month_row),
+    ):
+        await _compare_placeholders(
+            hass,
+            entry,
+            supplier="luminus",
+            contract="luminus_basicflex",
+            target_snapshot=_stub_snapshot("luminus", "luminus_basicflex", 0.18),
+            meter="mono",
+        )
+    assert walked == [None if own_walk is None else _EVENING, _EVENING]
+    assert read == [date(2026, month, 1) for month in range(1, 13)]
+
+
+async def test_another_settlement_of_the_own_card_takes_the_curve_it_names(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A Bolt household settled on the quarter-hour quotes its own card's
+    variable settlement. Its own walk names no profile, so the months' register
+    indices were taken on none: 4,31 EUR under what the same home pays on it,
+    and up to 28 under after a quarter settled."""
+    from custom_components.be_electricity_prices import ytd_cost
+    from tests.test_options_flow import _compare_placeholders
+
+    freezer.move_to("2026-10-20 12:00:00+02:00")
+    _profile_cache(hass)[("rlp", 2026, "columns")] = (_EVENING, dt_util.utcnow())
+    entry = make_entry(
+        supplier="bolt",
+        contract="bolt_variable",
+        api_key="key",
+        meter="dynamic",
+        quarter_hourly=True,
+    )
+    entry.add_to_hass(hass)
+    card = replace(
+        _stub_snapshot("bolt", "bolt_variable", 0.18),
+        energy=VariableRates(
+            current=0.2, quarter_indexed=True, rlp_indexed=True, rlp_blend="columns"
+        ),
+    )
     coord = _real_coordinator(hass, entry, card)
-    coord._walk_rlp_blend = "columns"
-    coord._rlp_blend_weights = {"columns": _EVENING}
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    coord._historical_spots = {
+        first + timedelta(hours=h): 0.05 for h in range(293 * 24)
+    }
     entry.runtime_data = coord
     walked: list[Any] = []
 
@@ -770,12 +863,13 @@ async def test_the_own_contract_is_weighted_alike_on_both_sides(
         await _compare_placeholders(
             hass,
             entry,
-            supplier="luminus",
-            contract="luminus_basicflex",
+            supplier="bolt",
+            contract="bolt_variable",
             target_snapshot=card,
             meter="mono",
+            quarter_hourly=False,
         )
-    assert walked == [_EVENING, _EVENING]
+    assert walked == [None, _EVENING]
 
 
 async def test_the_ranking_s_year_to_date_reads_the_installation_s_curve(

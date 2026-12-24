@@ -74,9 +74,7 @@ from .providers._rates import SpotMonthlyRates
 from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
 from .spot_stats import (
-    _energy_is_rlp_indexed,
     _injection_is_spp_indexed,
-    _rlp_blend_for,
     _spp_weighting_enabled,
     index_window_start,
     spots_available,
@@ -174,45 +172,6 @@ def _own_rlp_index_weights(entry: ConfigEntry) -> RlpWeights | None:
     getter = getattr(getattr(entry, "runtime_data", None), "walk_index_weights", None)
     weights: RlpWeights | None = None if getter is None else getter()
     return weights
-
-
-def _coordinator_rlp_index_weights(
-    entry: ConfigEntry, snapshot: SupplierSnapshot | None, *, own: bool = False
-) -> RlpWeights | None:
-    """The RLP curve the quoted card's own index names, or ``None``.
-
-    Its sibling above carries the household's load shape, which is what a
-    compensation net is spread over and a bi-hourly day split by whichever card
-    is being priced. This one carries the INDEX, and that belongs to the card:
-    Eneco's Belpex-RLP-M is the equal mean of the three regional curves,
-    energie.be's Belpex_RLP the column-weighted one, Energy Knights' and
-    Trevion's the Fluvius curve alone. All three sit in one Flanders ranking, so
-    reading the entry's own for every row prices most of them on an index their
-    card never mentions.
-
-    ``None`` for a card that names no RLP index, and for one whose blend is not
-    held; the walk then keeps the plain arithmetic mean, the same fallback an
-    entry with no profile at all gets. Held by the entry, else by the
-    installation (``quoted_rlp_weights``). Never downloaded from here.
-
-    ``own`` is the entry's own contract quoted against itself, whose months are
-    the own row's: they take its curve, not the one today's card names.
-
-    Reads the leg with ``getattr`` rather than an attribute, like its sibling
-    reads the coordinator: the caller wraps the whole year-to-date in
-    ``suppress(Exception)``, so anything raised here does not surface as a fault
-    but as the entire column quietly going blank.
-    """
-    if own:
-        return _own_rlp_index_weights(entry)
-    energy = getattr(snapshot, "energy", None)
-    if not _energy_is_rlp_indexed(energy):
-        return None
-    getter = getattr(getattr(entry, "runtime_data", None), "quoted_rlp_weights", None)
-    if getter is None:
-        return None
-    weights: RlpWeights | None = getter(_rlp_blend_for(energy))
-    return weights or None
 
 
 def _coordinator_spp_weights(
