@@ -71,7 +71,7 @@ from .const import (
     SUPPLIER_CUSTOM,
 )
 from .pricing import renewables_eur_per_kwh
-from .providers import holds_signing_card, takes_signing_rate
+from .providers import first_card, holds_signing_card, takes_signing_rate
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -737,17 +737,17 @@ async def signing_month_snapshot(
     """
     start = _tariff_card_month(entry)
     if contract != entry.data.get(CONF_CONTRACT):
-        return _signed_in(current_snapshot, start)
+        return _signed_as(current_snapshot, entry)
     if start is None:
         return current_snapshot
     now = dt_util.now()
     if start >= date(now.year, now.month, 1):
         # The current card IS the signing-month card.
-        return _signed_in(current_snapshot, start)
+        return _signed_as(current_snapshot, entry)
     if not _month_card_retrievable(
         extractor, contract, region, start, now.date(), entry
     ):
-        return _signed_in(current_snapshot, start)
+        return _signed_as(current_snapshot, entry)
     resolved = await signing_day_card(
         hass,
         session,
@@ -797,7 +797,21 @@ async def signing_month_snapshot(
         # signing day not read yet answered by its month's card, which may be
         # another version (``signing_card``).
         return without_welcome_credit(current_snapshot)
-    return _signed_in(current_snapshot if resolved is None else resolved, start)
+    return _signed_as(current_snapshot if resolved is None else resolved, entry)
+
+
+def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
+    """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
+    less its welcome credit where that was before the product had a card, by
+    the card month or by the start date (``Contract.first_card``). Mega's SME
+    pair came in September 2026, and a business that moved to it and kept the
+    date its supply began, May 2025, was credited December's 383 EUR."""
+    signed = _tariff_card_month(entry)
+    began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    first = first_card(snapshot.supplier, snapshot.contract)
+    if any(day is not None and day < first for day in (signed, began)):
+        return without_welcome_credit(snapshot)
+    return _signed_in(snapshot, signed)
 
 
 def _signed_in(snapshot: SupplierSnapshot, card_month: date | None) -> SupplierSnapshot:
@@ -810,7 +824,7 @@ def _signed_in(snapshot: SupplierSnapshot, card_month: date | None) -> SupplierS
     so a Plenty Online contract signed in March read October's "reduction de
     9,0 c€/kWh ... au cours du mois d'octobre 2026", about 315 EUR it was never
     offered. A candidate on the compare page is credited as if signed when the
-    household signed its own, so the same rule holds for it.
+    household signed its own, so the same rule holds for it (:func:`_signed_as`).
 
     No card month means no start date either, and the credit needs one, so
     there is nothing to withhold.

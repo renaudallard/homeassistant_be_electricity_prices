@@ -205,6 +205,14 @@ def feed_in_floor_from(supplier_id: str | None, contract_id: str | None) -> date
     return None if contract is None else contract.feed_in_floor_from
 
 
+def first_card(supplier_id: str | None, contract_id: str | None) -> date:
+    """The month of the product's first card (``Contract.first_card``), or
+    ``date.min`` where it is not known, read from the registry for the reason
+    :func:`offers_quarter_hourly` gives."""
+    contract = _contract(supplier_id, contract_id)
+    return date.min if contract is None else contract.first_card
+
+
 def _contract(supplier_id: str | None, contract_id: str | None) -> Contract | None:
     """The registry's contract for the pair, or ``None`` for a pair it does
     not know, which the OptionsFlow can hold after a catalogue change."""

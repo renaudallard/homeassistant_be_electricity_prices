@@ -237,7 +237,10 @@ and the other from October (`_pro_pdf_urls`), so a contract signed in the first 
 October is given a discount the card listed then did not have. The live check fails if the
 listing goes back to the other edition, since that rule then needs a second date
 (`_check_mega_sme_edition`, `scripts/live_check.py`). Nothing is asked for from before
-September (`first_card`, `_mega_contracts.py`).
+September (`first_card`, `_mega_contracts.py`), and a contract signed earlier, or whose
+supply began earlier, is granted no discount (`Contract.first_card`, `_signed_as` in
+`cohort.py`): there was no card of the pair then, and the current one stands in for its
+prices alone.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
 has one on file from March 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it

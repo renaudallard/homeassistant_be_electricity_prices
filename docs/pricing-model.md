@@ -1623,7 +1623,7 @@ engine throws, carries the welcome credit on its year-to-date rows too
 year the annual rows quote, with the standing charge in the eligible base
 prorated the way the bill beside it prorates it. A candidate's credit runs from
 the household's own start date, as if it signed the card when the household
-signed its contract (`cohort._signed_in` on `_tariff_card_month`), which is how
+signed its contract (`cohort._signed_as`), which is how
 the engine credits it; started on the day of the quote, it accrued one day of
 the window. A percentage comes off the kWh the window drew, as in the engine,
 spread evenly over its days since this model holds none by the day, and not off

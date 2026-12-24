@@ -962,6 +962,7 @@ EXTRACTOR = SupplierExtractor(
             regions=c.regions,
             professional=c.professional,
             withdrawn=c.withdrawn,
+            first_card=c.first_card,
             # The variable and Impact cards index the feed-in credit on the
             # monthly Epex SPP, which their own energy leg fetches no spots
             # for. Dynamic collects the key via its energy formula; the

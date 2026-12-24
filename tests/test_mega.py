@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices import cohort
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import _mega_cards as cards_mod
@@ -70,6 +71,9 @@ from custom_components.be_electricity_prices.providers.mega import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import fetch as mega_fetch
+from custom_components.be_electricity_prices.welcome_credit import (
+    grants_a_welcome_credit,
+)
 from tests import FIXTURES, fixture_text, make_entry, make_snapshot
 
 _CDN = "https://my.mega.be/resources/tarif/Mega-FR-EL-"
@@ -2704,6 +2708,58 @@ def test_an_sme_card_takes_its_discount_off_the_first_year() -> None:
     assert snap.welcome_credit_eur_per_kwh == pytest.approx(0.013)
     assert snap.welcome_credit_cap_eur == pytest.approx(1480.0)
     assert snap.welcome_credit_injection_eur_per_kwh == pytest.approx(0.01)
+
+
+@pytest.mark.freeze_time("2026-12-24 12:00:00+01:00")
+@pytest.mark.parametrize(
+    "own", ["mega_pro_sme_fixed", "mega_pro_smart_fixed"], ids=["own", "compared"]
+)
+@pytest.mark.parametrize(
+    ("start", "signed", "granted"),
+    [
+        ("2025-05-10", None, False),
+        ("2026-08-20", None, False),
+        # Moved over to the pair, dated from the start of its supply.
+        ("2025-05-10", "2026-10-01", False),
+        ("2026-10-12", None, True),
+        ("2026-11-02", "2026-10-28", True),
+    ],
+)
+async def test_an_sme_contract_older_than_the_pair_is_granted_no_discount(
+    hass: HomeAssistant, own: str, start: str, signed: str | None, granted: bool
+) -> None:
+    """Mega filed its first SME cards in September 2026, so a contract begun
+    before was not signed on one. With no card of that month to read, the
+    current one stood in for it: 180 EUR and 1,3 c/kWh off, 383 EUR including
+    VAT at 10.500 kWh, that no card granted."""
+    text = (FIXTURES / "archive_text_mega_pro_sme_fixed_w_2026-12.txt").read_text(
+        encoding="utf-8"
+    )
+    december = parse_snapshot("mega_pro_sme_fixed", text, "wallonia")
+    dates: dict[str, Any] = {} if signed is None else {"tariff_card_date": signed}
+    entry = make_entry(
+        supplier="mega", contract=own, contract_start_date=start, **dates
+    )
+
+    async def month_card(*args: Any, **_kwargs: Any) -> SupplierSnapshot | None:
+        return None if args[5] < date(2026, 9, 1) else december
+
+    with (
+        patch.object(cohort, "month_card", month_card),
+        patch.object(cohort, "month_card_cached", MagicMock(return_value=True)),
+    ):
+        card = await cohort.signing_month_snapshot(
+            hass,
+            None,  # type: ignore[arg-type]
+            EXTRACTORS["mega"],
+            "mega_pro_sme_fixed",
+            "wallonia",
+            entry,
+            december,
+        )
+    assert card.welcome_credit_eur == (pytest.approx(180.0) if granted else None)
+    assert grants_a_welcome_credit(card) is granted
+    assert card.energy == december.energy
 
 
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:

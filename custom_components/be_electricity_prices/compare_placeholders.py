@@ -41,7 +41,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .annual_volume import entry_annual_injection_kwh
-from .cohort import _signed_in
+from .cohort import _signed_as
 from .compare_engine import _SweepEngine
 from .compare_household import _meters_rewired
 from .compare_inputs import (
@@ -94,7 +94,7 @@ from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
 from .providers import settlement_answer
-from .signing_month import _parse_iso_date, _tariff_card_month
+from .signing_month import _parse_iso_date
 from .spot_stats import own_day_ahead, quarter_start
 
 
@@ -911,7 +911,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 current_ytd = await _own_year()
             except Exception:  # degrade to '-'
                 current_ytd = None
-            credited = _signed_in(other_snap, _tariff_card_month(target_entry))
+            credited = _signed_as(other_snap, target_entry)
             compare_ytd = _annual_bill(
                 other_snap,
                 target_entry,
