@@ -721,7 +721,7 @@
       },
       "compare_direct_debit": {
         "title": "Domiciliëring",
-        "description": "Sommige tariefkaarten van {contract} rekenen een gezin dat via domiciliëring betaalt anders aan, en je eigen kaart heeft dat nooit gevraagd. Je antwoord geldt enkel voor deze offerte.",
+        "description": "Sommige tariefkaarten van {contract} rekenen een gezin dat via domiciliëring betaalt een andere prijs aan, en je eigen kaart heeft dat nooit gevraagd. Je antwoord geldt enkel voor deze offerte.",
         "data": {
           "direct_debit": "Ik betaal via domiciliëring"
         },

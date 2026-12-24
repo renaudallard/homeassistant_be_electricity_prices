@@ -718,13 +718,15 @@ dropped rather than billed on the new card.
    residential cards up to September 2026, which still credit a contract
    signed by then, and on most pro cards (on Smart Flex and its pro twin up
    to June 2026): either as a larger credit (42,40 € more on Cosy Fixed) or,
-   on Cosy Flex, Smart Fixed and both their pro
-   twins, as the whole credit, which those cards grant to a direct-debit
-   payer and to nobody else. The amounts are read off the card,
-   not typed, and nothing else on the bill changes. The box is hidden on
-   every contract whose cards never granted one, and an answer given on one
-   contract is dropped when you switch to a contract that does not ask for
-   it, so it cannot come back into force later.
+   on most cards of Cosy Flex, Smart Fixed and both their pro twins, as the
+   whole credit, granted to a direct-debit payer and to nobody else. The
+   amounts are read off the card, not typed, and nothing else on the bill
+   changes. The box is hidden on every other contract, and an answer given on
+   one contract is dropped when you switch to a contract that does not ask for
+   it, so it cannot come back into force later. What Luminus gives a household
+   on direct debit is not priced and so not asked: 5% off the energy of the
+   second year and 10% off that of each year after on the Comfy contracts, and
+   20 € once for taking it up.
 7. **Green electricity option** *(only where the card prices it)* — whether
    you took the green electricity option Engie and Dots Energy sell on top of
    the energy price: Engie's 100% Belgian green electricity, on its

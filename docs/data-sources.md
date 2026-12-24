@@ -985,10 +985,11 @@ the end year's year-to-date start (Jan 1, or the contract start date an entry bi
 from), it raises `ServiceValidationError` (`backfill.py`), because the wipe would
 remove the head of the running cost's year while the re-import only repopulates the
 requested range, leaving those rows gone for good. A window ending by the start of
-this year is not refused, since the cost is not written there. The other losses of
-the same kind are left to the description's warning: the rows of earlier years, those
-of this year before such a contract start, and those after the window's `end`, which
-on a window ending by the start of this year are its whole price history.
+this year, or by such a contract start, is not refused, since the cost is not written
+there. The other losses of the same kind are left to the description's warning: the
+rows of earlier years, those of this year before such a contract start, and those after
+the window's `end`, which on a window that is not refused are the whole price history
+since.
 The `services.yaml` description and every locale's strings warn about this
 destructive scope. Without `clear`, no deletion happens and the upsert alone
 overwrites the requested hours.

@@ -1083,7 +1083,8 @@ Two rules the cards make necessary:
   either form is read. The same block prints standing loyalty discounts in
   nearly the same words, *"12 mois apres la date de debut, une reduction de 5 % sur les
   couts energetiques ... pendant 12 mois ... au pro rata de la consommation de votre 2e
-  annee"*, which are a year-2 and year-3 benefit this does not model. They also say
+  annee"*, which are a year-2 and year-3 benefit for a direct-debit payer that this does not
+model, nor the 20 EUR once for taking the direct debit up. They also say
   "pendant 12 mois" and carry their own exclusive-night exclusion, so reading the card as
   a whole attributed that exclusion to the campaign.
 - `welcome_credit_excludes_night_meter` is settled by `resolve_welcome_credit_meter`

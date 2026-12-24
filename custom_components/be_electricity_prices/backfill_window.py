@@ -331,9 +331,10 @@ def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
 
     The recorder's ``async_clear_statistics`` is the only public primitive
     here and it is series-scoped, not range-scoped, so the rows outside
-    the window that is written back are gone. ``backfill_range`` refuses the
-    window that would lose the head of its year, and the service's
-    description in services.yaml and every locale's strings warn about the rest.
+    the window that is written back are gone. ``backfill_range`` refuses a
+    window that would lose the head of the year the running cost is in, and
+    the service's description in services.yaml and every locale's strings
+    warn about the rest.
 
     Queued for the recorder's own thread, which refuses the call from any
     other. The rows imported next are queued behind it, so they land on an
