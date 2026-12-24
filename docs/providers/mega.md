@@ -631,7 +631,10 @@ Mega prints two distinct formulas in every Dynamic PDF (`_mega_cards.py`):
   about 6% low. The card's residential rate is read from `(TVA de 6% incluse)` or `TVAC (6%)`
   (`_VAT_PATTERNS`, `_mega_cards.py`); the pattern read before took `TVA 6% incluse`
   only, which no 2026 card prints, so the variable formulas were grossed by the helper's
-  default rather than by the card.
+  default rather than by the card. The first Flemish cards word it their own way, and
+  were refused whole until it was read: `Day-Ahead Epex Spot * 1,06 + 1` up to December
+  2023, and in October and November 2024 `formule` ends its line, `tarifaire suivante`
+  opening the next (`test_the_first_dynamic_cards_word_their_formula_their_own_way`).
 - Injection: `formule suivante (HTVA) : Day Ahead EPEX SPOT Belgium * 1 - 4 c€/kWh`
   (HTVA, but residential injection is VAT-exempt so the HTVA value is already what
   the user receives).

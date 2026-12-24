@@ -69,7 +69,7 @@ from .base import ExtractorError
 #   - Injection:   "...la formule suivante (HTVA) : Day Ahead ... * X - Y c€/kWh"
 #     (HTVA but injection is VAT-exempt residential, so no scaling needed)
 _FORMULA_TAIL = (
-    r"Day Ahead [Ee][Pp][Ee][Xx]\s*[Ss][Pp][Oo][Tt](?:\s*Belgium)?\s*\*\s*"
+    r"Day[ -]Ahead [Ee][Pp][Ee][Xx]\s*[Ss][Pp][Oo][Tt](?:\s*Belgium)?\s*\*\s*"
     # Accept dot or comma decimals for the factor and base: pypdf already
     # extracts the energy table on these cards with dot decimals, so a
     # re-render of the formula as "* 1.05 + 1.35" must not dead-end the
@@ -79,7 +79,7 @@ _FORMULA_TAIL = (
 # The gap to the formula stops at the next sentence that opens one: a card of
 # those sentences with no formula after them was read to its end from each.
 _CONSUMPTION_FORMULA_RE = re.compile(
-    r"formule tarifaire suivante(?:(?!formule tarifaire suivante)[^*])+?"
+    r"formule\s+tarifaire suivante(?:(?!formule\s+tarifaire suivante)[^*])+?"
     + _FORMULA_TAIL,
     re.S,
 )

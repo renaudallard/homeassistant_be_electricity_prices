@@ -862,6 +862,30 @@ def test_day_and_night_formulas_of_the_cards_up_to_august_2025() -> None:
     assert pro.formula_factor_offpeak == pytest.approx(0.98)
 
 
+@pytest.mark.parametrize(
+    ("month", "factor", "base", "feed_in"),
+    [
+        # "... suivante : Day-Ahead Epex Spot * 1,06 + 1", with a hyphen.
+        ("2023-12", 1.1236, 0.0106, (0.9, -0.01)),
+        # "la formule" ends its line, "tarifaire suivante" opens the next.
+        ("2024-10", 1.113, 0.016165, (0.85, -0.015)),
+    ],
+)
+def test_the_first_dynamic_cards_word_their_formula_their_own_way(
+    month: str, factor: float, base: float, feed_in: tuple[float, float]
+) -> None:
+    text = (FIXTURES / f"archive_text_mega_dynamic_v_{month}.txt").read_text(
+        encoding="utf-8"
+    )
+    snap = parse_snapshot("mega_dynamic", text, "flanders")
+    assert isinstance(snap.energy, DynamicRates)
+    assert snap.energy.factor == pytest.approx(factor)
+    assert snap.energy.base == pytest.approx(base)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(42.4)
+    assert snap.injection is not None
+    assert (snap.injection.factor, snap.injection.base) == pytest.approx(feed_in)
+
+
 def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:
     # The May 2025 Cosy Flex card prints "(€/kVA par mois) 7 0", and the
     # energy-sharing forfait "(€/an) 90,75 0" on the next row: a read of the
@@ -4225,7 +4249,7 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
             _quietly(
                 lambda text: cards_mod._extract_energy(_FEE_ROW + text, "dynamic")
             ),
-            "formule tarifaire suivante " * 20_000,
+            "formule\ntarifaire suivante " * 20_000,
             id="formula sentences",
         ),
         pytest.param(
