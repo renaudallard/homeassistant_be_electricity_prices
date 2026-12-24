@@ -583,11 +583,11 @@ class _IssuesMixin:
         and otherwise the most recent year we hold, because the term is set per
         calendar year and moves by a few percent where the gap between a
         metering figure and a complete one is fourfold. With no figure at all
-        this stays silent, which is the honest answer to a question nothing can
-        settle, and which means a process whose very first Brugel fetch failed
-        says nothing until one succeeds. That window is the one where the term
-        has never been seen at all; the fetch retries every six hours and logs
-        its own warning meanwhile.
+        the notice is left as it is, which is the honest answer to a question
+        nothing can settle, and which means a process whose very first Brugel
+        fetch failed says nothing new until one succeeds. That window is the
+        one where the term has never been seen at all; the fetch retries every
+        six hours and logs its own warning meanwhile.
 
         Says what the cost excludes rather than inventing it, like the four
         sibling gaps, and clears the moment Brugel answers, which the tick
@@ -604,6 +604,8 @@ class _IssuesMixin:
             return
         year = dt_util.now().year
         terms = cached_power_term(year) or any_cached_power_term()
+        if terms is None:
+            return
         if self._snapshot is not None and omits_brussels_power_term(
             self._snapshot, terms=terms
         ):

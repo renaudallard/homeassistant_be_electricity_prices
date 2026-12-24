@@ -47,7 +47,7 @@ from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     TaxOverlay,
 )
-from tests import FakeBody, make_snapshot
+from tests import FakeBody, make_entry, make_snapshot
 
 # Brugel's final 2026 sheet as published at its address for 2026.
 _SHEET_2026 = (Path(__file__).parent / "fixtures" / "brugel_elec_2026.pdf").read_bytes()
@@ -873,6 +873,44 @@ async def test_an_indicative_power_term_is_disclosed(hass: Any, freezer: Any) ->
     coord._snapshot = whole
     coord._sync_brussels_power_term_issue()
     assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_an_ignored_power_term_notice_outlives_a_restart(
+    hass: Any, freezer: Any
+) -> None:
+    """The figure is held in memory, so a restart starts without one. The
+    notice was taken down until Brugel's sheet was read again and then came
+    back as new to a household that had ignored it."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.be_electricity_prices.const import DOMAIN
+    from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
+    from custom_components.be_electricity_prices.providers._resolve import (
+        resolve_brussels_power_term,
+    )
+
+    freezer.move_to("2027-01-05 12:00:00+01:00")
+    entry = make_entry(
+        supplier="bolt", contract="bolt_fix", region="brussels", dso=DSO_SIBELGA
+    )
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    issue_id = f"brussels_power_term_missing_{entry.entry_id}"
+    card = _brussels_card(fixed_term=14.73, vat_rate=0.0)
+    brugel._cache[2027] = (53.22, 106.43)
+    brugel._indicative.add(2027)
+    coord._snapshot_raw = card
+    coord._snapshot = resolve_brussels_power_term(card, terms=(53.22, 106.43))
+    coord._sync_brussels_power_term_issue()
+    ir.async_ignore_issue(hass, DOMAIN, issue_id, True)
+
+    brugel._cache.clear()
+    brugel._indicative.clear()
+    coord._snapshot = card
+    coord._sync_brussels_power_term_issue()
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.dismissed_version is not None
 
 
 async def test_the_power_term_notice_is_silent_outside_brussels(hass: Any) -> None:
