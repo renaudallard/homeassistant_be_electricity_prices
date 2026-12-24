@@ -910,8 +910,13 @@ async def _month_row(
                     session, extractor.settle_month, contract, region, year_month, snap
                 )
             )
-        if unheard and snap is not None and kept is not None and not is_settled(snap):
-            # Nor is the supplier's estimate better than the card held.
+        if (
+            snap is not None
+            and kept is not None
+            and not is_settled(snap)
+            and (unheard or is_settled(kept))
+        ):
+            # Nor does an estimate take the place of what the month settled at.
             snap = replace(kept, provisional=snap.provisional)
         if snap is None and archive_failed:
             # The archive may well hold the month; ask again on the failure

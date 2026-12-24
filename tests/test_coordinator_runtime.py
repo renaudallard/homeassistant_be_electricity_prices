@@ -12955,6 +12955,81 @@ async def test_a_supplier_is_asked_once_for_a_month_the_archive_does_not_give(
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_settled_month_does_not_go_back_to_an_estimate(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Eneco settles a month on its next card, and the archive caught the
+    month's own while it ran. Settled by Eneco while the archive was down, the
+    month went back to that estimate for a day when Eneco was down in turn: a
+    feed-in of 6,38 c/kWh for the 8,06 settled in August 2026."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("eneco", "eneco_fix", "flanders")
+    entry = make_entry(supplier=tup[0], contract=tup[1], region=tup[2])
+
+    def november(source: str, index: float | None) -> SupplierSnapshot:
+        return make_snapshot(
+            publication_label=source,
+            energy=VariableRates(
+                current=0.13, month_indexed=True, index_realised=index
+            ),
+        )
+
+    own = AsyncMock(return_value=replace(november("Eneco", None), provisional=True))
+    extractor = replace(
+        make_stub_extractor(),
+        id="eneco",
+        fetch_for_month=own,
+        settles_on_next_card=True,
+    )
+    caught = sm.ArchivedCard(
+        november("archive", None), read_by_ocr=False, captured_live=True
+    )
+    archive = AsyncMock(return_value=caught)
+
+    async def billed() -> tuple[str, bool, int, int]:
+        """Whose card bills the month a day on, whether it is settled, and how
+        often each has been asked."""
+        freezer.tick(timedelta(hours=25))
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 11, 1),
+            entry,
+        )
+        assert got is not None and isinstance(got.energy, VariableRates)
+        settled = got.energy.index_realised is not None
+        return got.publication_label, settled, archive.await_count, own.await_count
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed() == ("archive", False, 1, 1)
+        # The archive away, Eneco is asked until its next card is out.
+        archive.side_effect = TimeoutError
+        assert await billed() == ("archive", False, 2, 2)
+        own.return_value = november("Eneco", 0.1)
+        assert await billed() == ("Eneco", True, 3, 3)
+        assert await billed() == ("Eneco", True, 4, 3)
+        archive.side_effect, own.side_effect = None, TimeoutError
+        assert await billed() == ("Eneco", True, 5, 4)
+        own.side_effect = None
+        assert await billed() == ("Eneco", True, 6, 5)
+        # Answered by both, and kept.
+        assert await billed() == ("Eneco", True, 6, 5)
+        # The refresh action, Eneco down once more: asked again the next day.
+        recall_monthly_rows(hass, tup)
+        own.side_effect = TimeoutError
+        assert await billed() == ("Eneco", True, 7, 6)
+        own.side_effect = None
+        assert await billed() == ("Eneco", True, 8, 7)
+        assert await billed() == ("Eneco", True, 8, 7)
+
+
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_card_asked_again_in_vain_survives_a_restart(
     hass: HomeAssistant,
 ) -> None:
