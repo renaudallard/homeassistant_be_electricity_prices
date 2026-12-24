@@ -126,12 +126,21 @@ def linked_first(listing: str, urls: list[str], until: date) -> list[str]:
     month may be in the other, which the names of the 1st do not show.
     """
     first = until.replace(day=1)
-    for day in sorted(days_listed(listing, until) or (), reverse=True):
-        for url in urls if 1 <= day <= until.day else ():
-            card = issued_on(url, first + timedelta(days=day - 1))
-            if card.rsplit("/", 1)[1] in listing:
-                return [card, *(name for name in urls if name != card)]
-    return urls
+    # A name without a day is the same on every one: the last one keeps it.
+    dated = {
+        card.rsplit("/", 1)[1]: (day, -n, card)
+        for day in sorted(days_listed(listing, until) or ())
+        if 1 <= day <= until.day
+        for n, url in enumerate(urls)
+        for card in [issued_on(url, first + timedelta(days=day - 1))]
+    }
+    if not dated:
+        return urls
+    names = re.finditer(rf"Mega-FR-EL-B2B-[A-Z]{{2}}-{until:%m%Y}-[^\"\s/?]*+", listing)
+    linked = max((dated[m[0]] for m in names if m[0] in dated), default=None)
+    if linked is None:
+        return urls
+    return [linked[2], *(name for name in urls if name != linked[2])]
 
 
 async def is_filed(session: aiohttp.ClientSession, url: str) -> bool:
