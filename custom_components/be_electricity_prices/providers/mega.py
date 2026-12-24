@@ -109,6 +109,7 @@ from ._mega_days import (
     issued_on,
     linked_first,
     month_segment,
+    with_undated,
 )
 from ._mega_overlays import (
     _extract_brussels_dsos,
@@ -338,7 +339,7 @@ def _pro_pdf_urls(c: _ContractDef, region_code: str, year_month: date) -> list[s
         undiscounted = [f"-ND{v}" for v in variants]
         first_linked = year_month < date(2026, 10, 1)
         variants = undiscounted + variants if first_linked else variants + undiscounted
-    return [_pro_pdf_url(c, region_code, year_month, v) for v in variants]
+    return with_undated([_pro_pdf_url(c, region_code, year_month, v) for v in variants])
 
 
 async def _card_in_force(
@@ -537,20 +538,20 @@ async def _archive_pdf_urls(
         and contract.withdrawn is None
     ):
         return []
-    url = issued_on(current_url, year_month)
+    urls = [issued_on(current_url, year_month)]
     if (
         contract.contract_id == "mega_zen_fixed"
         and _ZEN_TWICE[0] <= year_month <= _ZEN_TWICE[1]
     ):
-        return list(dict.fromkeys([url.replace("-Fix.pdf", "-Fixed.pdf"), url]))
-    return [url]
+        urls.insert(0, urls[0].replace("-Fix.pdf", "-Fixed.pdf"))
+    return with_undated(urls)
 
 
 # The months Mega served two residential Zen Fixed cards of, "-Fixed" and
 # "-Fix", at one energy price and with another ristourne: September 2026's
 # grants 74,2 and 106 EUR without direct debit. The listing linked "-Fixed"
 # then, and has "-Fix" alone since.
-_ZEN_TWICE = (date(2026, 3, 1), date(2026, 9, 1))
+_ZEN_TWICE = (date(2026, 2, 1), date(2026, 9, 1))
 
 
 def _last_card_url(contract: _ContractDef, region_code: str) -> str:

@@ -272,8 +272,8 @@ async def test_a_day_that_did_not_answer_is_not_a_day_without_a_card(
 
 
 async def test_a_month_with_no_card_of_the_1st_is_not_searched(freezer: Any) -> None:
-    """Every month of a product has one, so a month before the product cost
-    the card archive one request more, not thirty."""
+    """Every month of a product has one, so a month before the product costs
+    the card archive two requests more, not thirty."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     with _cdn({}, "B2C-WL-062026-Smart0106-Fixed.pdf") as cdn:
         snap = await mega_mod.fetch_for_month(
@@ -283,7 +283,55 @@ async def test_a_month_with_no_card_of_the_1st_is_not_searched(freezer: Any) -> 
             date(2024, 1, 1),
         )
     assert snap is None
-    assert cdn.asked == cdn.read == ["B2C-WL-012024-Smart0101-Fixed.pdf"]
+    undated = "B2C-WL-012024-Smart-Fixed.pdf"
+    assert cdn.asked == ["B2C-WL-012024-Smart0101-Fixed.pdf", undated]
+    assert cdn.read == [undated]
+
+
+@pytest.mark.parametrize(
+    ("name", "undated"),
+    [
+        ("122025-Zen0112-Fix", ["122025-Zen-Fix"]),
+        ("082025-Online0108-Green", ["082025-Online-Green"]),
+        ("022025-Cosy0102", ["022025-Cosy"]),
+        ("092026-SME0109-ND-Fixed", ["092026-SME-ND-Fixed"]),
+        # A name with no day is asked for once.
+        ("092026-Offpeak-Bi-Var", []),
+    ],
+)
+def test_the_names_without_a_day_follow(name: str, undated: list[str]) -> None:
+    urls = [f"{_CDN}B2C-WL-{n}.pdf" for n in (name, *undated)]
+    assert days_mod.with_undated(urls[:1]) == urls
+
+
+async def test_a_card_filed_without_its_day_is_found(freezer: Any) -> None:
+    """Zen Fixed is a price for three years, first sold in February 2026 on a
+    card whose name has no day. Never asked for by that name, it was missing,
+    and a contract signed on it at 15,48 c/kWh was billed at the current card's
+    price, 23,31 in December."""
+    freezer.move_to("2026-12-24 12:00:00+01:00")
+    text = (FIXTURES / "archive_text_mega_zen_fixed_v_2026-02.txt").read_text(
+        encoding="utf-8"
+    )
+    card = "B2C-VL-022026-Zen-Fixed.pdf"
+    with _cdn({card: text}) as cdn:
+        snap = await mega_mod.fetch_for_month(
+            None,  # type: ignore[arg-type]
+            "mega_zen_fixed",
+            "flanders",
+            date(2026, 2, 1),
+        )
+    dated = "B2C-VL-022026-Zen0102-{}.pdf"
+    assert cdn.asked == [dated.format("Fixed"), dated.format("Fix"), card]
+    assert snap is not None
+    assert snap.source_url == _CDN + card
+    assert isinstance(snap.energy, FixedRates)
+    assert (
+        snap.energy.single,
+        snap.energy.peak,
+        snap.energy.offpeak,
+        snap.energy.yearly_fixed_fee,
+    ) == pytest.approx((0.1548, 0.1672, 0.1439, 68.9))
 
 
 def test_a_card_that_prints_no_price_is_refused() -> None:
@@ -491,10 +539,10 @@ async def test_a_month_before_megas_first_card_is_told_from_a_site_down(
     same but for the card the listing links, and that one is asked again."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     listed = "B2C-WL-062026-Smart0106-Fixed.pdf"
-    old = "B2C-WL-052023-Smart0105-Fixed.pdf"
+    old = ["B2C-WL-052023-Smart0105-Fixed.pdf", "B2C-WL-052023-Smart-Fixed.pdf"]
     with _cdn({listed: "a card"}, listed) as cdn:
         assert await _signed(date(2023, 5, 20)) is None
-    assert cdn.asked == [old, listed]
+    assert cdn.asked == [*old, listed]
     with _cdn({}, listed), pytest.raises(ExtractorError, match="could not look"):
         await _signed(date(2023, 5, 20))
     # A listing that names no card of the product leaves nothing to ask for.
@@ -542,9 +590,17 @@ def test_fetch_for_month_builds_the_b2b_url_for_a_professional_contract() -> Non
             for contract_id, expected in (
                 (
                     "mega_pro_smart_fixed",
-                    ["-072026-Smart0107-Fixed.pdf", "-072026-Smart0107-Fix.pdf"],
+                    [
+                        "-072026-Smart0107-Fixed.pdf",
+                        "-072026-Smart0107-Fix.pdf",
+                        "-072026-Smart-Fixed.pdf",
+                        "-072026-Smart-Fix.pdf",
+                    ],
                 ),
-                ("mega_pro_smart_flex", ["-072026-Smart0107.pdf"]),
+                (
+                    "mega_pro_smart_flex",
+                    ["-072026-Smart0107.pdf", "-072026-Smart.pdf"],
+                ),
             ):
                 captured.clear()
                 out = await mega_mod.fetch_for_month(
@@ -555,8 +611,8 @@ def test_fetch_for_month_builds_the_b2b_url_for_a_professional_contract() -> Non
                 )
                 assert out is None  # there is no card
                 # The month's own card only, under each spelling of its
-                # variant: no previous-month retry, or an unpublished month
-                # would bill the neighbour's card.
+                # variant, with its day and without: no previous-month retry,
+                # or an unpublished month would bill the neighbour's card.
                 assert len(captured) == len(expected)
                 for url, tail in zip(captured, expected, strict=True):
                     assert url.startswith("B2B-WL-")
@@ -2558,14 +2614,15 @@ async def test_pro_transient_error_is_not_rolled_back_to_last_month() -> None:
     assert cdn.read == []
 
     # The control: a card that is not published yet still rolls back a month,
-    # early in the month, once both spellings of this month's are missing, to
-    # the newest of last month's.
+    # early in the month, once this month's is missing under each of its names,
+    # to the newest of last month's.
     later = "B2B-WL-092026-Smart0809-Fixed.pdf"
-    missing = [first.format("Fixed"), first.format("Fix")]
+    undated = "B2B-WL-102026-Smart-{}.pdf"
+    missing = [n.format(v) for n in (first, undated) for v in ("Fixed", "Fix")]
     with _cdn({last: text, later: text}) as cdn, early:
         snap = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
-        assert cdn.asked[:3] == [*missing, last]
-        assert cdn.read == [first.format("Fix"), later]
+        assert cdn.asked[:5] == [*missing, last]
+        assert cdn.read == [missing[-1], later]
         assert snap.source_url == _CDN + later
 
         # The next hour asks for this month's card again, but last month's,
@@ -2574,7 +2631,7 @@ async def test_pro_transient_error_is_not_rolled_back_to_last_month() -> None:
         cdn.read.clear()
         again = await mega_fetch(None, "mega_pro_smart_fixed", "wallonia")  # type: ignore[arg-type]
     assert cdn.asked == missing
-    assert cdn.read == [first.format("Fix")]
+    assert cdn.read == [missing[-1]]
     assert again.source_url == snap.source_url
 
 
@@ -2606,6 +2663,8 @@ def test_pro_pdf_urls_try_both_spellings_of_the_fixed_variant() -> None:
     ] == [
         "Mega-FR-EL-B2B-VL-102026-Zen0110-Fixed.pdf",
         "Mega-FR-EL-B2B-VL-102026-Zen0110-Fix.pdf",
+        "Mega-FR-EL-B2B-VL-102026-Zen-Fixed.pdf",
+        "Mega-FR-EL-B2B-VL-102026-Zen-Fix.pdf",
     ]
     assert [
         u.rsplit("/", 1)[-1]
@@ -2613,8 +2672,10 @@ def test_pro_pdf_urls_try_both_spellings_of_the_fixed_variant() -> None:
     ] == [
         "Mega-FR-EL-B2B-WL-102026-Offpeak-Bi0110-Fix.pdf",
         "Mega-FR-EL-B2B-WL-102026-Offpeak-Bi0110-Fixed.pdf",
+        "Mega-FR-EL-B2B-WL-102026-Offpeak-Bi-Fix.pdf",
+        "Mega-FR-EL-B2B-WL-102026-Offpeak-Bi-Fixed.pdf",
     ]
-    assert len(_pro_pdf_urls(_CONTRACTS_BY_ID["mega_pro_smart_flex"], "WL", month)) == 1
+    assert len(_pro_pdf_urls(_CONTRACTS_BY_ID["mega_pro_smart_flex"], "WL", month)) == 2
 
 
 @pytest.mark.parametrize(
@@ -3941,13 +4002,21 @@ def test_off_peak_is_withdrawn() -> None:
 @pytest.mark.parametrize(
     ("contract_id", "expected"),
     [
-        ("mega_offpeak_fixed", ["VL-092026-Offpeak-Bi0109-Fix.pdf"]),
+        (
+            "mega_offpeak_fixed",
+            ["VL-092026-Offpeak-Bi0109-Fix.pdf", "VL-092026-Offpeak-Bi-Fix.pdf"],
+        ),
         ("mega_offpeak_flex", ["VL-092026-Offpeak-Bi-Var.pdf"]),
         # Still sold, but off the listing on 1 November 2026. September had
         # two cards of it, and the listing linked "-Fixed".
         (
             "mega_zen_fixed",
-            ["VL-092026-Zen0109-Fixed.pdf", "VL-092026-Zen0109-Fix.pdf"],
+            [
+                "VL-092026-Zen0109-Fixed.pdf",
+                "VL-092026-Zen0109-Fix.pdf",
+                "VL-092026-Zen-Fixed.pdf",
+                "VL-092026-Zen-Fix.pdf",
+            ],
         ),
     ],
 )

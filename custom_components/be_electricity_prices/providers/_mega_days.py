@@ -38,7 +38,9 @@ discount for a new customer and some at another price: Cosy Fixed was sold at
 running month's newest card only, and no professional card but the SME pair, so
 for any other the days are asked for one by one: a name with no card under it
 answers a HEAD with a web page. A name with no day in it,
-"Offpeak-Impact-Var", is the month's one card.
+"Offpeak-Impact-Var", is the month's one card. Mega put the day in product by
+product, Smart Fixed's from May 2024 and Online Flex's from September 2025, and
+a new product's first cards may still have none (``with_undated``).
 
 The professional cards came out on the days the residential ones did in every
 month from January 2024 to December 2026, so for the running month the days
@@ -90,6 +92,20 @@ def issued_on(url: str, day: date) -> str:
         rf"\d{{2}}{month[1]}(?=[-.])", f"{day:%d%m}", url[month.end() :], count=1
     )
     return f"{url[: month.start()]}-{day:%m%Y}-{tail}"
+
+
+def with_undated(urls: list[str]) -> list[str]:
+    """``urls``, then the same names without the day, for a month Mega did not
+    put it in yet: Zen Fixed, a price for three years, was first sold in
+    February 2026 on "022026-Zen-Fixed"."""
+    undated = []
+    for url in urls:
+        month = month_segment(url)
+        if month is not None:
+            tail = url[month.end() :]
+            tail = re.sub(rf"\d{{2}}{month[1]}(?=[-.])", "", tail, count=1)
+            undated.append(url[: month.end()] + tail)
+    return list(dict.fromkeys(urls + undated))
 
 
 def days_listed(listing: str, month: date) -> set[int] | None:

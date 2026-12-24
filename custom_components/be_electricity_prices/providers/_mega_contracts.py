@@ -171,7 +171,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # The professional editions. Mega publishes these to the same CDN but
     # links only the SME pair from the public listing, so they are addressed
     # by building the filename. Online Flex, Off-peak Flex and Off-peak Impact
-    # have no B2B card; Off-peak Fixed has one on file from March 2026, and
+    # have no B2B card; Off-peak Fixed has one on file from February 2026, and
     # Zen Fixed kept its own through the month its residential edition was
     # off the listing. Off-peak Fixed's went with its residential
     # edition: Mega published no November 2026 card for it in any region

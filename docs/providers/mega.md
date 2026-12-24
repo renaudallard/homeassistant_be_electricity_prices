@@ -60,7 +60,7 @@ was off the listing for the August 2026 card only and came back for September
 (its professional one never went away). Off-peak Fixed was
 retired in July 2026 and **came back for the August 2026 card**, in all three
 regions -- the catalog check flagged it the day it reappeared (issue #57) --
-and its B2B edition, on file from March 2026, was added then. Mega Cap was
+and its B2B edition, on file from February 2026, was added then. Mega Cap was
 retired with the
 September 2026 cards, residential and professional together (issue #81). The
 listing dropped Off-peak Fixed and Off-peak Flex again on 30 October 2026, in
@@ -167,9 +167,10 @@ Mega spells the variant suffix two ways and moves a product
 between them: Off-peak has always been `-Fix`, and the October 2026 pro Zen Fixed
 card came out as `-Fix` too while `-Fixed` answered the stub. So `_pro_pdf_urls`
 (`mega.py`) yields the registry's spelling and then the other one, each in both editions
-for the SME pair (below), and every pro path (`fetch`, `fetch_for_month`, the next-month
+for the SME pair (below), then the same names without their day (`with_undated`,
+`_mega_days.py`, below), and every pro path (`fetch`, `fetch_for_month`, the next-month
 settlement) follows the first of them that is filed (`issued_cards`, `_mega_days.py`).
-From March to September 2026 the residential Zen Fixed had a card under each spelling,
+From February to September 2026 the residential Zen Fixed had a card under each spelling,
 with different ristournes; the listing linked `-Fixed`, so
 that one is asked for first in those months (`_ZEN_TWICE`). A month Mega has not published resolves to the CDN's
 HTML stub, which `fetch_pdf_text` rejects, so a wrong guess fails loud; `fetch`
@@ -243,7 +244,8 @@ supply began earlier, is granted no discount (`Contract.first_card`, `_signed_as
 prices alone.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
-has one on file from March 2026 (`Offpeak-Bi01<MM>-Fix`) and lost it
+has one on file from February 2026 (`Offpeak-Bi-Fix`, then
+`Offpeak-Bi01<MM>-Fix`) and lost it
 with the November 2026 cards, which every other professional edition got and it
 did not, in any region: it is withdrawn from 1 November (`withdrawn`), its
 October card the last, and the publication row leaves it out from then. Zen
@@ -345,14 +347,21 @@ newest, the one in force on its last day, or today for the running month:
    checked ahead from each candidate, which read the rest of a name made of such
    segments again from every one. The month the listing itself shows is refused,
    whatever day its card came out on, so the current card is never served as a past
-   month's.
+   month's. After it goes the same name without the day (`with_undated`): Mega put the
+   day in product by product, Smart Fixed's from May 2024, Online Fixed's from February
+   2025, Cosy Flex's from March, Cosy Fixed's from June, Dynamic's from July and Online
+   Flex's from September, and the February 2026 cards Zen Fixed and Off-peak Fixed were
+   first sold on had none either (`022026-Zen-Fixed`). Not asked for by that name, they
+   were missing, and a Zen Fixed contract signed that month at 15,48 c/kWh for three years
+   was billed at the current card's price, 23,31 in December. January's `012026-Zen-Fixed`
+   is a draft with every price at 0, which the reader refuses.
 2. HEAD that name, then the name on every later day of the month, eight at a time
    (`issued_cards`, `_mega_days.py`). A name with no card under it answers 200 with a web
    page, which `head_or_raise` reports as a missing card, and a HEAD that fails any other
    way raises, so a day that did not answer is not taken for a day without a card. A
    month with no card of the 1st is not searched: a month before the product existed
-   costs one request more, not thirty. A name with no day in it (`Offpeak-Impact-Var`) is
-   the month's one card.
+   costs two requests or a few more, not thirty. A name with no day in it
+   (`Offpeak-Impact-Var`) is the month's one card.
 3. Download the newest one (`_card_in_force`, `mega.py`), parse, then cross-check it
    against the requested month with `archive_validity_check` (`_validity.py`), passing
    `_FR_MONTH_NAMES` (`mega.py`). If validity or the month text does not match, return
