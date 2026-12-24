@@ -12734,6 +12734,58 @@ async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
     assert archive.await_count == 2
 
 
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_an_entry_without_the_archive_leaves_the_card_another_found_there(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """November's card was read by an older parser, so it is asked for again
+    after a day. The entry with the box off has nobody to ask then, and put
+    "no card" over it: billed on December's card for that tick, and so was the
+    entry that found it for as long as the archive could not be reached."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("dots", "dots_variable", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    extractor = replace(make_stub_extractor(), id="dots")
+    november = date(2026, 11, 1)
+    held = replace(make_snapshot(publication_label="held"), provisional=True)
+    archive = _archive_holding({november: held})
+
+    async def card(entry: Any) -> Any:
+        return await sm.month_card(hass, None, extractor, *tup[1:], november, entry)  # type: ignore[arg-type]
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert (await card(on)).publication_label == "held"
+        freezer.tick(timedelta(hours=25))
+        archive.side_effect = OSError("no route")
+        assert (await card(off)).publication_label == "held"
+        assert (await card(on)).publication_label == "held"
+        assert archive.await_count == 2
+
+
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_running_month_no_longer_offered_is_billed_on_the_current_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The supplier's lookup had December's card yesterday and has none today:
+    the live card is December's too, and newer than the one held."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    lookup = AsyncMock(return_value=make_snapshot(publication_label="yesterday's"))
+    extractor = replace(make_stub_extractor(), fetch_for_month=lookup)
+    entry = make_entry(card_archive=False)
+    args = (extractor, "stub", "flanders", date(2026, 12, 1), entry)
+    assert await sm.month_card(hass, None, *args) is not None  # type: ignore[arg-type]
+    freezer.tick(timedelta(hours=25))
+    lookup.return_value = None
+    assert await sm.month_card(hass, None, *args) is None  # type: ignore[arg-type]
+
+
 async def test_a_card_that_could_not_be_read_is_not_parsed_again_every_hour(
     hass: HomeAssistant,
 ) -> None:

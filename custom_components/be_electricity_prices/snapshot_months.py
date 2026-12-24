@@ -880,9 +880,10 @@ async def _month_row(
         if fetch_failed:
             failed[cache_key] = dt_util.utcnow()
             snap = held
-        elif snap is None and not _month_row_is_provisional(held, year_month, today):
-            # A closed month's card asked for once more and no longer offered
-            # is still the card of its month.
+        elif snap is None and year_month < today.replace(day=1):
+            # A closed month's card asked for once more and no longer offered,
+            # or asked of nobody by an entry kept from the archive that gave
+            # it, is still the card of its month.
             snap = held
         # Skip the cache write if eviction ran during the await: the tuple is no longer
         # this entry's, and re-creating the row would orphan it for any future re-add of
