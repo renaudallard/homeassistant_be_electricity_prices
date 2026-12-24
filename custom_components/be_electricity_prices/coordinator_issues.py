@@ -48,7 +48,7 @@ from .brugel import (
     cached_power_term,
     power_term_is_indicative,
 )
-from .cohort import ytd_window_start
+from .cohort import _signed_as, ytd_window_start
 from .const import (
     BELGIAN_TIME,
     CONF_CONTRACT,
@@ -654,9 +654,11 @@ class _IssuesMixin:
         window opened, bills the same whichever way it answers, and the card
         promised money that no answer brings. So does one signed on a card
         whose credit asks nothing of the payer, or that grants none at all,
-        whatever today's card offers a new customer. A card whose reduction
-        comes off the standing charge instead moves the bill every year. Nothing is
-        billed before the card is read, so nothing is raised either. The
+        whatever today's card offers a new customer, or one that began before
+        its product had a card, whose credit is withheld (``_signed_as``). A
+        card whose reduction comes off the standing charge instead moves the
+        bill every year. Nothing is billed before the card is read, so nothing
+        is raised either. The
         question stays in the options whatever this decides, and the
         comparison page reads it.
 
@@ -680,6 +682,7 @@ class _IssuesMixin:
             if signing is None and card.direct_debit_discount_eur is None:
                 # A notice taken down now would come back fresh, ignored or not.
                 return
+            signing = signing and _signed_as(signing, self.entry)
             start = _parse_iso_date(self.entry.data.get(CONF_CONTRACT_START_DATE))
             raise_it = card.direct_debit_discount_eur is not None or (
                 start is not None

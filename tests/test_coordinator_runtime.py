@@ -8584,6 +8584,31 @@ async def test_direct_debit_question_is_silent_when_the_signing_card_asks_nothin
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
 
 
+@pytest.mark.parametrize(
+    ("began", "asked"), [("2025-11-10", False), ("2026-03-10", True)]
+)
+async def test_direct_debit_question_is_silent_on_a_contract_older_than_its_product(
+    hass: HomeAssistant, freezer: Any, began: str, asked: bool
+) -> None:
+    """Mega's Zen Fixed has cards since February 2026. A household that moved
+    to it in March and kept the date its supply began gets no credit at all,
+    and was asked for the answer that would have it billed."""
+    freezer.move_to("2026-12-24 12:00:00+01:00")
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_zen_fixed",
+        contract_start_date=began,
+        tariff_card_date="2026-03-10",
+        title="Mega Zen Fixed",
+    )
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot_raw = replace(_mega_ristourne_card(), contract="mega_zen_fixed")
+    coord._sync_direct_debit_unanswered_issue(coord._snapshot_raw)
+    issue_id = f"direct_debit_unanswered_{entry.entry_id}"
+    assert (ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None) is asked
+
+
 async def test_an_ignored_direct_debit_question_stays_ignored(
     hass: HomeAssistant, freezer: Any
 ) -> None:

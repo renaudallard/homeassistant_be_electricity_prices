@@ -1711,7 +1711,8 @@ successful refresh:
   card whose direct-debit part is a welcome credit it is raised only while
   that credit can still reach this year's bill: it needs the contract start
   date and a card of the month you signed whose credit depends on direct
-  debit, since that card's credit is the one billed, and it stays quiet once
+  debit, since that card's credit is the one billed. It stays quiet on a
+  contract dated before its product's first card, which is given no credit, and once
   the first year's credit was paid out before 1 January (or before the day
   the year is billed from), on the wait that card states. A reduction off the
   standing charge raises it every year.
