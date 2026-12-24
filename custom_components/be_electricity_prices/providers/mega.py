@@ -100,6 +100,7 @@ from ._mega_contracts import (
     _DIRECT_DEBIT_RISTOURNE,
     _FIRST_READ,
     _KNOWN_UNSUPPORTED_PRODUCTS,
+    _RENEWALS_CREDITED_FROM,
     _ContractDef,
 )
 from ._mega_days import (
@@ -941,6 +942,9 @@ EXTRACTOR = SupplierExtractor(
                 if (first := c.first_card_in(region)) > _FIRST_READ
             ),
             first_read=_FIRST_READ,
+            renewal_credit_from=(
+                date.max if c.professional else _RENEWALS_CREDITED_FROM
+            ),
             # The variable and Impact cards index the feed-in credit on the
             # monthly Epex SPP, which their own energy leg fetches no spots
             # for. Dynamic collects the key via its energy formula; the

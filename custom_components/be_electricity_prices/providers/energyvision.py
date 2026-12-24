@@ -929,6 +929,9 @@ EXTRACTOR = SupplierExtractor(
             withdrawn=c.withdrawn,
             feed_in_floor_from=c.feed_in_floor_from,
             existing_customers=c.existing_customers,
+            # "zowel verkregen bij het afsluiten van het contract door een
+            # nieuwe klant als door een bestaande klant"
+            renewal_credit_from=date.min,
         )
         for c in _CONTRACTS
     ),

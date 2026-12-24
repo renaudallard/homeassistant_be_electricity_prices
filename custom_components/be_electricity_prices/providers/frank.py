@@ -898,6 +898,7 @@ EXTRACTOR = SupplierExtractor(
                 # tier prints it.
                 quarter_hourly_option=True,
                 withdrawn=_WITHDRAWN.get(cid),
+                renewal_credit_from=date.min,
             )
             for cid, clabel, _ in _TIERS
         ),
@@ -911,6 +912,7 @@ EXTRACTOR = SupplierExtractor(
                 kind="spot_monthly",
                 regions=_FRANK_REGIONS,
                 withdrawn=_WITHDRAWN.get(cid),
+                renewal_credit_from=date.min,
             )
             for cid, clabel, _ in _VARIABLE_TIERS
         ),

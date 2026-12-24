@@ -120,7 +120,9 @@ The three tiers do not attach the same conditions, and all of them are assumed t
 
 The Korting tier says only that the credit goes to new customers and to existing ones
 switching to it, so its single condition is the one the entry itself stands in for. HV and
-JN carry all four, three of which are invisible from here.
+JN carry all four, three of which are invisible from here. On each the year is one *"op dit
+contract"*: for a household supplied since before that typed the card it moved to, it counts
+from that card's month (`Contract.renewal_credit_from`).
 
 A household that fails one sees a credit it will not be granted, which is still nearer
 than ranking a tier as though its whole reason for existing were not there. The assumption

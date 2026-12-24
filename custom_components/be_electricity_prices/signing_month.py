@@ -50,9 +50,9 @@ from .const import (
 )
 from .providers import (
     after_last_card,
-    credits_renewals,
     feed_in_floor_from,
     first_card,
+    renewal_credit_from,
 )
 from .providers.base import SupplierSnapshot
 
@@ -113,9 +113,9 @@ def credited_from(entry: ConfigEntry) -> date | None:
     later, and a card month typed within the product's first year says when: a
     household supplied by Mega since 2022 that took Zen Fixed, first sold in
     February 2026, on March's card is owed that card's discount fourteen months
-    from March. A later card may be a renewal's, which is owed nothing, but on a
-    product credited then too (``Contract.credit_on_renewal``). A month past a
-    withdrawn product's last card is none it was chosen in, and says nothing.
+    from March. A later card may be a renewal's, which is owed nothing unless
+    the card grants it then too (``Contract.renewal_credit_from``). A month past
+    a withdrawn product's last card is none it was chosen in, and says nothing.
 
     Read off the household's own contract, for a candidate on the comparison
     page too: each is credited as if signed when it signed its own."""
@@ -126,7 +126,7 @@ def credited_from(entry: ConfigEntry) -> date | None:
         return began
     own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
     chosen = signed > began and not after_last_card(*own, signed)
-    if chosen and credits_renewals(*own):
+    if chosen and signed >= renewal_credit_from(*own):
         return signed
     first = first_card(*own, data.get(CONF_REGION, ""))
     if first <= began:

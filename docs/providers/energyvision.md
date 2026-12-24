@@ -790,7 +790,7 @@ The Walloon cards word the same rules in French (*"accordée après douze (12) m
 de consommation ininterrompue"*) but print no amount, so nothing reads them.
 
 `_welcome_credit_eur` (`welcome_credit.py`) implements exactly that, and the year-to-date engine
-subtracts it through the one finaliser every branch returns by. Three gates matter:
+subtracts it through the one finaliser every branch returns by. Four gates matter:
 
 - **No contract start date, no credit.** There is no first year to place it in, so every
   entry that sets no date is unaffected.
@@ -800,10 +800,14 @@ subtracts it through the one finaliser every branch returns by. Three gates matt
   reading September's card would be credited 200 where its own card promised 300.
 - **Credited on both sides of a comparison.** The compare page credits a card being quoted
   what a customer signing it today is granted over the coming year, and in the year-to-date
-  column what it would have granted had it been signed on the household's own start date,
-  while the household's own row carries whatever is left of its first year. Crediting one
-  side only put the real bill beside alternatives priced as though the credit did not
-  exist.
+  column what it would have granted from the day the household's own contract is credited
+  from (`credited_from`), while the household's own row carries whatever is left of its
+  first year. Crediting one side only put the real bill beside alternatives priced as though
+  the credit did not exist.
+- **Existing customers get it too**, each time they choose a card: *"zowel verkregen bij het
+  afsluiten van het contract door een nieuwe klant als door een bestaande klant"*. The year
+  is the first *"voor deze productversie"*, so on a supply that began before the card typed
+  it counts from that card's month (`Contract.renewal_credit_from`).
 
 ## Month archive
 

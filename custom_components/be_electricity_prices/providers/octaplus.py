@@ -932,7 +932,7 @@ EXTRACTOR = SupplierExtractor(
             # "que vous soyez un nouveau client ou un client existant
             # choisissant ce nouveau contrat", "tous nos clients, existants et
             # nouveaux" on the cards of June to September 2026.
-            credit_on_renewal=True,
+            renewal_credit_from=date.min,
         )
         for c in _CONTRACTS
     ),

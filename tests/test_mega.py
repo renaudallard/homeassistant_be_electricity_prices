@@ -3056,6 +3056,12 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
         ("mega_smart_fixed", "wallonia", "2022-05-01", "2026-03-01", "2022-05-01"),
         ("mega_smart_fixed", "wallonia", "2022-05-01", None, None),
         ("mega_smart_fixed", "wallonia", "2023-08-01", None, "2023-08-01"),
+        # Granted to whoever chooses it on the residential cards since then.
+        ("mega_smart_fixed", "wallonia", "2022-05-01", "2026-09-30", "2022-05-01"),
+        ("mega_smart_fixed", "wallonia", "2022-05-01", "2026-10-15", "2026-10-01"),
+        ("mega_dynamic", "brussels", "2025-06-10", "2026-11-01", "2026-11-01"),
+        ("mega_pro_smart_fixed", "wallonia", "2022-05-01", "2026-10-15", "2022-05-01"),
+        ("mega_smart_fixed", "wallonia", "2026-11-20", "2026-10-15", "2026-11-20"),
         # Off the market on 30 October 2026, its October card the last.
         ("mega_offpeak_fixed", "wallonia", "2025-06-01", "2026-10-15", "2026-10-01"),
         ("mega_offpeak_fixed", "wallonia", "2025-06-01", "2026-11-15", None),
@@ -3069,7 +3075,9 @@ def test_a_contract_older_than_its_product_is_credited_from_the_card_it_moved_to
     after a year: a contract that kept the date its supply began took the
     current card's, 756 EUR on pro Zen Fixed at 10.500 kWh. One that typed the
     card it moved to is owed that card's, a year from its month: 79,70 EUR in
-    August 2026 on Dynamic's of August 2025."""
+    August 2026 on Dynamic's of August 2025. So is any customer who chose a
+    residential one since October 2026: 380 EUR a year on Smart Fixed's of
+    December in Brussels, at 3.500 kWh."""
     card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
     dates: dict[str, Any] = {} if signed is None else {"tariff_card_date": signed}
     entry = make_entry(

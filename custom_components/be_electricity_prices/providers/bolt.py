@@ -950,6 +950,9 @@ EXTRACTOR = SupplierExtractor(
             # (``month_registers``).
             month_indexed_energy=c.settlement,
             quarter_hourly_option=c.settlement,
+            # "un nouveau contrat [...] (tant pour les clients Bolt existants
+            # que pour les nouveaux clients)"
+            renewal_credit_from=date.min,
         )
         for c in _CONTRACTS
     ),

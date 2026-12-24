@@ -216,6 +216,11 @@ has taken two shapes:
   `welcome_credit_eur_per_kwh`, measured on the first year's volume like Mega's ristourne.
   At 3500 kWh it is worth 315 EUR, more than the card's whole margin over Belpex.
 
+The first names Bolt's existing customers (*"tant pour les clients Bolt existants que pour les
+nouveaux clients"*) and the second asks for a new contract alone, so a household supplied since
+before that typed the card it moved to is credited from that card's month
+(`Contract.renewal_credit_from`).
+
 Both are paid at the yearly settlement (*"octroyée via la facture de régularisation après une
 année de consommation ininterrompue"*, later *"lors de la facture de décompte annuelle"*), so
 `welcome_credit_kind` is `anniversary`. The October wording runs *"pendant toute la durée du

@@ -225,12 +225,13 @@ def first_card_read(
     return max(read, first_card(supplier_id, contract_id, region))
 
 
-def credits_renewals(supplier_id: str | None, contract_id: str | None) -> bool:
-    """Whether the product's cards grant their welcome credit on a renewal too
-    (``Contract.credit_on_renewal``), read from the registry for the reason
-    :func:`offers_quarter_hourly` gives."""
+def renewal_credit_from(supplier_id: str | None, contract_id: str | None) -> date:
+    """The month of the product's first card that grants its welcome credit on
+    a renewal too (``Contract.renewal_credit_from``), ``date.max`` where none
+    does, read from the registry for the reason :func:`offers_quarter_hourly`
+    gives."""
     contract = _contract(supplier_id, contract_id)
-    return contract is not None and contract.credit_on_renewal
+    return date.max if contract is None else contract.renewal_credit_from
 
 
 def _contract(supplier_id: str | None, contract_id: str | None) -> Contract | None:

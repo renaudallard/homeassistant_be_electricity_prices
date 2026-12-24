@@ -453,7 +453,9 @@ Like every welcome credit it is read off the card of the contract's signing mont
 so it needs a contract start date. The card names existing customers too, and a
 customer who signed before June is credited what their own card grants. One who chose a
 later card since, its month typed as the tariff card month, is credited that card's, a
-year from that month and not from the start date (`Contract.credit_on_renewal`).
+year from that month and not from the start date (`Contract.renewal_credit_from`). The note
+the contract before was still owed is then left out, unless the renewal is recorded as a
+supplier switch.
 
 The cards of July 2025 to May 2026 grant the same under other words: *"Si vous
 souscrivez un nouveau contrat Fixed, vous recevrez une réduction (*) de 60 € TVA

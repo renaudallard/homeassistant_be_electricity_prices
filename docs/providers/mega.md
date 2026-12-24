@@ -252,7 +252,15 @@ the pair then, and the current one stands in for its prices alone. One that kept
 its supply began and typed the card it moved to, one of the product's first year, is granted
 that card's, counted from that card's month (`credited_from`, `signing_month.py`): from the
 older date it came too early. The products sold before the first card read have no first
-card there (`Contract.first_read` alone), so a card typed on one is a renewal's.
+card there (`Contract.first_read` alone), so a card typed on one is a renewal's. The cards
+used to ask for *"un nouveau contrat"*, and from September 2025 to July 2026 one product
+after the other added *"exclue lors d'un renouvellement de contrat"*, which the professional
+ones still say. Since October 2026 each residential one grants its discount *"à tout client
+qui choisit le produit"*, and mega.be *"aux nouveaux clients et aux clients existants qui
+choisissent le produit Smart Fixed"*: a card of October 2026 or later typed on a supply that
+began before it is granted that card's discount, from its month
+(`Contract.renewal_credit_from`). A contract renewed without the household choosing one is
+granted it as well, since nothing tells the two apart.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
 has one on file from February 2026 (`Offpeak-Bi-Fix`, then

@@ -51,6 +51,12 @@ from ._rates import ALL_REGIONS, TariffKind
 # the month before, and only the next card's table the month's own.
 _FIRST_READ = date(2023, 8, 1)
 
+# Since October 2026 a residential card grants its first-year discount "à tout
+# client qui choisit le produit". Those before it asked for "un nouveau contrat",
+# the later ones, as the professional ones do yet, excluding "un renouvellement
+# de contrat".
+_RENEWALS_CREDITED_FROM = date(2026, 10, 1)
+
 
 @dataclass(frozen=True)
 class _ContractDef:

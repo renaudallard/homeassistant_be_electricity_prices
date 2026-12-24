@@ -195,16 +195,16 @@ class Contract:
     # The month of its first card by region, where that is known. A contract
     # signed before it has no card of its own here, so it is granted no
     # welcome credit of a later one (``cohort._signed_as``), and one supplied
-    # since before it is granted one from the card it moved to alone
-    # (``signing_month.credited_from``).
+    # since before it is granted that of a card typed in the product's first
+    # year, or from ``renewal_credit_from`` on (``signing_month.credited_from``).
     first_cards: tuple[tuple[str, date], ...] = ()
     # The month of the first card read, where the supplier has earlier ones.
     # One signed before it is granted no welcome credit either.
     first_read: date = date.min
-    # True where the cards grant the welcome credit to a customer the supplier
-    # already had as well, each time one is chosen: it then counts from the
-    # month of the card (``signing_month.credited_from``).
-    credit_on_renewal: bool = False
+    # The month of the first card that does not keep the welcome credit from a
+    # customer the supplier already had, each time one is chosen: it then counts
+    # from the month of the card (``signing_month.credited_from``).
+    renewal_credit_from: date = date.max
     # True when some of this product's cards print an earlier year's network
     # table (``SupplierSnapshot.network_year``), so an entry on it reads its
     # area's sheet to bill those months on.

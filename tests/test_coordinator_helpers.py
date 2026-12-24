@@ -132,7 +132,10 @@ from custom_components.be_electricity_prices.providers.base import (
     SupplierSnapshot,
     TaxOverlay,
 )
-from custom_components.be_electricity_prices.signing_month import _tariff_card_month
+from custom_components.be_electricity_prices.signing_month import (
+    _tariff_card_month,
+    credited_from,
+)
 from custom_components.be_electricity_prices.snapshot_codec import (
     _DEGRADED_MIN_SCHEMA_VERSION,
     _SNAPSHOT_SCHEMA_VERSION,
@@ -15563,6 +15566,38 @@ def test_every_caller_counts_a_credit_from_the_same_day() -> None:
         source = inspect.getsource(module)
         assert "credited_from(" in source, module.__name__
         assert "CONF_CONTRACT_START_DATE" not in source, module.__name__
+
+
+@pytest.mark.parametrize(
+    ("supplier", "contract", "since"),
+    [
+        # "zowel verkregen [...] door een nieuwe klant als door een bestaande"
+        ("energyvision", "energyvision_fixed_3y", "2026-03-01"),
+        # "na een jaar ononderbroken verbruik op dit contract"
+        ("frank", "frank_dynamic_jn", "2026-03-01"),
+        ("frank", "frank_variable_vt", "2026-03-01"),
+        # "tant pour les clients Bolt existants que pour les nouveaux"
+        ("bolt", "bolt_plenty_fix", "2026-03-01"),
+        # "met uitsluiting van contract hernieuwingen"
+        ("dats24", "dats24_groen_variabel", "2023-03-10"),
+        # New customers alone.
+        ("luminus", "luminus_comfy", "2023-03-10"),
+    ],
+)
+def test_a_credit_existing_customers_get_counts_from_the_card_chosen(
+    supplier: str, contract: str, since: str
+) -> None:
+    """EnergyVision's 3 jaar vast of March 2026 grants 300 EUR to the customers
+    it had already too. One supplied since 2023 that chose it was credited
+    nothing, its first year taken for the first of the supply."""
+    entry = make_entry(
+        supplier=supplier,
+        contract=contract,
+        region="flanders",
+        contract_start_date="2023-03-10",
+        tariff_card_date="2026-03-15",
+    )
+    assert credited_from(entry) == date.fromisoformat(since)
 
 
 async def test_a_credit_of_the_card_moved_to_counts_from_its_month(

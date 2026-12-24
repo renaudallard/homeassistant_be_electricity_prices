@@ -866,10 +866,14 @@ place it in. That year counts from the start date. A household supplied since be
 product's first card (`Contract.first_cards`) moved to it later: the year then counts from
 the month of the card typed, where that is one of the product's first year, and there is
 no credit otherwise, since a later card may be the renewal of the one moved to
-(`credited_from`, `signing_month.py`). OCTA+'s cards grant theirs to the customers it had
-already as well, so there it counts from any card month typed after the start date
-(`Contract.credit_on_renewal`). A candidate on the comparison page counts from the same
-day, as if signed when the household signed its own. `SupplierSnapshot`
+(`credited_from`, `signing_month.py`). Bolt's, EnergyVision's, Frank's and OCTA+'s cards,
+and Mega's residential ones since October 2026, do not keep theirs from the customers they
+had already, so there it counts from any card month typed after the start date
+(`Contract.renewal_credit_from`), unless a withdrawn product had no card left that month.
+What the contract before it was still owed is left out then, unless the change is recorded
+as a supplier switch, which prices each contract on its own card. A candidate on the
+comparison page counts from the same day, as if signed when the household signed its own,
+and is credited nothing either where that day is not known. `SupplierSnapshot`
 carries the amount and the rule its card states (`welcome_credit_kind`), and
 `_welcome_credit_eur` (`welcome_credit.py`) applies it:
 
@@ -1148,8 +1152,8 @@ while no source has given it and one of them, the archive or the supplier, does 
 no credit is given at all, unless the card in hand is still that month's own or both have
 said before that they hold none. A supply that began before its tariff card month, on a
 product sold already then, was renewed, and its first year's credit is the first card's,
-which no setting names: the renewed card's stands in for it, a known limit (OCTA+ aside,
-whose renewed card grants its own).
+which no setting names: the renewed card's stands in for it, a known limit, except where
+the renewed card grants its own (`Contract.renewal_credit_from`).
 
 Where no card of the signing month can be had, today's stands in, and a campaign printed on
 it would then reach a contract never offered it. Bolt's Plenty offer is for *"un nouveau

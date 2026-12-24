@@ -595,9 +595,15 @@ dropped rather than billed on the new card.
    and the **Bill the year-to-date from the contract start date** box. Left
    unticked, the year-to-date counts the months before the start date too.
    Those and any before the tariff card month (a renewal re-signs onto a later
-   card) each bill on their own month's card. On Eneco Zon & Wind Flex, set the
-   tariff card month from "Carte tarifaire version: 01YYMM" on your bill, or
-   from the [eneco integration](https://github.com/renaudallard/homeassistant_eneco)'s
+   card) each bill on their own month's card. The discount a card gives on the
+   first year counts from the start date, or from a later tariff card month on
+   Bolt, EnergyVision, Frank Energie and OCTA+, and on Mega's household cards
+   since October 2026, which do not keep it from existing customers. What the
+   card before still owed you is left out then: record the renewal as a
+   [supplier switch](#switching-supplier-during-the-year) to count both.
+   On Eneco Zon & Wind Flex, set the tariff card month from
+   "Carte tarifaire version: 01YYMM" on your bill, or from the
+   [eneco integration](https://github.com/renaudallard/homeassistant_eneco)'s
    tariff card sensor (its `card_month` attribute): 012210 is October 2022.
    Ticked, a contract indexed on
    the month's mean still bills the start month at the whole month's index
