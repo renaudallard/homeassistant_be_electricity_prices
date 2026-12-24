@@ -436,11 +436,9 @@ class _TickMixin:
         # below defers: the price table this tick publishes is built from the
         # signing card, so deferring it would serve a cohort entry the current
         # card's rate until the fill came back. _persisted_months keeps that
-        # one row on disk, so a setup fetches it the first time and then only
-        # when the row was not kept: after a schema bump drops the stored rows,
-        # while the card archive still holds it under an older schema or the
-        # extractor flags it provisional (a provisional row is never written),
-        # and when the month had no card, whose marker is trusted for a day.
+        # one row on disk, so a setup fetches it the first time, again after a
+        # schema bump drops the stored rows, and once the row kept is a day old
+        # where it is provisional or says that the month had no card.
         #
         # The card of the day the entry signed is another matter: finding it
         # can mean reading several of the supplier's PDFs, so the first tick

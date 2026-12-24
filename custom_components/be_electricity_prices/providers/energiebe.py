@@ -524,9 +524,10 @@ async def fetch_for_month(
     The card prints no validity date, so the cross-check is the month name
     the card prints in its title ("particulier online - juni 2026", from
     October 2026 "dynamisch online - oktober 2026").
-    Every failure is swallowed: this runs inside the year-to-date walk, and
-    one month that is missing, unreadable (the mid-2025 cards are page
-    images) or misfiled must not take the whole year down.
+    Every failure but a transient one, which the month cache asks again, is
+    swallowed: this runs inside the year-to-date walk, and one month that is
+    missing, unreadable (the mid-2025 cards are page images) or misfiled must
+    not take the whole year down.
     """
     if contract_id not in _VALID_IDS or region != REGION_FLANDERS:
         return None

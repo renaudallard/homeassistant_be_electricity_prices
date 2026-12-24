@@ -558,8 +558,9 @@ async def fetch_for_month(
     the signing-cohort splice had no card to read and every past month of
     the year-to-date billed on the current card as a proxy. The month the
     card names is cross-checked (``contrats conclus en <mois> <annee>``),
-    and every failure is swallowed, since this runs inside the year-to-date
-    walk and one month must not take the whole year down.
+    and every failure but a transient one, which the month cache asks again, is
+    swallowed, since this runs inside the year-to-date walk and one month must
+    not take the whole year down.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     region_code = _REGION_TO_CODE.get(region)

@@ -414,8 +414,9 @@ async def fetch_for_month(
 
     Until this existed a contract start date did nothing on an OCTA+ entry:
     the signing-cohort splice had no card to read, and every past month of
-    the year-to-date billed on the current card as a proxy. Every failure
-    comes back as ``None``, the one-month answer the month cache expects.
+    the year-to-date billed on the current card as a proxy. Every failure but
+    a transient one, which the month cache asks again, comes back as ``None``,
+    its answer for a month with no card.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None or region not in _REGION_TO_CODE:
