@@ -2801,9 +2801,9 @@ ended takes the archive's newest card as soon as that is a later one, whether
 the supplier cannot be read or still serves the old card. It then keeps the
 archive's, with any correction the archive reads of it, until the supplier
 serves one that has not ended. Once the supplier could not be read for two
-days, the card held also gives way to the archive's copy of it, where the
-supplier has put the card up again since or a newer version of the integration
-has read it. The last card of a product no longer sold gives way only to a
+days, or serves a card that has ended again, the card held also gives way to the
+archive's copy of it, where the supplier has put the card up again since or a
+newer version of the integration has read it. The last card of a product no longer sold gives way only to a
 newer version's reading, once its supplier has taken it down. An entry that
 holds no card (a new one, or one whose stored card an update set aside and
 which is too old to replay) is priced on the newest card the archive holds,
