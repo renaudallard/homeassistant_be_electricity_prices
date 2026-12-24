@@ -1124,7 +1124,9 @@ included (`price_previous_periods`, `contract_periods.py`): after a switch it is
 The amount is read from the SIGNING month's card (`signing_month_snapshot`), because the
 credit belongs to the product version signed and EnergyVision moved its figure four times
 between March and September 2026. Until that card has been read, on the tick inside setup or
-while neither the archive nor the supplier answers, no credit is given at all.
+while neither the archive nor the supplier answers, no credit is given at all. A supply that
+began before its tariff card month was renewed, and its first year's credit is the first
+card's, which no setting names: the renewed card's stands in for it, a known limit.
 
 Where no card of the signing month can be had, today's stands in, and a campaign printed on
 it would then reach a contract never offered it. Bolt's Plenty offer is for *"un nouveau
