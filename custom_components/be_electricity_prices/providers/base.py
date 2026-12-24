@@ -375,10 +375,11 @@ class SupplierSnapshot:
     welcome_credit_lump_capped: bool = False
     # What the supplier takes off the YEARLY STANDING CHARGE when the customer
     # pays by direct debit, in EUR/year, or None where the card offers no such
-    # reduction, which is every card but Brusol's Groene stroom today. Read
-    # off the card like every other euro: "De vaste vergoeding bedraagt
-    # 250 EUR. Indien je kiest voor domiciliering dan krijg je een extra
-    # korting van 20 EUR, zodat je totale vaste vergoeding 230 EUR bedraagt."
+    # reduction, which is every card but Brusol's Groene stroom's of January
+    # to September 2026. Read off the card like every other euro: "De vaste
+    # vergoeding bedraagt 250 EUR. Indien je kiest voor domiciliering dan
+    # krijg je een extra korting van 20 EUR, zodat je totale vaste vergoeding
+    # 230 EUR bedraagt."
     #
     # Held as the REDUCTION rather than the reduced fee, so it cannot silently
     # disagree with ``yearly_fixed_fee`` beside it, and so the extractor can

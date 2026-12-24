@@ -241,7 +241,8 @@ def offers_quarter_hourly(supplier_id: str | None, contract_id: str | None) -> b
 
 
 def offers_direct_debit(supplier_id: str | None, contract_id: str | None) -> bool:
-    """True when this product's card prices a direct-debit payer differently.
+    """True when some of this product's cards price a direct-debit payer
+    differently: today's, or one a contract or a month is still billed on.
 
     Read from the registry for the reason :func:`offers_quarter_hourly` is:
     the config flow's box and the resolution of a stored answer come off one

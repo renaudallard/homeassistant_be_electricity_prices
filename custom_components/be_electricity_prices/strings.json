@@ -93,7 +93,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
+          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: most cards of Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, those of the other products add a supplement. The residential cards ask for it up to September 2026, Smart Flex's and its professional twin's up to June 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
+          "direct_debit": "Only shown for a product whose tariff cards state a difference, or did up to September 2026, and what it moves depends on the card. On Mega's products it is the welcome ristourne: most cards of Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, those of the other products add a supplement. The residential cards ask for it up to September 2026, Smart Flex's and its professional twin's up to June 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge instead: 250 EUR a year against 230 on its cards up to September 2026, which those months are still billed on; the October 2026 card no longer prints the reduction."
         }
       },
       "green_option": {
@@ -726,7 +726,7 @@
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "On Mega's products it is the welcome ristourne: Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, the others add a supplement. The residential cards ask for it up to September 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026."
+          "direct_debit": "On Mega's products it is the welcome ristourne: most cards of Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, those of the other products add a supplement. The residential cards ask for it up to September 2026, Smart Flex's and its professional twin's up to June 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026."
         }
       },
       "compare_settlement": {

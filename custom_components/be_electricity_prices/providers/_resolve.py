@@ -453,10 +453,10 @@ def prices_direct_debit(snapshot: SupplierSnapshot) -> bool:
 def resolve_direct_debit(
     snapshot: SupplierSnapshot, *, direct_debit: bool
 ) -> SupplierSnapshot:
-    """Take the card's direct-debit reduction off the standing charge, or not.
+    """Take the card's direct-debit reduction off the standing charge, or not,
+    and settle the ristourne a Mega card ties to it.
 
-    Identity on a card that offers none, which is every card but Brusol's
-    Groene stroom today, so this is free for every existing entry.
+    Identity on a card that prices neither by it.
 
     Applied here rather than at the six places that read the standing charge
     (the live tick, the year-to-date, the backfill accrual, the config-flow

@@ -716,8 +716,9 @@ dropped rather than billed on the new card.
    domiciliëring, and its October card no longer prints the reduction. On
    Mega it is the first-year ristourne that depends on it instead, on the
    residential cards up to September 2026, which still credit a contract
-   signed by then, and on most pro cards: either as a larger credit (42,40 €
-   more on Cosy Fixed) or, on Cosy Flex, Smart Fixed and both their pro
+   signed by then, and on most pro cards (on Smart Flex and its pro twin up
+   to June 2026): either as a larger credit (42,40 € more on Cosy Fixed) or,
+   on Cosy Flex, Smart Fixed and both their pro
    twins, as the whole credit, which those cards grant to a direct-debit
    payer and to nobody else. The amounts are read off the card,
    not typed, and nothing else on the bill changes. The box is hidden on
