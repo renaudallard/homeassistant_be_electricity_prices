@@ -2833,6 +2833,44 @@ async def test_an_sme_contract_older_than_the_pair_is_granted_no_discount(
     assert card.energy == december.energy
 
 
+def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> None:
+    """The CDN holds cards from October 2023 on, and these products' from
+    these months only, under any name. The others are there from the start."""
+    contracts = EXTRACTORS["mega"].contracts
+    assert {c.id: c.first_card for c in contracts if c.first_card != date.min} == {
+        "mega_online_fixed": date(2025, 1, 1),
+        "mega_pro_online_fixed": date(2025, 1, 1),
+        "mega_zen_fixed": date(2026, 2, 1),
+        "mega_pro_zen_fixed": date(2026, 2, 1),
+        "mega_offpeak_fixed": date(2026, 2, 1),
+        "mega_pro_offpeak_fixed": date(2026, 2, 1),
+        "mega_offpeak_flex": date(2026, 2, 1),
+        "mega_offpeak_impact_var": date(2026, 5, 1),
+        "mega_pro_sme_fixed": date(2026, 9, 1),
+        "mega_pro_sme_flex": date(2026, 9, 1),
+    }
+
+
+@pytest.mark.parametrize(
+    ("contract", "start", "granted"),
+    [
+        ("mega_pro_zen_fixed", "2025-11-03", False),
+        ("mega_pro_zen_fixed", "2026-02-10", True),
+        # Sold for longer than Mega names its cards by the day.
+        ("mega_cosy_fixed", "2025-01-15", True),
+    ],
+)
+def test_a_contract_older_than_its_product_is_granted_no_credit(
+    contract: str, start: str, granted: bool
+) -> None:
+    """None is due in 2026 on a product first sold that February and paid for
+    after a year: a contract that kept the date its supply began took the
+    current card's, 756 EUR on pro Zen Fixed at 10.500 kWh."""
+    card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
+    entry = make_entry(supplier="mega", contract=contract, contract_start_date=start)
+    assert grants_a_welcome_credit(cohort._signed_as(card, entry)) is granted
+
+
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:
     """The renamed card is found for the month it belongs to, instead of the
     previous month's being served in its place all month."""

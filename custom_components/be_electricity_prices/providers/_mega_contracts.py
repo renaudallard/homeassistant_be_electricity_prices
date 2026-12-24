@@ -71,8 +71,10 @@ class _ContractDef:
     # is also the one filed in two editions, which ``mega._pro_pdf_urls``
     # names and orders on this.
     b2b_listed: bool = False
-    # The month of its first card. The CDN is asked for none before it: the
-    # daily archive run looks again for every month it holds no row for.
+    # The month of its first card (``Contract.first_card``), for a product that
+    # came after October 2023, the first month the CDN holds: none under any
+    # name before, nor a link in the listing. Nothing is asked for from before
+    # it: the daily archive run looks again for every month it has no row for.
     first_card: date = date.min
     # The first day Mega no longer sold it (``Contract.withdrawn``).
     withdrawn: date | None = None
@@ -113,9 +115,16 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Mega Zen Fixed (3 years)",
         "fixed",
         "Zen Fixed",
+        first_card=date(2026, 2, 1),
         last_card="102026-Zen0110-Fix",
     ),
-    _ContractDef("mega_online_fixed", "Mega Online Fixed", "fixed", "Online Fixed"),
+    _ContractDef(
+        "mega_online_fixed",
+        "Mega Online Fixed",
+        "fixed",
+        "Online Fixed",
+        first_card=date(2025, 1, 1),
+    ),
     _ContractDef("mega_online_flex", "Mega Online Flex", "variable", "Online Flex"),
     _ContractDef("mega_cosy_fixed", "Mega Cosy Fixed", "fixed", "Cosy Fixed"),
     _ContractDef("mega_cosy_flex", "Mega Cosy Flex", "variable", "Cosy Flex"),
@@ -132,6 +141,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Mega Off-peak Fixed",
         "fixed",
         "Off-peak Fixed",
+        first_card=date(2026, 2, 1),
         withdrawn=date(2026, 10, 30),
         last_card="102026-Offpeak-Bi0110-Fix",
     ),
@@ -140,6 +150,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Mega Off-peak Flex",
         "variable",
         "Off-peak Flex",
+        first_card=date(2026, 2, 1),
         withdrawn=date(2026, 10, 30),
         last_card="102026-Offpeak-Bi-Var",
     ),
@@ -149,6 +160,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "tou_impact",
         "Off-peak Impact",
         regions=frozenset({REGION_WALLONIA}),
+        first_card=date(2026, 5, 1),
     ),
     # Dynamic was off the listing on 1 November 2026 the same way, in the two
     # regions linking it, while the dynamic tariff page sold it and the CDN
@@ -185,6 +197,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         segment="B2B",
         file_family="Offpeak-Bi",
         file_variant="-Fix",
+        first_card=date(2026, 2, 1),
         withdrawn=date(2026, 11, 1),
     ),
     _ContractDef(
@@ -212,6 +225,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         segment="B2B",
         file_family="Online",
         file_variant="-Fixed",
+        first_card=date(2025, 1, 1),
     ),
     _ContractDef(
         "mega_pro_cosy_fixed",
@@ -246,6 +260,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         segment="B2B",
         file_family="Zen",
         file_variant="-Fixed",
+        first_card=date(2026, 2, 1),
     ),
     # "Carte tarifaire PME", the small-business pair Mega added for the
     # September 2026 cards. They are the only professional cards it links

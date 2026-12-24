@@ -805,9 +805,9 @@ async def signing_month_snapshot(
 def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
     """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
     less its welcome credit where that was before the product had a card, by
-    the card month or by the start date (``Contract.first_card``). Mega's SME
-    pair came in September 2026, and a business that moved to it and kept the
-    date its supply began, May 2025, was credited December's 383 EUR."""
+    the card month or by the start date (``Contract.first_card``). Mega's Zen
+    Fixed came in February 2026, and a business that moved to it and kept the
+    date its supply began, November 2025, was credited December's 756 EUR."""
     signed = _tariff_card_month(entry)
     began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
     first = first_card(snapshot.supplier, snapshot.contract)
