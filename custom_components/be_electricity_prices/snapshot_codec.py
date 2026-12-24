@@ -573,8 +573,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # OCTA+'s Flemish cards of 2024 and early 2025 carry both halves of the green
 # cost, and four Smart Variable months and EBEM's October 2024 now read.
 # EnergyVision's cards of July to September 2026 say their welcome credit is
-# capped, and Luminus's that theirs is for new customers
-# (welcome_credit_new_customers).
+# capped, Luminus's that theirs is for new customers
+# (welcome_credit_new_customers), and some of Mega's of December 2023 to
+# January 2026 its direct-debit share or its ceiling, in words of their own.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no
