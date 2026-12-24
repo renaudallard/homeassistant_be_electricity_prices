@@ -64,10 +64,9 @@ from .snapshot_codec import (
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
-from .snapshot_months import month_card, month_card_failed
+from .snapshot_months import _failed_lately, month_card, month_card_failed
 from .snapshot_resolve import _resolve_snapshot
 from .snapshot_store import (
-    _MONTHLY_FAILURE_TTL,
     MONTH_ROW_RECALLED,
     _month_generation,
     _monthly_failed_fetches,
@@ -108,12 +107,6 @@ def _signing_day(
     if start >= dt_util.now().date().replace(day=1):
         return None
     return day
-
-
-def _failed_lately(hass: HomeAssistant, key: tuple[str, str, str, str]) -> bool:
-    """Whether the day's last read failed inside the failure marker."""
-    last = _monthly_failed_fetches(hass).get(key)
-    return last is not None and dt_util.utcnow() - last < _MONTHLY_FAILURE_TTL
 
 
 async def _day_row(

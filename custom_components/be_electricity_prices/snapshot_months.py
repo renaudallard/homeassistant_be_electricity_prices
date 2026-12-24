@@ -437,6 +437,21 @@ def _month_card_retrievable(
     )
 
 
+def _failed_lately(hass: HomeAssistant, *keys: tuple[str, str, str, str]) -> bool:
+    """Whether the last read under one of ``keys`` failed inside the marker."""
+    failed = _monthly_failed_fetches(hass)
+    return any(
+        at is not None and dt_util.utcnow() - at < _MONTHLY_FAILURE_TTL
+        for at in map(failed.get, keys)
+    )
+
+
+def _without_archive(key: tuple[str, str, str, str]) -> tuple[str, str, str, str]:
+    """The failure marker of a read of month ``key`` that could not ask the
+    project's archive, which holds back no entry that can."""
+    return (*key[:3], f"{key[3]} without archive")
+
+
 def month_card_failed(
     hass: HomeAssistant,
     supplier: str,
@@ -462,8 +477,7 @@ def month_card_failed(
     cache = _monthly_snapshots(hass)
     if cache.get(key) is not None:
         return False
-    failed_at = _monthly_failed_fetches(hass).get(key)
-    if failed_at is not None and dt_util.utcnow() - failed_at < _MONTHLY_FAILURE_TTL:
+    if _failed_lately(hass, key, _without_archive(key)):
         return True
     return (
         key in cache
@@ -719,14 +733,12 @@ async def _month_row(
     may_ask_archive = _card_archive_may_hold(
         extractor, contract, region, year_month, today, entry
     )
-
-    def failed_lately() -> bool:
-        """Whether the month's last read failed inside the failure marker."""
-        last_fail = failed.get(cache_key)
-        return (
-            last_fail is not None
-            and dt_util.utcnow() - last_fail < _MONTHLY_FAILURE_TTL
-        )
+    # Whether the archive may hold the month and this entry may not ask it.
+    kept_off = not may_ask_archive and _card_archive_may_hold(
+        extractor, contract, region, year_month, today, None
+    )
+    marker = _without_archive(cache_key) if kept_off else cache_key
+    failed_lately = partial(_failed_lately, hass, cache_key, marker)
 
     held: SupplierSnapshot | None = None
     held_at: datetime | None = None
@@ -878,7 +890,7 @@ async def _month_row(
             # marker rather than cache a None the TTL would hold for a day.
             fetch_failed = True
         if fetch_failed:
-            failed[cache_key] = dt_util.utcnow()
+            failed[marker] = dt_util.utcnow()
             snap = held
         elif snap is None and year_month < today.replace(day=1):
             # A closed month's card asked for once more and no longer offered,
@@ -894,13 +906,9 @@ async def _month_row(
         if not fetch_failed and _month_generation(hass, cache_key) == gen_at_entry:
             cache[cache_key] = snap
             fetched_at[cache_key] = dt_util.utcnow()
-            if (
-                (snap is None or snap is held)
-                and not may_ask_archive
-                and _card_archive_may_hold(
-                    extractor, contract, region, year_month, today, None
-                )
-            ):
+            for key in (cache_key, _without_archive(cache_key)):
+                failed.pop(key, None)
+            if kept_off and (snap is None or snap is held):
                 skipped.add(cache_key)
             else:
                 skipped.discard(cache_key)
