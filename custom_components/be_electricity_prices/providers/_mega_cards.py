@@ -440,7 +440,7 @@ def _extract_energy(
     peak = _extract_meter_value(text, "Tarif jour")
     offpeak = _extract_meter_value(text, "Tarif nuit")
     excl_night = _extract_meter_value(text, "Exclusif nuit")
-    if mono is None:
+    if not mono:  # or 0, as on Zen Fixed's January 2026 draft
         raise ExtractorError(f"could not parse Mega {kind} energy block")
     impact_pair = bool(_IMPACT_PAIR_RE.search(text))
     if kind == "fixed":

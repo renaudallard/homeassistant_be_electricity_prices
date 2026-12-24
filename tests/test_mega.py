@@ -286,6 +286,16 @@ async def test_a_month_with_no_card_of_the_1st_is_not_searched(freezer: Any) -> 
     assert cdn.asked == cdn.read == ["B2C-WL-012024-Smart0101-Fixed.pdf"]
 
 
+def test_a_card_that_prints_no_price_is_refused() -> None:
+    """Mega filed a draft of Zen Fixed's card in January 2026, before it sold
+    any, with every kWh and the fee at 0."""
+    text = (FIXTURES / "archive_text_mega_zen_fixed_v_2026-01.txt").read_text(
+        encoding="utf-8"
+    )
+    with pytest.raises(ExtractorError, match="energy block"):
+        parse_snapshot("mega_zen_fixed", text, "flanders")
+
+
 async def test_the_month_the_listing_shows_is_not_served_as_a_past_one(
     freezer: Any,
 ) -> None:
