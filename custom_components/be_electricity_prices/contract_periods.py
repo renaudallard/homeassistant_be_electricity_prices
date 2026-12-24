@@ -131,8 +131,8 @@ class PricedPeriod:
     supplier's own, is there because a read failed just now, the old supplier's
     site or an archive not answering, rather than because no archive kept its
     cards, or that the card the contract was signed on could not be read just
-    now and each month was billed on its own: only such a row may price on its
-    own cards later in the day.
+    now and another one priced it: only such a row may price on its own cards
+    later in the day.
     ``read_by_ocr`` says the old supplier's card carries no text layer and
     the period was priced on the archive's reading of its pixels.
     """
@@ -814,8 +814,9 @@ async def price_previous_periods(
                         **inputs,
                     )
                 # Each month bills off the card the contract was signed on, or
-                # on its own card while that read fails: priced again then,
-                # as a card standing in for a failed read is.
+                # off another while that read fails: priced again then, as a
+                # card standing in for a failed read is, and never put in the
+                # place of a pricing on the card itself (``keep_settled``).
                 if await signing_card_not_read(
                     hass, session, extractor, proxy, period.end
                 ):

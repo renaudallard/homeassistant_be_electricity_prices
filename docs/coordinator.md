@@ -300,7 +300,13 @@ signing month, the last day it can have signed on (`signing_day_of`, `signing_mo
 The supplier answers only for a month it issued more than one card in, and the
 month's card stands otherwise, on a read that failed too, which the backfill holds
 its window on, the bill_cost action reports as not covered and an earlier
-contract's pricing tries again (`signing_card_not_read`, `signing_card_failed`). Its row sits in the month cache under the
+contract's pricing tries again (`signing_card_not_read`, `signing_card_failed`). The
+automatic backfill gives the day up once its reads have failed for twelve hours
+(`_DAY_HOLD`) and writes its window on the month's card: on a product its supplier no
+longer lists, or a host it took down, they fail for good, and a new entry had no price
+history until a release put it right. A service call and the daily price history check
+may write over rows priced on the day's own card, so they wait for as long as it
+takes. Its row sits in the month cache under the
 day's key, `YYYY-MM-DD` beside the months' `YYYY-MM`, so eviction drops it with
 them, and is never asked of the card archive, which holds one card a month. The
 first tick, which setup waits on, takes it off the cache alone
@@ -634,7 +640,8 @@ archive not answering (`period_card` tells it from cards no archive kept: a
 transient fetch error on the current card, or a month `month_card_failed`
 names) is `read_failed`, and so is a period whose signing card could not be
 read just now (`signing_card_not_read`), each month billed on its own card
-meanwhile; a stand-in for cards nobody kept is settled for the
+meanwhile, or on the signing month's where only the day's read failed; a
+stand-in for cards nobody kept is settled for the
 day, since they will not turn up within the hour. A row that did not price on
 its own cards (a stand-in, or none at all) gives way to the last pricing's row
 for the same periods that did (`keep_settled`), and a failed read to a settled

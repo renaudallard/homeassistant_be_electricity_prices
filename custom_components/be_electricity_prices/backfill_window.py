@@ -756,6 +756,8 @@ async def _stand_in_spans(
     coordinator: BePricesCoordinator,
     first: date,
     last: date,
+    *,
+    give_up: bool = False,
 ) -> list[tuple[date, date, str, bool]]:
     """The days in ``[first, last]`` the backfill prices on a stand-in rather
     than on their own cards, as ``(first day, last day, why, read failed)``.
@@ -770,7 +772,8 @@ async def _stand_in_spans(
     now and may work an hour later, so the price series leaves those days out
     for a later run to write; otherwise no archive kept the cards and nothing
     will change. Asking here also fills the month cache both passes then
-    read.
+    read. ``give_up`` is for a run that fills in what was never written, the
+    automatic backfill's (``_months_not_read``).
     """
     spans: list[tuple[date, date, str, bool]] = []
     periods = _earlier_periods(entry, first, last)
@@ -809,11 +812,18 @@ async def _stand_in_spans(
             card,
             max(first, period.start),
             min(last, period.end),
+            give_up=give_up,
         )
     assert coordinator._snapshot is not None
     for begin, end in own:
         spans += await _months_not_read(
-            hass, coordinator._session, entry, coordinator._snapshot, begin, end
+            hass,
+            coordinator._session,
+            entry,
+            coordinator._snapshot,
+            begin,
+            end,
+            give_up=give_up,
         )
     return spans
 
@@ -825,6 +835,8 @@ async def _months_not_read(
     card: SupplierSnapshot,
     first: date,
     last: date,
+    *,
+    give_up: bool = False,
 ) -> list[tuple[date, date, str, bool]]:
     """The closed months in ``[first, last]`` whose own card could not be read
     just now (``month_card_failed``), or whose card lacks the entry's network
@@ -833,8 +845,11 @@ async def _months_not_read(
 
     All of them when the contract's signing month is one
     (``signing_card_not_read``): its card is what every month's energy is
-    re-priced from (``_cohort_legs``) and the welcome credit read off. The
-    running month is never one, since the current card is that month's card.
+    re-priced from (``_cohort_legs``) and the welcome credit read off. With
+    ``give_up`` the card of the day it was signed is waited for no longer than
+    ``_DAY_HOLD``; a run that may write over better rows waits as long as it
+    takes. The running month is never one, since the current card is that
+    month's card.
     And a month whose signed leg takes its green energy cost off a card that
     could not be read (``_CohortLegs.green_unread``).
     """
@@ -843,7 +858,9 @@ async def _months_not_read(
     region = entry.data.get(CONF_REGION, "")
     this_month = dt_util.now().date().replace(day=1)
 
-    if signing := await signing_card_not_read(hass, session, extractor, entry, last):
+    if signing := await signing_card_not_read(
+        hass, session, extractor, entry, last, give_up=give_up
+    ):
         return [
             (
                 first,

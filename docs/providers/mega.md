@@ -452,7 +452,8 @@ it again under the same name on 10 December.
 
 A product the listing has dropped is not found by day either, since its card's name comes
 from there: the day is asked again until a release names its `last_card`, rather than
-settled on the month's card for good.
+settled on the month's card for good. The automatic backfill waits for it twelve hours
+(`_DAY_HOLD`, `signing_card.py`) and then writes its window on the month's card.
 
 ### Catalog discovery
 

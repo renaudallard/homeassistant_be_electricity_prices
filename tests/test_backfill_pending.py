@@ -38,6 +38,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from types import SimpleNamespace
@@ -52,6 +53,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import backfill as bf
 from custom_components.be_electricity_prices import snapshot_months
+from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers._rates import FixedRates
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from tests import make_entry, make_recorder, make_snapshot
@@ -262,6 +264,56 @@ async def test_a_restart_in_the_cost_walk_writes_the_cost_and_the_days_left_out(
         _assert_written(store, ids)
         assert restored._backfill_retry_from is None
         assert await bf.backfill_if_missing(hass, entry) is None
+
+
+async def test_a_signing_day_that_never_reads_holds_the_history_half_a_day(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The signing card prices every month, so its day failing for good, as
+    on a product the supplier dropped, left a new entry without price history
+    for good too, and wrote its running cost whole at every retry. A service
+    call may write over rows priced on the day's own card, so it leaves the
+    window alone however long the day has failed."""
+    freezer.move_to("2026-02-10 12:00:00+01:00")
+    entry = make_entry(
+        supplier="bolt",
+        contract="bolt_fix",
+        solar_regime="none",
+        contract_start_date="2026-01-05",
+    )
+    entry.add_to_hass(hass)
+    ids = _register_sensors(hass, entry, ["current_price", "current_year_cost"])
+    coord = entry.runtime_data = _coordinator(hass, entry)
+    january = replace(coord._snapshot, supplier="bolt", contract="bolt_fix")
+    bolt = replace(
+        EXTRACTORS["bolt"],
+        fetch_for_month=AsyncMock(return_value=january),
+        fetch_on_day=AsyncMock(side_effect=ExtractorError("Bolt: no such card")),
+    )
+    store: _Store = {}
+    waited: list[timedelta] = []
+
+    async def later(_entry: Any, wait: timedelta) -> Any:
+        assert ids["current_price"] not in store
+        waited.append(wait)
+        freezer.tick(wait)
+        return coord if len(waited) < 9 else None
+
+    with (
+        _recorder(store),
+        patch.dict(EXTRACTORS, {"bolt": bolt}),
+        patch.object(
+            snapshot_months, "_archived_card_from_github", AsyncMock(return_value=None)
+        ),
+        patch.object(bf, "_still_loaded_after", later),
+    ):
+        await bf.backfill_if_missing(hass, entry)
+        called = await bf.backfill_range(hass, entry, ANCHOR, dt_util.now())
+
+    assert coord._backfill_retry_from is None
+    assert timedelta(hours=12) <= sum(waited, timedelta()) < timedelta(days=1)
+    _assert_written(store, ids)
+    assert "2026-01" in called["retry"][0]
 
 
 @pytest.mark.parametrize("cut", [False, True])

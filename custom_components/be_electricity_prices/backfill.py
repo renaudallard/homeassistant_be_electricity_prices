@@ -561,6 +561,7 @@ async def _backfill_range(
         coordinator,
         dt_util.as_local(first_utc).date(),
         dt_util.as_local(cost_end_utc - timedelta(hours=1)).date(),
+        give_up=retry_later,
     )
     retry = [span for span in spans if span[3]]
     retry_from = min((first for first, _last, _why, _failed in retry), default=None)

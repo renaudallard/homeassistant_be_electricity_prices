@@ -43,7 +43,7 @@ own is kept on disk under its own store key (``signing_rows_to_store``).
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
 import aiohttp
@@ -56,6 +56,7 @@ from .const import (
     CONF_CONTRACT,
     CONF_REGION,
     CONF_SUPPLIER,
+    DOMAIN,
     MANUAL_PER_KWH_KEYS,
 )
 from .providers import EXTRACTORS, holds_signing_card, takes_signing_rate
@@ -79,6 +80,31 @@ from .snapshot_store import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long the reads of a day fail before the automatic backfill writes its
+# window on the month's card (``_given_up``): past an outage, and within a day,
+# since Home Assistant may be restarted every night. A supplier that dropped the
+# product, or took its older cards down, fails until a release knows better, and
+# a new entry had no price history until then. Two failures further apart than
+# this are two outages, unless the day was given up in the first.
+_DAY_HOLD = timedelta(hours=12)
+_FAILING_DAYS_KEY = "signing_days_failing"
+
+
+def _failing_days(
+    hass: HomeAssistant,
+) -> dict[tuple[str, str, str, str], tuple[datetime, datetime]]:
+    """The first and the last failed read in a row of each signing day, under
+    its key in the month cache. Kept beside the failure markers, which the
+    refresh service clears."""
+    bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
+    return bucket.setdefault(_FAILING_DAYS_KEY, {})  # type: ignore[no-any-return]
+
+
+def _given_up(hass: HomeAssistant, key: tuple[str, str, str, str]) -> bool:
+    """Whether the day's reads have failed for ``_DAY_HOLD``."""
+    failing = _failing_days(hass).get(key)
+    return failing is not None and failing[1] - failing[0] >= _DAY_HOLD
 
 
 def _day_key(
@@ -157,8 +183,13 @@ async def _day_row(
                 key[3],
                 err,
             )
-            _monthly_failed_fetches(hass)[key] = dt_util.utcnow()
+            _monthly_failed_fetches(hass)[key] = now = dt_util.utcnow()
+            first, last = _failing_days(hass).get(key, (now, now))
+            if last - first < _DAY_HOLD <= now - last:
+                first = now
+            _failing_days(hass)[key] = (first, now)
             return cache.get(key)
+        _failing_days(hass).pop(key, None)
         if _month_generation(hass, key) == generation:
             cache[key] = row
             stamped[key] = dt_util.utcnow()
@@ -198,18 +229,25 @@ def signing_card_failed(
     region: str,
     start: date,
     entry: ConfigEntry | None,
+    *,
+    give_up: bool = False,
 ) -> bool:
     """Whether reading the signing card failed just now: the day's, which the
     month's card then stands in for, or the month's own
     (``month_card_failed``), unless the day's card is held, which prices the
-    contract whatever became of the month's."""
+    contract whatever became of the month's. With ``give_up`` a day that has
+    failed for ``_DAY_HOLD`` is left to the month's card."""
     day = _signing_day(extractor, contract, entry, start)
     if day is not None:
         key = _day_key(extractor.id, contract, region, day)
         cache = _monthly_snapshots(hass)
         if cache.get(key) is not None:
             return False
-        if key not in cache and _failed_lately(hass, key):
+        if (
+            key not in cache
+            and _failed_lately(hass, key)
+            and not (give_up and _given_up(hass, key))
+        ):
             return True
     return month_card_failed(hass, extractor.id, contract, region, start)
 
@@ -294,6 +332,8 @@ async def signing_card_not_read(
     extractor: SupplierExtractor,
     entry: ConfigEntry,
     until: date,
+    *,
+    give_up: bool = False,
 ) -> date | None:
     """The month ``entry``'s contract was signed in, where reading its card
     failed just now (``signing_card_failed``), or None, also where nothing
@@ -306,7 +346,8 @@ async def signing_card_not_read(
     a network area it lacks, which bills nothing: after a walk it is a cache
     hit or the failure marker. Every month of the contract is billed off that
     card, or off the card standing in for it until the read works, so a
-    caller that keeps what it priced asks again later instead."""
+    caller that keeps what it priced asks again later instead, or with
+    ``give_up`` leaves a day that keeps failing to the month's card."""
     signing = _tariff_card_month(entry)
     if (
         signing is None
@@ -323,6 +364,7 @@ async def signing_card_not_read(
         entry.data.get(CONF_REGION, ""),
         signing,
         entry,
+        give_up=give_up,
     ):
         return signing
     return None

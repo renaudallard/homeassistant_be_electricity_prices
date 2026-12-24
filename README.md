@@ -1965,7 +1965,9 @@ whose supplier's site did not answer, and a past month whose card lacks your
 network operator while a nearer card of the same year, which may print it,
 could not be read. The automatic backfill runs again an
 hour later, then less often, up to once a day, until those days are written,
-and a restart does not lose it: the next start carries on. After a service
+and a restart does not lose it: the next start carries on. It waits twelve hours
+for the card of the day you signed or started on (Bolt, EnergyVision and Mega),
+and uses the last card of its month after that. After a service
 call, call it again once those cards can be read. The running cost is written
 whole on every run, and the automatic run that fills those days in rewrites it
 from the start of the year, so a card or setting changed in between moves the
@@ -2060,7 +2062,9 @@ card's year) whose sheet could not be read just now, billed on the figures typed
 own table until the read works, is listed in `network_months_not_read`;
 the month the contract was signed in, when the window reaches the months that
 card prices and it could not be read just now, each month then billed on its
-own card until the read works, is `signing_month_not_read` (`null` otherwise); a
+own card until the read works, or on that month's last card where only the one
+of the day you signed or started on failed, is `signing_month_not_read` (`null`
+otherwise); a
 month priced on its own card because the terms it was billed at are not known,
 before the card the entry names, on a contract signed in a month nothing
 holds a card of, or after the month signed in on a card printing no formula, with

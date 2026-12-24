@@ -425,7 +425,8 @@ async def window_cost(
     ]
     # And the month the contract was signed in, whose card every month bills
     # off, where its read failed just now: the walk billed each month on its
-    # own card meanwhile, which the backfill leaves out for a later run.
+    # own card meanwhile, or on the signing month's where only the day's read
+    # failed, which the backfill leaves out for a later run.
     signing = await signing_card_not_read(
         coordinator.hass, coordinator._session, extractor, entry, end
     )

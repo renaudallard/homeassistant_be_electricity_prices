@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,7 +37,7 @@ from custom_components.be_electricity_prices.snapshot_store import (
     _monthly_snapshots,
     recall_monthly_rows,
 )
-from tests import make_snapshot, make_stub_extractor
+from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 
 MARCH = date(2026, 3, 1)
@@ -266,6 +267,44 @@ async def test_a_failed_read_falls_back_and_is_reported(
     )
 
 
+@pytest.mark.parametrize("ticked", [True, False], ids=["the box", "a start date"])
+async def test_the_backfill_gives_up_a_day_that_keeps_failing(
+    hass: HomeAssistant, freezer: Any, ticked: bool
+) -> None:
+    """A product Mega's listing dropped fails for good, and a new entry had no
+    price history for as long. Twelve hours of failures leave the day to the
+    month's card there, for as long as it fails. Two outages a night apart do
+    not add up to that, the refresh service does not begin them again, and every
+    other reader is told for as long as the day fails."""
+    on_day = AsyncMock(side_effect=ExtractorError("Mega: could not look for the card"))
+    extractor = _extractor(on_day)
+    entry = _entry() if ticked else _began("2026-03-20")
+    where = ("bolt_fix", "wallonia", MARCH, entry)
+
+    async def given_up_at(when: str) -> bool:
+        freezer.move_to(f"2026-12-{when}:00+01:00")
+        assert await _day_card(hass, extractor, entry) is None
+        assert signing_card_failed(hass, extractor, *where)
+        return not signing_card_failed(hass, extractor, *where, give_up=True)
+
+    assert not await given_up_at("10 12:00")
+    assert not await given_up_at("11 12:00")
+    assert not await given_up_at("11 20:00")
+    recall_monthly_rows(hass, ("bolt", "bolt_fix", "wallonia"))
+    assert await given_up_at("12 00:00")
+    assert await given_up_at("14 00:00")
+    assert on_day.await_count == 5
+
+    # Read at last, it prices the contract, and a later failure counts anew.
+    freezer.move_to("2026-12-14 01:00:00+01:00")
+    on_day.side_effect, on_day.return_value = None, REISSUE
+    got = await _day_card(hass, extractor, entry)
+    assert got is not None and got.energy == REISSUE.energy
+    _monthly_snapshots(hass).clear()
+    on_day.side_effect = ExtractorError("Mega: could not look for the card")
+    assert not await given_up_at("14 02:00")
+
+
 async def test_a_day_not_held_is_not_read_under_cached_only(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -388,6 +427,44 @@ async def test_a_failed_day_read_holds_the_backfill_window(
     assert "2026-03" in spans[0][2]
 
 
+async def test_the_automatic_backfill_gives_up_an_earlier_contract_s_day_too(
+    hass: HomeAssistant,
+) -> None:
+    """The window of a year with a switch asks for both contracts, and one
+    that waited for good kept the retry running for the other as well."""
+    from custom_components.be_electricity_prices import backfill_window
+
+    held = {**_began("2026-03-20").data}
+    entry = make_entry(previous_contracts=[{"until": "2026-07-01", "data": held}])
+    card = make_snapshot()
+    coord: Any = SimpleNamespace(_session=None, _snapshot=card)
+    earlier = SimpleNamespace(data=held)
+    asked = AsyncMock(return_value=[])
+    with (
+        patch.object(
+            backfill_window,
+            "period_card",
+            AsyncMock(return_value=(earlier, None, card, False, False, False, None)),
+        ),
+        patch.object(backfill_window, "_months_not_read", asked),
+    ):
+        for give_up in (True, False):
+            await backfill_window._stand_in_spans(
+                hass,
+                entry,
+                coord,
+                date(2026, 1, 1),
+                date(2026, 11, 30),
+                give_up=give_up,
+            )
+    assert [(call.args[2], call.kwargs["give_up"]) for call in asked.mock_calls] == [
+        (earlier, True),
+        (entry, True),
+        (earlier, False),
+        (entry, False),
+    ]
+
+
 async def test_a_held_day_card_is_no_failure_whatever_the_month_s(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -415,7 +492,6 @@ async def test_a_day_card_read_after_the_first_year_closed_prices_it_again(
 ) -> None:
     """The closed first year a lump is held to is kept until a card it was
     priced on moves, and the day's card is one of them."""
-    from types import SimpleNamespace
 
     from custom_components.be_electricity_prices import first_year
 

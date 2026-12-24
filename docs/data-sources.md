@@ -834,7 +834,8 @@ cost. Two rules enforce this:
   days out of the price series and lists them under `retry`. The automatic backfill
   (`retry_later`) keeps the first of them on the coordinator and runs again
   from it after `_RETRY_AFTER` (an hour), each wait twice the last up to
-  `_RETRY_AT_MOST` (a day), until none is left; that day is in the
+  `_RETRY_AT_MOST` (a day), until none is left, which a signing day that keeps
+  failing holds up for twelve hours (`_DAY_HOLD`, `signing_card.py`); that day is in the
   coordinator's store while a retry is pending, so a restart during the wait
   carries on at the next setup. A service call's response says to call it
   again. The cost leg is written whole on every run: a running total missing
