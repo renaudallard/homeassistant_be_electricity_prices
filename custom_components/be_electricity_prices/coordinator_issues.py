@@ -663,7 +663,8 @@ class _IssuesMixin:
         (``signing_month_snapshot``), as parsed, so its terms decide whether
         the credit depends on direct debit and its wait when it was paid out:
         today's card may state others, and the notice then came and went on a
-        date the bill does not credit on. ``None`` while that card is not in.
+        date the bill does not credit on. ``None`` while that card is not in,
+        which leaves the notice as it is.
         """
         card = self._snapshot_raw
         raise_it = False
@@ -675,6 +676,9 @@ class _IssuesMixin:
             )
             and CONF_DIRECT_DEBIT not in self.entry.data
         ):
+            if signing is None and card.direct_debit_discount_eur is None:
+                # A notice taken down now would come back fresh, ignored or not.
+                return
             start = _parse_iso_date(self.entry.data.get(CONF_CONTRACT_START_DATE))
             raise_it = card.direct_debit_discount_eur is not None or (
                 start is not None

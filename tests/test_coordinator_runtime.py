@@ -8584,6 +8584,37 @@ async def test_direct_debit_question_is_silent_when_the_signing_card_asks_nothin
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
 
 
+async def test_an_ignored_direct_debit_question_stays_ignored(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An update drops the stored month cards, and the signing card is read
+    again a tick later, or not while its sources are down. The notice was taken
+    down until then and came back as new to a household that had ignored it."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_cosy_flex",
+        contract_start_date="2026-02-01",
+        title="Mega Cosy Flex",
+    )
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    card = coord._snapshot_raw = _mega_ristourne_card()
+    issue_id = f"direct_debit_unanswered_{entry.entry_id}"
+    coord._sync_direct_debit_unanswered_issue(card)
+    ir.async_ignore_issue(hass, DOMAIN, issue_id, True)
+
+    coord._sync_direct_debit_unanswered_issue(None)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.dismissed_version is not None
+    # A signing card that asks nothing takes it down.
+    coord._sync_direct_debit_unanswered_issue(
+        make_snapshot(supplier="mega", contract="mega_cosy_flex")
+    )
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
 async def test_the_tick_asks_about_direct_debit_off_the_signing_card_as_parsed(
     hass: HomeAssistant, freezer: Any
 ) -> None:
