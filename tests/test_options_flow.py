@@ -12221,6 +12221,86 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("archive", [True, False], ids=["engine", "fallback"])
+async def test_the_own_contract_is_credited_on_the_pages_direct_debit_answer(
+    hass: HomeAssistant, freezer: Any, archive: bool
+) -> None:
+    """A Mega card pays part of its credit to those paying by direct debit, and
+    the page asks a household that never said whether it does. Quoted on its own
+    contract, it read the entry's missing answer off the card it signed, whichever
+    was given: over the coming year on every contract, over the year to date
+    where the months cannot be walked."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _monthly_fetched_at,
+        _monthly_snapshots,
+    )
+
+    freezer.move_to("2026-10-05 12:00:00+02:00")
+    own = ("mega", "mega_smart_fixed")
+    entry = make_entry(
+        supplier=own[0],
+        contract=own[1],
+        consumption_kwh="sensor.cons",
+        solar_regime="none",
+        contract_start_date="2026-03-15",
+    )
+    entry.add_to_hass(hass)
+    today = _stub_snapshot(*own, 0.18)
+    entry.runtime_data = _real_coordinator(hass, entry, today)
+    march = (*own, "wallonia", "2026-03")
+    _monthly_snapshots(hass)[march] = replace(
+        today, welcome_credit_eur=100.0, welcome_credit_direct_debit_eur=40.0
+    )
+    _monthly_fetched_at(hass)[march] = dt_util.utcnow()
+
+    async def _flat(
+        _h: Any, _id: str, start: date, end: date, period: str
+    ) -> list[tuple[datetime, float]]:
+        step = timedelta(hours=1 if period == "hour" else 24)
+        slot = dt_util.start_of_local_day(start).astimezone(UTC)
+        stop = dt_util.start_of_local_day(end + timedelta(days=1)).astimezone(UTC)
+        out = []
+        while slot < min(stop, dt_util.utcnow()):
+            out.append((slot, 0.4 if period == "hour" else 9.6))
+            slot += step
+        return out
+
+    fake = replace(
+        EXTRACTORS["mega"],
+        fetch_for_month=AsyncMock(return_value=None),
+        archive_covers=lambda _c, _r, month: archive or month.month > 1,
+    )
+    meters = "custom_components.be_electricity_prices.energy_meters"
+    with (
+        patch.dict(EXTRACTORS, {"mega": fake}),
+        patch(f"{meters}._recorder_deltas", new=_flat),
+        patch(f"{meters}._live_today_kwh", new=AsyncMock(return_value=None)),
+    ):
+        paid, not_paid = [
+            await _compare_placeholders(
+                hass,
+                entry,
+                supplier=own[0],
+                contract=own[1],
+                target_snapshot=today,
+                direct_debit=answer,
+            )
+            for answer in (True, False)
+        ]
+
+    def moved(token: str) -> float:
+        return float(not_paid[token]) - float(paid[token])
+
+    # 205 of the first year's 365 days have gone by.
+    assert moved("compare_ytd") == pytest.approx(40.0 * 205 / 365, abs=0.02)
+    assert moved("compare_annual") == pytest.approx(40.0 * 160 / 365, abs=0.3)
+    assert moved("current_ytd") == moved("current_annual") == 0.0
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize("measured", [None, 3000.0])
 async def test_compare_ytd_fallback_credits_the_feed_in_bonus_on_the_engine_volume(
     hass: HomeAssistant, freezer: Any, measured: float | None

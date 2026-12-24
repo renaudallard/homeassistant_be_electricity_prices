@@ -1650,7 +1650,8 @@ the household's own start date, as if it signed the card when the household
 signed its contract (`cohort._signed_as`), which is how
 the engine credits it; started on the day of the quote, it accrued one day of
 the window. The own contract quoted on another meter or regime is credited off
-the card it was signed on, as its annual row is. Off today's, a Frank JN
+the card it was signed on, as its annual row is, both on the page's own answer
+about direct debit where the entry holds none. Off today's, a Frank JN
 contract of January 2026, whose card pays 35 EUR after the first year, read
 26 EUR too low by Christmas: December's spreads its 27,96 EUR over the year. A
 percentage comes off the kWh the window drew, as in the engine,

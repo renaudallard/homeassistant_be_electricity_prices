@@ -41,7 +41,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .annual_volume import entry_annual_injection_kwh
-from .cohort import _signed_as
+from .cohort import _cohort_legs, signing_month_snapshot
 from .compare_engine import _SweepEngine
 from .compare_household import _meters_rewired
 from .compare_inputs import (
@@ -309,25 +309,25 @@ class _PlaceholdersMixin(OptionsFlow):
                 target_entry, fetched_snapshot, hh.spot_dict
             )
             other_card = other_snap
+            quoted = (
+                self.hass,
+                session,
+                other_extractor,
+                self._compare[CONF_CONTRACT],
+                region,
+                target_entry,
+            )
             if own_contract:
                 # The household's own contract on another meter or regime is
                 # still the contract it signed: the rates it locked in, not
                 # today's card for a new signer. The own side is spliced the
                 # same way, so a quote that changes nothing reads zero.
-                from .cohort import _cohort_legs
-
-                legs = await _cohort_legs(
-                    self.hass,
-                    session,
-                    other_extractor,
-                    self._compare[CONF_CONTRACT],
-                    region,
-                    target_entry,
-                    other_snap,
-                )
+                legs = await _cohort_legs(*quoted, other_snap)
                 other_snap = legs.splice(other_snap)
             else:
                 other_snap = await self._engine._on_running_month(hh, other_snap)
+            # And the card its credit is read off, on the page's own answers.
+            other_signing = await signing_month_snapshot(*quoted, other_snap)
             if dso not in other_snap.dsos:
                 placeholders["error"] = (
                     f"{self._compare[CONF_SUPPLIER]} doesn't serve DSO {dso}"
@@ -362,7 +362,7 @@ class _PlaceholdersMixin(OptionsFlow):
                         self.hass,
                         target_entry,
                         other_snap,
-                        hh.signing_snapshot,
+                        other_signing,
                         dt_util.as_local(now_utc),
                         dso,
                         region,
@@ -908,9 +908,6 @@ class _PlaceholdersMixin(OptionsFlow):
                 current_ytd = await _own_year()
             except Exception:  # degrade to '-'
                 current_ytd = None
-            credited = hh.signing_snapshot
-            if not own_contract:
-                credited = _signed_as(other_snap, target_entry)
             compare_ytd = _annual_bill(
                 other_snap,
                 target_entry,
@@ -933,8 +930,8 @@ class _PlaceholdersMixin(OptionsFlow):
                 # accrued one day of the window, the own row's all of them.
                 welcome_credit_eur=_ytd_welcome_credit(
                     other_snap,
-                    credited,
-                    credited_from(credited, target_entry),
+                    other_signing,
+                    credited_from(other_signing, target_entry),
                     dt_util.as_local(now_utc),
                     dso,
                     region,
@@ -957,7 +954,7 @@ class _PlaceholdersMixin(OptionsFlow):
                     # Both volumes give way to the household's first year as
                     # it metered once that year has closed, as in the engine.
                     metered=await first_year_volume(
-                        self.hass, target_entry, credited, ytd_from
+                        self.hass, target_entry, other_signing, ytd_from
                     ),
                 ),
             )
