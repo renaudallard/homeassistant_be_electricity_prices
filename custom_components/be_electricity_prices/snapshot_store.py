@@ -899,13 +899,14 @@ def next_card_not_out(
 
 
 def _monthly_archive_skipped(hass: HomeAssistant) -> set[tuple[str, str, str, str]]:
-    """Month rows cached as "no card" without asking the project's archive.
+    """Month rows last asked for, and not found, without the project's archive.
 
     The cache is shared by every entry on a tuple, and whether the archive may
     be asked is each entry's own choice. A "no card" established by an entry
-    that switched the archive off says nothing about what the archive holds,
-    so an entry that may ask it asks again rather than billing that month on
-    its current card.
+    that switched the archive off, or the card held it left standing, says
+    nothing about what the archive holds, so an entry that may ask it asks
+    again: rather than bill that month on its current card, or miss the
+    correction it was asked to look for.
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
     return bucket.setdefault(_MONTHLY_ARCHIVE_SKIPPED_KEY, set())  # type: ignore[no-any-return]

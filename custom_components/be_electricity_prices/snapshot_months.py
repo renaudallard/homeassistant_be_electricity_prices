@@ -501,8 +501,21 @@ def nearer_card_not_read(
     return stopped
 
 
+def _unasked(
+    hass: HomeAssistant, key: tuple[str, str, str, str], entry: ConfigEntry | None
+) -> bool:
+    """Whether the month's row was last answered without the repository's card
+    archive, by an entry that may not ask it, where ``entry`` may: a card then
+    stands until it has asked, and a "no card" is no answer for it."""
+    return key in _monthly_archive_skipped(hass) and _archive_allowed(entry)
+
+
 def month_card_cached(
-    hass: HomeAssistant, supplier: str, contract: str, region: str, year_month: date
+    hass: HomeAssistant,
+    supplier: str,
+    contract: str,
+    region: str,
+    year_month: date,
 ) -> bool:
     """Whether the month cache holds an answer for this month: its card, or
     ``None`` for a month no archive has. Either stands until the next one, so
@@ -706,13 +719,6 @@ async def _month_row(
         extractor, contract, region, year_month, today, entry
     )
 
-    def unasked(row: SupplierSnapshot | None) -> bool:
-        """A "no card" another entry cached without asking the archive this
-        entry may ask: not an answer for this entry."""
-        return (
-            row is None and cache_key in skipped and may_ask_archive and not cached_only
-        )
-
     def failed_lately() -> bool:
         """Whether the month's last read failed inside the failure marker."""
         last_fail = failed.get(cache_key)
@@ -729,7 +735,7 @@ async def _month_row(
         close = _belgian_close(stamped, year_month)
         ran = _asked_while_it_ran(stamped, year_month, today)
         if cached_only or (
-            not unasked(row)
+            not _unasked(hass, cache_key, entry)
             and not ran
             and (
                 (
@@ -790,7 +796,7 @@ async def _month_row(
         if (
             cache_key in cache
             and fetched_at.get(cache_key) != held_at
-            and not unasked(cache[cache_key])
+            and not _unasked(hass, cache_key, entry)
         ):
             return cache[cache_key]
         if failed_lately():
@@ -887,7 +893,7 @@ async def _month_row(
             cache[cache_key] = snap
             fetched_at[cache_key] = dt_util.utcnow()
             if (
-                snap is None
+                (snap is None or snap is held)
                 and not may_ask_archive
                 and _card_archive_may_hold(
                     extractor, contract, region, year_month, today, None

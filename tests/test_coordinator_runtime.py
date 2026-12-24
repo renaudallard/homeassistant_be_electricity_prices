@@ -12684,6 +12684,56 @@ async def test_an_entry_that_may_ask_the_archive_ignores_a_no_card_cached_withou
     assert archive.await_count == 1
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
+    hass: HomeAssistant, freezer: Any, restarted: bool
+) -> None:
+    """The archive has read August's card again, and the refresh action asks
+    for every month once more. The entry with the box off comes first, finds
+    nothing itself and leaves the card standing: stamped as answered, it kept
+    the entry that may ask the archive from doing so for good."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("dots", "dots_variable", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    extractor = replace(make_stub_extractor(), id="dots")
+    august = date(2026, 8, 1)
+    first, second = (make_snapshot(publication_label=name) for name in ("1", "2"))
+    archive = _archive_holding({august: first})
+
+    async def card(entry: Any) -> str:
+        got = await sm.month_card(hass, None, extractor, *tup[1:], august, entry)  # type: ignore[arg-type]
+        assert got is not None
+        return str(got.publication_label)
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await card(on) == "1"
+        archive.side_effect = _archive_holding({august: second}).side_effect
+        recall_monthly_rows(hass, tup)
+        assert await card(off) == "1"
+        assert archive.await_count == 1
+        if restarted:
+            blob = rows.monthly_rows_to_store(hass, *tup, [august])
+            sm._monthly_snapshots(hass).clear()
+            sm._monthly_archive_skipped(hass).clear()
+            assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+        assert await card(on) == "2"
+        # Answered now, for both and for good.
+        freezer.tick(timedelta(days=3))
+        assert await card(off) == await card(on) == "2"
+    assert archive.await_count == 2
+
+
 async def test_a_card_that_could_not_be_read_is_not_parsed_again_every_hour(
     hass: HomeAssistant,
 ) -> None:

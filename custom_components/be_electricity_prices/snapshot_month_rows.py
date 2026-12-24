@@ -126,22 +126,22 @@ def monthly_rows_to_store(
                 "_absent": True,
                 "_schema_version": _SNAPSHOT_SCHEMA_VERSION,
             }
-            if cache_key in _monthly_archive_skipped(hass):
-                # Established without asking the archive, which an entry
-                # restoring this marker may be allowed to ask.
-                out[month_id]["_archive_skipped"] = True
+        elif (month.year, month.month) >= running:
             continue
-        if (month.year, month.month) >= running:
-            continue
-        if snap.provisional and (
+        elif snap.provisional and (
             stamp is None or _asked_while_it_ran(stamp, month, today)
         ):
             # Like the marker above: a row asked while its month ran answers
             # for the running month and is asked again once it has closed.
             continue
-        out[month_id] = _snapshot_to_dict(snap, stamp or dt_util.utcnow())
-        if snap.provisional:
-            out[month_id]["_provisional"] = True
+        else:
+            out[month_id] = _snapshot_to_dict(snap, stamp or dt_util.utcnow())
+            if snap.provisional:
+                out[month_id]["_provisional"] = True
+        if cache_key in _monthly_archive_skipped(hass):
+            # Last asked for without the archive, which an entry restoring
+            # this row may be allowed to ask.
+            out[month_id]["_archive_skipped"] = True
     return out
 
 
@@ -204,23 +204,22 @@ def restore_monthly_rows(
                 continue
             cache[cache_key] = None
             stamped[cache_key] = stamp
-            if data.get("_archive_skipped") is True:
-                _monthly_archive_skipped(hass).add(cache_key)
-            restored += 1
-            continue
-        try:
-            snap = _snapshot_from_dict(data)
-        except (KeyError, ValueError, TypeError) as err:
-            _LOGGER.debug("discarding stored archive row %s: %s", month_id, err)
-            continue
-        if (month.year, month.month) >= (today.year, today.month):
-            continue
-        if data.get("_provisional") is True:
-            snap = replace(snap, provisional=True)
-        cache[cache_key] = snap
-        try:
-            stamped[cache_key] = datetime.fromisoformat(data["_cached_at"])
-        except (KeyError, TypeError, ValueError):
-            stamped[cache_key] = dt_util.utcnow()
+        else:
+            try:
+                snap = _snapshot_from_dict(data)
+            except (KeyError, ValueError, TypeError) as err:
+                _LOGGER.debug("discarding stored archive row %s: %s", month_id, err)
+                continue
+            if (month.year, month.month) >= (today.year, today.month):
+                continue
+            if data.get("_provisional") is True:
+                snap = replace(snap, provisional=True)
+            cache[cache_key] = snap
+            try:
+                stamped[cache_key] = datetime.fromisoformat(data["_cached_at"])
+            except (KeyError, TypeError, ValueError):
+                stamped[cache_key] = dt_util.utcnow()
+        if data.get("_archive_skipped") is True:
+            _monthly_archive_skipped(hass).add(cache_key)
         restored += 1
     return restored
