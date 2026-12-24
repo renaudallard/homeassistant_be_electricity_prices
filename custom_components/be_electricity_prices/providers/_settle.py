@@ -350,11 +350,14 @@ def _indexed_legs(snap: SupplierSnapshot) -> list[EnergyRates | InjectionRates]:
 
 
 def _leg_settled(leg: EnergyRates | InjectionRates) -> bool:
-    """Whether one indexed leg carries what its month settled at: the index,
-    or for figures per register the mark they were rebuilt with."""
+    """Whether one leg carries what its month settled at: the index, the rates
+    the next card states for it, with no index where that card prints no
+    formula, or for figures per register the mark they were rebuilt with."""
     if isinstance(leg, InjectionRates) and leg.spp_redistributed:
         return leg.spp_settled
-    return getattr(leg, "index_realised", None) is not None
+    return getattr(leg, "index_realised", None) is not None or bool(
+        getattr(leg, "settled_as_stated", False)
+    )
 
 
 def has_unsettled_index(snap: SupplierSnapshot) -> bool:
@@ -374,6 +377,26 @@ def is_settled(snap: SupplierSnapshot) -> bool:
     asked again, by the month cache and by the card archive alike."""
     legs = _indexed_legs(snap)
     return bool(legs) and all(_leg_settled(leg) for leg in legs)
+
+
+def with_settled_legs(
+    snap: SupplierSnapshot, other: SupplierSnapshot
+) -> SupplierSnapshot:
+    """``snap`` with each leg it only estimates taken from ``other``, the same
+    month's card, where that one carries what the month settled at."""
+    legs = {
+        "energy": (snap.energy, other.energy),
+        "injection": (snap.injection, other.injection),
+    }
+    taken: dict[str, Any] = {
+        name: theirs
+        for name, (ours, theirs) in legs.items()
+        if ours is not None
+        and theirs is not None
+        and _leg_settled(theirs)
+        and not _leg_settled(ours)
+    }
+    return replace(snap, **taken) if taken else snap
 
 
 def settled_as(snap: SupplierSnapshot, settled: SupplierSnapshot) -> SupplierSnapshot:

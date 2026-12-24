@@ -54,6 +54,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     SpotMonthlyRates,
     VariableRates,
 )
+from custom_components.be_electricity_prices.providers._settle import (
+    is_settled,
+    with_settled_legs,
+)
 from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
 from tests import make_entry, make_snapshot
 
@@ -251,6 +255,22 @@ def test_a_month_is_settled_once_every_indexed_leg_is() -> None:
         factor=1.0, base=-0.01, month_indexed=True, index_realised=0.09
     )
     assert ph.settled(_card(0.13715, injection=settled_feed_in))
+
+
+def test_a_leg_is_taken_where_it_settled_and_the_cards_own_did_not() -> None:
+    """Mega's October 2026 card states what September's energy came to on the
+    professional Smart Flex and prints no formula to work its index out from:
+    settled all the same. A leg that settled already keeps its own figure."""
+    estimate = VariableRates(current=0.21, month_indexed=True)
+    stated = dataclasses.replace(estimate, current=0.23, settled_as_stated=True)
+    feed_in = InjectionRates(current=0.0604, month_indexed=True, index_realised=0.09)
+    card = make_snapshot(energy=estimate, injection=feed_in)
+    other = make_snapshot(
+        energy=stated, injection=dataclasses.replace(feed_in, current=0.05)
+    )
+    assert is_settled(other) and not is_settled(card)
+    assert with_settled_legs(card, other) == dataclasses.replace(card, energy=stated)
+    assert with_settled_legs(other, card) is other
 
 
 def test_the_settlement_is_the_realised_index_alone() -> None:

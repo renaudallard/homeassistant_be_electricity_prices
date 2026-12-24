@@ -13047,6 +13047,151 @@ async def test_the_archives_card_stays_for_an_entry_with_the_box_off(
     assert archive.await_count == 1 + int(from_archive)
 
 
+@pytest.mark.parametrize("box_off", [False, True])
+@pytest.mark.parametrize("in_place", [False, True])
+@pytest.mark.freeze_time("2026-11-01 10:00:00+01:00")
+async def test_a_month_settled_on_one_leg_keeps_it(
+    hass: HomeAssistant, freezer: Any, in_place: bool, box_off: bool
+) -> None:
+    """November's BasicFlex card settles October's feed-in at 7,24 c/kWh and
+    names no index for its energy. With the archive silent the feed-in stayed at
+    the 6,38 c/kWh October's own card had estimated, for good where the box had
+    been unticked, and one failed read took it back there."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("luminus", "luminus_basicflex", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+
+    def october(
+        label: str, *, energy: float | None = None, feed_in: float | None = None
+    ) -> SupplierSnapshot:
+        """October's card with each leg at the index it settled at, if any."""
+        return make_snapshot(
+            publication_label=label,
+            energy=VariableRates(
+                current=0.1972 if energy is None else 0.23,
+                month_indexed=True,
+                index_realised=energy,
+            ),
+            injection=InjectionRates(
+                current=0.0638 if feed_in is None else 0.07241,
+                month_indexed=True,
+                index_realised=feed_in,
+            ),
+        )
+
+    source = AsyncMock(return_value=replace(october("own"), provisional=True))
+    extractor = replace(
+        make_stub_extractor(),
+        id=tup[0],
+        fetch_for_month=AsyncMock() if in_place else source,
+        settle_month=source if in_place else None,
+        settles_on_next_card=True,
+    )
+    archive = AsyncMock(
+        return_value=sm.ArchivedCard(
+            october("archive"), read_by_ocr=False, captured_live=True
+        )
+    )
+    entry = on
+
+    async def billed() -> tuple[float | None, float | None, bool]:
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 10, 1),
+            entry,
+        )
+        assert got is not None and isinstance(got.energy, VariableRates)
+        assert got.injection is not None
+        freezer.tick(timedelta(hours=25))
+        return got.energy.current, got.injection.current, got.provisional
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed() == (0.1972, 0.0638, True)
+        # The next card is out, and says nothing of the energy.
+        answers, archive.side_effect = archive.side_effect, TimeoutError
+        if box_off:
+            entry = off
+        source.return_value = replace(october("own", feed_in=0.17419), provisional=True)
+        assert await billed() == (0.1972, 0.07241, True)
+        # The archive is back with the card it caught, and Luminus is away.
+        archive.side_effect, source.side_effect = answers, TimeoutError
+        assert await billed() == (0.1972, 0.07241, True)
+        source.side_effect = None
+        source.return_value = october("own", energy=0.17, feed_in=0.17419)
+        assert await billed() == (0.23, 0.07241, False)
+        assert await billed() == (0.23, 0.07241, False)
+
+
+@pytest.mark.freeze_time("2026-12-10 10:00:00+01:00")
+async def test_the_archives_card_stays_until_the_suppliers_own_is_settled(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The archive had given November's card when its box was unticked. Asked
+    each day for what the month settled at, the supplier's copy took its place
+    on the second one, with the estimate still on it. Settled it does, and from
+    then on the supplier alone is asked for the month."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("mega", "mega_smart_flex", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+
+    def november(source: str, index: float | None = None) -> SupplierSnapshot:
+        return make_snapshot(
+            publication_label=source,
+            energy=VariableRates(
+                current=0.13, month_indexed=True, index_realised=index
+            ),
+        )
+
+    own = AsyncMock(return_value=replace(november("Mega"), provisional=True))
+    extractor = replace(
+        make_stub_extractor(), id="mega", fetch_for_month=own, settles_on_next_card=True
+    )
+    caught = sm.ArchivedCard(november("archive"), read_by_ocr=False, captured_live=True)
+    archive = AsyncMock(return_value=caught)
+
+    async def billed(entry: MockConfigEntry) -> tuple[str, int, int]:
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 11, 1),
+            entry,
+        )
+        assert got is not None
+        freezer.tick(timedelta(hours=25))
+        return got.publication_label, archive.await_count, own.await_count
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await billed(on) == ("archive", 1, 1)
+        assert await billed(off) == ("archive", 1, 2)
+        assert await billed(off) == ("archive", 1, 3)
+        own.return_value = november("Mega", 0.1)
+        assert await billed(off) == ("Mega", 1, 4)
+        assert await billed(off) == ("Mega", 1, 4)
+        # The refresh action.
+        recall_monthly_rows(hass, tup)
+        assert await billed(off) == ("Mega", 1, 5)
+
+
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_supplier_is_asked_once_for_a_month_the_archive_does_not_give(
     hass: HomeAssistant, freezer: Any
@@ -13158,6 +13303,13 @@ async def test_a_settled_month_does_not_go_back_to_an_estimate(
         own.side_effect = None
         assert await billed() == ("Eneco", True, 8, 7)
         assert await billed() == ("Eneco", True, 8, 7)
+        # A row put right in the archive, with no index to settle on, is taken.
+        recall_monthly_rows(hass, tup)
+        corrected = make_snapshot(
+            publication_label="corrected", energy=VariableRates(current=0.14)
+        )
+        archive.return_value = replace(caught, snapshot=corrected)
+        assert await billed() == ("corrected", False, 9, 7)
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")

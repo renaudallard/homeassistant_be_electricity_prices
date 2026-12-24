@@ -66,7 +66,12 @@ from .const import (
 )
 from .providers import after_last_card, withdrawn_on
 from .providers._pdf import fetch_text, is_transient_fetch_error
-from .providers._settle import has_unsettled_index, indexed_energy, is_settled
+from .providers._settle import (
+    has_unsettled_index,
+    indexed_energy,
+    is_settled,
+    with_settled_legs,
+)
 from .providers._validity import names_earlier_month, names_other_month
 from .providers.base import (
     ArchivedSnapshotFetcher,
@@ -916,15 +921,15 @@ async def _month_row(
                     session, extractor.settle_month, contract, region, year_month, snap
                 )
             )
-        if (
-            snap is not None
-            and kept is not None
-            and not is_settled(snap)
-            and (unheard or is_settled(kept))
-        ):
-            # Nor does an estimate take the place of what the month settled at.
-            snap = replace(kept, provisional=snap.provisional)
-            own_copy = False
+        if snap is not None and kept is not None and has_unsettled_index(snap):
+            # Leg by leg, no estimate takes the place of what a month settled
+            # at. The rest is the card held now's where that one stays.
+            if unheard or is_settled(kept):
+                own_copy = False
+                held = with_settled_legs(kept, snap)
+                snap = replace(held, provisional=snap.provisional)
+            else:
+                snap = with_settled_legs(snap, kept)
         if snap is None and archive_failed:
             # The archive may well hold the month; ask again on the failure
             # marker rather than cache a None the TTL would hold for a day.
