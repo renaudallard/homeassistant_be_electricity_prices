@@ -10573,7 +10573,9 @@ async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
 
 
 @contextmanager
-def _timing_out(archive: AsyncMock) -> Iterator[AsyncMock]:
+def _timing_out(
+    archive: AsyncMock, probe: AsyncMock | None = None
+) -> Iterator[AsyncMock]:
     """A supplier whose every download times out, with ``archive`` as the card
     archive; yields the download."""
     from custom_components.be_electricity_prices import snapshot_months
@@ -10586,7 +10588,7 @@ def _timing_out(archive: AsyncMock) -> Iterator[AsyncMock]:
     with (
         patch(
             "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
-            return_value=make_stub_extractor(fetch=fetch),
+            return_value=replace(make_stub_extractor(fetch=fetch), probe=probe),
         ),
         patch.object(snapshot_months, "_archived_card_from_github", archive),
     ):
@@ -10637,6 +10639,43 @@ async def test_the_archives_new_month_is_taken_once_it_is_filed(
         await coord._maybe_refresh_snapshot()
     assert coord._snapshot_raw is new
     assert not coord._snapshot_overdue()
+
+
+@pytest.mark.parametrize("probe", [None, "key"], ids=["no probe", "probe"])
+async def test_a_supplier_still_on_last_months_card_does_not_put_it_back(
+    hass: HomeAssistant, freezer: Any, probe: str | None
+) -> None:
+    """In December's first week the supplier still serves November's card, the
+    archive has December's, and a refresh fails now and then. Each failure
+    took December's and each answer put November's back, 45 changes of the
+    energy rate in the days up to the 8th."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2026-12-03 09:00:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    november = make_snapshot(valid_until=date(2026, 11, 30))
+    december = make_snapshot(valid_until=date(2026, 12, 31))
+    coord._set_snapshot(november)
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=2)
+    down = ExtractorError("network error fetching https://card.test/x: TimeoutError")
+    archive = _archive_holding({date(2026, 12, 1): december})
+    asked = AsyncMock(return_value=probe)
+    with _timing_out(archive, asked if probe else None) as fetch:
+        fetch.return_value = november
+        for hour in range(24 * 12):
+            fetch.side_effect = asked.side_effect = None if hour % 6 else down
+            await coord._maybe_refresh_snapshot()
+            assert coord._snapshot_raw is december
+            assert not coord._snapshot_overdue()
+            assert coord._last_error == ("" if hour % 6 else str(down))
+            freezer.tick(timedelta(hours=1))
+        # Its own December card, or a later one, takes over.
+        fetch.side_effect = asked.side_effect = None
+        fetch.return_value = own = make_snapshot(valid_until=date(2026, 12, 31))
+        coord._force_refresh = True
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is own
 
 
 @pytest.mark.freeze_time("2026-12-26 09:00:00+01:00")

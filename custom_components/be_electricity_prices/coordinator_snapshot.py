@@ -580,9 +580,15 @@ class _SnapshotMixin:
             return
 
         if result.row is not None:
-            self._set_snapshot(result.row.snapshot)
-            self._snapshot_fetched_at = result.row.fetched_at
-            self._snapshot_probe_key = result.row.probe_key
+            behind = self._supplier_is_behind(result.row.snapshot)
+            if behind:
+                self._snapshot_fetched_at = dt_util.utcnow() - timedelta(
+                    hours=SNAPSHOT_REFRESH_HOURS
+                )
+            else:
+                self._set_snapshot(result.row.snapshot)
+                self._snapshot_fetched_at = result.row.fetched_at
+                self._snapshot_probe_key = result.row.probe_key
             # A TTL match on a row older than the last failed fetch is no
             # recovery, as on the local arm: in steady state the row is the
             # entry's own and a failed probe takes the TTL, so clearing the
@@ -595,8 +601,9 @@ class _SnapshotMixin:
             # notice that the prices were read off a picture of the card no
             # longer holds. This is the one arm a readable card lands on,
             # which is why the reset lives here and nowhere else.
-            self._card_read_by_ocr = False
-            self._sync_card_read_by_ocr_issue(False)
+            if not behind:
+                self._card_read_by_ocr = False
+                self._sync_card_read_by_ocr_issue(False)
             # No pop here. A successful fetch already clears the negative row
             # inside fetch_shared, and the ADOPT arm must not: adopting a
             # sibling's card says nothing about whether the supplier answered
@@ -695,6 +702,23 @@ class _SnapshotMixin:
             exc_info=None if expected else err,
         )
 
+    def _supplier_is_behind(self, card: SupplierSnapshot) -> bool:
+        """Whether ``card``, the supplier's answer, has ended and the card held
+        ends later: the archive's of the new month, which stays, dated a TTL
+        back so that the supplier is asked again. Put back at each answer, a
+        supplier still on last month's card moved the price between two
+        months whenever a refresh failed. Settings saved since this
+        coordinator started name another contract until the reload they cause,
+        and the card held says nothing of that one's."""
+        held = self._snapshot_raw
+        if held is None or self._shared_key() != self._supplier_tuple:
+            return False
+        ours = card_valid_until(held.valid_until, held.publication_label)
+        theirs = card_valid_until(card.valid_until, card.publication_label)
+        if ours is None or theirs is None:
+            return False
+        return theirs < min(ours, dt_util.now().date())
+
     async def _serve_card_read_by_ocr(self) -> bool:
         """Price this month off the archive's reading of an unreadable card.
 
@@ -742,9 +766,10 @@ class _SnapshotMixin:
         archive box unticked or the archive out of reach, and nothing stored)
         the sensors are unavailable whatever the withdrawn-product card says,
         so the missing-card card is raised to say why, and clears by itself
-        once a card is found. A card an older parser read is asked for again
-        once a day, and a row parsed no earlier replaces it: the archive's row
-        otherwise outlived the archive's re-read of it until a restart.
+        once a card is found. A card an older parser read is asked for again,
+        one out of the archive once a day, and a row parsed no earlier replaces
+        it: the archive's row otherwise outlived the archive's re-read of it
+        until a restart.
         """
         held = self._snapshot is not None
         older = self._snapshot_schema_version < _SNAPSHOT_SCHEMA_VERSION
