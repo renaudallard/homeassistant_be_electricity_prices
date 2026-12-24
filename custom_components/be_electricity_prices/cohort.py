@@ -773,7 +773,7 @@ async def signing_month_snapshot(
     label = current_snapshot.publication_label
     if (
         resolved is None
-        and not month_card_cached(hass, extractor.id, contract, region, start)
+        and not month_card_cached(hass, extractor.id, contract, region, start, entry)
         and not runs_out_in(current_snapshot.valid_until, label, start)
     ) or (
         cached_only

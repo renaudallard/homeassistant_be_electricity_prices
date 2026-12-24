@@ -734,13 +734,29 @@ def recall_monthly_rows(
     Each keeps billing its month until the answer is in. Dropped at once, a
     refresh pressed with the network down billed the whole year on today's
     card, 1.946 EUR for 1.554 on an Engie Easy Variable year, and the store
-    saved beside it had nothing for a restart to bring back.
+    saved beside it had nothing for a restart to bring back. All but a "no
+    card" given before its month was over, which says nothing of the closed
+    month: under this stamp it passed for an answer about it once the month
+    had turned.
     """
     failed = _monthly_failed_fetches(hass)
     for k in [k for k in failed if k[:3] == key]:
         del failed[k]
-    held = [k for k in _monthly_snapshots(hass) if k[:3] == key]
-    _monthly_fetched_at(hass).update(dict.fromkeys(held, MONTH_ROW_RECALLED))
+    cache = _monthly_snapshots(hass)
+    stamped = _monthly_fetched_at(hass)
+    held = [k for k in cache if k[:3] == key]
+    for k in held:
+        at = stamped.get(k)
+        # A signing day's row, "2026-11-05", answers for that day.
+        if (
+            cache[k] is None
+            and len(k[3]) == len("2026-11")
+            and at not in (None, MONTH_ROW_RECALLED)
+            and f"{dt_util.as_local(at):%Y-%m}" <= k[3]
+        ):
+            del cache[k], stamped[k]
+        else:
+            stamped[k] = MONTH_ROW_RECALLED
     return held
 
 

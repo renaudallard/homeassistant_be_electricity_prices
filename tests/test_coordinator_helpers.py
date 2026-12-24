@@ -6128,13 +6128,15 @@ async def test_a_month_card_stays_held_while_it_is_asked_again(
         assert calls == 3
 
 
+@pytest.mark.parametrize("refreshed", [False, True])
 async def test_a_no_card_answer_stands_while_it_is_asked_again(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, refreshed: bool
 ) -> None:
     """A month no archive holds is asked again every day and after a refresh,
-    and stays answered while that read fails, a failed read all the same for a
-    caller that keeps what it prices. A "no card" given while the month still
-    ran says nothing of the closed month, and goes."""
+    or two, and stays answered while that read fails, a failed read all the
+    same for a caller that keeps what it prices. A "no card" given while the
+    month still ran says nothing of the closed month, and goes, asked again by
+    a refresh in between or not."""
     from custom_components.be_electricity_prices.snapshot_months import (
         month_card_cached,
         month_card_failed,
@@ -6173,6 +6175,11 @@ async def test_a_no_card_answer_stands_while_it_is_asked_again(
         assert _state(closed) == _state(running) == (True, False)
 
         archive.side_effect = TimeoutError
+        if refreshed:
+            fetch_for_month.side_effect = TimeoutError
+            recall_monthly_rows(hass, tup)
+            assert await _ask(running) is None
+            assert await _ask(closed) is None
         freezer.move_to("2026-12-02 00:30:00+01:00")
         assert await _ask(closed) is None
         assert await _ask(running) is None
@@ -6180,11 +6187,12 @@ async def test_a_no_card_answer_stands_while_it_is_asked_again(
         assert _state(running) == (False, True)
 
         # A refresh asks at once, and its read fails as well.
-        recall_monthly_rows(hass, tup)
-        asked = archive.await_count
-        assert await _ask(closed) is None
-        assert archive.await_count == asked + 1
-        assert _state(closed) == (True, True)
+        for _ in range(2):
+            recall_monthly_rows(hass, tup)
+            asked = archive.await_count
+            assert await _ask(closed) is None
+            assert archive.await_count == asked + 1
+            assert _state(closed) == (True, True)
 
         archive.side_effect = None
         archive.return_value = _archive_row(october)
@@ -17771,6 +17779,18 @@ async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(
         warm = await _signed(False)
     assert archive.await_count == 1
     assert warm.welcome_credit_eur == pytest.approx(35.0)
+
+    # Given to another entry, whose box keeps it off the archive, it is no
+    # answer for this one, which may ask and gets none either.
+    snapshot_store._monthly_archive_skipped(hass).add(key)
+    _monthly_failed_fetches(hass).clear()
+    assert (await _signed(True)).welcome_credit_eur is None
+    with patch.object(
+        snapshot_months, "_archived_card_from_github", AsyncMock(side_effect=OSError)
+    ) as archive:
+        warm = await _signed(False)
+    assert archive.await_count == 1
+    assert warm.welcome_credit_eur is None
 
 
 @pytest.mark.parametrize("cached_only", [True, False])

@@ -516,13 +516,14 @@ def month_card_cached(
     contract: str,
     region: str,
     year_month: date,
+    entry: ConfigEntry | None = None,
 ) -> bool:
     """Whether the month cache holds an answer for this month: its card, or
-    ``None`` for a month no archive has. Either stands until the next one, so
-    a caller can tell it from a month never read."""
-    return _month_key(supplier, contract, region, year_month) in _monthly_snapshots(
-        hass
-    )
+    ``None`` for a month no archive ``entry`` may ask has. Either stands until
+    the next one, so a caller can tell it from a month never read."""
+    key = _month_key(supplier, contract, region, year_month)
+    cache = _monthly_snapshots(hass)
+    return key in cache and (cache[key] is not None or not _unasked(hass, key, entry))
 
 
 async def _snapshot_for_month(

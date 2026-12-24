@@ -99,7 +99,7 @@ async def _green_cost_card(
         ):
             continue
         if unread is not None and not month_card_cached(
-            hass, extractor.id, contract, region, month
+            hass, extractor.id, contract, region, month, entry
         ):
             break
         card = await month_card(
