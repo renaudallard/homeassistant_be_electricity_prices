@@ -49,6 +49,7 @@ from .snapshot_codec import (
 )
 from .snapshot_store import (
     _MONTHLY_PROVISIONAL_TTL,
+    MONTH_ROW_RECALLED,
     _asked_while_it_ran,
     _monthly_archive_skipped,
     _monthly_fetched_at,
@@ -129,10 +130,15 @@ def monthly_rows_to_store(
         elif (month.year, month.month) >= running:
             continue
         elif snap.provisional and (
-            stamp is None or _asked_while_it_ran(stamp, month, today)
+            stamp is None
+            or (
+                stamp != MONTH_ROW_RECALLED and _asked_while_it_ran(stamp, month, today)
+            )
         ):
             # Like the marker above: a row asked while its month ran answers
-            # for the running month and is asked again once it has closed.
+            # for the running month and is asked again once it has closed. One
+            # the refresh action has asked again keeps billing its month until
+            # the answer is in, over a restart too.
             continue
         else:
             out[month_id] = _snapshot_to_dict(snap, stamp or dt_util.utcnow())

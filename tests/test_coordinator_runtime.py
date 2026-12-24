@@ -12789,6 +12789,46 @@ async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
     assert archive.await_count == 2
 
 
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_card_asked_again_in_vain_survives_a_restart(
+    hass: HomeAssistant,
+) -> None:
+    """The refresh action asks for every month once more, no read succeeds and
+    Home Assistant restarts. A card still waiting on the index of the next one
+    was not in the store: its month was billed on the current card until a read
+    came through."""
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("dots", "dots_variable", "wallonia")
+    entry = make_entry(supplier=tup[0], contract=tup[1], region=tup[2])
+    extractor = replace(make_stub_extractor(), id="dots")
+    november = date(2026, 11, 1)
+    waiting = replace(make_snapshot(publication_label="november"), provisional=True)
+    archive = _archive_holding({november: waiting})
+
+    async def card() -> str | None:
+        got = await sm.month_card(hass, None, extractor, *tup[1:], november, entry)  # type: ignore[arg-type]
+        return None if got is None else got.publication_label
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await card() == "november"
+        archive.side_effect = TimeoutError
+        recall_monthly_rows(hass, tup)
+        assert await card() == "november"
+        blob = rows.monthly_rows_to_store(hass, *tup, [november])
+        sm._monthly_snapshots(hass).clear()
+        sm._monthly_fetched_at(hass).clear()
+        sm._monthly_failed_fetches(hass).clear()
+        assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+        assert await card() == "november"
+    # And it is still asked for at once.
+    assert archive.await_count == 3
+
+
 @pytest.mark.parametrize("down", [False, True])
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_an_entry_without_the_archive_does_not_unsay_its_no_card(
