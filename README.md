@@ -1539,10 +1539,11 @@ successful refresh:
   read at all. Raised on the first failure, since a parse error will not self-heal,
   except from the 1st to the 5th of a month while a card still prices the
   entry (see *Suppliers are often late*); cached prices keep serving,
-  including a card stored by an earlier version
-  that an upgrade would otherwise drop. With no card at all, the newest card
-  the project's card archive holds stands in, and only with the archive box
-  unticked or nothing there do the sensors stay unavailable. The card asks
+  including a card stored by an earlier version that an upgrade would
+  otherwise drop, until the project's card archive holds a later card or a
+  newer reading of it. With no card at all, the newest card the archive holds
+  stands in, and only with the archive box unticked or nothing there do the
+  sensors stay unavailable. The card asks
   to update first, since a newer version may already read the new layout,
   and to check the open issues before opening one.
 - **`extractor_card_missing_<entry>`** — the supplier's site answered
@@ -1551,16 +1552,16 @@ successful refresh:
   month is not out yet, the product was withdrawn, or the supplier moved its
   cards. Raised on the first failure instead of `extractor_failed`, since
   nothing on the card changed, and held back from the 1st to the 5th as
-  `extractor_failed` is; cached prices keep serving, and with no card
-  at all the archive's newest card stands in as for `extractor_failed`.
+  `extractor_failed` is; cached prices keep serving, or the archive's
+  newest card stands in, as for `extractor_failed`.
   Worth an issue only if it lasts on the latest version while the supplier
   still offers the product, and none is open for it yet.
 - **`extractor_unreachable_<entry>`** — the tariff card could not be
   downloaded (network timeout, reset, a transient server error, or the
   supplier's own file store refusing the download). Raised only after
   two consecutive failed refreshes, since a single CDN hiccup usually
-  clears on the next tick; cached prices keep serving, and with no card at
-  all the archive's newest card stands in as for `extractor_failed`.
+  clears on the next tick; cached prices keep serving, or the archive's
+  newest card stands in, as for `extractor_failed`.
 - **`entsoe_auth_failed_<entry>`** *(dynamic and monthly-indexed contracts, and a contract whose feed-in credit alone follows the market)* — ENTSO-E
   returned 401 for the configured API key. Edit the entry's options
   and replace the key with a fresh token from

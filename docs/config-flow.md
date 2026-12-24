@@ -1060,12 +1060,13 @@ that into an abort and the scheduled run into a log line.
 
 Opt-in per entry (`CONF_DAILY_COMPARE`, default off), a box on the `meters`
 step. The box after it, `CONF_CARD_ARCHIVE` (default on), is the one
-opt-out of the same step: it lets the entry keep the month cache from asking
-the repository's card archive for a past month the supplier no longer serves,
-which is the only call the integration makes to GitHub;
-`_card_archive_may_hold` (`snapshot_months.py`) reads it, and a caller with
-no entry in hand keeps the default. Those months are then priced on the
-current card, as they were before the archive existed. The last box,
+opt-out of the same step: it keeps the entry from asking the card archive for
+anything: a past month the supplier no longer serves, a card to stand in for one
+that cannot be read, and the VAT, excise, energy fund and network figures it keeps.
+Those are the only calls the integration makes to GitHub. `_archive_allowed`
+(`snapshot_months.py`) reads it, and a caller with no entry in hand keeps the
+default. Those months are then priced on the current card, as they were before
+the archive existed. The last box,
 `CONF_EV_HOME_CHARGING_RATE` (default off), creates the
 `ev_home_charging_rate` sensor and is the only thing that lets the entry
 contact creg.be: the tick fetches the CREG's file only for an entry that
