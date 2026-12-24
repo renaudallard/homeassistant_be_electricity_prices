@@ -56,7 +56,7 @@ when called without one (`mega.py`).
 Eleven residential electricity products are registered, plus ten professional
 editions (`_CONTRACTS`, `_mega_contracts.py`; the test pins
 `len(contract_ids) == 21` at `test_mega.py`). Zen Fixed's residential edition
-was off the listing for the August 2026 card only and came back for September
+was off the listing at the start of August 2026 and back on it by the 16th
 (its professional one never went away). Off-peak Fixed was
 retired in July 2026 and **came back for the August 2026 card**, in all three
 regions -- the catalog check flagged it the day it reappeared (issue #57) --
@@ -867,9 +867,9 @@ half need both.
 
 ### Feed-in bonus
 
-The cards that grant the ristourne print a bonus on the first year's export beside it, all
-but Dynamic's, Smart Flex's and Smart Fixed's up to August 2024 and Online Fixed's of
-February 2025, and the same of their professional twins: *"Si vous injectez de l'energie, en
+The cards that grant the ristourne print a bonus on the first year's export beside it since
+March 2025, Dynamic's excepted, Smart Flex's and Smart Fixed's since September 2024, and the
+same of their professional twins: *"Si vous injectez de l'energie, en
 regime de commercialisation contrainte,
 vous pouvez egalement beneficier d'un bonus (\*\*) de 1,06 c€/kWh (TVA de 6% incluse)
 ... pour votre injection sur le reseau de distribution pour votre premiere annee de
@@ -883,7 +883,7 @@ Smart cards write "visant votre injection"; the pattern takes both.
 regime: under compensation the meter nets it and the card prints no feed-in price to add
 a bonus to. So it is credited on the injection regime only, on a full measured year of
 export, the first year's own once it has closed, when and how the ristourne is paid (at the anniversary, the two footnotes stating
-the same wait on every card that has one, or pro rata from the first advance invoice on the
+the same wait on all but a few cards of March to May 2025, or pro rata from the first advance invoice on the
 October 2026 residential cards) and outside the ristourne's ceiling. The Smart cards' "puissance de
 raccordement inferieure ou egale a 10 kVA" is not checked: the flow asks no connection
 power on the injection regime. How the five cost paths credit it is in
@@ -951,7 +951,7 @@ The land mines a future maintainer must know, drawn from the module comments:
 - **`Redevance fixe` heading splits differently on dynamic vs fixed cards**; accept
   both the joined and the split layout (`_mega_cards.py`).
 - **A variable formula can drop the c of its unit.** The Cosy Flex cards in Flanders
-  since July 2026 print "heures creuses : Epex * 0,999 + 3,35 €/kWh" between three
+  since August 2026 print "heures creuses : Epex * 0,999 + 3,35 €/kWh" between three
   formulas in `c€/kWh`. Every formula of the sentence takes `c€/kWh`, or `€/kWh` on a
   base of 0,5 or more, read in cents (`_cents_base`): the bases run from 0,85 to 3,6
   c€/kWh on every card since January 2024, so the same bases really restated in

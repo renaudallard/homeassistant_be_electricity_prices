@@ -345,12 +345,14 @@ _RISTOURNE_DIRECT_DEBIT_RE = re.compile(
     r"\s+par\s+domiciliation",
     re.IGNORECASE,
 )
-# The cards of April 2024 to May 2025 state that supplement in a sentence of
-# its own: "Si vos paiements sont effectues par domiciliation bancaire, la
-# ristourne sur la redevance fixe sera majoree de 5,3 euros", or "de 10 (HTVA)"
-# on some professional ones. Pro Online Fixed's of February 2025 kept the
-# residential card's "10,6 euros (TVA de 6% incluse)" among amounts before
-# VAT: read as printed, 0,60 EUR too much, once.
+# The cards of April 2024 to May 2025 that do not hang the whole ristourne on
+# direct debit (below) state that supplement in a sentence of its own: "Si vos
+# paiements sont effectues par domiciliation bancaire, la ristourne sur la
+# redevance fixe sera majoree de 5,3 euros", or "de 10 (HTVA)" on some
+# professional ones. Online Flex's of April and May 2025 cut the kWh price
+# alone and state none. Pro Online Fixed's of January and February 2025 kept
+# the residential card's "10,6 euros (TVA de 6% incluse)" among amounts
+# before VAT: read as printed, 0,60 EUR too much, once.
 _RISTOURNE_INCREASED_RE = re.compile(
     r"ristourne[^.]{0,80}?major[ée]e\s+de\s+([\d.,]+)", re.IGNORECASE
 )
@@ -486,9 +488,8 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
 #
 # Paid on the ristourne's wait. The bonus footnote states its own ("Le bonus
 # vous est uniquement accorde apres douze mois ininterrompus d'injection")
-# and it equals the ristourne's, fourteen included, on every archived card but
-# Online Fixed's of March 2025, which say a year for it and thirteen months
-# for the ristourne.
+# and it equals the ristourne's, fourteen included, on all but a few cards of
+# March to May 2025, where one says a year and the other thirteen months.
 #
 # The October 2026 residential cards say "bonus (**) de 0.53 c EUR/kWh (TVA de
 # 6 % incluse) sur le prix unitaire de l'energie injectee", and Smart Flex
@@ -543,7 +544,7 @@ def injection_bonus_years(text: str) -> int | None:
 # vous est uniquement accordee apres DOUZE mois ininterrompus de consommation
 # ... et octroyee sur la premiere facture de regularisation apres cette
 # periode", and four products say "quatorze" instead: Zen Fixed and pro Zen
-# Fixed up to September 2026, Smart Flex and pro Smart Flex from May 2025 to
+# Fixed up to September 2026, Smart Flex and pro Smart Flex from June 2025 to
 # June 2026. Cards of March to May 2025 say "treize". Spelled out in words
 # on every card seen, with digits allowed in case a later one prints them.
 _RISTOURNE_MONTHS_WORDS: Final = {
@@ -562,9 +563,8 @@ _RISTOURNE_MONTHS_RE = re.compile(
 def ristourne_wait_months(text: str) -> int:
     """How many uninterrupted months the card grants its ristourne after.
 
-    Twelve unless the card says otherwise, which is what every card said
-    until Zen Fixed and Smart Flex started saying fourteen. The wait is when
-    it is PAID; the amount stays measured over the first year, which is a
+    Twelve unless the card says otherwise (above). The wait is when it is
+    PAID; the amount stays measured over the first year, which is a
     different sentence on the same card ("pour votre premiere annee de
     consommation nette").
 

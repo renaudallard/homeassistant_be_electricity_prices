@@ -891,7 +891,7 @@ def parse_snapshot(
 
     # Mega grants a first-year ristourne on most of its range and states it in
     # prose under the tariff table. Until October 2026 it was granted "apres
-    # douze mois ininterrompus", or fourteen on Zen Fixed and Smart Flex, and
+    # douze mois ininterrompus", or thirteen or fourteen on some cards, and
     # paid on the first regularisation invoice after that, the anniversary
     # shape; the October residential cards pay it pro rata from the first
     # advance invoice. ristourne_kind reads which.

@@ -100,8 +100,8 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef(
         "mega_smart_flex", "Mega Smart Flex (2 years)", "variable", "Smart Flex"
     ),
-    # Mega dropped "Zen Fixed" from the residential listing for the August
-    # 2026 card and put it back for September, in all three regions, on the
+    # Mega dropped "Zen Fixed" from the residential listing at the start of
+    # August 2026 and had it back by the 16th, in all three regions, on the
     # ordinary fixed path with no parser change. Its B2B edition never went
     # away, which is why the catalog diff stayed quiet through the gap: the
     # professional contract carries the same product_name and covered the

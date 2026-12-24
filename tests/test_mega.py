@@ -3496,8 +3496,8 @@ def test_residential_excise_is_read_as_the_schedule_the_card_prints() -> None:
 
 
 def test_the_first_year_injection_bonus_is_read() -> None:
-    """Every Mega card with a feed-in formula prints a first-year bonus on the
-    export beside its ristourne: "Si vous injectez de l'energie, en regime de
+    """Since March 2025 every Mega card but Dynamic's prints a first-year bonus
+    on the export beside its ristourne: "Si vous injectez de l'energie, en regime de
     commercialisation contrainte, vous pouvez egalement beneficier d'un bonus
     (**) de 1,06 c EUR/kWh (TVA de 6% incluse) ... pour votre injection".
     TVAC on a residential card, HTVA on a professional one, "(*)" on the
@@ -3526,7 +3526,7 @@ def test_the_first_year_injection_bonus_is_read() -> None:
         "mois a compter du debut de fourniture, tel que mentionne sur la carte "
         "tarifaire, visant votre injection sur le reseau de distribution."
     ) == pytest.approx(0.0352)
-    # A card with no feed-in formula prints none.
+    # Dynamic's prints none.
     assert extract_injection_bonus(fixture_text("mega_dynamic_w.pdf")) is None
 
 

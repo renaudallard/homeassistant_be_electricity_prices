@@ -414,9 +414,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # formula in "€/kWh" where the three around it say "c€/kWh". A v71 row holds
 # the peak formula and no off-peak one, and a bi-hourly entry with a key was
 # billed the mono pair every hour. v72 also carries
-# welcome_credit_injection_eur_per_kwh, the first-year feed-in bonus Mega
-# prints beside the ristourne on all its cards but Dynamic's: an entry already
-# on one of those cards is owed it and a v71 row cannot say so.
+# welcome_credit_injection_eur_per_kwh, the first-year feed-in bonus Mega's
+# cards since March 2025, all but Dynamic's, print beside the ristourne: an
+# entry already on one is owed it and a v71 row cannot say so.
 # v73: TaxOverlay carries card_vat_rate and assumed_vat_rate, the VAT rate a
 # card states and the one a parser grossed an unstated formula by. The
 # residential rate is read from the cards and the month's consensus rather

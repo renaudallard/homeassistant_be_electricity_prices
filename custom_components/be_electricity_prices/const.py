@@ -297,9 +297,9 @@ CONF_QUARTER_HOURLY: Final = "quarter_hourly"
 # setting cannot change it.
 #
 # Defaults to False, which is the conservative reading and not a neutral one.
-# It holds for the fourteen cards that state a supplement, where the figure
-# the card leads with is the unconditional base. It does NOT hold for the four
-# that grant the whole ristourne to a direct-debit payer alone: there the
+# It holds for the cards that state a supplement, where the figure the card
+# leads with is the unconditional base. It does NOT hold for the ones that
+# grant the whole ristourne to a direct-debit payer alone: there the
 # figure the card leads with IS the conditional one, so the default bills
 # nothing, and an entry created before this question existed has no stored
 # answer to distinguish it from a household that answered no. Guessing either

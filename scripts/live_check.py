@@ -2720,7 +2720,7 @@ async def _check_engie(session: aiohttp.ClientSession, engie: types.ModuleType) 
 # while a professional edition of the same product reuses the residential
 # product name or slug. Counting every professional contract here let a B2B
 # card vouch for a product that had left the residential listing: Mega dropped
-# Zen Fixed from the listing in August 2026 and put it back in September, and
+# Zen Fixed from the listing in August 2026 and put it back that month, and
 # the diff stayed quiet through both because mega_pro_zen_fixed carried the
 # name the whole time. Mega's own ``advertised`` says which side a contract is
 # on, since its SME cards ARE linked from the listing and have to be counted or

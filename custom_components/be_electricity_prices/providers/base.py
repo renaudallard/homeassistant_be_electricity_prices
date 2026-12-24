@@ -465,7 +465,7 @@ class SupplierSnapshot:
     # "La ristourne vous est uniquement accordee apres DOUZE mois
     # ininterrompus de consommation ... et octroyee sur la premiere facture de
     # regularisation apres cette periode". Twelve unless the card says
-    # otherwise, which Mega's Zen Fixed and Smart Flex do: they say fourteen.
+    # otherwise, as Mega's Zen Fixed and Smart Flex did for months: fourteen.
     #
     # Only WHEN it is paid. The amount stays measured over the first year,
     # which is a different sentence on the same card, so this moves the lump
