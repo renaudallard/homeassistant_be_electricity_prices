@@ -3595,6 +3595,14 @@ def test_the_ristourne_wait_is_read_off_the_card() -> None:
     )
     # A card that says nothing about a wait grants at the year, which is what
     # every card said before these four.
+    # Smart Fixed, Cosy Flex, Smart Flex and Online Fixed, February to May 2025.
+    assert (
+        ristourne_wait_months(
+            "(*) La ristourne vous est uniquement accordée après treize mois "
+            "ininterrompu de consommation au tarif Cosy Flex de Mega"
+        )
+        == 13
+    )
     assert ristourne_wait_months("no ristourne footnote here") == 12
     # A word nothing maps to reads the year rather than failing the fetch:
     # the credit is one invoice line and the rest of the card is a year's

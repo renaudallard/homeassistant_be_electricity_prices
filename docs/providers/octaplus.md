@@ -635,7 +635,8 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   `test_a_walloon_variable_card_prices_the_impact_bands_it_prints` pins it.
 
   The Walloon fixed cards print the same three rows, so Boost Fix, Eco Boost Fix
-  and the withdrawn Fixed and Eco Fixed carry them in `FixedRates.impact_*` and bill them on the Impact
+  and the withdrawn Fixed and Eco Fixed carry them in `FixedRates.impact_*` and
+  bill them on the Impact
   configuration, like Boost Fix Impact, the same card sold as a product of its
   own. December's Boost Fix, 26,51 / 22,75 / 17,55 c€/kWh, was billed on its
   day/night pair instead, about 36 EUR a year too much. A price typed as the

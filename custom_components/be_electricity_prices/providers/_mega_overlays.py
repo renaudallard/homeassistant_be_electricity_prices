@@ -542,11 +542,12 @@ def injection_bonus_years(text: str) -> int | None:
 # ... et octroyee sur la premiere facture de regularisation apres cette
 # periode", and four products say "quatorze" instead: Zen Fixed and pro Zen
 # Fixed on every archived card, Smart Flex and pro Smart Flex on 30 of their
-# 54. Spelled out in words on every card seen, with digits allowed in case a
-# later one prints them.
+# 54. Cards of February to May 2025 say "treize". Spelled out in words on every
+# card seen, with digits allowed in case a later one prints them.
 _RISTOURNE_MONTHS_WORDS: Final = {
     "six": 6,
     "douze": 12,
+    "treize": 13,
     "quatorze": 14,
     "dix-huit": 18,
     "vingt-quatre": 24,

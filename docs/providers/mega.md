@@ -812,7 +812,8 @@ when both `current` and `factor` are absent (`_mega_cards.py`).
 `extract_ristourne` (`_mega_overlays.py`) reads the ristourne paragraph under the tariff
 table into the `welcome_credit_*` fields, and how the five cost paths credit it is in
 [../pricing-model.md](../pricing-model.md). Up to September 2026 every card granted it
-*"apres douze mois ininterrompus"* (fourteen on some) on the regularisation invoice, the
+*"apres douze mois ininterrompus"* (fourteen on some, thirteen on cards of February to May
+2025) on the regularisation invoice, the
 anniversary shape. The October 2026 residential cards reworded the paragraph and the
 payout together:
 
@@ -854,7 +855,8 @@ half need both.
 
 The cards that grant the ristourne print a bonus on the first year's export beside it, all
 but Dynamic's, Smart Flex's and Smart Fixed's up to August 2024 and Online Fixed's of
-February 2025, and the same of their professional twins: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
+February 2025, and the same of their professional twins: *"Si vous injectez de l'energie, en
+regime de commercialisation contrainte,
 vous pouvez egalement beneficier d'un bonus (\*\*) de 1,06 c€/kWh (TVA de 6% incluse)
 ... pour votre injection sur le reseau de distribution pour votre premiere annee de
 souscription"*. `extract_injection_bonus` (`_mega_overlays.py`) reads it into

@@ -43,7 +43,8 @@ does not print (the protected customer's closed ones, the household's and the
 protected customer's of August to October 2026, the household steps of the law
 of 25 October 2026 until Justel consolidates it, and the professional ones of
 December 2023 to October 2026). The household excise is read from the law
-itself, and the Flemish network ceiling from Fluvius's yearly tariff sheet. A supplier is one
+itself, and the Flemish network ceiling from Fluvius's yearly tariff sheet. A
+supplier is one
 Python module, split into a few helpers for the larger ones, that knows where
 to find that supplier's publication and how to read it. If yours is missing,
 **open an issue asking for it** rather than
@@ -707,7 +708,8 @@ dropped rather than billed on the new card.
 5. **Professional contract** *(pro contracts only)* — **Prices include VAT
    (21%)** and **Estimated yearly consumption**; see *Professional (B2B)
    tariffs* above.
-6. **Direct debit** *(only for a product whose cards price it, or did up to September 2026)* — whether you pay your
+6. **Direct debit** *(only for a product whose cards price it, or did up to September
+   2026)* — whether you pay your
    supplier by direct debit. Some cards charge a lower yearly standing
    charge when the invoice is settled that way: Brusol Groene stroom's
    cards up to September 2026 charge 250 € a year and 230 € on
@@ -1556,7 +1558,8 @@ successful refresh:
   that there is no tariff card at the address the integration reads (HTTP
   404 or 410, or a web page where the card should be), or its page lists its
   other cards and not this one: the card for the month is not out yet, the
-  product was withdrawn, or the supplier moved its cards. Raised on the first failure instead of `extractor_failed`, since
+  product was withdrawn, or the supplier moved its cards. Raised on the first
+  failure instead of `extractor_failed`, since
   nothing on the card changed, and held back from the 1st to the 5th as
   `extractor_failed` is; cached prices keep serving, or the archive's
   newest card stands in, as for `extractor_failed`.
@@ -2796,7 +2799,8 @@ put the month's card up again since the archive last read it. An entry that
 holds no card (a new one, or one whose stored card an update set aside and
 which is too old to replay) is priced on the newest card the archive holds,
 this month's first and back up to a year, so its sensors keep values, and the
-Repairs card about the failed fetch stays up until a fetch succeeds. The card taken counts as out of date after six days
+Repairs card about the failed fetch stays up until a fetch succeeds. The card
+taken counts as out of date after six days
 without a fetch, or a week past its own month.
 The same run writes `vat.json`: for each month, the VAT rate the cards agree
 on, when at least three suppliers state one rate and none states another. The
