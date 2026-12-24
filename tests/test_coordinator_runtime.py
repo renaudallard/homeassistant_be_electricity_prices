@@ -10973,7 +10973,8 @@ async def test_page_images_do_not_keep_an_older_reading(
 ) -> None:
     """An update read Ecofix's December card another way while January's came
     as page images the archive had not read yet. The entry asked for January's
-    row alone and kept the older reading until the 8th."""
+    row alone and kept the older reading until the 8th. It asks for each row
+    once."""
     from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 
     await hass.config.async_set_time_zone("Europe/Brussels")
@@ -10986,11 +10987,14 @@ async def test_page_images_do_not_keep_an_older_reading(
     coord._snapshot_schema_version = _SNAPSHOT_SCHEMA_VERSION - 1
     coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=3)
     row = ArchivedCard(snapshot=replace(december), read_by_ocr=True)
+    asked: list[date] = []
 
     async def by_month(*args: Any) -> ArchivedCard | None:
+        asked.append(args[-1])
         return row if args[-1] == date(2026, 12, 1) else None
 
     await _refresh_with_unreadable_card(hass, entry, by_month, coord)
+    assert asked == [date(2027, 1, 1), date(2026, 12, 1)]
     assert coord._snapshot_raw is row.snapshot
     assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
 
@@ -11079,14 +11083,15 @@ async def test_a_card_unread_for_a_week_goes_stale_no_sooner(
         assert coord._snapshot_overdue() is stale, moment
 
 
-@pytest.mark.freeze_time("2026-10-20 12:00:00+02:00")
+@pytest.mark.freeze_time("2026-10-02 12:00:00+02:00")
 async def test_a_supplier_still_serving_last_months_card_gives_way_to_the_archive(
     hass: HomeAssistant,
 ) -> None:
-    """The supplier answers September's card three weeks into October while
-    the card archive holds October's: the archive's card is priced on, dated
-    a day back with no probe key, and a supplier card that is no older than
-    the archive's is left alone."""
+    """The supplier answers September's card in October while the card archive
+    holds October's: the archive's card is priced on, dated a day back with no
+    probe key, and a supplier card that is no older than the archive's is left
+    alone. An entry an update had left with no card took September's until the
+    8th."""
     entry = make_entry(contract="power_fix_one")
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)

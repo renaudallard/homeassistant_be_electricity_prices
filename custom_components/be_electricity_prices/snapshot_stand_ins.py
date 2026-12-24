@@ -205,12 +205,13 @@ async def newest_archived_card(
 ) -> tuple[date, ArchivedCard] | None:
     """The newest row the archive holds for this card, and its month.
 
-    This month's row first, then back a month at a time, stopping at the
-    first one that holds a card printing the entry's network area. For an entry whose supplier's card cannot be
-    had or has gone stale: the archive walks every supplier daily, and its
-    row may well be newer than what the supplier answered this entry. A
-    transient failure propagates, since a month it could not read may still
-    hold one. Honours the card-archive box like the reader above.
+    The row of ``today``'s month first, then back a month at a time, stopping
+    at the first one that holds a card printing the entry's network area. For
+    an entry whose supplier's card cannot be had or has gone stale: the archive
+    walks every supplier daily, and its row may well be newer than what the
+    supplier answered this entry. A transient failure propagates, since a month
+    it could not read may still hold one. Honours the card-archive box like the
+    reader above.
     """
     if not _archive_allowed(entry):
         return None

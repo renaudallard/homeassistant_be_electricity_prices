@@ -230,11 +230,15 @@ class _IssuesMixin:
             data={"entry_id": self.entry.entry_id} if fixable else None,
         )
 
-    def _snapshot_overdue(self, unread_hours: int = SNAPSHOT_STALE_DAYS * 24) -> bool:
+    def _snapshot_overdue(
+        self,
+        unread_hours: int = SNAPSHOT_STALE_DAYS * 24,
+        ended_days: int = SNAPSHOT_STALE_DAYS,
+    ) -> bool:
         """Whether the card in hand is stale and a newer one could still
         replace it: fetched more than ``unread_hours`` ago, or past its
-        validity by more than the stale threshold, which is the default for
-        both.
+        validity by more than ``ended_days``, the stale threshold by default
+        for both.
 
         Age alone missed a supplier that keeps serving an old month's card:
         each probe match restarts the age, so the card never went stale. Its
@@ -248,20 +252,15 @@ class _IssuesMixin:
         """
         if self._supply_ended() or self._card_is_final():
             return False
-        return self._snapshot_age_hours() > unread_hours or (
-            self._card_ended(SNAPSHOT_STALE_DAYS)
-        )
-
-    def _card_ended(self, days: int = 0) -> bool:
-        """Whether the card in hand ended more than ``days`` days ago, by the
-        date it states or else the month its title names
-        (``card_valid_until``). Not when it says neither."""
+        if self._snapshot_age_hours() > unread_hours:
+            return True
         card = self._snapshot_raw
         if card is None:
             return False
         valid_until = card_valid_until(card.valid_until, card.publication_label)
-        return valid_until is not None and (
-            dt_util.now().date() > valid_until + timedelta(days=days)
+        return (
+            valid_until is not None
+            and dt_util.now().date() > valid_until + timedelta(days=ended_days)
         )
 
     def _sync_stale_issue(self, stale: bool) -> None:

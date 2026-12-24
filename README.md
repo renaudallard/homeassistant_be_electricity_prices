@@ -1524,13 +1524,13 @@ successful refresh:
 - **`snapshot_stale_<entry>`** — the card in use was last refreshed more
   than **7 days** ago, or is more than 7 days past its validity (the date it
   states, or the end of the month its title names), which is what a supplier
-  still serving an old month's card looks like. While it is stale the
-  project's card archive is asked for its newest card, this month's first and
-  back up to a year, and that card is priced on if it is a later one. The
-  card offers to fetch the card again: submitting it refreshes the entry at
-  once, and the card closes only if that cleared it; when the fetch worked
-  and the supplier still serves the old card, it says the supplier is late
-  rather than that the card could not be refreshed. Not raised once the supplier has left the market (its
+  still serving an old month's card looks like. The project's card archive,
+  where the entry may read it, had no better one by then (see
+  [The card archive](#the-card-archive)). The card offers to fetch the card
+  again: submitting it refreshes the entry at once, and the card closes only
+  if that cleared it; when the fetch worked and the supplier still serves the
+  old card, it says the supplier is late rather than that the card could not
+  be refreshed. Not raised once the supplier has left the market (its
   `deprecated_until` has passed): the final card stays stale for good, the
   deprecation notice below already says so, and the entry stops asking the
   supplier for a card that is gone. Nor on a product its supplier withdrew,
@@ -2791,9 +2791,9 @@ new, its signing date changes, or such an update is installed.
 
 The archive also stands in for the running month's card when that cannot be
 had. An entry whose card is current keeps pricing on it. One whose card has
-ended takes the archive's newest card if that is a later one: at once when the
-supplier cannot be read, a week after its card ended when the supplier answers
-but still serves that card. It then keeps the archive's until the supplier
+ended takes the archive's newest card as soon as that is a later one, whether
+the supplier cannot be read or still serves the old card. It then keeps the
+archive's, with any correction the archive reads of it, until the supplier
 serves one that has not ended. Once the supplier could not be read for two
 days, the card held also gives way to the archive's copy of it, where the
 supplier has put the card up again since or a newer version of the integration

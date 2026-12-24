@@ -71,6 +71,7 @@ from .snapshot_stand_ins import (
     card_for_unreadable_month,
     card_of_last_month_sold,
     month_after,
+    month_before,
     newest_archived_card,
 )
 from .snapshot_store import (
@@ -204,9 +205,9 @@ class _SnapshotMixin:
         hass: HomeAssistant
 
         def _supply_ended(self) -> bool: ...
-        def _snapshot_overdue(self, unread_hours: int = ...) -> bool: ...
-        def _card_ended(self, days: int = 0) -> bool: ...
-        def _card_is_final(self) -> bool: ...
+        def _snapshot_overdue(
+            self, unread_hours: int = ..., ended_days: int = ...
+        ) -> bool: ...
         def _entry_contract(self) -> Contract | None: ...
 
         def _sync_extractor_issue(
@@ -482,7 +483,7 @@ class _SnapshotMixin:
 
     async def _maybe_refresh_snapshot(self) -> None:
         """Refresh the card from the supplier, then from the card archive if
-        the supplier has left what is held unconfirmed.
+        what is held has ended or the supplier has left it unconfirmed.
 
         A supplier that keeps serving last month's card, or cannot be read
         for two days, leaves a card in hand that may be out of date, and the
@@ -496,10 +497,10 @@ class _SnapshotMixin:
         if (
             not self._archive_asked
             and self._snapshot is not None
-            and self._snapshot_overdue(_ARCHIVE_CAUGHT_UP_HOURS)
+            and self._snapshot_overdue(_ARCHIVE_CAUGHT_UP_HOURS, 0)
         ):
             await self._serve_archived_card(
-                self._last_error or "the card held is past its validity"
+                self._last_error or "it still serves a card that has ended"
             )
 
     async def _refresh_from_supplier(self) -> None:
@@ -831,28 +832,26 @@ class _SnapshotMixin:
         )
 
     async def _serve_stand_in_card(self, error: str) -> None:
-        """Give an entry whose supplier gives it no card the closest one.
+        """Give an entry its supplier leaves with no card the closest one.
 
         Any failure but page images can heal on a later fetch, but until then
         the card the schema gate rejected beats no prices at all, and last
-        month's card beats it being missing too. An entry whose card has ended
-        asks the archive as well, which may have the new month's by now. Left
-        to ``_maybe_refresh_snapshot``, an entry set up on the 1st on last
-        month's archived card stayed on it for days.
+        month's card beats it being missing too.
         """
         if self._snapshot is None:
             self._replay_stale_snapshot(
                 f"could not be refreshed ({error})", refetch=True
             )
-        if self._snapshot is None or (self._card_ended() and not self._card_is_final()):
+        if self._snapshot is None:
             await self._serve_archived_card(error)
 
     async def _serve_archived_card(self, error: str) -> None:
         """Price an entry off the card archive's newest row for its card.
 
-        Reached when a fetch fails and nothing current is held
-        (``_serve_stand_in_card``), when the supplier still serves a card that
-        has ended, and when it has left the one held unconfirmed
+        Reached when a fetch fails and nothing is held
+        (``_serve_stand_in_card``), when the supplier answers with an older
+        card than the one held (``_supplier_is_behind``), and when that one
+        has ended or the supplier has left it unconfirmed
         (``_maybe_refresh_snapshot``). The row is taken only if nothing is
         held or it is a better card than the one held (``_newer_card``).
         Unlike a withdrawn product's last card it is no answer, so a failure's
@@ -864,13 +863,16 @@ class _SnapshotMixin:
         Ecopower's, in use the month after the one it is filed under.
         """
         self._archive_asked = True
+        today = dt_util.now().date()
         try:
             found = await newest_archived_card(
                 self._session,
                 self.entry.data[CONF_SUPPLIER],
                 self.entry.data[CONF_CONTRACT],
                 self.entry.data[CONF_REGION],
-                dt_util.now().date(),
+                # Of a card published as page images this month's row has just
+                # been asked for (_serve_card_read_by_ocr).
+                month_before(today) if self._card_unreadable else today,
                 self.entry,
             )
         except Exception as err:  # a blip on the archive is not this tick's problem
