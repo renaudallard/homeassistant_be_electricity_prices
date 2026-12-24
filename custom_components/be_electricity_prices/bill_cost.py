@@ -33,8 +33,8 @@ card of its own is found for bills on the current card, as the walk has it,
 and is named in the answer, which is then not covered, as is a card or a
 network sheet the walk could not read just now and billed on another
 meanwhile, which the statistics backfill leaves out for a later run. So is a
-meter that went silent while the other side carried on: the walk bills a
-feed-in meter's missing days without their feed-in and counts them as seen.
+meter with no reading for one of the days: the walk bills a feed-in meter's
+missing days without their feed-in and counts them as seen.
 A cut at 1 January, as the first contract year's walk makes, would net each
 side on its own.
 
@@ -62,6 +62,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
 
+from . import energy_meters
 from .backfill import _ensure_dynamic_spots
 from .backfill_window import (
     _BACKFILL_FIRST_MONTH,
@@ -237,33 +238,33 @@ async def _silent_meters(
     end: date,
     breakdown: Mapping[str, float],
 ) -> dict[str, JsonValueType]:
-    """The meters of a side the walk found silent under the other from
-    ``start`` to ``end`` (``meter_faults._silent_periods``), each with how
-    many of those days it did not report: a feed-in meter's are billed
-    without their feed-in and still count as seen, a consumption meter's are
-    left out of both sides. A feed-in meter whose first reading is later than
-    consumption's is named too, with the days before it, though the walk calls
-    it whole (``_before_feed_in``). Read as the walk read them: hour by hour where it
-    counted hours, a day then counted whole or in part, and per day
-    otherwise. That includes a walk that counted nothing, as either does when
-    no day is left to bill, a consumption meter silent the whole window or a
-    register pair with one half silent throughout, and takes the fees-only
-    floor: every meter that recorded nothing is named then."""
-    if not breakdown.get("hours_seen"):
+    """The meters the walk billed ``start`` to ``end`` off that have no usable
+    reading for some of those days, each with how many.
+
+    A feed-in meter's are billed without their feed-in and still count as
+    seen. What a meter measured in a gap is on its next reading, at the price
+    of that hour or month, or lost where its sum started over meanwhile
+    (``energy_meters._read_deltas``). By the day where the walk counted hours
+    too: a feed-in sensor that sleeps with the inverter has no reading for
+    the hours of the night.
+    """
+    # By the hour a register pair can bill a side that its totals sensor bills
+    # by the day.
+    if "hours_seen" in breakdown and (
+        sides := await _metered_sides(hass, entry, start, end)
+    ):
+        sensors = sides.consumption.sensors + sides.injection.sensors
+    else:
         billed: dict[str, tuple[str, ...]] = {}
-        days: set[date] = set()
-        await _resolve_daily_kwh(
-            hass, entry, end, start=start, billed=billed, silent_days=days
-        )
-        # With no consumption meter wired the silent side has none to name.
-        named = billed["silent"] if "silent" in billed else billed.get("injection", ())
-        return {sensor: len(days) for sensor in named} if days else {}
-    sides = await _metered_sides(hass, entry, start, end)
-    if sides is None:
-        return {}
-    count = len({dt_util.as_local(hour).date() for hour in sides.silent_hours})
-    named = sides.silent or sides.injection.sensors
-    return {sensor: count for sensor in named} if count else {}
+        await _resolve_daily_kwh(hass, entry, end, start=start, billed=billed)
+        sensors = billed.get("consumption", ()) + billed.get("injection", ())
+    days = (end - start).days + 1
+    silent: dict[str, JsonValueType] = {}
+    for sensor in sensors:
+        read = await energy_meters._recorder_daily_kwh(hass, sensor, start, end)
+        if len(read) < days:
+            silent[sensor] = days - len(read)
+    return silent
 
 
 async def _figures_not_read(coordinator: BePricesCoordinator, month: date) -> bool:
@@ -374,8 +375,8 @@ async def window_cost(
         breakdown: dict[str, float] = {}
         # A read the recorder failed reads as a meter that measured nothing,
         # which no bill is held against: the answer names it, not covered.
-        # Each meter is read once, by the walk, and the side it found silent
-        # is told again from those rows.
+        # A meter that misses a day is told from its day rows, which are the
+        # walk's own but where that went by the hour.
         with memoise_meter_reads({}), noting_failed_reads() as failed:
             cost = await _compute_current_year_cost(
                 coordinator.hass,

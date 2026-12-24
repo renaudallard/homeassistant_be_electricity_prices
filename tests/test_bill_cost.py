@@ -893,6 +893,228 @@ async def test_the_dead_half_of_a_register_pair_is_named(
     assert got["meters_not_read"] == []
 
 
+_BY_DAY_AND_HOUR = (
+    FixedRates(single=0.30),
+    TimeOfUseRates(peak=0.35, transition=0.30, offpeak=0.25),
+)
+
+
+async def _april(
+    hass: HomeAssistant,
+    user_id: str,
+    energy: Any,
+    wired: dict[str, Any],
+    on: dict[str, Callable[[date, int], bool]],
+    change: Callable[[str, Any], Any] = lambda _entity_id, row: row,
+) -> Any:
+    """What twelve days of April cost with each meter reporting the hours
+    ``on`` says, all of them for one it does not name, and each row the
+    recorder holds as ``change`` leaves it."""
+    snap = make_snapshot(energy=energy, injection=_FEED_IN)
+    entry = await _entry(hass, **({"solar_regime": "injection"} | wired))
+    entry.runtime_data._set_snapshot(snap)
+    daily = energy_meters._recorder_daily_kwh
+
+    async def query(
+        _h: Any, entity_id: str, start: date, end: date, period: str, _f: Any
+    ) -> Any:
+        reports = on.get(entity_id, lambda _day, _hour: True)
+
+        def kept(row: Any) -> bool:
+            at = dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))
+            hours = range(24) if period == "day" else (at.hour,)
+            return any(reports(at.date(), hour) for hour in hours)
+
+        rows = _rows(entity_id, start, end, period)
+        return [change(entity_id, row) for row in rows if kept(row)]
+
+    with (
+        _offline({}),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
+        patch.object(energy_meters, "_query_rows", new=query),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        return await _cost(hass, entry.entry_id, "2026-04-01", "2026-04-12", user_id)
+
+
+_PAIR: dict[str, Any] = {
+    "meter": "bi",
+    "consumption_kwh": None,
+    "day_consumption_kwh": "sensor.cons_day",
+    "night_consumption_kwh": "sensor.cons_night",
+}
+
+
+@pytest.mark.parametrize(
+    ("wired", "on", "silent"),
+    [
+        ({}, {"sensor.inj": lambda _day, hour: 6 <= hour < 22}, {}),
+        (
+            _PAIR | {"solar_regime": "none"},
+            {"sensor.cons_night": lambda day, _hour: day <= date(2026, 4, 5)},
+            {"sensor.cons_night": 7},
+        ),
+        (
+            _PAIR | {"solar_regime": "none"},
+            {
+                "sensor.cons_day": lambda day, _hour: day <= date(2026, 4, 5),
+                "sensor.cons_night": lambda day, _hour: day >= date(2026, 4, 7),
+            },
+            {"sensor.cons_day": 7, "sensor.cons_night": 7},
+        ),
+        (
+            {},
+            {
+                "sensor.cons": lambda _day, _hour: False,
+                "sensor.inj": lambda day, _hour: day <= date(2026, 4, 5),
+            },
+            {"sensor.cons": 12, "sensor.inj": 7},
+        ),
+        (
+            _INJ_PAIR,
+            {"sensor.inj_night": lambda day, _hour: day >= date(2026, 4, 7)},
+            {"sensor.inj_night": 7},
+        ),
+        (
+            {},
+            {"sensor.cons": lambda day, _hour: day <= date(2026, 4, 11)},
+            {"sensor.cons": 1},
+        ),
+        (
+            _PAIR,
+            {"sensor.cons_night": lambda day, _hour: day <= date(2026, 4, 10)},
+            {"sensor.cons_night": 2},
+        ),
+        (
+            {},
+            {
+                "sensor.inj": lambda day, hour: (
+                    day <= date(2026, 4, 10) and 6 <= hour < 22
+                )
+            },
+            {"sensor.inj": 2},
+        ),
+        (
+            {},
+            {"sensor.inj": lambda day, _hour: day.day not in (5, 6)},
+            {"sensor.inj": 2},
+        ),
+        (
+            _INJ_PAIR,
+            {"sensor.inj_night": lambda day, _hour: day.day not in (5, 6)},
+            {"sensor.inj_night": 2},
+        ),
+        (
+            _PAIR,
+            {"sensor.cons_night": lambda day, _hour: day.day not in (5, 6)},
+            {"sensor.cons_night": 2},
+        ),
+        (
+            {},
+            dict.fromkeys(
+                ("sensor.cons", "sensor.inj"), lambda day, _hour: day.day != 12
+            ),
+            {"sensor.cons": 1, "sensor.inj": 1},
+        ),
+    ],
+    ids=[
+        "asleep-at-night",
+        "a-half-stopped-no-solar",
+        "halves-never-together",
+        "no-consumption-and-half-the-feed-in",
+        "a-feed-in-half-added-later",
+        "dark-on-the-last-day",
+        "a-half-dark-on-the-last-two",
+        "feed-in-dark-on-the-last-two",
+        "a-gap-in-the-feed-in",
+        "a-gap-in-a-feed-in-half",
+        "a-gap-in-a-consumption-half",
+        "all-dark-on-the-last-day",
+    ],
+)
+@pytest.mark.parametrize("energy", _BY_DAY_AND_HOUR, ids=["per day", "hourly"])
+async def test_each_meter_answers_for_its_own_days(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    energy: Any,
+    wired: dict[str, Any],
+    on: dict[str, Callable[[date, int], bool]],
+    silent: dict[str, int],
+) -> None:
+    """Twelve days of April. A feed-in sensor that sleeps with the inverter
+    has no reading for the first hours of any window, and by the hour that
+    left every bill not covered. A register that stopped was named only under a
+    feed-in meter, the two of a pair that never report on one day both with
+    the whole window, a consumption meter with no reading at all with the days
+    the feed-in meter has, and a feed-in register added on the 7th beside its
+    twin, which missed none. The first reading of a meter carries no kWh. A
+    meter dark on the last day or two of the window, or a feed-in one with a
+    gap in it, was named nowhere and its bill said to be covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    got = await _april(hass, hass_admin_user.id, energy, wired, on)
+    assert got["meters_silent"] == silent
+    assert got["covered"] is not bool(silent)
+
+
+@pytest.mark.parametrize("meter", ["sensor.cons", "sensor.inj"])
+@pytest.mark.parametrize("energy", _BY_DAY_AND_HOUR, ids=["per day", "hourly"])
+async def test_a_meter_whose_sum_started_over_is_named(
+    hass: HomeAssistant, hass_admin_user: Any, freezer: Any, energy: Any, meter: str
+) -> None:
+    """A meter back after an outage longer than the recorder keeps its short
+    rows has its sum start over: what it measured meanwhile is lost, and the
+    drop is no reading. The bill was said to be covered under a feed-in one."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+    fell = dt_util.start_of_local_day(date(2026, 4, 6)).timestamp()
+
+    def drop(entity_id: str, row: Any) -> Any:
+        started_over = entity_id == meter and row["start"] == fell
+        return row | {"change": -500.0} if started_over else row
+
+    got = await _april(hass, hass_admin_user.id, energy, {}, {}, drop)
+    assert got["meters_silent"] == {meter: 1}
+    assert got["covered"] is False
+
+
+@pytest.mark.parametrize(
+    ("energy", "silent"),
+    zip(_BY_DAY_AND_HOUR, ({}, {"sensor.cons_night": 1}), strict=True),
+    ids=["per day", "hourly"],
+)
+async def test_the_meters_the_walk_billed_are_the_ones_judged(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    energy: Any,
+    silent: dict[str, int],
+) -> None:
+    """The night register is away until 18:00 on the first day, beside a
+    totals sensor that is not. By the day its first reading, which holds what
+    came before the window, takes the 1st with it, so the total is billed and
+    every day was read. By the hour both registers report that day, so they
+    are billed, short of the night register's first hours: the total was
+    judged there too, and the bill said to be covered."""
+    freezer.move_to("2026-06-15 12:00:00+02:00")
+
+    def half(entity_id: str, row: Any) -> Any:
+        if entity_id == "sensor.cons":
+            return row
+        return row | {key: row[key] * 5 / 6 for key in ("change", "sum")}
+
+    got = await _april(
+        hass,
+        hass_admin_user.id,
+        energy,
+        _PAIR | {"consumption_kwh": "sensor.cons", "solar_regime": "none"},
+        {"sensor.cons_night": lambda day, hour: (day, hour) >= (date(2026, 4, 1), 18)},
+        half,
+    )
+    assert got["meters_silent"] == silent
+    assert got["covered"] is not bool(silent)
+
+
 @pytest.mark.parametrize(
     ("contract", "stand_in"), [("power_fix", []), ("power_flex", ["2026-11"])]
 )

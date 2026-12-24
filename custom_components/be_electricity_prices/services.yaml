@@ -217,11 +217,11 @@ bill_cost:
     be read just now,
     the month the contract was signed in when the days asked reach the
     months billed on its card and that card could not be read just now,
-    the years whose own load or solar profile could not be read
-    just now, weighted on another year's or on none, the meters the
-    recorder could not read, the meters that stopped recording while
-    the other side carried on, with the days each did not report, and
-    the walk's breakdown.
+    the months billed on their own card because the contract's terms are
+    not known, the years whose own load or solar profile could not be
+    read just now, weighted on another year's or on none, the meters the
+    recorder could not read, the meters with no reading for some of those
+    days, with how many each misses, and the walk's breakdown.
     Changes nothing.
   fields:
     entry_id:

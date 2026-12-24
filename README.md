@@ -2049,17 +2049,19 @@ month priced on its own card because the terms it was billed at are not known,
 before the card the entry names or on a contract signed in a month nothing
 holds a card of with no signing rate typed, is listed in `months_on_own_card`
 (none for an entry naming no signing month); a
-meter the recorder failed to read is listed in `meters_not_read`; a meter that
-stopped recording while the meter on the other side carried on, or recorded
-nothing in the window, one register of a day/night pair included, or a feed-in
-meter whose first reading comes after the
-consumption meter's (panels installed then are named too: the bill then has
-no feed-in before them either), is listed in `meters_silent` with the days it did not
-report (`sensor.inj: 25`), a feed-in meter's days billed without their feed-in
-and a consumption meter's on neither side. The answer has the
+meter the recorder failed to read is listed in `meters_not_read`; a meter with
+no reading for some of the days, one register of a day/night pair included, is
+listed in `meters_silent` with how many (`sensor.inj: 25`): it recorded
+nothing, stopped, started later (panels installed in the window are named too:
+the bill has no feed-in before them either), was away for a while, or had its
+running total start over. The cost is then not that of the whole window, even
+where the meter's next reading holds what it missed, since that is priced
+where it landed. This goes by whole days: one a meter reported part of is not
+missed, so a meter that goes quiet during the window's last day, or is back by
+the next, is not named. The answer has the
 cost on the entry's VAT basis (`cost`: VAT included, unless a professional
-entry turned off *Prices include VAT*), `covered`, true when the meters have
-a reading for every day, every day or hour was priced in full, no month is
+entry turned off *Prices include VAT*), `covered`, true when no meter is
+silent, every day or hour was read and priced in full, no month is
 on a stand-in card or left with a card or a network sheet not read, the card
 signed on was read where the window reaches its months, no month is priced on
 its own card for want of the contract's, every year had its own

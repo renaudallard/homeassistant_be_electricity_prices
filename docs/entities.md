@@ -907,17 +907,21 @@ dates, both days billed) at, for a supplier's bill to be held against
 Developer tools > Actions and from another integration (eneco_be reads its
 `cost` and `covered`), never from the UI. The window is refused by
 `check_window` (the `window_*` errors below). The answer's keys are described
-in the README's bill_cost section. A side that went silent under the other
-(`_silent_periods`, `meter_faults.py`) is not in the walk's counts, since a
-day a feed-in meter left is billed on its consumption and counted as seen, so
-it is told again from the rows the walk read, one recorder read per meter
-under `memoise_meter_reads` (`_silent_meters`, by the reader the walk used:
-`_metered_sides` where it counted hours, `_resolve_daily_kwh` otherwise,
-which also names every meter that recorded nothing where no day could be billed, for
-a consumption meter silent the whole window or the silent half of a register pair,
-whose walk took the fees floor with no day counted), named in
-`meters_silent` with the days it did not report, and the answer is not covered.
-A meter whose read failed is named in `meters_not_read` instead.
+in the README's bill_cost section. A day a meter has no reading for is not
+always in the walk's counts, since one a feed-in meter left is billed on its
+consumption and counted as seen, so it is told from the day rows of the sensors
+the walk billed each side off (`_silent_meters`: those of `_metered_sides` where
+it counted hours, else those of `_resolve_daily_kwh`; under
+`memoise_meter_reads`, so a per-day walk's are not read again). A meter that
+misses any day of the window is named in `meters_silent` with how many, and the
+answer is not covered: nothing recorded, stopped or started inside the window,
+away for a while, or its sum started over, whose drop is no reading
+(`_read_deltas`). Any day, where the year to date gives a meter two
+(`_REGISTER_STOPPED_AFTER_DAYS`), and by the day on an hourly contract too: a
+feed-in sensor that goes to sleep with the inverter has no reading for the hours
+of the night. A day reported in part has a row, so a meter that goes dark during
+the window's last day, or is back by the next, is not named, a known limit. A
+meter whose read failed is named in `meters_not_read` instead.
 
 ### `energy_rate`
 

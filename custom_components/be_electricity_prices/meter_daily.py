@@ -65,7 +65,6 @@ from .energy_meters import (
     _partial_register_pair,
 )
 from .meter_faults import (
-    _before_feed_in,
     _broken_registers,
     _live_only,
     _paired_keys,
@@ -154,7 +153,6 @@ async def _resolve_daily_kwh(
     *,
     meter: MeterType | None = None,
     billed: dict[str, tuple[str, ...]] | None = None,
-    silent_days: set[date] | None = None,
 ) -> dict[date, tuple[float, float, float, float]] | None:
     """Per-day (day_cons, night_cons, day_inj, night_inj) from recorder.
 
@@ -205,15 +203,8 @@ async def _resolve_daily_kwh(
     off, under ``consumption`` and ``injection``, and those of a side that
     went silent under the other under ``silent``, of a pair the registers
     that did (:func:`_silent_sensors`): what the diagnostics name beside a
-    per-day bill. A pair refused for a half that recorded nothing names that
-    half, under both. ``silent_days``, when given, is filled with the days that
-    side did not report which the comparison acted on: a silent injection
-    side's, billed without their feed-in, a silent consumption side's, left
-    out of both, and with neither silent those before the feed-in meter's
-    first reading (:func:`_before_feed_in`); where nothing can be billed, for
-    a refused pair or for want of any reading, the whole window, and every
-    meter that recorded none of it is named. Such a call reads the recorder
-    rather than the memo, which keeps only the kWh.
+    per-day bill. A pair refused for its dead half is there too. Such a call
+    reads the recorder rather than the memo, which keeps only the kWh.
 
     Returns ``None`` when no consumption meter is wired, when either side
     has an uncovered partial register wiring, or when no day is left to bill.
@@ -240,7 +231,7 @@ async def _resolve_daily_kwh(
         window_start,
         today,
     )
-    if memo is not None and key in memo and billed is None and silent_days is None:
+    if memo is not None and key in memo and billed is None:
         cached = memo[key]
         return None if cached is None else dict(cached)
     out: dict[date, list[float]] = {}
@@ -296,16 +287,13 @@ async def _resolve_daily_kwh(
                 if _total_stands_in(_without_today(read, today), d, n):
                     per_day = read
             if per_day is None:
+                if billed is not None:
+                    billed[side] = (day_id, night_id)
                 if days is None:
                     # A dead half is refused like a missing one: billing the
                     # surviving band alone read a silent night register as a
                     # year that used no night energy, 32% under the real bill
                     # with every day counted as seen.
-                    if billed is not None:
-                        dead = night_id if d else day_id
-                        billed[side] = (dead,)
-                        # After the other pair's, which can have one too.
-                        billed["silent"] = (*billed.get("silent", ()), dead)
                     return False
                 for day in days:
                     row = out.setdefault(day, [0.0, 0.0, 0.0, 0.0])
@@ -328,8 +316,6 @@ async def _resolve_daily_kwh(
                     # any day one half did not report, or it would be billed
                     # now and taken back at midnight.
                     gaps.add(today)
-                if billed is not None:
-                    billed[side] = (day_id, night_id)
                 return True
         if not total_id:
             return True  # nothing wired on this side; contributes zero
@@ -396,33 +382,10 @@ async def _resolve_daily_kwh(
     silent, both, feed_in = _silent_periods(
         reported.get(0), reported.get(2), out.keys()
     )
-    if billed is not None and not (
-        cons_ok and inj_ok and (out or any(reported.values()))
-    ):
-        # Nothing is billed: a pair was refused for its dead half, or no meter
-        # recorded a day. Each one that recorded none is named, that half
-        # alone where the other side is dead too left the meter that empties
-        # the bill out, and each was silent for the whole window.
-        for slot, side in ((0, "consumption"), (2, "injection")):
-            if slot in reported and not reported[slot]:
-                billed["silent"] = (*billed.get("silent", ()), *billed[side])
-        if silent_days is not None and "silent" in billed:
-            silent_days.update(
-                window_start + timedelta(days=n)
-                for n in range((today - window_start).days + 1)
-            )
-    elif billed is not None and silent is not None:
+    if billed is not None and silent is not None:
         slot, other = (0, 2) if silent == "consumption" else (2, 0)
         billed["silent"] = _silent_sensors(
             billed.get(silent, ()), last.get(slot, ()), reported.get(other, set())
-        )
-    if silent_days is not None:
-        silent_days.update(
-            both
-            if silent == "consumption"
-            else feed_in
-            if silent == "injection"
-            else _before_feed_in(reported.get(0), reported.get(2))
         )
     for day in pair_gaps.get(0, set()) | both:
         out.pop(day, None)
