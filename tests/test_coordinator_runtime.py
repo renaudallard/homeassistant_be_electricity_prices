@@ -10514,15 +10514,24 @@ async def test_an_entry_with_no_card_is_priced_off_the_archives_newest(
     assert registry.async_get_issue(DOMAIN, f"extractor_failed_{entry.entry_id}")
 
 
-@pytest.mark.parametrize("dated", [True, False], ids=["dated", "undated"])
 @pytest.mark.parametrize(
-    ("now", "month", "out_of_date"),
+    ("now", "month", "dated", "out_of_date"),
     [
-        ("2026-12-23 18:00:00+01:00", date(2026, 12, 1), False),
-        ("2027-01-03 18:00:00+01:00", date(2026, 12, 1), False),
-        ("2026-12-23 18:00:00+01:00", date(2026, 11, 1), True),
+        ("2026-12-23 18:00:00+01:00", date(2026, 12, 1), True, False),
+        ("2027-01-03 18:00:00+01:00", date(2026, 12, 1), True, False),
+        ("2026-12-23 18:00:00+01:00", date(2026, 11, 1), True, True),
+        ("2026-12-23 18:00:00+01:00", date(2026, 11, 1), False, False),
+        ("2027-01-03 18:00:00+01:00", date(2026, 11, 1), False, False),
+        ("2027-01-20 18:00:00+01:00", date(2026, 11, 1), False, True),
     ],
-    ids=["this month's", "last month's on the 3rd", "last month's on the 23rd"],
+    ids=[
+        "this month's",
+        "last month's on the 3rd",
+        "last month's on the 23rd",
+        "ecopower's of last month",
+        "ecopower's of two months ago on the 3rd",
+        "ecopower's of two months ago on the 20th",
+    ],
 )
 async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
     hass: HomeAssistant,
@@ -10535,13 +10544,20 @@ async def test_the_archives_card_is_out_of_date_a_week_after_its_month(
     """An entry moved to EnergyVision's 5-year contract on 23 December holds
     no card, its download timed out, and the archive's December card priced
     it, valid until the 31st. Dated to the 1st of its month it counted as
-    three weeks old, so the Repairs card called it out of date (#226)."""
+    three weeks old, so the Repairs card called it out of date (#226).
+
+    Ecopower's names the month its index settled and is in use the month
+    after, "2026-11" all December: dated to the end of November, the newest
+    card there is was called out of date from 8 December on."""
     await hass.config.async_set_time_zone("Europe/Brussels")
     freezer.move_to(now)
     entry = make_entry(contract="power_fix_one")
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    row = make_snapshot(valid_until=_month_end(month) if dated else None)
+    row = make_snapshot(
+        valid_until=_month_end(month) if dated else None,
+        publication_label="" if dated else f"{month:%Y-%m}",
+    )
     with _timing_out(_archive_holding({month: row})) as fetch:
         await coord._maybe_refresh_snapshot()
         assert coord._snapshot_raw is row

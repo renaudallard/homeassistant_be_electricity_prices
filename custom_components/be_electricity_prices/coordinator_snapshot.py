@@ -808,7 +808,10 @@ class _SnapshotMixin:
         TTL back with no probe key: no sibling takes it for a fresh card, and
         the next refresh asks the supplier. An earlier month's is dated to
         that month's end at the latest. Dated to the start of its month, this
-        month's own card was called out of date from the 8th on.
+        month's own card was called out of date from the 8th on. One that
+        names no month it is good for is dated a month later still: of those
+        on sale only Ecopower's, in use the month after the one it is filed
+        under.
         """
         self._archive_asked = True
         try:
@@ -830,9 +833,12 @@ class _SnapshotMixin:
             archived, self._snapshot, self._snapshot_schema_version
         ):
             return
-        self._set_snapshot(archived.snapshot)
+        card = archived.snapshot
+        self._set_snapshot(card)
         self._snapshot_schema_version = archived.schema_version
         ended = month_after(month)
+        if card_valid_until(card.valid_until, card.publication_label) is None:
+            ended = month_after(ended)
         self._snapshot_fetched_at = min(
             dt_util.utcnow() - timedelta(hours=SNAPSHOT_REFRESH_HOURS),
             datetime(ended.year, ended.month, 1, tzinfo=UTC),
