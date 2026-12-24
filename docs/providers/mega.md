@@ -973,9 +973,9 @@ The land mines a future maintainer must know, drawn from the module comments:
   miss rather than silently defaulting to 0, so a layout drift fails loudly instead
   of mis-billing (`_mega_cards.py`, `_mega_overlays.py`). The energy contribution left that set on 2026-08-01: the levy is
   abolished, so an absent row is a real zero rather than drift.
-- **`fetch_for_month` must rotate two month placeholders and preserve the effective
-  day**, and reject the CDN HTML stub via the PDF magic-byte check plus
-  `archive_validity_check` (`mega.py`).
+- **`fetch_for_month` must rotate two month placeholders and start from the card of the
+  1st**, whatever day the listing shows, and reject the CDN HTML stub via the PDF
+  magic-byte check plus `archive_validity_check` (`mega.py`).
 - **Every segment-aware path needs the `contract.professional` branch.** `fetch`,
   `probe` and `fetch_for_month` all have to know that the B2B cards live off the
   listing; `fetch_for_month` lacked it and served the residential card, because the

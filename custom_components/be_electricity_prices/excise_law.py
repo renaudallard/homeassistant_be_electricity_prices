@@ -62,7 +62,8 @@ from 1 November 2026, and Justel's text still printed the wording before it
 that day. So its household rates are typed in too, laid over a reading that
 starts before that day. And since a consolidated text only prints the
 wording in force, the rates of 1 August to 31 October 2026 are typed in
-beside it, for the day Justel's text starts on 1 November.
+beside it, for the day Justel's text starts on 1 November. The professional
+rates before that law are typed in as well, since only the cards state them.
 """
 
 from __future__ import annotations

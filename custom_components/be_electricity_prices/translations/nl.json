@@ -93,7 +93,7 @@
           "direct_debit": "Ik betaal via domiciliëring"
         },
         "data_description": {
-          "direct_debit": "Wordt enkel getoond wanneer de tariefkaart een verschil vermeldt, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
+          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "Ik betaal via domiciliëring"
         },
         "data_description": {
-          "direct_debit": "Wordt enkel getoond wanneer de tariefkaart een verschil vermeldt, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
+          "direct_debit": "Wordt enkel getoond bij een product waarvan de tariefkaarten een verschil vermelden, of dat tot september 2026 deden, en wat het verschuift hangt van de kaart af. Bij de producten van Mega gaat het om de welkomstkorting: Cosy Flex, Smart Fixed en hun professionele tegenhangers kennen ze alleen aan een domiciliëringsbetaler toe, de andere leggen er een supplement bovenop. De residentiële kaarten vragen de domiciliëring tot september 2026, en een contract dat tegen dan getekend is, krijgt de korting nog volgens die kaarten; sinds oktober 2026 doen alleen de professionele dat nog. Bij EnergyVision Groene stroom (in Brussel verkocht als Brusol) is het de jaarlijkse vaste vergoeding: 250 EUR per jaar tegenover 230 op de kaarten tot september 2026, waarop die maanden nog worden afgerekend; de kaart van oktober 2026 vermeldt de korting niet meer."
         }
       },
       "green_option": {
@@ -721,7 +721,7 @@
       },
       "compare_direct_debit": {
         "title": "Domiciliëring",
-        "description": "{contract} prijst een gezin dat via domiciliëring betaalt anders, en je eigen kaart heeft dat nooit gevraagd. Je antwoord geldt enkel voor deze offerte.",
+        "description": "Sommige tariefkaarten van {contract} rekenen een gezin dat via domiciliëring betaalt anders aan, en je eigen kaart heeft dat nooit gevraagd. Je antwoord geldt enkel voor deze offerte.",
         "data": {
           "direct_debit": "Ik betaal via domiciliëring"
         },

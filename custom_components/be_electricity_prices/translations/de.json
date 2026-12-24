@@ -93,7 +93,7 @@
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Wird nur angezeigt, wenn die Tarifkarte einen Unterschied nennt, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
+          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
         }
       },
       "green_option": {
@@ -523,7 +523,7 @@
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Wird nur angezeigt, wenn die Tarifkarte einen Unterschied nennt, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
+          "direct_debit": "Wird nur bei einem Produkt angezeigt, dessen Tarifkarten einen Unterschied nennen oder bis September 2026 nannten, und was sie verschiebt, hängt von der Karte ab. Bei Megas Produkten ist es die Willkommensgutschrift: Cosy Flex, Smart Fixed und ihre gewerblichen Gegenstücke gewähren sie nur einem Lastschriftzahler, die übrigen legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, und ein bis dahin unterschriebener Vertrag wird weiterhin nach ihnen gutgeschrieben; seit Oktober 2026 tun das nur noch die gewerblichen. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr: 250 EUR pro Jahr gegenüber 230 auf den Karten bis September 2026, nach denen diese Monate weiterhin abgerechnet werden; die Karte von Oktober 2026 nennt die Ermäßigung nicht mehr."
         }
       },
       "green_option": {
@@ -721,7 +721,7 @@
       },
       "compare_direct_debit": {
         "title": "Lastschrift",
-        "description": "{contract} berechnet einem Haushalt, der per Lastschrift zahlt, einen anderen Preis, und Ihre eigene Karte hat nie danach gefragt. Ihre Antwort gilt nur für dieses Angebot.",
+        "description": "Manche Tarifkarten von {contract} berechnen einem Haushalt, der per Lastschrift zahlt, einen anderen Preis, und Ihre eigene Karte hat nie danach gefragt. Ihre Antwort gilt nur für dieses Angebot.",
         "data": {
           "direct_debit": "Ich zahle per Lastschrift"
         },

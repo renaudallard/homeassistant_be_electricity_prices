@@ -15,8 +15,9 @@ credit, for a Belgian household. It fuses three live inputs per refresh:
    federal excise is read from the law on Justel and the Flemish network ceiling from
    Fluvius's tariff sheets; the only EUR rates in the source are excise rates of the law
    that Justel's consolidated text does not print (`excise_law.py`): the protected
-   customer's closed ones, those of August to October 2026, and the household steps of
-   the law of 25 October 2026 until Justel consolidates it.
+   customer's closed ones, the household's and the protected customer's of August to
+   October 2026, the household steps of the law of 25 October 2026 until Justel
+   consolidates it, and the professional ones of December 2023 to October 2026.
 2. The user's **DSO** (distribution grid operator) sub-area network and capacity
    overlay, parsed from the same card.
 3. Federal and regional **taxes and levies**, plus (for solar) the **injection**

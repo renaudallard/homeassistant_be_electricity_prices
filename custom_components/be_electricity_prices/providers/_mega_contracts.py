@@ -295,19 +295,18 @@ _KNOWN_UNSUPPORTED_PRODUCTS: frozenset[str] = frozenset(
 )
 
 
-# The products whose ristourne depends on how the household pays. Listed
-# rather than derived because the flow has to know before any card is
-# fetched, which is the same reason offers_quarter_hourly reads the
-# registry; a product dropping the difference drops off this list and the
-# flow stops asking. Measured across every archived month of each card.
+# The products whose ristourne depends on how the household pays, on the card
+# on sale or on one a contract still running was signed on: the residential
+# ones state no difference since October 2026. Listed rather than derived
+# because the flow has to know before any card is fetched, which is the same
+# reason offers_quarter_hourly reads the registry. Measured across every
+# archived month of each card.
 #
-# Two ways a card can depend on it, and the list is the union: sixteen
-# grant a direct-debit payer a LARGER credit, fourteen printing the
-# supplement and the two Dynamic cards what anyone else loses, and four
-# grant the whole thing to nobody else (Cosy Flex, Smart Fixed and their pro
-# twins). Pro Cosy Flex has printed both wordings in different months, which
-# is why which one applies is parsed off the card and only whether to ask is
-# listed here.
+# A card grants a direct-debit payer a larger credit, printing the supplement
+# or what anyone else loses, or grants the whole of it to nobody else (Cosy
+# Flex, Smart Fixed and their pro twins). Some have printed both wordings in
+# different months, which is why which one applies is parsed off the card and
+# only whether to ask is listed here.
 _DIRECT_DEBIT_RISTOURNE: frozenset[str] = frozenset(
     {
         "mega_cosy_fixed",

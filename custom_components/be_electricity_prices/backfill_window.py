@@ -330,12 +330,10 @@ def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
     """Delete every statistic row for ``statistic_ids``: the WHOLE series.
 
     The recorder's ``async_clear_statistics`` is the only public primitive
-    here and it is series-scoped, not range-scoped. Callers must
-    therefore restrict the use of ``clear=True`` to full-year re-runs;
-    a narrower window with ``clear=True`` would wipe rows OUTSIDE the
-    requested range and leave them gone. The user-facing service
-    description in services.yaml + every locale's strings warn about
-    this destructive scope.
+    here and it is series-scoped, not range-scoped, so the rows outside
+    the window that is written back are gone. ``backfill_range`` refuses the
+    window that would lose the head of its year, and the service's
+    description in services.yaml and every locale's strings warn about the rest.
 
     Queued for the recorder's own thread, which refuses the call from any
     other. The rows imported next are queued behind it, so they land on an

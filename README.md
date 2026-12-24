@@ -39,10 +39,11 @@ capacity tariff billed on the monthly peak.
 Energy prices are fetched **live** from each supplier's own published
 tariff card. **No supplier EUR value is hardcoded in the source**: the only
 EUR rates in it are excise rates of the law that Justel's consolidated text
-does not print, the protected customer's closed ones, those of August to
-October 2026, and the household steps of the law of 25 October 2026 until
-Justel consolidates it. The household excise is read from the law itself, and the Flemish
-network ceiling from Fluvius's yearly tariff sheet. A supplier is one
+does not print (the protected customer's closed ones, the household's and the
+protected customer's of August to October 2026, the household steps of the law
+of 25 October 2026 until Justel consolidates it, and the professional ones of
+December 2023 to October 2026). The household excise is read from the law
+itself, and the Flemish network ceiling from Fluvius's yearly tariff sheet. A supplier is one
 Python module, split into a few helpers for the larger ones, that knows where
 to find that supplier's publication and how to read it. If yours is missing,
 **open an issue asking for it** rather than
@@ -706,7 +707,7 @@ dropped rather than billed on the new card.
 5. **Professional contract** *(pro contracts only)* — **Prices include VAT
    (21%)** and **Estimated yearly consumption**; see *Professional (B2B)
    tariffs* above.
-6. **Direct debit** *(only where the card prices it)* — whether you pay your
+6. **Direct debit** *(only for a product whose cards price it, or did up to September 2026)* — whether you pay your
    supplier by direct debit. Some cards charge a lower yearly standing
    charge when the invoice is settled that way: Brusol Groene stroom's
    cards up to September 2026 charge 250 € a year and 230 € on
@@ -718,7 +719,7 @@ dropped rather than billed on the new card.
    twins, as the whole credit, which those cards grant to a direct-debit
    payer and to nobody else. The amounts are read off the card,
    not typed, and nothing else on the bill changes. The box is hidden on
-   every contract whose card grants none, and an answer given on one
+   every contract whose cards never granted one, and an answer given on one
    contract is dropped when you switch to a contract that does not ask for
    it, so it cannot come back into force later.
 7. **Green electricity option** *(only where the card prices it)* — whether
@@ -757,7 +758,8 @@ dropped rather than billed on the new card.
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too
    (Bolt's variable cards, OCTA+ Boost Fix, Eco Boost Fix, Boost Flex, Eco
-   Boost Flex and Basic Online in Wallonia) bills its energy on them under Tarif Impact. Otherwise a
+   Boost Flex and Basic Online in Wallonia, and OCTA+'s withdrawn Fixed, Eco
+   Fixed, Flux and Eco Flux) bills its energy on them under Tarif Impact. Otherwise a
    day/night meter under Tarif Impact pays the night rate in the ECO band and
    the day rate in PIC and MEDIUM, and a single-rate one its single rate,
    unless the card says how an Impact connection is billed. Eneco's cards
@@ -1188,7 +1190,7 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
   do not all weight it the same way: Eneco averages the three regional
-  curves, energie.be, Ecofix, Ecopower, Mega, Luminus, OCTA+, TotalEnergies, Belvus and
+  curves, energie.be, Ecofix, Ecopower, Mega, OCTA+, TotalEnergies, Belvus and
   Frank Energie's Variabel tiers weight every DSO column, Energy Knights, Trevion,
   EBEM and EnergyVision read the Flemish
   curve alone, and Bolt's variable cards read the Walloon curve in every
@@ -1548,9 +1550,9 @@ successful refresh:
   and to check the open issues before opening one.
 - **`extractor_card_missing_<entry>`** — the supplier's site answered
   that there is no tariff card at the address the integration reads (HTTP
-  404 or 410, or a web page where the card should be): the card for the
-  month is not out yet, the product was withdrawn, or the supplier moved its
-  cards. Raised on the first failure instead of `extractor_failed`, since
+  404 or 410, or a web page where the card should be), or its page lists its
+  other cards and not this one: the card for the month is not out yet, the
+  product was withdrawn, or the supplier moved its cards. Raised on the first failure instead of `extractor_failed`, since
   nothing on the card changed, and held back from the 1st to the 5th as
   `extractor_failed` is; cached prices keep serving, or the archive's
   newest card stands in, as for `extractor_failed`.
@@ -1759,13 +1761,14 @@ successful refresh:
   sensor recorded: the days before are not billed, and `days_seen` (or
   `hours_seen`) against the elapsed ones shows how much that leaves out.
 
-  None of those eleven is a failure either: the first four clear when the
+  None of those twelve is a failure either: the first four clear when the
   supplier prints the missing row again, the feed-in one once an ENTSO-E
   key or the keyless box is set, the kVA one as soon as the inverter
   capacity is filled in, the direct-debit one as soon as the question is
   answered, the Brussels one as soon as Brugel's sheet can be read, the
   excise one once the law is read, the recorder one once the recorder runs,
-  and the register one as soon as both halves report again.
+  the time zone one once Home Assistant keeps Belgian time, and the register
+  one as soon as both halves report again.
 - **`bill_check_off_<entry>`** *(an Eneco entry with an Eneco bill picked)*
   — a unit price on the last Eneco bill differs from what this entry bills
   for the same dates by more than the bill's rounding. The card names the

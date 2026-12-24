@@ -198,8 +198,8 @@ class _PricesMixin:
         # snapshot. The entsoe_auth_failed issue can only ever be set by
         # one of the two spot fetches below, each on its own failure, so
         # it is settled where the tick leaves: raised on a refused key,
-        # cleared on every other way out, a static contract that fetches
-        # nothing included. Clearing it here first and raising it again
+        # cleared once ENTSO-E answers or where nothing is fetched, as on a
+        # static contract. Clearing it here first and raising it again
         # a moment later deleted and recreated it every tick, which threw
         # away the user's "Ignore" and rewrote the issue registry.
         #
