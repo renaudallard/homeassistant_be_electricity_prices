@@ -138,9 +138,11 @@ def monthly_rows_to_store(
             out[month_id] = _snapshot_to_dict(snap, stamp or dt_util.utcnow())
             if snap.provisional:
                 out[month_id]["_provisional"] = True
-        if cache_key in _monthly_archive_skipped(hass):
+        skipped = _monthly_archive_skipped(hass).get(cache_key)
+        if skipped is False or (skipped and snap is not None):
             # Last asked for without the archive, which an entry restoring
-            # this row may be allowed to ask.
+            # this row may be allowed to ask. A "no card" the archive had
+            # given before is one like any other, asked again in a day.
             out[month_id]["_archive_skipped"] = True
     return out
 
@@ -220,6 +222,6 @@ def restore_monthly_rows(
             except (KeyError, TypeError, ValueError):
                 stamped[cache_key] = dt_util.utcnow()
         if data.get("_archive_skipped") is True:
-            _monthly_archive_skipped(hass).add(cache_key)
+            _monthly_archive_skipped(hass)[cache_key] = False
         restored += 1
     return restored

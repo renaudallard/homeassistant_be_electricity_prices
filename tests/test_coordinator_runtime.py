@@ -12764,6 +12764,56 @@ async def test_a_card_asked_again_without_the_archive_is_still_asked_there(
     assert archive.await_count == 2
 
 
+@pytest.mark.parametrize("down", [False, True])
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_an_entry_without_the_archive_does_not_unsay_its_no_card(
+    hass: HomeAssistant, freezer: Any, down: bool
+) -> None:
+    """Neither the archive nor the supplier has August's card, so a contract
+    signed on it is credited the current one's. The next day the entry with the
+    box off asks its supplier again, for nothing or in vain, while the archive
+    does not answer: the other entry lost its credit until it did."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("bolt", "bolt_variable", "flanders")
+    off, on = (
+        make_entry(
+            supplier=tup[0],
+            contract=tup[1],
+            region=tup[2],
+            dso="fluvius_antwerpen",
+            card_archive=may_ask,
+        )
+        for may_ask in (False, True)
+    )
+    supplier = AsyncMock(return_value=None)
+    extractor = replace(make_stub_extractor(), id="bolt", fetch_for_month=supplier)
+    august = date(2026, 8, 1)
+    archive = _archive_holding({})
+
+    async def card(entry: Any) -> Any:
+        return await sm.month_card(hass, None, extractor, *tup[1:], august, entry)  # type: ignore[arg-type]
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await card(on) is None
+        assert sm.month_card_cached(hass, *tup, august, on)
+        freezer.tick(timedelta(hours=25))
+        archive.side_effect = OSError
+        supplier.side_effect = OSError if down else None
+        for _ in range(2):
+            assert await card(off) is None
+            assert await card(on) is None
+            assert sm.month_card_cached(hass, *tup, august, on)
+        # Asked once more by each, then not before the failure marker is out.
+        assert archive.await_count == 2
+        assert supplier.await_count == 3
+        freezer.tick(timedelta(minutes=31))
+        found = make_snapshot(publication_label="found")
+        archive.side_effect = _archive_holding({august: found}).side_effect
+        assert await card(off) is None
+        assert (await card(on)).publication_label == "found"
+
+
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_supplier_that_fails_keeps_no_other_entry_from_the_archive(
     hass: HomeAssistant, freezer: Any

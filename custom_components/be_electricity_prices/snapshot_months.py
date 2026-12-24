@@ -520,7 +520,8 @@ def _unasked(
 ) -> bool:
     """Whether the month's row was last answered without the repository's card
     archive, by an entry that may not ask it, where ``entry`` may: a card then
-    stands until it has asked, and a "no card" is no answer for it."""
+    stands until it has asked, and so does a "no card" the archive had given,
+    but one found without it is no answer."""
     return key in _monthly_archive_skipped(hass) and _archive_allowed(entry)
 
 
@@ -537,7 +538,11 @@ def month_card_cached(
     the next one, so a caller can tell it from a month never read."""
     key = _month_key(supplier, contract, region, year_month)
     cache = _monthly_snapshots(hass)
-    return key in cache and (cache[key] is not None or not _unasked(hass, key, entry))
+    return key in cache and (
+        cache[key] is not None
+        or not _unasked(hass, key, entry)
+        or _monthly_archive_skipped(hass)[key]
+    )
 
 
 async def _snapshot_for_month(
@@ -904,12 +909,13 @@ async def _month_row(
         # None carries here. Leaving the key absent lets the next refresh retry instead
         # of locking in stale "uncredited" output until the entry reloads.
         if not fetch_failed and _month_generation(hass, cache_key) == gen_at_entry:
+            answered = cache_key in cache and skipped.get(cache_key, True)
             cache[cache_key] = snap
             fetched_at[cache_key] = dt_util.utcnow()
             for key in (cache_key, _without_archive(cache_key)):
                 failed.pop(key, None)
             if kept_off and (snap is None or snap is held):
-                skipped.add(cache_key)
+                skipped[cache_key] = answered
             else:
-                skipped.discard(cache_key)
+                skipped.pop(cache_key, None)
     return snap

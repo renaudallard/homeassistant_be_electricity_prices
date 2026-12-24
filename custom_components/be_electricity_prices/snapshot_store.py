@@ -718,7 +718,7 @@ def _drop_monthly_rows(
         monthly.pop(k, None)
         monthly_failed.pop(k, None)
         monthly_stamped.pop(k, None)
-        skipped.discard(k)
+        skipped.pop(k, None)
     return stale
 
 
@@ -915,18 +915,22 @@ def next_card_not_out(
     return ends is not None and ends < following
 
 
-def _monthly_archive_skipped(hass: HomeAssistant) -> set[tuple[str, str, str, str]]:
-    """Month rows last asked for, and not found, without the project's archive.
+def _monthly_archive_skipped(
+    hass: HomeAssistant,
+) -> dict[tuple[str, str, str, str], bool]:
+    """Month rows last asked for, and not found, without the project's archive,
+    each with whether what it holds is an answer the archive had given before.
 
     The cache is shared by every entry on a tuple, and whether the archive may
     be asked is each entry's own choice. A "no card" established by an entry
     that switched the archive off, or the card held it left standing, says
     nothing about what the archive holds, so an entry that may ask it asks
     again: rather than bill that month on its current card, or miss the
-    correction it was asked to look for.
+    correction it was asked to look for. A "no card" of the archive's own
+    stands for that entry until it has its answer.
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
-    return bucket.setdefault(_MONTHLY_ARCHIVE_SKIPPED_KEY, set())  # type: ignore[no-any-return]
+    return bucket.setdefault(_MONTHLY_ARCHIVE_SKIPPED_KEY, {})  # type: ignore[no-any-return]
 
 
 def _monthly_failed_fetches(
