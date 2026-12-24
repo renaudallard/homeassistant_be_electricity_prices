@@ -48,7 +48,6 @@ from .snapshot_codec import (
     _snapshot_to_dict,
 )
 from .snapshot_store import (
-    _MONTHLY_PROVISIONAL_TTL,
     _asked_while_it_ran,
     _monthly_archive_skipped,
     _monthly_fetched_at,
@@ -90,8 +89,7 @@ def monthly_rows_to_store(
     March 2026 and spends 24 s saying so, and dropping the marker made every
     restart pay it again, for ever. It is not a permanent answer: a supplier
     publishing in arrears turns "not out yet" into a real card days later, so
-    the marker expires on the same ``_MONTHLY_PROVISIONAL_TTL`` it does in
-    memory, which the restore applies.
+    the month is asked again a day after it, as in memory.
 
     ``months`` bounds the write to the calendar year so far plus the signing
     month, so a blob does not accumulate every month an entry has ever
@@ -169,7 +167,9 @@ def restore_monthly_rows(
     older than the clock is, and the running month's card must be re-asked
     whatever the disk says. A row written as provisional comes back
     provisional, with the time it was cached, so the month cache asks for it
-    again on its TTL.
+    again on its TTL. A marker does the same, however old: dropped, the month
+    counted as never asked, and an entry restarted while its supplier or the
+    archive was away went without the welcome credit until they answered.
     """
     today = dt_util.now().date()
     cache = _monthly_snapshots(hass)
@@ -189,15 +189,9 @@ def restore_monthly_rows(
             # An updated extractor may be able to find a previously missing card.
             if data.get("_schema_version") != _SNAPSHOT_SCHEMA_VERSION:
                 continue
-            # "The archive had nothing when asked", and asking again is what
-            # it costs to find out. Honour it only while the in-memory rule
-            # would have, so a card published in arrears is still picked up a
-            # day later rather than never.
             try:
                 stamp = datetime.fromisoformat(data["_cached_at"])
             except (KeyError, TypeError, ValueError):
-                continue
-            if dt_util.utcnow() - stamp >= _MONTHLY_PROVISIONAL_TTL:
                 continue
             if _asked_while_it_ran(stamp, month, today):
                 continue

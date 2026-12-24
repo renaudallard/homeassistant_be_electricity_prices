@@ -9202,8 +9202,10 @@ async def test_a_month_with_no_card_is_not_re_asked_every_restart(
     so every restart paid it again.
 
     It is not a permanent answer, though: a supplier publishing in arrears
-    turns "not out yet" into a real card days later, so the marker expires on
-    the same TTL it does in memory."""
+    turns "not out yet" into a real card days later, so the month is asked
+    again on the same TTL as in memory."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
     freezer.move_to("2026-08-31 09:00:00+02:00")
     entry = _dynamic_entry()
     entry.add_to_hass(hass)
@@ -9252,15 +9254,28 @@ async def test_a_month_with_no_card_is_not_re_asked_every_restart(
         assert (*tuple_key, "2026-03") not in _monthly_snapshots(hass)
     marker["_schema_version"] = schema_version
 
-    # A day later the marker has expired and the month is asked again, in case
-    # the card was published in the meantime.
+    # A day later the month is asked again, in case the card was published in
+    # the meantime.
     freezer.move_to("2026-09-01 12:00:00+02:00")
     _monthly_snapshots(hass).clear()
     _monthly_fetched_at(hass).clear()
     later = BePricesCoordinator(hass, entry)
     with patch.object(later._store, "async_load", AsyncMock(return_value=saved)):
         await later.async_load_persistent()
-    assert (*tuple_key, "2026-03") not in _monthly_snapshots(hass)
+    published = make_snapshot(publication_label="2026-03")
+    got = await sm.month_card(
+        hass,
+        None,  # type: ignore[arg-type]
+        replace(
+            make_stub_extractor(),
+            id="cociter",
+            fetch_for_month=AsyncMock(return_value=published),
+        ),
+        *tuple_key[1:],
+        date(2026, 3, 1),
+        entry,
+    )
+    assert got is not None and got.publication_label == "2026-03"
 
 
 async def test_archived_month_cards_survive_a_restart(
@@ -13063,6 +13078,59 @@ async def test_an_entry_takes_the_card_its_sibling_read_while_it_waited(
             )
         )
     assert [card and card.publication_label for card in cards] == ["own", "own"]
+
+
+@pytest.mark.parametrize("recalled", [False, True])
+@pytest.mark.freeze_time("2026-12-24 09:00:00+01:00")
+async def test_a_restart_in_an_outage_keeps_the_credit_of_a_month_with_no_card(
+    hass: HomeAssistant, freezer: Any, recalled: bool
+) -> None:
+    """Frank sold no JN card in March 2026, so a contract signed then is
+    credited what today's card grants. Restarted while nobody answered, a day
+    or more after that was last looked up or after the refresh action, the
+    entry forgot it had been: the credit, 22 EUR, went until they answered."""
+    from custom_components.be_electricity_prices import cohort
+    from custom_components.be_electricity_prices import snapshot_month_rows as rows
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("frank", "frank_variable_jn", "flanders")
+    entry = make_entry(
+        supplier=tup[0],
+        contract=tup[1],
+        region=tup[2],
+        contract_start_date="2026-03-12",
+    )
+    own = AsyncMock(return_value=None)
+    extractor = replace(make_stub_extractor(), id=tup[0], fetch_for_month=own)
+    today = make_snapshot(supplier=tup[0], contract=tup[1], welcome_credit_eur=27.96)
+    archive = _archive_holding({})
+
+    async def credit() -> float | None:
+        card = await cohort.signing_month_snapshot(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            entry,
+            today,
+        )
+        return card.welcome_credit_eur
+
+    with patch.object(sm, "_archived_card_from_github", archive):
+        assert await credit() == 27.96
+        freezer.tick(timedelta(hours=1 if recalled else 26))
+        archive.side_effect = own.side_effect = TimeoutError
+        if recalled:
+            recall_monthly_rows(hass, tup)
+        blob = rows.monthly_rows_to_store(hass, *tup, [date(2026, 3, 1)])
+        _monthly_snapshots(hass).clear()
+        _monthly_fetched_at(hass).clear()
+        assert rows.restore_monthly_rows(hass, *tup, blob) == 1
+        assert await credit() == 27.96
+        assert archive.await_count == own.await_count == 2
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
