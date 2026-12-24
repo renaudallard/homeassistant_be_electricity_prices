@@ -496,9 +496,10 @@ def _annual_welcome_credit(
     ``credited`` is the card the amount and its rule are read off: the signing
     month's card for the household's own contract, and the card itself for a
     candidate, since a new customer signing today is granted what today's card
-    prints. ``start`` is the entry's own start date for the own contract and
-    the quote date for a candidate (see :func:`welcome_credit._year_ahead_welcome_credit`
-    for the window). A card that grants nothing costs no walk at all.
+    prints. ``start`` is the day the first year counts from
+    (``credited_from``) for the own contract and the quote date for a
+    candidate (see :func:`welcome_credit._year_ahead_welcome_credit` for the
+    window). A card that grants nothing costs no walk at all.
 
     The cap is measured against what the year would charge for the supplier's
     energy component alone, the standing charge and the green contribution,
@@ -574,7 +575,7 @@ async def _own_welcome_credit(
     day_start: int = DAY_START,
 ) -> float:
     """What is left of the household's own first-year credit over the coming
-    year, by :func:`_annual_welcome_credit` from ``entry``'s start date.
+    year, by :func:`_annual_welcome_credit` from the day that year counts from.
 
     On the first contract year's volume as metered once that year has closed,
     which a card paying after fourteen months has still to pay out then:
@@ -585,7 +586,7 @@ async def _own_welcome_credit(
     return _annual_welcome_credit(
         snapshot,
         credited,
-        credited_from(credited, entry),
+        credited_from(entry),
         when_now,
         dso,
         region,

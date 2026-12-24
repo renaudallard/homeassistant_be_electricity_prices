@@ -3076,25 +3076,35 @@ def test_a_contract_older_than_its_product_is_credited_from_the_card_it_moved_to
         **dates,
     )
     granted = grants_a_welcome_credit(cohort._signed_as(card, entry))
-    credited = credited_from(card, entry) if granted else None
+    credited = credited_from(entry) if granted else None
     assert credited == (None if since is None else date.fromisoformat(since))
 
 
-@pytest.mark.parametrize("contract", ["mega_smart_fixed", "mega_dynamic"])
-def test_a_candidate_is_credited_from_the_households_start_date(contract: str) -> None:
-    """The comparison page credits every candidate as if signed on the day the
-    household's own contract began. Mega's were counted from the card month
-    typed for that contract, 405 EUR for Smart Fixed on a supply of 2022, and
-    ranked first on it."""
-    card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
+@pytest.mark.parametrize(
+    ("supplier", "contract", "since"),
+    [
+        ("engie", "engie_easy_fixed", "2022-05-01"),
+        # First sold in February 2026: the household moved to it since.
+        ("mega", "mega_zen_fixed", "2026-03-01"),
+        ("octaplus", "octaplus_boostfix", "2026-03-01"),
+    ],
+)
+def test_every_contract_compared_is_credited_from_one_day(
+    supplier: str, contract: str, since: str
+) -> None:
+    """The comparison page credits a candidate as if signed when the household
+    signed its own contract, so the day is read off that one. Read off the
+    candidate's, Mega's counted from the card month typed for an Engie supply
+    of 2022, 405 EUR for Smart Fixed, and ranked first on it. Counted from the
+    start of the supply, nothing was credited beside an own contract that was."""
     entry = make_entry(
-        supplier="engie",
-        contract="engie_easy_fixed",
-        region="brussels",
+        supplier=supplier,
+        contract=contract,
+        region="wallonia",
         contract_start_date="2022-05-01",
         tariff_card_date="2026-03-01",
     )
-    assert credited_from(card, entry) == date(2022, 5, 1)
+    assert credited_from(entry) == date.fromisoformat(since)
 
 
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:

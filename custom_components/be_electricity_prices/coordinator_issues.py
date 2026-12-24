@@ -648,13 +648,13 @@ class _IssuesMixin:
         which is smaller and still wrong.
 
         But only while an answer can still move the bill. A welcome credit is
-        placed in the first year from the contract start date, so an entry
-        with no start date, or whose credit was paid out before this year's
-        window opened, bills the same whichever way it answers, and the card
-        promised money that no answer brings. So does one signed on a card
+        placed in the contract's first year, so an entry with no start date,
+        or whose credit was paid out before this year's window opened, bills
+        the same whichever way it answers, and the card promised money that
+        no answer brings. So does one signed on a card
         whose credit asks nothing of the payer, or that grants none at all,
-        whatever today's card offers a new customer, or one that began before
-        its product had a card, whose credit is withheld (``_signed_as``). A
+        whatever today's card offers a new customer, or one signed before its
+        product had a card, whose credit is withheld (``_signed_as``). A
         card whose reduction comes off the standing charge instead moves the
         bill every year. Nothing is billed before the card is read, so nothing
         is raised either. The
@@ -682,7 +682,7 @@ class _IssuesMixin:
                 # A notice taken down now would come back fresh, ignored or not.
                 return
             signing = signing and _signed_as(signing, self.entry)
-            start = None if signing is None else credited_from(signing, self.entry)
+            start = credited_from(self.entry)
             raise_it = card.direct_debit_discount_eur is not None or (
                 signing is not None
                 and start is not None

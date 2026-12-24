@@ -931,7 +931,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 welcome_credit_eur=_ytd_welcome_credit(
                     other_snap,
                     other_signing,
-                    credited_from(other_signing, target_entry),
+                    credited_from(target_entry),
                     dt_util.as_local(now_utc),
                     dso,
                     region,

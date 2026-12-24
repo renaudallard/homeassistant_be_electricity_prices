@@ -2152,5 +2152,5 @@ def test_a_contract_older_than_its_product_is_given_no_note(
         **dates,
     )
     granted = grants_a_welcome_credit(_signed_as(card, entry))
-    credited = credited_from(card, entry) if granted else None
+    credited = credited_from(entry) if granted else None
     assert credited == (None if since is None else date.fromisoformat(since))

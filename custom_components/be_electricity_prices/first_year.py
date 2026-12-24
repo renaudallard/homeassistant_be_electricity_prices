@@ -291,7 +291,7 @@ async def first_year_volume(
     # for this volume too.
     from .compare_quote import _covers_a_year, _full_year_kwh
 
-    start = credited_from(snapshot, entry)
+    start = credited_from(entry)
     if (
         start is None
         or not grants_a_welcome_credit(snapshot)

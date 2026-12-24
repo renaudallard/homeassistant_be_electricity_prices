@@ -96,8 +96,8 @@ whole reason the Korting tier existed, since its formula and its subscription we
 worse than JN's; without it the ranking page called it the cheaper tier's loser while in
 year one it was about 93 EUR better. The ranking and the one-off quote now credit a
 tier being quoted its cashback over the coming year (`_annual_welcome_credit`), and the
-year-to-date column credits it as if signed on the household's own start date, so the
-tier ranks on the year it would actually cost.
+year-to-date column credits it from the day the household's own contract is credited from
+(`credited_from`), so the tier ranks on the year it would actually cost.
 
 `_welcome_credit` reads it with `welcome_credit_kind = "anniversary"`, because Frank
 grants a LUMP rather than an accrual: *"De korting wordt toegekend via de factuur na een

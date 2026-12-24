@@ -287,11 +287,12 @@ def _welcome_credit_eur(
     inschrijvingsjaar voor deze productversie ... De korting wordt toegekend
     pro rata per dag over de facturatie periode"*. So it needs a contract start
     date, accrues by the day over the first year from it, and stops there on
-    its own. ``start`` is that date: the entry's own for the contract the
-    household signed, or the day a prospective customer would sign for a card
-    being quoted against it. ``None`` means there is no first year to place
-    the credit in and this returns 0.0, which is what every entry that sets
-    no date keeps doing.
+    its own. ``start`` is that date: the one the household's contract is
+    credited from (``signing_month.credited_from``), for a card compared with
+    it over the same days too, or the day a prospective customer would sign
+    for one quoted over the year ahead. ``None`` means there is no first year
+    to place the credit in and this returns 0.0, which is what every entry
+    that sets no date keeps doing.
 
     ``eligible_eur`` is what the WINDOW charged for the three components the
     credit may come off: *"De korting heeft uitsluitend betrekking op de
@@ -510,7 +511,8 @@ def _year_ahead_welcome_credit(
     rule does (see :func:`_welcome_credit_eur`).
 
     ``start`` is ``today`` for a card the household has not signed, which is
-    what a quote is, and the entry's own start date for the contract it holds.
+    what a quote is, and the day its first year counts from
+    (``signing_month.credited_from``) for the contract the household holds.
     ``first_year_kwh`` already IS a year here, because the bill being quoted
     is an annual one, which is why this one never needed
     :func:`first_year_net_kwh`. ``metered`` is the first year's own volume

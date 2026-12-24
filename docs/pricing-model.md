@@ -868,8 +868,8 @@ the month of the card typed, where that is one of the product's first year, and 
 no credit otherwise, since a later card may be the renewal of the one moved to
 (`credited_from`, `signing_month.py`). OCTA+'s cards grant theirs to the customers it had
 already as well, so there it counts from any card month typed after the start date
-(`Contract.credit_on_renewal`). Only on the entry's own contract: a candidate on the
-comparison page counts from the start date, whichever supplier it is of. `SupplierSnapshot`
+(`Contract.credit_on_renewal`). A candidate on the comparison page counts from the same
+day, as if signed when the household signed its own. `SupplierSnapshot`
 carries the amount and the rule its card states (`welcome_credit_kind`), and
 `_welcome_credit_eur` (`welcome_credit.py`) applies it:
 
@@ -1164,9 +1164,9 @@ signed its own.
 
 The compare page credits both sides, or the household's real bill sits beside alternatives
 priced as though nobody had ever been granted one, up to a whole credit in the household's
-favour. The year-to-date column walks the same engine for a candidate and credits it on
-the entry's own start date, off the candidate's current card: what this year would have
-cost on it, signed when the household signed its own. The annual column credits a
+favour. The year-to-date column walks the same engine for a candidate and credits it from
+the day the own contract's counts from, off the candidate's current card: what this year
+would have cost on it, signed when the household signed its own. The annual column credits a
 candidate what a customer signing it today is granted over the coming year
 (`_year_ahead_welcome_credit`: 365 days plus the day a lump paid *"na een jaar"* lands on),
 and nothing where the card names another signing month (`_candidate_welcome_credit`):
@@ -1649,8 +1649,8 @@ engine throws, carries the welcome credit on its year-to-date rows too
 (`_ytd_welcome_credit`, `compare_quote.py`). Scoped to the window rather than the
 year the annual rows quote, with the standing charge in the eligible base
 prorated the way the bill beside it prorates it. A candidate's credit runs from
-the household's own start date, as if it signed the card when the household
-signed its contract (`cohort._signed_as`), which is how
+the day the own contract's does (`credited_from`), as if it signed the card when the
+household signed its contract (`cohort._signed_as`), which is how
 the engine credits it; started on the day of the quote, it accrued one day of
 the window. The own contract quoted on another meter or regime is credited off
 the card it was signed on, as its annual row is, both on the page's own answer

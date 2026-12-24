@@ -334,7 +334,7 @@ async def _ytd_hourly_energy(
     injection_credit = 0.0
     # The same component over the contract's own first-year hours alone, and
     # what they drew: the rate a percentage welcome credit is a share of.
-    credit_start = credited_from(snapshot, entry)
+    credit_start = credited_from(entry)
     credit_component = 0.0
     credit_kwh = 0.0
     # How much of the window actually got an energy price. A YTD that is low

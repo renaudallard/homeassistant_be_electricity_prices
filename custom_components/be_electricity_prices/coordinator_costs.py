@@ -211,7 +211,7 @@ def credit_before_month(
     year's walk on every tick: 0,26 s on a per-day walk and 0,81 s on a
     per-hour one, on a Raspberry Pi.
     """
-    start = credited_from(signing, entry)
+    start = credited_from(entry)
     if not credit_accrued_before(signing, start, year_from, month_from):
         return 0.0
     if signing.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:

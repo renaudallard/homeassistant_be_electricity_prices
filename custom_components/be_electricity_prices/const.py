@@ -199,8 +199,9 @@ CONF_CONTRACT_END_DATE: Final = "contract_end_date"
 # ordering between the two dates can be assumed.
 #
 # Optional, and blank means "the month supply started", which is what the
-# cohort used to read unconditionally. Only the archive lookup reads this; the
-# year-to-date window, the fee proration and the welcome-credit window keep
+# cohort used to read unconditionally. The archive lookup reads this, and so
+# does the first year of a contract that moved to its card later
+# (``credited_from``); the year-to-date window and the fee proration keep
 # reading CONF_CONTRACT_START_DATE, because those are about when the household
 # began being supplied, not about which card priced it.
 CONF_TARIFF_CARD_DATE: Final = "tariff_card_date"

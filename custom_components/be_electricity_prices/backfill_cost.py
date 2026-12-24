@@ -713,13 +713,13 @@ async def _accrue_cost(
     running_credit_component = 0.0
     running_credit_kwh = 0.0
     # The window the credit accrues over is the sensor's own, whichever year
-    # the caller anchored the hours on, and the first year it counts from is
-    # the entry's own start date, as on the live side.
+    # the caller anchored the hours on, and the day the first year counts
+    # from is the live side's.
     # This contract's own first day: 1 January, or its start date on an entry
     # that bills from it, for the entry's own contract, and the day an earlier
     # one began for that one, which is the window the live walk credits over.
     credit_window_start = dt_util.as_local(hours[0]).date()
-    credit_start = credited_from(ctx.signing, entry)
+    credit_start = credited_from(entry)
     # A lump held to what its first contract year charged, on that year's own
     # charges, as the live walk holds it.
     card = snapshot if snapshot is not None else coordinator._snapshot

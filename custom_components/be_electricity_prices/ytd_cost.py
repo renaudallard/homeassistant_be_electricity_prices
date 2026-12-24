@@ -167,7 +167,7 @@ def window_welcome_credit(
     )
     return _welcome_credit_eur(
         signing,
-        credited_from(signing, entry),
+        credited_from(entry),
         window_start,
         end,
         eligible,
@@ -430,7 +430,7 @@ async def _compute_current_year_cost(
     # that year's charges, walked by this same bill wherever the lump lands.
     signing_snapshot = await lump_held_to_first_year(
         signing_snapshot,
-        credited_from(signing_snapshot, entry),
+        credited_from(entry),
         window_start,
         end,
         partial(
@@ -526,8 +526,8 @@ async def _compute_current_year_cost(
         fees-only floor in four more places, and a credit applied on one of
         those is a credit missing from the other seven.
 
-        Own contract and candidate alike, on the entry's own start date. The
-        compare page walks this function for a contract the household never
+        Own contract and candidate alike, from the same day
+        (``credited_from``). The compare page walks this function for a contract the household never
         signed, and the question that column answers is what THIS year would
         have cost on it, signed when the household signed its own; a welcome
         credit is part of that answer. Crediting the own row and not the
@@ -765,7 +765,7 @@ async def _compute_current_year_cost(
     injection_credit = 0.0
     # Over the contract's own first-year days alone, as the hourly walk keeps
     # them: the rate a percentage welcome credit is a share of.
-    credit_start = credited_from(snapshot, entry)
+    credit_start = credited_from(entry)
     credit_component = 0.0
     credit_kwh = 0.0
     netting = _NetAllocation()
