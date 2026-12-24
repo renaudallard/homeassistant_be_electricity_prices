@@ -525,10 +525,16 @@ def _backed_off(
     )
 
 
-# "2026-12", which label_month_end leaves alone: Ecopower dates its card by the
-# month its index settled, an earlier one, so it says nothing here, where only
-# a month after today's counts.
 _ISO_MONTH_RE = re.compile(r"\s*(\d{4})-(0[1-9]|1[0-2])\s*")
+
+
+def iso_month(label: str) -> date | None:
+    """The first of the month a title like "2026-12" names, or ``None``.
+    ``label_month_end`` leaves it alone: Ecopower dates its card by the month
+    its index settled, an earlier one than it is used in, so it only says
+    which of two such cards is the later one."""
+    iso = _ISO_MONTH_RE.fullmatch(label)
+    return None if iso is None else date(int(iso.group(1)), int(iso.group(2)), 1)
 
 
 def _not_begun(snapshot: SupplierSnapshot) -> bool:
@@ -537,12 +543,8 @@ def _not_begun(snapshot: SupplierSnapshot) -> bool:
     next card up on the last day of the month before."""
     label = snapshot.publication_label
     end = label_month_end(label)
-    if end is not None:
-        return ahead_in_belgium(end.replace(day=1))
-    iso = _ISO_MONTH_RE.fullmatch(label)
-    return iso is not None and ahead_in_belgium(
-        date(int(iso.group(1)), int(iso.group(2)), 1)
-    )
+    month = iso_month(label) if end is None else end.replace(day=1)
+    return month is not None and ahead_in_belgium(month)
 
 
 # What a stand-in's probe key carries after the probe's answer: the running

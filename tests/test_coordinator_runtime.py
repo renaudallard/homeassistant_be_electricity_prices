@@ -10733,6 +10733,36 @@ async def test_the_archives_new_reading_replaces_one_of_an_older_parser(
 
 @pytest.mark.freeze_time("2026-12-15 12:00:00+01:00")
 @pytest.mark.parametrize(
+    ("held", "older", "days", "taken"),
+    [
+        ("2026-10", False, 9, True),
+        ("2026-11", True, 3, True),
+        ("2026-11", False, 9, False),
+        ("2026-12", False, 9, False),
+    ],
+    ids=["a later card", "read again", "the same card", "an earlier card"],
+)
+async def test_an_archived_ecopower_card_is_dated_by_its_title(
+    hass: HomeAssistant, held: str, older: bool, days: int, taken: bool
+) -> None:
+    """Ecopower's card states no date and its title is the month its index
+    settled, "2026-11" all December. Read as undated, the archive's was never
+    taken over one held: an entry whose page did not parse stayed on October's
+    17,59 c/kWh with November's 20,39 in the archive."""
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._set_snapshot(make_snapshot(publication_label=held))
+    coord._snapshot_schema_version = _SNAPSHOT_SCHEMA_VERSION - older
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=days)
+    november = make_snapshot(publication_label="2026-11")
+    with _timing_out(_archive_holding({date(2026, 11, 1): november})):
+        await coord._maybe_refresh_snapshot()
+    assert (coord._snapshot_raw is november) is taken
+
+
+@pytest.mark.freeze_time("2026-12-15 12:00:00+01:00")
+@pytest.mark.parametrize(
     ("contract", "ends"),
     [("power_fix_one", date(2026, 12, 31)), ("power_fix", date(2026, 10, 31))],
     ids=["current", "withdrawn"],

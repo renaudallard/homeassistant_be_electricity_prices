@@ -79,6 +79,7 @@ from .snapshot_store import (
     _SharedSnapshot,
     failure_since,
     fetch_shared,
+    iso_month,
 )
 from .vat_rates import residential_vat, standard_vat
 
@@ -129,11 +130,15 @@ def _newer_card(archived: ArchivedCard, held: SupplierSnapshot, schema: int) -> 
     """Whether the archive's card takes the place of ``held``, which the
     parser of ``schema`` read: it ends later, each by the date it states or
     else the month its title names (``card_valid_until``), or it ends the
-    same day and a newer parser read it. Not when either says neither: a card
-    that cannot be dated is not taken over one held."""
+    same day and a newer parser read it. Ecopower's say neither and go by
+    their titles, "2026-11" (``iso_month``). Any other card that cannot be
+    dated is not taken over one held, nor another over it."""
     card = archived.snapshot
     mine = card_valid_until(card.valid_until, card.publication_label)
     theirs = card_valid_until(held.valid_until, held.publication_label)
+    if mine is None and theirs is None:
+        mine = iso_month(card.publication_label)
+        theirs = iso_month(held.publication_label)
     if mine is None or theirs is None:
         return False
     return (mine, archived.schema_version) > (theirs, schema)
