@@ -142,6 +142,9 @@ class _ContractDef:
     regions: frozenset[str] | None = None
     # The first day OCTA+ no longer sold it; see ``Contract.withdrawn``.
     withdrawn: date | None = None
+    # The month of its first card (``Contract.first_cards``), for a product
+    # younger than the others whose last card grants a credit note.
+    first_card: date | None = None
 
 
 # Fixed, Eco Fixed, Flux and Eco Flux left the range with the October 2026
@@ -163,6 +166,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "FIXED",
         regions=frozenset({REGION_WALLONIA}),
         withdrawn=_RANGE_REPLACED,
+        first_card=date(2026, 1, 1),
     ),
     _ContractDef(
         "octaplus_ecofixed",
@@ -178,7 +182,12 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "SMARTVARIABLE",
     ),
     _ContractDef(
-        "octaplus_flux", "OCTA+ Flux", "variable", "FLUX", withdrawn=_RANGE_REPLACED
+        "octaplus_flux",
+        "OCTA+ Flux",
+        "variable",
+        "FLUX",
+        withdrawn=_RANGE_REPLACED,
+        first_card=date(2025, 7, 1),
     ),
     _ContractDef(
         "octaplus_ecoflux",
@@ -914,6 +923,11 @@ EXTRACTOR = SupplierExtractor(
             spot_indexed_injection=c.kind != "dynamic",
             month_indexed_energy=c.contract_id in _MONTHLY_ENERGY_CONTRACTS,
             withdrawn=c.withdrawn,
+            first_cards=tuple(
+                (region, c.first_card)
+                for region in sorted(c.regions or _OCTAPLUS_REGIONS)
+                if c.first_card is not None
+            ),
         )
         for c in _CONTRACTS
     ),

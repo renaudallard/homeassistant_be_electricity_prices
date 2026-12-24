@@ -461,9 +461,12 @@ de consommation [...] et octroyée sur une note de crédit"*. It is 30 EUR on Fi
 65 on Dynamic from February 2026, read since schema v102. The Fixed and Fixed Impact
 cards of March 2026 keep it to a contract signed on the first six days (*"Proposition
 valable du 01/03/2026 au 06/03/2026"*); a signing month cannot tell those days apart,
-so theirs is not read. The October 2026 cards grant nothing. A card
-granting no note keeps the snapshot's default `welcome_credit_kind`: marking it
-`anniversary` billed nothing differently and rewrote 175 archive rows that grant nothing.
+so theirs is not read. The October 2026 cards grant nothing. Nor does a contract get a
+note that is dated before its product's first card (`first_card`), January 2026 for
+Fixed Impact and July 2025 for Flux: with no card of its own month it is priced on the
+last one, whose 180 or 110 EUR it was never granted. A card granting no note keeps the
+snapshot's default `welcome_credit_kind`: marking it `anniversary` billed nothing
+differently and rewrote 175 archive rows that grant nothing.
 
 ### Supplier PV forfait (`_extract_supplier_prosumer`, `_octaplus_overlays.py`)
 

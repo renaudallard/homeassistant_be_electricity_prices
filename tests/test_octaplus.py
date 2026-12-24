@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices.cohort import _signed_as
 from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
 from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
@@ -64,7 +65,10 @@ from custom_components.be_electricity_prices.providers.octaplus import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.snapshot_codec import _energy_to_dict
-from tests import FIXTURES, fixture_text
+from custom_components.be_electricity_prices.welcome_credit import (
+    grants_a_welcome_credit,
+)
+from tests import FIXTURES, fixture_text, make_entry, make_snapshot
 
 
 def _text(name: str) -> str:
@@ -2108,3 +2112,29 @@ def test_only_a_card_with_impact_prices_stores_them() -> None:
     energy = parse_snapshot("octaplus_boostfix", text, "wallonia").energy
     assert _energy_to_dict(energy)["impact_pic"] is not None
     assert "impact_pic" not in _energy_to_dict(FixedRates(single=0.2))
+
+
+@pytest.mark.parametrize(
+    ("contract", "region", "start", "granted"),
+    [
+        ("octaplus_fixed_impact", "wallonia", "2025-11-10", False),
+        ("octaplus_fixed_impact", "wallonia", "2026-01-05", True),
+        ("octaplus_flux", "flanders", "2025-06-30", False),
+        ("octaplus_flux", "wallonia", "2025-07-01", True),
+        # On sale since before the first card on file.
+        ("octaplus_fixed", "wallonia", "2023-05-01", True),
+    ],
+)
+def test_a_contract_older_than_its_product_is_given_no_note(
+    contract: str, region: str, start: str, granted: bool
+) -> None:
+    """OCTA+'s Fixed card has the Impact prices since January 2026 and Flux is
+    listed since July 2025. Dated before, a contract had no card to stand on
+    and was credited what the last one grants, 180 and 110 EUR."""
+    card = make_snapshot(
+        supplier="octaplus", contract=contract, welcome_credit_eur=180.0
+    )
+    entry = make_entry(
+        supplier="octaplus", contract=contract, region=region, contract_start_date=start
+    )
+    assert grants_a_welcome_credit(_signed_as(card, entry)) is granted
