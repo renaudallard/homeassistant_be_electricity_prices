@@ -828,10 +828,13 @@ block, second column. What it reads depends on the kind:
 - `fixed` / `variable`: `current` is the second number under
   `Compteur mono-horaire`. On a fixed card that is the whole leg.
 - `variable` and `tou_impact` also read the card's monthly formula on Epex SPP
-  (`_VARIABLE_INJECTION_SPP_RE`) into `factor` / `base` with `spp_indexed`, and
-  the realized figure the card states for the last month (`_realized_rates`),
-  when printed, replaces the table's `current`, which stays the fallback for a
-  month whose mean is not known.
+  (`_VARIABLE_INJECTION_RE`) into `factor` / `base` with `spp_indexed`, or with
+  `month_indexed` where it names the plain mean, as every card up to November 2023
+  does (`Belpex * 0.6 - 1`), and the realized figure the card states for the last
+  month (`_realized_rates`), when printed, replaces the table's `current`, which stays
+  the fallback for a month whose mean is not known. No card since states a feed-in price
+  on that plain mean, so without a day-ahead source a contract signed on one of them is
+  credited what each month's own card gives, on Epex SPP since December 2023.
 - `dynamic`: injection is the HTVA `factor * spot + base` formula
   (`_INJECTION_FORMULA_RE`), stored as `factor`, `base`, and the raw `formula` text.
   Residential injection is VAT-exempt, so the HTVA numbers are used as-is.

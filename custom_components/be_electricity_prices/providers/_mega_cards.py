@@ -706,12 +706,13 @@ def _settled_injection(
     publish for July, where July's own 0,85 gives 3,33. The leg is credited
     the stated figure, keeps July's pair for a contract signed in July, and
     records the index the stating card's formula solves it to. A stating
-    card printing no formula gives no index.
+    card printing no formula, or one on another index than M's, gives none.
     """
     index = None
     if (
         stating is not None
         and stating.spp_indexed
+        and not injection.month_indexed
         and stating.factor
         and stating.base is not None
     ):
@@ -857,10 +858,12 @@ def _extract_valid_until(text: str) -> date | None:
     return end_of_month(year, month)
 
 
-# The monthly feed-in formula on a variable / Impact card. Kept apart from the
-# dynamic anchor deliberately: see the comment at its use site.
-_VARIABLE_INJECTION_SPP_RE = re.compile(
-    rf"{_INDEX}\s*SPP\s*\*\s*([\d.,]+)\s*([{SIGN_CHARS}])\s*([\d.,]+)\s*c€/kWh",
+# The monthly feed-in formula on a variable / Impact card, kept apart from the
+# dynamic anchor (see its use site). Up to November 2023 on the plain mean,
+# "Belpex * 0.6 - 1 c€/kWh", after words no consumption formula follows.
+_VARIABLE_INJECTION_RE = re.compile(
+    rf"(?:{_INDEX}\s*(SPP)|(?<=formule suivante \(HTVA\) : ){_INDEX})"
+    rf"\s*\*\s*([\d.,]+)\s*([{SIGN_CHARS}])\s*([\d.,]+)\s*c€/kWh",
     re.IGNORECASE,
 )
 
@@ -900,7 +903,7 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
     factor: float | None = None
     base: float | None = None
     formula: str | None = None
-    spp_indexed = False
+    spp_indexed = month_indexed = False
     if kind == "dynamic":
         # Distinct anchor: injection is the formula after "(HTVA)".
         # Residential injection is VAT-exempt so the HTVA value is
@@ -924,23 +927,19 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
         # regularisation, so it is the fallback and the formula is the
         # contract.
         #
-        # A separate anchor from the dynamic one on purpose. Both card
-        # generations contain the literal "formule suivante (HTVA)", so
-        # widening _INJECTION_FORMULA_RE to also accept "Epex SPP" would let
-        # the dynamic anchor bind this MONTHLY formula and price it at the
-        # current slot's spot.
-        spp_match = _VARIABLE_INJECTION_SPP_RE.search(re.sub(r"\s+", " ", text))
-        if spp_match is not None:
-            # The card quotes the formula in c€/kWh throughout, index
-            # included, so the factor is used as-is and only the base scales.
+        # A separate anchor from the dynamic one on purpose. Both contain the
+        # literal "formule suivante (HTVA)", so widening _INJECTION_FORMULA_RE
+        # would price this MONTHLY formula at the current slot's spot.
+        month = _VARIABLE_INJECTION_RE.search(re.sub(r"\s+", " ", text))
+        if month is not None:
+            # In c€/kWh throughout, index included, so only the base scales.
             # Not the x10 rule, which is for a card quoting c/kWh per EUR/MWh.
-            factor = to_float(spp_match.group(1))
-            base = parse_sign(spp_match.group(2)) * to_float(spp_match.group(3)) / 100.0
-            formula = spp_match.group(0)
-            # Epex SPP is the solar-weighted mean, and the commodity leg on
-            # the same card indexes on the RLP one. The flag is what keeps
-            # the credit off the energy leg's index.
-            spp_indexed = True
+            factor = to_float(month[2])
+            base = parse_sign(month[3]) * to_float(month[4]) / 100.0
+            formula = month[0]
+            # Which mean it is of, the commodity leg's being another.
+            spp_indexed = month[1] is not None
+            month_indexed = not spp_indexed
 
     if current is None and factor is None:
         return None
@@ -950,6 +949,7 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
         base=base,
         formula=formula,
         spp_indexed=spp_indexed,
+        month_indexed=month_indexed,
         # Read off the card, so a redesign that drops the sentence falls back
         # to a figure that tracks each month's card, as every Mega fixed row
         # did before.

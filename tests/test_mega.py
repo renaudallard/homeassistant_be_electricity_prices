@@ -922,7 +922,26 @@ def test_the_first_flex_cards_carry_their_formulas() -> None:
     assert cosy.energy.formula_factor_exclusive_night == pytest.approx(1.065 * 1.06)
     assert cosy.injection is not None
     assert cosy.injection.spp_indexed
+    assert not cosy.injection.month_indexed
     assert (cosy.injection.factor, cosy.injection.base) == pytest.approx((0.75, -0.01))
+    # Up to November 2023 the feed-in is on the plain mean as well, "basé sur la
+    # moyenne arithmétique ... formule suivante (HTVA) : Belpex * 0.6 – 1 c€/kWh".
+    november = parse_snapshot(
+        "mega_cosy_flex",
+        (FIXTURES / "archive_text_mega_cosy_flex_w_2023-11.txt").read_text(
+            encoding="utf-8"
+        ),
+        "wallonia",
+    )
+    assert isinstance(november.energy, VariableRates)
+    assert november.energy.formula_factor == pytest.approx(1.195 * 1.06)
+    assert november.injection is not None
+    assert november.injection.month_indexed
+    assert not november.injection.spp_indexed
+    assert november.injection.formula == "Belpex * 0.6 – 1 c€/kWh"
+    assert (november.injection.factor, november.injection.base) == pytest.approx(
+        (0.6, -0.01)
+    )
     # Online Flex had one formula for every meter up to February 2024.
     online = parse_snapshot(
         "mega_online_flex",
@@ -938,6 +957,30 @@ def test_the_first_flex_cards_carry_their_formulas() -> None:
     assert online.formula_base == pytest.approx(0.0215 * 1.06)
     assert online.formula_factor_peak is None
     assert online.formula_factor_exclusive_night is None
+
+
+def test_a_feed_in_on_the_plain_mean_takes_no_solar_weighted_index() -> None:
+    """A month settles on the solar-weighted index since December 2023, whose
+    card states November's. A contract signed on the older formula is credited
+    on the plain mean, so on neither that index nor a later month's."""
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_injection_from_archived,
+    )
+    from custom_components.be_electricity_prices.providers.base import InjectionRates
+
+    plain = InjectionRates(current=0.0481, factor=0.6, base=-0.01, month_indexed=True)
+    solar = InjectionRates(current=0.0574, factor=0.75, base=-0.01, spp_indexed=True)
+    settled = cards_mod._settled_injection(plain, 0.0549, solar)
+    assert (settled.current, settled.index_realised) == (0.0549, None)
+    index = (0.0549 + 0.01) / 0.75
+    solar_month = cards_mod._settled_injection(solar, 0.0549, solar)
+    assert solar_month.index_realised == pytest.approx(index)
+    june = make_snapshot(injection=solar_month)
+    for signed, held in ((plain, None), (solar, index)):
+        leg = _cohort_injection_from_archived(make_snapshot(injection=signed), june)
+        assert leg is not None
+        assert (leg.factor, leg.month_indexed) == (signed.factor, signed.month_indexed)
+        assert leg.index_realised == (held if held is None else pytest.approx(held))
 
 
 def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:

@@ -757,7 +757,7 @@ def _cohort_injection_from_archived(
     quarter-hour Belpex to the month's Belpex_SPP in June 2026, and copying an
     April signer's coefficients onto September's leg credited them on an index
     neither card names. A month's settled index is then kept only for a
-    formula that reads a month.
+    formula that reads the same one.
 
     ``None`` when the archived leg carries no coefficients: a card that
     publishes only a printed monthly figure re-prices every month by its own
@@ -834,8 +834,13 @@ def _cohort_injection_from_archived(
         slot_indexed=old.slot_indexed,
         floor_at_zero=old.floor_at_zero,
         minimum=old.minimum,
+        # Of the same index: Mega's cards of October and November 2023 read
+        # the plain mean, and its months settle on the solar-weighted one.
         index_realised=(
-            leg.index_realised if old.spp_indexed or old.month_indexed else None
+            leg.index_realised
+            if (old.spp_indexed and leg.spp_indexed)
+            or (old.month_indexed and leg.month_indexed)
+            else None
         ),
         # The cohort's own formula at that index, not the month's stated
         # figure (Mega's, the next card's formula at the index).
