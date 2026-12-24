@@ -39,10 +39,10 @@ capacity tariff billed on the monthly peak.
 Energy prices are fetched **live** from each supplier's own published
 tariff card. **No supplier EUR value is hardcoded in the source**: the only
 EUR rates in it are excise rates of the law that Justel's consolidated text
-does not print (the protected customer's closed ones, the household's and the
-protected customer's of August to October 2026, the household steps of the law
-of 25 October 2026 until Justel consolidates it, and the professional ones of
-December 2023 to October 2026). The household excise is read from the law
+does not print, or did not when they took effect (the protected customer's
+closed ones, the household's and the protected customer's of August to October
+2026, the household steps of the law of 25 October 2026, and the professional
+ones of December 2023 to October 2026). The household excise is read from the law
 itself, and the Flemish network ceiling from Fluvius's yearly tariff sheet. A
 supplier is one
 Python module, split into a few helpers for the larger ones, that knows where
@@ -422,9 +422,9 @@ From **1 November 2026** the law of 25 October 2026 on the energy norm
 VAT (42,20 € per MWh excluding), then to 39,20, 36,20 and 34,20 € per MWh
 excluding VAT each 1 January from 2027 to 2029, where the law before it had 43,
 40 and 38. Justel had not consolidated that law yet when it took effect, so the
-integration holds its figures and lays them over the text it reads, until
-Justel prints them itself. The months of August to October 2026 keep 4,876 once
-it does, since a consolidated text only prints the wording in force.
+integration holds its figures too and lays them over an older reading of the
+text. The months of August to October 2026 keep 4,876, which Justel no longer
+prints, since a consolidated text only has the wording in force.
 
 Two limits worth knowing. **Professional contracts keep their own excise**,
 because that scheme bands it by annual volume and is a genuinely different
