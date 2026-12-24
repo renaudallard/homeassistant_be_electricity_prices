@@ -964,8 +964,9 @@ class _HouseholdMixin:
         unreachable or broken, and a stale reading would be the wrong answer
         for those.
 
-        The same helper the live tick uses, so the two pages agree about which
-        month is served and both honour the entry's card-archive box.
+        The helper the live tick asks first, which honours the entry's
+        card-archive box. An earlier month's card, which prices an entry until
+        this month's is filed, is quoted for its own contract alone, as held.
         """
         from .providers.base import CardNotReadableError
         from .snapshot_stand_ins import card_for_unreadable_month

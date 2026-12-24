@@ -184,8 +184,9 @@ leaving the excise out or billing the household rate would both be wrong.
 > one screen that exists to tell you whether to switch to it. Its row is now
 > priced from the same reading your own entry uses and tagged `OCR`, and the
 > one-off quote adds a line naming the supplier and saying where the figure
-> came from. A price you might act on should never hide that it was read off a
-> picture.
+> came from. In the first days of a month, until the archive has read its card,
+> only your own contract is priced, on the month before's. A price you might
+> act on should never hide that it was read off a picture.
 >
 > **Check the taxes against your own card.** The energy formula and the
 > standing charge survive as live text and are read exactly, and the DSO tables
@@ -1662,11 +1663,11 @@ successful refresh:
   project's card archive files its daily reading of this one while the
   archive box is on.
 - **`extractor_unreadable_no_prices_<entry>`** — the same unreadable card
-  on an entry with no cached one to stand in: a brand-new entry, or one
-  whose cache predates the card-as-parsed change. Every sensor on it reads
-  unavailable until the supplier publishes a readable card, or until the
-  project's card archive files its daily reading of this one, which the
-  entry reads while the archive box is on, so the card points at the
+  on an entry with no cached one to stand in, such as a brand-new one, and
+  none from the project's card archive, this month's or an earlier month's:
+  the archive box is off, or the archive could not be reached. Every sensor on
+  it reads unavailable until the supplier publishes a readable card or the
+  entry can read the archive, so the card points at the
   **Expert: custom formula** supplier rather than warning about drift.
 - **`card_read_by_ocr_<entry>`** — the same unreadable card, being priced
   anyway off the reading this project's daily card archive makes of its

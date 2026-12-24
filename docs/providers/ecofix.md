@@ -82,8 +82,10 @@ Related reading:
 > a parser fix reaches an existing user; here there is no next fetch to heal
 > with, so `_replay_stale_snapshot` puts the rejected card back rather than
 > leaving the entry with nothing. A brand-new entry has no card to replay, so it
-> sets up with every sensor unavailable and the `extractor_unreadable_no_prices`
-> Repairs card pointing at the **Expert: custom formula** supplier.
+> takes the card archive's newest row, last month's until this month's card has
+> been read. Only without one either does it set up with every sensor
+> unavailable and the `extractor_unreadable_no_prices` Repairs card pointing at
+> the **Expert: custom formula** supplier.
 >
 > What is gone is the whole regulated side — the DSO network tables and the tax
 > block — which is most of a Belgian all-in price, so `parse_snapshot` fails
@@ -133,10 +135,12 @@ Related reading:
 >
 > The comparison pages take the same reading rather than reporting the card as
 > unreadable: `_HouseholdMixin._ocr_fallback` (`compare_household.py`) asks
-> `card_for_unreadable_month` exactly as the live tick does, on the exception
+> `card_for_unreadable_month` as the live tick does first, on the exception
 > type rather than its message, so only a card with no text layer takes it and
-> a supplier that is merely down still reports as down. The ranking row carries
-> an `OCR` tag and the quote adds a caveat naming the supplier, because a
+> a supplier that is merely down still reports as down. The earlier month's card
+> an entry is priced on until this month's is filed is quoted for the entry's own
+> contract alone: until then any other Ecofix contract is reported as unreadable.
+> The ranking row carries an `OCR` tag and the quote adds a caveat naming the supplier, because a
 > figure someone might switch over must not hide where it came from.
 >
 > Affected users are pointed at the **Expert: custom formula** supplier

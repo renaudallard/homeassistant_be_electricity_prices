@@ -11077,6 +11077,49 @@ async def test_page_images_do_not_keep_an_older_reading(
     assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
 
 
+async def test_page_images_leave_a_new_entry_on_last_months_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An Ecofix entry set up on the 2nd of January, whose card the archive had
+    not read yet, had no prices until it had, where one set up in December
+    stayed on that month's. It is on December's too, and then on January's.
+    Set up while the archive did not answer, it went on being told that it had
+    no prices with December's in hand."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2027-01-02 12:00:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    december, january = (
+        ArchivedCard(make_snapshot(valid_until=ends), read_by_ocr=True)
+        for ends in (date(2026, 12, 31), date(2027, 1, 31))
+    )
+    filed = {date(2026, 12, 1): december}
+
+    async def by_month(*args: Any) -> ArchivedCard | None:
+        return filed.get(args[-1])
+
+    def told_of_no_prices() -> bool:
+        issue_id = f"extractor_unreadable_no_prices_{entry.entry_id}"
+        return ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    away = AsyncMock(side_effect=TimeoutError)
+    await _refresh_with_unreadable_card(hass, entry, away, coord)
+    assert coord._snapshot_raw is None
+    assert told_of_no_prices()
+    _shared_failed_fetches(hass).clear()
+    await _refresh_with_unreadable_card(hass, entry, by_month, coord)
+    assert coord._snapshot_raw is december.snapshot
+    assert coord.card_read_by_ocr
+    assert not told_of_no_prices()
+    filed[date(2027, 1, 1)] = january
+    _shared_failed_fetches(hass).clear()
+    await _refresh_with_unreadable_card(hass, entry, by_month, coord)
+    assert coord._snapshot_raw is january.snapshot
+
+
 async def _refresh_serving(
     coord: BePricesCoordinator, served: SupplierSnapshot, archive: AsyncMock
 ) -> None:

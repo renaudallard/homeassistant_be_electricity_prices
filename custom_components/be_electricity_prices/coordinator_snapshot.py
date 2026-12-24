@@ -217,7 +217,7 @@ class _SnapshotMixin:
             self, unread_hours: int = ..., ended_days: int = ...
         ) -> bool: ...
         def _entry_contract(self) -> Contract | None: ...
-
+        def _sync_issue(self, key: str, active: bool, **more: Any) -> None: ...
         def _sync_extractor_issue(
             self,
             message: str | None,
@@ -696,13 +696,18 @@ class _SnapshotMixin:
             await self._keep_withdrawn_card(contract.withdrawn, result.error_message)
             return
         if unreadable and self._snapshot is None:
-            # Nothing left to keep serving. The blob the schema gate rejected
-            # on load is the only card this entry will ever have, so replay it
-            # here, before the repair below picks which of the two unreadable
-            # cards to raise.
+            # Nothing left to keep serving but the blob the schema gate
+            # rejected on load, or else last month's card until the archive
+            # has read this one's, a day or two into the month. Before the
+            # repair below picks which of the two unreadable cards to raise.
             self._replay_stale_snapshot("publishes its tariff card as page images")
+            if self._snapshot is None:
+                await self._serve_archived_card(result.error_message)
         elif not unreadable:
             await self._serve_stand_in_card(result.error_message)
+        if self._snapshot is not None:
+            # Whichever notice stays below, the entry has prices.
+            self._sync_issue("extractor_unreadable_no_prices", False)
         # A card that stopped being readable is told at once, but not to an
         # entry priced on the archive's reading of one: the archive files the
         # new month's a day or two into it.
@@ -855,19 +860,20 @@ class _SnapshotMixin:
     async def _serve_archived_card(self, error: str) -> None:
         """Price an entry off the card archive's newest row for its card.
 
-        Reached when a fetch fails and nothing is held
-        (``_serve_stand_in_card``), when the supplier answers with an older
-        card than the one held (``_supplier_is_behind``), and when that one
-        has ended or the supplier has left it unconfirmed
-        (``_maybe_refresh_snapshot``). The row is taken only if nothing is
-        held or it is a better card than the one held (``_newer_card``).
-        Unlike a withdrawn product's last card it is no answer, so a failure's
-        Repairs card stays up, and it is dated a TTL back, so that the next
-        refresh asks the supplier. An earlier month's is dated to that month's
-        end at the latest. Dated to the start of its month, this month's own
-        card was called out of date from the 8th on. One that names no month
-        it is good for is dated a month later still: of those on sale only
-        Ecopower's, still in use the month after the one it is filed under.
+        Reached when nothing is held and a fetch fails
+        (``_serve_stand_in_card``) or finds page images the archive has not
+        read yet, when the supplier answers with an older card than the one
+        held (``_supplier_is_behind``), and when that one has ended or the
+        supplier has left it unconfirmed (``_maybe_refresh_snapshot``). The row
+        is taken only if nothing is held or it is a better card than the one
+        held (``_newer_card``). Unlike a withdrawn product's last card it is no
+        answer, so a failure's Repairs card stays up, and it is dated a TTL
+        back, so that the next refresh asks the supplier. An earlier month's is
+        dated to that month's end at the latest. Dated to the start of its
+        month, this month's own card was called out of date from the 8th on.
+        One that names no month it is good for is dated a month later still: of
+        those on sale only Ecopower's, still in use the month after the one it
+        is filed under.
         """
         self._archive_asked = True
         today = dt_util.now().date()
