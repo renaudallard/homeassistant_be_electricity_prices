@@ -279,6 +279,7 @@ def _welcome_credit_eur(
     *,
     metered: FirstYearVolume | None = None,
     drawn_kwh: float | None = None,
+    due_by: date | None = None,
 ) -> float:
     """The one-off welcome credit accrued over ``[window_start, today]``, in EUR.
 
@@ -448,8 +449,10 @@ def _welcome_credit_eur(
         amount += bonus
         # Credited in whichever window contains the anniversary and in no
         # other, which is what stops a figure that resets every 1 January from
-        # granting the same lump a second time.
-        if not window_start <= last_credited_day(snapshot, start) <= today:
+        # granting the same lump a second time. A contract left the day after
+        # the window has none that holds it (``signing_month.lump_due_by``).
+        lump_day = last_credited_day(snapshot, start)
+        if not window_start <= lump_day <= (due_by or today):
             return 0.0
         if getattr(snapshot, "welcome_credit_lump_capped", False):
             # Held to what the first year charged for the three components,

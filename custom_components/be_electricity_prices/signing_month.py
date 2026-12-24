@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -43,6 +43,7 @@ from homeassistant.config_entries import ConfigEntry
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_LEFT_ON,
     CONF_REGION,
     CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
@@ -134,6 +135,17 @@ def credited_from(entry: ConfigEntry) -> date | None:
     if chosen and first <= signed < first.replace(year=first.year + 1):
         return signed
     return None
+
+
+def lump_due_by(entry: ConfigEntry, end: date) -> date:
+    """The day a lump has to fall due by to come off a window to ``end``.
+
+    The day after it where the contract was left then (``CONF_LEFT_ON``):
+    twelve months from 1 November are complete on the evening of 31 October,
+    so a contract left on its anniversary is owed the lump on its last bill.
+    """
+    left = end + timedelta(days=1)
+    return left if entry.data.get(CONF_LEFT_ON) == left.isoformat() else end
 
 
 def signing_month_of(data: Mapping[str, Any]) -> date | None:

@@ -236,6 +236,9 @@ CONF_PREVIOUS_CONTRACTS: Final = "previous_contracts"
 # The one question the options flow asks when recording a switch: the first
 # day the new contract supplied. A form field, never stored under this name.
 CONF_SWITCH_DATE: Final = "switch_date"
+# The day the next contract started, on the stand-in an earlier one is priced
+# as (previous_periods). Never stored either.
+CONF_LEFT_ON: Final = "left_on"
 
 # Optional manual signing-rate override, offered on the config flow when a
 # start date or a tariff card month is set. A fixed, dynamic or spot-monthly

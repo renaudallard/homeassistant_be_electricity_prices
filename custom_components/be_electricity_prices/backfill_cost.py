@@ -90,7 +90,7 @@ from .pricing import (
 from .providers import get as get_extractor
 from .providers._rates import InjectionRates
 from .providers.base import SupplierSnapshot
-from .signing_month import credited_from
+from .signing_month import credited_from, lump_due_by
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -728,7 +728,7 @@ async def _accrue_cost(
         ctx.signing,
         credit_start,
         credit_window_start,
-        dt_util.as_local(hours[-1]).date(),
+        lump_due_by(entry, dt_util.as_local(hours[-1]).date()),
         partial(
             first_year_charges,
             hass,
@@ -959,6 +959,7 @@ async def _accrue_cost(
                 running_consumption_kwh - running_net_kwh,
                 compensation=is_compensation,
             ),
+            due_by=lump_due_by(entry, local.date()),
         )
         rebate = (
             gross_network_rebate(

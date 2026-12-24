@@ -86,7 +86,7 @@ from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
 )
-from .signing_month import credited_from
+from .signing_month import credited_from, lump_due_by
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -194,6 +194,7 @@ def window_welcome_credit(
         # A percentage comes off the kWh those days drew, which no estimate
         # of a year stands in for.
         drawn_kwh=net(credited_kwh),
+        due_by=lump_due_by(entry, end),
     )
 
 
@@ -432,7 +433,7 @@ async def _compute_current_year_cost(
         signing_snapshot,
         credited_from(entry),
         window_start,
-        end,
+        lump_due_by(entry, end),
         partial(
             first_year_charges,
             hass,

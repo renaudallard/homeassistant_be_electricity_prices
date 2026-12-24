@@ -36,8 +36,9 @@ curve, and kept once it is over.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, cast
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -46,6 +47,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CONTRACT,
+    CONF_LEFT_ON,
     CONF_REGION,
     CONF_SOLAR_REGIME,
     SOLAR_REGIME_COMPENSATION,
@@ -226,6 +228,11 @@ async def _walked_charges(
     # Late: the year-to-date engine is what asks for these charges.
     from .ytd_cost import _compute_current_year_cost
 
+    # As a contract still held: one left on its anniversary is owed its lump on
+    # the last of these days, which would ask for these charges again.
+    if CONF_LEFT_ON in entry.data:
+        still_held = {k: v for k, v in entry.data.items() if k != CONF_LEFT_ON}
+        entry = replace(cast(Any, entry), data=still_held)
     year: dict[str, float] = {}
     for start, end, walk in pieces:
         piece: dict[str, float] = {}

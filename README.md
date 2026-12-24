@@ -1303,7 +1303,9 @@ one, starting from what you have now. From then on:
   `previous_contracts` attribute lists each earlier contract with its dates
   and cost, and `previous_contracts_eur` their total. Its standing charge is
   billed by the day: a card that charges six months or the whole first year to
-  who leaves early makes the old supplier's final bill higher than that.
+  who leaves early makes the old supplier's final bill higher than that. A
+  discount its card pays after a year comes off it once you held it that long,
+  the day before the switch included.
 - Under the Walloon compensation regime each contract nets its own injection,
   as the regulator rules for a switch during the year (CWaPE communication
   CD-14d03, section 5.1.2): a surplus banked before the switch does not offset

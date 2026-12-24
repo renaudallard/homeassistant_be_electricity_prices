@@ -65,6 +65,7 @@ from .const import (
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
     CONF_KEYLESS_SPOTS,
+    CONF_LEFT_ON,
     CONF_PREVIOUS_CONTRACTS,
     CONF_REGION,
     CONF_SOLAR_KVA,
@@ -372,7 +373,11 @@ def previous_periods(
         begins = max(first, own)
         last = min(until - timedelta(days=1), today)
         if last >= begins:
-            facts = {**_with_household_facts(settings, data), **began}
+            facts = {
+                **_with_household_facts(settings, data),
+                **began,
+                CONF_LEFT_ON: until.isoformat(),
+            }
             periods.append(ContractPeriod(begins, last, facts))
         kept = {"until": until.isoformat(), "data": dict(settings)}
         began = {CONF_PREVIOUS_CONTRACTS: [kept]}
@@ -404,10 +409,19 @@ def periods_key(periods: list[ContractPeriod]) -> str:
     """What a priced result was priced for: every period's days and settings.
 
     Recording another switch, or a year rolling over, changes it, and a result
-    stored under another key is never served for these periods.
+    stored under another key is never served for these periods. ``CONF_LEFT_ON``
+    is no setting and follows from a period's end: in the key, it had the year
+    read unknown after an upgrade until each contract left was priced again.
     """
     blob = json.dumps(
-        [[p.start.isoformat(), p.end.isoformat(), dict(p.data)] for p in periods],
+        [
+            [
+                p.start.isoformat(),
+                p.end.isoformat(),
+                {k: v for k, v in p.data.items() if k != CONF_LEFT_ON},
+            ]
+            for p in periods
+        ],
         sort_keys=True,
         default=str,
     )

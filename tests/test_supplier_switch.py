@@ -40,6 +40,7 @@ from custom_components.be_electricity_prices.const import (
     CONF_CONTRACT_END_DATE,
     CONF_CONTRACT_START_DATE,
     CONF_DOUBLE_FLOW_METER,
+    CONF_LEFT_ON,
     CONF_MANUAL_ENERGY_SINGLE,
     CONF_PREVIOUS_CONTRACTS,
     CONF_SOLAR_REGIME,
@@ -210,6 +211,50 @@ def test_a_new_customers_credit_is_not_for_a_household_the_supplier_has() -> Non
         assert credit(_remove_last_switch(later), "luminus_comfy") == granted
 
 
+@pytest.mark.parametrize(
+    ("months", "until", "today", "credited"),
+    [
+        (12, "2026-10-14", "2026-12-20", 0.0),
+        (12, "2026-10-15", "2026-12-20", 50.0),
+        (12, "2026-10-16", "2026-12-20", 50.0),
+        # A switch recorded ahead, on the eve of the anniversary.
+        (12, "2026-10-21", "2026-10-14", 0.0),
+        # A card that asks for fourteen months.
+        (14, "2026-10-15", "2026-12-20", 0.0),
+        (14, "2026-12-15", "2026-12-20", 50.0),
+    ],
+)
+def test_a_contract_left_on_its_anniversary_is_owed_the_credit_of_its_year(
+    months: int, until: str, today: str, credited: float
+) -> None:
+    """Frank's Korting is due "na een jaar ononderbroken verbruik": signed on
+    15 October 2025 and left for another supplier on 15 October 2026, it ran
+    that year to the evening before. The 50 EUR fell on the day it was left,
+    in no window of its own, and Mega's Smart Fixed lost 270 EUR that way."""
+    entry = make_entry(
+        previous_contracts=[
+            {
+                "until": until,
+                "data": _held(
+                    "frank", "frank_dynamic_korting", contract_start_date="2025-10-15"
+                ),
+            }
+        ]
+    )
+    (period,) = previous_periods(
+        entry.data, date(2026, 1, 1), date.fromisoformat(today)
+    )
+    card = dataclasses.replace(
+        make_snapshot(),
+        welcome_credit_eur=50.0,
+        welcome_credit_kind="anniversary",
+        welcome_credit_after_months=months,
+    )
+    old = cast(ConfigEntry, _QuoteEntry(data=period.data))
+    got = ytd_cost.window_welcome_credit(card, old, period.start, period.end, 500.0, {})
+    assert got == credited
+
+
 def test_the_key_moves_with_the_periods_it_was_priced_for() -> None:
     one = [ContractPeriod(date(2026, 1, 1), date(2026, 3, 31), _held("engie", "x"))]
     two = [
@@ -218,6 +263,19 @@ def test_the_key_moves_with_the_periods_it_was_priced_for() -> None:
     ]
     assert periods_key(one) == periods_key(list(one))
     assert periods_key(one) != periods_key(two)
+
+
+def test_the_key_of_a_pricing_stored_by_an_earlier_version_holds() -> None:
+    """2026.12.40 stored its pricing without the day the contract was left. In
+    the key, that day dropped it, and a home that had recorded a switch had no
+    year cost after the upgrade until the contract was priced again."""
+    kept = {"until": "2026-05-01", "data": _held("ebem", "ebem_groen_variabel")}
+    data = {**_held("eneco", "power_fix"), CONF_PREVIOUS_CONTRACTS: [kept]}
+    (period,) = previous_periods(data, date(2026, 1, 1), date(2026, 12, 20))
+    assert period.data[CONF_LEFT_ON] == "2026-05-01"
+    settings = {k: v for k, v in period.data.items() if k != CONF_LEFT_ON}
+    stored = [ContractPeriod(period.start, period.end, settings)]
+    assert periods_key([period]) == periods_key(stored)
 
 
 # The window end.
@@ -2348,15 +2406,25 @@ async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
 # The backfill.
 
 
-@pytest.mark.parametrize("flemish", [False, True])
+@pytest.mark.parametrize(
+    ("flemish", "lump", "capped"),
+    [
+        (False, 0.0, False),
+        (True, 0.0, False),
+        (False, 5.0, False),
+        (False, 300.0, True),
+    ],
+)
 async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
-    hass: HomeAssistant, flemish: bool
+    hass: HomeAssistant, flemish: bool, lump: float, capped: bool
 ) -> None:
     """Each hour on the contract that supplied it, one running total across the
     switch, and the last row equal to the two live windows added up. In
     Flanders each contract's closed months bill their own means, as both live
     windows do: Fluvius bills the connection's peak, whoever supplied it
-    (#203)."""
+    (#203). A credit the old card pays after a year lands on the last day of
+    that year in both, on a contract left the day after, and held to what that
+    year charged where the card says so."""
     area: dict[str, Any] = (
         {"region": "flanders", "dso": "fluvius_antwerpen", "solar_regime": "none"}
         if flemish
@@ -2371,6 +2439,13 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
         energy=DynamicRates(factor=1.2, base=0.03, yearly_fixed_fee=60.0),
         dsos=dsos if flemish else None,
     )
+    if lump:
+        old_card = dataclasses.replace(
+            old_card,
+            welcome_credit_eur=lump,
+            welcome_credit_kind="anniversary",
+            welcome_credit_lump_capped=capped,
+        )
     new_card = make_snapshot(
         energy=DynamicRates(factor=1.0, base=0.02, yearly_fixed_fee=48.0),
         dsos=dsos if flemish else None,
@@ -2388,6 +2463,7 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
                     "power_fix",
                     meter="dynamic",
                     consumption_kwh="sensor.cons_total",
+                    contract_start_date="2025-02-15" if lump else None,
                     **area,
                 ),
             }
@@ -2413,8 +2489,10 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
     while when < stop:
         hours.append(when)
         when += timedelta(hours=1)
-    spots = {h: 0.06 for h in hours}
-    per_hour = {h: 0.4 for h in hours}
+    # The year before drew a quarter of what this one does.
+    before = [start - timedelta(hours=n) for n in range(1, 330 * 24)]
+    spots = {h: 0.06 for h in (*before, *hours)}
+    per_hour = {h: 0.1 for h in before} | {h: 0.4 for h in hours}
     coordinator = SimpleNamespace(
         hass=hass,
         entry=entry,
@@ -2434,7 +2512,7 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
     old_entry = cast(
         ConfigEntry,
         _QuoteEntry(
-            data=entry.data[CONF_PREVIOUS_CONTRACTS][0]["data"],
+            data=previous_periods(entry.data, date(2026, 1, 1), switch)[0].data,
             runtime_data=coordinator,
         ),
     )
@@ -2489,6 +2567,14 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
                 )
             ),
         ),
+        patch.object(
+            backfill_window,
+            "signing_month_snapshot",
+            new=AsyncMock(side_effect=own_card),
+        ),
+        patch.object(
+            ytd_cost, "signing_month_snapshot", new=AsyncMock(side_effect=own_card)
+        ),
         patch.object(bf, "BePricesCoordinator", SimpleNamespace),
         patch(
             "homeassistant.components.recorder.statistics.async_import_statistics",
@@ -2511,6 +2597,7 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
             dict(spots),
             {},
         )
+        breakdown: dict[str, float] = {}
         old_live = await ytd_cost._compute_current_year_cost(
             hass,
             None,  # type: ignore[arg-type]
@@ -2522,6 +2609,7 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
             monthly_peaks=peaks,
             window_start_override=date(2026, 1, 1),
             window_end=switch - timedelta(days=1),
+            breakdown=breakdown,
         )
         new_live = await ytd_cost._compute_current_year_cost(
             hass,
@@ -2537,9 +2625,16 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
     rows = [row for batch in captured for row in batch]
     assert len(rows) == len(hours)
     assert old_live is not None and new_live is not None
-    sums = [row["sum"] for row in rows]
-    # One running total: nothing falls back at the switch.
-    assert all(later >= earlier for earlier, later in itertools.pairwise(sums))
+    # One running total: nothing falls back at the switch, and the credit is
+    # taken off once, on the old contract's last day.
+    credited = breakdown["welcome_credit_eur"]
+    assert 0.0 < credited < lump if capped else credited == lump
+    falls = [
+        dt_util.as_local(row["start"]).date()
+        for earlier, row in itertools.pairwise(rows)
+        if row["sum"] < earlier["sum"]
+    ]
+    assert falls == ([switch - timedelta(days=1)] if lump else [])
     assert rows[-1]["sum"] == pytest.approx(old_live + new_live, abs=1e-3)
 
 

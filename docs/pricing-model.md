@@ -903,7 +903,9 @@ March after thirteen, and every other card after douze.
 it, and `_months_after` (`welcome_credit.py`) counts in whole calendar months because the card does.
 It moves only WHEN the lump lands, never how much: the amount is measured over the first
 year, which is a different sentence on the same card. Paying at a flat 365 days put a
-December signing's 320,65 EUR in the calendar year before the one it was paid in.
+December signing's 320,65 EUR in the calendar year before the one it was paid in. A
+contract left on the day its wait completes was held for the whole of it, so the lump comes
+off its last bill, on the day before the switch (`lump_due_by`, `signing_month.py`).
 
 Mega's ristourne is not a lump. It is *"une reduction de 4.929 c EUR/kWh ... sur le prix de
 l'energie ... pour votre premiere annee de consommation nette d'electricite"* plus a flat
