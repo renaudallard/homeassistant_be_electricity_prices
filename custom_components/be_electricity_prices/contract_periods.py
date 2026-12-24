@@ -57,6 +57,7 @@ from .compare_inputs import _QuoteEntry
 from .const import (
     CONF_ANALOG_METER,
     CONF_API_KEY,
+    CONF_CARD_ARCHIVE,
     CONF_CONNECTION_KVA_TIER,
     CONF_CONTRACT,
     CONF_DAY_HOURS,
@@ -276,8 +277,11 @@ _UNASKED_FACTS = (CONF_DOUBLE_FLOW_METER, CONF_ANALOG_METER, CONF_DOMICILED)
 # Facts every contract takes from the entry, whatever its copy holds. The
 # hours a Flemish day register counts were set when the meter was installed
 # and do not change with the supplier, so an answer corrected after a switch
-# is the answer for the months before it too. A switch keeps none in its copy.
-_ENTRY_FACTS = (CONF_DAY_HOURS,)
+# is the answer for the months before it too. Whether the card archive may be
+# read is the household's word on what the integration contacts, so it goes for
+# an earlier contract's cards from the day it is given. A switch keeps none in
+# its copy.
+_ENTRY_FACTS = (CONF_DAY_HOURS, CONF_CARD_ARCHIVE)
 
 
 def reads_energy_fund_table(data: Mapping[str, Any]) -> bool:

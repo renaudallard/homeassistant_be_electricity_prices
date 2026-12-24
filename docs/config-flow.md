@@ -861,10 +861,10 @@ configured for it, meter, sensors and regime included. Pricing is in
 Because the kept copy is the whole settings as they stood, it is also the way
 back. `async_step_remove_switch` shows the last record's date and contract and,
 on submit, `_remove_last_switch` makes that copy the entry's settings again,
-keeping the records before it. Three settings are not taken from the copy:
-the Flemish day hours are always the entry's (`_ENTRY_FACTS`,
-`_with_entry_facts`), a question added after the switch was recorded
-(`_UNASKED_FACTS`, the double-flow box) keeps the entry's answer
+keeping the records before it. Four settings are not taken from the copy:
+the Flemish day hours and the card archive box are always the entry's
+(`_ENTRY_FACTS`, `_with_entry_facts`), a question added after the switch was
+recorded (`_UNASKED_FACTS`, the double-flow box) keeps the entry's answer
 (`_unasked_facts`, `contract_periods.py`), the same answers the earlier
 contract's period reads while the switch stands, and the analog meter's
 replacement day, or its blank answer, is the entry's where the copy holds none

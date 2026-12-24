@@ -371,8 +371,9 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     and its end date, none of which describe the new one. So does the box that
     bills the year from the contract start, which would leave the old contract
     out of the year.
-    The meter's day hours are not kept with the old contract: every contract
-    reads the entry's (``_ENTRY_FACTS``), so a later correction reaches it.
+    The meter's day hours and the card archive box are not kept with the old
+    contract: every contract reads the entry's (``_ENTRY_FACTS``), so a later
+    change reaches it.
     """
     from .contract_periods import _ENTRY_FACTS, recorded_contracts
 
@@ -436,8 +437,9 @@ def _remove_last_switch(data: Mapping[str, Any]) -> dict[str, Any]:
     day the analog meter was replaced, or the blank given for it, where the
     copy holds none and the contract put back is not analog, even on a copy
     that answered the box unticked, whose period does not read it while the
-    switch stands: the day is the connection's. The meter's day hours are the
-    entry's whatever the copy holds, as they are while the switch stands.
+    switch stands: the day is the connection's. The meter's day hours and the
+    card archive box are the entry's whatever the copy holds, as they are while
+    the switch stands.
     """
     from .contract_periods import (
         _unasked_facts,

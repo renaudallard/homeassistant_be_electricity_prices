@@ -268,31 +268,34 @@ async def test_the_answer_is_dropped_outside_flanders(
     assert (const.CONF_DAY_HOURS in flow._data) is kept
 
 
-def test_every_earlier_contract_reads_the_entrys_day_hours() -> None:
+@pytest.mark.parametrize(
+    ("fact", "then", "now"),
+    [
+        (const.CONF_DAY_HOURS, const.DAY_HOURS_STANDARD, const.DAY_HOURS_EARLY),
+        (const.CONF_CARD_ARCHIVE, True, False),
+    ],
+)
+def test_every_earlier_contract_reads_the_entrys_fact(
+    fact: str, then: object, now: object
+) -> None:
     """The day register's hours belong to the meter, set when it was
-    installed, not to the supplier. A copy kept by a switch, with or without
-    an answer of its own, reads the entry's, so an answer corrected after the
-    switch reaches the months before it. A switch keeps none in its copy, and
-    removing it leaves the entry's answer in place."""
-    entry = {
-        const.CONF_REGION: const.REGION_FLANDERS,
-        const.CONF_DAY_HOURS: const.DAY_HOURS_EARLY,
-    }
+    installed, not to the supplier, and the archive box says what the
+    household lets the integration contact: unticked after a switch, it did
+    not keep the earlier contract's cards from being read off GitHub. A copy
+    kept by a switch, with or without an answer of its own, reads the entry's,
+    so an answer changed after the switch reaches the months before it. A
+    switch keeps none in its copy, and removing it leaves the entry's answer
+    in place."""
+    entry = {const.CONF_REGION: const.REGION_FLANDERS, fact: now}
     old = {const.CONF_REGION: const.REGION_FLANDERS, const.CONF_SUPPLIER: "eneco"}
-    assert _with_household_facts(old, entry)[const.CONF_DAY_HOURS] == (
-        const.DAY_HOURS_EARLY
-    )
-    answered = {**old, const.CONF_DAY_HOURS: const.DAY_HOURS_STANDARD}
-    assert _with_household_facts(answered, entry)[const.CONF_DAY_HOURS] == (
-        const.DAY_HOURS_EARLY
-    )
+    assert _with_household_facts(old, entry)[fact] == now
+    answered = {**old, fact: then}
+    assert _with_household_facts(answered, entry)[fact] == now
     # An entry that holds no answer, after a move out of Flanders, leaves none.
-    assert const.CONF_DAY_HOURS not in _with_household_facts(answered, {})
+    assert fact not in _with_household_facts(answered, {})
 
-    before = {**old, const.CONF_DAY_HOURS: const.DAY_HOURS_STANDARD}
-    recorded = _record_switch(before, date(2026, 6, 1))
+    recorded = _record_switch(answered, date(2026, 6, 1))
     [record] = recorded[const.CONF_PREVIOUS_CONTRACTS]
-    assert const.CONF_DAY_HOURS not in record["data"]
-    recorded[const.CONF_DAY_HOURS] = const.DAY_HOURS_EARLY
-    back = _remove_last_switch(recorded)
-    assert back[const.CONF_DAY_HOURS] == const.DAY_HOURS_EARLY
+    assert fact not in record["data"]
+    recorded[fact] = now
+    assert _remove_last_switch(recorded)[fact] == now
