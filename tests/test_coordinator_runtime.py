@@ -13118,6 +13118,84 @@ async def test_a_month_bolt_no_longer_offers_settles_on_the_card_held(
         assert own.await_count == asked
 
 
+@pytest.mark.parametrize("may_ask", [False, True])
+@pytest.mark.parametrize("names_its_index", [True, False])
+@pytest.mark.freeze_time("2026-11-01 10:00:00+01:00")
+async def test_a_month_taken_down_for_some_days_settles_once_it_is_back(
+    hass: HomeAssistant, freezer: Any, may_ask: bool, names_its_index: bool
+) -> None:
+    """Luminus took Comfy's cards of October to December 2026 down from 18 to
+    22 December. A home back from weeks away found neither October's card nor
+    the one that settles it, and kept the estimate for good. Once its card is
+    back, a month whose next one names no index for it, as BasicFlex's October,
+    is asked for no more."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("luminus", "luminus_smartflex", "wallonia")
+    entry = make_entry(
+        supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+    )
+    rates = VariableRates(current=0.19, month_indexed=True)
+    october = make_snapshot(energy=rates)
+    november = "not out yet"
+
+    async def settle(*args: Any) -> SupplierSnapshot:
+        if november == "listed" and names_its_index:
+            settled = replace(rates, current=0.21, index_realised=0.17)
+            return replace(args[-1], energy=settled)
+        # A closed month's next card that is not there settles nothing, and
+        # the card comes back as it was handed over.
+        return replace(args[-1], provisional=november == "not out yet")
+
+    own = AsyncMock(return_value=october)
+    extractor = replace(
+        make_stub_extractor(),
+        id=tup[0],
+        fetch_for_month=own,
+        settle_month=settle,
+        settles_on_next_card=True,
+    )
+
+    async def billed() -> tuple[float, bool]:
+        got = await sm.month_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            extractor,
+            *tup[1:],
+            date(2026, 10, 1),
+            entry,
+        )
+        assert got is not None and isinstance(got.energy, VariableRates)
+        return got.energy.current, got.provisional
+
+    with patch.object(sm, "_archived_card_from_github", AsyncMock(return_value=None)):
+        assert await billed() == (0.19, True)
+        november, own.return_value = "taken down", None
+        freezer.move_to("2026-12-18 10:00:00+01:00")
+        assert await billed() == (0.19, True)
+        # Once a day, not on every tick.
+        asked = own.await_count
+        freezer.tick(timedelta(hours=2))
+        assert await billed() == (0.19, True)
+        assert own.await_count == asked
+        november, own.return_value = "listed", october
+        freezer.move_to("2026-12-22 10:00:00+01:00")
+        price = 0.21 if names_its_index else 0.19
+        assert await billed() == (price, False)
+        asked = own.await_count
+        freezer.tick(timedelta(days=2))
+        assert await billed() == (price, False)
+        assert own.await_count == asked
+        # Nor again each day once a refresh found it taken down.
+        own.return_value = None
+        recall_monthly_rows(hass, tup)
+        assert await billed() == (price, False)
+        assert own.await_count > asked
+
+
 @pytest.mark.parametrize("in_place", [False, True])
 @pytest.mark.freeze_time("2026-12-20 10:00:00+01:00")
 async def test_an_older_reading_is_asked_again_while_its_row_is_away(

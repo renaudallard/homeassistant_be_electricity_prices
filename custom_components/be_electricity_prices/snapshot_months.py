@@ -831,6 +831,7 @@ async def _month_row(
             return held
         fetch_failed = False
         archive_failed = False
+        taken_down = False
         snap: SupplierSnapshot | None = None
         archived: ArchivedCard | None = None
         if may_ask_archive:
@@ -918,7 +919,9 @@ async def _month_row(
                 giver = gave if snap is None else SUPPLIER
                 if snap is None and kept is not None:
                     # No longer offered: the card held is still the month's, and
-                    # may settle in place below.
+                    # may settle in place below. Until it has, it is asked for
+                    # again: a card can be taken down for some days.
+                    taken_down = kept.provisional
                     waiting = gave == OLDER or extractor.settle_month is None
                     snap = replace(kept, provisional=kept.provisional and waiting)
             except Exception as err:  # per-month fetch must never break the year loop
@@ -961,6 +964,7 @@ async def _month_row(
                 snap = replace(held, provisional=snap.provisional)
             else:
                 snap = with_settled_legs(snap, kept)
+            snap = replace(snap, provisional=snap.provisional or taken_down)
         if snap is None and archive_failed:
             # The archive may well hold the month; ask again on the failure
             # marker rather than cache a None the TTL would hold for a day.
