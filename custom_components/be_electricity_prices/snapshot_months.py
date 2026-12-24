@@ -188,6 +188,9 @@ class ArchivedCard:
     # The schema the row was parsed under, which an entry holding the row as
     # its own card saves it under, so that a restart asks the archive again.
     schema_version: int = _SNAPSHOT_SCHEMA_VERSION
+    # The day the archive first read the card as it stands in the row, ISO: a
+    # card the supplier put up again has the day of its new edition.
+    seen_on: str = ""
 
 
 def _settles_after_its_month(snap: SupplierSnapshot) -> bool:
@@ -369,6 +372,7 @@ async def _archived_card_from_github(
         # Where older, the row's own stamp, which the codec held to at least
         # the degraded floor: a finite number, so int() cannot fail on it.
         schema_version=int(stamped) if parsed_before else _SNAPSHOT_SCHEMA_VERSION,
+        seen_on=str(row.get("_seen_on", "")),
     )
 
 

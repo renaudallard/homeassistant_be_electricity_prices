@@ -3471,7 +3471,8 @@ async def _refresh_with_unreadable_card(
     archived: Any,
     coord: BePricesCoordinator | None = None,
 ) -> None:
-    """One tick whose card is page images, with ``archived`` on the branch."""
+    """One tick whose card is page images, with ``archived`` on the branch,
+    a row for every month or a function that answers by month."""
     from custom_components.be_electricity_prices import (
         snapshot_months,
     )
@@ -3492,7 +3493,9 @@ async def _refresh_with_unreadable_card(
         patch.object(
             snapshot_months,
             "_archived_card_from_github",
-            AsyncMock(return_value=archived),
+            AsyncMock(side_effect=archived)
+            if callable(archived)
+            else AsyncMock(return_value=archived),
         ),
     ):
         await coord._maybe_refresh_snapshot()
@@ -10770,14 +10773,16 @@ async def test_an_archived_ecopower_card_is_dated_by_its_title(
 async def test_a_failed_fetch_leaves_the_archive_alone(
     hass: HomeAssistant, contract: str, ends: date
 ) -> None:
-    """The archive has nothing better than the month's own card, nor than the
-    last one of a product its supplier withdrew."""
+    """The archive has nothing better than the month's own card read these two
+    days, nor than the last one of a product its supplier withdrew, whenever
+    that was read."""
     entry = make_entry(contract=contract)
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
     held = make_snapshot(valid_until=ends)
     coord._set_snapshot(held)
-    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=2)
+    days = 2 if ends.month == 12 else 20
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=days)
     archive = _archive_holding({date(2026, 12, 1): make_snapshot()})
     with _timing_out(archive) as fetch:
         await coord._maybe_refresh_snapshot()
@@ -10786,17 +10791,125 @@ async def test_a_failed_fetch_leaves_the_archive_alone(
     assert coord._snapshot_raw is held
 
 
-def _archive_holding(rows: dict[date, SupplierSnapshot]) -> AsyncMock:
-    """The card archive's read, answering a row for the months in ``rows``."""
+def _archive_holding(rows: dict[date, SupplierSnapshot], seen: str = "") -> AsyncMock:
+    """The card archive's read, answering a row for the months in ``rows``,
+    first read on the day ``seen``."""
     from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 
     async def by_month(
         _session: Any, _supplier: str, _contract: str, _region: str, month: date
     ) -> ArchivedCard | None:
         card = rows.get(month)
-        return None if card is None else ArchivedCard(snapshot=card, read_by_ocr=False)
+        if card is None:
+            return None
+        return ArchivedCard(snapshot=card, read_by_ocr=False, seen_on=seen)
 
     return AsyncMock(side_effect=by_month)
+
+
+def _plenty(fee: float) -> SupplierSnapshot:
+    """Bolt's Plenty card of November 2026 with a yearly fee of ``fee``."""
+    return make_snapshot(
+        valid_until=date(2026, 11, 30),
+        energy=FixedRates(single=0.1579, yearly_fixed_fee=fee),
+    )
+
+
+@pytest.mark.parametrize("answers", [False, True], ids=["down", "on October's"])
+async def test_a_card_the_archive_puts_right_is_taken_again(
+    hass: HomeAssistant, freezer: Any, answers: bool
+) -> None:
+    """Bolt put its Plenty card of November 2026 up on the 2nd with a yearly
+    fee of 11,88 EUR and again on the 3rd with 47,88. An entry whose supplier
+    could not be read took the archive's first copy and billed 11,88 until the
+    supplier answered, the month through if it did not."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2026-11-02 15:40:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    october = make_snapshot(valid_until=date(2026, 10, 31))
+    coord._set_snapshot(october)
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=1)
+    first, right = _plenty(11.88), _plenty(47.88)
+    archive = _archive_holding({date(2026, 11, 1): first}, "2026-11-02")
+    with _timing_out(archive) as fetch:
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is first
+        if answers:
+            fetch.side_effect, fetch.return_value = None, october
+        filed = _archive_holding({date(2026, 11, 1): right}, "2026-11-03")
+        archive.side_effect = filed.side_effect
+        freezer.move_to("2026-11-04 16:00:00+01:00")
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is right
+        # The same row again changes nothing, its age included.
+        dated = coord._snapshot_fetched_at
+        archive.side_effect = _archive_holding(
+            {date(2026, 11, 1): _plenty(47.88)}, "2026-11-03"
+        ).side_effect
+        freezer.move_to("2026-11-06 16:00:00+01:00")
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is right
+    assert answers or coord._snapshot_fetched_at == dated
+
+
+@pytest.mark.parametrize(
+    ("read", "seen", "taken"),
+    [("2026-11-04", "2026-11-02", False), ("2026-11-02", "2026-11-03", True)],
+    ids=["an earlier edition", "a later edition"],
+)
+async def test_the_archives_edition_of_a_card_in_force_goes_by_its_day(
+    hass: HomeAssistant, freezer: Any, read: str, seen: str, taken: bool
+) -> None:
+    """The card the entry read itself, its supplier failing since. Two days
+    on, the archive's gives way to it or takes its place by the day each was
+    read: an archive that could not reach the supplier either still holds the
+    first edition."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to(f"{read} 09:00:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    held, archived = _plenty(47.88), _plenty(11.88)
+    coord._set_snapshot(held)
+    coord._snapshot_fetched_at = dt_util.utcnow()
+    archive = _archive_holding({date(2026, 11, 1): archived}, seen)
+    with _timing_out(archive):
+        freezer.tick(timedelta(hours=47))
+        await coord._maybe_refresh_snapshot()
+        archive.assert_not_awaited()
+        freezer.tick(timedelta(hours=2))
+        await coord._maybe_refresh_snapshot()
+        archive.assert_awaited_once()
+    assert coord._snapshot_raw is (archived if taken else held)
+
+
+async def test_page_images_do_not_keep_an_older_reading(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An update read Ecofix's December card another way while January's came
+    as page images the archive had not read yet. The entry asked for January's
+    row alone and kept the older reading until the 8th."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2027-01-03 12:00:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    december = make_snapshot(valid_until=date(2026, 12, 31))
+    coord._set_snapshot(december)
+    coord._snapshot_schema_version = _SNAPSHOT_SCHEMA_VERSION - 1
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=3)
+    row = ArchivedCard(snapshot=replace(december), read_by_ocr=True)
+
+    async def by_month(*args: Any) -> ArchivedCard | None:
+        return row if args[-1] == date(2026, 12, 1) else None
+
+    await _refresh_with_unreadable_card(hass, entry, by_month, coord)
+    assert coord._snapshot_raw is row.snapshot
+    assert coord._snapshot_schema_version == _SNAPSHOT_SCHEMA_VERSION
 
 
 async def _refresh_serving(

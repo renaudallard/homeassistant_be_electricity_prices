@@ -230,10 +230,11 @@ class _IssuesMixin:
             data={"entry_id": self.entry.entry_id} if fixable else None,
         )
 
-    def _snapshot_overdue(self) -> bool:
+    def _snapshot_overdue(self, unread_hours: int = SNAPSHOT_STALE_DAYS * 24) -> bool:
         """Whether the card in hand is stale and a newer one could still
-        replace it: fetched more than the stale threshold ago, or past its
-        validity by more than that.
+        replace it: fetched more than ``unread_hours`` ago, or past its
+        validity by more than the stale threshold, which is the default for
+        both.
 
         Age alone missed a supplier that keeps serving an old month's card:
         each probe match restarts the age, so the card never went stale. Its
@@ -247,7 +248,7 @@ class _IssuesMixin:
         """
         if self._supply_ended() or self._card_is_final():
             return False
-        return self._snapshot_age_hours() > SNAPSHOT_STALE_DAYS * 24 or (
+        return self._snapshot_age_hours() > unread_hours or (
             self._card_ended(SNAPSHOT_STALE_DAYS)
         )
 
