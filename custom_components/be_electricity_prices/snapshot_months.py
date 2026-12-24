@@ -856,6 +856,14 @@ async def _month_row(
                     year_month,
                     snap,
                 )
+        elif (
+            archive_failed
+            and held is not None
+            and extractor.settle_month is not None
+            and not _asked_while_it_ran(held_at, year_month, today)
+        ):
+            # The closed month's card already held stays, and is settled below.
+            snap = held
         if snap is None and fetch_for_month is not None:
             try:
                 snap = await fetch_for_month(session, contract, region, year_month)
@@ -895,9 +903,9 @@ async def _month_row(
             # marker rather than cache a None the TTL would hold for a day.
             fetch_failed = True
         elif snap is not None and archive_failed:
-            # The supplier's copy stands in until the archive has answered: it
-            # may lack what the archive read while the card was on sale, as
-            # Luminus's lacks the campaign for new customers.
+            # The card held or the supplier's copy stands in until the archive
+            # has answered. That copy may lack what the archive read while the
+            # card was on sale: Luminus's lacks the campaign for new customers.
             snap = replace(snap, provisional=True)
         if fetch_failed:
             failed[marker] = dt_util.utcnow()
