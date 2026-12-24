@@ -150,6 +150,7 @@ class _PersistMixin:
     _snapshot: SupplierSnapshot | None
     _snapshot_fetched_at: datetime | None
     _snapshot_probe_key: str | None
+    _snapshot_read_on: str | None
     _snapshot_raw: SupplierSnapshot | None
     _spot_cache: dict[datetime, float]
     _stale_snapshot: dict[str, Any] | None
@@ -171,7 +172,7 @@ class _PersistMixin:
         # one mixin composed anywhere else is the profiles mixin, which the
         # spots mixin extends.
         def _prune_historical_spots(self) -> None: ...
-        def _restore_read_by_ocr(self, blob: dict[str, Any]) -> None: ...
+        def _restore_origin(self, blob: dict[str, Any]) -> None: ...
         def _set_snapshot(self, snap: SupplierSnapshot | None) -> None: ...
 
     async def async_load_persistent(self) -> None:
@@ -236,7 +237,7 @@ class _PersistMixin:
                 self._snapshot_probe_key = (
                     cached_probe if isinstance(cached_probe, str) else None
                 )
-                self._restore_read_by_ocr(snap)
+                self._restore_origin(snap)
             except (KeyError, ValueError, TypeError) as err:
                 _LOGGER.warning(
                     "discarding cached snapshot for %s: %s",
@@ -675,6 +676,10 @@ class _PersistMixin:
                 # Restored with the card, so a restart keeps saying where the
                 # figures came from until a readable card lands.
                 payload["snapshot"]["_read_by_ocr"] = True
+            if self._snapshot_read_on is not None:
+                # The day its supplier last confirmed the card, where that is
+                # not the day it is dated (_card_read_on).
+                payload["snapshot"]["_read_on"] = self._snapshot_read_on
             payload["snapshot"] = _keep_written_stamp(
                 payload["snapshot"],
                 None

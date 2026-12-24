@@ -188,8 +188,9 @@ class ArchivedCard:
     # The schema the row was parsed under, which an entry holding the row as
     # its own card saves it under, so that a restart asks the archive again.
     schema_version: int = _SNAPSHOT_SCHEMA_VERSION
-    # The day the archive first read the card as it stands in the row, ISO: a
-    # card the supplier put up again has the day of its new edition.
+    # The last day the archive read anything new in the row, its source texts
+    # included, ISO: the supplier served this edition of the card then, and may
+    # have before.
     seen_on: str = ""
 
 

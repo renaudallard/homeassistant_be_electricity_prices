@@ -10824,7 +10824,7 @@ async def test_a_failed_fetch_leaves_the_archive_alone(
 
 def _archive_holding(rows: dict[date, SupplierSnapshot], seen: str = "") -> AsyncMock:
     """The card archive's read, answering a row for the months in ``rows``,
-    first read on the day ``seen``."""
+    last changed on the day ``seen``."""
     from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 
     async def by_month(
@@ -10848,12 +10848,16 @@ def _plenty(fee: float) -> SupplierSnapshot:
 
 @pytest.mark.parametrize("answers", [False, True], ids=["down", "on October's"])
 async def test_a_card_the_archive_puts_right_is_taken_again(
-    hass: HomeAssistant, freezer: Any, answers: bool
+    hass: HomeAssistant,
+    freezer: Any,
+    hass_storage: dict[str, Any],
+    answers: bool,
 ) -> None:
     """Bolt put its Plenty card of November 2026 up on the 2nd with a yearly
     fee of 11,88 EUR and again on the 3rd with 47,88. An entry whose supplier
     could not be read took the archive's first copy and billed 11,88 until the
-    supplier answered, the month through if it did not."""
+    supplier answered, the month through if it did not. It takes the second
+    whenever it next reaches the archive, over a restart too."""
     await hass.config.async_set_time_zone("Europe/Brussels")
     freezer.move_to("2026-11-02 15:40:00+01:00")
     entry = make_entry(contract="power_fix_one")
@@ -10869,9 +10873,17 @@ async def test_a_card_the_archive_puts_right_is_taken_again(
         assert coord._snapshot_raw is first
         if answers:
             fetch.side_effect, fetch.return_value = None, october
+        archive.side_effect = OSError
+        freezer.move_to("2026-11-06 15:00:00+01:00")
+        await coord._maybe_refresh_snapshot()
+        await coord._save_persistent()
+        coord._unloaded = True
+        coord = BePricesCoordinator(hass, entry)
+        await coord.async_load_persistent()
+        assert coord._snapshot_raw == first
         filed = _archive_holding({date(2026, 11, 1): right}, "2026-11-03")
         archive.side_effect = filed.side_effect
-        freezer.move_to("2026-11-04 16:00:00+01:00")
+        freezer.tick(timedelta(hours=1))
         await coord._maybe_refresh_snapshot()
         assert coord._snapshot_raw is right
         # The same row again changes nothing, its age included.
@@ -10879,7 +10891,7 @@ async def test_a_card_the_archive_puts_right_is_taken_again(
         archive.side_effect = _archive_holding(
             {date(2026, 11, 1): _plenty(47.88)}, "2026-11-03"
         ).side_effect
-        freezer.move_to("2026-11-06 16:00:00+01:00")
+        freezer.move_to("2026-11-08 16:00:00+01:00")
         await coord._maybe_refresh_snapshot()
     assert coord._snapshot_raw is right
     assert answers or coord._snapshot_fetched_at == dated
@@ -10887,8 +10899,12 @@ async def test_a_card_the_archive_puts_right_is_taken_again(
 
 @pytest.mark.parametrize(
     ("read", "seen", "taken"),
-    [("2026-11-04", "2026-11-02", False), ("2026-11-02", "2026-11-03", True)],
-    ids=["an earlier edition", "a later edition"],
+    [
+        ("2026-11-04", "2026-11-02", False),
+        ("2026-11-03", "2026-11-03", False),
+        ("2026-11-02", "2026-11-03", True),
+    ],
+    ids=["an earlier edition", "one of the same day", "a later edition"],
 )
 async def test_the_archives_edition_of_a_card_in_force_goes_by_its_day(
     hass: HomeAssistant, freezer: Any, read: str, seen: str, taken: bool
@@ -10896,7 +10912,7 @@ async def test_the_archives_edition_of_a_card_in_force_goes_by_its_day(
     """The card the entry read itself, its supplier failing since. Two days
     on, the archive's gives way to it or takes its place by the day each was
     read: an archive that could not reach the supplier either still holds the
-    first edition."""
+    first edition. The entry's own stays over one of the same day."""
     await hass.config.async_set_time_zone("Europe/Brussels")
     freezer.move_to(f"{read} 09:00:00+01:00")
     entry = make_entry(contract="power_fix_one")
@@ -10914,6 +10930,42 @@ async def test_the_archives_edition_of_a_card_in_force_goes_by_its_day(
         await coord._maybe_refresh_snapshot()
         archive.assert_awaited_once()
     assert coord._snapshot_raw is (archived if taken else held)
+
+
+@pytest.mark.parametrize("probe", [None, "key"], ids=["no probe", "probe"])
+async def test_the_archives_earlier_edition_leaves_the_entrys_own(
+    hass: HomeAssistant, freezer: Any, probe: str | None
+) -> None:
+    """The entry read Bolt's corrected Plenty card on the morning of the 3rd,
+    and an hour later the site answers October's again. The card held is
+    dated back at each such answer, and by that date the archive's first
+    edition was the later one: 11,88 EUR a year for 47,88."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    freezer.move_to("2026-11-03 09:00:00+01:00")
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    right, first = _plenty(47.88), _plenty(11.88)
+    archive = _archive_holding({date(2026, 11, 1): first}, "2026-11-02")
+    asked = AsyncMock(return_value=probe)
+    with _timing_out(archive, asked if probe else None) as fetch:
+        fetch.side_effect, fetch.return_value = None, right
+        await coord._maybe_refresh_snapshot()
+        fetch.return_value = make_snapshot(valid_until=date(2026, 10, 31))
+        asked.return_value = "october's key"
+        for hour in range(24 * 4):
+            freezer.tick(timedelta(hours=1))
+            coord._force_refresh = hour == 0
+            await coord._maybe_refresh_snapshot()
+            assert coord._snapshot_raw is right
+            assert not coord._snapshot_overdue()
+        archive.assert_awaited()
+        # What the archive files on a later day does take its place.
+        later = _archive_holding({date(2026, 11, 1): first}, "2026-11-06")
+        archive.side_effect = later.side_effect
+        freezer.tick(timedelta(hours=1))
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is first
 
 
 async def test_page_images_do_not_keep_an_older_reading(
