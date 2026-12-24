@@ -33,7 +33,7 @@ import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
@@ -42,7 +42,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.be_electricity_prices import cohort
-from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
+from custom_components.be_electricity_prices.const import FLUVIUS_KEYS, REGIONS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import _mega_cards as cards_mod
 from custom_components.be_electricity_prices.providers import _mega_days as days_mod
@@ -2810,23 +2810,30 @@ async def test_this_months_sme_card_is_the_one_the_listing_links(
     assert cdn.read == [december.format(read)]
 
 
-@pytest.mark.parametrize("contract", ["mega_pro_sme_fixed", "mega_pro_sme_flex"])
-async def test_no_sme_card_is_asked_for_from_before_mega_sold_them(
-    contract: str,
+@pytest.mark.parametrize(
+    ("contract", "region", "first"),
+    [
+        ("mega_pro_sme_fixed", "wallonia", date(2026, 9, 1)),
+        ("mega_pro_sme_flex", "wallonia", date(2026, 9, 1)),
+        ("mega_dynamic", "wallonia", date(2026, 3, 1)),
+        ("mega_pro_dynamic", "brussels", date(2025, 8, 1)),
+    ],
+)
+async def test_no_card_is_asked_for_from_before_mega_sold_the_product(
+    contract: str, region: str, first: date
 ) -> None:
-    """Mega filed the first of September 2026. The daily archive run looks for
-    every month of the last year it holds no row for, and asked for two to
-    four names in each of them, every day."""
+    """The daily archive run looks for every month of the last year it holds
+    no row for, and asked for two to four names in each of them, every day."""
     now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 12, 23)))
+    before = first - timedelta(days=1)
     with _cdn({}) as cdn, now:
         for asked in (
-            mega_mod.fetch_for_month(None, contract, "wallonia", date(2026, 8, 1)),  # type: ignore[arg-type]
-            mega_mod.fetch_on_day(None, contract, "wallonia", date(2026, 8, 31)),  # type: ignore[arg-type]
+            mega_mod.fetch_for_month(None, contract, region, before.replace(day=1)),  # type: ignore[arg-type]
+            mega_mod.fetch_on_day(None, contract, region, before),  # type: ignore[arg-type]
         ):
             assert await asked is None
         assert not cdn.asked and not cdn.read
-        september = date(2026, 9, 1)
-        await mega_mod.fetch_for_month(None, contract, "wallonia", september)  # type: ignore[arg-type]
+        await mega_mod.fetch_for_month(None, contract, region, first)  # type: ignore[arg-type]
         assert cdn.asked
 
 
@@ -2898,9 +2905,9 @@ async def test_an_sme_contract_older_than_the_pair_is_granted_no_discount(
 
 def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> None:
     """The CDN holds cards from October 2023 on, and these products' from
-    these months only, under any name. The others are there from the start."""
-    contracts = EXTRACTORS["mega"].contracts
-    assert {c.id: c.first_card for c in contracts if c.first_card != date.min} == {
+    these months only, under any name. The others are there from the start,
+    Dynamic in Flanders alone."""
+    everywhere = {
         "mega_online_fixed": date(2025, 1, 1),
         "mega_pro_online_fixed": date(2025, 1, 1),
         "mega_zen_fixed": date(2026, 2, 1),
@@ -2908,29 +2915,50 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
         "mega_offpeak_fixed": date(2026, 2, 1),
         "mega_pro_offpeak_fixed": date(2026, 2, 1),
         "mega_offpeak_flex": date(2026, 2, 1),
-        "mega_offpeak_impact_var": date(2026, 5, 1),
         "mega_pro_sme_fixed": date(2026, 9, 1),
         "mega_pro_sme_flex": date(2026, 9, 1),
+    }
+    known = {
+        (c.id, region): first
+        for c in EXTRACTORS["mega"].contracts
+        for region, first in c.first_cards
+        if first != date.min
+    }
+    assert known == {
+        **{(c, r): first for c, first in everywhere.items() for r in REGIONS},
+        ("mega_offpeak_impact_var", "wallonia"): date(2026, 5, 1),
+        ("mega_dynamic", "brussels"): date(2025, 8, 1),
+        ("mega_pro_dynamic", "brussels"): date(2025, 8, 1),
+        ("mega_dynamic", "wallonia"): date(2026, 3, 1),
+        ("mega_pro_dynamic", "wallonia"): date(2026, 3, 1),
     }
 
 
 @pytest.mark.parametrize(
-    ("contract", "start", "granted"),
+    ("contract", "region", "start", "granted"),
     [
-        ("mega_pro_zen_fixed", "2025-11-03", False),
-        ("mega_pro_zen_fixed", "2026-02-10", True),
+        ("mega_pro_zen_fixed", "wallonia", "2025-11-03", False),
+        ("mega_pro_zen_fixed", "wallonia", "2026-02-10", True),
         # Sold for longer than Mega names its cards by the day.
-        ("mega_cosy_fixed", "2025-01-15", True),
+        ("mega_cosy_fixed", "wallonia", "2025-01-15", True),
+        # Dynamic was sold in Flanders before the two other regions.
+        ("mega_dynamic", "wallonia", "2026-01-15", False),
+        ("mega_dynamic", "wallonia", "2026-03-01", True),
+        ("mega_dynamic", "brussels", "2025-07-15", False),
+        ("mega_dynamic", "brussels", "2025-08-01", True),
+        ("mega_dynamic", "flanders", "2024-05-01", True),
     ],
 )
 def test_a_contract_older_than_its_product_is_granted_no_credit(
-    contract: str, start: str, granted: bool
+    contract: str, region: str, start: str, granted: bool
 ) -> None:
     """None is due in 2026 on a product first sold that February and paid for
     after a year: a contract that kept the date its supply began took the
     current card's, 756 EUR on pro Zen Fixed at 10.500 kWh."""
     card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
-    entry = make_entry(supplier="mega", contract=contract, contract_start_date=start)
+    entry = make_entry(
+        supplier="mega", contract=contract, region=region, contract_start_date=start
+    )
     assert grants_a_welcome_credit(cohort._signed_as(card, entry)) is granted
 
 

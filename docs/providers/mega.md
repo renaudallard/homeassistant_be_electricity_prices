@@ -247,7 +247,7 @@ October is given a discount the card listed then did not have. The live check fa
 listing goes back to the other edition, since that rule then needs a second date
 (`_check_mega_sme_edition`, `scripts/live_check.py`). Nothing is asked for from before
 September (`first_card`, `_mega_contracts.py`), and a contract signed earlier, or whose
-supply began earlier, is granted no discount (`Contract.first_card`, `_signed_as` in
+supply began earlier, is granted no discount (`Contract.first_cards`, `_signed_as` in
 `cohort.py`): there was no card of the pair then, and the current one stands in for its
 prices alone.
 
@@ -362,12 +362,14 @@ newest, the one in force on its last day, or today for the running month:
    first sold on had none either (`022026-Zen-Fixed`). Not asked for by that name, they
    were missing, and a Zen Fixed contract signed that month at 15,48 c/kWh for three years
    was billed at the current card's price, 23,31 in December. January's `012026-Zen-Fixed`
-   is a draft with every kWh and the fee at 0, which the reader refuses. Nothing is asked for from
-   before a product's first card, where the CDN shows it (`first_card`,
+   is a draft with every kWh and the fee at 0, which the reader refuses. Nothing is asked
+   for from before a product's first card, where the CDN shows it (`first_card`,
    `_mega_contracts.py`): Online Fixed's of January 2025, Zen Fixed's, Off-peak Fixed's and
-   Off-peak Flex's of February 2026, Off-peak Impact's of May 2026. The others were all on
-   sale by October 2023, the first month it holds. A contract dated before its product's
-   first card is granted no welcome credit, as on the SME pair (above).
+   Off-peak Flex's of February 2026, Off-peak Impact's of May 2026, and by region for
+   Dynamic, which came to Brussels in August 2025 and to Wallonia in March 2026
+   (`came_later`). The others were all on sale by October 2023, the first month it holds,
+   Dynamic in Flanders among them. A contract dated before its product's first card in
+   its region is granted no welcome credit, as on the SME pair (above).
 2. HEAD that name, then the name on every later day of the month, eight at a time
    (`issued_cards`, `_mega_days.py`). A name with no card under it answers 200 with a web
    page, which `head_or_raise` reports as a missing card, and a HEAD that fails any other

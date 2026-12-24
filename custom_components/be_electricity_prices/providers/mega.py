@@ -666,7 +666,7 @@ async def fetch_for_month(
         return None
     contract = _CONTRACTS_BY_ID[contract_id]
     region_code = _REGION_TO_CODE.get(region)
-    if region_code is None or year_month < contract.first_card:
+    if region_code is None or year_month < contract.first_card_in(region):
         return None
     urls = await _archive_pdf_urls(session, contract, region_code, year_month)
     if not urls:
@@ -724,7 +724,7 @@ async def fetch_on_day(
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     region_code = _REGION_TO_CODE.get(region)
-    if contract is None or region_code is None or day < contract.first_card:
+    if contract is None or region_code is None or day < contract.first_card_in(region):
         return None
     first = day.replace(day=1)
     urls = await _archive_pdf_urls(
@@ -963,7 +963,7 @@ EXTRACTOR = SupplierExtractor(
             regions=c.regions,
             professional=c.professional,
             withdrawn=c.withdrawn,
-            first_card=c.first_card,
+            first_cards=tuple((r, c.first_card_in(r)) for r in sorted(c.regions)),
             # The variable and Impact cards index the feed-in credit on the
             # monthly Epex SPP, which their own energy leg fetches no spots
             # for. Dynamic collects the key via its energy formula; the

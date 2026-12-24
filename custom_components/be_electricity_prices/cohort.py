@@ -66,6 +66,7 @@ from .cohort_legs import (
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_REGION,
     CONF_SUPPLIER,
     CONF_YTD_FROM_CONTRACT_START,
     SUPPLIER_CUSTOM,
@@ -781,14 +782,12 @@ async def signing_month_snapshot(
     ):
         # The setup path forbids a fetch and a later tick's may fail, so this
         # is today's card standing in for a month it is not the card of. That
-        # is the documented proxy and it is sound for RATES, which move slowly
-        # and whose stand-in is at worst a near miss. It is not sound for a
-        # welcome credit, which is the property of one month's card: Luminus's
-        # campaign exists only on the live card of the month it ran in,
-        # because the supplier archive strips it, so crediting a May cohort
-        # off September's card invents 100,43 EUR of campaign that cohort was
-        # never offered, and the figure then vanishes on the next tick when
-        # the archive answers properly.
+        # is the documented proxy, sound for RATES, which move slowly. It is
+        # not sound for a welcome credit, the property of one month's card:
+        # Luminus's campaign exists only on the live card of the month it ran
+        # in, the supplier archive strips it, so crediting a May cohort off
+        # September's card invents 100,43 EUR of campaign it was never offered,
+        # gone on the next tick when the archive answers properly.
         #
         # Withhold it until the real card arrives, which makes the cold tick
         # agree with every tick after it. Only a month not answered for is
@@ -806,12 +805,13 @@ async def signing_month_snapshot(
 def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
     """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
     less its welcome credit where that was before the product had a card, by
-    the card month or by the start date (``Contract.first_card``). Mega's Zen
-    Fixed came in February 2026, and a business that moved to it and kept the
-    date its supply began, November 2025, was credited December's 756 EUR."""
+    the card month or by the start date (``Contract.first_cards``). A business
+    on Mega's Zen Fixed, first sold in February 2026, that kept the date its
+    supply began, November 2025, was credited December's 756 EUR."""
     signed = _tariff_card_month(entry)
     began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
-    first = first_card(snapshot.supplier, snapshot.contract)
+    region = entry.data.get(CONF_REGION, "")
+    first = first_card(snapshot.supplier, snapshot.contract, region)
     if any(day is not None and day < first for day in (signed, began)):
         return without_welcome_credit(snapshot)
     return _signed_in(snapshot, signed)

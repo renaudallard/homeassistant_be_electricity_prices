@@ -42,7 +42,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from ..const import REGION_WALLONIA
+from ..const import REGION_BRUSSELS, REGION_WALLONIA
 from ._rates import ALL_REGIONS, TariffKind
 
 
@@ -71,17 +71,22 @@ class _ContractDef:
     # is also the one filed in two editions, which ``mega._pro_pdf_urls``
     # names and orders on this.
     b2b_listed: bool = False
-    # The month of its first card (``Contract.first_card``), for a product that
+    # The month of its first card (``Contract.first_cards``), for a product that
     # came after October 2023, the first month the CDN holds: none under any
     # name before, nor a link in the listing. Nothing is asked for from before
     # it: the daily archive run looks again for every month it has no row for.
     first_card: date = date.min
+    # And that of the regions it came to later than the others.
+    came_later: tuple[tuple[str, date], ...] = ()
     # The first day Mega no longer sold it (``Contract.withdrawn``).
     withdrawn: date | None = None
     # The name past the region code of the last card the listing linked,
     # which stands in for the listing's link once the listing drops the
     # product: a withdrawn one, or one Mega still sells and publishes.
     last_card: str = ""
+
+    def first_card_in(self, region: str) -> date:
+        return dict(self.came_later).get(region, self.first_card)
 
     @property
     def professional(self) -> bool:
@@ -92,6 +97,12 @@ class _ContractDef:
         """Whether Mega's public listing links this product's card."""
         return not self.professional or self.b2b_listed
 
+
+# Dynamic was sold in Flanders alone up to July 2025.
+_DYNAMIC_CAME_LATER = (
+    (REGION_BRUSSELS, date(2025, 8, 1)),
+    (REGION_WALLONIA, date(2026, 3, 1)),
+)
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef(
@@ -170,6 +181,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Mega Dynamic",
         "dynamic",
         "Dynamic",
+        came_later=_DYNAMIC_CAME_LATER,
         last_card="102026-Dynamic0110",
     ),
     # Mega discontinued "Mega Cap" (the "prix variable plafonne" product)
@@ -251,6 +263,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Dynamic",
         segment="B2B",
         file_family="Dynamic",
+        came_later=_DYNAMIC_CAME_LATER,
     ),
     _ContractDef(
         "mega_pro_zen_fixed",
