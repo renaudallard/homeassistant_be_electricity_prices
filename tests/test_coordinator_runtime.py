@@ -12851,23 +12851,32 @@ async def test_a_card_the_supplier_gave_instead_is_still_asked_of_the_archive(
 
 
 @pytest.mark.parametrize(
-    ("read_in", "settles_in_place", "stays"),
-    [(12, True, True), (11, True, False), (12, False, False)],
-    ids=["held", "read while its month ran", "settled by the supplier's own"],
+    ("read", "settles_in_place", "stays"),
+    [
+        ("2026-12-20", True, True),
+        ("2026-12-20", False, True),
+        ("1970-01-01", True, True),
+        ("2026-11-20", True, False),
+    ],
+    ids=[
+        "held",
+        "of a supplier that settles nothing",
+        "asked for by the refresh action",
+        "read while its month ran",
+    ],
 )
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
 async def test_a_card_held_keeps_its_campaign_while_the_archive_is_down(
     hass: HomeAssistant,
     freezer: Any,
-    read_in: int,
+    read: str,
     settles_in_place: bool,
     stays: bool,
 ) -> None:
     """A row an older version read is asked for again every day. The day the
     archive did not answer, Luminus's own copy took its place, and the year
     cost went without the campaign until the next. One read while its month
-    still ran gives way, since the card may have been replaced after, and so
-    does one only the supplier's own copy settles."""
+    still ran gives way, since the card may have been replaced after."""
     from custom_components.be_electricity_prices import snapshot_months as sm
 
     tup = ("luminus", "luminus_comfy", "wallonia")
@@ -12880,10 +12889,10 @@ async def test_a_card_held_keeps_its_campaign_while_the_archive_is_down(
         settle_month=AsyncMock() if settles_in_place else None,
     )
     november = date(2026, 11, 1)
-    read = replace(make_snapshot(), welcome_credit_pct_of_energy=0.3)
-    sm._monthly_snapshots(hass)[(*tup, "2026-11")] = replace(read, provisional=True)
-    sm._monthly_fetched_at(hass)[(*tup, "2026-11")] = datetime(
-        2026, read_in, 20, tzinfo=UTC
+    held = replace(make_snapshot(), welcome_credit_pct_of_energy=0.3)
+    sm._monthly_snapshots(hass)[(*tup, "2026-11")] = replace(held, provisional=True)
+    sm._monthly_fetched_at(hass)[(*tup, "2026-11")] = datetime.fromisoformat(
+        f"{read}T00:00:00+00:00"
     )
     archive = AsyncMock(side_effect=TimeoutError)
 
@@ -12900,11 +12909,49 @@ async def test_a_card_held_keeps_its_campaign_while_the_archive_is_down(
         assert archive.await_count == 1
         assert own.await_count == int(not stays)
         freezer.tick(timedelta(days=1))
-        archive.side_effect = _archive_holding({november: read}).side_effect
+        archive.side_effect = _archive_holding({november: held}).side_effect
         assert await campaign() == 0.3
         freezer.tick(timedelta(days=3))
         assert await campaign() == 0.3
     assert archive.await_count == 2
+
+
+@pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")
+async def test_a_supplier_is_asked_once_for_a_month_the_archive_does_not_give(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """GitHub blocked for good: the supplier's copy of every closed month was
+    downloaded again every day, on a Mega contract 424 requests a day. The
+    archive alone is asked again, by the entry that may, and the one that may
+    not leaves the copy too."""
+    from custom_components.be_electricity_prices import snapshot_months as sm
+
+    tup = ("mega", "mega_cosy_fixed", "wallonia")
+    off, on = (
+        make_entry(
+            supplier=tup[0], contract=tup[1], region=tup[2], card_archive=may_ask
+        )
+        for may_ask in (False, True)
+    )
+    own = AsyncMock(return_value=make_snapshot(publication_label="Mega's"))
+    extractor = replace(
+        make_stub_extractor(), id="mega", fetch_for_month=own, settles_on_next_card=True
+    )
+    archive = AsyncMock(side_effect=TimeoutError)
+    with patch.object(sm, "_archived_card_from_github", archive):
+        for day in range(1, 5):
+            for entry in (off, on):
+                got = await sm.month_card(
+                    hass,
+                    None,  # type: ignore[arg-type]
+                    extractor,
+                    *tup[1:],
+                    date(2026, 10, 1),
+                    entry,
+                )
+                assert got is not None and got.publication_label == "Mega's"
+            assert (archive.await_count, own.await_count) == (day, 1)
+            freezer.tick(timedelta(hours=25))
 
 
 @pytest.mark.freeze_time("2026-12-24 10:00:00+01:00")

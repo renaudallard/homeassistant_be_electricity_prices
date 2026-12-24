@@ -852,11 +852,14 @@ def _asked_while_it_ran(
     the live card moved on the closed month was billed on the new month's
     card: 0,0487 EUR/kWh over on a Bolt Variable September for most of 1
     October, and for good wherever a backfill ran meanwhile, while the
-    archive, which held the month, was never asked.
+    archive, which held the month, was never asked. A row the refresh service
+    asked for again no longer says when it was asked before, and the service
+    drops a "no card" of that kind itself (``recall_monthly_rows``).
     """
-    if stamped is None or (year_month.year, year_month.month) >= (
-        today.year,
-        today.month,
+    if (
+        stamped is None
+        or stamped == MONTH_ROW_RECALLED
+        or (year_month.year, year_month.month) >= (today.year, today.month)
     ):
         return False
     after = date(

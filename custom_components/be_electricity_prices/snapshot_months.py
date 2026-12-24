@@ -66,7 +66,7 @@ from .const import (
 )
 from .providers import after_last_card, withdrawn_on
 from .providers._pdf import fetch_text, is_transient_fetch_error
-from .providers._settle import indexed_energy, is_settled
+from .providers._settle import has_unsettled_index, indexed_energy, is_settled
 from .providers._validity import names_earlier_month, names_other_month
 from .providers.base import (
     ArchivedSnapshotFetcher,
@@ -633,11 +633,12 @@ async def month_card(
     when neither has the month: the current card is then the proxy, and it is
     the running month's card by definition, so that month never reaches the
     repository.
-    A blip reading the archive is not "no card": the supplier is still
-    asked, and a month neither could give is retried on the failure marker
-    rather than cached, a provisional card already held billing the month
-    meanwhile. Otherwise both answer None, so a caller that keeps what it
-    priced asks ``month_card_failed`` which it got.
+    A blip reading the archive is not "no card": a card of the month already
+    held stays, asked of the supplier only where it still has to settle on
+    its next one, else the supplier is asked, and a month neither could give
+    is retried on the failure marker rather than cached. Otherwise both answer
+    None, so a caller that keeps what it priced asks ``month_card_failed``
+    which it got.
 
     Caches the result per (supplier, contract, region, YYYY-MM): a hit skips the network
     round-trip on subsequent refreshes. ``None`` is cached too: "no archive has this
@@ -783,7 +784,7 @@ async def _month_row(
         # a cancelled one and a reader that never fetches all keep billing the
         # month as before. All but a "no card" of the month while it ran, which
         # says nothing of the closed one.
-        if row is None and ran and stamped != MONTH_ROW_RECALLED:
+        if row is None and ran:
             del cache[cache_key]
             fetched_at.pop(cache_key, None)
         elif failed_lately():
@@ -840,6 +841,20 @@ async def _month_row(
                     err,
                 )
                 archive_failed = True
+        # The closed month's card, unless read while the month still ran.
+        kept = None if _asked_while_it_ran(held_at, year_month, today) else held
+        # Whether the archive, which gave that card or may have a better one,
+        # says nothing this time: it did not answer, or this entry may not ask
+        # it. The card then stays, unless it still has to settle on the
+        # supplier's next one: the supplier's copy may lack what the archive
+        # read while the card was on sale, as Luminus's lacks the campaign for
+        # new customers, and was downloaded again on each day without it.
+        unheard = archive_failed or (kept_off and cache_key not in skipped)
+        waits = (
+            kept is not None
+            and extractor.settles_on_next_card
+            and has_unsettled_index(kept)
+        )
         if archived is not None:
             snap = archived.snapshot
             if (
@@ -856,14 +871,11 @@ async def _month_row(
                     year_month,
                     snap,
                 )
-        elif (
-            archive_failed
-            and held is not None
-            and extractor.settle_month is not None
-            and not _asked_while_it_ran(held_at, year_month, today)
+        elif unheard and (
+            extractor.settle_month is not None
+            or (fetch_for_month is not None and not waits)
         ):
-            # The closed month's card already held stays, and is settled below.
-            snap = held
+            snap = kept
         if snap is None and fetch_for_month is not None:
             try:
                 snap = await fetch_for_month(session, contract, region, year_month)
@@ -898,14 +910,15 @@ async def _month_row(
                     session, extractor.settle_month, contract, region, year_month, snap
                 )
             )
+        if unheard and snap is not None and kept is not None and not is_settled(snap):
+            # Nor is the supplier's estimate better than the card held.
+            snap = replace(kept, provisional=snap.provisional)
         if snap is None and archive_failed:
             # The archive may well hold the month; ask again on the failure
             # marker rather than cache a None the TTL would hold for a day.
             fetch_failed = True
         elif snap is not None and archive_failed:
-            # The card held or the supplier's copy stands in until the archive
-            # has answered. That copy may lack what the archive read while the
-            # card was on sale: Luminus's lacks the campaign for new customers.
+            # Until the archive has answered.
             snap = replace(snap, provisional=True)
         if fetch_failed:
             failed[marker] = dt_util.utcnow()
