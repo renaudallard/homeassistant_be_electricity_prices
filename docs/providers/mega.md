@@ -558,7 +558,9 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > prints `Injection : -0.32`, a month the customer pays to inject. Matching digits
 > only dropped the key, so `_extract_injection` fell back to the simulation table
 > and credited +2,42 c€/kWh against a billed -0,32 — the wrong sign, about
-> **82 EUR** over 3000 kWh injected.
+> **82 EUR** over 3000 kWh injected. Two slips of the card's own are read as they
+> are meant: `Compteur mono-horaire : 11;42` on pro Smart Flex's of May 2025 and
+> `Injection -0,35 : .` on Cosy Flex's Walloon one of September 2025.
 >
 > Reading the table billed the April 2026 Walloon Smart Flex card at 17,42 c€/kWh
 > where Mega settles 15,30 — about **74 EUR/yr** at 3500 kWh — and credited

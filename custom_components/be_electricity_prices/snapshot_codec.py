@@ -580,7 +580,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # capped, Luminus's that theirs is for new customers
 # (welcome_credit_new_customers), and some of Mega's of December 2023 to
 # January 2026 its direct-debit share, its ceiling or a wait of thirteen
-# months, in words of their own.
+# months, in words of their own, and two months of 2025 a settled price with a
+# slip in it.
 _SNAPSHOT_SCHEMA_VERSION = 102
 
 # The oldest stored schema a rejected blob may still be replayed from when no

@@ -628,13 +628,15 @@ def _realized_rates(text: str) -> dict[str, float]:
         # that belongs to another row is neither. A trailing
         # sentence period still has to pass ("Injection : 2.32."), so the
         # boundary rejects only a further DIGIT or a decimal group.
+        # Two slips are read: "11;42" (pro Smart Flex, May 2025) and
+        # "Injection -0,35 : ." (Cosy Flex, September 2025).
         m = re.search(
-            rf"(?:^|[;:,])\s*{label}\s*:\s*(-?\d+(?:[.,]\d+)?)(?!\d|[.,]\d)",
+            rf"(?:^|[;:,])\s*{label}\s*:?\s*(-?\d+(?:[.,;]\d+)?)(?!\d|[.,;]\d)",
             body,
             re.I,
         )
         if m is not None:
-            out[key] = to_float(m.group(1)) / 100.0
+            out[key] = to_float(m.group(1).replace(";", ",")) / 100.0
     return out
 
 

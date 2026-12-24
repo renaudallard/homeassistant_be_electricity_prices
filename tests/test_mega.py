@@ -1885,6 +1885,39 @@ def test_pro_card_region_header_is_still_checked() -> None:
         parse_snapshot("mega_pro_smart_fixed", text, "flanders")
 
 
+@pytest.mark.parametrize(
+    ("printed", "read"),
+    [
+        # Pro Smart Flex of May 2025, in the three regions.
+        (
+            "Compteur mono-\nhoraire : 11;42; Jour : 12,62; Nuit : 10,33 "
+            ";Exclusif nuit : 10,33; Injection : 0,14.",
+            {"mono": 11.42, "peak": 12.62, "offpeak": 10.33, "injection": 0.14},
+        ),
+        # Cosy Flex of September 2025 in Wallonia.
+        (
+            "Compteur mono-\nhoraire : 12,14; Jour : 13,64; Nuit : 10,94; "
+            "Exclusif nuit : 10,94 ; Injection -0,35 : .",
+            {"mono": 12.14, "peak": 13.64, "offpeak": 10.94, "injection": -0.35},
+        ),
+    ],
+)
+def test_a_settled_price_with_a_slip_in_its_punctuation_is_read(
+    printed: str, read: dict[str, float]
+) -> None:
+    """The first was read as 11,00, and the second not at all, so August 2025
+    kept the 1,51 c€/kWh of its own card for a feed-in that settled at -0,35."""
+    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+
+    rates = _realized_rates(
+        "Les derniers prix constatés et utilisés pour le calcul de votre facture "
+        f"de régularisation sont les suivants (c€/kWh) : {printed}"
+        " Pour plus de renseignements sur la mise à jour de nos tarifs"
+    )
+    assert rates.pop("exclusive_night") == pytest.approx(read["offpeak"] / 100)
+    assert rates == pytest.approx({key: rate / 100 for key, rate in read.items()})
+
+
 def test_variable_prefers_the_realized_rates_over_the_simulation_table() -> None:
     """A variable card's headline table is a 12-month forward simulation and
     the card says so; the rates it actually bills are printed underneath as
@@ -2071,7 +2104,7 @@ def test_a_collided_value_token_is_refused_not_truncated() -> None:
     body = (
         "Les derniers prix constates et utilises pour le calcul de votre "
         "facture de regularisation pour le mois de mai sont les suivants "
-        "(c€/kWh) : Compteur mono- horaire : 16.76.38; Jour : 16.76; "
+        "(c€/kWh) : Compteur mono-\nhoraire : 16.76.38; Jour : 16.76; "
         "Nuit : 14.2; Exclusif nuit : 14.2 ; Injection : 1.4. Pour plus"
     )
     rates = _realized_rates(body)
@@ -2274,7 +2307,7 @@ async def test_a_band_the_next_card_leaves_unread_is_priced_from_the_others() ->
     june_sentence = mega_mod._realized_rates(
         "Les derniers prix constates et utilises pour le calcul de votre "
         "facture de regularisation pour le mois de mai 2026 sont les suivants "
-        "(c€/kWh) : Compteur mono- horaire : 16.76.38; Jour : 16.76; "
+        "(c€/kWh) : Compteur mono-\nhoraire : 16.76.38; Jour : 16.76; "
         "Nuit : 14.2; Exclusif nuit : 14.2 ; Injection : 1.4. Pour plus"
     )
     assert "mono" not in june_sentence
