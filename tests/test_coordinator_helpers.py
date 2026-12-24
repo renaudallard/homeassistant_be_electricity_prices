@@ -14236,9 +14236,12 @@ async def test_impact_comptage_credits_the_delivery_month_index(
         taxes=TaxOverlay(federal_excise=0.05, energy_contribution=0.002),
         injection=inj,
     )
-    days = _days_through(date(today.year, today.month, 1), today)
-    per_day = {d: 24.0 for d in days}
     per_hour = {utc: 1.0 for utc in spots}
+    # The day the clocks change has 23 hours, or 25.
+    per_day: dict[date, float] = {}
+    for utc, kwh in per_hour.items():
+        day = dt_util.as_local(utc).date()
+        per_day[day] = per_day.get(day, 0.0) + kwh
 
     async def _fake_hourly(
         _hass: object, entity_id: str, _start: date, _end: date
