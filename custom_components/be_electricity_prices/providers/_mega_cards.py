@@ -124,21 +124,23 @@ def _parse_formula(match: re.Match[str] | None) -> tuple[float, float] | None:
 # c€/kWh (same as the dynamic formula) so the factor maps directly to spot in
 # EUR/kWh with no /MWh unit conversion.
 #
-# The unit ends each pattern, and it is what the base is scaled on: every
-# formula of the sentence says c€/kWh on every card since January 2024 but
-# in one place: the Cosy Flex cards in Flanders since July 2026 print the
-# off-peak formula as "Epex * 0,999 + 3,35 €/kWh" between three that say
-# c€/kWh, the c dropped. A base of 3,35 EUR/kWh is no tariff, but a formula
-# really restated in EUR/kWh would print the same unit and read a hundred
-# times low as cents, so :func:`_cents_base` reads the misprint only on a
-# base no EUR/kWh formula could have. The labels are matched in any case,
-# the unit as the cards print it.
+# The unit ends each pattern and scales the base. Every formula says c€/kWh
+# but one, the off-peak one of the Cosy Flex cards in Flanders since August 2026,
+# "Epex * 0,999 + 3,35 €/kWh", the c dropped. A formula really restated in
+# EUR/kWh would print the same unit and read a hundred times low as cents, so
+# :func:`_cents_base` reads the misprint only on a base no such formula could
+# have. The labels are matched in any case, the unit as the cards print it.
 _FORMULA_UNIT = r"((?-i:c?€/kWh))"
+# The index, which the cards up to December 2023 call Belpex.
+_INDEX = r"(?:Epex|Belpex)"
 # The page footer, "Sources d'énergie pour : ... www.mega.be", which falls in
 # the middle of the sentence on some cards.
 _FOOTER = r"(?:Sources\s+d.énergie(?:(?!www\.mega\.be)[^€]){0,450}www\.mega\.be\s*)?"
+# Online Flex states one formula for every meter up to February 2024: "La
+# formule tarifaire est la suivante (HTVA) : Epex * 1,15 + 2,15 c€/kWh".
 _VARIABLE_MONO_FORMULA_RE = re.compile(
-    rf"Compteur mono-horaire\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
+    r"(?:Compteur mono-horaire|formule tarifaire est la suivante \(HTVA\))"
+    rf"\s*:\s*{_INDEX}\s*\*\s*([\d.,]+)\s*"
     rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
     re.IGNORECASE,
 )
@@ -148,12 +150,12 @@ _VARIABLE_MONO_FORMULA_RE = re.compile(
 # August 2025 the cards name them "Compteur bi-horaire - Jour :" and "- Nuit :".
 _VARIABLE_BAND_FORMULA_RES: dict[str, re.Pattern[str]] = {
     "peak": re.compile(
-        rf"(?:heures\s+pleines|bi-horaire\s*-\s*Jour)\s*:\s*{_FOOTER}Epex\s*\*\s*([\d.,]+)\s*"
+        rf"(?:heures\s+pleines|bi-horaire\s*-\s*Jour)\s*:\s*{_FOOTER}{_INDEX}\s*\*\s*([\d.,]+)\s*"
         rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
         re.IGNORECASE,
     ),
     "offpeak": re.compile(
-        rf"(?:heures\s+creuses|bi-horaire\s*-\s*Nuit)\s*:\s*{_FOOTER}Epex\s*\*\s*([\d.,]+)\s*"
+        rf"(?:heures\s+creuses|bi-horaire\s*-\s*Nuit)\s*:\s*{_FOOTER}{_INDEX}\s*\*\s*([\d.,]+)\s*"
         rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*{_FORMULA_UNIT}",
         re.IGNORECASE,
     ),
@@ -171,7 +173,7 @@ _VARIABLE_BAND_FORMULA_RES: dict[str, re.Pattern[str]] = {
     # required all the same, past that footer or right after the base, where
     # every other card prints it.
     "exclusive_night": re.compile(
-        rf"exclusif\s+nuit\s*:\s*Epex\s*\*\s*([\d.,]+)\s*"
+        rf"exclusif\s+nuit\s*:\s*{_INDEX}\s*\*\s*([\d.,]+)\s*"
         rf"([{SIGN_CHARS}])\s*([\d.,]+)\s*" + _FOOTER + _FORMULA_UNIT,
         re.IGNORECASE,
     ),
@@ -856,7 +858,7 @@ def _extract_valid_until(text: str) -> date | None:
 # The monthly feed-in formula on a variable / Impact card. Kept apart from the
 # dynamic anchor deliberately: see the comment at its use site.
 _VARIABLE_INJECTION_SPP_RE = re.compile(
-    rf"Epex\s*SPP\s*\*\s*([\d.,]+)\s*([{SIGN_CHARS}])\s*([\d.,]+)\s*c€/kWh",
+    rf"{_INDEX}\s*SPP\s*\*\s*([\d.,]+)\s*([{SIGN_CHARS}])\s*([\d.,]+)\s*c€/kWh",
     re.IGNORECASE,
 )
 

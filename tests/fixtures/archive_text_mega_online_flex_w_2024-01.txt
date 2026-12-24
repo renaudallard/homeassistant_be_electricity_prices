@@ -1,0 +1,171 @@
+ Electricité
+ Energie (c€/kWh)
+Electricité 100% verte
+Online
+Green
+Flex
+(Variable)
+Injection
+(Variable)
+1 an 1 an
+Compteur mono-horaire 13.65 4.59
+Compteur
+bi-horaire
+Tarif jour 13.66 4.59
+Tarif nuit 13.66 4.59
+Exclusif nuit 13.66 0
+Redevance fixe (€/an) 15.9 0
+Forfait panneaux solaires
+(€/kVA par mois) 3.5 0
+Forfait partage d'énergie
+(€/an) 150 0
+- Le produit Online comprend un service exclusivement en ligne:
+vous gérez votre contrat avec MyMega et communiquez avec
+nous par e-mail. Vous recevez vos factures par e-mail et payez
+votre énergie par avance de 3 mois.
+- En souscrivant à un nouveau contrat Online, vous bénéficiez
+d'une ristourne de 5,3 € (TVA de 6% incluse) sur la redevance fixe
+pour votre première année de contrat. La ristourne vous est
+uniquement accordée après une année ininterrompue de
+consommation au tarif Online de Mega et octroyée sur votre
+facture de régularisation pour autant que, tout au long du contrat,
+vous ayez payé vos factures sans le moindre retard. Cette
+ristourne est unique, réservée aux nouveaux clients et n'est pas
+cumulable avec d’autres promotions ou réductions.
+Carte tarifaire
+Client résidentiel - Wallonie
+Votre contrat de fourniture d’électricité 100% verte comprend les présentes conditions tarifaires ainsi que le formulaire
+d'inscription complété par vos soins et les conditions générales de Mega accessibles sur le site www.mega.be. Nous sommes à
+votre disposition pour tout renseignement complémentaire sur nos tarifs.
+Les prix qui vous sont facturés en vertu de votre contrat sont constitués de 4 parties :
+1. Le coût de l'énergie (MEGA)
+2. Les coûts énergie verte (certificats verts, etc.)
+3. Les tarifs des réseaux
+4. Les impôts, taxes, surcharges, contributions (fixés par les pouvoirs publics)
+Répartition des coûts *
+Energie MEGA
+Réseaux
+Taxes et Surcharges
+Coûts énergie verte
+TVA
+Coût de l'énergie, redevance annuelle (1)
+- Si vous êtes éligible au Tarif Social, vous trouverez plus d'informations sur le montant et le tarif social en tant que tel sur le site web de la CREG.
+- Si le contrat est résilié durant les 6 premiers mois à compter du début de la fourniture, une redevance fixe équivalent à 6 mois de livraison sera
+intégralement facturée. Si le contrat est résilié après les 6 premiers mois à compter du début de la fourniture ou après son éventuel
+renouvellement, une redevance au pro-rata du nombre de jours de livraison effective sera facturée.
+- Le forfait panneaux solaires est facturé pour un point de raccordement avec une installation photovoltaïque et un compteur qui tourne à l'envers. Le
+nombre de KVA correspond à la puissance de votre onduleur, communiquée par votre gestionnaire de réseau.
+- Vous bénéficiez des tarifs Online à condition que vous respectiez les conditions de service de ce produit telles que mentionnées sur cette carte
+tarifaire. Si une ou plusieurs de ces conditions ne sont pas respectées, Mega se réserve le droit de facturer les tarifs ci-dessous à partir du premier jour
+du mois suivant le non-respect des conditions du produit: - Les tarifs Smart dans le cas où vous choisissez de bénéficier d’une assistance téléphonique
+avec Mega ou de payer des acomptes sur base mensuelle. Les tarifs Smart sont consultables sur le site via le lien suivant :
+https://my.mega.be/resources/tarif/Mega-FR-EL-B2C-WL-012024-Smart0101.pdf. - Les tarifs Cosy dans le cas où vous choisissez de recevoir vos
+factures par courrier. Les tarifs Cosy sont consultables sur le site via le lien suivant : https://my.mega.be/resources/tarif/Mega-FR-EL-B2C-WL-
+012024-Cosy.pdf. Si Mega décide de vous facturer les tarifs Smart ou Cosy, vous en serez averti(e) préalablement.
+- Tarif d’injection : Pour un contrat variable, le prix de rachat de votre énergie injectée sera variable (indexé mensuellement), basé sur la moyenne
+pondérée par le SPP (publié par synergrid) des cotations journalières Day Ahead EPEX SPOT Belgium durant le mois de fourniture, telles que
+disponibles sur le site Internet de Nord Pool et déterminé selon la formule suivante (HTVA) : Epex SPP * 0.75 – 1 c€/kWh. Si au moment de la réception
+de vos index, la valeur de l'Epex SPP pour le mois en cours n'est pas encore connue, la moyenne pondérée par le SPP des cotations journalières Day
+Ahead EPEX SPOT Belgium disponibles jusqu'au jour du calcul de votre facture de régularisation sera utilisée comme prix de référence pour l'Epex
+SPP.
+- Le forfait partage d’énergie est un coût annuel par point d’accès faisant l’objet d'un partage d’énergie. Celui-ci est facturé au pro rata du nombre de
+jours pendant lesquels le partage de l’énergie est actif sur ce point d’accès. Il est soumis à 21% de TVA.
+- Le prix de l'électricité variable est indexé mensuellement pour la période initiale du contrat. Il est basé sur la moyenne pondérée par le RLP (publié
+par synergrid) des cotations journalières Day Ahead EPEX SPOT Belgium durant le mois de fourniture, telles que disponibles sur le site Internet de
+Nord Pool. Si au moment de la réception de vos index, la valeur pour le mois en cours n'est pas encore connue, la moyenne pondérée par le RLP des
+cotations journalières Day Ahead EPEX SPOT Belgium disponibles jusqu'au jour du calcul de votre facture de régularisation sera utilisée comme prix de
+référence pour le dernier mois de consommation.
+- Les prix affichés dans le tableau ci-dessus et utilisés pour réaliser une simulation tarifaire sont calculés sur base d’une prévision des prix de l’énergie
+pour une livraison les 12 prochains mois. Les derniers prix constatés et utilisés pour le calcul de votre facture de régularisation pour le mois de
+décembre 2023 (basés sur les dernières valeurs connues des paramètres de la formule tarifaire de ce produit) sont les suivants (c€/kWh) : Compteur
+mono-horaire : 10,97 ; Jour : 10,97 ; Nuit : 10,97 ; Exclusif nuit : 10,97 ; Injection : 4,59.
+- La formule tarifaire est la suivante (HTVA) : Epex * 1,15 + 2,15 c€/kWh. 
+Sources d'énergie pour :
+votre produit :  100% verte
+la région wallonne (telles qu’approuvées par la CWaPE) : 97,30%
+verte et 2,70% grise
+Prix du mois 01/2024 - TVA 6% incluse - Publié le 05-01-2024
+1/3
+Power Online SA | Rue Natalis, 2 - 4020 Liège | TVA BE0535.615.192 | IBAN BE96 3631 2058 6905 | info@mega.be www.mega.be
+ 
+Coût énergie verte (2)
+Cotisation Verte (c€/kWh) Certificat vert
+Wallonie 2.92
+(1) Ces prix sont d’application pour les contrats de fourniture d’électricité de clients résidentiels dont la consommation annuelle est inférieure à < 100
+MWh. Les prix affichés sont d’application pour les compteurs avec relevé annuel et avec un raccordement basse tension en dessous de 56 kVA . Ils
+sont valables pour tout contrat signé en 01/2024.
+(2) Le coût énergie verte et le coût cogénération (pour la Flandre) sont calculés de la manière suivante: Q x Pc. Q correspond au pourcentage
+(déterminé par les Régions) de vos consommations pour lequel Mega doit acheter des certificats d’énergie verte et, le cas échéant, des certificats de
+cogénération. L'achat de ces certificats fait office de taxe au consommateur et sert à soutenir la production d'énergie verte en Belgique. Pc
+correspond au prix par certificat et s’élève (hors TVA) pour l’énergie verte à 68,4 € en Wallonie, à 104,3 € à Bruxelles et à 102,64 € en Flandre. Le prix
+par certificat de cogénération en Flandre s’élève à 26,85€. Ces coûts sont adaptés en fonction des modifications légales et des conditions de marché,
+et sont repris séparément sur la facture.
+* Le graphique basé sur une consommation moyenne de 10500 kWh/an, d'une famille ayant un compteur mono-horaire et résidant à Liège
+(gestionnaire de réseau RESA).
+2/3
+Power Online SA | Rue Natalis, 2 - 4020 Liège | TVA BE0535.615.192 | IBAN BE96 3631 2058 6905 | info@mega.be www.mega.be
+ 
+ Electricité
+Carte tarifaire
+Prix de la distribution et du transport (3)
+Votre intercommunale
+(c€/kWh) Transport Terme fixe
+Mono-horaire Jour Nuit Exclusif nuit (c€/kWh) (€/an)
+AIEG 7.83 8.2 6.31 5.52 2.61 25.49
+AIESH 11.37 11.89 7.07 6.55 2.61 17.14
+ORES (Brabant wallon) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Est) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Hainaut Elec) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Luxembourg) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Mouscron) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Namur) 9.07 9.63 5.66 4.65 2.61 13.6
+ORES (Verviers) 9.07 9.63 5.66 4.65 2.61 13.6
+Régie de Wavre 10.85 11.02 8.72 8.72 2.61 17.33
+RESA 9.87 11 6.03 5.25 2.61 25.79
+Taxes, redevances, cotisations et surcharges (4)
+c€/kWh
+Redevance de raccordement 0,075
+Accise spéciale Cotisation sur l'énergie
+(c€/kWh) (c€/kWh)
+Consommation entre 0 et 3000 kWh 5.03288 0.20417
+Consommation entre 3000 et
+20.000 kWh 5.03288 0.20417
+Consommation entre 20.000 et
+50.000 kWh 4.81876 0.20417
+Consommation entre 50.000 et
+1.000.000 kWh 4.74668 0.20417
+* Le droit d'accise spécial est d'application à partir du 01/01/2022. Ce droit
+remplace les contributions pour les obligations de service public fédéral
+et la cotisation fédérale. Il est calculé suivant un tarif dégressif par tranche
+de consommation, calculé sur une base annuelle. Le tarif peut être
+recalculé par le SPF Finances chaque trimestre à partir du 01/07/2023.
+Votre intercommunale Tarif Prosumer (€/kW/an)
+AIEG 59.02
+AIESH 79.21
+ORES (Brabant wallon) 66.19
+ORES (Est) 66.19
+ORES (Hainaut Elec) 66.19
+ORES (Luxembourg) 66.19
+ORES (Mouscron) 66.19
+ORES (Namur) 66.19
+ORES (Verviers) 66.19
+Régie de Wavre 76.26
+RESA 70.67
+(3) Versés à votre Gestionnaire du Réseau de Distribution (GRD). Tous les frais liés à l’utilisation des réseaux, tout comme les
+taxes, redevances et surcharges, sont variables, modifiables et sont intégralement répercutés au client, même
+rétroactivement. Ces éléments du prix sont ceux approuvés par les Régulateurs au moment de l’élaboration de la carte
+tarifaire pour un compteur à relevé annuel. En cas de contradiction entre les tarifs de Mega d'une part et ceux des
+Régulateurs d'autre part, ce sont ces derniers qui prévalent.
+(4) Les contributions, taxes et surcharges telles qu'en vigueur à la date de l'établissement de cette carte tarifaire. Toute
+modification des taxes, cotisations ou contributions sera répercutée au client sans majoration. NB: - La redevance
+raccordement n'est pas soumise à la TVA. Forfait de 0.075 € pour les 100 premiers KWh.
+Mega a signé l'accord du consommateur dans le marché libéralisé de l'électricité et du gaz. Un contrat conclu sur base de
+cette carte tarifaire tombera par conséquent dans le champ d'application de l'accord du consommateur dans le marché
+libéralisé de l'électricité et du gaz.
+En cas de non-paiement :
+7 jours après l’échéance de paiement, vous recevrez un 1er rappel de paiement par courrier, facturé 7,5€
+22 jours après l’échéance de paiement, vous recevrez une mise en demeure, facturée 15€.
+Prix du mois 01/2024 - TVA 6% incluse - Publié le 05-01-2024
+3/3
+Power Online SA | Rue Natalis, 2 - 4020 Liège | TVA BE0535.615.192 | IBAN BE96 3631 2058 6905 | info@mega.be www.mega.be
+ 

@@ -220,8 +220,9 @@ the credit keeps the SPP weighting. The Off-peak Impact card prints the same
 paragraph, and its `ImpactRates` leg carries the flag and the blend too, through
 the three-band `SpotMonthlyRates` it is re-priced on. `_rlp_indexed()` reads the clause from the
 card rather than listing products, because the SME cards drop it and settle on
-the plain arithmetic mean; reading every card as a plain mean billed 2,4 to 7,6
-percent low, about 21 EUR a year at 3500 kWh. The weighting is the `columns`
+the plain arithmetic mean, as the Smart Flex and Cosy Flex cards up to March 2024 do;
+reading every card as a plain mean billed 2,4 to 7,6 percent low, about 21 EUR a year
+at 3500 kWh. The weighting is the `columns`
 blend of the profile (`_RLP_BLEND`, `_mega_cards.py`), every DSO column alike:
 it reproduces the rates Mega settled January to September 2026 to within
 0,03 c/kWh in each month whose card kept the previous month's coefficients,
@@ -504,8 +505,12 @@ card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it.
   cannot shadow the energy-block value; the anchor regex tolerates the newline pypdf
   inserts inside `Compteur bi-horaire`. The variable cards' day and night formulas are read
   under both labels they have had, *"bi-horaire - Jour :"* up to August 2025 and *"heures
-  pleines :"* since. A missing mono rate raises. `fixed` builds
-  `FixedRates`, everything else builds `VariableRates`.
+  pleines :"* since. The cards up to December 2023 name the index `Belpex` in every one,
+  the feed-in's included, and Online Flex printed one formula for every meter up to
+  February 2024, *"La formule tarifaire est la suivante (HTVA) : Epex * 1,15 + 2,15
+  c€/kWh"*, read as the single one
+  (`test_the_first_flex_cards_carry_their_formulas`). A missing mono rate raises. `fixed`
+  builds `FixedRates`, everything else builds `VariableRates`.
 
 Every Walloon fixed and variable card since mid 2025 says how an Impact connection
 is billed: *"Si vous optez pour la structure tarifaire incitative à trois niveaux

@@ -886,6 +886,45 @@ def test_the_first_dynamic_cards_word_their_formula_their_own_way(
     assert (snap.injection.factor, snap.injection.base) == pytest.approx(feed_in)
 
 
+def test_the_first_flex_cards_carry_their_formulas() -> None:
+    # Those of December 2023 name the index Belpex, "Compteur mono-horaire :
+    # Belpex * 1,195 + 2,95 c€/kWh" and "Belpex SPP * 0.75 – 1 c€/kWh".
+    cosy = parse_snapshot(
+        "mega_cosy_flex",
+        (FIXTURES / "archive_text_mega_cosy_flex_w_2023-12.txt").read_text(
+            encoding="utf-8"
+        ),
+        "wallonia",
+    )
+    assert isinstance(cosy.energy, VariableRates)
+    assert cosy.energy.month_indexed
+    # On "la moyenne arithmétique", up to March 2024.
+    assert not cosy.energy.rlp_indexed
+    assert cosy.energy.formula_factor == pytest.approx(1.195 * 1.06)
+    assert cosy.energy.formula_base == pytest.approx(0.0295 * 1.06)
+    assert cosy.energy.formula_factor_peak == pytest.approx(1.425 * 1.06)
+    assert cosy.energy.formula_factor_offpeak == pytest.approx(1.065 * 1.06)
+    assert cosy.energy.formula_factor_exclusive_night == pytest.approx(1.065 * 1.06)
+    assert cosy.injection is not None
+    assert cosy.injection.spp_indexed
+    assert (cosy.injection.factor, cosy.injection.base) == pytest.approx((0.75, -0.01))
+    # Online Flex had one formula for every meter up to February 2024.
+    online = parse_snapshot(
+        "mega_online_flex",
+        (FIXTURES / "archive_text_mega_online_flex_w_2024-01.txt").read_text(
+            encoding="utf-8"
+        ),
+        "wallonia",
+    ).energy
+    assert isinstance(online, VariableRates)
+    assert online.month_indexed
+    assert online.rlp_indexed
+    assert online.formula_factor == pytest.approx(1.15 * 1.06)
+    assert online.formula_base == pytest.approx(0.0215 * 1.06)
+    assert online.formula_factor_peak is None
+    assert online.formula_factor_exclusive_night is None
+
+
 def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:
     # The May 2025 Cosy Flex card prints "(€/kVA par mois) 7 0", and the
     # energy-sharing forfait "(€/an) 90,75 0" on the next row: a read of the
