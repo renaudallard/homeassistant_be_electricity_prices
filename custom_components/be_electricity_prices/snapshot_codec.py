@@ -571,7 +571,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # night formulas, a month is read off the last card Mega issued in it, and its
 # SME pair off the edition its listing links.
 # OCTA+'s Flemish cards of 2024 and early 2025 carry both halves of the green
-# cost, and four Smart Variable months and EBEM's October 2024 now read.
+# cost, and four Smart Variable months, EBEM's October 2024 and Mega's Walloon
+# Dynamic of May and June 2026 now read.
 # EnergyVision's cards of July to September 2026 say their welcome credit is
 # capped, Luminus's that theirs is for new customers
 # (welcome_credit_new_customers), and some of Mega's of December 2023 to

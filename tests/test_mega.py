@@ -1559,7 +1559,7 @@ def test_pro_contracts_are_registered_and_flagged() -> None:
     contracts = {c.id: c for c in EXTRACTORS["mega"].contracts}
     assert contracts["mega_pro_smart_fixed"].professional is True
     assert contracts["mega_smart_fixed"].professional is False
-    # Online Flex and the Off-peak family have no B2B card.
+    # Online Flex, Off-peak Flex and Off-peak Impact have no B2B card.
     assert "mega_pro_online_flex" not in contracts
     assert "mega_pro_offpeak_flex" not in contracts
     # Zen Fixed kept its B2B card through the month its residential edition
@@ -3560,10 +3560,10 @@ def test_the_feed_in_bonus_term_is_read_off_the_card(
 def test_the_ristourne_wait_is_read_off_the_card() -> None:
     """ "apres QUATORZE mois ininterrompus" on four of the cards.
 
-    Zen Fixed and pro Zen Fixed say it on every archived card, Smart Flex and
-    pro Smart Flex on 30 of their 54, and every other card says douze. Paid
-    at a flat 365 days regardless, a December signing on Zen Fixed had its
-    320,65 EUR credited to the wrong calendar year.
+    Zen Fixed and pro Zen Fixed said it up to September 2026, Smart Flex and
+    pro Smart Flex from May 2025 to June 2026. Paid at a flat 365 days
+    regardless, a December signing on Zen Fixed had its 320,65 EUR credited
+    to the wrong calendar year.
 
     Read off the card rather than listed, for the reason the direct-debit
     condition beside it is: the same product has printed each figure in
@@ -3593,9 +3593,8 @@ def test_the_ristourne_wait_is_read_off_the_card() -> None:
         )
         == 14
     )
-    # A card that says nothing about a wait grants at the year, which is what
-    # every card said before these four.
-    # Smart Fixed, Cosy Flex, Smart Flex and Online Fixed, February to May 2025.
+    # Cosy Flex and Smart Fixed, March to May 2025, and Smart Flex, Online Flex
+    # and Online Fixed in March.
     assert (
         ristourne_wait_months(
             "(*) La ristourne vous est uniquement accordée après treize mois "
@@ -3603,6 +3602,8 @@ def test_the_ristourne_wait_is_read_off_the_card() -> None:
         )
         == 13
     )
+    # A card that says nothing about a wait grants at the year, which is what
+    # every card said before these.
     assert ristourne_wait_months("no ristourne footnote here") == 12
     # A word nothing maps to reads the year rather than failing the fetch:
     # the credit is one invoice line and the rest of the card is a year's

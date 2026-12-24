@@ -476,8 +476,8 @@ class SupplierSnapshot:
     # injectez de l'energie, en regime de commercialisation contrainte, vous
     # pouvez egalement beneficier d'un bonus de 1,06 c EUR/kWh (TVA de 6%
     # incluse) ... pour votre injection sur le reseau de distribution pour
-    # votre premiere annee de souscription", on every Mega card with a feed-in
-    # formula. In EUR/kWh of the first year's export, on the card's basis.
+    # votre premiere annee de souscription", on most Mega cards. In EUR/kWh of
+    # the first year's export, on the card's basis.
     #
     # Only a household whose feed-in is SOLD earns it, which is the injection
     # regime: under compensation the meter nets the export and no feed-in

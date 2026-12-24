@@ -486,7 +486,9 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
 #
 # Paid on the ristourne's wait. The bonus footnote states its own ("Le bonus
 # vous est uniquement accorde apres douze mois ininterrompus d'injection")
-# and it equals the ristourne's on every archived card, fourteen included.
+# and it equals the ristourne's, fourteen included, on every archived card but
+# Online Fixed's of March 2025, which say a year for it and thirteen months
+# for the ristourne.
 #
 # The October 2026 residential cards say "bonus (**) de 0.53 c EUR/kWh (TVA de
 # 6 % incluse) sur le prix unitaire de l'energie injectee", and Smart Flex
@@ -541,9 +543,9 @@ def injection_bonus_years(text: str) -> int | None:
 # vous est uniquement accordee apres DOUZE mois ininterrompus de consommation
 # ... et octroyee sur la premiere facture de regularisation apres cette
 # periode", and four products say "quatorze" instead: Zen Fixed and pro Zen
-# Fixed on every archived card, Smart Flex and pro Smart Flex on 30 of their
-# 54. Cards of February to May 2025 say "treize". Spelled out in words on every
-# card seen, with digits allowed in case a later one prints them.
+# Fixed up to September 2026, Smart Flex and pro Smart Flex from May 2025 to
+# June 2026. Cards of March to May 2025 say "treize". Spelled out in words
+# on every card seen, with digits allowed in case a later one prints them.
 _RISTOURNE_MONTHS_WORDS: Final = {
     "six": 6,
     "douze": 12,

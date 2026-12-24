@@ -812,7 +812,7 @@ when both `current` and `factor` are absent (`_mega_cards.py`).
 `extract_ristourne` (`_mega_overlays.py`) reads the ristourne paragraph under the tariff
 table into the `welcome_credit_*` fields, and how the five cost paths credit it is in
 [../pricing-model.md](../pricing-model.md). Up to September 2026 every card granted it
-*"apres douze mois ininterrompus"* (fourteen on some, thirteen on cards of February to May
+*"apres douze mois ininterrompus"* (fourteen on some, thirteen on cards of March to May
 2025) on the regularisation invoice, the
 anniversary shape. The October 2026 residential cards reworded the paragraph and the
 payout together:

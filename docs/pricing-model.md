@@ -879,9 +879,11 @@ paid at the anniversary. `ristourne_kind` (`_mega_overlays.py`) reads which per 
 September signing keeps the lump its card promised and an October one accrues.
 
 How long an anniversary card makes the household wait is its own, and not always a year:
-Mega's Zen Fixed and Smart Flex, and their pro twins, grant the ristourne *"apres QUATORZE
-mois ininterrompus de consommation ... et octroyee sur la premiere facture de
-regularisation apres cette periode"* where every other card says douze.
+Mega's Zen Fixed up to September 2026 and Smart Flex from May 2025 to June 2026, and their
+pro twins, grant the ristourne *"apres QUATORZE mois ininterrompus de consommation ... et
+octroyee sur la premiere facture de regularisation apres cette periode"*, Cosy Flex and
+Smart Fixed cards of March to May 2025 and Smart Flex and Online Fixed ones of March after
+thirteen, and every other card after douze.
 `welcome_credit_after_months` holds it, `ristourne_wait_months` (`_mega_overlays.py`) reads
 it, and `_months_after` (`welcome_credit.py`) counts in whole calendar months because the card does.
 It moves only WHEN the lump lands, never how much: the amount is measured over the first
@@ -891,11 +893,11 @@ December signing's 320,65 EUR in the calendar year before the one it was paid in
 Mega's ristourne is not a lump. It is *"une reduction de 4.929 c EUR/kWh ... sur le prix de
 l'energie ... pour votre premiere annee de consommation nette d'electricite"* plus a flat
 cut off the standing charge, so the amount depends on how much the household uses. Most
-cards put a ceiling over the total and some do not: of the 371 archived Mega cards granting
-a credit, 74 state none at all (every Off-peak Fixed, Off-peak Flex, Off-peak Impact and pro
-Off-peak Fixed, and three pro Cosy Fixed), and those are billed uncapped because that is what
-their card says. `welcome_credit_eur_per_kwh` carries the per-kWh half and is measured on the volume the
-energy price was actually charged on, because the card says *"nette"* and a reduction
+cards put a ceiling over the total and some do not: Dynamic's and the Off-peak ones, their
+pro twins included, state none, nor do the residential ones since October 2026 (Smart Flex,
+Cosy Flex and Online Flex since September) and pro Cosy Fixed's since September, and those
+are billed uncapped because that is what their card says. `welcome_credit_eur_per_kwh`
+carries the per-kWh half and is measured on the volume the energy price was actually charged on, because the card says *"nette"* and a reduction
 *"sur le prix de l'energie"* can only come off what that price billed. Only the
 compensation regime bills a netted register: the Walloon reversing meter turns back, so
 what is billed already carries the export. The injection regime bills the gross draw and
@@ -977,7 +979,7 @@ votre injection sur le reseau de distribution pour votre premiere annee de sousc
 `_mega_overlays.py`), as printed whatever the card's VAT basis, as the feed-in is, and
 `_welcome_credit_eur` adds it after the ceiling, which the card states for the ristourne
 alone. It is paid with the ristourne and on its wait, the two footnotes agreeing on every
-archived card. Only a household whose export is SOLD earns it: that is the injection
+archived card but Online Fixed's of March 2025 (a year against thirteen months). Only a household whose export is SOLD earns it: that is the injection
 regime, since under compensation the meter nets the export and there is no feed-in price
 to add a bonus to. The volume is a full measured year of that export
 (`entry_annual_injection_kwh`, measured daily beside the consumption volume) or nothing,
@@ -1090,9 +1092,10 @@ Two rules the cards make necessary:
   contract of the household's own supplier is quoted and ranked without it, and so is the
   entry's own bill when its last recorded switch left a contract of the same supplier
   (`previous_periods` hands each earlier contract the switch it began with). An entry with no
-  recorded switch is taken for a new customer's. No other card on file words its credit that
-  way: Mega's, EnergyVision's, OCTA+'s and Frank's name the customers they have as well, and
-  Bolt's asks only for a new contract.
+  recorded switch is taken for a new customer's. Of the other cards on file only Mega's Smart
+  Flex of December 2023 and January 2024 word their credit that way, which was paid by the
+  spring of 2025 and is given without that condition: Mega's since, EnergyVision's, OCTA+'s
+  and Frank's name the customers they have as well, and Bolt's asks only for a new contract.
 
 What a past month can be credited is bounded by what was CAPTURED. Luminus's own archive
 endpoint serves a month's tariff without its campaign, so a signing before the project's
