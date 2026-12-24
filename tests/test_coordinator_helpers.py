@@ -17773,6 +17773,48 @@ async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(
     assert warm.welcome_credit_eur == pytest.approx(35.0)
 
 
+@pytest.mark.parametrize("cached_only", [True, False])
+@pytest.mark.parametrize(
+    ("label", "valid_until", "kept"),
+    [
+        ("Novembre 2026", None, True),
+        ("Tarif", date(2026, 11, 30), True),
+        ("Décembre 2026", None, False),
+        ("Tarif", date(2026, 12, 31), False),
+        ("Tarif", None, False),
+    ],
+)
+async def test_the_signing_month_s_card_still_in_hand_keeps_its_credit(
+    hass: HomeAssistant,
+    freezer: Any,
+    cached_only: bool,
+    label: str,
+    valid_until: date | None,
+    kept: bool,
+) -> None:
+    """With the connection down over midnight on the 1st, the card in hand is
+    still November's: a contract signed on it kept no credit until the first
+    read worked, 221 EUR of a Mega Smart Fixed year."""
+    freezer.move_to("2026-12-01 00:30:00+01:00")
+    down = AsyncMock(side_effect=OSError)
+    extractor = replace(make_stub_extractor(), fetch_for_month=down, id="mega")
+    card = make_snapshot(
+        welcome_credit_eur=120.0, publication_label=label, valid_until=valid_until
+    )
+    with patch.object(snapshot_months, "_archived_card_from_github", down):
+        signed = await cohort.signing_month_snapshot(
+            hass,
+            MagicMock(),
+            cast(Any, extractor),
+            "mine",
+            "flanders",
+            _entry(contract="mine", contract_start_date="2026-11-05"),
+            card,
+            cached_only=cached_only,
+        )
+    assert signed.welcome_credit_eur == (pytest.approx(120.0) if kept else None)
+
+
 def test_annual_volume_precedence_puts_a_typed_figure_above_a_scaled_one() -> None:
     """Four answers in order: a full year of meter, then what the entry typed,
     then a shorter measurement scaled up, then the household default.

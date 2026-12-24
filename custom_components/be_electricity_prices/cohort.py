@@ -79,6 +79,7 @@ from .providers._rates import (
     SpotMonthlyRates,
 )
 from .providers._resolve import card_residential_vat, without_welcome_credit
+from .providers._validity import runs_out_in
 from .providers._vat_basis import rescale_vat
 from .providers.base import (
     SupplierExtractor,
@@ -769,9 +770,11 @@ async def signing_month_snapshot(
             entry,
             cached_only=cached_only,
         )
+    label = current_snapshot.publication_label
     if (
         resolved is None
         and not month_card_cached(hass, extractor.id, contract, region, start)
+        and not runs_out_in(current_snapshot.valid_until, label, start)
     ) or (
         cached_only
         and not signing_card_cached(hass, extractor, contract, region, start, entry)
@@ -789,13 +792,12 @@ async def signing_month_snapshot(
         #
         # Withhold it until the real card arrives, which makes the cold tick
         # agree with every tick after it. Only a month not answered for is
-        # withheld: one cached as None is the archive's final "no card for
-        # this month", which every warm tick answers off the current card
-        # too. A supplier with no archive, a contract with no cohort month and
-        # a signing month inside the running one all return above, so they
-        # keep reading the credit off the card they already had. Nor is a
-        # signing day not read yet answered by its month's card, which may be
-        # another version (``signing_card``).
+        # withheld: one cached as None is the archive's "no card for this
+        # month", which every tick answers off the current card, as a contract
+        # with nothing to retrieve is above. Nor is it where the card in hand
+        # is still the signing month's own, the supplier not reached since it
+        # turned. But a signing day not read yet is not answered by its
+        # month's card, which may be another version (``signing_card``).
         return without_welcome_credit(current_snapshot)
     return _signed_as(current_snapshot if resolved is None else resolved, entry)
 

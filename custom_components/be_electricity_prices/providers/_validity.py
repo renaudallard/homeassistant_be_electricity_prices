@@ -319,6 +319,13 @@ def label_month_end(label: str) -> date | None:
     return end_of_month(int(match.group(2)), int(match.group(1)))
 
 
+def runs_out_in(valid_until: date | None, label: str, month: date) -> bool:
+    """Whether a card is ``month``'s, by the last day it is good for
+    (:func:`card_valid_until`)."""
+    until = card_valid_until(valid_until, label)
+    return until is not None and until.replace(day=1) == month
+
+
 def names_other_month(label: str, month: date) -> bool:
     """Whether a publication label names a month, and not ``month``'s."""
     end = label_month_end(label)
