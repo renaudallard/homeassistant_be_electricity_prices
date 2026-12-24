@@ -46,7 +46,6 @@ from homeassistant.util import dt as dt_util
 from .cohort import _month_snapshot_cache
 from .const import (
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_METER,
@@ -82,7 +81,7 @@ from .pricing import (
 )
 from .providers._rates import InjectionRates
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -335,7 +334,7 @@ async def _ytd_hourly_energy(
     injection_credit = 0.0
     # The same component over the contract's own first-year hours alone, and
     # what they drew: the rate a percentage welcome credit is a share of.
-    credit_start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    credit_start = credited_from(snapshot, entry)
     credit_component = 0.0
     credit_kwh = 0.0
     # How much of the window actually got an energy price. A YTD that is low

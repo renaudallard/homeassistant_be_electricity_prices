@@ -54,7 +54,6 @@ from .compare_weighting import (
 )
 from .const import (
     CONF_ANNUAL_CONSUMPTION_KWH,
-    CONF_CONTRACT_START_DATE,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_REGION,
@@ -87,7 +86,7 @@ from .meter_daily import (
     _measured_kwh,
 )
 from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .welcome_credit import (
     FirstYearVolume,
     _welcome_credit_eur,
@@ -586,7 +585,7 @@ async def _own_welcome_credit(
     return _annual_welcome_credit(
         snapshot,
         credited,
-        _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE)),
+        credited_from(credited, entry),
         when_now,
         dso,
         region,

@@ -78,8 +78,8 @@ class _ContractDef:
     # names and orders on this.
     b2b_listed: bool = False
     # The month of its first card (``Contract.first_cards``), or the first one
-    # read. Nothing is asked for from before it: the daily archive run looks
-    # again for every month it has no row for.
+    # read (``Contract.first_read``). Nothing is asked for from before it: the
+    # daily archive run looks again for every month it has no row for.
     first_card: date = _FIRST_READ
     # And that of the regions it came to later than the others.
     came_later: tuple[tuple[str, date], ...] = ()

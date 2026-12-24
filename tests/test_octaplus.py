@@ -64,6 +64,7 @@ from custom_components.be_electricity_prices.providers.octaplus import (
     _meter_value,
     parse_snapshot,
 )
+from custom_components.be_electricity_prices.signing_month import credited_from
 from custom_components.be_electricity_prices.snapshot_codec import _energy_to_dict
 from custom_components.be_electricity_prices.welcome_credit import (
     grants_a_welcome_credit,
@@ -2115,26 +2116,38 @@ def test_only_a_card_with_impact_prices_stores_them() -> None:
 
 
 @pytest.mark.parametrize(
-    ("contract", "region", "start", "granted"),
+    ("contract", "region", "start", "signed", "since"),
     [
-        ("octaplus_fixed_impact", "wallonia", "2025-11-10", False),
-        ("octaplus_fixed_impact", "wallonia", "2026-01-05", True),
-        ("octaplus_flux", "flanders", "2025-06-30", False),
-        ("octaplus_flux", "wallonia", "2025-07-01", True),
+        ("octaplus_fixed_impact", "wallonia", "2025-11-10", None, None),
+        ("octaplus_fixed_impact", "wallonia", "2026-01-05", None, "2026-01-05"),
+        ("octaplus_flux", "flanders", "2025-06-30", None, None),
+        ("octaplus_flux", "wallonia", "2025-07-01", None, "2025-07-01"),
         # On sale since before the first card on file.
-        ("octaplus_fixed", "wallonia", "2023-05-01", True),
+        ("octaplus_fixed", "wallonia", "2023-05-01", None, "2023-05-01"),
+        # Dated from the supply, on a card it typed.
+        ("octaplus_flux", "wallonia", "2025-05-10", "2026-02-01", "2026-02-01"),
+        # Which a year on may be a renewal's.
+        ("octaplus_flux", "wallonia", "2025-05-10", "2026-07-01", None),
     ],
 )
 def test_a_contract_older_than_its_product_is_given_no_note(
-    contract: str, region: str, start: str, granted: bool
+    contract: str, region: str, start: str, signed: str | None, since: str | None
 ) -> None:
     """OCTA+'s Fixed card has the Impact prices since January 2026 and Flux is
     listed since July 2025. Dated before, a contract had no card to stand on
-    and was credited what the last one grants, 180 and 110 EUR."""
+    and was credited what the last one grants, 180 and 110 EUR. One that typed
+    the card it moved to is given that card's, a year from its month."""
     card = make_snapshot(
         supplier="octaplus", contract=contract, welcome_credit_eur=180.0
     )
+    dates: dict[str, Any] = {} if signed is None else {"tariff_card_date": signed}
     entry = make_entry(
-        supplier="octaplus", contract=contract, region=region, contract_start_date=start
+        supplier="octaplus",
+        contract=contract,
+        region=region,
+        contract_start_date=start,
+        **dates,
     )
-    assert grants_a_welcome_credit(_signed_as(card, entry)) is granted
+    granted = grants_a_welcome_credit(_signed_as(card, entry))
+    credited = credited_from(card, entry) if granted else None
+    assert credited == (None if since is None else date.fromisoformat(since))

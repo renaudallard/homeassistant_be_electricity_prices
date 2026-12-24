@@ -862,8 +862,14 @@ tranche (`_card_figures`, `config_flow.py`), so a household inside it sees it to
 A card may grant a one-off credit to a new customer's first year. It is an invoice line
 rather than a tariff, so it is subtracted from the bill after every component of it, and
 only when the entry carries a contract start date: without one there is no first year to
-place it in. `SupplierSnapshot` carries the amount and the rule its card states
-(`welcome_credit_kind`), and `_welcome_credit_eur` (`welcome_credit.py`) applies it:
+place it in. That year counts from the start date. A household supplied since before its
+product's first card (`Contract.first_cards`) moved to it later: the year then counts from
+the month of the card typed, where that is one of the product's first year, and there is
+no credit otherwise, since a later card may be the renewal of the one moved to
+(`credited_from`, `signing_month.py`). Only on the entry's own contract: a candidate on the
+comparison page counts from the start date, whichever supplier it is of. `SupplierSnapshot`
+carries the amount and the rule its card states (`welcome_credit_kind`), and
+`_welcome_credit_eur` (`welcome_credit.py`) applies it:
 
 | kind | who | grant | cap |
 | --- | --- | --- | --- |
@@ -1138,9 +1144,9 @@ credit belongs to the product version signed and EnergyVision moved its figure f
 between March and September 2026. Until that card has been read, on the tick inside setup or
 while no source has given it and one of them, the archive or the supplier, does not answer,
 no credit is given at all, unless the card in hand is still that month's own or both have
-said before that they hold none. A supply that began before its tariff card month was
-renewed, and its first year's credit is the first card's, which no setting names: the
-renewed card's stands in for it, a known limit.
+said before that they hold none. A supply that began before its tariff card month, on a
+product sold already then, was renewed, and its first year's credit is the first card's,
+which no setting names: the renewed card's stands in for it, a known limit.
 
 Where no card of the signing month can be had, today's stands in, and a campaign printed on
 it would then reach a contract never offered it. Bolt's Plenty offer is for *"un nouveau

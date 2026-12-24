@@ -464,7 +464,10 @@ valable du 01/03/2026 au 06/03/2026"*); a signing month cannot tell those days a
 so theirs is not read. The October 2026 cards grant nothing. Nor does a contract get a
 note that is dated before its product's first card (`first_card`), January 2026 for
 Fixed Impact and July 2025 for Flux: with no card of its own month it is priced on the
-last one, whose 180 or 110 EUR it was never granted. A card granting no note keeps the
+last one, whose 180 or 110 EUR it was never granted. With a later card month typed, within
+the product's first year, it gets that card's, a year from that month (`credited_from`,
+`signing_month.py`). A card
+granting no note keeps the
 snapshot's default `welcome_credit_kind`: marking it `anniversary` billed nothing
 differently and rewrote 175 archive rows that grant nothing.
 

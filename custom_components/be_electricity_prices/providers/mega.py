@@ -98,6 +98,7 @@ from ._mega_contracts import (
     _CONTRACTS,
     _CONTRACTS_BY_ID,
     _DIRECT_DEBIT_RISTOURNE,
+    _FIRST_READ,
     _KNOWN_UNSUPPORTED_PRODUCTS,
     _ContractDef,
 )
@@ -934,7 +935,12 @@ EXTRACTOR = SupplierExtractor(
             regions=c.regions,
             professional=c.professional,
             withdrawn=c.withdrawn,
-            first_cards=tuple((r, c.first_card_in(r)) for r in sorted(c.regions)),
+            first_cards=tuple(
+                (region, first)
+                for region in sorted(c.regions)
+                if (first := c.first_card_in(region)) > _FIRST_READ
+            ),
+            first_read=_FIRST_READ,
             # The variable and Impact cards index the feed-in credit on the
             # monthly Epex SPP, which their own energy leg fetches no spots
             # for. Dynamic collects the key via its energy formula; the

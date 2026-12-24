@@ -52,7 +52,6 @@ from .cohort import _signed_as, ytd_window_start
 from .const import (
     BELGIAN_TIME,
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_DIRECT_DEBIT,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
@@ -78,7 +77,7 @@ from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
 from .providers._validity import card_valid_until
 from .providers.base import ExtractorError, SupplierExtractor, SupplierSnapshot
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )
@@ -683,10 +682,10 @@ class _IssuesMixin:
                 # A notice taken down now would come back fresh, ignored or not.
                 return
             signing = signing and _signed_as(signing, self.entry)
-            start = _parse_iso_date(self.entry.data.get(CONF_CONTRACT_START_DATE))
+            start = None if signing is None else credited_from(signing, self.entry)
             raise_it = card.direct_debit_discount_eur is not None or (
-                start is not None
-                and signing is not None
+                signing is not None
+                and start is not None
                 and (
                     bool(signing.welcome_credit_direct_debit_eur)
                     or (

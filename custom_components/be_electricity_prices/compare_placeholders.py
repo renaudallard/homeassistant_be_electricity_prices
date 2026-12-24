@@ -79,7 +79,6 @@ from .compare_weighting import _compare_injection_credit, _tou_weighted_per_kwh
 from .const import (
     CONF_API_KEY,
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_DIRECT_DEBIT,
     CONF_KEYLESS_SPOTS,
     CONF_METER,
@@ -94,7 +93,7 @@ from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
 from .providers import settlement_answer
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .spot_stats import own_day_ahead, quarter_start
 
 
@@ -935,7 +934,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 welcome_credit_eur=_ytd_welcome_credit(
                     other_snap,
                     credited,
-                    _parse_iso_date(current.get(CONF_CONTRACT_START_DATE)),
+                    credited_from(credited, target_entry),
                     dt_util.as_local(now_utc),
                     dso,
                     region,

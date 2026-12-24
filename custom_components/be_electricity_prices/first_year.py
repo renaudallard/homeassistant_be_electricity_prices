@@ -46,7 +46,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_REGION,
     CONF_SOLAR_REGIME,
     SOLAR_REGIME_COMPENSATION,
@@ -57,7 +56,7 @@ from .energy_meters import _bills_injection, _kwh_sensor_ids, noting_failed_read
 from .meter_daily import _measured_kwh
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .signing_card import held_signing_day
-from .signing_month import _parse_iso_date, _tariff_card_month
+from .signing_month import _tariff_card_month, credited_from
 from .snapshot_store import cached_month_card
 from .welcome_credit import (
     FirstYearVolume,
@@ -292,7 +291,7 @@ async def first_year_volume(
     # for this volume too.
     from .compare_quote import _covers_a_year, _full_year_kwh
 
-    start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    start = credited_from(snapshot, entry)
     if (
         start is None
         or not grants_a_welcome_credit(snapshot)

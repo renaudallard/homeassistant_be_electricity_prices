@@ -8585,21 +8585,29 @@ async def test_direct_debit_question_is_silent_when_the_signing_card_asks_nothin
 
 
 @pytest.mark.parametrize(
-    ("began", "asked"), [("2025-11-10", False), ("2026-03-10", True)]
+    ("dates", "asked"),
+    [
+        ({"contract_start_date": "2025-11-10"}, False),
+        ({"contract_start_date": "2026-03-10"}, True),
+        # Moved to it in March, and owed that card's from March on.
+        (
+            {"contract_start_date": "2024-11-10", "tariff_card_date": "2026-03-10"},
+            True,
+        ),
+    ],
 )
 async def test_direct_debit_question_is_silent_on_a_contract_older_than_its_product(
-    hass: HomeAssistant, freezer: Any, began: str, asked: bool
+    hass: HomeAssistant, freezer: Any, dates: dict[str, Any], asked: bool
 ) -> None:
-    """Mega's Zen Fixed has cards since February 2026. A household that moved
-    to it in March and kept the date its supply began gets no credit at all,
-    and was asked for the answer that would have it billed."""
+    """Mega's Zen Fixed has cards since February 2026. A contract signed before
+    gets no credit at all, and was asked for the answer that would have it
+    billed."""
     freezer.move_to("2026-12-24 12:00:00+01:00")
     entry = make_entry(
         supplier="mega",
         contract="mega_zen_fixed",
-        contract_start_date=began,
-        tariff_card_date="2026-03-10",
         title="Mega Zen Fixed",
+        **dates,
     )
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)

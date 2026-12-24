@@ -71,6 +71,7 @@ from custom_components.be_electricity_prices.providers.mega import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import fetch as mega_fetch
+from custom_components.be_electricity_prices.signing_month import credited_from
 from custom_components.be_electricity_prices.welcome_credit import (
     grants_a_welcome_credit,
 )
@@ -2956,7 +2957,7 @@ def test_an_sme_card_takes_its_discount_off_the_first_year() -> None:
         ("2025-05-10", None, False),
         ("2026-08-20", None, False),
         # Moved over to the pair, dated from the start of its supply.
-        ("2025-05-10", "2026-10-01", False),
+        ("2025-05-10", "2026-10-01", True),
         ("2026-10-12", None, True),
         ("2026-11-02", "2026-10-28", True),
     ],
@@ -3000,7 +3001,8 @@ async def test_an_sme_contract_older_than_the_pair_is_granted_no_discount(
 
 def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> None:
     """No name of the CDN's holds an earlier card of these products. The
-    others are read from August 2023, Dynamic in Flanders alone."""
+    others, Dynamic in Flanders among them, were sold before the first cards
+    read, August 2023's."""
     everywhere = {
         "mega_online_fixed": date(2025, 1, 1),
         "mega_pro_online_fixed": date(2025, 1, 1),
@@ -3012,11 +3014,10 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
         "mega_pro_sme_fixed": date(2026, 9, 1),
         "mega_pro_sme_flex": date(2026, 9, 1),
     }
+    contracts = EXTRACTORS["mega"].contracts
+    assert {c.first_read for c in contracts} == {date(2023, 8, 1)}
     known = {
-        (c.id, region): first
-        for c in EXTRACTORS["mega"].contracts
-        for region, first in c.first_cards
-        if first != date(2023, 8, 1)
+        (c.id, region): first for c in contracts for region, first in c.first_cards
     }
     assert known == {
         **{(c, r): first for c, first in everywhere.items() for r in REGIONS},
@@ -3029,31 +3030,71 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
 
 
 @pytest.mark.parametrize(
-    ("contract", "region", "start", "granted"),
+    ("contract", "region", "start", "signed", "since"),
     [
-        ("mega_pro_zen_fixed", "wallonia", "2025-11-03", False),
-        ("mega_pro_zen_fixed", "wallonia", "2026-02-10", True),
+        ("mega_pro_zen_fixed", "wallonia", "2025-11-03", None, None),
+        ("mega_pro_zen_fixed", "wallonia", "2026-02-10", None, "2026-02-10"),
         # Sold for longer than Mega names its cards by the day.
-        ("mega_cosy_fixed", "wallonia", "2025-01-15", True),
+        ("mega_cosy_fixed", "wallonia", "2025-01-15", None, "2025-01-15"),
         # Dynamic was sold in Flanders before the two other regions.
-        ("mega_dynamic", "wallonia", "2026-01-15", False),
-        ("mega_dynamic", "wallonia", "2026-03-01", True),
-        ("mega_dynamic", "brussels", "2025-07-15", False),
-        ("mega_dynamic", "brussels", "2025-08-01", True),
-        ("mega_dynamic", "flanders", "2024-05-01", True),
+        ("mega_dynamic", "wallonia", "2026-01-15", None, None),
+        ("mega_dynamic", "wallonia", "2026-03-01", None, "2026-03-01"),
+        ("mega_dynamic", "brussels", "2025-07-15", None, None),
+        ("mega_dynamic", "brussels", "2025-08-01", None, "2025-08-01"),
+        ("mega_dynamic", "flanders", "2024-05-01", None, "2024-05-01"),
+        # Moved over to a card of its own, dated from the start of the supply.
+        ("mega_dynamic", "brussels", "2025-06-10", "2025-08-01", "2025-08-01"),
+        ("mega_dynamic", "brussels", "2025-06-10", "2026-01-15", "2026-01-01"),
+        ("mega_dynamic", "brussels", "2025-08-01", "2025-07-01", None),
+        # A year on, the card may be the renewal of the one moved to.
+        ("mega_dynamic", "brussels", "2025-06-10", "2026-07-15", "2026-07-01"),
+        ("mega_dynamic", "brussels", "2025-06-10", "2026-08-01", None),
+        # Renewed on a product that was sold already, if only that month.
+        ("mega_dynamic", "flanders", "2024-05-01", "2026-01-15", "2024-05-01"),
+        ("mega_dynamic", "brussels", "2025-08-01", "2026-01-15", "2025-08-01"),
+        # Or longer than its cards are read.
+        ("mega_smart_fixed", "wallonia", "2022-05-01", "2026-03-01", "2022-05-01"),
+        ("mega_smart_fixed", "wallonia", "2022-05-01", None, None),
+        ("mega_smart_fixed", "wallonia", "2023-08-01", None, "2023-08-01"),
     ],
 )
-def test_a_contract_older_than_its_product_is_granted_no_credit(
-    contract: str, region: str, start: str, granted: bool
+def test_a_contract_older_than_its_product_is_credited_from_the_card_it_moved_to(
+    contract: str, region: str, start: str, signed: str | None, since: str | None
 ) -> None:
     """None is due in 2026 on a product first sold that February and paid for
     after a year: a contract that kept the date its supply began took the
-    current card's, 756 EUR on pro Zen Fixed at 10.500 kWh."""
+    current card's, 756 EUR on pro Zen Fixed at 10.500 kWh. One that typed the
+    card it moved to is owed that card's, a year from its month: 79,70 EUR in
+    August 2026 on Dynamic's of August 2025."""
+    card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
+    dates: dict[str, Any] = {} if signed is None else {"tariff_card_date": signed}
+    entry = make_entry(
+        supplier="mega",
+        contract=contract,
+        region=region,
+        contract_start_date=start,
+        **dates,
+    )
+    granted = grants_a_welcome_credit(cohort._signed_as(card, entry))
+    credited = credited_from(card, entry) if granted else None
+    assert credited == (None if since is None else date.fromisoformat(since))
+
+
+@pytest.mark.parametrize("contract", ["mega_smart_fixed", "mega_dynamic"])
+def test_a_candidate_is_credited_from_the_households_start_date(contract: str) -> None:
+    """The comparison page credits every candidate as if signed on the day the
+    household's own contract began. Mega's were counted from the card month
+    typed for that contract, 405 EUR for Smart Fixed on a supply of 2022, and
+    ranked first on it."""
     card = make_snapshot(supplier="mega", contract=contract, welcome_credit_eur=100.0)
     entry = make_entry(
-        supplier="mega", contract=contract, region=region, contract_start_date=start
+        supplier="engie",
+        contract="engie_easy_fixed",
+        region="brussels",
+        contract_start_date="2022-05-01",
+        tariff_card_date="2026-03-01",
     )
-    assert grants_a_welcome_credit(cohort._signed_as(card, entry)) is granted
+    assert credited_from(card, entry) == date(2022, 5, 1)
 
 
 async def test_pro_card_under_its_other_spelling_is_this_months() -> None:

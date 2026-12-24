@@ -55,7 +55,6 @@ from .backfill_window import (
     _stat_id,
 )
 from .const import (
-    CONF_CONTRACT_START_DATE,
     CONF_SUPPLIER,
     DAY_START,
     DOMAIN,
@@ -91,7 +90,7 @@ from .pricing import (
 from .providers import get as get_extractor
 from .providers._rates import InjectionRates
 from .providers.base import SupplierSnapshot
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -720,7 +719,7 @@ async def _accrue_cost(
     # that bills from it, for the entry's own contract, and the day an earlier
     # one began for that one, which is the window the live walk credits over.
     credit_window_start = dt_util.as_local(hours[0]).date()
-    credit_start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    credit_start = credited_from(ctx.signing, entry)
     # A lump held to what its first contract year charged, on that year's own
     # charges, as the live walk holds it.
     card = snapshot if snapshot is not None else coordinator._snapshot

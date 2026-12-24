@@ -15531,6 +15531,101 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         assert "metered" in {kw.arg for kw in call.keywords}, f"{name}:{call.lineno}"
 
 
+def test_every_caller_counts_a_credit_from_the_same_day() -> None:
+    """A welcome credit counts from the contract start date, or from the card a
+    contract moved to where its product had none yet on that day
+    (``signing_month.credited_from``). A caller reading the date itself placed
+    the 547 EUR of a Mega Zen Fixed of March 2026, supplied since October
+    2025, on 15 December 2026 rather than on 1 May 2027."""
+    import inspect
+
+    from custom_components.be_electricity_prices import (
+        backfill_cost,
+        compare_placeholders,
+        compare_quote,
+        coordinator_costs,
+        coordinator_issues,
+        first_year,
+        ytd_cost,
+        ytd_energy,
+    )
+
+    for module in (
+        backfill_cost,
+        compare_placeholders,
+        compare_quote,
+        coordinator_costs,
+        coordinator_issues,
+        first_year,
+        ytd_cost,
+        ytd_energy,
+    ):
+        source = inspect.getsource(module)
+        assert "credited_from(" in source, module.__name__
+        assert "CONF_CONTRACT_START_DATE" not in source, module.__name__
+
+
+async def test_a_credit_of_the_card_moved_to_counts_from_its_month(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Zen Fixed was first sold in February 2026. A household supplied by Mega
+    since November 2025 that took it on March's card is paid that card's
+    discount fourteen months from March, or by the day from March on where the
+    card says so, whatever day the bill is asked for."""
+    from custom_components.be_electricity_prices.const import (
+        WELCOME_CREDIT_ANNIVERSARY,
+        WELCOME_CREDIT_PRO_RATA,
+    )
+
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    entry = _entry(
+        supplier="mega",
+        contract="mega_zen_fixed",
+        contract_start_date="2025-11-03",
+        tariff_card_date="2026-03-01",
+        consumption_kwh="sensor.cons_total",
+    )
+
+    async def _fake_daily(
+        _hass: object, _entity_id: str, start: date, end: date
+    ) -> dict[date, float]:
+        return {start + timedelta(days=n): 10.0 for n in range((end - start).days + 1)}
+
+    async def credit(kind: str, asked: str, first: date, last: date) -> float:
+        freezer.move_to(f"{asked} 12:00:00+01:00")
+        stats: dict[str, float] = {}
+        with patch.object(energy_meters, "_recorder_daily_kwh", new=_fake_daily):
+            await _compute_current_year_cost(
+                hass,
+                None,  # type: ignore[arg-type]
+                make_stub_extractor(),
+                make_snapshot(
+                    supplier="mega",
+                    contract="mega_zen_fixed",
+                    welcome_credit_eur=100.0,
+                    welcome_credit_after_months=14,
+                    welcome_credit_kind=kind,
+                ),
+                entry,
+                window_start_override=first,
+                window_end=last,
+                breakdown=stats,
+            )
+        return stats["welcome_credit_eur"]
+
+    lump = WELCOME_CREDIT_ANNIVERSARY
+    year, spring = date(2026, 1, 1), date(2027, 1, 1)
+    assert await credit(lump, "2026-12-24", year, date(2026, 12, 24)) == 0.0
+    for asked in ("2027-04-15", "2027-05-20"):
+        assert await credit(lump, asked, spring, date(2027, 3, 31)) == 0.0
+    assert await credit(lump, "2027-05-20", spring, date(2027, 5, 20)) == 100.0
+    by_day = await credit(
+        WELCOME_CREDIT_PRO_RATA, "2026-12-24", year, date(2026, 12, 24)
+    )
+    # 1 March to 24 December.
+    assert by_day == pytest.approx(100.0 * 299 / 365)
+
+
 def test_the_feed_in_bonus_rides_the_first_years_export_outside_the_cap() -> None:
     """Mega adds a bonus on the first year's FEED-IN beside its ristourne:
     "Si vous injectez de l'energie ... un bonus de 1,06 c EUR/kWh ... pour

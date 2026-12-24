@@ -56,7 +56,6 @@ from .cohort import (
 from .const import (
     CONF_API_KEY,
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_KEYLESS_SPOTS,
     CONF_REGION,
     CONF_SOLAR_REGIME,
@@ -101,7 +100,7 @@ from .providers import (
 from .providers import (
     get as get_extractor,
 )
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .snapshot_months import archived_months_present
 from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
@@ -212,7 +211,7 @@ def credit_before_month(
     year's walk on every tick: 0,26 s on a per-day walk and 0,81 s on a
     per-hour one, on a Raspberry Pi.
     """
-    start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    start = credited_from(signing, entry)
     if not credit_accrued_before(signing, start, year_from, month_from):
         return 0.0
     if signing.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:

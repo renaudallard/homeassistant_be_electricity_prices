@@ -1712,7 +1712,7 @@ successful refresh:
   that credit can still reach this year's bill: it needs the contract start
   date and a card of the month you signed whose credit depends on direct
   debit, since that card's credit is the one billed. It stays quiet on a
-  contract dated before its product's first card, which is given no credit, and once
+  contract signed before its product's first card, which is given no credit, and once
   the first year's credit was paid out before 1 January (or before the day
   the year is billed from), on the wait that card states. A reduction off the
   standing charge raises it every year.

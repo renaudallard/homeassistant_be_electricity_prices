@@ -43,11 +43,12 @@ from homeassistant.config_entries import ConfigEntry
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_REGION,
     CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
 )
-from .providers import feed_in_floor_from
+from .providers import feed_in_floor_from, first_card
 from .providers.base import SupplierSnapshot
 
 
@@ -99,6 +100,38 @@ def _cohort_first_month(entry: ConfigEntry, card_month: date) -> date:
     return card_month if d is None else max(card_month, date(d.year, d.month, 1))
 
 
+def _of_own_contract(card: SupplierSnapshot, entry: ConfigEntry) -> bool:
+    """Whether ``card`` is of the contract ``entry``'s dates are about: a quote
+    carries the household's dates beside another contract's card."""
+    data = entry.data
+    return (data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)) == (
+        card.supplier,
+        card.contract,
+    )
+
+
+def credited_from(card: SupplierSnapshot, entry: ConfigEntry) -> date | None:
+    """The day the welcome credit of ``card``'s product counts from, or
+    ``None`` where none can be placed: the contract start date.
+
+    A supply older than its product (``Contract.first_cards``) moved to it
+    later, and a card month typed within the product's first year says when: a
+    household supplied by Mega since 2022 that took Zen Fixed, first sold in
+    February 2026, on March's card is owed that card's discount fourteen months
+    from March. A later card may be a renewal's, which is owed nothing.
+
+    A candidate on the comparison page is credited as if signed on the
+    household's start date, whichever supplier it is of."""
+    began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    signed = _tariff_card_month(entry)
+    if began is None or signed is None or not _of_own_contract(card, entry):
+        return began
+    first = first_card(card.supplier, card.contract, entry.data.get(CONF_REGION, ""))
+    if first <= began:
+        return began
+    return signed if first <= signed < first.replace(year=first.year + 1) else None
+
+
 def signing_month_of(data: Mapping[str, Any]) -> date | None:
     """:func:`_tariff_card_month` of an entry's settings, for a caller that
     holds them rather than the entry: the config flow's answers."""
@@ -140,11 +173,7 @@ def resolve_signed_feed_in_floor(
     inj = snap.injection
     if since is None or inj is None or inj.minimum is None:
         return snap
-    data = entry.data
-    if (data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)) != (
-        snap.supplier,
-        snap.contract,
-    ):
+    if not _of_own_contract(snap, entry):
         return snap
     signed = _tariff_card_month(entry)
     if signed is None or signed >= since:

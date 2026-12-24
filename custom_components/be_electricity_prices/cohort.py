@@ -72,7 +72,7 @@ from .const import (
     SUPPLIER_CUSTOM,
 )
 from .pricing import renewables_eur_per_kwh
-from .providers import first_card, holds_signing_card, takes_signing_rate
+from .providers import first_card_read, holds_signing_card, takes_signing_rate
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -736,16 +736,13 @@ async def signing_month_snapshot(
     for an answer nothing reads.
     """
     start = _tariff_card_month(entry)
-    if contract != entry.data.get(CONF_CONTRACT):
-        return _signed_as(current_snapshot, entry)
-    if start is None:
-        return current_snapshot
-    now = dt_util.now()
-    if start >= date(now.year, now.month, 1):
+    today = dt_util.now().date()
+    if (
+        contract != entry.data.get(CONF_CONTRACT)
+        or start is None
         # The current card IS the signing-month card.
-        return _signed_as(current_snapshot, entry)
-    if not _month_card_retrievable(
-        extractor, contract, region, start, now.date(), entry
+        or start >= today.replace(day=1)
+        or not _month_card_retrievable(extractor, contract, region, start, today, entry)
     ):
         return _signed_as(current_snapshot, entry)
     resolved = await signing_day_card(
@@ -802,20 +799,21 @@ async def signing_month_snapshot(
 
 def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
     """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
-    less its welcome credit where that was before the product had a card, by
-    the card month or by the start date (``Contract.first_cards``). A business
-    on Mega's Zen Fixed, first sold in February 2026, that kept the date its
-    supply began, November 2025, was credited December's 756 EUR."""
+    less its welcome credit where that was before the product had a card
+    (``Contract.first_cards``). A business on Mega's Zen Fixed, first sold in
+    February 2026, that kept the date its supply began, November 2025, was
+    credited December's 756 EUR. With a card of the product's first year typed,
+    the credit counts from that month (``signing_month.credited_from``)."""
     signed = _tariff_card_month(entry)
-    began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    if signed is None:  # No start date either, and the credit needs one.
+        return snapshot
     region = entry.data.get(CONF_REGION, "")
-    first = first_card(snapshot.supplier, snapshot.contract, region)
-    if any(day is not None and day < first for day in (signed, began)):
+    if signed < first_card_read(snapshot.supplier, snapshot.contract, region):
         return without_welcome_credit(snapshot)
     return _signed_in(snapshot, signed)
 
 
-def _signed_in(snapshot: SupplierSnapshot, card_month: date | None) -> SupplierSnapshot:
+def _signed_in(snapshot: SupplierSnapshot, card_month: date) -> SupplierSnapshot:
     """``snapshot``, less a welcome credit its card ties to another month.
 
     A card that names the month a contract must be signed in grants nothing
@@ -826,12 +824,9 @@ def _signed_in(snapshot: SupplierSnapshot, card_month: date | None) -> SupplierS
     9,0 c€/kWh ... au cours du mois d'octobre 2026", about 315 EUR it was never
     offered. A candidate on the compare page is credited as if signed when the
     household signed its own, so the same rule holds for it (:func:`_signed_as`).
-
-    No card month means no start date either, and the credit needs one, so
-    there is nothing to withhold.
     """
     month = snapshot.welcome_credit_signing_month
-    if month is None or card_month is None or month == card_month:
+    if month is None or month == card_month:
         return snapshot
     return without_welcome_credit(snapshot)
 

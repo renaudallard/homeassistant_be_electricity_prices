@@ -246,10 +246,13 @@ and the other from October (`_pro_pdf_urls`), so a contract signed in the first 
 October is given a discount the card listed then did not have. The live check fails if the
 listing goes back to the other edition, since that rule then needs a second date
 (`_check_mega_sme_edition`, `scripts/live_check.py`). Nothing is asked for from before
-September (`first_card`, `_mega_contracts.py`), and a contract signed earlier, or whose
-supply began earlier, is granted no discount (`Contract.first_cards`, `_signed_as` in
-`cohort.py`): there was no card of the pair then, and the current one stands in for its
-prices alone.
+September (`first_card`, `_mega_contracts.py`), and a contract signed earlier is granted
+no discount (`Contract.first_cards`, `_signed_as` in `cohort.py`): there was no card of
+the pair then, and the current one stands in for its prices alone. One that kept the date
+its supply began and typed the card it moved to, one of the product's first year, is granted
+that card's, counted from that card's month (`credited_from`, `signing_month.py`): from the
+older date it came too early. The products sold before the first card read have no first
+card there (`Contract.first_read` alone), so a card typed on one is a renewal's.
 
 Online Flex, Off-peak Flex and Off-peak Impact have no B2B card. Off-peak Fixed
 has one on file from February 2026 (`Offpeak-Bi-Fix`, then
@@ -373,9 +376,10 @@ newest, the one in force on its last day, or today for the running month:
    feed-in's (`17 15.68 5.57`), which would be read as the feed-in's, and up to July 2023
    the table holds the prices of the month before: the month's own are in the table of
    the next card, which is not read for them, where September's says in its text what
-   August settled at. A contract dated before
-   its product's first card in its region, or the first one read, is granted no welcome
-   credit, as on the SME pair (above).
+   August settled at. A contract signed before
+   its product's first card in its region (`Contract.first_cards`), or before the first
+   card read (`Contract.first_read`), is granted no welcome credit, as on the SME pair
+   (above).
 2. HEAD that name, then the name on every later day of the month, eight at a time
    (`issued_cards`, `_mega_days.py`). A name with no card under it answers 200 with a web
    page, which `head_or_raise` reports as a missing card, and a HEAD that fails any other

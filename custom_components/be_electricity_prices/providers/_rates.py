@@ -192,11 +192,15 @@ class Contract:
     # than the one its households signed: one that signed before it is
     # credited no floor (``signing_month.resolve_signed_feed_in_floor``).
     feed_in_floor_from: date | None = None
-    # The month of its first card by region, or of the first one read, where
-    # that is known. A contract signed or supplied since before it has no card
-    # of its own here, so it is granted no welcome credit of a later one
-    # (``cohort._signed_as``).
+    # The month of its first card by region, where that is known. A contract
+    # signed before it has no card of its own here, so it is granted no
+    # welcome credit of a later one (``cohort._signed_as``), and one supplied
+    # since before it is granted one from the card it moved to alone
+    # (``signing_month.credited_from``).
     first_cards: tuple[tuple[str, date], ...] = ()
+    # The month of the first card read, where the supplier has earlier ones.
+    # One signed before it is granted no welcome credit either.
+    first_read: date = date.min
     # True when some of this product's cards print an earlier year's network
     # table (``SupplierSnapshot.network_year``), so an entry on it reads its
     # area's sheet to bill those months on.

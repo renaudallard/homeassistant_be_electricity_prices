@@ -214,6 +214,17 @@ def first_card(supplier_id: str | None, contract_id: str | None, region: str) ->
     return known.get(region, date.min)
 
 
+def first_card_read(
+    supplier_id: str | None, contract_id: str | None, region: str
+) -> date:
+    """The month of the first of the product's cards in ``region`` that is
+    read: its first one, or the first the supplier's earlier ones leave
+    (``Contract.first_read``)."""
+    contract = _contract(supplier_id, contract_id)
+    read = date.min if contract is None else contract.first_read
+    return max(read, first_card(supplier_id, contract_id, region))
+
+
 def _contract(supplier_id: str | None, contract_id: str | None) -> Contract | None:
     """The registry's contract for the pair, or ``None`` for a pair it does
     not know, which the OptionsFlow can hold after a catalogue change."""

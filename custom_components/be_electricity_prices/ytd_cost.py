@@ -56,7 +56,6 @@ from .cohort import (
 )
 from .const import (
     CONF_CONTRACT,
-    CONF_CONTRACT_START_DATE,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_METER,
@@ -87,7 +86,7 @@ from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
 )
-from .signing_month import _parse_iso_date
+from .signing_month import credited_from
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -168,7 +167,7 @@ def window_welcome_credit(
     )
     return _welcome_credit_eur(
         signing,
-        _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE)),
+        credited_from(signing, entry),
         window_start,
         end,
         eligible,
@@ -431,7 +430,7 @@ async def _compute_current_year_cost(
     # that year's charges, walked by this same bill wherever the lump lands.
     signing_snapshot = await lump_held_to_first_year(
         signing_snapshot,
-        _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE)),
+        credited_from(signing_snapshot, entry),
         window_start,
         end,
         partial(
@@ -766,7 +765,7 @@ async def _compute_current_year_cost(
     injection_credit = 0.0
     # Over the contract's own first-year days alone, as the hourly walk keeps
     # them: the rate a percentage welcome credit is a share of.
-    credit_start = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    credit_start = credited_from(snapshot, entry)
     credit_component = 0.0
     credit_kwh = 0.0
     netting = _NetAllocation()
