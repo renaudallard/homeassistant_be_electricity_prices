@@ -193,8 +193,8 @@ Consequences of having no listing:
   as a freshness key would pin the snapshot for a whole month and swallow a
   mid-month re-publish. `probe` returns `None` for a pro contract and the
   24-hour TTL takes over. That includes the listed SME pair: `_find_pdf_url`
-  pins `Mega-FR-EL-B2C-`, so the listing entry those two do have is invisible
-  to the resolver anyway.
+  pins `Mega-FR-EL-B2C-`, and only a fetch reads the card the listing links for
+  those two (`_pro_card_in_force`).
 - **`discover()` cannot see them**, so a new professional product will not
   surface in the daily catalog diff -- with the SME pair the exception, since
   Mega does advertise those two. `_ContractDef.advertised` (`_mega_contracts.py`) is
@@ -367,9 +367,10 @@ fails, or when the card is another month's, so the walk falls back to the proxy
 (`mega.py`). `test_a_past_month_is_the_newest_card_mega_issued_in_it` (`test_mega.py`)
 pins the three Smart Fixed cards of April 2026.
 
-A **professional** contract skips all of that: the listing links no B2B card but the
-SME pair, so `fetch_for_month` builds the filename with `_pro_pdf_url` for the
-requested month exactly as `fetch` does (`mega.py`). Routing them through the
+A **professional** contract skips the listing: it links no B2B card but the SME pair, so
+`fetch_for_month` builds the names with `_pro_pdf_urls` for the requested month
+(`mega.py`) and asks for a card on each of its days, where `fetch` asks only for the days
+the listing shows. Routing them through the
 listing matched the residential card of the same `product_name` (`Smart Fixed` is
 shared by `mega_smart_fixed` and `mega_pro_smart_fixed`) and billed a B2B contract
 at residential rates on every archived month. Unlike `fetch`, the card archive has
@@ -848,13 +849,14 @@ half need both.
 
 ### Feed-in bonus
 
-Every card with a feed-in formula prints a bonus on the first year's export beside the
-ristourne: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
+The cards that grant the ristourne print a bonus on the first year's export beside it, all
+but Dynamic's, Smart Flex's and Smart Fixed's up to August 2024 and Online Fixed's of
+February 2025, and the same of their professional twins: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
 vous pouvez egalement beneficier d'un bonus (\*\*) de 1,06 c€/kWh (TVA de 6% incluse)
 ... pour votre injection sur le reseau de distribution pour votre premiere annee de
 souscription"*. `extract_injection_bonus` (`_mega_overlays.py`) reads it into
-`welcome_credit_injection_eur_per_kwh` on all 373 archived cards that print it and on
-none that do not: 1,06 TVAC on the residential cards, 1 HTVA on the professional ones,
+`welcome_credit_injection_eur_per_kwh` on every archived card that prints it and on
+none that does not: 1,06 TVAC on the residential cards, 1 HTVA on the professional ones,
 3,52 to 5,32 on Smart Fixed and Smart Flex. The Off-peak cards mark it `(*)` and the
 Smart cards write "visant votre injection"; the pattern takes both.
 

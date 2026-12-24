@@ -1991,9 +1991,9 @@ def test_returned_offpeak_fixed_parses_in_every_region() -> None:
 
 
 def test_returned_offpeak_fixed_has_a_professional_edition() -> None:
-    """The residential product came back WITH a B2B card, which it did not
-    have before July. It prices ex-VAT with the degressive excise schedule and
-    carries the Flemish energy fund a business connection pays."""
+    """Off-peak Fixed has a B2B card from March to October 2026. It prices
+    ex-VAT with the degressive excise schedule and carries the Flemish energy
+    fund a business connection pays."""
     snap = parse_snapshot(
         "mega_pro_offpeak_fixed",
         fixture_text("mega_pro_offpeak_fixed_v.pdf"),

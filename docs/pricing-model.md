@@ -967,8 +967,8 @@ June 2024 did; pro Cosy Flex has printed each wording in different months, which
 is parsed off the card rather than listed. The two readings are exclusive and the supplement wins: a card
 printing it is offering the rest a smaller credit, not none.
 
-Beside the ristourne every Mega card with a feed-in formula prints a bonus on the first
-year's EXPORT: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
+Beside the ristourne the Mega cards print a bonus on the first year's EXPORT, all but
+Dynamic's and a few of the oldest: *"Si vous injectez de l'energie, en regime de commercialisation contrainte,
 vous pouvez egalement beneficier d'un bonus de 1,06 c EUR/kWh (TVA de 6% incluse) ... pour
 votre injection sur le reseau de distribution pour votre premiere annee de souscription"*,
 1 c/kWh HTVA on the professional cards and up to 5,32 on Smart Flex.

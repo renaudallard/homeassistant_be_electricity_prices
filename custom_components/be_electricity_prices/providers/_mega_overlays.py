@@ -467,8 +467,8 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
     }
 
 
-# The first-year feed-in bonus printed beside the ristourne on every card with
-# a feed-in formula:
+# The first-year feed-in bonus printed beside the ristourne since March 2025,
+# on the Smart cards since September 2024 and on Dynamic's never:
 #
 #   "Si vous injectez de l'energie, en regime de commercialisation contrainte,
 #    vous pouvez egalement beneficier d'un bonus (**) de 1,06 c EUR/kWh (TVA de
