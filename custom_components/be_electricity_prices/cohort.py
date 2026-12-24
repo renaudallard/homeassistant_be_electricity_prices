@@ -796,8 +796,9 @@ async def signing_month_snapshot(
         # month", which every tick answers off the current card, as a contract
         # with nothing to retrieve is above. Nor is it where the card in hand
         # is still the signing month's own, the supplier not reached since it
-        # turned. But a signing day not read yet is not answered by its
-        # month's card, which may be another version (``signing_card``).
+        # turned. The setup path withholds it too for a signing day whose card
+        # is read right after it (``signing_card``) and may be another version
+        # than the month's, which stands in only where that read fails.
         return without_welcome_credit(current_snapshot)
     return _signed_as(current_snapshot if resolved is None else resolved, entry)
 

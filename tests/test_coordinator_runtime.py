@@ -10796,6 +10796,36 @@ async def test_an_archived_ecopower_card_is_dated_by_its_title(
 
 
 @pytest.mark.freeze_time("2026-12-15 12:00:00+01:00")
+async def test_an_older_ecopower_card_does_not_replace_the_archives(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The page could not be read for days, then lists the card before the
+    archive's for a while: taken, it moved the price back until the page
+    listed the new one."""
+    entry = make_entry(contract="power_fix_one")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    october, november, own = (
+        make_snapshot(publication_label=f"2026-{month}") for month in (10, 11, 11)
+    )
+    coord._set_snapshot(october)
+    coord._snapshot_fetched_at = dt_util.utcnow() - timedelta(days=9)
+    with _timing_out(_archive_holding({date(2026, 11, 1): november})) as fetch:
+        await coord._maybe_refresh_snapshot()
+        assert coord._snapshot_raw is november
+        fetch.side_effect = None
+        fetch.return_value = october
+        for _ in range(48):
+            freezer.tick(timedelta(hours=1))
+            await coord._maybe_refresh_snapshot()
+            assert coord._snapshot_raw is november
+        fetch.return_value = own
+        freezer.tick(timedelta(days=1))
+        await coord._maybe_refresh_snapshot()
+    assert coord._snapshot_raw is own
+
+
+@pytest.mark.freeze_time("2026-12-15 12:00:00+01:00")
 @pytest.mark.parametrize(
     ("contract", "ends"),
     [("power_fix_one", date(2026, 12, 31)), ("power_fix", date(2026, 10, 31))],

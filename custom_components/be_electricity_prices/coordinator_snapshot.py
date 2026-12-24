@@ -128,28 +128,36 @@ def _month_now() -> tuple[int, int]:
     return today.year, today.month
 
 
+def _ends(
+    card: SupplierSnapshot, other: SupplierSnapshot
+) -> tuple[date | None, date | None]:
+    """The day each of two cards ends, by the date it states or else the
+    month its title names (``card_valid_until``). Ecopower's say neither and
+    go by their titles, "2026-11" (``iso_month``), and ``None`` is a card that
+    cannot be dated beside the other."""
+    one, two = (
+        card_valid_until(c.valid_until, c.publication_label) for c in (card, other)
+    )
+    if one is None and two is None:
+        one, two = (iso_month(c.publication_label) for c in (card, other))
+    return one, two
+
+
 def _newer_card(
     archived: ArchivedCard, held: SupplierSnapshot, schema: int, read_on: str
 ) -> bool:
     """Whether the archive's card takes the place of ``held``, which the
     parser of ``schema`` read and the supplier last confirmed on the day
     ``read_on`` (``_SnapshotMixin._card_read_on``). It does when it ends
-    later, each by the date it states or else the month its title names
-    (``card_valid_until``). One that ends the same day does when a newer
-    parser read it, or when it is another edition the archive filed on a later
-    day: Bolt's Plenty of November 2026 came out on the 2nd with a yearly fee
-    of 11,88 EUR and again on the 3rd with 47,88. Ecopower's cards say neither
-    and go by their titles, "2026-11" (``iso_month``). Any other card that
-    cannot be dated is not taken over one held, nor another over it."""
-    card = archived.snapshot
-    mine = card_valid_until(card.valid_until, card.publication_label)
-    theirs = card_valid_until(held.valid_until, held.publication_label)
-    if mine is None and theirs is None:
-        mine = iso_month(card.publication_label)
-        theirs = iso_month(held.publication_label)
+    later. One that ends the same day does when a newer parser read it, or
+    when it is another edition the archive filed on a later day: Bolt's Plenty
+    of November 2026 came out on the 2nd with a yearly fee of 11,88 EUR and
+    again on the 3rd with 47,88. A card that cannot be dated is not taken over
+    one held, nor another over it."""
+    mine, theirs = _ends(archived.snapshot, held)
     if mine is None or theirs is None:
         return False
-    again = archived.seen_on > read_on and card != held
+    again = archived.seen_on > read_on and archived.snapshot != held
     return (mine, archived.schema_version, again) > (theirs, schema, False)
 
 
@@ -746,8 +754,7 @@ class _SnapshotMixin:
         held = self._snapshot_raw
         if held is None or self._shared_key() != self._supplier_tuple:
             return False
-        ours = card_valid_until(held.valid_until, held.publication_label)
-        theirs = card_valid_until(card.valid_until, card.publication_label)
+        ours, theirs = _ends(held, card)
         if ours is None or theirs is None:
             return False
         return theirs < min(ours, dt_util.now().date())
