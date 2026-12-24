@@ -85,11 +85,12 @@ under its own first day. A past month
 is the card in force on its last day (`card_on_last_day`, `providers/_bolt_days.py`): a card naming days that end before the
 month does is passed over for its `_2` reissue, which is what the fetch read as the month ended.
 The card archive's March 2026 row is the reissue as well (since 9 December 2026), so a contract signed
-that month is billed 15,61 c€/kWh with the archive on or off, and one signed from the 1st to the 13th
-needs the box below.
+that month for a later start is billed 15,61 c€/kWh with the archive on or off, and one signed from the
+1st to the 13th needs the box below.
 
 A household that ticks 'The "Tariff card month" field holds the day I signed' has its signing card read by that
-day instead (`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
+day instead, and one that does not by the day its supply began, where that is in the signing month
+(`fetch_on_day`, `bolt.py`; `card_on_day`, `providers/_bolt_days.py`). Only a month whose
 card Bolt reissued has an answer: its `_2` card is read first, a 404 or 410 meaning the month has one card
 and answering None, an answer the store keeps. Any other failure raises (a web page served in a card's
 place, a card that does not read, the card found failing to parse or naming another month), so the

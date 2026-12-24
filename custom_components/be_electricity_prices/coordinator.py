@@ -394,7 +394,7 @@ class BePricesCoordinator(
         # cannot do without, because that tick is what the config flow's final
         # step is waiting on.
         self._year_spots_deferred = True
-        # And for the card of the day the entry signed, where it names one.
+        # And for the card of the day the entry signed on or by.
         # See _schedule_signing_day.
         self._signing_day_deferred = True
         # Same deal for the archived tariff cards the year-to-date walk bills

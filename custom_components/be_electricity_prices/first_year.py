@@ -132,9 +132,9 @@ async def first_year_charges(
         ),
         walk.get("spp_weights"),
         walk.get("cached_only", False),
-        # The card of the day the contract was signed, which prices each
-        # month of it where the entry names the day: read after the year
-        # closed, it moves what the year cost.
+        # The card of the day the contract was signed on or by, which prices
+        # each month of it: read after the year closed, it moves what the
+        # year cost.
         None
         if signed is None
         else held_signing_day(

@@ -29,10 +29,11 @@ A supplier that issued more than one card within a month
 (``SupplierExtractor.fetch_on_day``) signed its customers on different cards
 in that month: Bolt's fixed card of March 2026 is 12,98 c/kWh up to the 13th
 and 15,61 from the 14th. A household that says its tariff card date is the
-day it signed (``CONF_SIGNED_ON_CARD_DATE``) is priced on the card in force
-that day once that month has closed; while it runs, the month's card is the
-current one, a reissue included. Every other entry, and every month with one
-card, takes the month's card exactly as before (``month_card``).
+day it signed (``CONF_SIGNED_ON_CARD_DATE``), or whose supply began in the
+signing month, is priced on the card in force that day (``signing_day_of``)
+once that month has closed; while it runs, the month's card is the current
+one, a reissue included. Every other entry, and every month with one card,
+takes the month's card (``month_card``).
 
 The day's row lives in the month cache under the day's key, "YYYY-MM-DD"
 beside the months' "YYYY-MM", so eviction drops it with them, and the entry's
@@ -93,8 +94,8 @@ def _signing_day(
     entry: ConfigEntry | None,
     start: date,
 ) -> date | None:
-    """The day ``entry`` signed ``contract`` on, where that day picks its
-    signing card: the entry's own contract, a supplier that reads cards by
+    """The day ``entry`` signed ``contract`` on or by, where that day picks
+    its signing card: the entry's own contract, a supplier that reads cards by
     day, a day in the signing month ``start``, and a month that has closed,
     since the running month's card is the current one."""
     day = None if entry is None else signing_day_of(entry.data)

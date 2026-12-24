@@ -270,6 +270,7 @@ then, and the TTL takes over. `fetch_for_month` reads a month as the listing sho
 it closed, the version in force on its last day, or today's in the running month, and the
 first version's uploads where it has none; an index that cannot be read raises there too,
 so the month cache asks again. `fetch_on_day` (`EXTRACTOR.fetch_on_day`) gives the card a household signed on,
+by the day it says or else the day its supply began in that month,
 for a month with a later version: the first before its day, else the one in force; a
 month with one version answers None, so its card stands, and a failure raises, so the
 signing day is asked again. The day printed beside a later version's product name

@@ -56,19 +56,25 @@ def _extractor(on_day: Any = None) -> Any:
     )
 
 
-def _entry(day: str = "2026-03-20", *, signed: bool = True, **extra: Any) -> Any:
+def _entry(day: str | None = "2026-03-20", *, signed: bool = True, **extra: Any) -> Any:
     data: dict[str, Any] = {
         "supplier": "bolt",
         "contract": "bolt_fix",
         "region": "wallonia",
         "dso": "ores",
         "meter": "mono",
-        CONF_TARIFF_CARD_DATE: day,
         **extra,
     }
+    if day is not None:
+        data[CONF_TARIFF_CARD_DATE] = day
     if signed:
         data[CONF_SIGNED_ON_CARD_DATE] = True
     return MockConfigEntry(domain=DOMAIN, data=data)
+
+
+def _began(start: str, day: str | None = None) -> Any:
+    """An entry that types when its supply began and not the day it signed."""
+    return _entry(day, signed=False, contract_start_date=start)
 
 
 async def _day_card(hass: HomeAssistant, extractor: Any, entry: Any, **kw: Any) -> Any:
@@ -77,12 +83,59 @@ async def _day_card(hass: HomeAssistant, extractor: Any, entry: Any, **kw: Any) 
     )
 
 
-def test_the_day_counts_only_with_the_box_ticked() -> None:
+def test_the_day_signed_is_the_one_typed_or_the_start_of_supply() -> None:
     """The tariff card date has always been any day of its month: its day is
-    the signing day only where the household says so."""
-    assert signing_day_of(_entry().data) == date(2026, 3, 20)
+    the signing day only where the household says so. Where it does not, the
+    day its supply began is the last it can have signed on."""
+    signed = _entry("2026-03-20", contract_start_date="2026-03-05")
+    assert signing_day_of(signed.data) == date(2026, 3, 20)
+    began = _began("2026-03-05", "2026-03-20")
+    assert signing_day_of(began.data) == date(2026, 3, 5)
     assert signing_day_of(_entry(signed=False).data) is None
     assert signing_day_of({CONF_SIGNED_ON_CARD_DATE: True}) is None
+
+
+@pytest.mark.parametrize(
+    ("entry", "billed"),
+    [
+        (_began("2026-03-01"), FIRST),
+        (_began("2026-03-13", "2026-03-31"), FIRST),
+        (_began("2026-03-14"), REISSUE),
+        (_entry("2026-03-14", contract_start_date="2026-03-01"), REISSUE),
+        (_entry("2026-03-13", contract_start_date="2026-04-01"), FIRST),
+        (_began("2026-04-01", "2026-03-01"), REISSUE),
+    ],
+    ids=[
+        "began on the 1st",
+        "began on the first card's last day",
+        "began on the reissue's day",
+        "signed after moving in",
+        "signed on the first card for April",
+        "began in April, on March's card",
+    ],
+)
+async def test_a_card_issued_after_supply_began_is_not_the_one_signed(
+    hass: HomeAssistant, freezer: Any, entry: Any, billed: Any
+) -> None:
+    """Without the day it signed, a supply that began on 1 March was billed the
+    month's card, which came out on the 14th. The month's stands for a supply
+    that began in a later month: nothing says on which of them it signed."""
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+
+    async def on_day(*args: Any) -> Any:
+        return FIRST if args[-1] < date(2026, 3, 14) else REISSUE
+
+    with patch.object(cohort, "month_card", AsyncMock(return_value=REISSUE)):
+        legs = await cohort._cohort_legs(
+            hass,
+            MagicMock(),
+            _extractor(on_day),
+            "bolt_fix",
+            "wallonia",
+            entry,
+            make_snapshot(energy=FixedRates(single=0.2)),
+        )
+    assert legs.energy == billed.energy
 
 
 @pytest.mark.parametrize(
@@ -91,15 +144,26 @@ def test_the_day_counts_only_with_the_box_ticked() -> None:
         (_entry(signed=False), "bolt_fix"),
         (_entry(), "bolt_plenty_fix"),
         (_entry("2026-12-02"), "bolt_fix"),
+        (_began("2026-12-02", "2026-12-02"), "bolt_fix"),
+        (_began("2026-04-01", "2026-03-20"), "bolt_fix"),
+        (_began("2025-03-20", "2026-03-20"), "bolt_fix"),
     ],
-    ids=["box not ticked", "another contract", "running month"],
+    ids=[
+        "box not ticked",
+        "another contract",
+        "running month",
+        "began in the running month",
+        "began the month after",
+        "renewed on that month's card",
+    ],
 )
 async def test_no_day_is_read_where_none_picks_the_card(
     hass: HomeAssistant, freezer: Any, entry: Any, contract: str
 ) -> None:
     """No day named, a contract that is not the entry's own (a candidate on
-    the comparison page) or a day in the running month, whose card is the
-    current one: nothing is read by the day."""
+    the comparison page), a day in the running month, whose card is the
+    current one, or a supply that began in another month than the card's:
+    nothing is read by the day."""
     freezer.move_to("2026-12-10 12:00:00+01:00")
     on_day = AsyncMock(return_value=REISSUE)
     start = date(2026, 12, 1) if "12-02" in entry.data[CONF_TARIFF_CARD_DATE] else MARCH
@@ -379,8 +443,17 @@ async def test_a_day_card_read_after_the_first_year_closed_prices_it_again(
     assert walked.await_count == 2
 
 
+@pytest.mark.parametrize(
+    ("entry", "day"),
+    [(_entry(), "2026-03-20"), (_began("2026-03-05"), "2026-03-05")],
+    ids=["day signed", "start of supply"],
+)
 async def test_the_coordinator_keeps_the_day_s_card_across_a_restart(
-    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant,
+    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    entry: Any,
+    day: str,
 ) -> None:
     """Saved under ``signing_cards`` beside the month cards and restored on
     load, so a restart reads none of the supplier's PDFs again."""
@@ -390,7 +463,7 @@ async def test_the_coordinator_keeps_the_day_s_card_across_a_restart(
     )
 
     freezer.move_to("2026-12-10 12:00:00+01:00")
-    extractor, entry = _extractor(AsyncMock(return_value=REISSUE)), _entry()
+    extractor = _extractor(AsyncMock(return_value=REISSUE))
     monkeypatch.setitem(signing_card.EXTRACTORS, "bolt", extractor)
     entry.add_to_hass(hass)
     await _day_card(hass, extractor, entry)
@@ -402,18 +475,21 @@ async def test_the_coordinator_keeps_the_day_s_card_across_a_restart(
 
     with patch.object(coord._store, "async_save", new=save):
         await coord._save_persistent()
-    assert list(saved["signing_cards"]) == ["2026-03-20"]
+    assert list(saved["signing_cards"]) == [day]
 
     cache = _monthly_snapshots(hass)
     cache.clear()
     restored = BePricesCoordinator(hass, entry)
     with patch.object(restored._store, "async_load", AsyncMock(return_value=saved)):
         await restored.async_load_persistent()
-    assert cache[("bolt", "bolt_fix", "wallonia", "2026-03-20")] == REISSUE
+    assert cache[("bolt", "bolt_fix", "wallonia", day)] == REISSUE
 
 
+@pytest.mark.parametrize(
+    "entry", [_entry(), _began("2026-03-20")], ids=["day signed", "start of supply"]
+)
 async def test_setup_s_first_tick_reads_no_day_and_the_next_one_prices_it(
-    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch, entry: Any
 ) -> None:
     """Setup waits on the first tick, and finding a day's card can mean
     reading several of the supplier's PDFs: that tick prices the month's
@@ -431,7 +507,6 @@ async def test_setup_s_first_tick_reads_no_day_and_the_next_one_prices_it(
     monkeypatch.setitem(
         EXTRACTORS, "bolt", replace(EXTRACTORS["bolt"], fetch_on_day=on_day)
     )
-    entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
     coord._snapshot = make_snapshot(

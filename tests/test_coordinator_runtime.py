@@ -8672,6 +8672,10 @@ async def test_the_tick_asks_about_direct_debit_off_the_signing_card_as_parsed(
     _monthly_snapshots(hass)[("mega", "mega_cosy_flex", "wallonia", "2026-02")] = (
         _mega_ristourne_card()
     )
+    # Mega had one card that month, as answered for the day supply began.
+    _monthly_snapshots(hass)[("mega", "mega_cosy_flex", "wallonia", "2026-02-01")] = (
+        None
+    )
     coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
     coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
 

@@ -619,10 +619,12 @@ dropped rather than billed on the new card.
    in force that day once that month is over (while it runs, on the month's
    current card), which differs only in a month the supplier reissued its
    card in. Bolt's fixed cards of March 2026 are 12,98 c/kWh up to the 13th
-   and 15,61 from the 14th; unticked, a March signer gets the second, in force
-   on the month's last day, so tick it if you signed from the 1st to the
-   13th. Bolt's variable cards are
-   not read by the day. EnergyVision put its Flemish 1.800 kWh card of
+   and 15,61 from the 14th. Unticked, a contract whose supply started in the
+   card's month gets the card in force on its start date, the last day it can
+   have been signed on: the first for a start on 5 March. One signed for a later
+   start gets the month's last card, so tick it if you signed from the 1st to
+   the 13th of March for April. Bolt's variable cards are not read by the day.
+   EnergyVision put its Flemish 1.800 kWh card of
    December 2026 up again for the households signing from the 4th, its
    welcome discount 0 EUR where the first version's is 35; a month's card is
    the version in force on its last day, and today's the one in force today.
@@ -1799,13 +1801,13 @@ successful refresh:
 ### `be_electricity_prices.refresh` service
 
 Reads the supplier's card, the month cards of the present contract, the
-card of the day you signed on where you named that day, **and today's and
-tomorrow's** ENTSO-E prices again, for every loaded entry or only the one
-`entry_id` names. A month stays billed on the card held for it until the new one
-is read. With the card archive box off only your supplier is asked, so a card
-the archive gave may stay as it is. Handy after a tariff card
-update or to clear a transient fetch error without waiting for the next
-hourly tick. Only an administrator can call it, as with the backfill below; an
+card of the day you signed or started on where it is read by the day (Bolt,
+EnergyVision and Mega), **and today's and tomorrow's** ENTSO-E prices again,
+for every loaded entry or only the one `entry_id` names. A month stays billed on
+the card held for it until the new one is read. With the card archive box off
+only your supplier is asked, so a card the archive gave may stay as it is. Handy
+after a tariff card update or to clear a transient fetch error without waiting
+for the next hourly tick. Only an administrator can call it, as with the backfill below; an
 automation can too.
 
 Asking Home Assistant to update one of the entry's entities fetches nothing

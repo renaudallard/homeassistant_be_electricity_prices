@@ -429,7 +429,9 @@ month is asked for.
 
 A household that ticks 'The "Tariff card month" field holds the day I signed' has its
 signing card read by that day (`fetch_on_day`, `mega.py`): the newest card issued on it or
-before, in its month. Smart Fixed of April 2026 signed from the 1st to the 21st is at
+before, in its month. One that does not tick it has it read by the day its supply began,
+where that is in the signing month: a card issued later cannot be the one it signed.
+Smart Fixed of April 2026 signed from the 1st to the 21st is at
 18,40 c/kWh and from the 22nd at 17,12, which is what the month's own card says. The names
 come from the same lookup as a month's (`_archive_pdf_urls`), the month the listing still
 shows included, since a day is only ever asked of a month that has closed. A month with one

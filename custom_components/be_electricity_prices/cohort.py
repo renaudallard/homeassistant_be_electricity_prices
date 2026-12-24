@@ -399,8 +399,8 @@ async def _cohort_legs(
     if start < this_month and _month_card_retrievable(
         extractor, contract, region, start, now.date(), entry
     ):
-        # The card of the day signed, where the entry names it and the month
-        # had more than one; the month's own otherwise.
+        # The card of the day signed on or by, where the month had more than
+        # one; the month's own otherwise.
         snap_start = await signing_day_card(
             hass,
             session,

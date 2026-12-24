@@ -324,8 +324,8 @@ class _PersistMixin:
                     restored,
                     self.entry.entry_id,
                 )
-        # The card of the day the contract was signed, where the entry names
-        # it (``signing_card``), behind the same gate.
+        # The card of the day the contract was signed on or by
+        # (``signing_card``), behind the same gate.
         stored_days = stored.get("signing_cards")
         if isinstance(stored_days, dict) and not tuple_mismatch:
             restore_signing_rows(self.hass, *self._supplier_tuple, stored_days)

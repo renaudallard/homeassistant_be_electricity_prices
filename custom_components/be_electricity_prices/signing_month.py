@@ -160,12 +160,16 @@ def signing_month_of(data: Mapping[str, Any]) -> date | None:
 
 
 def signing_day_of(data: Mapping[str, Any]) -> date | None:
-    """The day the household signed, where its settings say the tariff card
-    date is that day (``CONF_SIGNED_ON_CARD_DATE``), else ``None``: any day
-    of the month then names the month's card, as it always has."""
-    if not data.get(CONF_SIGNED_ON_CARD_DATE):
-        return None
-    return _parse_iso_date(data.get(CONF_TARIFF_CARD_DATE))
+    """The last day the household can have signed on: the tariff card date
+    where its settings say that is the day (``CONF_SIGNED_ON_CARD_DATE``), else
+    the day its supply began, or ``None`` with neither. A card issued later in
+    the month cannot be the one it signed: with a start on 1 March 2026 alone,
+    Mega's Cosy Fixed was priced on the card of the 12th, 17,20 c/kWh for
+    14,67."""
+    signed = data.get(CONF_SIGNED_ON_CARD_DATE)
+    return _parse_iso_date(
+        data.get(CONF_TARIFF_CARD_DATE if signed else CONF_CONTRACT_START_DATE)
+    )
 
 
 def resolve_signed_feed_in_floor(
