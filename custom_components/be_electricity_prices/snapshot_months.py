@@ -447,20 +447,24 @@ def month_card_failed(
     is a fact about the month, and while a failed read waits out its marker,
     which is not: the archive may well hold it half an hour later. The live
     walk heals on its own next tick; a caller that keeps what it priced (the
-    backfill) must tell the two apart, and only the caches can. A cached row,
-    a card or ``None``, is an answer; a fresh failure marker with no row is a
-    failed read. ``entry``'s month no archive holds also waits for the card
-    its stand-in's feed-in settles on (``snapshot_feed_in.reference_failed``).
+    backfill) must tell the two apart, and only the caches can. A cached card
+    is an answer; a fresh failure marker without one is a failed read, a "no
+    card" asked again included. ``entry``'s month no archive holds also waits
+    for the card its stand-in's feed-in settles on
+    (``snapshot_feed_in.reference_failed``).
     """
     key = _month_key(supplier, contract, region, year_month)
-    if key in _monthly_snapshots(hass):
-        return (
-            entry is not None
-            and _monthly_snapshots(hass)[key] is None
-            and reference_failed(hass, supplier, contract, region, year_month, entry)
-        )
+    cache = _monthly_snapshots(hass)
+    if cache.get(key) is not None:
+        return False
     failed_at = _monthly_failed_fetches(hass).get(key)
-    return failed_at is not None and dt_util.utcnow() - failed_at < _MONTHLY_FAILURE_TTL
+    if failed_at is not None and dt_util.utcnow() - failed_at < _MONTHLY_FAILURE_TTL:
+        return True
+    return (
+        key in cache
+        and entry is not None
+        and reference_failed(hass, supplier, contract, region, year_month, entry)
+    )
 
 
 def nearer_card_not_read(
@@ -496,8 +500,8 @@ def month_card_cached(
     hass: HomeAssistant, supplier: str, contract: str, region: str, year_month: date
 ) -> bool:
     """Whether the month cache holds an answer for this month: its card, or
-    ``None`` for a month no archive has. Either is final, so a caller under
-    ``cached_only`` can tell it from a row that was simply never fetched."""
+    ``None`` for a month no archive has. Either stands until the next one, so
+    a caller can tell it from a month never read."""
     return _month_key(supplier, contract, region, year_month) in _monthly_snapshots(
         hass
     )
@@ -714,47 +718,49 @@ async def _month_row(
 
     held: SupplierSnapshot | None = None
     held_at: datetime | None = None
-    if cache_key in cache and unasked(cache[cache_key]):
-        cache.pop(cache_key, None)
-        fetched_at.pop(cache_key, None)
     if cache_key in cache:
         row = cache[cache_key]
         stamped = fetched_at.get(cache_key)
         close = _belgian_close(stamped, year_month)
-        if (
-            cached_only
-            or (
-                close is None
-                and stamped != MONTH_ROW_RECALLED
-                and not _asked_while_it_ran(stamped, year_month, today)
-                and not _month_row_is_provisional(row, year_month, today)
-            )
-            or (
-                stamped is not None
-                and dt_util.utcnow() - stamped < _MONTHLY_PROVISIONAL_TTL
-                and not _asked_while_it_ran(stamped, year_month, today)
-                and (close is None or dt_util.utcnow() < close)
+        ran = _asked_while_it_ran(stamped, year_month, today)
+        if cached_only or (
+            not unasked(row)
+            and not ran
+            and (
+                (
+                    close is None
+                    and stamped != MONTH_ROW_RECALLED
+                    and not _month_row_is_provisional(row, year_month, today)
+                )
+                or (
+                    stamped is not None
+                    and dt_util.utcnow() - stamped < _MONTHLY_PROVISIONAL_TTL
+                    and (close is None or dt_util.utcnow() < close)
+                )
             )
         ):
             # A caller that cannot fetch keeps the row it has, expired or not: dropping
             # it here would forfeit a month it is already holding and hand back the
             # current card in its place.
             return row
-        if row is not None and failed_lately():
-            # Its re-ask failed just now: it bills until the next one.
-            return row
-        # Provisional and past its TTL: drop the row and re-ask. Without this a supplier
+        # Provisional and past its TTL: re-ask. Without this a supplier
         # correcting the running month's card moved current_price within a day while the
         # year-to-date and every backfilled row kept billing the vintage first cached at
         # startup, and a month whose card had not published yet stayed "no archive" for
         # the life of the HA process even after the card appeared. One asked while its
         # month was still running is re-asked once that month has closed, whatever its
         # age, a plain card too: the supplier may have replaced it later on the last
-        # day. A card is held until an answer comes, so a failed re-ask keeps
-        # billing the month on its own card rather than on the current one.
-        held, held_at = row, stamped
-        cache.pop(cache_key, None)
-        fetched_at.pop(cache_key, None)
+        # day. The row stays in the cache until an answer comes: a failed re-ask,
+        # a cancelled one and a reader that never fetches all keep billing the
+        # month as before. All but a "no card" of the month while it ran, which
+        # says nothing of the closed one.
+        if row is None and ran and stamped != MONTH_ROW_RECALLED:
+            del cache[cache_key]
+            fetched_at.pop(cache_key, None)
+        elif failed_lately():
+            return row
+        else:
+            held, held_at = row, stamped
     if extractor.id == SUPPLIER_CUSTOM:
         # Assembled from the entry rather than published: no archive holds
         # a card for it, whatever the month, so this row is never provisional.
@@ -773,23 +779,17 @@ async def _month_row(
     if failed_lately():
         return None
     gen_at_entry = _month_generation(hass, cache_key)
-
-    def keep_held() -> SupplierSnapshot | None:
-        """The card held over a re-ask that failed, put back with its stamp
-        so it bills its month while the failure marker runs."""
-        if held is not None and _month_generation(hass, cache_key) == gen_at_entry:
-            cache[cache_key] = held
-            if held_at is not None:
-                fetched_at[cache_key] = held_at
-        return held
-
     async with _monthly_lock(hass, cache_key):
         # Re-check under the lock so the second waiter doesn't repeat
-        # what the first just did.
-        if cache_key in cache and not unasked(cache[cache_key]):
+        # what the first just did: its answer carries a new stamp.
+        if (
+            cache_key in cache
+            and fetched_at.get(cache_key) != held_at
+            and not unasked(cache[cache_key])
+        ):
             return cache[cache_key]
         if failed_lately():
-            return keep_held()
+            return held
         fetch_failed = False
         archive_failed = False
         snap: SupplierSnapshot | None = None
@@ -867,7 +867,7 @@ async def _month_row(
             fetch_failed = True
         if fetch_failed:
             failed[cache_key] = dt_util.utcnow()
-            snap = keep_held()
+            snap = held
         elif snap is None and not _month_row_is_provisional(held, year_month, today):
             # A closed month's card asked for once more and no longer offered
             # is still the card of its month.

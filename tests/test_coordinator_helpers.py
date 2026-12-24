@@ -27,7 +27,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import calendar
+import contextlib
 import json
 import logging
 from collections.abc import Mapping
@@ -152,6 +154,7 @@ from custom_components.be_electricity_prices.snapshot_store import (
     _monthly_failed_fetches,
     _monthly_fetched_at,
     _monthly_snapshots,
+    cached_month_card,
 )
 from custom_components.be_electricity_prices.spot_stats import (
     _bucket_by_local_month,
@@ -6064,6 +6067,130 @@ async def test_a_provisional_row_whose_re_ask_fails_still_bills_its_month(
         freezer.move_to("2026-12-03 14:00:00+01:00")
         assert await _ask() is settled
         assert github.await_count == 3
+
+
+async def test_a_month_card_stays_held_while_it_is_asked_again(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The card was taken out of the cache for as long as the archive took to
+    answer: another entry on the contract found no card for the month, and an
+    update cancelled meanwhile, by a reload, lost it for good. Two entries
+    asking at once still read it once."""
+    november = replace(_archive_snapshot("2026-11"), provisional=True)
+    settled = _archive_snapshot("2026-11-settled")
+    current = _archive_snapshot("current")
+    extractor = SupplierExtractor(
+        id="test", label="Test", contracts=(), fetch=AsyncMock()
+    )
+    asked = asyncio.Event()
+    answer = asyncio.Event()
+    calls = 0
+
+    async def _slow(*_a: object, **_kw: object) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return _archive_row(november)
+        asked.set()
+        await answer.wait()
+        return _archive_row(settled)
+
+    _monthly_snapshots(hass).clear()
+    _monthly_fetched_at(hass).clear()
+    _monthly_failed_fetches(hass).clear()
+    month = date(2026, 11, 1)
+
+    async def _ask() -> SupplierSnapshot:
+        return await _snapshot_for_month(
+            hass, MagicMock(), extractor, "test", "flanders", month, current
+        )
+
+    def _held() -> SupplierSnapshot | None:
+        return cached_month_card(hass, "test", "test", "flanders", month)
+
+    with patch.object(snapshot_months, "_archived_card_from_github", _slow):
+        freezer.move_to("2026-12-02 12:00:00+01:00")
+        assert await _ask() is november
+        freezer.move_to("2026-12-03 13:00:00+01:00")
+        first = asyncio.create_task(_ask())
+        await asked.wait()
+        assert _held() is november
+        first.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await first
+        assert _held() is november
+        asked.clear()
+        both = [asyncio.create_task(_ask()) for _ in range(2)]
+        await asked.wait()
+        answer.set()
+        assert await asyncio.gather(*both) == [settled, settled]
+        assert _held() is settled
+        assert calls == 3
+
+
+async def test_a_no_card_answer_stands_while_it_is_asked_again(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A month no archive holds is asked again every day and after a refresh,
+    and stays answered while that read fails, a failed read all the same for a
+    caller that keeps what it prices. A "no card" given while the month still
+    ran says nothing of the closed month, and goes."""
+    from custom_components.be_electricity_prices.snapshot_months import (
+        month_card_cached,
+        month_card_failed,
+    )
+    from custom_components.be_electricity_prices.snapshot_store import (
+        recall_monthly_rows,
+    )
+
+    tup = ("test", "test", "flanders")
+    fetch_for_month = AsyncMock(return_value=None)
+    extractor = SupplierExtractor(
+        id="test",
+        label="Test",
+        contracts=(),
+        fetch=AsyncMock(),
+        fetch_for_month=fetch_for_month,
+    )
+    october = _archive_snapshot("2026-10")
+    archive = AsyncMock(return_value=None)
+
+    async def _ask(month: date) -> SupplierSnapshot | None:
+        return await snapshot_months.month_card(
+            hass, MagicMock(), extractor, "test", "flanders", month
+        )
+
+    def _state(month: date) -> tuple[bool, bool]:
+        return month_card_cached(hass, *tup, month), month_card_failed(
+            hass, *tup, month
+        )
+
+    closed, running = date(2026, 10, 1), date(2026, 11, 1)
+    with patch.object(snapshot_months, "_archived_card_from_github", archive):
+        freezer.move_to("2026-11-30 23:00:00+01:00")
+        assert await _ask(closed) is None
+        assert await _ask(running) is None
+        assert _state(closed) == _state(running) == (True, False)
+
+        archive.side_effect = TimeoutError
+        freezer.move_to("2026-12-02 00:30:00+01:00")
+        assert await _ask(closed) is None
+        assert await _ask(running) is None
+        assert _state(closed) == (True, True)
+        assert _state(running) == (False, True)
+
+        # A refresh asks at once, and its read fails as well.
+        recall_monthly_rows(hass, tup)
+        asked = archive.await_count
+        assert await _ask(closed) is None
+        assert archive.await_count == asked + 1
+        assert _state(closed) == (True, True)
+
+        archive.side_effect = None
+        archive.return_value = _archive_row(october)
+        freezer.tick(timedelta(minutes=31))
+        assert await _ask(closed) is october
+        assert _state(closed) == (True, False)
 
 
 async def test_a_row_asked_while_its_month_ran_is_asked_again_once_it_closed(
@@ -17635,6 +17762,15 @@ async def test_a_cold_tick_credits_a_signing_month_the_archive_has_no_card_for(
     warm = await _signed(False)
     assert warm.welcome_credit_eur == pytest.approx(35.0)
     assert cold.welcome_credit_eur == pytest.approx(35.0)
+
+    # Asked again a day later, when the archive does not answer: still 35 EUR.
+    freezer.tick(timedelta(hours=25))
+    with patch.object(
+        snapshot_months, "_archived_card_from_github", AsyncMock(side_effect=OSError)
+    ) as archive:
+        warm = await _signed(False)
+    assert archive.await_count == 1
+    assert warm.welcome_credit_eur == pytest.approx(35.0)
 
 
 def test_annual_volume_precedence_puts_a_typed_figure_above_a_scaled_one() -> None:
