@@ -711,7 +711,7 @@ async def fetch_on_day(
 ) -> SupplierSnapshot | None:
     """The card in force on ``day``, for a month Mega issued more than one card
     in, or None where the month's own lookup answers: a month with one card, or
-    with none on file, as before October 2023.
+    with none on file.
 
     None is kept for good, so any failure raises and the day is asked again, a
     card that does not read included, and so does a product the listing has

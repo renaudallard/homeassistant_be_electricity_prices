@@ -530,21 +530,20 @@ async def test_a_day_of_the_month_the_listing_still_shows_is_read(freezer: Any) 
     assert snap.source_url == _CDN + april.format("01")
 
 
-async def test_a_month_before_megas_first_card_is_told_from_a_site_down(
+async def test_a_month_without_a_card_is_told_from_a_site_down(
     freezer: Any,
 ) -> None:
-    """Mega files nothing from before October 2023, and a product only from
-    its first month: such a month is answered by its own lookup, which finds
-    nothing either. A site answering every name with a web page looks the
-    same but for the card the listing links, and that one is asked again."""
+    """A month Mega files no card for is answered by its own lookup, which
+    finds nothing either. A site answering every name with a web page looks
+    the same but for the card the listing links, and that one is asked again."""
     freezer.move_to("2026-06-15 12:00:00+02:00")
     listed = "B2C-WL-062026-Smart0106-Fixed.pdf"
-    old = ["B2C-WL-052023-Smart0105-Fixed.pdf", "B2C-WL-052023-Smart-Fixed.pdf"]
+    old = ["B2C-WL-112023-Smart0111-Fixed.pdf", "B2C-WL-112023-Smart-Fixed.pdf"]
     with _cdn({listed: "a card"}, listed) as cdn:
-        assert await _signed(date(2023, 5, 20)) is None
+        assert await _signed(date(2023, 11, 20)) is None
     assert cdn.asked == [*old, listed]
     with _cdn({}, listed), pytest.raises(ExtractorError, match="could not look"):
-        await _signed(date(2023, 5, 20))
+        await _signed(date(2023, 11, 20))
     # A listing that names no card of the product leaves nothing to ask for.
     with _cdn({}), pytest.raises(ExtractorError, match="could not look"):
         await _signed(date(2026, 4, 20))
@@ -2817,16 +2816,20 @@ async def test_this_months_sme_card_is_the_one_the_listing_links(
         ("mega_pro_sme_flex", "wallonia", date(2026, 9, 1)),
         ("mega_dynamic", "wallonia", date(2026, 3, 1)),
         ("mega_pro_dynamic", "brussels", date(2025, 8, 1)),
+        # On file since April 2022, and misread: the Smart Flex of April 2023,
+        # "17 15.68 5.57", prints a new customer's price before the feed-in's.
+        ("mega_pro_smart_flex", "flanders", date(2023, 8, 1)),
+        ("mega_smart_fixed", "wallonia", date(2023, 8, 1)),
     ],
 )
-async def test_no_card_is_asked_for_from_before_mega_sold_the_product(
+async def test_no_card_is_asked_for_from_before_the_first_one(
     contract: str, region: str, first: date
 ) -> None:
     """The daily archive run looks for every month of the last year it holds
     no row for, and asked for two to four names in each of them, every day."""
     now = patch.object(mega_mod.dt_util, "now", new=_on(date(2026, 12, 23)))
     before = first - timedelta(days=1)
-    with _cdn({}) as cdn, now:
+    with _cdn({}, "B2C-WL-122026-Smart0112-Fixed.pdf") as cdn, now:
         for asked in (
             mega_mod.fetch_for_month(None, contract, region, before.replace(day=1)),  # type: ignore[arg-type]
             mega_mod.fetch_on_day(None, contract, region, before),  # type: ignore[arg-type]
@@ -2904,9 +2907,8 @@ async def test_an_sme_contract_older_than_the_pair_is_granted_no_discount(
 
 
 def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> None:
-    """The CDN holds cards from October 2023 on, and these products' from
-    these months only, under any name. The others are there from the start,
-    Dynamic in Flanders alone."""
+    """No name of the CDN's holds an earlier card of these products. The
+    others are read from August 2023, Dynamic in Flanders alone."""
     everywhere = {
         "mega_online_fixed": date(2025, 1, 1),
         "mega_pro_online_fixed": date(2025, 1, 1),
@@ -2922,7 +2924,7 @@ def test_the_products_that_came_later_carry_the_month_of_their_first_card() -> N
         (c.id, region): first
         for c in EXTRACTORS["mega"].contracts
         for region, first in c.first_cards
-        if first != date.min
+        if first != date(2023, 8, 1)
     }
     assert known == {
         **{(c, r): first for c, first in everywhere.items() for r in REGIONS},

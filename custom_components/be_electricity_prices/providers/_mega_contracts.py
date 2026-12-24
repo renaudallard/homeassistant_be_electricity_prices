@@ -45,6 +45,12 @@ from datetime import date
 from ..const import REGION_BRUSSELS, REGION_WALLONIA
 from ._rates import ALL_REGIONS, TariffKind
 
+# The CDN holds cards from April 2022 on, and the first ones do not read right:
+# up to June 2023 the variable ones print a new customer's price where the
+# feed-in price came since, and up to July 2023 the table holds the prices of
+# the month before, and only the next card's table the month's own.
+_FIRST_READ = date(2023, 8, 1)
+
 
 @dataclass(frozen=True)
 class _ContractDef:
@@ -71,11 +77,10 @@ class _ContractDef:
     # is also the one filed in two editions, which ``mega._pro_pdf_urls``
     # names and orders on this.
     b2b_listed: bool = False
-    # The month of its first card (``Contract.first_cards``), for a product that
-    # came after October 2023, the first month the CDN holds: none under any
-    # name before, nor a link in the listing. Nothing is asked for from before
-    # it: the daily archive run looks again for every month it has no row for.
-    first_card: date = date.min
+    # The month of its first card (``Contract.first_cards``), or the first one
+    # read. Nothing is asked for from before it: the daily archive run looks
+    # again for every month it has no row for.
+    first_card: date = _FIRST_READ
     # And that of the regions it came to later than the others.
     came_later: tuple[tuple[str, date], ...] = ()
     # The first day Mega no longer sold it (``Contract.withdrawn``).

@@ -367,9 +367,15 @@ newest, the one in force on its last day, or today for the running month:
    `_mega_contracts.py`): Online Fixed's of January 2025, Zen Fixed's, Off-peak Fixed's and
    Off-peak Flex's of February 2026, Off-peak Impact's of May 2026, and by region for
    Dynamic, which came to Brussels in August 2025 and to Wallonia in March 2026
-   (`came_later`). The others were all on sale by October 2023, the first month it holds,
-   Dynamic in Flanders among them. A contract dated before its product's first card in
-   its region is granted no welcome credit, as on the SME pair (above).
+   (`came_later`). The others are read from August 2023, Dynamic in Flanders among
+   them. The CDN holds their cards back to April 2022, under names without a day, but up
+   to June 2023 the variable ones print a new customer's price between the price and the
+   feed-in's (`17 15.68 5.57`), which would be read as the feed-in's, and up to July 2023
+   the table holds the prices of the month before: the month's own are in the table of
+   the next card, which is not read for them, where September's says in its text what
+   August settled at. A contract dated before
+   its product's first card in its region, or the first one read, is granted no welcome
+   credit, as on the SME pair (above).
 2. HEAD that name, then the name on every later day of the month, eight at a time
    (`issued_cards`, `_mega_days.py`). A name with no card under it answers 200 with a web
    page, which `head_or_raise` reports as a missing card, and a HEAD that fails any other
@@ -417,10 +423,10 @@ come from the same lookup as a month's (`_archive_pdf_urls`), the month the list
 shows included, since a day is only ever asked of a month that has closed. A month with one
 card answers None, an answer the store keeps, and its card stands.
 
-So does a month Mega files no card for: the CDN holds none from before October 2023, and
-each product's from its first month only. That answer looks like a site serving a web page
+So does a month Mega files no card for. That answer looks like a site serving a web page
 for every name, so it is taken only where the CDN holds a card the listing links
-(`_holds_a_listed_card`). Any other failure raises, a card that does not parse or is
+(`_holds_a_listed_card`), and a day from before the product's first card is answered None
+with nothing asked. Any other failure raises, a card that does not parse or is
 another month's included, and the day is asked again on the failure marker. The card is not
 settled on the next one as a month's is: a contract takes its formulas and its ristourne
 off the card it was signed on, and the index of each month billed. The cards of a month all
