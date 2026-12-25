@@ -46,13 +46,18 @@ from homeassistant.components.recorder.statistics import (
     async_import_statistics,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import StatisticsTask
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import backfill as bf
 from custom_components.be_electricity_prices import backfill_window
 from custom_components.be_electricity_prices.backfill_window import _clear_all
 from tests import make_entry
+from tests.harness import async_fire_time_changed
 from tests.test_backfill import BRUSSELS, _entry, _make_coordinator, _register_sensors
 
 WIPED = "sensor.be_current_price"
@@ -181,24 +186,44 @@ def _run_at(hour: int) -> datetime:
 
 @pytest.mark.freeze_time("2026-06-02 12:30:00+02:00")
 @pytest.mark.parametrize(
-    ("clear", "end", "compiled", "entry_is", "held", "warned"),
+    ("clear", "end", "compiled", "entry_is", "held", "at_last", "warned"),
     [
-        # Compiled up to eleven when the run asks, up to noon when it clears.
-        (True, None, (11, 12), "loaded", 36, False),
-        (False, None, (11, 12), "loaded", 36, False),
-        (True, None, (11, 12), "reloading", 36, False),
+        # Compiled up to eleven when the run asks, up to noon when it clears,
+        # and up to one when the hour the clear fell in is over.
+        (True, None, (11, 12, 13), "loaded", 36, 37, 0),
+        (False, None, (11, 12, 13), "loaded", 36, 36, 0),
+        (True, None, (11, 12, 13), "reloading", 36, 37, 0),
         # Nothing compiled meanwhile: the hour to noon is no row to write.
-        (True, None, (11, 11), "loaded", 35, False),
+        (True, None, (11, 11, 13), "loaded", 35, 37, 0),
         # Hours behind after a restart, and a marker that cannot be read again:
         # the hours up to eleven may still be to compile.
-        (True, None, (9, None), "loaded", 33, True),
+        (True, None, (9, None, 13), "loaded", 33, 37, 1),
+        (True, None, (11, 12, None), "loaded", 36, 36, 1),
+        (True, None, (11, 12, 12), "loaded", 36, 36, 1),
+        # Read once more by the run that writes the hour, and gone by then.
+        (True, None, (11, 12, 13), "without its marker", 36, 36, 1),
+        # The hour turns while the marker is read: all is written at once.
+        (True, None, (11, 13, 13), "loaded", 37, 37, 0),
         # No entry left to price it, or one set up again on a card it cannot
         # read, or whose card of the month did not answer.
-        (True, None, (11, 12), "unloaded", 35, True),
-        (True, None, (11, 12), "without a card", 35, True),
-        (True, None, (11, 12), "without its month", 35, True),
+        (True, None, (11, 12, 13), "unloaded", 35, 35, 2),
+        (True, None, (11, 12, 13), "without a card", 35, 35, 2),
+        (True, None, (11, 12, 13), "without its month", 35, 35, 2),
+        # Nobody to tell once it is removed or disabled, and nothing to write
+        # for a sensor renamed or disabled meanwhile.
+        (True, None, (11, 12, 13), "removed", 35, 35, 0),
+        (True, None, (11, 12, 13), "disabled", 35, 35, 0),
+        (True, None, (11, 12, 13), "without its sensor", 35, 35, 0),
         # A window that ends earlier gives up what is after it.
-        (True, datetime(2026, 6, 2, 9, tzinfo=BRUSSELS), (11, 12), "loaded", 33, False),
+        (
+            True,
+            datetime(2026, 6, 2, 9, tzinfo=BRUSSELS),
+            (11, 12, 13),
+            "loaded",
+            33,
+            33,
+            0,
+        ),
     ],
 )
 async def test_an_hour_compiled_during_a_clear_is_written_back(
@@ -206,18 +231,32 @@ async def test_an_hour_compiled_during_a_clear_is_written_back(
     hass: HomeAssistant,
     clear: bool,
     end: datetime | None,
-    compiled: tuple[int, int | None],
+    compiled: tuple[int, int | None, int | None],
     entry_is: str,
     held: int,
-    warned: bool,
+    at_last: int,
+    warned: int,
+    freezer: Any,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """How far the recorder is was read once, at the start of a run that takes
     minutes over a year: the hour it compiled before the delete was gone."""
     entry = _entry()
     sid = await _priced_at_nine(recorder_mock, hass, entry, range(36))
-    first, later = compiled
-    markers = [_run_at(first), *[later and _run_at(later)] * 3]
+    first, later, over = compiled
+    asked_late: list[int | None] = []
+
+    def marker(_hass: HomeAssistant) -> datetime | None:
+        if newest.call_count == 2 and later == 13:
+            freezer.move_to("2026-06-02 13:00:15+02:00")
+        hour = first if newest.call_count == 1 else later
+        if dt_util.now().hour == 13:
+            hour = over
+        if entry_is == "without its marker" and dt_util.now().hour == 13:
+            asked_late.append(hour)
+            hour = hour if len(asked_late) == 1 else None
+        return None if hour is None else _run_at(hour)
+
     real, coordinator = bf._write_back_since, entry.runtime_data
     cost, unread = AsyncMock(return_value={}), AsyncMock(return_value=[])
 
@@ -231,8 +270,14 @@ async def test_an_hour_compiled_during_a_clear_is_written_back(
             entry.runtime_data = coordinator
 
     async def since(*args: Any) -> None:
-        if entry_is in ("reloading", "unloaded"):
+        if entry_is in ("reloading", "unloaded", "removed", "disabled"):
             entry.runtime_data = None
+        if entry_is == "removed":
+            await hass.config_entries.async_remove(entry.entry_id)
+        if entry_is == "disabled":
+            object.__setattr__(entry, "disabled_by", ConfigEntryDisabler.USER)
+        if entry_is == "without its sensor":
+            er.async_get(hass).async_remove(sid)
         if entry_is == "without a card":
             coordinator._snapshot = None
         if entry_is == "without its month":
@@ -248,20 +293,89 @@ async def test_an_hour_compiled_during_a_clear_is_written_back(
         patch.object(bf, "_backfill_cost_sensor", cost),
         patch.object(backfill_window, "_months_not_read", unread),
         patch.object(
-            backfill_window, "_newest_statistics_run", side_effect=markers
+            backfill_window, "_newest_statistics_run", side_effect=marker
         ) as newest,
     ):
         result = await bf.backfill_range(hass, entry, JUNE, end, clear=clear)
         await _recorded(recorder_mock, hass, sid)
         await hass.async_block_till_done(wait_background_tasks=True)
         rows = await _recorded(recorder_mock, hass, sid)
+        assert rows.keys() == set(range(held))
+        at_once = caplog.text.count("may be missing")
+        assert at_once == min(warned, 1 if held < 36 else 0)
+        freezer.move_to("2026-06-02 13:05:00+02:00")
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        rows = await _recorded(recorder_mock, hass, sid)
     assert "not_cleared" not in result
-    assert rows.keys() == set(range(held))
-    assert ("may be missing" in caplog.text) is warned
+    assert rows.keys() == set(range(at_last))
+    assert caplog.text.count("may be missing") == warned
+    if warned == 1 and held == 36:
+        # The hour to noon is back already.
+        assert "hours since 2026-06-02T10:00:00+00:00 may be" in caplog.text
     # The running cost is never deleted, and walks the whole year.
     cost.assert_awaited_once()
     if clear:
         assert 9.0 not in rows.values()
+
+
+@pytest.mark.freeze_time("2026-06-02 11:59:00+02:00")
+@pytest.mark.parametrize("answers", [True, False])
+async def test_the_hour_a_clear_falls_in_keeps_its_mean(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+    answers: bool,
+) -> None:
+    """The recorder deletes the quarters it holds of the running hour too, and
+    compiled that hour from the ones after: 0.40 for a mean of 0.25."""
+    assert await async_setup_component(hass, "sensor", {})
+    entry = _entry()
+    sid = await _priced_at_nine(recorder_mock, hass, entry, range(36))
+
+    def at(hour: int, minute: int) -> datetime:
+        return dt_util.as_utc(datetime(2026, 6, 2, hour, minute, tzinfo=BRUSSELS))
+
+    def compiled(hour: int, minute: int) -> None:
+        recorder_mock.queue_task(StatisticsTask(at(hour, minute), False))
+
+    unit = {"state_class": "measurement", "unit_of_measurement": "EUR/kWh"}
+    unread = AsyncMock(return_value=[])
+    with (
+        patch.object(bf, "BePricesCoordinator", SimpleNamespace),
+        patch.object(bf, "ytd_window_reset", lambda *_args: JUNE),
+        patch.object(bf, "_backfill_cost_sensor", AsyncMock(return_value={})),
+        patch.object(backfill_window, "_months_not_read", unread),
+    ):
+        compiled(11, 55)
+        for quarter, price in enumerate(("0.1", "0.2", "0.3", "0.4")):
+            freezer.move_to(at(12, 15 * quarter))
+            hass.states.async_set(sid, price, unit)
+            await _recorded(recorder_mock, hass, sid)
+            for minute in range(15 * quarter, 15 * quarter + 15, 5):
+                if quarter < 3:
+                    compiled(12, minute)
+        freezer.move_to(at(12, 50))
+        await bf.backfill_range(hass, entry, JUNE, clear=True)
+        await _recorded(recorder_mock, hass, sid)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        freezer.move_to(at(13, 0) + timedelta(seconds=10))
+        for minute in (45, 50, 55):
+            compiled(12, minute)
+        rows = await _recorded(recorder_mock, hass, sid)
+        assert rows.keys() == set(range(37))
+        assert rows[36] == pytest.approx(0.4)
+        if not answers:
+            unread.side_effect = lambda *a, **_k: [(a[4], a[5], "HTTP 503", True)]
+        freezer.move_to(at(13, 5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        rows = await _recorded(recorder_mock, hass, sid)
+    assert rows.keys() == set(range(37))
+    # The hour as the backfill prices it, on a card that is flat over it.
+    assert rows[36] == pytest.approx(rows[35] if answers else 0.4)
+    assert ("may be missing" in caplog.text) is not answers
 
 
 @pytest.mark.freeze_time("2026-06-02 11:59:55+02:00")

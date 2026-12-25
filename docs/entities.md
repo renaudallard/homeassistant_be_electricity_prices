@@ -894,8 +894,10 @@ deleted, only overwritten where there is one (`wipe_at`, `_backfill_price_sensor
 the hours this run could not price would be gone for good. An hour the recorder
 compiles while the run goes on is deleted with the rest: once the delete is through,
 `_write_back_since` reads again how far the recorder has compiled and writes those hours,
-unless `end` stopped the window before the newest compiled one; a warning says so when it
-cannot. For the same reason
+unless `end` stopped the window before the newest compiled one. The running hour loses its
+five-minute rows too, so it is written once more five minutes after it ends
+(`_HOUR_COMPILED_AFTER`), with whatever could not be written before and on the card and settings the entry has by
+then; a warning says so when either fails. For the same reason
 a window starting after the end year's year-to-date start
 (Jan 1, or the contract start date on an entry, or a contract a recorded switch
 kept, that bills from it) is rejected

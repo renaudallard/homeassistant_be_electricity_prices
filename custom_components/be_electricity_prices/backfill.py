@@ -63,8 +63,9 @@ from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HassJob, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from . import energy_meters
@@ -145,6 +146,9 @@ _INJECTION_PRICE_SENSOR_KEY = "injection_price"
 # every hour. A recorder that did not answer is waited for the same way.
 _RETRY_AFTER = timedelta(hours=1)
 _RETRY_AT_MOST = timedelta(days=1)
+# When an hour is taken as compiled: the recorder does it ten seconds after the
+# hour, later on a slow database.
+_HOUR_COMPILED_AFTER = timedelta(minutes=5)
 
 
 async def _ensure_dynamic_spots(
@@ -418,34 +422,76 @@ async def _backfill_price_sensors(
 async def _write_back_since(
     hass: HomeAssistant, entry: ConfigEntry, end: datetime, wiped: list[str]
 ) -> None:
-    """Write the price rows of the hours compiled since ``end`` was read as the
-    end of the newest one, for a run whose clear of ``wiped`` has just gone
-    through: an hour the recorder wrote meanwhile was deleted with the rest.
+    """Write what a clear of ``wiped``, which has just gone through, took
+    along: the hours compiled since ``end`` was read as the end of the newest
+    one, now, and the running hour once it is over. The recorder deletes the
+    five-minute rows of that one too, and compiles it from those after alone.
 
-    Without the recorder's marker nothing is written: a row in an hour it has
-    still to compile costs every entity that hour (``_compiled_end``).
+    Nothing is written into an hour the recorder has still to compile, which
+    costs every entity that hour (``_compiled_end``).
     """
-    compiled = await _compiled_end(hass)
-    if compiled is not None and compiled <= end:
-        return
+    running = _floor_to_hour_utc(dt_util.utcnow())
+    since = end
+
+    async def _written_through(least: datetime) -> bool:
+        nonlocal since
+        compiled = await _compiled_end(hass)
+        if compiled is None or compiled < least:
+            return False
+        if compiled > since:
+            if not await _write_back(hass, entry, since, compiled, wiped):
+                return False
+            since = compiled
+        return True
+
+    async def _hour_over(_now: datetime) -> None:
+        # With whatever could not be written at once.
+        if not await _written_through(running + timedelta(hours=1)):
+            _warn()
+
+    def _warn() -> None:
+        held = hass.config_entries.async_get_entry(entry.entry_id)
+        if held is None or held.disabled_by:
+            return
+        _LOGGER.warning(
+            "backfill for %s cleared its price history, and hours since %s may be "
+            "missing from it or hold part of the hour: run it again without clear "
+            "in an hour",
+            entry.entry_id,
+            since.isoformat(),
+        )
+
+    over = running + timedelta(hours=1) + _HOUR_COMPILED_AFTER
+    async_call_later(
+        hass, over - dt_util.utcnow(), HassJob(_hour_over, cancel_on_shutdown=True)
+    )
+    if not await _written_through(end):
+        _warn()
+
+
+async def _write_back(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    start: datetime,
+    end: datetime,
+    wiped: list[str],
+) -> bool:
+    """Write the price rows from ``start`` to ``end``, and whether each series
+    in ``wiped`` got one for every hour, but for one renamed or no longer
+    recorded."""
     # An entry being reloaded has no coordinator until it is set up again.
     async with entry.setup_lock:
         pass
     coordinator = getattr(entry, "runtime_data", None)
     if (
-        compiled is not None
-        and isinstance(coordinator, BePricesCoordinator)
-        and coordinator._snapshot is not None
+        not isinstance(coordinator, BePricesCoordinator)
+        or coordinator._snapshot is None
     ):
-        result = await backfill_range(hass, entry, end, compiled, prices_only=True)
-        hours = (compiled - end) // timedelta(hours=1)
-        if all(result["sensors"].get(sid) == hours for sid in wiped):
-            return
-    _LOGGER.warning(
-        "backfill for %s cleared its price history, and the hours Home Assistant "
-        "compiled since %s may be missing from it: run it again without clear",
-        entry.entry_id,
-        end.isoformat(),
+        return False
+    result = await backfill_range(hass, entry, start, end, prices_only=True)
+    hours = (end - start) // timedelta(hours=1)
+    return result["range"][1] == end.isoformat() and all(
+        result["sensors"].get(sid, hours) == hours for sid in wiped
     )
 
 
