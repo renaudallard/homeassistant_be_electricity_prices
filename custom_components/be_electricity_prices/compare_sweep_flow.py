@@ -45,7 +45,7 @@ from homeassistant.util import dt as dt_util
 from .compare_engine import _SweepEngine, evict_sweep_rows
 from .compare_flow import _REFRESH_FIELD, _YTD_FIELD, _CompareStepsMixin
 from .compare_inputs import _candidate_label, _effective_regime
-from .compare_table import RankedRow, _ranking_basis, _ranking_table
+from .compare_table import YTD_UNREAD, RankedRow, _ranking_basis, _ranking_table
 from .const import (
     COMPARE_SWEEP_BUDGET_S,
     SOLAR_REGIME_INJECTION,
@@ -139,8 +139,12 @@ class _SweepStepsMixin(_CompareStepsMixin):
             self._sweep["basis"] = stored.basis
             # The scheduled run fills the year-to-date column itself, so a
             # ranking that already carries one, or says why a row has none,
-            # is not offered the pass again.
-            if any(row.ytd is not None or row.ytd_gap for row in stored.current_rows):
+            # is not offered the pass again. Unless the recorder did not
+            # answer that night, which asking again may put right.
+            if any(
+                row.ytd is not None or row.ytd_gap not in ("", YTD_UNREAD)
+                for row in stored.current_rows
+            ):
                 self._sweep["ytd_done"] = True
             return await self.async_step_compare_all_result()
         self._sweep_task = None
@@ -456,5 +460,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
             _LOGGER.exception(
                 "Year-to-date column failed for %s", self.config_entry.title
             )
-        self._sweep["ytd_done"] = True
+        self._sweep["ytd_done"] = not any(
+            row.ytd_gap == YTD_UNREAD for row in self._sweep["rows"]
+        )
         return self.async_show_progress_done(next_step_id="compare_all_result")

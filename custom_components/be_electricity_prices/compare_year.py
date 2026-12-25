@@ -37,6 +37,7 @@ year is walked, and what is missing is handed back for the page to say.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -76,6 +77,8 @@ from .year_gaps import (
     year_gaps,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 # A day-ahead cache and the quarters of its hours.
 YearSpots = tuple[dict[datetime, float], dict[datetime, list[float]]]
 
@@ -102,6 +105,15 @@ class _YearMixin(_HouseholdMixin):
         return spots, quarters
 
     async def own_year(self, hh: Any, coord: Any) -> tuple[float | None, str]:
+        """The household's own year (:meth:`_own_bill`), or ``None`` where it
+        cannot be made: the rows beside it stand without it."""
+        try:
+            return await self._own_bill(hh, coord)
+        except Exception as err:
+            _LOGGER.debug("the household's own year to date: %s", err)
+            return None, YTD_NO_CARD
+
+    async def _own_bill(self, hh: Any, coord: Any) -> tuple[float | None, str]:
         """The household's own year as the current_year_cost sensor prices it,
         and what it is no exact bill for want of (``billed_gap``): a month on
         another month's card, or at the figure its card prints.

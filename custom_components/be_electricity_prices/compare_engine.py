@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -54,6 +55,7 @@ from .compare_inputs import (
 from .compare_quote import _annual_bill, _candidate_welcome_credit
 from .compare_table import (
     YTD_METERS,
+    YTD_UNREAD,
     DailyCompare,
     RankedRow,
     _ranking_basis,
@@ -141,6 +143,11 @@ class _SweepEngine(_YearMixin):
         one, and that includes the household's own row, which is where it
         stops agreeing with the current_year_cost sensor next to it.
 
+        A meter read the recorder did not answer, in the own row's walk or a
+        candidate's, leaves the whole column out (``YTD_UNREAD``): it reads as
+        a meter that measured nothing, which prices that row's year at its
+        fees beside others that have their energy.
+
         Returns the rows; never raises for one row's sake.
         """
         # One meter read for the whole pass. The household's metered kWh is
@@ -149,23 +156,31 @@ class _SweepEngine(_YearMixin):
         # _compute_current_year_cost reads it afresh on every call, so the
         # pass was making N+1 identical recorder queries over the whole year,
         # nightly and unattended on hardware that is often a Pi.
-        with memoise_meter_reads({}):
-            return await self._fill_ytd_column(sweep, coord)
+        with memoise_meter_reads({}), noting_failed_reads() as failed:
+            rows = await self._fill_ytd_column(sweep, coord, failed)
+        if not failed:
+            return rows
+        _LOGGER.debug(
+            "%s: year-to-date column left out, the recorder did not answer for %s",
+            self.config_entry.entry_id,
+            meter_settings(self.hass, failed),
+        )
+        return [
+            row if row.annual is None else replace(row, ytd=None, ytd_gap=YTD_UNREAD)
+            for row in sweep["rows"]
+        ]
 
     async def _fill_ytd_column(
-        self, sweep: dict[str, Any], coord: Any
+        self, sweep: dict[str, Any], coord: Any, failed: Collection[str]
     ) -> list[RankedRow]:
-        """The pass itself; see :meth:`fill_ytd_column`, which memoises it."""
+        """The pass itself; see :meth:`fill_ytd_column`, which memoises it and
+        makes nothing of what it priced once ``failed`` names a meter."""
         hh = sweep["household"]
         # The household's own side first: every other figure is only readable
         # against it.
         own_ytd, own_gap = None, ""
         if hh.raw_snapshot is not None:
-            own_gap = YTD_NO_CARD
-            try:
-                own_ytd, own_gap = await self.own_year(hh, coord)
-            except Exception as err:  # the other rows stand without it
-                _LOGGER.debug("the household's own year to date: %s", err)
+            own_ytd, own_gap = await self.own_year(hh, coord)
         held = self.held_day_ahead(hh, coord)
         # A candidate replays the window on the entry's sensors, which hold
         # nothing for an earlier contract's days when they were rewired at the
@@ -174,6 +189,8 @@ class _SweepEngine(_YearMixin):
         rewired = _meters_rewired(self.config_entry, hh.today_local)
         rows: list[RankedRow] = []
         for row in sweep["rows"]:
+            if failed:
+                break
             # With the months' cards cached nothing below waits, and a year is
             # walked per row: the event loop gets its turn between them.
             await asyncio.sleep(0)
@@ -319,27 +336,14 @@ class _SweepEngine(_YearMixin):
         # candidate, and this is the run with all night and no progress bar.
         # Wrapped because it is an extra, not the ranking: a failure here must
         # leave the annual figures standing rather than cost the whole sweep.
-        # That includes a read the recorder did not answer, in the own row's
-        # walk or a candidate's: the column would set a year against part of
-        # one, so the annual figures go out with no column at all.
         sweep["rows"] = rows
-        with noting_failed_reads() as failed:
-            try:
-                ytd = await self.fill_ytd_column(sweep, coord)
-            except Exception:  # the annual ranking still stands
-                _LOGGER.exception(
-                    "Year-to-date column failed for %s; publishing annual only",
-                    self.config_entry.title,
-                )
-                ytd = rows
-        if failed:
-            _LOGGER.debug(
-                "%s: year-to-date column left out, the recorder did not answer for %s",
-                self.config_entry.entry_id,
-                meter_settings(self.hass, failed),
+        try:
+            rows = await self.fill_ytd_column(sweep, coord)
+        except Exception:  # the annual ranking still stands
+            _LOGGER.exception(
+                "Year-to-date column failed for %s; publishing annual only",
+                self.config_entry.title,
             )
-        else:
-            rows = ytd
         return DailyCompare(
             rows=tuple(rows),
             own=own.annual if own is not None else None,

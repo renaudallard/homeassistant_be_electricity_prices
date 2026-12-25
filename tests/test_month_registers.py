@@ -1643,7 +1643,7 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
         patch.object(ytd_cost, "_compute_current_year_cost", walk),
         patch.object(BePricesCoordinator, "_ensure_historical_spots", AsyncMock()),
     ):
-        (row,) = await engine._fill_ytd_column(sweep, coord)
+        (row,) = await engine.fill_ytd_column(sweep, coord)
     assert (row.ytd, row.ytd_gap) == (900.0, "")
     assert handed["snapshot_raw"] is raw
     assert handed["spp_weights"] is data["spp"]

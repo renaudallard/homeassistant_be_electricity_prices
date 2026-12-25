@@ -42,6 +42,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import compare_engine, compare_year
 from custom_components.be_electricity_prices.compare_table import (
+    YTD_UNREAD,
     DailyCompare,
     RankedRow,
 )
@@ -1230,6 +1231,46 @@ async def test_a_stored_ranking_with_a_year_to_date_does_not_offer_it_again(
     assert "refresh" in result["data_schema"].schema
 
 
+async def test_a_year_the_recorder_did_not_answer_for_is_offered_again(
+    hass: Any,
+) -> None:
+    """The box was gone after a pass, whatever became of it: a night's ranking
+    whose meters were not read, or a pass run while the database was busy, left
+    no way to ask for the column but to price the whole ranking again."""
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    unread = (
+        RankedRow("Mega Online Fixed", 1102.75, ytd_gap=YTD_UNREAD),
+        RankedRow("Eneco Power Fix", 1272.75, is_own=True, ytd_gap=YTD_UNREAD),
+    )
+    coord.daily_compare = _result(rows=unread, ran_at=dt_util.utcnow())
+    entry.runtime_data = coord
+    said = "No year to date is shown, as Home Assistant's recorder did not answer"
+    answers = [
+        list(unread),
+        [replace(row, ytd=700.0, ytd_gap="") for row in unread],
+    ]
+    with patch.object(_SweepEngine, "fill_ytd_column", AsyncMock(side_effect=answers)):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare_all"}
+        )
+        for _pass in answers:
+            assert said in result["description_placeholders"]["ranking"]
+            assert "with_ytd" in result["data_schema"].schema
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"with_ytd": True}
+            )
+            result = await _past_progress(hass, result)
+    ranking = result["description_placeholders"]["ranking"]
+    assert said not in ranking and "YTD 700,00" in ranking
+    assert "with_ytd" not in result["data_schema"].schema
+
+
 async def test_last_year_s_year_to_date_is_not_shown_as_this_year_s(
     hass: Any, freezer: Any
 ) -> None:
@@ -1784,8 +1825,7 @@ async def test_a_busy_recorder_leaves_the_year_to_date_column_out(
     recorder did not answer, in the own row's walk or a candidate's, priced
     that row's year on part of it: the candidates fell to their fees, 180 to
     250 EUR against 500 to 575, beside an own row that kept its figure. The
-    annual figures still stand; the column goes out empty, as when the pass
-    fails outright."""
+    annual figures still stand; the column goes out empty and says why."""
     from custom_components.be_electricity_prices import energy_meters
     from custom_components.be_electricity_prices.compare_engine import _SweepEngine
 
@@ -1793,7 +1833,9 @@ async def test_a_busy_recorder_leaves_the_year_to_date_column_out(
     entry.add_to_hass(hass)
     priced = RankedRow(label="Mega Online Fixed", annual=1102.75)
 
-    async def busy_pass(_self: Any, sweep: Any, _coord: Any) -> list[RankedRow]:
+    async def busy_pass(
+        _self: Any, sweep: Any, _coord: Any, _failed: Any
+    ) -> list[RankedRow]:
         energy_meters._note_failed_read("sensor.cons")
         return [
             RankedRow(label=r.label, annual=r.annual, ytd=210.09) for r in sweep["rows"]
@@ -1808,12 +1850,12 @@ async def test_a_busy_recorder_leaves_the_year_to_date_column_out(
         patch.object(_SweepEngine, "_resolve_household", AsyncMock(return_value=_HOME)),
         patch.object(_SweepEngine, "_sweep_own_row", AsyncMock(return_value=None)),
         patch.object(_SweepEngine, "_sweep_one", AsyncMock(return_value=priced)),
-        patch.object(_SweepEngine, "fill_ytd_column", busy_pass),
+        patch.object(_SweepEngine, "_fill_ytd_column", busy_pass),
     ):
         result = await _SweepEngine(hass, entry, {}).run_full_sweep(_coord(entry))
     assert not isinstance(result, str)
     assert [r.annual for r in result.rows] == [1102.75]
-    assert [r.ytd for r in result.rows] == [None]
+    assert [(r.ytd, r.ytd_gap) for r in result.rows] == [(None, YTD_UNREAD)]
 
 
 async def test_a_failed_save_does_not_undo_the_published_ranking(

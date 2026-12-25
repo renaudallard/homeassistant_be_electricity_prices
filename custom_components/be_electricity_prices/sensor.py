@@ -861,8 +861,9 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
         ``ytd_eur`` is what each contract would have cost this household this
         year so far, each month on its own card and at its own index, and it
         is absent from a row that lacks one of them, whose ``ytd_gap`` says
-        which: ``card``, ``index``, or ``meters`` where the household's own
-        meter history does not cover the year on one set of sensors. Beside a
+        which: ``card``, ``index``, ``meters`` where the household's own
+        meter history does not cover the year on one set of sensors, or
+        ``unread`` where the recorder did not answer for it. Beside a
         figure, which is the own row alone, it says a month is billed on
         another month's card, or at another index, as the sensor of the own
         contract bills it. The figure used to

@@ -31,6 +31,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -44,11 +45,13 @@ from custom_components.be_electricity_prices import (
     compare_engine,
     compare_placeholders,
     contract_periods,
+    energy_meters,
     snapshot_months,
     ytd_cost,
 )
 from custom_components.be_electricity_prices.compare_table import (
     YTD_METERS,
+    YTD_UNREAD,
     DailyCompare,
     RankedRow,
     _ranking_table,
@@ -614,6 +617,20 @@ async def test_a_year_left_out_reads_no_more_cards_than_it_takes(
     walked.assert_not_awaited()
 
 
+def _page(entry: Any, engine: Any, contract: str) -> Any:
+    """What the one-off page's year rows read of it."""
+    page: Any = SimpleNamespace(
+        config_entry=entry,
+        _compare={"supplier": entry.data["supplier"], "contract": contract},
+        _engine=engine,
+        _quoted_day_ahead=AsyncMock(return_value=({}, {})),
+    )
+    page._quoted_year = partial(
+        compare_placeholders._PlaceholdersMixin._quoted_year, page
+    )
+    return page
+
+
 async def _own(
     hass: HomeAssistant,
     entry: Any,
@@ -838,9 +855,9 @@ async def test_an_own_year_that_cannot_be_made_says_so(hass: HomeAssistant) -> N
     failing = AsyncMock(side_effect=ExtractorError("the supplier is gone"))
     own = RankedRow("Eneco", 1200.0, is_own=True)
     hh = _home(entry, raw_snapshot=make_snapshot())
-    page: Any = SimpleNamespace(config_entry=entry, _engine=engine)
-    shown: dict[str, str] = {}
-    with patch.object(engine, "own_year", failing):
+    page = _page(entry, engine, "power_flex")
+    shown = {"current_ytd": "-"}
+    with patch.object(engine, "_own_bill", failing):
         (ranked,) = await engine.fill_ytd_column(
             {"household": hh, "rows": [own], "labels": {}}, _DayAhead()
         )
@@ -852,6 +869,69 @@ async def test_an_own_year_that_cannot_be_made_says_so(hass: HomeAssistant) -> N
     assert [note.split(",")[0] for note in notes] == [
         "your own year to date is left out"
     ]
+
+
+@pytest.mark.parametrize(("silent", "walks"), [("own", 1), ("first", 2)])
+async def test_no_year_is_shown_on_meters_the_recorder_did_not_answer_for(
+    hass: HomeAssistant, freezer: Any, silent: str, walks: int
+) -> None:
+    """Such a read reads as a meter that measured nothing: the page put the
+    household's year at 291,69 EUR of fees where it cost 1186,95, or set it
+    against an alternative's fees, 899 EUR cheaper."""
+    freezer.move_to(_NOW)
+    entry = make_entry(supplier="eneco", contract="power_flex", solar_regime="none")
+    entry.add_to_hass(hass)
+    card = make_snapshot(energy=_FLAT)
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    hh = _home(entry, raw_snapshot=card, parsed_snapshot=card, current_snapshot=card)
+    contracts = {"first": "mega_online_fixed", "second": "mega_smart_fixed"}
+    for contract in ("power_flex", *contracts.values()):
+        supplier = "eneco" if contract == "power_flex" else "mega"
+        hold_month_cards(hass, supplier, contract, card, range(1, 12))
+    walked: list[str] = []
+
+    async def walk(*_args: Any, contract_override: str = "own", **_kw: Any) -> float:
+        walked.append(contract_override)
+        if contract_override == {"own": "own", **contracts}[silent]:
+            energy_meters._note_failed_read("sensor.cons")
+        return 700.0
+
+    sweep = {
+        "region": "wallonia",
+        "household": hh,
+        "rows": [
+            RankedRow("own", 1200.0, is_own=True),
+            *(RankedRow(label, 1100.0) for label in contracts),
+            RankedRow("third", None, status="could not be priced"),
+        ],
+        "labels": {k: ("mega", v, False) for k, v in contracts.items()},
+    }
+    held = {("wallonia", "mega", v): (card, False) for v in contracts.values()}
+    side = AsyncMock(return_value=("mono", "mono", entry, card))
+    page = _page(make_entry(supplier="mega"), engine, contracts["first"])
+    shown = {"current_ytd": "-", "compare_ytd": "-", "delta_ytd": "-"}
+    with (
+        patch.object(ytd_cost, "_compute_current_year_cost", walk),
+        patch.object(compare_engine, "_sweep_rows", return_value=held),
+        patch.object(engine, "_target_side", side),
+    ):
+        rows = await engine.fill_ytd_column(sweep, _DayAhead())
+        assert len(walked) == walks, "nothing is priced past the read that failed"
+        notes = await compare_placeholders._PlaceholdersMixin._year_rows(
+            page, shown, hh, _DayAhead(), entry, "mono", (card, card)
+        )
+    assert len(walked) == 2 * walks
+    assert [(row.ytd, row.ytd_gap) for row in rows] == [
+        *[(None, YTD_UNREAD)] * 3,
+        (None, ""),
+    ]
+    assert set(shown.values()) == {"-"}
+    said = "no year to date is shown, as Home Assistant's recorder did not answer"
+    assert [note.startswith(said) for note in notes] == [True]
+    # Once under the table, on no row.
+    text = _ranking_table(rows, ran_at=None, deferred=0)
+    assert text.count(said[1:]) == 1
+    assert "YTD" not in text
 
 
 async def test_a_typed_card_stands_for_every_month(
@@ -958,13 +1038,7 @@ async def test_only_the_contract_held_is_billed_as_its_sensor_bills_it(
         own_year=AsyncMock(return_value=year),
         quoted_year=AsyncMock(return_value=(None, YTD_NO_INDEX)),
     )
-    page: Any = SimpleNamespace(
-        hass=hass,
-        config_entry=entry,
-        _compare={"supplier": "bolt", "contract": contract},
-        _engine=engine,
-        _quoted_day_ahead=AsyncMock(return_value=({}, {})),
-    )
+    page = _page(entry, engine, contract)
     shown = {"current_ytd": "-", "compare_ytd": "-", "delta_ytd": "-"}
     notes = await compare_placeholders._PlaceholdersMixin._year_rows(
         page,

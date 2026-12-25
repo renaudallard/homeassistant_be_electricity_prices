@@ -59,6 +59,7 @@ from .compare_quote import (
     _own_credits,
 )
 from .compare_table import (
+    _YTD_NOT_READ,
     YTD_METERS,
     _card_caveats,
     _day_ahead_note,
@@ -83,6 +84,7 @@ from .const import (
     METER_MONO,
     SOLAR_REGIME_INJECTION,
 )
+from .energy_meters import noting_failed_reads
 from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
@@ -687,53 +689,71 @@ class _PlaceholdersMixin(OptionsFlow):
         quote's proxy, and as parsed, both before any splice; None where the
         page has none to price.
 
-        Meters rewired or replaced at a switch leave the quoted one out too:
-        it reads the entry's sensors, which hold nothing for the earlier
-        contract's days, and bills them on the entry's meter, analog or
-        digital.
+        Both are left out where the recorder did not answer for a meter, which
+        reads as one that measured nothing: a year at its fees alone.
         """
-        current = self.config_entry.data
-        notes: list[str] = []
-        own, gap = None, YTD_NO_CARD
-        try:
+        other, other_gap = None, ""
+        with noting_failed_reads() as failed:
             own, gap = await self._engine.own_year(hh, coord)
-        except Exception as err:  # degrade to '-'
-            _LOGGER.debug("the household's own year to date: %s", err)
-        placeholders["current_ytd"] = "-" if own is None else f"{own:.2f}"
+            if quoted_card is not None and not failed:
+                other, other_gap = await self._quoted_year(
+                    hh, coord, entry, meter, *quoted_card
+                )
+        if failed:
+            return [_YTD_NOT_READ]
+        notes: list[str] = []
         if gap:
             notes.append(_own_year_note(gap, shown=own is not None))
-        if quoted_card is None:
-            return notes
-        supplier, contract = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
-        other = None
-        if _meters_rewired(self.config_entry, hh.today_local):
-            gap = YTD_METERS
-        else:
-            try:
-                other, gap = await self._engine.quoted_year(
-                    hh,
-                    coord,
-                    await self._quoted_day_ahead(hh, coord),
-                    get_extractor(supplier),
-                    contract,
-                    entry,
-                    meter,
-                    *quoted_card,
-                    own=(supplier, contract)
-                    == (current[CONF_SUPPLIER], current[CONF_CONTRACT])
-                    and settlement_answer(entry.data) == settlement_answer(current),
-                )
-            except Exception as err:  # degrade to '-'
-                _LOGGER.debug("year to date of %s/%s: %s", supplier, contract, err)
-                gap = YTD_NO_CARD
-        if gap:
-            notes.append(_ytd_left_out(gap, _label_for_supplier(supplier)))
+        if other_gap:
+            supplier = _label_for_supplier(self._compare[CONF_SUPPLIER])
+            notes.append(_ytd_left_out(other_gap, supplier))
+        if own is not None:
+            placeholders["current_ytd"] = f"{own:.2f}"
         if other is not None:
             placeholders["compare_ytd"] = f"{other:.2f}"
-            if own is not None:
-                delta = other - own
-                placeholders["delta_ytd"] = f"{'+' if delta >= 0 else ''}{delta:.2f}"
+        if own is not None and other is not None:
+            delta = other - own
+            placeholders["delta_ytd"] = f"{'+' if delta >= 0 else ''}{delta:.2f}"
         return notes
+
+    async def _quoted_year(
+        self,
+        hh: Any,
+        coord: Any,
+        entry: ConfigEntry,
+        meter: Any,
+        card: Any,
+        parsed: Any,
+    ) -> tuple[float | None, str]:
+        """The year of the contract quoted, or ``None`` and why it is left
+        out.
+
+        Meters rewired or replaced at a switch are one reason: it reads the
+        entry's sensors, which hold nothing for the earlier contract's days,
+        and bills them on the entry's meter, analog or digital.
+        """
+        if _meters_rewired(self.config_entry, hh.today_local):
+            return None, YTD_METERS
+        current = self.config_entry.data
+        supplier, contract = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
+        try:
+            return await self._engine.quoted_year(
+                hh,
+                coord,
+                await self._quoted_day_ahead(hh, coord),
+                get_extractor(supplier),
+                contract,
+                entry,
+                meter,
+                card,
+                parsed,
+                own=(supplier, contract)
+                == (current[CONF_SUPPLIER], current[CONF_CONTRACT])
+                and settlement_answer(entry.data) == settlement_answer(current),
+            )
+        except Exception as err:  # degrade to '-'
+            _LOGGER.debug("year to date of %s/%s: %s", supplier, contract, err)
+            return None, YTD_NO_CARD
 
     async def _quoted_day_ahead(self, hh: Any, coord: Any) -> YearSpots:
         """The day-ahead the year of the quoted contract is priced on: what

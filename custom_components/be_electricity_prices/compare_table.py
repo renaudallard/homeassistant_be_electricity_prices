@@ -141,8 +141,10 @@ class IndexGaps:
 
 # What a contract's year so far lacks where it is left out: a card of one of
 # its months, the index one settles on, or, for every contract but the
-# household's own, a meter history that covers the year.
+# household's own, a meter history that covers the year. Or, for all of them
+# and until it is asked again, an answer of the recorder.
 YTD_METERS = "meters"
+YTD_UNREAD = "unread"
 
 _YTD_GAPS = {
     YTD_NO_CARD: (
@@ -162,6 +164,13 @@ _YTD_GAPS = {
 # The two that belong to a contract, tagged on its row. The meters are the
 # household's, so the table says that once under the rows.
 _YTD_TAGS = {YTD_NO_CARD: "`NO CARD`", YTD_NO_INDEX: "`NO INDEX`"}
+
+
+# Said once, for the household's own year and the others alike.
+_YTD_NOT_READ = (
+    "no year to date is shown, as Home Assistant's recorder did not answer for "
+    "your meters: try again later"
+)
 
 
 def _ytd_left_out(gap: str, label: str = "") -> str:
@@ -262,10 +271,10 @@ class RankedRow:
     # The card bills each slot at the day-ahead price, so the row holds the
     # prices of the day it was ranked for a whole year.
     dynamic: bool = False
-    # What the row's year to date lacks (``YTD_NO_CARD``, ``YTD_NO_INDEX`` or
-    # ``YTD_METERS``) where the pass left it out, "" where it filled it or was
-    # not asked. Beside a figure, which is the household's own row alone, what
-    # a month of it stands on something else for want of.
+    # What the row's year to date lacks (``YTD_NO_CARD``, ``YTD_NO_INDEX``,
+    # ``YTD_METERS`` or ``YTD_UNREAD``) where the pass left it out, "" where it
+    # filled it or was not asked. Beside a figure, which is the household's own
+    # row alone, what a month of it stands on something else for want of.
     ytd_gap: str = ""
 
 
@@ -546,10 +555,13 @@ def _ranking_table(
         if gap in left_out:
             out.append("")
             out.append(f"{tag} no year-to-date figure: {_YTD_GAPS[gap]}.")
-    if YTD_METERS in left_out:
-        note = _ytd_left_out(YTD_METERS)
-        out.append("")
-        out.append(f"{note[0].upper()}{note[1:]}.")
+    for gap, note in (
+        (YTD_METERS, _ytd_left_out(YTD_METERS)),
+        (YTD_UNREAD, _YTD_NOT_READ),
+    ):
+        if gap in left_out:
+            out.append("")
+            out.append(f"{note[0].upper()}{note[1:]}.")
     for row in priced:
         if row.is_own and row.ytd_gap in _YTD_TAGS:
             note = _own_year_note(row.ytd_gap, shown=row.ytd is not None)
