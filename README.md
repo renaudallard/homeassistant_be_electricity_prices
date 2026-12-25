@@ -1282,8 +1282,14 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   the month before it are read for the rows that need them. The day-ahead of the
   whole year is only on hand where your own contract needs it. Without it, these
   stay empty from March on: a contract priced on the spot, a feed-in that follows
-  it per hour, and a card whose supplier never states what a month settled at
-  (OCTA+, Ecofix and Wase Wind's Vast-variabel). Nothing is saved.
+  it per hour, and a contract no later card settles, be it one month of it. That
+  is OCTA+, Ecofix and Wase Wind's Vast-variabel every month, Luminus BasicFlex in
+  2026 for October alone, and on the injection tariff the feed-in of energie.be
+  Vast and EnergyVision's 3 jaar vast. Mega pro Smart Flex stays empty in Flanders
+  whatever is held, as its cards there print no formula since October 2026.
+  **Your own row shows what your current year cost sensor bills**, and a line under
+  the table says when that rests on another month's card or index, or why the
+  figure is left out. Nothing is saved.
   A tick box on the last setup step, **off by default**, runs the whole ranking
   **once a day in the background** instead of on demand. It publishes a
   **Potential yearly saving** sensor — the euro a year the cheapest alternative
