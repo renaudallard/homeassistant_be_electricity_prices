@@ -559,11 +559,11 @@ reasons, with `last_reset` on the 1st via `month_window_reset`, or on the day
 the year began billing in that month.
 
 It is a SECOND pass of `_compute_current_year_cost` with
-`window_start_override`, not a slice of the first. The engine prices a window
-four different ways and falls back to a fees floor in four more places, and a
-month total threaded through all eight is the shape that drifts; a month is
-also an eighth of a mid-year window, and the month cards and spots the first
-pass resolved are cached, so the second costs one short recorder read and the
+`window_start_override`, not a slice of the first. The engine walks a window by
+the hour or by the day, each with a fees floor to fall back to, and a month
+total threaded through them all is the shape that drifts; a month is also an
+eighth of a mid-year window, and the month cards and spots the first pass
+resolved are cached, so the second costs one short recorder read and the
 pricing loop over about thirty days.
 
 `window_start` is now a REQUIRED keyword on every accumulator the engine calls

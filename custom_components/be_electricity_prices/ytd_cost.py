@@ -522,10 +522,8 @@ async def _compute_current_year_cost(
         """The window's bill: energy plus fees, less any welcome credit.
 
         Every branch below returns through here. This function prices a window
-        four different ways (per hour on a dynamic, spot-monthly or TOU /
-        night-circuit contract, per day otherwise) and falls back to a
-        fees-only floor in four more places, and a credit applied on one of
-        those is a credit missing from the other seven.
+        per hour or per day and falls back to a fees-only floor on each, and a
+        credit applied on one of those is a credit missing from the others.
 
         Own contract and candidate alike, from the same day
         (``credited_from``). The compare page walks this function for a contract the household never
@@ -588,83 +586,23 @@ async def _compute_current_year_cost(
         rebate = stats.get("network_cap_rebate_eur", 0.0)
         return energy + fees - credit - rebate
 
-    # Dynamic contracts replay historical hourly ENTSO-E spots so each
-    # past kWh hits its actual factor*spot+base rate. Caller passes the
-    # spot cache (the coordinator persists it between runs); an hour the
-    # cache cannot price still gets its network and tax legs.
-    if isinstance(eff_energy, DynamicRates):
-        # An empty spot cache is not a reason to bill nothing. Every hour still
-        # carries a network and a tax leg, so pass {} rather than bailing to the
-        # fees floor and let the replay price those and drop the energy term
-        # alone (same rule the per-hour gap follows).
-        dyn_energy = await _ytd_hourly_energy(
-            hass,
-            session,
-            extractor,
-            snapshot,
-            entry,
-            today,
-            window_start=window_start,
-            window_end=window_end,
-            contract=contract,
-            meter=meter,
-            breakdown=stats,
-            historical_spots=historical_spots or {},
-            spot_quarters=spot_quarters,
-            spp_weights=spp_weights,
-            rlp_weights=rlp_weights,
-            rlp_index_weights=rlp_index_weights,
-            cached_only=cached_only,
-            snapshot_raw=snapshot_raw,
+    # Per-hour billing is required on a dynamic leg, which replays each hour at
+    # its own spot, and on a spot-monthly one, which bills it at its delivery
+    # month's mean; when the supplier's energy rates vary by hour (TOU + Impact
+    # energy contracts); when the DSO bills per Impact band (PIC / MEDIUM / ECO
+    # change with hour-of-day); or for an exclusive_night meter (its energy +
+    # distribution use the dedicated exclusive-night rates, which the static
+    # per-day branch's single/peak/offpeak breakdowns don't carry, so without
+    # this it would bill the YTD at the day rate while the live sensor uses the
+    # cheaper exclusive-night rate). All go through the same hourly path, which
+    # routes the meter through compute_breakdown.
+    if (
+        isinstance(
+            eff_energy, (DynamicRates, SpotMonthlyRates, TimeOfUseRates, ImpactRates)
         )
-        if dyn_energy is None:
-            return _bill(0.0)
-        return _bill(dyn_energy)
-
-    # Spot-monthly contracts bill each past hour at its delivery month's mean
-    # spot (a flat rate within the month); the hourly replay threads that mean
-    # in place of the live spot and credits mean-indexed injection the same way.
-    if isinstance(eff_energy, SpotMonthlyRates):
-        monthly_energy = await _ytd_hourly_energy(
-            hass,
-            session,
-            extractor,
-            snapshot,
-            entry,
-            today,
-            window_start=window_start,
-            window_end=window_end,
-            contract=contract,
-            meter=meter,
-            breakdown=stats,
-            historical_spots=historical_spots or {},
-            spot_quarters=spot_quarters,
-            monthly_mean=True,
-            spp_weights=spp_weights,
-            rlp_weights=rlp_weights,
-            rlp_index_weights=rlp_index_weights,
-            cached_only=cached_only,
-            snapshot_raw=snapshot_raw,
-        )
-        if monthly_energy is None:
-            return _bill(0.0)
-        return _bill(monthly_energy)
-
-    # Per-hour billing is required when the supplier's energy rates
-    # vary by hour (TOU + Impact energy contracts), when the DSO bills
-    # per Impact band (PIC / MEDIUM / ECO change with hour-of-day), or
-    # for an exclusive_night meter (its energy + distribution use the
-    # dedicated exclusive-night rates, which the static per-day branch's
-    # single/peak/offpeak breakdowns don't carry, so without this it
-    # would bill the YTD at the day rate while the live sensor uses the
-    # cheaper exclusive-night rate). All go through the same hourly path,
-    # which routes the meter through compute_breakdown.
-    needs_hourly = (
-        isinstance(eff_energy, (TimeOfUseRates, ImpactRates))
         or dso_mode == DSO_MODE_IMPACT
         or meter == METER_EXCLUSIVE_NIGHT
-    )
-    if needs_hourly:
+    ):
         hourly_energy = await _ytd_hourly_energy(
             hass,
             session,
@@ -677,20 +615,23 @@ async def _compute_current_year_cost(
             contract=contract,
             meter=meter,
             breakdown=stats,
+            # An empty spot cache is not a reason to bill nothing. Every hour
+            # still carries a network and a tax leg, so pass {} rather than
+            # bailing to the fees floor and let the replay price those and drop
+            # the energy term alone (same rule the per-hour gap follows).
             historical_spots=historical_spots or {},
             spot_quarters=spot_quarters,
+            monthly_mean=isinstance(eff_energy, SpotMonthlyRates),
             spp_weights=spp_weights,
             rlp_weights=rlp_weights,
             rlp_index_weights=rlp_index_weights,
             cached_only=cached_only,
             snapshot_raw=snapshot_raw,
         )
-        if hourly_energy is None:
-            return _bill(0.0)
         # No separate feed-in term here, unlike the per-day walk below: this
         # branch holds the spot cache, so the walk itself credits a per-hour
         # formula hour by hour. Adding one would credit it twice.
-        return _bill(hourly_energy)
+        return _bill(0.0 if hourly_energy is None else hourly_energy)
 
     # The EFFECTIVE meter, not the entry's. The comparison page quotes a
     # target contract on a meter the household need not have, and the band

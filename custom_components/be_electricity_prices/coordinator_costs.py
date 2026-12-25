@@ -379,12 +379,12 @@ class _CostsMixin:
             breakdown=ytd_breakdown, window_start_override=year_override
         )
         # The same bill over the running month. A second pass rather than an
-        # accumulator inside the first: the walk has four branches and four
-        # fees-floor exits, and a month total threaded through all eight is the
-        # shape that drifts. A month is an eighth of a mid-year window, and the
-        # month cards and spots the first pass resolved are all cached, so what
-        # it costs is one short recorder read and the pricing loop over ~30
-        # days.
+        # accumulator inside the first: the bill walks by the hour or by the
+        # day, each with a fees-floor exit, and a month total threaded through
+        # them all is the shape that drifts. A month is an eighth of a mid-year
+        # window, and the month cards and spots the first pass resolved are all
+        # cached, so what it costs is one short recorder read and the pricing
+        # loop over ~30 days.
         month_start = month_window_start(self.entry, window_now.date())
         month_from = max(month_start, own_start)
         month_breakdown: dict[str, float] = {}
