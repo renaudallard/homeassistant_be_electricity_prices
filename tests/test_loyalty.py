@@ -47,6 +47,9 @@ from custom_components.be_electricity_prices.compare_quote import (
     _candidate_welcome_credit,
     _own_credits,
 )
+from custom_components.be_electricity_prices.compare_weighting import (
+    _netting_rates,
+)
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.entry_answers import resolve_loyalty
@@ -58,7 +61,10 @@ from custom_components.be_electricity_prices.providers import (
 from custom_components.be_electricity_prices.providers._luminus_promo import (
     _extract_loyalty,
 )
-from custom_components.be_electricity_prices.providers._rates import FixedRates
+from custom_components.be_electricity_prices.providers._rates import (
+    FixedRates,
+    TimeOfUseRates,
+)
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     LoyaltyDiscount,
@@ -308,6 +314,16 @@ def test_a_reversing_meter_is_discounted_on_what_each_register_bills() -> None:
         assert netting.loyalty(allocated=allocated) == pytest.approx(0.10 * 50.0 * 0.20)
 
 
+def test_a_register_billed_nothing_is_discounted_nothing() -> None:
+    """One that ran backwards over the year, though it drew more than it fed
+    back since the discount began."""
+    netting = _NetAllocation()
+    netting.add("single", -100.0, 0.35, None, loyalty=0.0)
+    netting.add("single", 40.0, 0.35, None, loyalty=0.02)
+    assert netting.billed(allocated=False) == 0.0
+    assert netting.loyalty(allocated=False) == 0.0
+
+
 def test_a_discount_never_adds_to_a_reversing_meters_bill() -> None:
     """A register billed over the year whose net since the discount began is
     an export: a share of that would be a charge."""
@@ -337,13 +353,17 @@ BRUSSELS = ZoneInfo("Europe/Brussels")
 
 
 async def _credits(
-    hass: HomeAssistant, entry: Any, card: SupplierSnapshot, **over: Any
+    hass: HomeAssistant,
+    entry: Any,
+    card: SupplierSnapshot,
+    credited: SupplierSnapshot | None = None,
+    **over: Any,
 ) -> tuple[float, float]:
     return await _own_credits(
         hass,
         entry,
         card,
-        resolve_loyalty(entry, card),
+        credited or resolve_loyalty(entry, card),
         datetime(2026, 6, 1, 12, tzinfo=BRUSSELS),
         "ores",
         "wallonia",
@@ -376,6 +396,27 @@ async def test_the_year_ahead_of_the_own_contract_takes_the_discount(
             hass, entry, _comfy(), injection_kwh=1500.0, regime="injection"
         )
         assert sold == pytest.approx(loyalty)
+        # Of the card the year is billed on, whatever the one the welcome
+        # credit is read off grants.
+        _, billed = await _credits(
+            hass, entry, _comfy(), credited=replace(_comfy(), loyalty_discounts=())
+        )
+        assert billed == loyalty
+
+
+async def test_the_year_ahead_counts_from_the_first_contract_renewed(
+    hass: HomeAssistant,
+) -> None:
+    """A customer since March 2024 whose renewal of March 2026 was recorded as
+    a switch is in the third year on 1 June 2026, not in the first."""
+    first = dict(_household("2024-03-10").data)
+    entry = _household(
+        "2026-03-10", previous_contracts=[{"until": "2026-03-10", "data": first}]
+    )
+    entry.add_to_hass(hass)
+    with patch.object(dt_util, "DEFAULT_TIME_ZONE", BRUSSELS):
+        _, loyalty = await _credits(hass, entry, _comfy())
+    assert loyalty == pytest.approx(0.10 * 0.20 * 3500.0)
 
 
 async def test_a_first_year_quote_carries_no_discount(hass: HomeAssistant) -> None:
@@ -633,6 +674,46 @@ def _register_card(scale: float, *discounts: LoyaltyDiscount) -> SupplierSnapsho
     )
 
 
+def test_each_side_is_netted_at_the_prices_of_its_own_hours() -> None:
+    """A register can hold hours of two prices: Wallonia's day one counts 7:00
+    to 11:00, at this card's middle price, and 17:00 to 22:00, at its highest.
+    Drawn from round the clock it costs the mean of those nine hours, and fed
+    at ten it is worth the middle price."""
+    card = replace(
+        _register_card(1.0),
+        energy=TimeOfUseRates(
+            peak=0.30, transition=0.20, offpeak=0.10, weekend_rule="daily_bands"
+        ),
+    )
+
+    def rates(component: str) -> tuple[Any, Any, Any]:
+        return _netting_rates(
+            card,
+            "ores",
+            "wallonia",
+            datetime(2026, 6, 1, 12, tzinfo=BRUSSELS),
+            None,
+            "dynamic",
+            "bi_horaire",
+            dict.fromkeys(range(24), 1.0),
+            {hour: float(hour == 10) for hour in range(24)},
+            component,
+        )
+
+    export, weights, (drawn, fed) = rates("energy")
+    assert export == pytest.approx(0.20)
+    assert drawn[0] == pytest.approx((4 * 0.20 + 5 * 0.30) / 9)
+    assert fed[0] == pytest.approx(0.20)
+    assert weights[0][0] / sum(weights[0]) == pytest.approx(9 / 24)
+    assert weights[1][0] > weights[1][1] == 0.0
+    # The network and the levies are the register's own, whichever way it turns.
+    export_all, _, (drawn_all, fed_all) = rates("all_in")
+    rest = drawn_all[0] - drawn[0]
+    assert rest >= 0.11 + 0.03
+    assert fed_all[0] - fed[0] == pytest.approx(rest)
+    assert export_all - export == pytest.approx(rest)
+
+
 async def _sunny_midday(
     _hass: Any, entity_id: str, start: date, end: date, period: str
 ) -> list[tuple[datetime, float]]:
@@ -668,7 +749,12 @@ REVERSING = {
 
 @pytest.mark.parametrize(
     ("meter", "mode"),
-    [("mono", "bi_horaire"), ("bi", "bi_horaire"), ("mono", "impact")],
+    [
+        ("mono", "bi_horaire"),
+        ("bi", "bi_horaire"),
+        ("mono", "impact"),
+        ("bi", "impact"),
+    ],
 )
 async def test_the_year_ahead_nets_each_register_before_the_discount(
     hass: HomeAssistant, freezer: Any, meter: str, mode: str

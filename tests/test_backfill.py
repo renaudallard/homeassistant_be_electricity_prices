@@ -1919,11 +1919,19 @@ async def test_every_walk_takes_the_loyalty_discount_off_its_own_days(
 
 @pytest.mark.parametrize("profile", [False, True])
 @pytest.mark.parametrize(
-    ("meter", "mode"),
-    [("mono", "bi_horaire"), ("bi", "bi_horaire"), ("mono", "impact")],
+    ("meter", "mode", "sun"),
+    [
+        ("mono", "bi_horaire", range(10, 16)),
+        # Wallonia's night register counts 11:00 to 17:00 and its day one the
+        # morning before, so each is forfeited once.
+        ("bi", "bi_horaire", range(10, 16)),
+        ("bi", "bi_horaire", range(7, 11)),
+        ("mono", "impact", range(10, 16)),
+        ("bi", "impact", range(10, 16)),
+    ],
 )
 async def test_a_reversing_meter_is_discounted_register_by_register(
-    hass: HomeAssistant, meter: str, mode: str, profile: bool
+    hass: HomeAssistant, meter: str, mode: str, sun: range, profile: bool
 ) -> None:
     """Each register nets on its own and one that ran backwards bills nothing,
     here the one the sun shines in, so the discount is a share of what the
@@ -1931,8 +1939,9 @@ async def test_a_reversing_meter_is_discounted_register_by_register(
     month, which a card without the clause can print."""
 
     def per_hour(entity_id: str, h: datetime) -> float | None:
-        kwh = _evening_draw_midday_export(entity_id, h)
-        return kwh * 1.5 if entity_id == "sensor.inj" and kwh else kwh
+        if entity_id == "sensor.inj":
+            return 1.2 if dt_util.as_local(h).hour in sun else 0.0
+        return _evening_draw_midday_export(entity_id, h)
 
     def energy(share: float) -> FixedRates:
         return FixedRates(
@@ -1942,7 +1951,8 @@ async def test_a_reversing_meter_is_discounted_register_by_register(
             yearly_fixed_fee=60.0,
         )
 
-    last = date(2026, 3, 31)
+    # Before the clocks change: the profile below holds an hour that day lacks.
+    last = date(2026, 3, 28)
     dso = DsoOverlay(
         distribution_single=0.10,
         distribution_peak=0.11,
