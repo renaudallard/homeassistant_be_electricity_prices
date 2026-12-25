@@ -362,10 +362,12 @@
         "title": "Leverancierswissel registreren",
         "description": "In de loop van het jaar van leverancier gewisseld? Geef de eerste leveringsdag van het nieuwe contract op. Je huidige instellingen blijven bewaard als het contract dat je tot de dag ervoor had, en de volgende stappen stellen het nieuwe in, vertrekkend van wat je nu hebt. De kost sinds het begin van het jaar rekent dan elk contract af op zijn eigen tariefkaarten voor zijn eigen dagen. In Wallonië onder het compensatiestelsel verrekent elk contract zijn eigen injectie, zoals de regulator bepaalt bij een wissel in de loop van het jaar.",
         "data": {
-          "switch_date": "Eerste dag met het nieuwe contract"
+          "switch_date": "Eerste dag met het nieuwe contract",
+          "direct_debit": "Ik betaalde het contract dat ik verlaat via domiciliëring"
         },
         "data_description": {
-          "switch_date": "De dag waarop de nieuwe leverancier begon te leveren, zoals op zijn welkomstbrief of op de slotfactuur van de vorige leverancier. Tussen 2 januari en vandaag, en na een eerder geregistreerde wissel van dit jaar."
+          "switch_date": "De dag waarop de nieuwe leverancier begon te leveren, zoals op zijn welkomstbrief of op de slotfactuur van de vorige leverancier. Tussen 2 januari en vandaag, en na een eerder geregistreerde wissel van dit jaar.",
+          "direct_debit": "Gevraagd omdat wat dat contract je kost ervan afhangt en deze invoer daar nog geen antwoord op heeft. Bij Luminus Comfy, Comfy+, ComfyFlex en ComfyFlex+ is het de getrouwheidskorting, bij Mega de welkomstkorting, bij EnergyVision Groene stroom de jaarlijkse vaste vergoeding."
         }
       },
       "remove_switch": {

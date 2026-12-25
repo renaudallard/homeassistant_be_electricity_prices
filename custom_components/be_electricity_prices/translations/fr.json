@@ -362,10 +362,12 @@
         "title": "Enregistrer un changement de fournisseur",
         "description": "Vous avez changé de fournisseur en cours d'année ? Indiquez le premier jour de fourniture du nouveau contrat. Vos paramètres actuels sont conservés comme le contrat détenu jusqu'à la veille, et les étapes suivantes configurent le nouveau à partir de ceux-ci. Le coût depuis le début de l'année facture alors chaque contrat sur ses propres cartes tarifaires pour ses propres jours. En Wallonie, sous le régime de compensation, chaque contrat compense sa propre injection, comme le prévoit le régulateur en cas de changement en cours d'année.",
         "data": {
-          "switch_date": "Premier jour avec le nouveau contrat"
+          "switch_date": "Premier jour avec le nouveau contrat",
+          "direct_debit": "Je payais le contrat que je quitte par domiciliation"
         },
         "data_description": {
-          "switch_date": "Le jour où le nouveau fournisseur a commencé à vous fournir, tel qu'il figure sur son courrier de bienvenue ou sur la facture de clôture de l'ancien fournisseur. Entre le 2 janvier et aujourd'hui, et après tout changement déjà enregistré cette année."
+          "switch_date": "Le jour où le nouveau fournisseur a commencé à vous fournir, tel qu'il figure sur son courrier de bienvenue ou sur la facture de clôture de l'ancien fournisseur. Entre le 2 janvier et aujourd'hui, et après tout changement déjà enregistré cette année.",
+          "direct_debit": "Demandé parce que ce que ce contrat vous coûte en dépend et que cette entrée n'a pas encore de réponse. Sur Luminus Comfy, Comfy+, ComfyFlex et ComfyFlex+, c'est la réduction de fidélité, sur Mega la ristourne de bienvenue, sur EnergyVision Groene stroom la redevance fixe annuelle."
         }
       },
       "remove_switch": {

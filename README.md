@@ -1302,7 +1302,9 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
 An entry prices one contract at a time, so a household that changes supplier
 during the year records the switch: **Configure → Record a supplier switch**,
 then the first day the new supplier supplied, as on its welcome letter or on
-the old supplier's final bill. Your current settings are kept as the contract
+the old supplier's final bill. Where what the old contract cost you depends on
+direct debit and your entry holds no answer, because it was set up before the
+question existed, the step asks that too. Your current settings are kept as the contract
 you held until the day before, and the edit steps that follow set up the new
 one, starting from what you have now. From then on:
 

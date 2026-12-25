@@ -390,7 +390,8 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
     ) -> ConfigFlowResult:
         """Record a change of supplier, then set up the new contract.
 
-        Asks only for the new contract's first day. The entry's settings as
+        Asks for the new contract's first day, and what the contract being
+        left still needs answered (``_switch_schema``). The entry's settings as
         they stand are kept as the contract held until the day before
         (``_record_switch``), and the edit chain that follows starts from them,
         so only what changed has to be picked again. The year-to-date then
@@ -402,14 +403,15 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
         if user_input is not None:
             errors = _validate_switch_date(self._data, user_input)
             if not errors:
-                until = date.fromisoformat(user_input[CONF_SWITCH_DATE])
-                self._data = _record_switch(self._data, until)
+                answers = dict(user_input)
+                until = date.fromisoformat(answers.pop(CONF_SWITCH_DATE))
+                self._data = _record_switch({**self._data, **answers}, until)
                 return await self._async_entry_step()
         return self.async_show_form(
             step_id="switch",
             # A rejected date comes back as typed, not reset to today.
             data_schema=self.add_suggested_values_to_schema(
-                _switch_schema(dt_util.now().date()), user_input
+                _switch_schema(dt_util.now().date(), self._data), user_input
             ),
             errors=errors,
         )

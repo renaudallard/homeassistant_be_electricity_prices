@@ -842,8 +842,12 @@ Menu labels live in `options.step.init.menu_options` (`strings.json`).
 
 ### Switch path
 
-`async_step_switch` asks one thing, `CONF_SWITCH_DATE`: the first day the new
-contract supplied. `_validate_switch_date` (`flow_switch.py`) refuses a date
+`async_step_switch` asks `CONF_SWITCH_DATE`, the first day the new contract
+supplied, and, where the contract being left asks how the household pays
+(`asks_direct_debit`) and the entry was set up before it did, `CONF_DIRECT_DEBIT`
+(`_switch_schema`): the answer goes into the settings kept for that contract, which
+nothing asks about once it is left, and pre-fills the new one's.
+`_validate_switch_date` (`flow_switch.py`) refuses a date
 on or before 1 January, which would leave the contract being left no day this
 year, a date after today, one not after the last switch recorded, and one
 on or before the start date of the contract being left, which cannot end before

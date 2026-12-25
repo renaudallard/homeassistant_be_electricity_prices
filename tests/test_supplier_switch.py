@@ -93,6 +93,7 @@ from custom_components.be_electricity_prices.signing_month import loyal_since
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
+from tests.test_options_flow import _shown_values
 
 _TICK = "custom_components.be_electricity_prices.coordinator_tick"
 _COSTS = "custom_components.be_electricity_prices.coordinator_costs"
@@ -630,6 +631,70 @@ async def test_the_options_menu_records_a_switch_and_sets_up_the_new_contract(
     assert record["until"] == "2026-06-15"
     assert record["data"]["supplier"] == old_supplier
     assert record["data"][CONF_CONTRACT_START_DATE] == "2025-03-01"
+
+
+@pytest.mark.parametrize(
+    ("supplier", "contract", "stored", "asked", "renewed"),
+    [
+        ("luminus", "luminus_comfy", None, True, False),
+        ("luminus", "luminus_comfy", None, True, True),
+        ("mega", "mega_smart_fixed", None, True, False),
+        ("energyvision", "energyvision_groene_stroom", None, True, False),
+        ("luminus", "luminus_comfy", False, False, False),
+        ("eneco", "power_fix", None, False, False),
+    ],
+)
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_switch_asks_how_the_contract_left_was_paid(
+    hass: HomeAssistant,
+    freezer: Any,
+    supplier: str,
+    contract: str,
+    stored: bool | None,
+    asked: bool,
+    renewed: bool,
+    answer: bool,
+) -> None:
+    """Nothing asks about a contract once it is left, so one set up before its
+    product asked how it is paid is asked at the switch, and its copy keeps the
+    answer: without it a Comfy contract left in June lost its loyalty discount
+    for the whole of its days. The form comes back with the answer given, and a
+    renewal is offered it as its own."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    settings: dict[str, Any] = {} if stored is None else {"direct_debit": stored}
+    entry = make_entry(supplier=supplier, contract=contract, **settings)
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "switch"}
+    )
+    typed = {"direct_debit": answer} if asked else {}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SWITCH_DATE: "2026-10-01", **typed}
+    )
+    assert _shown_values(result) == {CONF_SWITCH_DATE: "2026-10-01", **typed}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SWITCH_DATE: "2026-06-15", **typed}
+    )
+    new = (supplier, contract) if renewed else ("cociter", "cociter_variable")
+    answers: dict[str, dict[str, Any]] = {
+        "edit": {"supplier": new[0], "region": "wallonia"},
+        "contract": {"contract": new[1]},
+        "dso": {"dso": "ores"},
+        "meter": {"meter": "mono"},
+    }
+    for _ in range(12):
+        if result["type"] != data_entry_flow.FlowResultType.FORM:
+            break
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], answers.get(result["step_id"], {})
+        )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    (record,) = entry.data[CONF_PREVIOUS_CONTRACTS]
+    assert record["data"].get("direct_debit") == (answer if asked else stored)
+    # Cociter prices none, so on it the entry holds no answer.
+    assert entry.data.get("direct_debit") == (answer if renewed else None)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

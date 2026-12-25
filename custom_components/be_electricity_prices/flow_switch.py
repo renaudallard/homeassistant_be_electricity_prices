@@ -50,6 +50,7 @@ from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_END_DATE,
     CONF_CONTRACT_START_DATE,
+    CONF_DIRECT_DEBIT,
     CONF_MANUAL_YEARLY_FEE,
     CONF_PREVIOUS_CONTRACTS,
     CONF_QUARTER_HOURLY,
@@ -59,9 +60,10 @@ from .const import (
     CONF_SWITCH_DATE,
     CONF_TARIFF_CARD_DATE,
     CONF_YTD_FROM_CONTRACT_START,
+    DEFAULT_DIRECT_DEBIT,
     MANUAL_PER_KWH_KEYS,
 )
-from .providers import signing_cards, takes_signing_rate
+from .providers import asks_direct_debit, signing_cards, takes_signing_rate
 from .snapshot_resolve import analog_meter
 
 # The three optional dates the contract step asks.
@@ -322,11 +324,21 @@ def _carried_card_month(
     return month is not None and month == data.get(CONF_TARIFF_CARD_DATE)
 
 
-def _switch_schema(today: date) -> vol.Schema:
-    """The one question a supplier switch asks: the new contract's first day."""
-    return vol.Schema(
-        {vol.Required(CONF_SWITCH_DATE, default=today.isoformat()): DateSelector()}
-    )
+def _switch_schema(today: date, data: Mapping[str, Any]) -> vol.Schema:
+    """What a supplier switch asks: the new contract's first day, and how the
+    household paid the contract it leaves where that decides what it cost and
+    ``data``, the entry's settings, holds no answer. Only an entry set up
+    before its product asked holds none, and nothing asks once it has left."""
+    fields: dict[Any, Any] = {
+        vol.Required(CONF_SWITCH_DATE, default=today.isoformat()): DateSelector()
+    }
+    if CONF_DIRECT_DEBIT not in data and asks_direct_debit(
+        data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    ):
+        fields[vol.Optional(CONF_DIRECT_DEBIT, default=DEFAULT_DIRECT_DEBIT)] = (
+            BooleanSelector()
+        )
+    return vol.Schema(fields)
 
 
 def _validate_switch_date(
