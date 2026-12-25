@@ -733,7 +733,8 @@ dropped rather than billed on the new card.
    discount: 5% of the energy cost in the second year of the contract and 10%
    from the third, counted from your contract start date. It comes off the
    cost sensors and your own row in the comparisons, not off the price per
-   kWh, and without a start date there is none. The
+   kWh, and without a start date there is none. An exclusive-night circuit gets
+   none on the cards up to September 2026. The
    amounts are read off the card, not typed, and nothing else on the bill
    changes. The box is hidden on every other contract, and an answer given on
    one contract is dropped when you switch to a contract that does not ask for
