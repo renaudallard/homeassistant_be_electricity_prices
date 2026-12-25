@@ -562,7 +562,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # take off the energy cost of a customer they keep (loyalty_discounts), which a
 # v102 row cannot.
 # v104: twelve suppliers' cards carry what a customer who leaves early owes of
-# their standing charge (minimum_fee), which a v103 row bills by the day.
+# their standing charge (minimum_fee), which a v103 row bills by the day, and
+# Mega's Cosy Fixed ones since November 2026 that a contract left within the
+# year is granted the rest of its ristourne (welcome_credit_rest_on_leaving).
 _SNAPSHOT_SCHEMA_VERSION = 104
 
 # The oldest stored schema a rejected blob may still be replayed from when no
@@ -804,6 +806,7 @@ def _snapshot_to_dict(
         ),
         "welcome_credit_kind": snap.welcome_credit_kind,
         "welcome_credit_lump_capped": snap.welcome_credit_lump_capped,
+        "welcome_credit_rest_on_leaving": snap.welcome_credit_rest_on_leaving,
         "welcome_credit_signing_month": (
             snap.welcome_credit_signing_month.isoformat()
             if snap.welcome_credit_signing_month
@@ -918,6 +921,7 @@ def _snapshot_from_dict(
         ),
         welcome_credit_kind=data.get("welcome_credit_kind", WELCOME_CREDIT_PRO_RATA),
         welcome_credit_lump_capped=bool(data.get("welcome_credit_lump_capped")),
+        welcome_credit_rest_on_leaving=bool(data.get("welcome_credit_rest_on_leaving")),
         welcome_credit_signing_month=_iso_date(
             data.get("welcome_credit_signing_month")
         ),

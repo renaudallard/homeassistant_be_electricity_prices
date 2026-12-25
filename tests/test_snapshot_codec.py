@@ -458,6 +458,7 @@ def test_every_snapshot_field_survives_the_round_trip() -> None:
         "welcome_credit_eur": 74.2,
         "welcome_credit_kind": WELCOME_CREDIT_ANNIVERSARY,
         "welcome_credit_lump_capped": True,
+        "welcome_credit_rest_on_leaving": True,
         "direct_debit_discount_eur": 12.0,
         "green_option_eur_per_kwh": 0.0106,
         "welcome_credit_eur_per_kwh": 0.0424,

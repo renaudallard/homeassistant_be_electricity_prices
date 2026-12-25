@@ -908,6 +908,15 @@ December signing's 320,65 EUR in the calendar year before the one it was paid in
 contract left on the day its wait completes was held for the whole of it, so the lump comes
 off its last bill, on the day before the switch (`lump_due_by`, `signing_month.py`).
 
+A credit accrued by the day stops with the contract, unless its card promises the rest:
+Mega's Cosy Fixed grants its ristourne *"intégralement et une seule fois par contrat"* since
+November 2026, *"le solde éventuel étant accordé lors de la première facture de
+régularisation périodique ou, si celle-ci intervient plus tôt, lors de la facture de
+clôture"*. A contract left within its first year is then credited all it still had to come on
+its last day (`welcome_credit_rest_on_leaving`), 87 of the 175 EUR after six months. The
+feed-in bonus stays with the days the contract ran. The day of the first settlement bill is
+not known, so for a contract that runs on the credit accrues over the year as before.
+
 Mega's ristourne is not a lump. It is *"une reduction de 4.929 c EUR/kWh ... sur le prix de
 l'energie ... pour votre premiere annee de consommation nette d'electricite"* plus a flat
 cut off the standing charge, so the amount depends on how much the household uses. Most
@@ -1247,7 +1256,9 @@ the days run, each at the 365th or 366th it was billed at. `_ytd_static_fees` an
 (`_accrue_cost`) bill it on the contract's last day, at that month's charge, so it is in the
 year and the month the contract was left in, and a welcome credit held to what the contract
 charged counts it. A Mega Cosy Fixed at 145 EUR a year left after six months owes 73 EUR more
-than its days.
+than its days, and one signed since November 2026 is paid the rest of its 175 EUR ristourne
+on the same bill ([Welcome credits](#welcome-credits)): 30 EUR in the household's favour,
+whenever within its first year it is left.
 
 - Only a contract a switch was recorded for owes it. `previous_periods` (`contract_periods.py`)
   gives the settings it is priced on the day it was left (`CONF_LEFT_ON`) and the supplier it
@@ -1268,8 +1279,8 @@ than its days.
   l'année entamée", Mega's, paid "quelle que soit la durée de la livraison", and Elegant's
   Zeker & Vast. The other cards name no such move, and nothing is billed for it.
 - The social tariff takes a contract's place without ending it where the same supplier
-  supplies it (`social_kept`, `signing_month.py`), so nothing is owed for it
-  (`resolve_leaving`, `entry_answers.py`).
+  supplies it (`social_kept`, `signing_month.py`), so nothing is owed for it, nor the
+  rest of a credit paid (`resolve_leaving`, `entry_answers.py`).
 - A household's contract signed from 1 January 2027 owes nothing, whatever its card says: the
   charge "ne peut être facturée qu'au prorata du nombre de jours du contrat de fourniture
   d'électricité jusqu'à sa résiliation" (article 20bis of the law of 29 April 1999, as the law

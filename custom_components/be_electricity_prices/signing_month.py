@@ -223,6 +223,8 @@ def lump_due_by(entry: ConfigEntry, end: date) -> date:
     The day after it where the contract was left then (``CONF_LEFT_ON``):
     twelve months from 1 November are complete on the evening of 31 October,
     so a contract left on its anniversary is owed the lump on its last bill.
+    A day past the window says as much of a credit accrued by the day, whose
+    card may grant the rest on that bill (``welcome_credit_rest_on_leaving``).
     """
     left = end + timedelta(days=1)
     return left if entry.data.get(CONF_LEFT_ON) == left.isoformat() else end

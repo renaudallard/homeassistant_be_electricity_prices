@@ -897,6 +897,14 @@ d'acompte"* (October: *"La reduction sur la redevance fixe est octroyee des la p
 facture d'acompte"*) and Zen Fixed's *"est octroyee au pro rata a partir du premier
 acompte"*; both read as pro rata.
 
+From November Cosy Fixed also grants it *"integralement et une seule fois par contrat"*,
+what is left *"lors de la premiere facture de regularisation periodique ou, si celle-ci
+intervient plus tot, lors de la facture de cloture"*, on the cards of all three regions.
+`ristourne_rest_on_leaving` reads that into `welcome_credit_rest_on_leaving`: a contract left
+within the year is credited the rest on its last day. Zen Fixed's *"Le montant restant vous
+est accorde au moment de votre premiere facture de regularisation"* names no closing bill,
+and no other card says anything of one.
+
 The per-kWh half is measured over the first twelve months of the contract, *"Elle
 s'applique sur votre consommation lors des 12 premiers mois de contrat, telle que
 determinee par votre gestionnaire de reseau"*, and the October 2026 cards compute it *"sur

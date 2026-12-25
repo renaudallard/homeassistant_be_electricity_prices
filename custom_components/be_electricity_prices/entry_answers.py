@@ -163,12 +163,12 @@ def resolve_loyalty(
 
 
 def resolve_leaving(entry: ConfigEntry, snapshot: SupplierSnapshot) -> SupplierSnapshot:
-    """``snapshot`` without what its card has a contract that ends owe, on one
-    the social tariff took the place of: the household keeps its supplier,
-    which bills it on and closes nothing."""
+    """``snapshot`` without what its card has a contract that ends owe or be
+    owed, on one the social tariff took the place of: the household keeps its
+    supplier, which bills it on and closes nothing."""
     if entry.data.get(CONF_LEFT_FOR) != SUPPLIER_SOCIAL:
         return snapshot
-    return replace(snapshot, minimum_fee=None)
+    return replace(snapshot, minimum_fee=None, welcome_credit_rest_on_leaving=False)
 
 
 def _green_option(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:

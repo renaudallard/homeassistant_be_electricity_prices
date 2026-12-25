@@ -411,6 +411,14 @@ class SupplierSnapshot:
     # can price it (``welcome_credit.lump_held_to_first_year``); a credit paid
     # by the day is held to the days it covers.
     welcome_credit_lump_capped: bool = False
+    # True when a contract left within the credit's year is granted the rest of
+    # it on its closing bill. Mega's Cosy Fixed since November 2026: "accordee
+    # integralement et une seule fois par contrat ... le solde eventuel etant
+    # accorde lors de la premiere facture de regularisation periodique ou, si
+    # celle-ci intervient plus tot, lors de la facture de cloture". A contract
+    # that runs on is granted it all within the year either way, and the day of
+    # its first settlement bill is not known, so there it accrues by the day.
+    welcome_credit_rest_on_leaving: bool = False
     # What the supplier takes off the YEARLY STANDING CHARGE when the customer
     # pays by direct debit, in EUR/year, or None where the card offers no such
     # reduction, which is every card but Brusol's Groene stroom's of January

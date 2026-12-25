@@ -131,6 +131,7 @@ from ._mega_overlays import (
     injection_bonus_years,
     ristourne_kind,
     ristourne_requires_direct_debit,
+    ristourne_rest_on_leaving,
     ristourne_wait_months,
 )
 from ._minimum_fee import minimum_fee
@@ -909,6 +910,7 @@ def parse_snapshot(
             welcome_credit_requires_direct_debit=ristourne_requires_direct_debit(text),
             welcome_credit_after_months=ristourne_wait_months(text),
             welcome_credit_kind=ristourne_kind(text),
+            welcome_credit_rest_on_leaving=ristourne_rest_on_leaving(text),
             minimum_fee=minimum_fee(text),
         ),
         None if professional else printed_vat_rate(text, *_VAT_PATTERNS),

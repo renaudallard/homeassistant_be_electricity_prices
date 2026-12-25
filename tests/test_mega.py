@@ -4123,6 +4123,30 @@ def test_november_2026_flat_ristourne_is_read_and_paid_pro_rata() -> None:
     assert snap.welcome_credit_eur_per_kwh is None
     assert snap.welcome_credit_direct_debit_eur is None
     assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
+    # "le solde eventuel etant accorde lors de la premiere facture de
+    # regularisation periodique ou, si celle-ci intervient plus tot, lors de la
+    # facture de cloture".
+    assert snap.welcome_credit_rest_on_leaving
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture", "region"),
+    [
+        # "La ristourne est octroyee au pro rata a partir du premier acompte.
+        # Le montant restant vous est accorde au moment de votre premiere
+        # facture de regularisation": no word of a contract closed before it.
+        ("mega_zen_fixed", "mega_zen_fixed_v_2026-12.pypdf72.txt", "flanders"),
+        # "au prorata des jours de fourniture d'energie".
+        ("mega_cosy_flex", "mega_cosy_flex_v_2026-10.pypdf72.txt", "flanders"),
+    ],
+)
+def test_a_card_silent_on_the_closing_bill_promises_no_rest(
+    contract: str, fixture: str, region: str
+) -> None:
+    text = (FIXTURES / fixture).read_text(encoding="utf-8")
+    snap = parse_snapshot(contract, text, region)
+    assert snap.welcome_credit_eur
+    assert not snap.welcome_credit_rest_on_leaving
 
 
 # Each as printed on the October to December 2026 residential cards.

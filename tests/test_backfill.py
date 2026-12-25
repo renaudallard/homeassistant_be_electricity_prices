@@ -2218,6 +2218,41 @@ def _winter_heavy_profile(year: int) -> dict[tuple[int, int, int], float]:
     return {key: value / total for key, value in weights.items()}
 
 
+async def test_both_walks_credit_what_is_left_on_the_last_day_of_a_contract_left(
+    hass: HomeAssistant,
+) -> None:
+    """A card granting the rest of its ristourne on the closing bill (Mega's
+    Cosy Fixed) has it on the day before the switch, on the live walk as on the
+    backfill, and not on the days before it."""
+    from dataclasses import replace
+
+    plain = make_snapshot(energy=FixedRates(single=0.30, yearly_fixed_fee=60.0))
+    card = replace(plain, welcome_credit_eur=175.0, welcome_credit_rest_on_leaving=True)
+
+    async def _credited(last: date) -> tuple[float, float]:
+        """What ``card`` takes off to ``last`` on each walk."""
+        costs = []
+        for snap in (plain, card):
+            entry = make_entry(
+                title=f"left {last} {snap is card}",
+                solar_regime="none",
+                consumption_kwh="sensor.cons",
+                contract_start_date="2025-11-05",
+                left_on="2026-03-01",
+            )
+            costs.append(
+                await _live_and_backfill(
+                    hass, entry, snap, last, _evening_draw_midday_export
+                )
+            )
+        return costs[0][0] - costs[1][0], costs[0][1] - costs[1][1]
+
+    ran = 175.0 * 58 / 365
+    assert await _credited(date(2026, 2, 27)) == pytest.approx((ran, ran), abs=2e-4)
+    whole = 175.0 * 308 / 365
+    assert await _credited(date(2026, 2, 28)) == pytest.approx((whole, whole), abs=2e-4)
+
+
 @pytest.mark.parametrize("history", ["from_june", "february_gap"])
 async def test_compensation_allocates_over_every_hour_of_the_window(
     hass: HomeAssistant, history: str

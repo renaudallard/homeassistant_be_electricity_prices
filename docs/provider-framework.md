@@ -546,7 +546,8 @@ class SupplierSnapshot:
 | `provisional` | `bool` | `False` | The extractor knows this ARCHIVED month's figures can still change (an Eneco month whose next card, carrying the realised index, is not out yet). The monthly snapshot cache re-fetches such a row after its TTL instead of keeping it as a closed month's fact. Never set on a live card. |
 
 The `welcome_credit_*` fields carry a first-year credit the card grants a new
-customer (its amount and kind, a per-kWh or percentage leg, a cap, the wait, a
+customer (its amount and kind, a per-kWh or percentage leg, a cap, the wait, what
+a contract left early is still owed, a
 feed-in bonus, its term and the conditions on it); they
 are described with the credit itself in
 [pricing-model.md](pricing-model.md#welcome-credits).

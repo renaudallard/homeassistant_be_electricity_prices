@@ -1369,6 +1369,10 @@ one, starting from what you have now. From then on:
   before it stay on the card you had signed. It does not restart the years you
   have been a customer: Luminus's loyalty discount counts them from the first of
   the contracts recorded.
+- A first-year credit that builds up by the day stops with the contract you
+  left, unless its card promises you the rest: Mega Cosy Fixed cards since
+  November 2026 do, and what was left of the ristourne is credited on your
+  last day there.
 - `current_month_cost` includes the old contract's days in the month of the
   switch, the comparison pages price *your contract* the same way, and the
   statistics backfill prices each hour on the contract that supplied it.

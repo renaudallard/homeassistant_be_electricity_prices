@@ -409,6 +409,23 @@ def ristourne_kind(text: str) -> str:
     return WELCOME_CREDIT_ANNIVERSARY
 
 
+# "le solde eventuel etant accorde lors de la premiere facture de
+# regularisation periodique ou, si celle-ci intervient plus tot, lors de la
+# facture de cloture", on Cosy Fixed since November 2026. Zen Fixed's "Le
+# montant restant vous est accorde au moment de votre premiere facture de
+# regularisation" promises nothing to a contract closed before one.
+_RISTOURNE_REST_RE = re.compile(
+    r"\bsolde [ée]ventuel [ée]tant accord[ée] [^.]{0,160}?\bfacture de cl[ôo]ture\b",
+    re.IGNORECASE,
+)
+
+
+def ristourne_rest_on_leaving(text: str) -> bool:
+    """True when the card grants what is left of its ristourne on the closing
+    bill of a contract left within the year."""
+    return _RISTOURNE_REST_RE.search(re.sub(r"\s+", " ", text)) is not None
+
+
 def extract_ristourne(text: str) -> dict[str, float | None]:
     """Mega's first-year ristourne, or all-``None`` when the card grants none.
 

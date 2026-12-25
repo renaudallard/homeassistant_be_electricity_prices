@@ -73,7 +73,13 @@ from custom_components.be_electricity_prices.snapshot_codec import (
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _resolve_snapshot,
 )
-from tests import fixture_text, make_entry, make_snapshot, make_stub_extractor
+from tests import (
+    FIXTURES,
+    fixture_text,
+    make_entry,
+    make_snapshot,
+    make_stub_extractor,
+)
 
 # A contract's own six months, those of a new customer, and so on.
 SIX_MONTHS = MinimumFee(months=6)
@@ -607,3 +613,71 @@ async def test_the_last_bill_holds_the_charge_owed(
             by_the_day = await price(None, first)
             owing = await price(SIX_MONTHS, first)
             assert owing - by_the_day == pytest.approx(73.0 / 2 - 12.2, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("to", "kept"),
+    [
+        ("eneco", 1.0),
+        # Another of Mega's products ends the contract as well.
+        ("mega", 1.0),
+        # The social tariff does not: 182 of its 365 days, on both.
+        ("social", 182 / 365),
+    ],
+)
+async def test_mega_s_charge_and_discount_meet_on_the_last_bill(
+    hass: HomeAssistant, freezer: Any, to: str, kept: float
+) -> None:
+    """December's Cosy Fixed is charged 145 EUR "par annee de contrat entamee"
+    and grants 175 "integralement et une seule fois par contrat". Signed on 10
+    December and left on 10 June, the contract comes to 30 EUR in the
+    household's favour over its two calendar years, and to less by the days it
+    ran where nothing closes it."""
+    freezer.move_to("2027-06-20 12:00:00+02:00")
+    text = FIXTURES / "mega_cosy_fixed_w_2026-12.pypdf72.txt"
+    printed = mega.parse_snapshot(
+        "mega_cosy_fixed", text.read_text(encoding="utf-8"), "wallonia"
+    )
+    assert isinstance(printed.energy, FixedRates)
+    bare = replace(
+        printed,
+        energy=replace(printed.energy, yearly_fixed_fee=0.0),
+        welcome_credit_eur=None,
+    )
+    held = _held(
+        "mega",
+        "mega_cosy_fixed",
+        contract_start_date="2026-12-10",
+        consumption_kwh="sensor.cons",
+    )
+    own = cast(ConfigEntry, _QuoteEntry(data=held))
+    left, end = _left(held, "2027-06-10", to, contract="social_other")
+
+    async def fake_daily(
+        _h: Any, _entity: str, start: date, last: date
+    ) -> dict[date, float]:
+        days = (last - start).days + 1
+        return {start + timedelta(days=n): 8.0 for n in range(days)}
+
+    async def price(card: SupplierSnapshot) -> float:
+        total = 0.0
+        for entry, first, last in (
+            (own, date(2026, 12, 10), date(2026, 12, 31)),
+            (left, date(2027, 1, 1), end),
+        ):
+            got = await ytd_cost._compute_current_year_cost(
+                hass,
+                None,  # type: ignore[arg-type]
+                make_stub_extractor(),
+                _resolve_snapshot(entry, card),
+                entry,
+                window_start_override=first,
+                window_end=last,
+            )
+            assert got is not None
+            total += got
+        return total
+
+    with patch.object(energy_meters, "_recorder_daily_kwh", new=fake_daily):
+        gap = await price(printed) - await price(bare)
+    assert gap == pytest.approx((145.0 - 175.0) * kept, abs=1e-9)

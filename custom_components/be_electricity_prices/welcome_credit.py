@@ -556,12 +556,16 @@ def _welcome_credit_eur(
             )
         return amount
     # The rest over the first year and the bonus over its own term, each a
-    # year's worth for every 365 of its days in the window.
+    # year's worth for every 365 of its days in the window. All the days that
+    # year still had where the contract was left at the window's end
+    # (``signing_month.lump_due_by``) and its card pays them on the closing bill.
     first = max(start, window_start)
-    days, bonus_days = (
-        (min(today, last_credited_day(snapshot, start, bonus=b)) - first).days + 1
-        for b in (False, True)
-    )
+    until = last_credited_day(snapshot, start, bonus=False)
+    left = due_by is not None and due_by > today
+    if not (left and getattr(snapshot, "welcome_credit_rest_on_leaving", False)):
+        until = min(until, today)
+    days = (until - first).days + 1
+    bonus_days = (min(today, last_credited_day(snapshot, start)) - first).days + 1
     credited = max(days, bonus_days) if bonus else days
     if credited <= 0:
         return 0.0

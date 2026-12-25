@@ -94,6 +94,7 @@ from custom_components.be_electricity_prices.providers.base import (
 )
 from custom_components.be_electricity_prices.signing_month import loyal_since
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+from custom_components.be_electricity_prices.welcome_credit import _welcome_credit_eur
 from tests import (
     hold_month_cards,
     make_entry,
@@ -270,6 +271,66 @@ def test_a_contract_left_on_its_anniversary_is_owed_the_credit_of_its_year(
     old = cast(ConfigEntry, _QuoteEntry(data=period.data))
     got = ytd_cost.window_welcome_credit(card, old, period.start, period.end, 500.0, {})
     assert got == credited
+
+
+@pytest.mark.parametrize(
+    ("until", "today", "rest", "days"),
+    [
+        # 1 January to 30 April, and what was left of the year to 4 November.
+        ("2026-05-01", "2026-12-20", True, 308),
+        ("2026-05-01", "2026-12-20", False, 120),
+        # A window short of the last day has not had it.
+        ("2026-05-01", "2026-03-31", True, 90),
+        # Left once its year was over.
+        ("2026-12-01", "2026-12-20", True, 308),
+    ],
+)
+def test_a_contract_left_within_its_year_is_owed_the_rest_its_card_promises(
+    until: str, today: str, rest: bool, days: int
+) -> None:
+    """Mega's Cosy Fixed grants its ristourne "integralement et une seule fois
+    par contrat", what is left of it "lors de la facture de cloture". Left
+    after six months, the contract kept 87 of its 175 EUR."""
+    entry = make_entry(
+        previous_contracts=[
+            {
+                "until": until,
+                "data": _held(
+                    "mega", "mega_cosy_fixed", contract_start_date="2025-11-05"
+                ),
+            }
+        ]
+    )
+    (period,) = previous_periods(
+        entry.data, date(2026, 1, 1), date.fromisoformat(today)
+    )
+    card = dataclasses.replace(
+        make_snapshot(), welcome_credit_eur=175.0, welcome_credit_rest_on_leaving=rest
+    )
+    old = cast(ConfigEntry, _QuoteEntry(data=period.data))
+    got = ytd_cost.window_welcome_credit(card, old, period.start, period.end, 500.0, {})
+    assert got == pytest.approx(175.0 * days / 365)
+
+
+def test_the_rest_of_the_ristourne_brings_no_feed_in_bonus_forward() -> None:
+    """The bonus is "accorde, durant la premiere annee du contrat, des la
+    premiere facture d'acompte": the days the contract ran and no more."""
+    card = dataclasses.replace(
+        make_snapshot(),
+        welcome_credit_eur=175.0,
+        welcome_credit_injection_eur_per_kwh=0.0053,
+        welcome_credit_rest_on_leaving=True,
+    )
+    got = _welcome_credit_eur(
+        card,
+        date(2025, 11, 5),
+        date(2026, 1, 1),
+        date(2026, 4, 30),
+        500.0,
+        first_year_injection_kwh=2000.0,
+        due_by=date(2026, 5, 1),
+    )
+    assert got == pytest.approx(175.0 * 308 / 365 + 0.0053 * 2000.0 * 120 / 365)
 
 
 def test_the_key_moves_with_the_periods_it_was_priced_for() -> None:
