@@ -411,6 +411,27 @@ def _anniversary(since: date, years: int) -> date:
     return day if day.day == since.day else day + timedelta(days=1)
 
 
+def _signed_again_since(entry: ConfigEntry, months: int) -> date | None:
+    """The day the term of ``months`` counts from where a new contract owes its
+    own: the day the household took its product, or last signed it again within
+    that term.
+
+    Elegant's Zeker & Vast is owed for twelve months "na de aanvang van de
+    levering onder de Overeenkomst", and one signed before they were over owes
+    its own, "ongeacht enige vaste vergoeding die verschuldigd is op grond van
+    deze nieuwe overeenkomst". A later one is taken for a renewal, which its
+    general terms call an extension of the same contract."""
+    from .contract_periods import recorded_contracts, renewed_contracts
+
+    data = entry.data
+    since = customer_since(entry, CONF_CONTRACT)
+    if since is not None:
+        for until, _ in renewed_contracts(data, recorded_contracts(data)):
+            if until < _months_after(since, months):
+                since = until
+    return since
+
+
 def minimum_fee_share(
     entry: ConfigEntry, end: date, signing: SupplierSnapshot
 ) -> float:
@@ -420,7 +441,8 @@ def minimum_fee_share(
 
     The term counts from the day the household took the product, or came to the
     supplier where the card counts from that. Leaving for another product of the
-    supplier owes it where the card says so. A contract year counts from a
+    supplier owes it where the card says so, and so does signing the same one
+    again within the term, which then begins anew. A contract year counts from a
     renewal too: OCTA+'s begins "lors de l'entree en application de cette carte
     tarifaire".
     """
@@ -440,6 +462,8 @@ def minimum_fee_share(
         since = contract_since(entry)
     elif owed.new_customer:
         since = customer_since(entry)
+    elif owed.on_change:
+        since = _signed_again_since(entry, owed.months)
     else:
         since = customer_since(entry, CONF_CONTRACT)
     if signed is None or since is None or since > end:

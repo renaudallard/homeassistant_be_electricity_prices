@@ -449,6 +449,39 @@ def test_who_comes_from_its_supplier_s_social_tariff_is_no_new_customer(
     assert share == pytest.approx(1 - 92 / 365 if owes else 0.0, abs=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("signed", "left", "since"),
+    [
+        # Within its twelve months: "ongeacht enige vaste vergoeding die
+        # verschuldigd is op grond van deze nieuwe overeenkomst".
+        (("2026-01-01", "2026-05-01"), "2026-08-01", "2026-05-01"),
+        (("2025-05-02", "2026-05-01"), "2026-08-01", "2026-05-01"),
+        (("2025-11-01", "2026-02-01", "2026-06-01"), "2026-08-01", "2026-06-01"),
+        # Once they are over it is a renewal of the same.
+        (("2025-05-01", "2026-05-01"), "2026-08-01", None),
+        (("2024-11-01", "2026-02-01", "2026-06-01"), "2026-08-01", None),
+    ],
+)
+def test_the_same_product_signed_again_early_begins_its_own_term(
+    signed: tuple[str, ...], left: str, since: str | None
+) -> None:
+    """Elegant's Zeker & Vast counts its twelve months from each contract."""
+    held = _held(contract_start_date=signed[0])
+    for day in signed[1:]:
+        held = _record_switch(held, date.fromisoformat(day))
+    entry, end = _left(held, left)
+
+    def rest(day: str) -> float:
+        ran = (end - date.fromisoformat(day)).days + 1
+        return max(1 - ran / 365, 0.0)
+
+    got = minimum_fee_share(entry, end, _card(OWN_YEAR))
+    assert got == pytest.approx(rest(since) if since else 0.0, abs=1e-12)
+    # A card that asks nothing of who stays with the supplier begins no term.
+    got = minimum_fee_share(entry, end, _card(MinimumFee(months=12)))
+    assert got == pytest.approx(rest(signed[0]), abs=1e-12)
+
+
 def test_a_renewal_recorded_as_a_switch_takes_no_new_product() -> None:
     """The same product again from 1 March 2026: its first year ended long ago,
     where its contract year began that day."""
