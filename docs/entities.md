@@ -891,7 +891,11 @@ price series (not just the requested range; the cost series is overwritten, neve
 wiped) and then repopulates only the
 requested range. A series short of a row for any hour of that range is not
 deleted, only overwritten where there is one (`wipe_at`, `_backfill_price_sensors`), since
-the hours this run could not price would be gone for good. For the same reason
+the hours this run could not price would be gone for good. An hour the recorder
+compiles while the run goes on is deleted with the rest: once the delete is through,
+`_write_back_since` reads again how far the recorder has compiled and writes those hours,
+unless `end` stopped the window before the newest compiled one; a warning says so when it
+cannot. For the same reason
 a window starting after the end year's year-to-date start
 (Jan 1, or the contract start date on an entry, or a contract a recorded switch
 kept, that bills from it) is rejected

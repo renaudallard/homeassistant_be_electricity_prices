@@ -246,8 +246,9 @@ def _newest_statistics_run(hass: HomeAssistant) -> datetime | None:
     return process_timestamp(start)
 
 
-async def _compiled_until(hass: HomeAssistant) -> datetime:
-    """The end of the newest hour the recorder has compiled.
+async def _compiled_end(hass: HomeAssistant) -> datetime | None:
+    """The end of the newest hour the recorder has compiled, or None when it
+    cannot tell.
 
     The recorder writes an hour's rows when it compiles that hour's last
     five minutes, ten seconds after the hour, and much later after a
@@ -257,10 +258,8 @@ async def _compiled_until(hass: HomeAssistant) -> datetime:
     back that whole period for every entity, its run marker with it, and
     never compiles it again. Each compiled period leaves a run marker and
     the catch-up resumes after the newest one, so every hour that ends by
-    the end of that period is settled. Without the marker, the hour that has
-    just ended is taken as not compiled yet.
+    the end of that period is settled.
     """
-    hour = _floor_to_hour_utc(dt_util.utcnow())
     try:
         from homeassistant.components.recorder import (  # type: ignore[attr-defined]
             get_instance,
@@ -273,8 +272,16 @@ async def _compiled_until(hass: HomeAssistant) -> datetime:
     except Exception:  # recorder may surface anything
         newest = None
     if not isinstance(newest, datetime):
-        return hour - timedelta(hours=1)
+        return None
+    hour = _floor_to_hour_utc(dt_util.utcnow())
     return min(hour, _floor_to_hour_utc(newest + StatisticsShortTerm.duration))
+
+
+async def _compiled_until(hass: HomeAssistant) -> datetime:
+    """:func:`_compiled_end`, or without the marker the hour before the one
+    that has just ended, which is taken as not compiled yet."""
+    hour = _floor_to_hour_utc(dt_util.utcnow())
+    return await _compiled_end(hass) or hour - timedelta(hours=1)
 
 
 async def _existing_stat_window(
@@ -326,7 +333,11 @@ async def _existing_stat_window(
     return bool(rows.get(statistic_id))
 
 
-def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
+def _clear_all(
+    hass: HomeAssistant,
+    statistic_ids: list[str],
+    on_cleared: Callable[[], None] | None = None,
+) -> None:
     """Delete every statistic row for ``statistic_ids``: the WHOLE series.
 
     The recorder's ``async_clear_statistics`` is the only public primitive
@@ -338,15 +349,22 @@ def _clear_all(hass: HomeAssistant, statistic_ids: list[str]) -> None:
 
     Queued for the recorder's own thread, which refuses the call from any
     other. The rows imported next are queued behind it, so they land on an
-    empty series.
+    empty series. ``on_cleared`` is called in the event loop once the rows are
+    deleted.
     """
+
+    def _done() -> None:
+        # On the recorder's thread.
+        if on_cleared is not None:
+            hass.loop.call_soon_threadsafe(on_cleared)
+
     try:
         from homeassistant.components.recorder import (  # type: ignore[attr-defined]
             get_instance,
         )
     except ImportError:
         return
-    get_instance(hass).async_clear_statistics(statistic_ids)
+    get_instance(hass).async_clear_statistics(statistic_ids, on_done=_done)
 
 
 @dataclass(frozen=True)

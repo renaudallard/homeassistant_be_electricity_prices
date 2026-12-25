@@ -56,8 +56,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -75,6 +77,7 @@ from .backfill_window import (
     _COST_SENSOR_KEY,
     _build_context,
     _clear_all,
+    _compiled_end,
     _compiled_until,
     _contract_segments,
     _earlier_periods,
@@ -94,6 +97,7 @@ from .const import (
     CONF_REGION,
     CONF_SOLAR_REGIME,
     CONF_SUPPLIER,
+    DOMAIN,
     SOLAR_REGIME_INJECTION,
 )
 from .contract_periods import periods_need_spots
@@ -240,6 +244,7 @@ async def _backfill_price_sensors(
     spots: dict[datetime, float],
     quarters: dict[datetime, list[float]],
     wipe_at: int | None = None,
+    on_wiped: Callable[[list[str]], None] | None = None,
 ) -> dict[str, int]:
     """Write ``mean`` rows for every price sensor across ``hours``.
 
@@ -253,7 +258,8 @@ async def _backfill_price_sensors(
     With ``wipe_at``, the hours the window holds, a series with a row for
     each is wiped before its import. One short of a row keeps what it holds:
     the recorder deletes whole series alone, and the hours this run could
-    not price would be gone with it.
+    not price would be gone with it. ``on_wiped`` is called with them once
+    the recorder has deleted them.
     """
     (
         StatisticData,
@@ -390,7 +396,7 @@ async def _backfill_price_sensors(
     counts: dict[str, int] = {}
     wiped = [sid for key, sid in stat_ids.items() if len(rows_per_key[key]) == wipe_at]
     if wiped:
-        _clear_all(hass, wiped)
+        _clear_all(hass, wiped, on_wiped and partial(on_wiped, wiped))
     for key, sid in stat_ids.items():
         rows = rows_per_key[key]
         counts[sid] = len(rows)
@@ -407,6 +413,40 @@ async def _backfill_price_sensors(
         )
         async_import_statistics(hass, metadata, rows)
     return counts
+
+
+async def _write_back_since(
+    hass: HomeAssistant, entry: ConfigEntry, end: datetime, wiped: list[str]
+) -> None:
+    """Write the price rows of the hours compiled since ``end`` was read as the
+    end of the newest one, for a run whose clear of ``wiped`` has just gone
+    through: an hour the recorder wrote meanwhile was deleted with the rest.
+
+    Without the recorder's marker nothing is written: a row in an hour it has
+    still to compile costs every entity that hour (``_compiled_end``).
+    """
+    compiled = await _compiled_end(hass)
+    if compiled is not None and compiled <= end:
+        return
+    # An entry being reloaded has no coordinator until it is set up again.
+    async with entry.setup_lock:
+        pass
+    coordinator = getattr(entry, "runtime_data", None)
+    if (
+        compiled is not None
+        and isinstance(coordinator, BePricesCoordinator)
+        and coordinator._snapshot is not None
+    ):
+        result = await backfill_range(hass, entry, end, compiled, prices_only=True)
+        hours = (compiled - end) // timedelta(hours=1)
+        if all(result["sensors"].get(sid) == hours for sid in wiped):
+            return
+    _LOGGER.warning(
+        "backfill for %s cleared its price history, and the hours Home Assistant "
+        "compiled since %s may be missing from it: run it again without clear",
+        entry.entry_id,
+        end.isoformat(),
+    )
 
 
 async def backfill_range(
@@ -478,12 +518,14 @@ async def _backfill_range(
     retry_later: bool,
     prices_only: bool = False,
 ) -> dict[str, Any]:
-    start_utc, end_utc = _normalize_window(start, end, ytd_window_reset(entry))
     # Never into an hour the recorder has still to compile, which after a
     # restart can be hours behind the clock: its own rows for that hour go in
     # without an upsert, and one of ours got in first lost the hour for every
     # entity.
+    # Read before the clock, or an hour turning meanwhile would leave the
+    # window short of it, as if an earlier ``end`` had been asked for.
     compiled_utc = await _compiled_until(hass)
+    start_utc, end_utc = _normalize_window(start, end, ytd_window_reset(entry))
     end_utc = min(end_utc, compiled_utc)
     if start_utc >= end_utc:
         return {"rows_written": 0, "sensors": {}, "range": [None, None]}
@@ -621,6 +663,14 @@ async def _backfill_range(
     # run into one hour's step there, so it writes the whole running total.
     cost_emit_from = cost_anchor_utc if retry_later else max(start_utc, cost_anchor_utc)
 
+    def _wiped(sids: list[str]) -> None:
+        # Home Assistant's own task: a reload would stop one of the entry's,
+        # and a service call stopped on the way still has its rows deleted.
+        hass.async_create_background_task(
+            _write_back_since(hass, entry, end_utc, sids),
+            f"{DOMAIN} write back after a clear {entry.entry_id}",
+        )
+
     # The cost series is never wiped: its hours are overwritten where they
     # stand, and a run that cannot price it (``held``) writes none of them,
     # which would leave nothing of the years it held.
@@ -632,6 +682,8 @@ async def _backfill_range(
         spots,
         quarters,
         wipe_at=len(window) if clear else None,
+        # A window that ends earlier gives up what is after it.
+        on_wiped=_wiped if end_utc == compiled_utc else None,
     )
     kept = [
         f"{sid}: {len(window) - rows} of its {len(window)} hours could not be priced"

@@ -869,7 +869,7 @@ async def test_clear_is_only_guarded_when_the_cost_leg_is_in_play(
 
     cleared: list[list[str]] = []
 
-    def _spy(_hass: object, sids: list[str]) -> None:
+    def _spy(_hass: object, sids: list[str], _done: object) -> None:
         cleared.append(list(sids))
 
     instance = make_recorder()
@@ -3039,7 +3039,7 @@ async def test_clear_over_a_multiyear_window_spares_the_cost_series(
 
     cleared: list[list[str]] = []
 
-    def _spy(_hass: object, ids: list[str]) -> None:
+    def _spy(_hass: object, ids: list[str], _done: object) -> None:
         cleared.append(list(ids))
 
     instance = make_recorder()
@@ -3108,7 +3108,9 @@ async def test_a_clear_spares_a_series_the_run_cannot_write_back_whole(
     eneco = dataclasses.replace(EXTRACTORS["eneco"], fetch_for_month=_down)
     with (
         patch.object(bf, "BePricesCoordinator", SimpleNamespace),
-        patch.object(bf, "_clear_all", lambda _hass, sids: cleared.append(list(sids))),
+        patch.object(
+            bf, "_clear_all", lambda _hass, sids, _done: cleared.append(list(sids))
+        ),
         patch.object(backfill_window, "get_extractor", lambda _id: eneco),
         patch.object(snapshot_months, "_archived_card_from_github", new=_down),
         patch(
@@ -4918,7 +4920,9 @@ async def test_a_price_sensor_the_recorder_does_not_compile_is_left_alone(
     def _fake_import(_hass: HomeAssistant, metadata: Any, statistics: Any) -> None:
         captured.setdefault(metadata["statistic_id"], []).extend(statistics)
 
-    def _fake_clear(_hass: HomeAssistant, statistic_ids: list[str]) -> None:
+    def _fake_clear(
+        _hass: HomeAssistant, statistic_ids: list[str], _done: object
+    ) -> None:
         cleared.extend(statistic_ids)
 
     with (

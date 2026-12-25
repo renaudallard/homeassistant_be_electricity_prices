@@ -991,7 +991,9 @@ this year, or by such a contract start, is not refused, since the cost is not wr
 there. The other losses of the same kind are left to the description's warning: the
 rows of earlier years, those of this year before such a contract start, and those after
 the window's `end`, which on a window that is not refused are the whole price history
-since.
+since. The hours the recorder compiles between the start of a run up to now and its
+delete are no such loss: `_write_back_since` (`backfill.py`) writes them once the
+recorder says the delete is through.
 The `services.yaml` description and every locale's strings warn about this
 destructive scope. Without `clear`, no deletion happens and the upsert alone
 overwrites the requested hours.
