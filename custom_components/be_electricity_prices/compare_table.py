@@ -42,6 +42,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import SOLAR_REGIME_COMPENSATION, SOLAR_REGIME_INJECTION
 from .markdown_text import escape_markdown
+from .year_gaps import YTD_NO_CARD, YTD_NO_INDEX
 
 
 def _populate_charts(
@@ -141,8 +142,6 @@ class IndexGaps:
 # What a contract's year so far lacks where it is left out: a card of one of
 # its months, the index one settles on, or, for every contract but the
 # household's own, a meter history that covers the year.
-YTD_NO_CARD = "card"
-YTD_NO_INDEX = "index"
 YTD_METERS = "meters"
 
 _YTD_GAPS = {

@@ -36,9 +36,9 @@ page to say.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -53,100 +53,29 @@ from .compare_inputs import (
     _needs_missing_spots,
     _own_rlp_index_weights,
     _sells_export,
-    _spots_cover,
 )
-from .compare_table import YTD_NO_CARD, YTD_NO_INDEX
 from .const import (
     CONF_CONTRACT,
-    CONF_DSO,
     CONF_REGION,
     CONF_SUPPLIER,
     SUPPLIER_CUSTOM,
 )
 from .coordinator_profiles import month_index_weights
-from .injection import _injection_is_spot_formula
-from .month_registers import registers_from, walk_registers
 from .pricing import MeterType
 from .providers import get as get_extractor
-from .providers._rates import DynamicRates, SpotMonthlyRates
-from .providers._settle import _leg_settled, credits_registers
+from .providers._rates import SpotMonthlyRates
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .spot_stats import (
+    _energy_is_rlp_indexed,
     _injection_on_month_mean,
     index_window_start,
     own_day_ahead,
     quarter_start,
 )
-from .synergrid import RlpWeights, SppWeights
+from .year_gaps import YTD_NO_CARD, YTD_NO_INDEX, _next_month, year_gap
 
 # A day-ahead cache and the quarters of its hours.
 YearSpots = tuple[dict[datetime, float], dict[datetime, list[float]]]
-
-
-def _next_month(month: date) -> date:
-    """The first day of the month after ``month``'s."""
-    return (month.replace(day=1) + timedelta(days=32)).replace(day=1)
-
-
-def _index_held(
-    card: SupplierSnapshot,
-    start: date,
-    today: date,
-    spots: Mapping[datetime, float],
-    load: RlpWeights | None,
-    solar: SppWeights | None,
-    *,
-    sells: bool,
-) -> bool:
-    """Whether the days of ``card``'s month from ``start`` can be billed on
-    what the card bills them on: a price it states, the value its month or
-    quarter settled at, or else the day-ahead of every day of that period so
-    far, weighed by the Synergrid curve the card names.
-
-    ``sells`` is whether the household sells its export: the feed-in index
-    moves no other bill.
-    """
-    month = start.replace(day=1)
-    after = min(today, _next_month(month))
-    energy = card.energy
-    leg = month_index_leg(card) or energy
-    if not _leg_settled(energy):
-        if isinstance(leg, DynamicRates):
-            if not _spots_cover(spots, start, after):
-                return False
-        elif isinstance(leg, SpotMonthlyRates):
-            first, until = month, after
-            if leg.quarter_indexed:
-                # The whole quarter, or as much of it as has gone by: a
-                # quarter is 90 to 92 days, so 100 land in the next one.
-                first = quarter_start(month)
-                until = min(today, quarter_start(first + timedelta(days=100)))
-            if not _spots_cover(spots, first, until) or (leg.rlp_indexed and not load):
-                return False
-        elif getattr(energy, "rlp_indexed", False):
-            # An index named and no formula printed to put on it: the rate is
-            # an earlier month's and nothing says this one's (Mega's pro Smart
-            # Flex in Flanders since October 2026).
-            return False
-    inj = card.injection
-    if not sells or inj is None:
-        return True
-    if _injection_is_spot_formula(inj, energy) and not isinstance(
-        energy, SpotMonthlyRates
-    ):
-        return _spots_cover(spots, start, after)
-    if _leg_settled(inj):
-        return True
-    if credits_registers(card):
-        # Figures per register still at the quarter before's indices.
-        return False
-    if _injection_on_month_mean(replace(card, energy=leg)) and (
-        inj.factor is not None or inj.factor_peak is not None
-    ):
-        return _spots_cover(spots, month, after) and (
-            not inj.spp_indexed or bool(solar)
-        )
-    return True
 
 
 class _YearMixin(_HouseholdMixin):
@@ -290,12 +219,9 @@ class _YearMixin(_HouseholdMixin):
         as its sensor bills it, stand-ins included, so a quote that changes
         nothing reads zero, and left out where that one is (``own_year``).
         """
-        from .snapshot_months import _snapshot_for_month, archived_months_present
         from .ytd_cost import _compute_current_year_cost
 
         session = async_get_clientsession(self.hass)
-        region = entry.data.get(CONF_REGION, "")
-        dso = entry.data.get(CONF_DSO, "")
         today = hh.today_local
         running = today.replace(day=1)
         sells = _sells_export(hh)
@@ -318,11 +244,14 @@ class _YearMixin(_HouseholdMixin):
             spots = {**spots, **view._historical_spots}
             quarters = {**quarters, **view._historical_spot_quarters}
         shape = _coordinator_rlp_weights(self.config_entry)
-        # The curve of the index each of the contract's months settles on,
-        # and on the card the walk bills, resolved for the entry: a Bolt
-        # variable card credits figures per register only once its settlement
-        # is resolved.
-        load = await month_index_weights(
+        # On the card the walk bills, resolved for the entry: a Bolt variable
+        # card credits figures per register only once its settlement is.
+        solar = _coordinator_spp_weights(self.config_entry, card, own_entry=None)
+        # The curve of the index the contract's months settle on. Where today's
+        # card names none each month's is read for it, so not before the year
+        # is known to have them all.
+        weights = partial(
+            month_index_weights,
             self.hass,
             session,
             extractor,
@@ -333,60 +262,35 @@ class _YearMixin(_HouseholdMixin):
             today,
             coord.quoted_rlp_weights,
         )
-        solar = _coordinator_spp_weights(self.config_entry, card, own_entry=None)
+        load = await weights() if _energy_is_rlp_indexed(card.energy) else None
         if own and _needs_missing_spots(card, entry, spots):
             return None, YTD_NO_INDEX
+        curve = False
         if not own:
-            # On the source the walk below resolves a Bolt month on.
-            with registers_from(
-                walk_registers(
-                    entry, card, spots, today, shape if load is None else load, solar
-                )
-            ):
-                # The running month first, which no card has to be fetched for.
-                if dso not in card.dsos:
-                    return None, YTD_NO_CARD
-                if not _index_held(
-                    card,
-                    max(running, hh.ytd_from),
-                    today,
-                    spots,
-                    load,
-                    solar,
-                    sells=sells,
-                ):
-                    return None, YTD_NO_INDEX
-                month = hh.ytd_from.replace(day=1)
-                while month < running:
-                    billed = await _snapshot_for_month(
-                        self.hass,
-                        session,
-                        extractor,
-                        contract,
-                        region,
-                        month,
-                        card,
-                        entry,
-                        current_raw=parsed,
-                    )
-                    if dso not in billed.dsos or not archived_months_present(
-                        self.hass, extractor.id, contract, region, [month]
-                    ):
-                        return None, YTD_NO_CARD
-                    if not _index_held(
-                        billed,
-                        max(month, hh.ytd_from),
-                        today,
-                        spots,
-                        load,
-                        solar,
-                        sells=sells,
-                    ):
-                        return None, YTD_NO_INDEX
-                    month = _next_month(month)
+            gap, curve = await year_gap(
+                self.hass,
+                session,
+                extractor,
+                contract,
+                card,
+                entry,
+                start=hh.ytd_from,
+                end=today,
+                today=today,
+                sells=sells,
+                spots=spots,
+                rlp=shape if load is None else load,
+                solar=solar,
+                card_raw=parsed,
+            )
+            if gap:
+                return None, gap
             # Asking may have read a year of cards, and the walk opens by
             # sorting a year of metered hours into days.
             await asyncio.sleep(0)
+        load = load or await weights()
+        if curve and not load:
+            return None, YTD_NO_INDEX
         walked: dict[str, float] = {}
         cost = await _compute_current_year_cost(
             self.hass,

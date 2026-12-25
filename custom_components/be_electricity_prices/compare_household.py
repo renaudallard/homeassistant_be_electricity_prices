@@ -59,7 +59,6 @@ from .compare_inputs import (
     _label_for_supplier,
     _on_running_index,
     _quote_entry,
-    _spots_cover,
     _spots_cover_a_year,
     _target_dso_mode,
 )
@@ -125,6 +124,7 @@ from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
 from .spot_stats import own_day_ahead, spots_available
+from .year_gaps import _spots_cover
 from .ytd_legs import _days_through
 
 _LOGGER = logging.getLogger(__name__)

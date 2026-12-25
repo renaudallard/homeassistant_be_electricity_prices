@@ -43,17 +43,15 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_electricity_prices import (
     compare_engine,
     compare_placeholders,
+    snapshot_months,
     ytd_cost,
 )
 from custom_components.be_electricity_prices.compare_table import (
     YTD_METERS,
-    YTD_NO_CARD,
-    YTD_NO_INDEX,
     DailyCompare,
     RankedRow,
     _ranking_table,
 )
-from custom_components.be_electricity_prices.compare_year import _index_held
 from custom_components.be_electricity_prices.coordinator_persist import (
     _daily_compare_from_dict,
     _daily_compare_to_dict,
@@ -71,6 +69,12 @@ from custom_components.be_electricity_prices.sensor import PotentialSavingSensor
 from custom_components.be_electricity_prices.snapshot_store import (
     _month_key,
     _monthly_snapshots,
+)
+from custom_components.be_electricity_prices.year_gaps import (
+    YTD_NO_CARD,
+    YTD_NO_INDEX,
+    _index_held,
+    _on_load_curve,
 )
 from tests import hold_month_cards, make_entry, make_snapshot
 
@@ -297,22 +301,19 @@ def test_a_month_is_billed_on_what_its_card_names(
     The index a card names by a Synergrid curve takes that curve too."""
     card = make_snapshot(energy=energy, injection=injection)
     held = {} if days is None else _days(*days)
-    load = _CURVE if "load" in curves else None
-    solar = _CURVE if "solar" in curves else None
 
-    def billed(spots: dict[datetime, float], sells: bool = True, **curve: Any) -> bool:
-        weights = {"load": load, "solar": solar} | curve
-        return _index_held(
-            card, start, _TODAY, spots, weights["load"], weights["solar"], sells=sells
-        )
+    def billed(
+        spots: dict[datetime, float], sells: bool = True, solar: Any = _CURVE
+    ) -> bool:
+        return _index_held(card, start, _TODAY, spots, solar, sells=sells)
 
     assert billed(held)
     if days is not None:
         assert not billed({})
         assert not billed(dict(list(held.items())[1:]))
         assert not billed(dict(list(held.items())[:-1]))
-    if curves:
-        assert not billed(held, load=None, solar=None)
+    assert billed(held, solar=None) is (curves != "solar")
+    assert _on_load_curve(card) is (curves == "load")
     if injection is not None:
         # The feed-in moves nobody's bill who does not sell it.
         assert billed({}, sells=False) or energy is not _FLAT
@@ -332,9 +333,7 @@ def test_no_day_ahead_bills_a_card_that_does_not_say_how(
 ) -> None:
     card = make_snapshot(energy=energy, injection=injection)
     everything = _days(date(2026, 1, 1), _TODAY)
-    assert not _index_held(
-        card, _DEC[0], _TODAY, everything, _CURVE, _CURVE, sells=True
-    )
+    assert not _index_held(card, _DEC[0], _TODAY, everything, _CURVE, sells=True)
 
 
 @pytest.mark.parametrize(
@@ -540,6 +539,40 @@ async def test_a_year_lacking_a_card_is_left_out(
             own=own,
         )
     assert year == ((700.0, "") if own else (None, YTD_NO_CARD))
+
+
+@pytest.mark.parametrize(
+    ("energy", "months"),
+    [
+        # Ruled out by the running month, on the card at hand.
+        (_variable(month_indexed=True), []),
+        (DynamicRates(factor=1.0, base=0.01), []),
+        # And by January, whose card no archive gives.
+        (_FLAT, [date(2026, 1, 1)]),
+    ],
+)
+async def test_a_year_left_out_reads_no_more_cards_than_it_takes(
+    hass: HomeAssistant, freezer: Any, energy: Any, months: list[date]
+) -> None:
+    """Each month's card is a file to fetch, 20 seconds where its host is
+    silent, for some sixty rows in a ranking: the months were read one and all
+    for the load curve their cards name before one was found missing."""
+    freezer.move_to(_NOW)
+    asked = AsyncMock(return_value=None)
+    walked = AsyncMock(return_value=700.0)
+    with (
+        patch.object(snapshot_months, "_month_row", asked),
+        patch.object(ytd_cost, "_compute_current_year_cost", walked),
+    ):
+        year = await _quoted(
+            hass,
+            make_entry(solar_regime="none"),
+            _DayAhead(),
+            make_snapshot(energy=energy),
+        )
+    assert year == (None, YTD_NO_CARD if months else YTD_NO_INDEX)
+    assert [call.args[5] for call in asked.await_args_list] == months
+    walked.assert_not_awaited()
 
 
 @pytest.mark.parametrize("source", ["none", "held", "typed on the page"])

@@ -45,7 +45,10 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import coordinator_profiles
+from custom_components.be_electricity_prices import (
+    coordinator_profiles,
+    snapshot_months,
+)
 from custom_components.be_electricity_prices.compare_table import (
     DailyCompare,
     IndexGaps,
@@ -287,7 +290,6 @@ async def test_the_nightly_ranking_fetches_the_curves_before_pricing(
     cards' own indices are weighted by, once for the installation, and before
     the household is resolved, whose means are taken on what is held then.
     The solar curve only where a feed-in is credited at a price."""
-    from custom_components.be_electricity_prices import coordinator_profiles
     from custom_components.be_electricity_prices.compare_engine import _SweepEngine
 
     freezer.move_to("2026-09-20 03:00:00+02:00")
@@ -795,6 +797,9 @@ async def test_a_quoted_month_is_weighted_on_the_profile_its_card_named(
         # Read off the archive here for the first time, October's naming the
         # profile.
         month = args[5]
+        key = _month_key("luminus", "luminus_basicflex", args[4], month)
+        if key in _monthly_snapshots(hass):
+            return _monthly_snapshots(hass)[key]
         read.append(month)
         card = _stub_snapshot("luminus", "luminus_basicflex", 0.18)
         if month.month == 10:
@@ -809,13 +814,12 @@ async def test_a_quoted_month_is_weighted_on_the_profile_its_card_named(
                     rlp_blend="columns",
                 ),
             )
-        key = _month_key("luminus", "luminus_basicflex", args[4], month)
         _monthly_snapshots(hass)[key] = card
         return card
 
     with (
         patch.object(ytd_cost, "_compute_current_year_cost", walk),
-        patch.object(coordinator_profiles, "month_row", month_row),
+        patch.object(snapshot_months, "_month_row", month_row),
     ):
         await _compare_placeholders(
             hass,

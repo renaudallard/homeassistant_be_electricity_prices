@@ -51,7 +51,6 @@ from .compare_inputs import (
     _label_for_contract,
     _label_for_supplier,
     _quote_entry,
-    _spots_cover,
     _target_dso_mode,
 )
 from .compare_quote import (
@@ -61,7 +60,6 @@ from .compare_quote import (
 )
 from .compare_table import (
     YTD_METERS,
-    YTD_NO_CARD,
     _card_caveats,
     _day_ahead_note,
     _no_day_ahead,
@@ -90,6 +88,7 @@ from .markdown_text import escape_markdown
 from .providers import get as get_extractor
 from .providers import settlement_answer
 from .spot_stats import quarter_start
+from .year_gaps import YTD_NO_CARD, _spots_cover
 
 _LOGGER = logging.getLogger(__name__)
 

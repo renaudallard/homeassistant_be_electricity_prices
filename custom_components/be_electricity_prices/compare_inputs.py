@@ -36,7 +36,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from homeassistant.config_entries import ConfigEntry
@@ -81,6 +81,7 @@ from .spot_stats import (
     spots_available,
 )
 from .synergrid import RLP_BLENDS, RlpWeights, SppWeights
+from .year_gaps import _spots_cover
 
 
 def _label_for_supplier(supplier_id: str) -> str:
@@ -462,27 +463,6 @@ def _needs_missing_spots(
     would otherwise be swept in and lose a figure it could have carried.
     """
     return not spots and _injection_needs_spot(snapshot, entry)
-
-
-def _spots_cover(spots: Mapping[datetime, float], start: date, today: date) -> bool:
-    """Whether ``spots`` holds some hour of every local day from ``start`` to
-    the day before ``today``: a cache kept for the window, not one that
-    happens to hold a few days of it. Today is still being filled in.
-
-    A window that is today alone (1 January, or a contract's first day) has
-    no closed day to check, and an empty cache passed it: it is covered only
-    by today's own hours."""
-
-    def held(day: date) -> bool:
-        midnight = dt_util.start_of_local_day(day).astimezone(UTC)
-        # Every local day has at least these, the shortest one 23.
-        return any(midnight + timedelta(hours=hour) in spots for hour in range(23))
-
-    if start >= today:
-        return held(today)
-    return all(
-        held(start + timedelta(days=past)) for past in range((today - start).days)
-    )
 
 
 def _on_running_index(

@@ -9679,8 +9679,11 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
             _cov,
         ),
         patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
+            "custom_components.be_electricity_prices.year_gaps.archived_months_present",
+            _cov,
+        ),
+        patch(
+            "custom_components.be_electricity_prices.cohort._snapshot_for_month",
             _walk,
         ),
         patch(
@@ -11294,7 +11297,7 @@ def test_an_empty_spot_cache_covers_no_window() -> None:
     covered it. A spot-priced side then took the archive engine with no
     spots and dropped that day's energy. Today's own hours are what cover
     such a window; a longer one needs every closed day."""
-    from custom_components.be_electricity_prices.compare_inputs import _spots_cover
+    from custom_components.be_electricity_prices.year_gaps import _spots_cover
 
     def _day(d: date) -> dict[datetime, float]:
         start = dt_util.start_of_local_day(d).astimezone(UTC)

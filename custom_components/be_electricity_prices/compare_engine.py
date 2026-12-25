@@ -55,7 +55,6 @@ from .compare_inputs import (
 from .compare_quote import _annual_bill, _candidate_welcome_credit
 from .compare_table import (
     YTD_METERS,
-    YTD_NO_CARD,
     DailyCompare,
     RankedRow,
     _ranking_basis,
@@ -82,6 +81,7 @@ from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import prices_direct_debit
 from .providers._settle import has_unsettled_index
 from .spot_stats import spots_available
+from .year_gaps import YTD_NO_CARD
 
 _LOGGER = logging.getLogger(__name__)
 

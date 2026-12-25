@@ -1041,7 +1041,10 @@ whatever source the entry has. Before the walk each month is asked for its card
 day-ahead of its hours for a card billed on the spot, of every day of the month or the
 quarter so far for an indexed one, and the Synergrid curve the card names; the feed-in's
 too, for a household that sells its export. The first month short of one leaves the figure
-out with the reason (`YTD_NO_CARD`, `YTD_NO_INDEX`, `compare_table.py`), since a month on a
+out with the reason (`year_gap`, `YTD_NO_CARD` and `YTD_NO_INDEX`, `year_gaps.py`), and no
+card is read past it: the running month goes first, on the card at hand, since each closed
+month's is a file to fetch, for some sixty rows in a ranking, and the load curve, which can
+take every month's card to name, goes last. A month on a
 stand-in card, or on the rate its card printed at an earlier index, still makes a figure:
 on 23 December 2026 the ComfyFlex cards read 79 EUR low that way and Eneco's Power Flex
 11 EUR high. The days come from the coordinator's cache (`held_day_ahead`). For a card

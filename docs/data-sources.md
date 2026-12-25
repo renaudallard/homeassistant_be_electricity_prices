@@ -1238,7 +1238,7 @@ nothing holds the blend the quote falls back to the plain arithmetic mean, the
 same answer an entry with no profile at all gets, and says so: the one-off
 quote's note names the card and the ranking tags its row `NO PROFILE`
 (`profile_missing`). Its year to date is left out where a month of it is still
-to settle on that curve (`_index_held`, `compare_year.py`). The dialog never downloads; the nightly
+to settle on that curve (`_on_load_curve`, `year_gaps.py`). The dialog never downloads; the nightly
 ranking fetches every blend, one download for all of them, before it prices,
 and never twice inside the refresh window. It does so only for an entry with a day-ahead source:
 without one no month index is resolved whatever curve is held, so a row is never
