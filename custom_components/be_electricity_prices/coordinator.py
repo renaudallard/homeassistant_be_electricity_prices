@@ -147,6 +147,12 @@ def supplier_device_info(coordinator: BePricesCoordinator) -> DeviceInfo:
     )
 
 
+async def _ended(task: asyncio.Task[None]) -> None:
+    """Wait for a task to end, whichever way, at once if it has."""
+    if not task.done():
+        await asyncio.wait({task})
+
+
 class BePricesCoordinator(
     _TickMixin,
     _PricesMixin,
@@ -347,6 +353,8 @@ class BePricesCoordinator(
         # whether the next refresh was asked for by the integration itself
         # or forced: MIN_FETCH_INTERVAL holds every other one.
         self._last_fetch_at: float | None = None
+        # The last refresh begun (_async_refresh).
+        self._refreshing: asyncio.Task[None] | None = None
         self._tick_asked = False
         self._spot_cache: dict[datetime, float] = {}
         # Which source last supplied the live curve: "entsoe" normally,
@@ -601,12 +609,31 @@ class BePricesCoordinator(
                     self._last_error = shown_text(str(err))
                 self._sync_stale_issue(self._snapshot_overdue())
             raise
-        except asyncio.CancelledError:
-            # An automation that restarts itself cancels the update it asked
-            # for, which marks the entry failed. Counted as a tick, it held the
-            # next one for a quarter of an hour on "the last tick failed".
-            self._last_fetch_at = None
-            raise
+
+    async def _async_refresh(self, *args: Any, **kwargs: Any) -> None:
+        """A refresh, to its end even when whoever asked for it is cancelled.
+
+        An automation turned off, reloaded or started over cancels the update
+        it waits for. Home Assistant marks the entry failed for that, every
+        sensor unavailable until the next hourly tick, and arms that tick
+        anew. So a refresh is a task of the entry's own, which only an
+        unload, a setup that fails or a stop cancels. Here and not in
+        async_refresh, which the hourly tick and a requested refresh do not
+        go through."""
+        await self._last_one_ended()
+        self._refreshing = task = self.entry.async_create_background_task(
+            self.hass, super()._async_refresh(*args, **kwargs), f"{DOMAIN} refresh"
+        )
+        await _ended(task)
+        # One cancelled with its entry does not cancel the caller.
+        if not task.cancelled():
+            task.result()
+
+    async def _last_one_ended(self) -> None:
+        """Wait for the refresh a cancelled caller left running, which no lock
+        holds any more."""
+        if self._refreshing is not None:
+            await _ended(self._refreshing)
 
     async def async_request_refresh_after_tick(self) -> None:
         """Request a refresh that a tick still running cannot swallow.
@@ -620,7 +647,7 @@ class BePricesCoordinator(
         tick, then ask. Never from inside a tick, which would wait for itself.
         """
         async with self._debounced_refresh.async_lock():
-            pass
+            await self._last_one_ended()
         if (
             self.meter_reads_pending
             and self.entry.state is ConfigEntryState.SETUP_IN_PROGRESS
@@ -684,6 +711,25 @@ class BePricesCoordinator(
         of the entry, and the only escape was deleting and re-adding the entry,
         losing every setting with it.
         """
+        if not wait:
+            self._ask_for_fetch(clear_history)
+            # Behind a tick still holding the lock, the debouncer drops a
+            # request whose cooldown ends first, and the service then did
+            # nothing until the next hourly tick. Wait for that tick in the
+            # background so the service call itself returns at once.
+            self.async_tick_in_background("forced refresh")
+            return
+        # Asked for once a tick still running has ended: it would make the
+        # fetch itself, and the one run here then report that none was made
+        # (_card_fetched).
+        async with self._debounced_refresh.async_lock():
+            await self._last_one_ended()
+            self._ask_for_fetch(clear_history)
+            await self._async_refresh(log_failures=True)
+
+    def _ask_for_fetch(self, clear_history: bool) -> None:
+        """Have the next tick fetch the card and the day-ahead again
+        (``async_force_refresh``)."""
         self._force_refresh = True
         self._tick_asked = True
         if clear_history:
@@ -717,17 +763,6 @@ class BePricesCoordinator(
         # dropped, so a month bills on its card until the answer is in.
         for month_key in recall_monthly_rows(self.hass, key):
             _bump_tuple_generation(self.hass, month_key)
-        if not wait:
-            # Behind a tick still holding the lock, the debouncer drops a
-            # request whose cooldown ends first, and the service then did
-            # nothing until the next hourly tick. Wait for that tick in the
-            # background so the service call itself returns at once.
-            self.async_tick_in_background("forced refresh")
-            return
-        # async_refresh takes the debouncer's lock itself, so it already waits
-        # for a tick still running. Taking the lock here as well raised
-        # "Debouncer lock is not re-entrant" on every call.
-        await self.async_refresh()
 
     @staticmethod
     def _compute_data_signature(entry: ConfigEntry) -> frozenset[tuple[str, Any]]:

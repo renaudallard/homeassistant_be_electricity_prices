@@ -63,14 +63,21 @@ class RetryFetchFlow(RepairsFlow):
                     None if issue is None else issue.translation_placeholders
                 ),
             )
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        coordinator = getattr(entry, "runtime_data", None)
-        if not isinstance(coordinator, BePricesCoordinator):
+        asked, coordinator = None, self._coordinator()
+        while coordinator is not None and coordinator is not asked:
+            asked = coordinator
+            await asked.async_force_refresh(wait=True)
+            # Settings saved meanwhile ended that fetch, and the setup they
+            # brought may stand on the stored card: asked again once Home
+            # Assistant, which holds this lock throughout, is done with it.
+            async with asked.entry.setup_lock:
+                pass
+            coordinator = self._coordinator()
+        if coordinator is None:
             # The entry is not loaded (its setup is being retried, or it was
             # disabled), so there is nothing to fetch with. Finishing would
             # delete the Repairs card with the tariff card still out of date.
             return self.async_abort(reason="not_loaded")
-        await coordinator.async_force_refresh(wait=True)
         if coordinator._snapshot is None or coordinator._snapshot_overdue():
             # Finishing the flow would delete the Repairs card although
             # nothing was fixed; aborted, it stays.
@@ -97,6 +104,12 @@ class RetryFetchFlow(RepairsFlow):
                 },
             )
         return self.async_create_entry(data={})
+
+    def _coordinator(self) -> BePricesCoordinator | None:
+        """The entry's coordinator as it stands, None while it has none."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        coordinator = getattr(entry, "runtime_data", None)
+        return coordinator if isinstance(coordinator, BePricesCoordinator) else None
 
 
 async def async_create_fix_flow(

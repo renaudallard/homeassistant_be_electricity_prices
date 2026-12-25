@@ -1857,7 +1857,8 @@ Asking Home Assistant to update one of the entry's entities fetches nothing
 within a quarter of an hour of the last update that did, and the entities keep
 what they show; the current price still moves on at every slot boundary, and
 the hourly update, an hour after the last one, always fetches. This action and
-the Repairs cards' retry fetch every time.
+the Repairs cards' retry fetch every time. An update runs to its end even when
+the automation waiting for it is turned off or starts over.
 
 | Field | Default | Meaning |
 | --- | --- | --- |

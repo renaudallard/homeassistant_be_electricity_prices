@@ -28,8 +28,6 @@ update_entity, which any user who may control an entity can call."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -243,42 +241,6 @@ async def test_a_forced_refresh_within_the_quarter_hour_ticks(
         freezer.tick(timedelta(minutes=1))
         await entry.runtime_data.async_force_refresh(wait=True)
         assert probe.await_count == start + 1
-
-
-@pytest.mark.parametrize("expected_lingering_timers", [True])
-@pytest.mark.freeze_time("2026-11-06 09:00:00+01:00")
-async def test_an_update_cancelled_midway_does_not_hold_the_next(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
-) -> None:
-    """An automation in restart mode cancels the update it asked for, and Home
-    Assistant marks the entry failed: the next one was held a quarter of an
-    hour on it, every sensor unavailable meanwhile."""
-    async with _a_probed_entry(hass, AsyncMock(return_value=make_snapshot())) as (
-        entry,
-        probe,
-    ):
-        coordinator = entry.runtime_data
-        freezer.tick(timedelta(minutes=16))
-        start = probe.await_count
-        begun = asyncio.Event()
-
-        async def _hang(*_a: Any) -> str:
-            begun.set()
-            await asyncio.Event().wait()
-            return ""
-
-        probe.side_effect = _hang
-        update = hass.async_create_task(coordinator.async_refresh())
-        await begun.wait()
-        update.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await update
-        assert not coordinator.last_update_success
-        probe.side_effect = None
-        freezer.tick(timedelta(minutes=1))
-        await coordinator.async_refresh()
-        assert probe.await_count == start + 2
-        assert coordinator.last_update_success
 
 
 @pytest.mark.parametrize("expected_lingering_timers", [True])
