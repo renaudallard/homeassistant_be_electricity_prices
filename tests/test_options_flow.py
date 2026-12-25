@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import ast
+import itertools
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -54,8 +55,15 @@ from custom_components.be_electricity_prices.const import (
     DOMAIN,
 )
 from custom_components.be_electricity_prices.flow_switch import _validate_contract_dates
+from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
 from custom_components.be_electricity_prices.signing_month import _parse_iso_date
-from tests import FakeBody, as_the_frontend_fills, dats24_leaving, make_entry
+from tests import (
+    FakeBody,
+    as_the_frontend_fills,
+    dats24_leaving,
+    hold_month_cards,
+    make_entry,
+)
 from tests.harness import MockConfigEntry
 
 
@@ -1658,30 +1666,30 @@ async def test_compare_branch_spot_injection_target_prompts_for_api_key(
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize(
-    ("typed", "fetched", "borrowed"),
+    ("typed", "until", "figure"),
     [
         # A key typed and the fetch answering: the window is borrowed fresh
         # for the target.
-        ("TESTKEY", True, True),
-        # A key typed but nothing came back: the stale cache is kept.
-        ("TESTKEY", False, False),
-        # No key typed: the own row keeps the stale cache, the target reads
-        # it as none.
-        ("", False, False),
+        ("TESTKEY", date(2026, 6, 15), "123.00"),
+        # A fetch that ran short, or brought nothing: a year with days of its
+        # feed-in missing is left out.
+        ("TESTKEY", date(2026, 6, 1), "-"),
+        ("TESTKEY", None, "-"),
+        # No key typed: the target reads the stale cache as none.
+        ("", None, "-"),
     ],
 )
 async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
-    hass: HomeAssistant, freezer: Any, typed: str, fetched: bool, borrowed: bool
+    hass: HomeAssistant, freezer: Any, typed: str, until: date | None, figure: str
 ) -> None:
     """An entry whose key was removed keeps the spots it collected while it
     had one, and nothing brings them up to date. Read as present, they made
     the quote skip the key typed on the page and credit the target's per-slot
     feed-in only up to the day the key went. A stale cache on a keyless entry
-    now counts as none for the target, so a typed key is borrowed for the
-    window, and with none typed the target's credit is left out whole, as the
-    ranking does and as the token step and the annual note say. The own row
-    reads none of it whatever is typed, as its current_year_cost sensor does
-    for an entry with no day-ahead source."""
+    counts as none for the target, so a typed key is borrowed for the window,
+    and the target's year is left out where that does not cover it, as the
+    ranking does. The own row reads none of it whatever is typed, as its
+    current_year_cost sensor does for an entry with no day-ahead source."""
     from dataclasses import replace
     from datetime import UTC, datetime
 
@@ -1710,15 +1718,12 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
     coord = _real_coordinator(
         hass, entry, _stub_snapshot("mega", "mega_online_fixed", 0.18)
     )
-    # What an earlier key left behind: the first day of the year and nothing
-    # since.
-    stale = {datetime(2026, 1, 1, 11, tzinfo=UTC): 0.05}
-    # What a fetch that ran short brings back: a later hour, not the window,
-    # and a new figure for an hour the stale cache also holds, which wins.
-    fresh = {
-        datetime(2026, 1, 1, 11, tzinfo=UTC): 0.06,
-        datetime(2026, 6, 1, 11, tzinfo=UTC): 0.07,
-    }
+    # What an earlier key left behind: hours of the first day of the year and
+    # nothing since. The fetch brings a new figure for one of them, which wins.
+    stale = {datetime(2026, 1, 1, hour, tzinfo=UTC): 0.05 for hour in (10, 11)}
+    noon = datetime(2026, 1, 1, 11, tzinfo=UTC)
+    days = 0 if until is None else (until - date(2026, 1, 1)).days
+    fresh = {noon + timedelta(days=day): 0.06 for day in range(days)}
     coord._historical_spots = dict(stale)
     entry.runtime_data = coord
     other_snap = make_snapshot(
@@ -1729,14 +1734,18 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
         source_url="test://stub",
         publication_label="april 2026",
     )
+    hold_month_cards(hass, "cociter", "cociter_variable", other_snap, range(1, 6))
     calls: list[tuple[Any, Any]] = []
 
     async def _fake_ensure(
         self: Any, start: Any, end: Any, api_key: Any = None, *, keyless: bool = False
     ) -> None:
         calls.append((start, api_key))
-        if fetched and api_key:
+        if api_key:
             self._historical_spots.update(fresh)
+
+    async def _export(*_a: Any, side: str = "consumption", **_k: Any) -> MeasuredKwh:
+        return MeasuredKwh(2000.0 if side == "injection" else 3500.0, 365)
 
     fake = replace(
         EXTRACTORS["cociter"], fetch=AsyncMock(return_value=other_snap), probe=None
@@ -1744,6 +1753,7 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
     with (
         patch.dict(EXTRACTORS, {"cociter": fake}),
         patch.object(type(coord), "_ensure_historical_spots", _fake_ensure),
+        patch.object(compare_household, "_measured_kwh", _export),
         patch(
             "custom_components.be_electricity_prices.ytd_cost._compute_current_year_cost",
             AsyncMock(return_value=123.0),
@@ -1769,11 +1779,15 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
         )
         assert result["step_id"] == "compare_result"
 
+    page = result["description_placeholders"]
+    assert page is not None
+    assert (page["current_ytd"], page["compare_ytd"]) == ("123.00", figure)
+    assert ("Cociter's year to date is left out" in page["card_note"]) is (
+        figure == "-"
+    )
     year_start = date(dt_util.now().year, 1, 1)
     window_fetches = [call for call in calls if call[0] == year_start]
     assert window_fetches == ([(year_start, typed)] if typed else [])
-    # What was fetched is laid over the stale cache, never in place of it, so
-    # a short fetch keeps every hour the cache covered.
     own = [
         c.kwargs.get("historical_spots")
         for c in engine.call_args_list
@@ -1784,11 +1798,10 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
         for c in engine.call_args_list
         if "contract_override" in c.kwargs
     ]
-    assert own and target
-    expected = {**stale, **fresh} if borrowed else stale
     # The own row is the sensor's, on the entry's own day-ahead: none.
-    assert all(spots == {} for spots in own)
-    assert all(spots == (expected if typed else {}) for spots in target)
+    assert own == [{}]
+    # What was fetched is laid over the stale cache, never in place of it.
+    assert target == ([{**stale, **fresh}] if figure != "-" else [])
 
 
 @pytest.mark.parametrize("held", [False, True])
@@ -1976,17 +1989,17 @@ async def test_compare_on_the_keyless_setting_asks_for_no_key(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_a_keyless_entry_keeps_its_own_row_on_the_sensor_under_a_typed_key(
-    hass: HomeAssistant, freezer: Any
+@pytest.mark.parametrize("whole", [True, False])
+async def test_a_typed_key_does_not_reach_a_keyless_entry_s_own_row(
+    hass: HomeAssistant, freezer: Any, whole: bool
 ) -> None:
     """A keyless entry whose feed-in follows the spot per slot credits none of
     it in its current_year_cost sensor, the card printing no rate to fall back
     on. A key typed on the page fetched the window and priced the own row on
-    it too, crediting what the sensor does not: on this stand-in engine the
-    row read 805,75 against a sensor of 1000,00. The own row is now the
-    sensor's figure, priced on the entry's own day-ahead, while the
-    alternative, here the same contract on the same meter, keeps the fetched
-    window."""
+    it too, crediting what the sensor does not. The own row is left out, for
+    want of the whole credit, while the alternative, here the same contract on
+    the same meter, is billed on the fetched window, or left out as well where
+    that has days missing."""
     from dataclasses import replace
     from datetime import UTC, datetime
 
@@ -2023,7 +2036,9 @@ async def test_a_keyless_entry_keeps_its_own_row_on_the_sensor_under_a_typed_key
     coord = _real_coordinator(hass, entry, card)
     assert not coord._historical_spots
     entry.runtime_data = coord
-    fresh = {datetime(2026, 6, 1, 11, tzinfo=UTC): 0.07}
+    noon = datetime(2026, 1, 1, 11, tzinfo=UTC)
+    days = 165 if whole else 100
+    fresh = {noon + timedelta(days=day): 0.07 for day in range(days)}
 
     async def _fake_ensure(
         self: Any, start: Any, end: Any, api_key: Any = None, *, keyless: bool = False
@@ -2038,9 +2053,6 @@ async def test_a_keyless_entry_keeps_its_own_row_on_the_sensor_under_a_typed_key
         mean = sum(spots.values()) / len(spots) if spots else 0.0
         return 1000.0 - 3000 * 0.925 * mean
 
-    # What the current_year_cost sensor bills: the same engine on the
-    # entry's own day-ahead, which coordinator_costs passes it.
-    sensor = await _engine(historical_spots=coord._historical_spots)
     fake = replace(
         EXTRACTORS["cociter"], fetch=AsyncMock(return_value=card), probe=None
     )
@@ -2074,9 +2086,11 @@ async def test_a_keyless_entry_keeps_its_own_row_on_the_sensor_under_a_typed_key
 
     shown = result["description_placeholders"]
     assert shown is not None
-    assert sensor == pytest.approx(1000.0)
-    assert shown["current_ytd"] == f"{sensor:.2f}"
-    assert shown["compare_ytd"] == "805.75"
+    assert shown["current_ytd"] == shown["delta_ytd"] == "-"
+    assert shown["compare_ytd"] == ("805.75" if whole else "-")
+    note = shown["card_note"]
+    assert note.count("your own contract's year to date is left out") == 1
+    assert note.count("Cociter's year to date is left out") == (0 if whole else 1)
     # The page never writes what it fetched back into the entry.
     assert not coord._historical_spots
 
@@ -4596,56 +4610,6 @@ def test_tarif_impact_clamps_the_three_cwape_bands_the_engine_bills() -> None:
     assert banded - _bill("bi", "bi_horaire") == pytest.approx(85.79, abs=0.01)
 
 
-def test_compare_ytd_bills_capacity_per_day_like_the_live_sensor() -> None:
-    """The Flanders capacity leg accrues per day of the year (#203).
-
-    _ytd_capacity bills each day its year's charge over the year's days, the
-    days_elapsed / days_in_year the what-if already scales its fee block by,
-    so the two meet without the per-month override the prosumer term needs."""
-    from custom_components.be_electricity_prices.compare_quote import _annual_bill
-    from custom_components.be_electricity_prices.providers.base import DsoOverlay
-    from tests import make_entry, make_snapshot
-
-    snap = make_snapshot(
-        dsos={
-            "fluvius_antwerpen": DsoOverlay(
-                distribution_single=0.10,
-                transport=0.0145,
-                capacity_eur_per_kw_year=50.0,
-            )
-        },
-    )
-    entry = make_entry(region="flanders", dso="fluvius_antwerpen", solar_regime="none")
-
-    # End of February: 59 days of 50 * 4.5 = 225 EUR a year, 36.37.
-    quoted = _annual_bill(
-        snap,
-        entry,
-        4.5,  # billed peak kW
-        0.0,  # per-kWh isolated away
-        0.0,
-        fee_proration=59 / 365,
-    )
-    assert quoted == pytest.approx(225.0 * 59 / 365)
-
-
-def test_the_ytd_quote_takes_each_months_own_peak() -> None:
-    """The year-to-date quote takes one peak, so it is the window's: each day
-    on its month's own mean where the household has one, the current mean on
-    the rest, which is what the walk beside it bills (#203)."""
-    from custom_components.be_electricity_prices.compare_inputs import (
-        _window_peak_kw,
-    )
-
-    peaks = {"2026-01-01": 3.0, "2026-02-01": 5.0}
-    jan, today = date(2026, 1, 1), date(2026, 3, 14)
-    assert _window_peak_kw(peaks, 4.0, jan, today) == (
-        pytest.approx((31 * 3.0 + 28 * 5.0 + 14 * 4.0) / 73)
-    )
-    assert _window_peak_kw(peaks, 4.0, date(2026, 1, 20), date(2026, 1, 31)) == 3.0
-    assert _window_peak_kw({}, 4.0, jan, today) == 4.0
-
-
 def test_compare_injection_credit_weights_slots_by_export_shape() -> None:
     """A per-slot feed-in credit must be weighted by what the panels export.
 
@@ -5638,19 +5602,11 @@ def test_annual_fees_exclude_capacity_for_ytd() -> None:
     assert without_cap == pytest.approx(70.0)
 
 
-def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
-    """The year-to-date what-if is meant to match current_year_cost to the
-    cent, and the capacity leg is what pulled the two apart.
-
-    _annual_fees used to hold the charge under the VREG ceiling against the
-    volume its caller happened to pass, and the YTD caller passes the WINDOW's
-    kWh: in March that measured a full year's capacity charge against a
-    quarter of a year's consumption, so the cap bit where it does not belong.
-    The per-month proration correction then re-added the UNCAPPED figure, so
-    the two terms stopped cancelling and the page quoted about half the
-    capacity leg. The ceiling now belongs to _compute_capacity, on the year
-    the entry states, and the leg is that year's figure prorated by day.
-    """
+def test_the_quoted_year_bills_the_capacity_the_live_sensor_does() -> None:
+    """The VREG ceiling on the capacity charge is held against the year the
+    entry states (``_compute_capacity``) and never against the volume the page
+    quotes, so a household whose measured year differs from it is quoted the
+    capacity its sensors bill."""
     from custom_components.be_electricity_prices.compare_quote import _annual_bill
     from custom_components.be_electricity_prices.fees import (
         _capped_capacity_year_eur,
@@ -5673,7 +5629,6 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
         dsos={"fluvius_antwerpen": overlay},
         taxes=TaxOverlay(federal_excise=0.0, energy_contribution=0.0),
     )
-    days_in_month = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
     peak_kw = 5.0
 
     # Two households: one ordinary, one small enough for the ceiling to bind.
@@ -5691,19 +5646,9 @@ def test_the_ytd_what_if_accrues_capacity_like_the_live_sensor() -> None:
             },
         )
         annual = _capped_capacity_year_eur(overlay, entry, peak_kw)
-        for months in range(1, 13):
-            fee_proration = sum(days_in_month[:months]) / 365
-            quoted = _annual_bill(
-                snap,
-                entry,
-                peak_kw,
-                0.0,
-                annual_kwh * months / 12.0,
-                fee_proration=fee_proration,
-                prosumer_proration=float(months),
-            )
-            # _ytd_capacity accrues each elapsed day its share of the year.
-            assert quoted == pytest.approx(annual * fee_proration), (annual_kwh, months)
+        for quoted_kwh in (annual_kwh / 4.0, annual_kwh, annual_kwh * 2.0):
+            quoted = _annual_bill(snap, entry, peak_kw, 0.0, quoted_kwh)
+            assert quoted == pytest.approx(annual), (annual_kwh, quoted_kwh)
     # And the small household really is capped, or the loop above proves
     # nothing about the ceiling.
     small = MockConfigEntry(
@@ -6962,19 +6907,15 @@ async def test_the_card_month_is_kept_on_the_contract_it_was_set_for(
     assert entry.data["tariff_card_date"] == "2026-06-18"
 
 
-async def test_compare_prosumer_term_matches_the_live_ytd_sensor(
+async def test_the_quoted_prosumer_tariff_is_a_year_of_the_sensor_s(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """The compare quote pro-rates every EUR/year fee by a fraction of a year,
-    then corrects the prosumer term onto the per-month shape the live sensor
-    uses. ``prosumer_proration`` counts MONTHS, so it has to be scaled to a
-    year fraction first; without that the already-annual prosumer fee was
-    multiplied by a month count and the quote came out 12x over.
+    """The yearly quote bills the prosumer tariff the current_year_cost sensor
+    has billed by the end of a year.
 
     Pinned against ``_ytd_prosumer`` itself rather than a hardcoded number, so
     the two stay tied together. The stub DSO must publish a prosumer rate:
-    the pre-existing options-flow stubs leave it None, which zeroes the whole
-    term and is exactly why this went unnoticed.
+    the options-flow stubs leave it None, which zeroes the whole term.
     """
     from custom_components.be_electricity_prices.compare_quote import _annual_bill
     from custom_components.be_electricity_prices.providers._rates import FixedRates
@@ -6985,8 +6926,8 @@ async def test_compare_prosumer_term_matches_the_live_ytd_sensor(
     from custom_components.be_electricity_prices.ytd_legs import _ytd_prosumer
     from tests import make_snapshot
 
-    freezer.move_to("2026-07-31 12:00:00+02:00")
-    today = date(2026, 7, 31)
+    freezer.move_to("2026-12-31 12:00:00+01:00")
+    today = date(2026, 12, 31)
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -7015,11 +6956,6 @@ async def test_compare_prosumer_term_matches_the_live_ytd_sensor(
         taxes=TaxOverlay(federal_excise=0.0, energy_contribution=0.0),
     )
 
-    jan1 = date(2026, 1, 1)
-    days_in_year = (date(2027, 1, 1) - jan1).days
-    fee_proration = ((today - jan1).days + 1) / days_in_year
-    prosumer_proration = (today.month - 1) + today.day / 31
-
     # No consumption and no other fee, so the quote is the prosumer term alone.
     quoted = _annual_bill(
         snapshot,
@@ -7029,8 +6965,6 @@ async def test_compare_prosumer_term_matches_the_live_ytd_sensor(
         injection_kwh=0.0,
         peak_kw=0.0,
         meter="mono",
-        fee_proration=fee_proration,
-        prosumer_proration=prosumer_proration,
     )
 
     live = await _ytd_prosumer(
@@ -8883,7 +8817,10 @@ _GOLDEN_BASE = {
 _GOLDEN_DYNAMIC_TARGET = {
     "annual_chart": "",
     "annual_kwh": "3500",
-    "card_note": "",
+    "card_note": "Note: Cociter's year to date is left out, as a month of it "
+    "settles on day-ahead prices, or on a Synergrid profile, that are not held "
+    "here (an ENTSO-E key or the keyless setting brings in the prices of the "
+    "running month and quarter)",
     "compare_annual": "-",
     "compare_contract": "Cociter Tarif Dynamique",
     "compare_per_kwh": "-",
@@ -8894,7 +8831,7 @@ _GOLDEN_DYNAMIC_TARGET = {
     "current_contract": "Eneco Zon & Wind Vast",
     "current_per_kwh": "0.3465",
     "current_supplier": "Eneco",
-    "current_ytd": "-",
+    "current_ytd": "19.56",
     "delta_annual": "-",
     "delta_ytd": "-",
     "error": "no day-ahead price was available for the alternative, which is "
@@ -8941,16 +8878,18 @@ async def test_golden_placeholders_static_target(
     freezer.move_to("2026-04-29 13:00:00+02:00")
     entry = _make_entry()
     entry.add_to_hass(hass)
-    entry.runtime_data = _real_coordinator(
-        hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
-    )
+    own = _stub_snapshot("eneco", "power_fix", 0.18)
+    target = _stub_snapshot("cociter", "cociter_variable", 0.16)
+    entry.runtime_data = _real_coordinator(hass, entry, own)
+    hold_month_cards(hass, "eneco", "power_fix", own, (1, 2, 3))
+    hold_month_cards(hass, "cociter", "cociter_variable", target, (1, 2, 3))
     assert (
         await _compare_placeholders(
             hass,
             entry,
             supplier="cociter",
             contract="cociter_variable",
-            target_snapshot=_stub_snapshot("cociter", "cociter_variable", 0.16),
+            target_snapshot=target,
         )
         == _GOLDEN_BASE
     )
@@ -8967,16 +8906,18 @@ async def test_golden_placeholders_meter_override(
     freezer.move_to("2026-04-29 13:00:00+02:00")
     entry = _make_entry()
     entry.add_to_hass(hass)
-    entry.runtime_data = _real_coordinator(
-        hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
-    )
+    own = _stub_snapshot("eneco", "power_fix", 0.18)
+    target = _stub_snapshot("cociter", "cociter_variable", 0.16)
+    entry.runtime_data = _real_coordinator(hass, entry, own)
+    hold_month_cards(hass, "eneco", "power_fix", own, (1, 2, 3))
+    hold_month_cards(hass, "cociter", "cociter_variable", target, (1, 2, 3))
     assert (
         await _compare_placeholders(
             hass,
             entry,
             supplier="cociter",
             contract="cociter_variable",
-            target_snapshot=_stub_snapshot("cociter", "cociter_variable", 0.16),
+            target_snapshot=target,
             meter="bi",
         )
         == _GOLDEN_METER_OVERRIDE
@@ -8996,9 +8937,9 @@ async def test_golden_placeholders_dynamic_target_degrades(
 
     entry = _make_entry()
     entry.add_to_hass(hass)
-    entry.runtime_data = _real_coordinator(
-        hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
-    )
+    own = _stub_snapshot("eneco", "power_fix", 0.18)
+    entry.runtime_data = _real_coordinator(hass, entry, own)
+    hold_month_cards(hass, "eneco", "power_fix", own, (1, 2, 3))
     target = make_snapshot(
         supplier="cociter",
         contract="cociter_dynamic",
@@ -9682,15 +9623,10 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
 ) -> None:
     """The ordering that made the pass a no-op.
 
-    archived_months_present reads a cache written only by the walk it gates,
-    so asking first answers "nothing is covered" for every candidate: the
-    engine is never called, no column appears, and the checkbox then hides
-    itself as though the work had been done. The walk has to come first.
-
-    Asserted as an order of operations rather than as fetches, because in a
-    test the year-to-date engine has no recorder history to price and so never
-    reaches a month fetch - which is exactly how the vacuous version passed
-    for its whole life."""
+    archived_months_present reads a cache written only by the month read it
+    is asked about, so asking first answers "nothing is covered" for every
+    candidate: no column appears, and the checkbox then hides itself as though
+    the work had been done. The read has to come first."""
     from custom_components.be_electricity_prices import compare_sweep_flow
 
     freezer.move_to("2026-04-29 13:00:00+02:00")
@@ -9710,24 +9646,17 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
         trace.append(f"coverage:{supplier}")
         return real_cov(hass_, supplier, contract, region, months)
 
-    async def _walk(hass_, session, extractor, contract, region, ym, current, ent=None):
+    async def _walk(
+        hass_, session, extractor, contract, region, ym, current, ent=None, **_kw
+    ):
+        # A real read fills the month cache on its way through; the stub must
+        # too, or every candidate is correctly left out for want of a card.
         trace.append(f"walk:{extractor.id}")
+        hold_month_cards(hass_, extractor.id, contract, current, range(1, ym.month + 1))
         return current
 
     async def _engine(hass_, session, extractor, snap, ent, **kw):
-        # A real walk fills the month cache on its way through; the stub must
-        # too, or the household's own coverage comes back empty and every
-        # candidate is correctly skipped for want of a baseline to match.
-        from custom_components.be_electricity_prices.snapshot_store import (
-            _monthly_snapshots,
-        )
-
         trace.append(f"engine:{extractor.id}")
-        contract = kw.get("contract_override") or ent.data["contract"]
-        for month in range(1, 5):
-            _monthly_snapshots(hass_)[
-                (extractor.id, contract, "wallonia", f"2026-{month:02d}")
-            ] = snap
         return 42.0
 
     patched = {
@@ -9784,17 +9713,14 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
             )
         assert result["step_id"] == "compare_all_result"
 
-    assert trace, "the year-to-date pass did nothing at all"
-    # The household's own side is walked before its coverage is read: that
-    # baseline gates every candidate, so reading it first zeroed the column.
-    first_engine = next((i for i, e in enumerate(trace) if e.startswith("engine:")), -1)
-    first_cov = next((i for i, e in enumerate(trace) if e.startswith("coverage:")), -1)
-    assert first_engine != -1, f"the engine was never called: {trace[:8]}"
-    assert first_engine < first_cov, (
-        f"coverage was read before anything filled the cache it reads: {trace[:8]}"
-    )
-    # And candidates are reached, not skipped wholesale by an empty baseline.
-    assert any(e.startswith("walk:") for e in trace), trace[:8]
+    # The household's own year is walked first, then asked for its months.
+    assert trace[:2] == ["engine:eneco", "coverage:eneco"]
+    # And candidates are reached, each month read before it is asked about.
+    candidates = trace[2:]
+    assert sum(e.startswith("engine:") for e in candidates) > 10
+    for before, asked in itertools.pairwise(candidates):
+        if asked.startswith("coverage:"):
+            assert before == asked.replace("coverage:", "walk:")
 
 
 def compare_flow_module_coverage() -> Any:
@@ -10273,214 +10199,6 @@ def test_every_compare_register_clamp_prices_each_register_on_its_own() -> None:
             assert "register_rates" in keywords, (
                 f"_annual_bill call at {name}:{call.lineno} omits register_rates"
             )
-
-
-def test_the_year_to_date_welcome_credit_is_scoped_to_the_window() -> None:
-    """Not the year-ahead figure the annual rows carry: what these days have
-    actually accrued, and nothing for a card that grants none.
-
-    The per-kWh term is the one part that is NOT window-scoped: the card
-    measures it over the first contract year, so it rides ``annual_kwh``
-    while the accrual below places the result in the window. The case below
-    has none, and ``test_a_per_kwh_welcome_credit_rides_the_first_year``
-    covers one that does.
-    """
-    from datetime import date, datetime
-
-    from homeassistant.util import dt as dt_util
-
-    from custom_components.be_electricity_prices.compare_quote import (
-        _ytd_welcome_credit,
-    )
-    from custom_components.be_electricity_prices.providers._rates import FixedRates
-    from custom_components.be_electricity_prices.providers.base import TaxOverlay
-    from tests import make_snapshot
-
-    snap = make_snapshot(
-        energy=FixedRates(single=0.10, yearly_fixed_fee=60.0),
-        taxes=TaxOverlay(federal_excise=0.0, energy_contribution=0.0),
-    )
-    now = datetime(2026, 9, 15, 12, tzinfo=dt_util.DEFAULT_TIME_ZONE)
-    args = (
-        "ores",
-        "wallonia",
-        None,
-        "mono",
-        "bi_horaire",
-        None,
-        2500.0,
-    )
-    granted = _ytd_welcome_credit(
-        snap,
-        SimpleNamespace(
-            welcome_credit_eur=200.0,
-            welcome_credit_kind="pro_rata",
-            welcome_credit_eur_per_kwh=None,
-            welcome_credit_cap_eur=None,
-            welcome_credit_pct_of_energy=None,
-            welcome_credit_kwh=None,
-        ),
-        date(2026, 1, 1),
-        now,
-        *args,
-        annual_kwh=3500.0,
-        regime="none",
-        window_start=date(2026, 1, 1),
-        fee_proration=0.71,
-    )
-    # 258 of the first year's 365 days, under the eligible cap.
-    assert granted == pytest.approx(200.0 * 258 / 365, abs=0.01)
-    none = _ytd_welcome_credit(
-        snap,
-        SimpleNamespace(
-            welcome_credit_eur=None,
-            welcome_credit_eur_per_kwh=None,
-            welcome_credit_cap_eur=None,
-            welcome_credit_pct_of_energy=None,
-            welcome_credit_kwh=None,
-        ),
-        date(2026, 1, 1),
-        now,
-        *args,
-        annual_kwh=3500.0,
-        regime="none",
-        window_start=date(2026, 1, 1),
-        fee_proration=0.71,
-    )
-    assert none == 0.0
-
-
-def test_the_simple_compare_column_credits_a_first_year_feed_in_bonus() -> None:
-    """The fallback the compare page prices a year-to-date row with when the
-    archive engine cannot run (a supplier with no archive of its own on
-    either side, no spots) never passed the export, so Mega's first-year
-    feed-in bonus was in the annual row and missing from the year-to-date
-    one beside it. It rides the year's export, like the per-kWh term rides
-    the year's draw, and only where the export is sold.
-    """
-    from datetime import date, datetime
-
-    from homeassistant.util import dt as dt_util
-
-    from custom_components.be_electricity_prices.compare_quote import (
-        _ytd_welcome_credit,
-    )
-    from custom_components.be_electricity_prices.providers._rates import FixedRates
-    from custom_components.be_electricity_prices.providers.base import TaxOverlay
-    from tests import make_snapshot
-
-    snap = make_snapshot(
-        energy=FixedRates(single=0.10, yearly_fixed_fee=60.0),
-        taxes=TaxOverlay(federal_excise=0.0, energy_contribution=0.0),
-    )
-    card = SimpleNamespace(
-        welcome_credit_eur=None,
-        welcome_credit_kind="pro_rata",
-        welcome_credit_eur_per_kwh=None,
-        welcome_credit_cap_eur=None,
-        welcome_credit_pct_of_energy=None,
-        welcome_credit_kwh=None,
-        welcome_credit_after_months=None,
-        welcome_credit_injection_eur_per_kwh=0.0106,
-    )
-    now = datetime(2026, 9, 15, 12, tzinfo=dt_util.DEFAULT_TIME_ZONE)
-
-    def credited(regime: str) -> float:
-        return _ytd_welcome_credit(
-            snap,
-            card,
-            date(2026, 1, 1),
-            now,
-            "ores",
-            "wallonia",
-            None,
-            "mono",
-            "bi_horaire",
-            None,
-            2500.0,
-            800.0,
-            annual_kwh=3500.0,
-            regime=regime,
-            window_start=date(2026, 1, 1),
-            fee_proration=0.71,
-            annual_injection_kwh=2500.0,
-        )
-
-    # 0,0106 EUR/kWh on the year's 2500 kWh export, 258 of 365 days accrued.
-    assert credited("injection") == pytest.approx(0.0106 * 2500.0 * 258 / 365)
-    assert credited("compensation") == 0.0
-
-
-def test_the_compare_column_credits_a_campaign_stated_as_a_share_or_a_volume() -> None:
-    """0.27.2 added a percentage campaign and a kWh cashback, and the gate above
-    this helper still tested the two EUR halves, so every Luminus campaign card
-    read as no credit here and on the live sensor while the backfill paid it.
-
-    The leaf could price both all along. What was missing was the question.
-    """
-    from datetime import date, datetime
-
-    from homeassistant.util import dt as dt_util
-
-    from custom_components.be_electricity_prices.compare_quote import (
-        _ytd_welcome_credit,
-    )
-    from custom_components.be_electricity_prices.providers._rates import FixedRates
-    from custom_components.be_electricity_prices.providers.base import TaxOverlay
-    from tests import make_snapshot
-
-    snap = make_snapshot(
-        energy=FixedRates(single=0.10, yearly_fixed_fee=60.0),
-        taxes=TaxOverlay(federal_excise=0.0, energy_contribution=0.0),
-    )
-    now = datetime(2026, 9, 15, 12, tzinfo=dt_util.DEFAULT_TIME_ZONE)
-    args = ("ores", "wallonia", None, "mono", "bi_horaire", None, 2500.0)
-
-    def credited(start: date = date(2026, 1, 1), **fields: object) -> float:
-        card: dict[str, object] = {
-            "welcome_credit_eur": None,
-            "welcome_credit_eur_per_kwh": None,
-            "welcome_credit_cap_eur": None,
-            "welcome_credit_pct_of_energy": None,
-            "welcome_credit_kwh": None,
-            "welcome_credit_kind": "pro_rata",
-            "welcome_credit_after_months": None,
-        }
-        card.update(fields)
-        return _ytd_welcome_credit(
-            snap,
-            SimpleNamespace(**card),  # type: ignore[arg-type]
-            start,
-            now,
-            *args,
-            annual_kwh=3500.0,
-            regime="none",
-            window_start=date(2026, 1, 1),
-            fee_proration=0.71,
-        )
-
-    # 33% of the energy cost of each kWh drawn, "pour chaque kWh consomme", so
-    # of the window's 2500 kWh and not of the days' share of the year's 3500:
-    # 0,33 x 2500 kWh x 0,10. Of those of the first year alone, which ran out
-    # on 31 May for a contract signed on 1 June 2025, 151 of the 258 days.
-    share = credited(welcome_credit_pct_of_energy=0.33)
-    assert share == pytest.approx(0.33 * 2500.0 * 0.10)
-    ended = credited(date(2025, 6, 1), welcome_credit_pct_of_energy=0.33)
-    assert ended == pytest.approx(0.33 * 2500.0 * 0.10 * 151 / 258)
-    assert credited(date(2024, 6, 1), welcome_credit_pct_of_energy=0.33) == 0.0
-
-    # A volume of free energy is a lump at the wait it states, so nothing has
-    # accrued 258 days in and the credit lands whole in the window that
-    # completes the wait.
-    assert (
-        credited(
-            welcome_credit_kwh=750.0,
-            welcome_credit_kind="anniversary",
-            welcome_credit_after_months=12,
-        )
-        == 0.0
-    )
-    assert credited() == 0.0
 
 
 def test_the_compare_credit_refuses_a_plain_mean_for_a_month_index() -> None:
@@ -11434,7 +11152,7 @@ def test_an_impact_candidate_splits_the_households_year_into_its_own_bands() -> 
     )
 
     def rebate(weights: Any) -> float:
-        return _annual_network_rebate(snap, entry, "bi", 3500.0, 3000.0, weights, 1.0)
+        return _annual_network_rebate(snap, entry, "bi", 3500.0, 3000.0, weights)
 
     # The day/night pair falls back to the clock; the bands, cut from the
     # household's own shapes, put the export where the sun is.
@@ -11468,14 +11186,13 @@ def test_every_candidate_welcome_credit_reads_the_signing_month() -> None:
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_compare_fallback_prices_the_own_row_across_a_recorded_switch(
+async def test_compare_prices_the_own_row_across_a_recorded_switch(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """A target with no month archive sends the page's year-to-date to the
-    one-rate model, which priced the whole window on the current contract
-    and dropped what the household paid before a recorded switch. The own
-    row has to read what current_year_cost reads: the entry's contract from
-    the switch on, plus the earlier contract's priced days."""
+    """The own row reads what current_year_cost reads: the entry's contract
+    from the switch on, plus the earlier contract's priced days. A target
+    with no card of its months has its own year left out, and that one
+    alone."""
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.be_electricity_prices.contract_periods import (
@@ -11562,8 +11279,9 @@ async def test_compare_fallback_prices_the_own_row_across_a_recorded_switch(
             snapshot_raw=coord._snapshot_raw,
         )
     assert own is not None
-    assert page["compare_ytd"] != "-"
     assert page["current_ytd"] == f"{own + 250.0:.2f}"
+    assert page["compare_ytd"] == page["delta_ytd"] == "-"
+    assert "TotalEnergies's year to date is left out, as the card" in page["card_note"]
 
 
 def test_an_empty_spot_cache_covers_no_window() -> None:
@@ -11674,6 +11392,9 @@ async def test_compare_measures_both_sides_from_where_the_year_was_billed(
 
     from custom_components.be_electricity_prices import ytd_cost
 
+    # No card before the window opens, which nothing has to be priced on.
+    quoted = _stub_snapshot("engie", "engie_easy_fixed", 0.22)
+    hold_month_cards(hass, "engie", "engie_easy_fixed", quoted, range(3, 9))
     real_walk = ytd_cost._compute_current_year_cost
     quoted_from: list[date | None] = []
 
@@ -11692,7 +11413,7 @@ async def test_compare_measures_both_sides_from_where_the_year_was_billed(
         page = await _drive_compare(
             hass,
             entry,
-            other_snap=_stub_snapshot("engie", "engie_easy_fixed", 0.22),
+            other_snap=quoted,
             other_supplier="engie",
             other_contract="engie_easy_fixed",
         )
@@ -11708,10 +11429,8 @@ async def test_compare_prices_a_dynamic_own_year_on_the_spots_it_holds(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """A dynamic entry's coordinator holds the year's day-ahead, since its
-    own bill needs every hour of it. The page still sent any spot-priced
-    side to the one-rate model, which priced the whole year at a recent mean
-    spot, so the own row sat 5 to 11% off the current_year_cost sensor
-    beside it. With the spots in hand the own row is the sensor's figure."""
+    own bill needs every hour of it, and the own row is the sensor's figure
+    on it: priced at a recent mean spot it sat 5 to 11% off."""
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.be_electricity_prices.providers import get
@@ -11779,10 +11498,12 @@ async def test_compare_prices_a_dynamic_own_year_on_the_spots_it_holds(
             new=AsyncMock(return_value=None),
         ),
     ):
+        fixed = _stub_snapshot("eneco", "power_fix_one", 0.18)
+        hold_month_cards(hass, "eneco", "power_fix_one", fixed, range(1, 9))
         page = await _drive_compare(
             hass,
             entry,
-            other_snap=_stub_snapshot("eneco", "power_fix_one", 0.18),
+            other_snap=fixed,
             other_supplier="eneco",
             other_contract="power_fix_one",
         )
@@ -11803,14 +11524,15 @@ async def test_compare_prices_a_dynamic_own_year_on_the_spots_it_holds(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_compare_prices_the_own_row_as_the_sensor_on_the_fallback_too(
+async def test_compare_prices_the_own_row_as_the_sensor_a_day_short_too(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """The own row is the household's actual year, so it reads what the
-    current_year_cost sensor reads whichever model prices the quoted side. A
-    spot cache one day short sent a dynamic household's page to the one-rate
-    model, which priced the own year too at a recent mean spot, far off the
-    sensor beside it. Only the quoted side stays on that model."""
+    current_year_cost sensor reads, a spot cache one day short included. The
+    quoted side is right or left out: another dynamic contract is, with that
+    day unpriced, and a fixed one needs no day-ahead."""
+    from dataclasses import replace
+
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.be_electricity_prices.providers import get
@@ -11876,12 +11598,23 @@ async def test_compare_prices_the_own_row_as_the_sensor_on_the_fallback_too(
             new=AsyncMock(return_value=None),
         ),
     ):
+        fixed = _stub_snapshot("eneco", "power_fix_one", 0.18)
+        hold_month_cards(hass, "eneco", "power_fix_one", fixed, range(1, 9))
         page = await _drive_compare(
             hass,
             entry,
-            other_snap=_stub_snapshot("eneco", "power_fix_one", 0.18),
+            other_snap=fixed,
             other_supplier="eneco",
             other_contract="power_fix_one",
+        )
+        dynamic = replace(own_card, supplier="eneco", contract="power_dynamic")
+        hold_month_cards(hass, "eneco", "power_dynamic", dynamic, range(1, 9))
+        short = await _drive_compare(
+            hass,
+            entry,
+            other_snap=dynamic,
+            other_supplier="eneco",
+            other_contract="power_dynamic",
         )
         sensor = await _compute_current_year_cost(
             hass,
@@ -11895,8 +11628,10 @@ async def test_compare_prices_the_own_row_as_the_sensor_on_the_fallback_too(
             snapshot_raw=coord._snapshot_raw,
         )
     assert sensor is not None
-    assert page["current_ytd"] == f"{sensor:.2f}"
+    assert page["current_ytd"] == short["current_ytd"] == f"{sensor:.2f}"
     assert page["compare_ytd"] != "-"
+    assert short["compare_ytd"] == "-"
+    assert "Eneco's year to date is left out, as a month" in short["card_note"]
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -11957,6 +11692,7 @@ async def test_compare_ytd_quotes_the_target_on_the_settlement_asked(
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
+    from custom_components.be_electricity_prices.providers.base import DsoOverlay
 
     freezer.move_to("2026-03-10 12:00:00+01:00")
     entry = make_entry(
@@ -11970,15 +11706,18 @@ async def test_compare_ytd_quotes_the_target_on_the_settlement_asked(
         api_key="key",
     )
     entry.add_to_hass(hass)
-    coord = _real_coordinator(hass, entry, _stub_snapshot("bolt", "bolt_plenty", 0.18))
+    card = replace(
+        _stub_snapshot("bolt", "bolt_plenty", 0.18),
+        dsos={
+            "fluvius_zenne_dijle": DsoOverlay(distribution_single=0.1, transport=0.01)
+        },
+    )
+    hold_month_cards(hass, "bolt", "bolt_plenty", card, (1, 2), "flanders")
+    coord = _real_coordinator(hass, entry, card)
     start = datetime(2025, 12, 31, 23, tzinfo=UTC)
     coord._historical_spots = {start + timedelta(hours=h): 0.1 for h in range(24 * 70)}
     entry.runtime_data = coord
-    fake = replace(
-        EXTRACTORS["bolt"],
-        fetch=AsyncMock(return_value=_stub_snapshot("bolt", "bolt_plenty", 0.16)),
-        probe=None,
-    )
+    fake = replace(EXTRACTORS["bolt"], fetch=AsyncMock(return_value=card), probe=None)
     seen: list[Any] = []
 
     async def _engine(*args: Any, **kwargs: Any) -> float:
@@ -12096,16 +11835,15 @@ async def test_compare_weights_the_month_it_fetched_on_the_load_profile(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
+async def test_compare_ytd_credits_a_welcome_credit_from_the_start_date(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """A candidate's year-to-date welcome credit runs from the household's
-    own start date on both paths. The simple model, taken when a side keeps
-    no month archive, started it today, so a 200 EUR pro-rata credit came
-    out at one day of it beside an own row credited in full."""
+    own start date, as if signed that day. Started on the day of the quote, a
+    200 EUR pro-rata credit came out at one day of it beside an own row
+    credited in full."""
     from dataclasses import replace
 
-    from custom_components.be_electricity_prices.providers import EXTRACTORS
     from custom_components.be_electricity_prices.snapshot_store import (
         _monthly_fetched_at,
         _monthly_snapshots,
@@ -12139,27 +11877,15 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
             slot += step
         return out
 
-    async def _page(other_snap: Any, archive: bool) -> float:
-        fake_own = replace(
-            EXTRACTORS["eneco"],
-            fetch=AsyncMock(return_value=coord._snapshot),
-            probe=None,
-            fetch_for_month=AsyncMock(return_value=None),
+    async def _page(other_snap: Any) -> float:
+        hold_month_cards(hass, "engie", "engie_easy_fixed", other_snap, range(1, 10))
+        placeholders = await _drive_compare(
+            hass,
+            entry,
+            other_snap=other_snap,
+            other_supplier="engie",
+            other_contract="engie_easy_fixed",
         )
-        fake_other = replace(
-            EXTRACTORS["engie"],
-            fetch=AsyncMock(return_value=other_snap),
-            probe=None,
-            fetch_for_month=AsyncMock(return_value=None) if archive else None,
-        )
-        with patch.dict(EXTRACTORS, {"eneco": fake_own, "engie": fake_other}):
-            placeholders = await _drive_compare(
-                hass,
-                entry,
-                other_snap=other_snap,
-                other_supplier="engie",
-                other_contract="engie_easy_fixed",
-            )
         return float(placeholders["compare_ytd"])
 
     plain = _stub_snapshot("engie", "engie_easy_fixed", 0.15)
@@ -12174,35 +11900,26 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
             new=AsyncMock(return_value=None),
         ),
     ):
-        engine = await _page(plain, True) - await _page(credited, True)
-        fallback = await _page(plain, False) - await _page(credited, False)
-    # 205 of 365 days of 200 EUR, on both paths.
-    assert engine == pytest.approx(200.0 * 205 / 365, abs=0.02)
-    assert fallback == pytest.approx(engine, abs=0.02)
+        credit = await _page(plain) - await _page(credited)
+    # 205 of 365 days of 200 EUR.
+    assert credit == pytest.approx(200.0 * 205 / 365, abs=0.02)
 
     # The own contract, quoted on its own facts, off the card it was signed on
     # and not today's, which grants the 200 EUR.
     march = ("eneco", "power_fix", "wallonia", "2026-03")
 
-    async def _own_page(granted: float, archive: bool) -> float:
+    async def _own_page(granted: float) -> float:
         _monthly_snapshots(hass)[march] = replace(
             coord._snapshot, welcome_credit_eur=granted
         )
         _monthly_fetched_at(hass)[march] = dt_util.utcnow()
-        fake = replace(
-            EXTRACTORS["eneco"],
-            fetch_for_month=AsyncMock(return_value=None),
-            # Or one that begins after the window does.
-            archive_covers=lambda _c, _r, month: archive or month.month > 1,
+        placeholders = await _drive_compare(
+            hass,
+            entry,
+            other_snap=replace(coord._snapshot, welcome_credit_eur=200.0),
+            other_supplier="eneco",
+            other_contract="power_fix",
         )
-        with patch.dict(EXTRACTORS, {"eneco": fake}):
-            placeholders = await _drive_compare(
-                hass,
-                entry,
-                other_snap=replace(coord._snapshot, welcome_credit_eur=200.0),
-                other_supplier="eneco",
-                other_contract="power_fix",
-            )
         return float(placeholders["compare_ytd"])
 
     with (
@@ -12215,9 +11932,8 @@ async def test_compare_ytd_fallback_credits_the_welcome_credit_the_engine_does(
             new=AsyncMock(return_value=None),
         ),
     ):
-        for archive in (True, False):
-            credit = await _own_page(0.0, archive) - await _own_page(35.0, archive)
-            assert credit == pytest.approx(35.0 * 205 / 365, abs=0.02)
+        credit = await _own_page(0.0) - await _own_page(35.0)
+        assert credit == pytest.approx(35.0 * 205 / 365, abs=0.02)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -12302,17 +12018,13 @@ async def test_the_own_contract_is_credited_on_the_pages_direct_debit_answer(
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize("measured", [None, 3000.0])
-async def test_compare_ytd_fallback_credits_the_feed_in_bonus_on_the_engine_volume(
+async def test_compare_ytd_credits_the_feed_in_bonus_on_a_measured_year(
     hass: HomeAssistant, freezer: Any, measured: float | None
 ) -> None:
     """A first-year feed-in bonus rides a full measured year of export, else
-    nothing, on the engine's year to date. The simple model multiplied it by
-    the page's raw window of export instead, so a household with ten months
-    of it was credited a bonus there that the engine beside it refused, and
-    one with a year measured was credited on a different volume."""
+    nothing: a household with ten months of it is credited none, on a quoted
+    year as on its sensors."""
     from dataclasses import replace
-
-    from custom_components.be_electricity_prices.providers import EXTRACTORS
 
     freezer.move_to("2026-10-05 12:00:00+02:00")
     entry = make_entry(
@@ -12347,27 +12059,15 @@ async def test_compare_ytd_fallback_credits_the_feed_in_bonus_on_the_engine_volu
             slot += step
         return out
 
-    async def _page(other_snap: Any, archive: bool) -> float:
-        fake_own = replace(
-            EXTRACTORS["eneco"],
-            fetch=AsyncMock(return_value=coord._snapshot),
-            probe=None,
-            fetch_for_month=AsyncMock(return_value=None),
+    async def _page(other_snap: Any) -> float:
+        hold_month_cards(hass, "mega", "mega_online_fixed", other_snap, range(1, 10))
+        placeholders = await _drive_compare(
+            hass,
+            entry,
+            other_snap=other_snap,
+            other_supplier="mega",
+            other_contract="mega_online_fixed",
         )
-        fake_other = replace(
-            EXTRACTORS["mega"],
-            fetch=AsyncMock(return_value=other_snap),
-            probe=None,
-            fetch_for_month=AsyncMock(return_value=None) if archive else None,
-        )
-        with patch.dict(EXTRACTORS, {"eneco": fake_own, "mega": fake_other}):
-            placeholders = await _drive_compare(
-                hass,
-                entry,
-                other_snap=other_snap,
-                other_supplier="mega",
-                other_contract="mega_online_fixed",
-            )
         return float(placeholders["compare_ytd"])
 
     plain = replace(
@@ -12385,12 +12085,10 @@ async def test_compare_ytd_fallback_credits_the_feed_in_bonus_on_the_engine_volu
             new=AsyncMock(return_value=None),
         ),
     ):
-        engine = await _page(plain, True) - await _page(bonus, True)
-        fallback = await _page(plain, False) - await _page(bonus, False)
+        credit = await _page(plain) - await _page(bonus)
     # 205 of the first year's 365 days of the bonus on the measured year.
     expected = 0.0 if measured is None else 0.0106 * measured * 205 / 365
-    assert engine == pytest.approx(expected, abs=0.02)
-    assert fallback == pytest.approx(engine, abs=0.02)
+    assert credit == pytest.approx(expected, abs=0.02)
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -12404,7 +12102,7 @@ async def test_compare_leaves_the_year_to_date_out_after_rewired_meters(
     quoted side can only replay the entry's own. Rewired at the switch, those
     hold none of the earlier contract's days, which the quote then billed at
     its fees alone: hundreds of euros of saving that do not exist. The page
-    leaves the year to date out and says why."""
+    leaves the quoted year out and says why, beside the household's own."""
     from custom_components.be_electricity_prices import contract_periods
 
     freezer.move_to("2026-09-24 12:00:00+02:00")
@@ -12443,15 +12141,17 @@ async def test_compare_leaves_the_year_to_date_out_after_rewired_meters(
             AsyncMock(return_value=123.0),
         ),
     ):
+        card = _stub_snapshot("mega", "mega_online_fixed", 0.16)
+        hold_month_cards(hass, "mega", "mega_online_fixed", card, range(1, 9))
         page = await _drive_compare(
             hass,
             entry,
-            other_snap=_stub_snapshot("mega", "mega_online_fixed", 0.16),
+            other_snap=card,
             other_supplier="mega",
             other_contract="mega_online_fixed",
         )
 
-    assert page["compare_ytd"] == quoted
+    assert (page["current_ytd"], page["compare_ytd"]) == ("123.00", quoted)
     assert ("other meter sensors" in page["card_note"]) is (quoted == "-")
 
 

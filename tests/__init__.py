@@ -31,7 +31,7 @@ import ast
 import hashlib
 import logging
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
@@ -61,6 +61,10 @@ from custom_components.be_electricity_prices.providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
+)
+from custom_components.be_electricity_prices.snapshot_store import (
+    _month_key,
+    _monthly_snapshots,
 )
 from scripts.card_texts import readers_line
 from tests.harness import MockConfigEntry
@@ -100,6 +104,23 @@ _TEXT_CACHE = _text_cache_dir()
 # a run with captured logs: a Frank card took over 60 s to lay out instead of
 # 15, past the test timeout whenever the text cache was cold.
 logging.getLogger("pdfminer").setLevel(logging.INFO)
+
+
+def hold_month_cards(
+    hass: Any,
+    supplier: str,
+    contract: str,
+    card: SupplierSnapshot,
+    months: Collection[int],
+    region: str = "wallonia",
+) -> None:
+    """The month cache after a walk of 2026: ``card`` for each of ``months``,
+    and for the year's others that no archive has one."""
+    cache = _monthly_snapshots(hass)
+    for month in range(1, 13):
+        cache[_month_key(supplier, contract, region, date(2026, month, 1))] = (
+            card if month in months else None
+        )
 
 
 def compare_page_sources() -> dict[str, str]:

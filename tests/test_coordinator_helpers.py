@@ -11782,27 +11782,6 @@ def test_the_month_is_priced_on_its_own_card_at_the_only_site_that_can() -> None
     )
 
 
-def test_the_one_to_one_page_prices_the_raw_card_not_the_spliced_one() -> None:
-    """The 1:1 compare page walks the same engine the sensor does.
-
-    Handing it the cohort-spliced card is not idempotent: the splice has
-    already turned a spot-monthly leg into a variable one, so the
-    month-indexed re-price finds nothing to do and every past month falls
-    back to the figure its card printed, which is the previous month's index.
-    The ranking page's half of that fix is covered by a behavioural test; the
-    1:1 page's site could be reverted to ``current_snapshot`` with nothing
-    failing, and it is the one the commit is named after.
-    """
-    from tests import compare_page_sources
-
-    source = "\n".join(compare_page_sources().values())
-    site = source.index("The RAW card, which is what the coordinator hands the")
-    # The snapshot argument sits between that comment and the entry beside it.
-    argument = source[site : source.index("quote_entry,", site)]
-    assert "raw_snapshot," in argument, "the 1:1 page stopped passing the raw card"
-    assert "current_snapshot," not in argument
-
-
 async def test_cohort_leaves_a_printed_only_feed_in_alone(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -14241,8 +14220,8 @@ async def test_a_double_flow_meter_bills_the_cheaper_network_option(
     assert await _year(dear, 6.0, double_flow_meter=True) == pytest.approx(gross)
     assert gross < flat_fee
 
-    # The compare page quotes the same window from its two totals and lands
-    # on the same bill, the cap included.
+    # The compare page quotes a year of twelve such months from its two totals
+    # and lands on the same bill, the cap included.
     from custom_components.be_electricity_prices.compare_quote import _annual_bill
 
     quoted = _annual_bill(
@@ -14255,13 +14234,11 @@ async def test_a_double_flow_meter_bills_the_cheaper_network_option(
         ),
         0.0,
         0.32,
-        310.0,
-        186.0,
-        fee_proration=31 / 365,
-        prosumer_proration=1.0,
+        3720.0,
+        2232.0,
         meter="mono",
     )
-    assert quoted == pytest.approx(gross)
+    assert quoted == pytest.approx(12 * gross)
 
     # Little put back and a cheap tariff: the gross draws cost more, and the
     # cap leaves the prosumer tariff on the net draws standing.
@@ -15423,13 +15400,9 @@ def test_a_credit_with_no_flat_half_is_still_a_credit() -> None:
     # and both went stale the moment a fifth shape landed.
     source = inspect.getsource(ytd_cost._compute_current_year_cost)
     assert "grants_a_welcome_credit(signing_snapshot)" in source
-    # Neither compare helper restates the test for itself any more.
-    for func in (
-        compare_quote._ytd_welcome_credit,
-        compare_quote._annual_welcome_credit,
-    ):
-        body = inspect.getsource(func)
-        assert 'getattr(credited, "welcome_credit_eur", None)' not in body
+    # The compare helper does not restate the test for itself any more.
+    body = inspect.getsource(compare_quote._annual_welcome_credit)
+    assert 'getattr(credited, "welcome_credit_eur", None)' not in body
     assert "grants_a_welcome_credit" in inspect.getsource(
         compare_quote._grants_a_welcome_credit
     )
@@ -15440,18 +15413,17 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
 
     ``first_year_net_kwh`` can be perfect and a caller still hand
     ``_welcome_credit_eur`` its own window's volume, which is the defect it
-    exists to fix and which no test of the helper alone can see. Three
-    windowed callers spend it: the year-to-date sensor and the month's share
-    of it (through ``window_welcome_credit``), the backfill accrual and the
-    compare page's year-to-date column. Each has to convert, and the one
-    forwarder that does not (``_year_ahead_welcome_credit``) is quoting an
-    annual bill, so its volume already is a year.
+    exists to fix and which no test of the helper alone can see. Two windowed
+    callers spend it: the year to date, the comparisons' columns and the
+    month's share of it included (through ``window_welcome_credit``), and the
+    backfill accrual. Each has to convert, and the one forwarder that does not
+    (``_year_ahead_welcome_credit``) is quoting an annual bill, so its volume
+    already is a year.
     """
     import inspect
 
     from custom_components.be_electricity_prices import (
         backfill_cost,
-        compare_quote,
         coordinator_costs,
         welcome_credit,
         ytd_cost,
@@ -15461,7 +15433,6 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
         "ytd_cost": ytd_cost.window_welcome_credit,
         # Per contract since a supplier switch can split the year.
         "backfill": backfill_cost._accrue_cost,
-        "compare_quote": compare_quote._ytd_welcome_credit,
     }
     for name, func in windowed.items():
         source = inspect.getsource(func)
@@ -15487,11 +15458,10 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
     bonus and a percentage credit ride what that year metered
     (``first_year.first_year_volume``). Each caller pricing the credit has to
     read it and hand it on, or the leaf goes on estimating a year that is
-    over: the year to date and the month's share of it, the backfill, the
-    compare page's year-to-date column and the year ahead of the contract
-    held, on the page and on the projection. Held on the source, since a
-    caller left on the estimate agrees with the others until the first year
-    of an entry that has one closes."""
+    over: the year to date and the month's share of it, the backfill and the
+    year ahead of the contract held, on the page and on the projection. Held
+    on the source, since a caller left on the estimate agrees with the others
+    until the first year of an entry that has one closes."""
     import inspect
 
     from custom_components.be_electricity_prices import (
@@ -15507,7 +15477,6 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
 
     forwarders: tuple[tuple[Any, str], ...] = (
         (ytd_cost.window_welcome_credit, "metered=metered"),
-        (compare_quote._ytd_welcome_credit, "metered=metered"),
         (compare_quote._annual_welcome_credit, "metered=metered"),
         (welcome_credit._year_ahead_welcome_credit, "metered=metered"),
         (backfill_cost._accrue_cost, "metered=ctx.first_year"),
@@ -15530,8 +15499,6 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
     assert "_own_welcome_credit(" in inspect.getsource(
         projected_cost._compute_projected_year_cost
     )
-    for name, call in compare_page_calls("_ytd_welcome_credit"):
-        assert "metered" in {kw.arg for kw in call.keywords}, f"{name}:{call.lineno}"
 
 
 def test_every_caller_counts_a_credit_from_the_same_day() -> None:
@@ -15544,7 +15511,6 @@ def test_every_caller_counts_a_credit_from_the_same_day() -> None:
 
     from custom_components.be_electricity_prices import (
         backfill_cost,
-        compare_placeholders,
         compare_quote,
         coordinator_costs,
         coordinator_issues,
@@ -15555,7 +15521,6 @@ def test_every_caller_counts_a_credit_from_the_same_day() -> None:
 
     for module in (
         backfill_cost,
-        compare_placeholders,
         compare_quote,
         coordinator_costs,
         coordinator_issues,

@@ -33,26 +33,23 @@ anything, so it lives away from the steps that do.
 
 from __future__ import annotations
 
+import contextlib
+import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import OptionsFlow
+from homeassistant.config_entries import ConfigEntry, OptionsFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .annual_volume import entry_annual_injection_kwh
 from .cohort import _cohort_legs, signing_month_snapshot
 from .compare_engine import _SweepEngine
 from .compare_household import _meters_rewired
 from .compare_inputs import (
-    _coordinator_rlp_weights,
-    _coordinator_spp_weights,
     _detached_spot_view,
-    _keyless_stale_spots,
     _kva,
     _label_for_contract,
     _label_for_supplier,
-    _own_rlp_index_weights,
     _quote_entry,
     _spots_cover,
     _target_dso_mode,
@@ -61,12 +58,14 @@ from .compare_quote import (
     _annual_bill,
     _candidate_welcome_credit,
     _own_welcome_credit,
-    _ytd_welcome_credit,
 )
 from .compare_table import (
+    YTD_METERS,
+    YTD_NO_CARD,
     _card_caveats,
     _day_ahead_note,
     _no_day_ahead,
+    _own_year_on_stand_in,
     _populate_charts,
     _signing_note,
     _solar_note,
@@ -74,27 +73,25 @@ from .compare_table import (
     _unpriced_reason,
     _vintage_note,
     _whatif_note,
+    _ytd_left_out,
 )
 from .compare_weighting import _compare_injection_credit, _tou_weighted_per_kwh
+from .compare_year import YearSpots
 from .const import (
-    CONF_API_KEY,
     CONF_CONTRACT,
     CONF_DIRECT_DEBIT,
-    CONF_KEYLESS_SPOTS,
     CONF_METER,
     CONF_SUPPLIER,
     METER_MONO,
     SOLAR_REGIME_INJECTION,
-    SPOT_PRICED_CONTRACT_KINDS,
 )
-from .coordinator_profiles import month_index_weights
-from .first_year import first_year_volume
 from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
 from .providers import settlement_answer
-from .signing_month import credited_from
-from .spot_stats import own_day_ahead, quarter_start
+from .spot_stats import quarter_start
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class _PlaceholdersMixin(OptionsFlow):
@@ -157,16 +154,9 @@ class _PlaceholdersMixin(OptionsFlow):
         overridden = hh.overridden
         now_utc = hh.now_utc
         today_local = hh.today_local
-        ytd_from = hh.ytd_from
-        fee_proration = hh.fee_proration
-        month_proration = hh.month_proration
         spot_dict = hh.spot_dict
-        current_kind = hh.current_kind
         avg_spot = hh.avg_spot
-        compare_spot_injection = hh.compare_spot_injection
-        ytd_kwh = hh.ytd_kwh
         rolling_inj_kwh = hh.rolling_inj_kwh
-        ytd_inj_kwh = hh.ytd_inj_kwh
         annual_kwh = hh.annual_kwh
         volumes_typed = hh.volumes_typed
         placeholders = hh.placeholders
@@ -604,13 +594,6 @@ class _PlaceholdersMixin(OptionsFlow):
         caveats = [note for note in dict.fromkeys(caveats) if note]
         if own_gaps.day_ahead or other_gaps.day_ahead:
             caveats.append(_no_day_ahead(own_gaps.day_ahead, other_gaps.day_ahead))
-        rewired = _meters_rewired(self.config_entry, today_local)
-        if rewired:
-            caveats.append(
-                "the year to date is left out, as an earlier contract this "
-                "year read other meter sensors or ran on another kind of meter "
-                "(analog or digital)"
-            )
         vintage = _vintage_note(
             current_snapshot,
             _label_for_supplier(current[CONF_SUPPLIER]),
@@ -619,7 +602,6 @@ class _PlaceholdersMixin(OptionsFlow):
         )
         if vintage:
             caveats.append(vintage)
-        placeholders["card_note"] = ("Note: " + "; ".join(caveats)) if caveats else ""
         if (
             current_per_kwh is not None
             and other_per_kwh is not None
@@ -655,322 +637,139 @@ class _PlaceholdersMixin(OptionsFlow):
             )
             placeholders["delta_annual"] = f"{'+' if delta >= 0 else ''}{delta:.2f}"
 
-        # Both year-to-date paths replay the household's own meter history,
+        # Both year-to-date rows replay the household's own meter history,
         # which was recorded under the configured regime and whose
         # consumption register may already be netted. Typed volumes are a
         # yearly hypothesis with no history behind them, so the legs stay
-        # blank rather than mixing a what-if with a measured past. So do
-        # meters rewired or replaced at a switch: the quoted side reads the
-        # entry's sensors, which hold nothing for the earlier contract's days,
-        # and bills them on the entry's meter, analog or digital.
-        if volumes_typed or rewired:
-            _populate_charts(
+        # blank rather than mixing a what-if with a measured past.
+        if not volumes_typed and current_snapshot is not None:
+            caveats += await self._year_rows(
                 placeholders,
-                current_label=_chart_labels(current, self._compare)[0],
-                compare_label=_chart_labels(current, self._compare)[1],
-            )
-            return placeholders
-
-        # Year-to-date what-if. The own row is always the household's actual
-        # year, priced by the coordinator's _compute_current_year_cost engine
-        # as the current_year_cost sensor prices it. The quoted side takes
-        # one of two paths:
-        #   1. Archive-capable pairs, both suppliers keeping a month archive
-        #      back to the window's first day (every scraped supplier but
-        #      Ecofix and Dots Energy today, TotalEnergies from the first
-        #      card of each product it kept and the parser reads),
-        #      with a spot-priced side only once the entry's day-ahead cache
-        #      covers the window: the same engine against its snapshot chain,
-        #      so per-month tariff transitions and the proration model the
-        #      user's actual bill uses apply to both sides. Most accurate.
-        #   2. Everything else (a side without such an archive, the custom
-        #      supplier, a spot-priced side whose spots are missing): the
-        #      simple "current rate * ytd_kwh + pro-rated fees" model.
-        from .contract_periods import (
-            current_period_start,
-            with_previous_contracts,
-        )
-        from .ytd_cost import _compute_current_year_cost
-
-        current_extractor = get_extractor(current[CONF_SUPPLIER])
-        own_start = current_period_start(self.config_entry.data, ytd_from)
-
-        async def _own_year() -> float | None:
-            """The household's own year as the current_year_cost sensor prices
-            it: the entry's contract from the day it started, plus the
-            contracts it held before it in the window, on the entry's own
-            day-ahead. Never on what the page fetched with a typed key: the
-            sensor cannot see that, and on a keyless entry whose feed-in
-            follows the spot the row would credit what the sensor does not."""
-            own = await _compute_current_year_cost(
-                self.hass,
-                session,
-                current_extractor,
-                # The RAW card, which is what the coordinator hands the
-                # same function for the current_year_cost sensor. Handing
-                # it the cohort-spliced one instead is not idempotent, for
-                # all that it re-resolves the cohort itself: the splice has
-                # already turned a spot-monthly leg into a variable one, so
-                # the month-indexed re-price finds nothing to do and every
-                # past month falls back to the figure its card printed,
-                # which is the PREVIOUS month's index. The page's own row
-                # and the sensor beside it then answered differently on all
-                # 29 month-indexed contracts.
-                raw_snapshot,
-                quote_entry,
-                # On the household's own day-ahead, as the sensor is.
-                historical_spots=own_day_ahead(current, coord._historical_spots),
-                spot_quarters=own_day_ahead(current, coord._historical_spot_quarters),
-                billed_peak_kw=peak_kw,
-                monthly_peaks=hh.monthly_peaks,
-                rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                rlp_index_weights=_own_rlp_index_weights(self.config_entry),
-                spp_weights=_coordinator_spp_weights(
-                    self.config_entry, current_snapshot, own_entry=quote_entry
-                ),
-                # From the day the entry's contract started when it recorded
-                # a switch; the contracts before it are added below.
-                window_start_override=(own_start if own_start != ytd_from else None),
-                snapshot_raw=hh.parsed_snapshot,
-            )
-            return await with_previous_contracts(
-                self.hass,
-                session,
+                hh,
                 coord,
-                self.config_entry,
-                quote_entry,
-                own,
-                window_start=ytd_from,
-                today=today_local,
-            )
-
-        # A spot-priced side bills each past hour at factor*spot+base (or the
-        # month's mean), so the engine needs the year's day-ahead for it:
-        # called without them it returns the fees-only floor, a dynamic side
-        # missing its whole energy bill. They are the Belgian day-ahead,
-        # supplier-independent, and a spot-priced entry's coordinator keeps
-        # the year of them for its own bill, so such a pair takes the engine
-        # like any other and the own row reads what current_year_cost reads.
-        # Read, never fetched for this: a year of day-ahead is not a page's
-        # to download. A side whose spots the cache does not hold falls back
-        # to the one-rate model below, which prices the whole window at a
-        # recent mean spot, 5 to 11% off the sensor on a dynamic household.
-        spot_priced = (
-            current_kind in SPOT_PRICED_CONTRACT_KINDS
-            or other_kind in SPOT_PRICED_CONTRACT_KINDS
-        )
-        archive_capable = (
-            current_extractor.month_fetcher(current[CONF_CONTRACT], region, ytd_from)
-            is not None
-            and other_extractor.month_fetcher(
-                self._compare[CONF_CONTRACT], region, ytd_from
-            )
-            is not None
-        )
-        if archive_capable and other_snap is not None and current_snapshot is not None:
-            # Replay the coordinator's historical spot cache so a
-            # spot-indexed injection (Cociter Variable) gets the same
-            # per-hour feed-in credit the live YTD applies; spots are the
-            # Belgian day-ahead, supplier-independent, so the same cache
-            # prices both sides. A no-op for monthly-indicative contracts.
-            hist_spots = coord._historical_spots
-            # The slots go with them, or a floored feed-in formula would be
-            # replayed off the hour mean where the annual row above credits
-            # each slot until a full year is held.
-            hist_quarters = coord._historical_spot_quarters
-            # The cache of an entry with no source that stops short of the
-            # window is what a contract it held earlier left: it would credit
-            # the target's spot-indexed feed-in only up to the switch. The
-            # target reads it as no cache, as the ranking's candidates do and as
-            # the token step and the annual note say, so with no key typed the
-            # credit is left out whole. The own row reads none of it whatever
-            # is typed: it is priced on the entry's own day-ahead, as the
-            # current_year_cost sensor is (``_own_year``, ``own_day_ahead``).
-            # Asked from the first day of the window's quarter, as it is
-            # fetched below: an index reads the whole period the window opens in.
-            stale = _keyless_stale_spots(
-                current, hist_spots, quarter_start(ytd_from), today_local
-            )
-            # A key typed on the page, or the keyless setting ticked there.
-            typed = bool(
-                self._compare.get(CONF_API_KEY) or self._compare.get(CONF_KEYLESS_SPOTS)
-            )
-            if stale:
-                hist_spots, hist_quarters = {}, {}
-            if compare_spot_injection and not hist_spots:
-                # The user's own entry isn't spot-needing, so the live
-                # coordinator never backfilled its cache. Fetch into a
-                # LOCAL dict for this throwaway quote with the key typed in
-                # compare_api_key (or the entry's own); without it the
-                # credit silently drops and the YTD overstates the
-                # spot-indexed target's cost. Fetched into a copy of the
-                # coordinator, so a read-only comparison neither mutates live
-                # coordinator state nor has the next tick persist it.
-                borrowed, keyless = self._engine._page_day_ahead()
-                if borrowed or keyless:
-                    # Isolated: this wants the target's own year, not whatever
-                    # the entry happens to hold. From the first day of the
-                    # window's quarter, as the tick fetches its own: a credit
-                    # or an energy leg indexed on the month or the quarter
-                    # reads the whole period the window opens in.
-                    view = _detached_spot_view(coord, isolate=True)
-                    await view._ensure_historical_spots(
-                        quarter_start(ytd_from), today_local, borrowed, keyless=keyless
-                    )
-                    hist_spots = view._historical_spots
-                    hist_quarters = view._historical_spot_quarters
-            if stale and typed:
-                # Laid over the stale cache rather than in place of it: a fetch
-                # that came back short or empty (ENTSO-E down, or out of quota
-                # partway through the window) still leaves every hour the
-                # stale cache covers, and a full one wins wherever both hold.
-                hist_spots = {**coord._historical_spots, **hist_spots}
-                hist_quarters = {**coord._historical_spot_quarters, **hist_quarters}
-            if spot_priced and not _spots_cover(hist_spots, ytd_from, today_local):
-                archive_capable = False
-        if archive_capable and other_card and other_snap and current_snapshot:
-            try:
-                current_ytd_val = await _own_year()
-                compare_ytd_val = await _compute_current_year_cost(
-                    self.hass,
-                    session,
-                    other_extractor,
-                    # Before the splice, as the own row is walked: the own
-                    # contract quoted on another meter resolves its cohort
-                    # per month like the sensor does.
-                    other_card,
-                    target_entry,
-                    contract_override=self._compare[CONF_CONTRACT],
-                    meter_override=meter,
-                    historical_spots=hist_spots,
-                    spot_quarters=hist_quarters,
-                    billed_peak_kw=peak_kw,
-                    monthly_peaks=hh.monthly_peaks,
-                    # The household's profile for the load shape, the quoted
-                    # months' own for the index they settle on.
-                    rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    rlp_index_weights=await month_index_weights(
-                        self.hass,
-                        session,
-                        other_extractor,
-                        self._compare[CONF_CONTRACT],
-                        target_entry,
-                        other_snap,
-                        ytd_from,
-                        today_local,
-                        coord.quoted_rlp_weights,
-                    ),
-                    spp_weights=_coordinator_spp_weights(
-                        self.config_entry, other_snap, own_entry=None
-                    ),
-                    # Over the days the own row covers, which after a
-                    # recorded switch the entry's settings no longer give.
-                    window_start_override=ytd_from,
-                    snapshot_raw=other_raw,
-                )
-            except Exception:  # degrade to '-'
-                current_ytd_val = None
-                compare_ytd_val = None
-            if current_ytd_val is not None and compare_ytd_val is not None:
-                placeholders["current_ytd"] = f"{current_ytd_val:.2f}"
-                placeholders["compare_ytd"] = f"{compare_ytd_val:.2f}"
-                ytd_delta = compare_ytd_val - current_ytd_val
-                placeholders["delta_ytd"] = (
-                    f"{'+' if ytd_delta >= 0 else ''}{ytd_delta:.2f}"
-                )
-                _populate_charts(
-                    placeholders,
-                    current_label=_chart_labels(current, self._compare)[0],
-                    compare_label=_chart_labels(current, self._compare)[1],
-                )
-                return placeholders
-            # Fall through to the simple model on engine failure.
-
-        if (
-            ytd_kwh is not None
-            and current_per_kwh is not None
-            and other_per_kwh is not None
-            and other_snap is not None
-            and current_snapshot is not None
-        ):
-            # The YTD what-if mirrors the live current_year_cost sensor and
-            # the archive YTD path, both of which DO accrue the Flanders
-            # capacity tariff, so it is kept here too, by day of the year as
-            # they bill it.
-            #
-            # The own row is the household's actual year, priced as the
-            # current_year_cost sensor prices it whichever model the quoted
-            # side needs. One rate times the window's kWh put it 280 EUR under
-            # that sensor on a year that left a fixed contract for a dynamic one
-            # in May, and 169 EUR over it on a card signed in a past month.
-            current_ytd: float | None
-            try:
-                current_ytd = await _own_year()
-            except Exception:  # degrade to '-'
-                current_ytd = None
-            compare_ytd = _annual_bill(
-                other_snap,
                 target_entry,
-                # The window's peak, each month on its own as the own row's
-                # walk bills it.
-                hh.ytd_peak_kw,
-                other_per_kwh,
-                ytd_kwh,
-                ytd_inj_kwh,
-                compare_inj_price,
-                export_per_kwh=other_export_per_kwh,
-                register_weights=hh.register_weights_for(meter, other_dso_mode),
-                register_rates=other_register_rates,
-                fee_proration=fee_proration,
-                prosumer_proration=month_proration,
-                meter=meter,
-                # Credited as the engine credits it: the own contract off the
-                # card it was signed on, a candidate off the card it prints
-                # today, as if signed on the same day. Started today, the credit
-                # accrued one day of the window, the own row's all of them.
-                welcome_credit_eur=_ytd_welcome_credit(
-                    other_snap,
-                    other_signing,
-                    credited_from(target_entry),
-                    dt_util.as_local(now_utc),
-                    dso,
-                    region,
-                    await _spot_for(other_snap),
-                    meter,
-                    other_dso_mode,
-                    hour_weights,
-                    ytd_kwh,
-                    ytd_inj_kwh,
-                    annual_kwh=annual_kwh,
-                    regime=regime,
-                    window_start=ytd_from,
-                    fee_proration=fee_proration,
-                    # The engine's volume: a measured year of SOLD export or
-                    # none. The page's window of export credited a household
-                    # with ten months of it, or a what-if into the injection
-                    # regime, a bonus the engine beside it refuses.
-                    annual_injection_kwh=entry_annual_injection_kwh(target_entry),
-                    day_start=day_start,
-                    # Both volumes give way to the household's first year as
-                    # it metered once that year has closed, as in the engine.
-                    metered=await first_year_volume(
-                        self.hass, target_entry, other_signing, ytd_from
-                    ),
-                ),
+                meter,
+                (other_card, other_raw)
+                if other_snap is not None and dso in other_snap.dsos
+                else None,
             )
-            placeholders["compare_ytd"] = f"{compare_ytd:.2f}"
-            if current_ytd is not None:
-                placeholders["current_ytd"] = f"{current_ytd:.2f}"
-                ytd_delta = compare_ytd - current_ytd
-                placeholders["delta_ytd"] = (
-                    f"{'+' if ytd_delta >= 0 else ''}{ytd_delta:.2f}"
-                )
+        placeholders["card_note"] = ("Note: " + "; ".join(caveats)) if caveats else ""
         _populate_charts(
             placeholders,
             current_label=_chart_labels(current, self._compare)[0],
             compare_label=_chart_labels(current, self._compare)[1],
         )
         return placeholders
+
+    async def _year_rows(
+        self,
+        placeholders: dict[str, str],
+        hh: Any,
+        coord: Any,
+        entry: ConfigEntry,
+        meter: Any,
+        quoted_card: tuple[Any, Any] | None,
+    ) -> list[str]:
+        """Fill the year-to-date rows of the page, and return what its note
+        has to say of them.
+
+        The own row is the household's actual year, as the current_year_cost
+        sensor prices it, and the quoted one the same walk on each month's
+        card and index of the contract quoted. Either is left out where it
+        cannot be right, with the reason (``compare_year._YearMixin``).
+        ``quoted_card`` is that contract's card as resolved for ``entry``, the
+        quote's proxy, and as parsed, both before any splice; None where the
+        page has none to price.
+
+        Meters rewired or replaced at a switch leave the quoted one out too:
+        it reads the entry's sensors, which hold nothing for the earlier
+        contract's days, and bills them on the entry's meter, analog or
+        digital.
+        """
+        current = self.config_entry.data
+        notes: list[str] = []
+        own = None
+        try:
+            own, gap = await self._engine.own_year(hh, coord)
+        except Exception as err:  # degrade to '-'
+            _LOGGER.debug("the household's own year to date: %s", err)
+        else:
+            placeholders["current_ytd"] = "-" if own is None else f"{own:.2f}"
+            if gap:
+                notes.append(
+                    _own_year_on_stand_in()
+                    if own is not None
+                    else _ytd_left_out(gap, "your own contract")
+                )
+        if quoted_card is None:
+            return notes
+        supplier, contract = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
+        other = None
+        if _meters_rewired(self.config_entry, hh.today_local):
+            gap = YTD_METERS
+        else:
+            try:
+                other, gap = await self._engine.quoted_year(
+                    hh,
+                    coord,
+                    await self._quoted_day_ahead(hh, coord),
+                    get_extractor(supplier),
+                    contract,
+                    entry,
+                    meter,
+                    *quoted_card,
+                    own=(supplier, contract)
+                    == (current[CONF_SUPPLIER], current[CONF_CONTRACT])
+                    and settlement_answer(entry.data) == settlement_answer(current),
+                )
+            except Exception as err:  # degrade to '-'
+                _LOGGER.debug("year to date of %s/%s: %s", supplier, contract, err)
+                gap = YTD_NO_CARD
+        if gap:
+            notes.append(_ytd_left_out(gap, _label_for_supplier(supplier)))
+        if other is not None:
+            placeholders["compare_ytd"] = f"{other:.2f}"
+            if own is not None:
+                delta = other - own
+                placeholders["delta_ytd"] = f"{'+' if delta >= 0 else ''}{delta:.2f}"
+        return notes
+
+    async def _quoted_day_ahead(self, hh: Any, coord: Any) -> YearSpots:
+        """The day-ahead the year of the quoted contract is priced on: what
+        the household holds, or, for a feed-in credited on the spot of each
+        slot, the window fetched with the key typed on the page or the entry's
+        own.
+
+        The household's own entry need not read the spot, so its coordinator
+        may hold none of it, or the part of the year an earlier contract read
+        it. Fetched into a copy of the coordinator, so a
+        read-only comparison neither mutates live coordinator state nor has
+        the next tick persist it, and from the first day of the window's
+        quarter, as the tick fetches its own: a credit or an energy leg
+        indexed on the month or the quarter reads the whole period the window
+        opens in. One cut off partway counts as none, so no side is credited
+        for a part of its export."""
+        held = self._engine.held_day_ahead(hh, coord)
+        borrowed, keyless = self._engine._page_day_ahead()
+        if (
+            not hh.compare_spot_injection
+            or not (borrowed or keyless)
+            or _spots_cover(held[0], hh.ytd_from, hh.today_local)
+        ):
+            return held
+        view = _detached_spot_view(coord, isolate=not held[0])
+        with contextlib.suppress(Exception):  # the days held then stand
+            await view._ensure_historical_spots(
+                quarter_start(hh.ytd_from), hh.today_local, borrowed, keyless=keyless
+            )
+        # Laid over the days the coordinator has, stale ones included.
+        spots = {**coord._historical_spots, **view._historical_spots}
+        if not _spots_cover(spots, hh.ytd_from, hh.today_local):
+            return held
+        return spots, {
+            **coord._historical_spot_quarters,
+            **view._historical_spot_quarters,
+        }
 
 
 def _chart_labels(

@@ -40,7 +40,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import compare_engine
+from custom_components.be_electricity_prices import compare_engine, compare_year
 from custom_components.be_electricity_prices.compare_table import (
     DailyCompare,
     RankedRow,
@@ -52,7 +52,7 @@ from custom_components.be_electricity_prices.sensor import (
     PotentialSavingSensor,
     async_setup_entry,
 )
-from tests import device_info_field, make_entry
+from tests import device_info_field, hold_month_cards, make_entry
 from tests.harness import MockConfigEntry
 
 _RAN_AT = datetime(2026, 8, 30, 3, 17, tzinfo=dt_util.UTC)
@@ -67,17 +67,6 @@ _HOME = SimpleNamespace(
     ytd_kwh=3400.0,
     signing_unread=None,
 )
-
-
-@pytest.fixture(autouse=True)
-def _no_month_curve() -> Any:
-    """The year-to-date pass reads the profile a candidate's months name off
-    their cards, which the stub extractors here have none of
-    (test_compare_profiles.py prices with one)."""
-    with patch.object(
-        compare_engine, "month_index_weights", AsyncMock(return_value=None)
-    ):
-        yield
 
 
 async def _past_progress(hass: Any, result: Any) -> Any:
@@ -127,6 +116,26 @@ def _coord_with_spots(spots: dict[datetime, float]) -> SimpleNamespace:
         _historical_spot_quarters={},
         quoted_rlp_weights=lambda _blend: None,
     )
+
+
+def _year_home(entry: Any, today: date, **over: Any) -> SimpleNamespace:
+    """What the year-to-date pass reads of a household."""
+    fields: dict[str, Any] = {
+        "spot_dict": {},
+        "today_local": today,
+        "ytd_from": date(today.year, 1, 1),
+        "current_snapshot": object(),
+        "raw_snapshot": object(),
+        "parsed_snapshot": None,
+        "quote_entry": entry,
+        "peak_kw": 4.0,
+        "monthly_peaks": {},
+        "current_meter": "mono",
+        "dso_mode": "bi_horaire",
+        "regime": "none",
+        "rolling_inj_kwh": 0.0,
+    }
+    return SimpleNamespace(**(fields | over))
 
 
 def test_saving_is_measured_against_the_household_not_the_field() -> None:
@@ -253,15 +262,11 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
         "region": "wallonia",
         "rows": [RankedRow(label="Eneco Zon & Wind Flex", annual=1272.75, is_own=True)],
         "labels": {},
-        "household": SimpleNamespace(
-            spot_dict={},
-            today_local=dt_util.now().date(),
-            ytd_from=date(dt_util.now().year, 1, 1),
+        "household": _year_home(
+            entry,
+            dt_util.now().date(),
             current_snapshot=spliced,
             raw_snapshot=raw,
-            parsed_snapshot=None,
-            quote_entry=entry,
-            peak_kw=4.0,
             monthly_peaks={"2026-01-01": 3.3},
         ),
     }
@@ -279,9 +284,7 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
             "._compute_current_year_cost",
             _capture,
         ),
-        patch.object(
-            compare_engine, "_coordinator_rlp_weights", lambda *_a, **_k: None
-        ),
+        patch.object(compare_year, "_coordinator_rlp_weights", lambda *_a, **_k: None),
     ):
         await engine.fill_ytd_column(sweep, None)
 
@@ -293,7 +296,7 @@ async def test_the_own_row_year_to_date_is_priced_on_the_raw_card(
 
 
 async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """Every other year-to-date figure is only readable against this one.
 
@@ -302,60 +305,59 @@ async def test_the_own_row_carries_the_year_to_date_it_is_compared_against(
     looks rows up in, and it fell through the same branch as a row that could
     not be priced. The number was being computed at the top of the pass, to
     warm the month cache, and thrown away.
+
+    It carries its sensor's figure whatever that lacks, and says where a month
+    is billed on another month's card. An alternative answers for itself:
+    neither side's archive has anything to say about the other's figure.
     """
-    entry = MockConfigEntry(domain=DOMAIN, data={"supplier": "eneco", "contract": "x"})
+    from tests import make_snapshot
+
+    freezer.move_to("2026-09-20 12:00:00+02:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "supplier": "eneco",
+            "contract": "power_fix",
+            "region": "wallonia",
+            "dso": "ores",
+        },
+    )
     entry.add_to_hass(hass)
-    engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
-    own = RankedRow(label="Eneco Zon & Wind Flex", annual=1272.75, is_own=True)
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    card = make_snapshot()
+    own = RankedRow(label="Eneco", annual=1272.75, is_own=True)
     other = RankedRow(label="Mega Online Fixed", annual=1102.75)
     sweep = {
         "region": "wallonia",
         "rows": [own, other],
         # The own label is deliberately NOT here, exactly as build_sweep
         # leaves it: that is the condition the bug lived in.
-        "labels": {"Mega Online Fixed": ("mega", "online_fixed", False)},
-        "household": SimpleNamespace(
-            spot_dict={},
-            # In January no month has closed, and the gate below is open.
-            today_local=date(2026, 9, 20),
-            ytd_from=date(2026, 1, 1),
-            current_snapshot=object(),
-            raw_snapshot=object(),
-            parsed_snapshot=None,
-            quote_entry=entry,
-            peak_kw=4.0,
-            monthly_peaks={},
-        ),
+        "labels": {"Mega Online Fixed": ("mega", "mega_online_fixed", False)},
+        "household": _year_home(entry, date(2026, 9, 20)),
     }
-
-    # The pass imports these inside the function, so they patch at the source.
+    every = range(1, 9)
+    rows_held = {("wallonia", "mega", "mega_online_fixed"): (card, False)}
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
             AsyncMock(return_value=708.11),
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            return_value=set(),
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
-        patch.object(engine, "_sweep_card", AsyncMock()) as sweep_card,
-        patch.object(compare_engine, "_sweep_rows", return_value={}),
+        patch.object(compare_engine, "_sweep_rows", return_value=rows_held),
     ):
-        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-
-    by_label = {r.label: r for r in rows}
-    assert by_label["Eneco Zon & Wind Flex"].ytd == 708.11
-    # The alternative still answers to the coverage gate, which an empty
-    # baseline closes before its card is read: no archived months, no figure.
-    assert by_label["Mega Online Fixed"].ytd is None
-    sweep_card.assert_not_awaited()
+        for own_months, other_months, want in (
+            (every, every, [(708.11, ""), (708.11, "")]),
+            ((), every, [(708.11, "card"), (708.11, "")]),
+            (every, range(2, 9), [(708.11, ""), (None, "card")]),
+        ):
+            hold_month_cards(hass, "eneco", "power_fix", card, own_months)
+            hold_month_cards(hass, "mega", "mega_online_fixed", card, other_months)
+            rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
+            assert [(r.ytd, r.ytd_gap) for r in rows] == want
 
 
 async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figure(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """The annual row quotes a candidate on the meter its kind forces, on
     Tarif Impact mode for a Tarif Impact card, and on the card resolved per
@@ -403,19 +405,12 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
         energy=ImpactRates(pic=0.30, medium=0.20, eco=0.10),
         taxes=TaxOverlay(federal_excise=0.04, energy_contribution=0.0, vat_rate=0.21),
     )
-    household = SimpleNamespace(
-        spot_dict={},
-        today_local=dt_util.now().date(),
-        ytd_from=date(dt_util.now().year, 1, 1),
-        current_snapshot=object(),
-        raw_snapshot=object(),
-        parsed_snapshot=None,
-        quote_entry=entry,
-        peak_kw=4.0,
+    freezer.move_to("2026-09-20 12:00:00+02:00")
+    household = _year_home(
+        entry,
+        dt_util.now().date(),
         monthly_peaks={"2026-01-01": 3.3},
         current_meter="dynamic",
-        dso_mode="bi_horaire",
-        regime="none",
     )
     sweep = {
         "region": "wallonia",
@@ -423,26 +418,13 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
         "labels": {"OCTA+ Fixed Impact": ("octaplus", "octaplus_fixed_impact", False)},
         "household": household,
     }
-    months = [date(2026, m, 1) for m in range(1, 10)]
+    hold_month_cards(hass, "octaplus", "octaplus_fixed_impact", raw, range(1, 9))
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
             _capture,
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            return_value={(m.year, m.month) for m in months},
-        ),
-        # The January warm-up fetch the pass makes before asking about
-        # coverage; its result is discarded, the cache it fills is stubbed.
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
-            AsyncMock(return_value=raw),
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(
             compare_engine,
             "_sweep_rows",
@@ -467,18 +449,17 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
 
 
 async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """The pass measured coverage over January to today while the engine walks
     the entry's own window, which starts at the contract start date when the
-    option is ticked. The candidate was fetched January as the cheap reject,
-    so its covered set carried a month the baseline could never have, the
-    two could never be equal, and no candidate row ever printed a figure for
-    exactly the households the option exists for.
+    option is ticked. An alternative is asked for the months of that window
+    alone: with no card before April it still has every one of them.
     """
     from custom_components.be_electricity_prices.cohort import ytd_window_start
     from tests import make_snapshot
 
+    freezer.move_to("2026-09-16 12:00:00+02:00")
     today = date(2026, 9, 16)
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -494,53 +475,16 @@ async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
         },
     )
     entry.add_to_hass(hass)
-    engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
-    # A month cache the way the real one behaves: written by the walk and by
-    # the pass's warm-up fetch, read back by the coverage check, per contract.
-    cache: dict[str, set[date]] = {}
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    card = make_snapshot()
+    walked_from: list[date | None] = []
 
-    async def _walk(
-        hass_: Any, session: Any, ext: Any, snap: Any, e: Any, **kw: Any
-    ) -> float:
-        contract = kw.get("contract_override") or e.data["contract"]
-        start = ytd_window_start(e, today)
-        cache.setdefault(contract, set()).update(
-            date(today.year, m, 1) for m in range(start.month, today.month + 1)
-        )
+    async def _walk(*_a: Any, **kw: Any) -> float:
+        walked_from.append(kw.get("window_start_override"))
         return 2426.56
 
-    async def _warm(
-        hass_: Any,
-        session: Any,
-        ext: Any,
-        contract: str,
-        region: str,
-        month: date,
-        *a: Any,
-        **kw: Any,
-    ) -> Any:
-        cache.setdefault(contract, set()).add(month)
-        return object()
-
-    def _present(
-        hass_: Any, supplier: str, contract: str, region: str, months: Any
-    ) -> set[tuple[int, int]]:
-        return {(m.year, m.month) for m in months if m in cache.get(contract, set())}
-
-    household = SimpleNamespace(
-        spot_dict={},
-        today_local=today,
-        ytd_from=ytd_window_start(entry, today),
-        current_snapshot=object(),
-        raw_snapshot=object(),
-        parsed_snapshot=None,
-        quote_entry=entry,
-        peak_kw=4.0,
-        monthly_peaks={},
-        current_meter="mono",
-        dso_mode="bi_horaire",
-        regime="none",
-    )
+    household = _year_home(entry, today, ytd_from=ytd_window_start(entry, today))
+    assert household.ytd_from == date(2026, 4, 15)
     sweep = {
         "region": "wallonia",
         "rows": [
@@ -550,63 +494,51 @@ async def test_a_household_billing_from_its_start_date_gets_a_year_to_date_too(
         "labels": {"Engie Easy Fixed": ("engie", "engie_easy_fixed", False)},
         "household": household,
     }
+    hold_month_cards(hass, "eneco", "power_flex", card, range(4, 9))
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
             _walk,
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
-            _warm,
-        ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            _present,
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(
             compare_engine,
             "_sweep_rows",
-            return_value={
-                ("wallonia", "engie", "engie_easy_fixed"): (make_snapshot(), False)
-            },
+            return_value={("wallonia", "engie", "engie_easy_fixed"): (card, False)},
         ),
     ):
-        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-
-    assert household.ytd_from == date(2026, 4, 15)
-    assert [r.ytd for r in rows] == [2426.56, 2426.56]
-    # And nothing before the window was ever asked for.
-    assert min(cache["engie_easy_fixed"]) == date(2026, 4, 1)
+        for first, figure in ((4, 2426.56), (5, None)):
+            hold_month_cards(hass, "engie", "engie_easy_fixed", card, range(first, 9))
+            rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
+            assert [r.ytd for r in rows] == [2426.56, figure]
+            assert rows[0].ytd_gap == ""
+    assert walked_from == [None, date(2026, 4, 15), None]
 
 
 @pytest.mark.parametrize(
-    ("old_sensor", "candidate_ytd"),
-    [("sensor.cons", 1000.0), ("sensor.old_cons", None)],
+    ("old_sensor", "candidate"),
+    [("sensor.cons", (1000.0, "")), ("sensor.old_cons", (None, "meters"))],
 )
 async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
-    hass: HomeAssistant, old_sensor: str, candidate_ytd: float | None
+    hass: HomeAssistant,
+    freezer: Any,
+    old_sensor: str,
+    candidate: tuple[float | None, str],
 ) -> None:
     """After a recorded switch the own walk starts on the switch day, so the
-    own contract's cards are fetched only from that month on, while each
-    candidate is walked from 1 January. Held to the own contract's months
-    alone, no candidate could ever match and the whole column went blank. The
-    months before the switch are the earlier contract's, priced on its own
-    cards, and a candidate is asked to replay every one of them.
+    own contract's cards are read only from that month on, while each
+    candidate is walked from 1 January and asked for every month since.
 
     Unless the switch rewired the meter: a candidate replays the window on
     the entry's sensors, which then hold none of the earlier contract's days,
-    and it billed them at its fees alone. Its column is left blank.
+    and it billed them at its fees alone. Its column is left blank, and says
+    why.
     """
-    from custom_components.be_electricity_prices import (
-        contract_periods,
-    )
+    from custom_components.be_electricity_prices import contract_periods
     from custom_components.be_electricity_prices.cohort import ytd_window_start
     from tests import make_snapshot
 
+    freezer.move_to("2026-09-16 12:00:00+02:00")
     today = date(2026, 9, 16)
     held = {
         **make_entry(supplier="engie", contract="engie_easy_fixed").data,
@@ -627,58 +559,22 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
         },
     )
     entry.add_to_hass(hass)
-    engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
-    cache: dict[str, set[date]] = {}
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    card = make_snapshot()
     walked_from: dict[str, date | None] = {}
 
     async def _walk(
         hass_: Any, session: Any, ext: Any, snap: Any, e: Any, **kw: Any
     ) -> float:
-        # As the real walk does: from the override when one is given.
         contract = kw.get("contract_override") or e.data["contract"]
         walked_from[contract] = kw.get("window_start_override")
-        start = kw.get("window_start_override") or ytd_window_start(e, today)
-        cache.setdefault(contract, set()).update(
-            date(today.year, m, 1) for m in range(start.month, today.month + 1)
-        )
         return 1000.0
-
-    async def _warm(
-        hass_: Any,
-        session: Any,
-        ext: Any,
-        contract: str,
-        region: str,
-        month: date,
-        *a: Any,
-        **kw: Any,
-    ) -> Any:
-        cache.setdefault(contract, set()).add(month)
-        return object()
-
-    def _present(
-        hass_: Any, supplier: str, contract: str, region: str, months: Any
-    ) -> set[tuple[int, int]]:
-        return {(m.year, m.month) for m in months if m in cache.get(contract, set())}
 
     async def _with_previous(*a: Any, **kw: Any) -> float | None:
         own = a[5]
         return None if own is None else own + 250.0
 
-    household = SimpleNamespace(
-        spot_dict={},
-        today_local=today,
-        ytd_from=ytd_window_start(entry, today),
-        current_snapshot=object(),
-        raw_snapshot=object(),
-        parsed_snapshot=None,
-        quote_entry=entry,
-        peak_kw=4.0,
-        monthly_peaks={},
-        current_meter="mono",
-        dso_mode="bi_horaire",
-        regime="none",
-    )
+    household = _year_home(entry, today, ytd_from=ytd_window_start(entry, today))
     sweep = {
         "region": "wallonia",
         "rows": [
@@ -688,88 +584,56 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
         "labels": {"Engie Easy Fixed": ("engie", "engie_easy_fixed", False)},
         "household": household,
     }
+    # The own contract's cards from the month it started in, the candidate's
+    # over the whole year.
+    hold_month_cards(hass, "eneco", "power_flex", card, range(6, 9))
+    hold_month_cards(hass, "engie", "engie_easy_fixed", card, range(1, 9))
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
             _walk,
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
-            _warm,
-        ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            _present,
-        ),
         patch.object(contract_periods, "with_previous_contracts", _with_previous),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(
             compare_engine,
             "_sweep_rows",
-            return_value={
-                ("wallonia", "engie", "engie_easy_fixed"): (make_snapshot(), False)
-            },
+            return_value={("wallonia", "engie", "engie_easy_fixed"): (card, False)},
         ),
     ):
         rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-        assert [r.ytd for r in rows] == [1250.0, candidate_ytd]
-        if candidate_ytd is None:
+        assert [(r.ytd, r.ytd_gap) for r in rows] == [(1250.0, ""), candidate]
+        if candidate[0] is None:
             return
         # A candidate covers the own row's days, which after a switch the
         # entry's settings no longer give it.
         assert walked_from["engie_easy_fixed"] == household.ytd_from
-        # A candidate missing a month before the switch is still refused.
-        cache.clear()
-        cache["engie_easy_fixed"] = {date(2026, m, 1) for m in range(1, 10) if m != 3}
-
-        async def _gap(
-            hass_: Any, session: Any, ext: Any, snap: Any, e: Any, **kw: Any
-        ) -> float:
-            if kw.get("contract_override"):
-                return 1000.0
-            return await _walk(hass_, session, ext, snap, e, **kw)
-
-        with patch(
-            "custom_components.be_electricity_prices.ytd_cost"
-            "._compute_current_year_cost",
-            _gap,
-        ):
-            rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-    assert [r.ytd for r in rows] == [1250.0, None]
+        # And one missing a month before the switch is refused.
+        hold_month_cards(
+            hass, "engie", "engie_easy_fixed", card, set(range(1, 9)) - {3}
+        )
+        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
+    assert [(r.ytd, r.ytd_gap) for r in rows] == [(1250.0, ""), (None, "card")]
 
 
-@pytest.mark.parametrize(
-    ("own", "candidate"),
-    [
-        # Eneco answers the running month by date, a Mega candidate never does.
-        (("eneco", "power_flex"), ("mega", "mega_smart_flex")),
-        # And the other way round.
-        (("mega", "mega_smart_flex"), ("eneco", "power_flex")),
-    ],
-)
+@pytest.mark.parametrize("running_held", [True, False], ids=["dated", "undated"])
 async def test_the_running_month_does_not_split_the_year_to_date_column(
-    hass: HomeAssistant, own: tuple[str, str], candidate: tuple[str, str]
+    hass: HomeAssistant, freezer: Any, running_held: bool
 ) -> None:
-    """Coverage was compared over every month of the window, the running one
-    included. The walk prices that month on the current card whatever the
-    month cache holds, so it is like for like on both sides, but whether a
-    supplier answers it by date is only how it addresses its cards: Mega never
-    does, Eneco and Engie do. The column split on that alone, at the start of
-    every month and for good between a Mega and an Eneco household. A closed
+    """The walk prices the running month on the current card whatever the month
+    cache holds, and whether a supplier answers it by date is only how it
+    addresses its cards: Mega never does, Eneco and Engie do. Counted, it left
+    a Mega contract out of an Eneco household's column for good. A closed
     month a candidate cannot replay still keeps its figure out.
     """
-    from custom_components.be_electricity_prices.cohort import ytd_window_start
     from tests import make_snapshot
 
-    today = date(2026, 10, 1)
+    freezer.move_to("2026-10-01 12:00:00+02:00")
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
-            "supplier": own[0],
-            "contract": own[1],
+            "supplier": "eneco",
+            "contract": "power_flex",
             "region": "wallonia",
             "dso": "ores",
             "meter": "mono",
@@ -777,83 +641,35 @@ async def test_the_running_month_does_not_split_the_year_to_date_column(
         },
     )
     entry.add_to_hass(hass)
-    engine = compare_engine._SweepEngine(hass, entry, {})  # type: ignore[arg-type]
-    gaps: dict[str, set[date]] = {}
-
-    def _months(contract: str) -> set[date]:
-        """What the walk leaves in the month cache: every closed month bar
-        the gaps, and the running month only where the supplier dates it,
-        which of these two only Eneco does."""
-        held = {date(2026, m, 1) for m in range(1, 10)} - gaps.get(contract, set())
-        if contract == "power_flex":
-            held.add(date(2026, 10, 1))
-        return held
-
-    async def _walk(
-        hass_: Any, session: Any, ext: Any, snap: Any, e: Any, **kw: Any
-    ) -> float:
-        return 1000.0
-
-    async def _warm(*a: Any, **kw: Any) -> Any:
-        return object()
-
-    def _present(
-        hass_: Any, supplier: str, contract: str, region: str, months: Any
-    ) -> set[tuple[int, int]]:
-        return {(m.year, m.month) for m in months if m in _months(contract)}
-
-    household = SimpleNamespace(
-        spot_dict={},
-        today_local=today,
-        ytd_from=ytd_window_start(entry, today),
-        current_snapshot=object(),
-        raw_snapshot=object(),
-        parsed_snapshot=None,
-        quote_entry=entry,
-        peak_kw=4.0,
-        monthly_peaks={},
-        current_meter="mono",
-        dso_mode="bi_horaire",
-        regime="none",
-    )
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    card = make_snapshot()
     sweep = {
         "region": "wallonia",
         "rows": [
             RankedRow(label="Own", annual=1272.75, is_own=True),
             RankedRow(label="Candidate", annual=1300.0),
         ],
-        "labels": {"Candidate": (*candidate, False)},
-        "household": household,
+        "labels": {"Candidate": ("mega", "mega_smart_fixed", False)},
+        "household": _year_home(entry, date(2026, 10, 1)),
     }
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, 11))
+    held = set(range(1, 11 if running_held else 10))
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
-            _walk,
+            AsyncMock(return_value=1000.0),
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
-            _warm,
-        ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            _present,
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(
             compare_engine,
             "_sweep_rows",
-            return_value={("wallonia", *candidate): (make_snapshot(), False)},
+            return_value={("wallonia", "mega", "mega_smart_fixed"): (card, False)},
         ),
     ):
-        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-        assert [r.ytd for r in rows] == [1000.0, 1000.0]
-        # A closed month the candidate cannot replay still keeps it out.
-        gaps[candidate[1]] = {date(2026, 9, 1)}
-        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
-    assert [r.ytd for r in rows] == [1000.0, None]
+        for months, figure in ((held, 1000.0), (held - {9}, None)):
+            hold_month_cards(hass, "mega", "mega_smart_fixed", card, months)
+            rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
+            assert [r.ytd for r in rows] == [1000.0, figure]
 
 
 def _one_hour_a_day(first: date, last: date) -> dict[datetime, float]:
@@ -945,39 +761,17 @@ async def test_the_pass_hands_the_engine_the_spots_it_credits_feed_in_from(
             RankedRow(label="OCTA+ Fixed Impact", annual=1102.75),
         ],
         "labels": {"OCTA+ Fixed Impact": ("octaplus", "octaplus_fixed_impact", False)},
-        "household": SimpleNamespace(
-            spot_dict={},
-            today_local=today,
-            ytd_from=ytd_from,
-            current_snapshot=object(),
-            raw_snapshot=object(),
-            parsed_snapshot=None,
-            quote_entry=entry,
-            peak_kw=4.0,
-            monthly_peaks={},
-            current_meter="dynamic",
-            dso_mode="bi_horaire",
-            regime="none",
+        "household": _year_home(
+            entry, today, ytd_from=ytd_from, current_meter="dynamic"
         ),
     }
-    months = [date(today.year, m, 1) for m in range(1, today.month + 1)]
+    hold_month_cards(hass, "octaplus", "octaplus_fixed_impact", raw, range(1, 6))
     with (
         patch(
             "custom_components.be_electricity_prices.ytd_cost"
             "._compute_current_year_cost",
             _capture,
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            return_value={(m.year, m.month) for m in months},
-        ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            "._snapshot_for_month",
-            AsyncMock(return_value=raw),
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(
             compare_engine,
             "_sweep_rows",
@@ -999,50 +793,47 @@ async def test_a_spot_priced_row_takes_a_figure_once_the_window_s_spots_are_held
     """A dynamic household's alternatives are all spot-priced, and the pass
     skipped every one: the box filled its own row alone. The one-off quote
     replays the same pair on the day-ahead the entry holds."""
+    from custom_components.be_electricity_prices.providers._rates import DynamicRates
     from tests import make_snapshot
 
     freezer.move_to("2026-03-20T12:00:00+01:00")
     entry = MockConfigEntry(
         domain=DOMAIN,
-        data={"supplier": "eneco", "contract": "power_dynamic", "api_key": "k"},
+        data={
+            "supplier": "eneco",
+            "contract": "power_dynamic",
+            "region": "wallonia",
+            "dso": "ores",
+            "meter": "dynamic",
+        },
     )
     entry.add_to_hass(hass)
     engine = compare_engine._SweepEngine(hass, entry, {})
     first = date(2026, 1, 1)
+    card = make_snapshot(energy=DynamicRates(factor=1.0, base=0.01))
     sweep = {
-        "region": "flanders",
+        "region": "wallonia",
         "rows": [RankedRow(label="Luminus Dynamic", annual=1300.0)],
         "labels": {"Luminus Dynamic": ("luminus", "luminus_dynamic", False)},
-        "household": SimpleNamespace(
-            today_local=date(2026, 3, 20),
-            ytd_from=first,
-            raw_snapshot=None,
-            quote_entry=entry,
-            peak_kw=0.0,
-            monthly_peaks={},
-        ),
+        "household": _year_home(entry, date(2026, 3, 20), current_meter="dynamic"),
     }
-    card = make_snapshot()
-    spots = _one_hour_a_day(first, date(2026, 3, 19 if held else 18))
-    base = "custom_components.be_electricity_prices."
+    # One day of the window missing, however late in it.
+    spots = _one_hour_a_day(first, date(2026, 3, 19))
+    if not held:
+        spots.pop(max(spots))
+    hold_month_cards(hass, "luminus", "luminus_dynamic", card, (1, 2))
+    # The entry keeps what it holds of the window, whatever source it has.
     with (
         patch(
-            base + "ytd_cost._compute_current_year_cost", AsyncMock(return_value=9.5)
+            "custom_components.be_electricity_prices.ytd_cost"
+            "._compute_current_year_cost",
+            AsyncMock(return_value=9.5),
         ),
-        patch(base + "snapshot_months._snapshot_for_month", AsyncMock()),
-        patch(
-            base + "snapshot_months.archived_months_present",
-            return_value={(2026, 1), (2026, 2)},
-        ),
+        patch.object(compare_year, "_keyless_stale_spots", return_value=False),
         patch.object(engine, "_sweep_card", AsyncMock(return_value=(card, False, ""))),
-        patch.object(
-            engine,
-            "_target_side",
-            AsyncMock(return_value=("dynamic", "bi_horaire", entry, card)),
-        ),
     ):
         (row,) = await engine.fill_ytd_column(sweep, _coord_with_spots(spots))
-    assert row.ytd == (9.5 if held else None)
+    assert (row.ytd, row.ytd_gap) == ((9.5, "") if held else (None, "index"))
 
 
 async def test_a_row_needing_spots_that_are_absent_prints_no_figure(
@@ -2392,34 +2183,30 @@ async def test_the_page_and_the_ranking_resolve_a_target_on_its_own_dso_mode(
 
 
 @pytest.mark.parametrize(
-    ("contract", "november_held", "figure"),
+    ("contract", "november_held", "gap"),
     [
         # Withdrawn on 30 October 2026: November is billed on its last card.
-        ("mega_offpeak_fixed", False, 700.0),
-        ("mega_offpeak_fixed", True, 700.0),
+        ("mega_offpeak_fixed", False, ""),
+        ("mega_offpeak_fixed", True, ""),
         # On sale: a month with no card of its own is a stand-in.
-        ("mega_smart_fixed", False, None),
+        ("mega_smart_fixed", False, "card"),
     ],
 )
-async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
+async def test_a_withdrawn_product_s_months_after_its_last_card_are_its_own(
     hass: HomeAssistant,
     freezer: Any,
     contract: str,
     november_held: bool,
-    figure: float | None,
+    gap: str,
 ) -> None:
     """The months after a withdrawn product's last card are billed on that
-    card for good, so they hold no card of their own. Left out of the own
-    contract's baseline, every candidate covering November missed it and
-    lost its year-to-date figure. A product still sold is unchanged."""
+    card for good, so they hold no card of their own and lack none. A product
+    still sold is billed on a stand-in there, which the own row says, and the
+    other rows answer for their own months alone."""
     from custom_components.be_electricity_prices.providers._rates import FixedRates
-    from custom_components.be_electricity_prices.snapshot_store import (
-        _monthly_snapshots,
-    )
     from tests import make_snapshot
 
     freezer.move_to("2026-12-10 12:00:00+01:00")
-    today = dt_util.now().date()
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={
@@ -2440,26 +2227,8 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
     own = make_snapshot(
         supplier="mega", contract=contract, energy=FixedRates(single=0.2)
     )
-    cache = _monthly_snapshots(hass)
-    for month in range(1, 12):
-        key = f"2026-{month:02d}"
-        cache[("octaplus", "octaplus_boostfix", "wallonia", key)] = cand
-        held = month <= 10 or november_held
-        cache[("mega", contract, "wallonia", key)] = own if held else None
-    household = SimpleNamespace(
-        spot_dict={},
-        today_local=today,
-        ytd_from=date(2026, 1, 1),
-        current_snapshot=own,
-        raw_snapshot=own,
-        parsed_snapshot=None,
-        quote_entry=entry,
-        peak_kw=4.0,
-        monthly_peaks={},
-        current_meter="digital",
-        dso_mode="bi_horaire",
-        regime="none",
-    )
+    hold_month_cards(hass, "octaplus", "octaplus_boostfix", cand, range(1, 12))
+    hold_month_cards(hass, "mega", contract, own, range(1, 12 if november_held else 11))
     sweep = {
         "region": "wallonia",
         "rows": [
@@ -2467,7 +2236,13 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
             RankedRow(label="OCTA+ Boost Fix", annual=900.0),
         ],
         "labels": {"OCTA+ Boost Fix": ("octaplus", "octaplus_boostfix", False)},
-        "household": household,
+        "household": _year_home(
+            entry,
+            date(2026, 12, 10),
+            current_snapshot=own,
+            raw_snapshot=own,
+            current_meter="digital",
+        ),
     }
     rows_held = {("wallonia", "octaplus", "octaplus_boostfix"): (cand, False)}
     with (
@@ -2475,24 +2250,7 @@ async def test_a_withdrawn_product_s_months_after_its_last_card_keep_the_column(
             "custom_components.be_electricity_prices.ytd_cost._compute_current_year_cost",
             AsyncMock(return_value=700.0),
         ),
-        patch(
-            "custom_components.be_electricity_prices.snapshot_months._snapshot_for_month",
-            AsyncMock(return_value=cand),
-        ),
-        patch.object(compare_engine, "get_extractor", return_value=object()),
         patch.object(compare_engine, "_sweep_rows", return_value=rows_held),
-        patch.object(
-            compare_engine, "_coordinator_rlp_weights", lambda *_a, **_k: None
-        ),
-        patch.object(
-            compare_engine, "_coordinator_spp_weights", lambda *_a, **_k: None
-        ),
     ):
-        rows = await engine.fill_ytd_column(
-            sweep,
-            _coord_with_spots({}),
-        )
-    assert {row.label: row.ytd for row in rows} == {
-        "Mega": 700.0,
-        "OCTA+ Boost Fix": figure,
-    }
+        rows = await engine.fill_ytd_column(sweep, _coord_with_spots({}))
+    assert [(row.ytd, row.ytd_gap) for row in rows] == [(700.0, gap), (700.0, "")]

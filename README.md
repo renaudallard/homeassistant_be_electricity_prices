@@ -516,7 +516,7 @@ All sensors share one device per config entry.
 | `projected_year_injection` | Compensation or injection regime | The same for feed-in, read off your injection meter. Its fallback is Synergrid's solar production profile, used only where the entry already loads it (a feed-in indexed on Belpex SPP, or a custom entry weighting its feed-in on SPP). |
 | `rolling_year_injection` | Compensation or injection regime | The same as `rolling_year_consumption` for feed-in, read off your injection meter. |
 | `contract_end_date` | A contract end date is set | Timestamp of your contract's end date (`device_class: timestamp`), so an automation can remind you to renew before it rolls over. Changes no billed rate. It does bound the projections: `projected_year_cost` reads it to report how much of the 365 days it prices today's contract still covers, and `projected_year_end_cost` how much of the rest of this year. Stays available even when a supplier fetch fails. |
-| `potential_saving` | *Compare every supplier daily* is ticked, and your contract has an alternative of its kind in your region to rank against | EUR a year the cheapest alternative would save you against your own contract, from the nightly ranking. Negative means nothing on the market beats what you have. Attributes carry the volume it was priced on and where that came from (`volume_basis`; a home with no meter wired, or with less than 90 days of readings, is ranked on 3.500 kWh) and the whole ranking, each row with its annual cost and, where the same months could be replayed for it, a year-to-date figure (none on 1 January until the new year's first ranking). A row whose feed-in credit is left out for want of a full year of day-ahead and of your export (a feed-in that follows the spot price per slot) carries `feed_in_uncredited: true`, and the ranking page tags it `NO FEED-IN`: its figure is high by a year of that credit. A row whose card rewards paying by direct debit, when your own card never asked how you pay, is priced as not paying by direct debit, carries `direct_debit_assumed: true` and is tagged `NO DIRECT DEBIT`; the one-off comparison asks instead. A row whose card weights an index by a Synergrid profile the installation does not hold is priced on the plain monthly mean for an energy index, or on the figure the card prints for a feed-in one, carries `profile_missing: true` and is tagged `NO PROFILE`. A row whose card is indexed on the running month or quarter, priced on its printed rate or the running mean until the period settles, carries `provisional: true` (a feed-in index counts only when you sell your export on the injection tariff) and is marked `~`, as the gas integration marks a provisional price. A row billed at the day-ahead price of each hour holds the prices of the day of the ranking for the whole year, so it and the saving move from one night to the next; it carries `dynamic: true` and the page says so under the table. Without an ENTSO-E key and the keyless setting, every feed-in that settles on a month of the day-ahead price is credited at the figure its card prints, your own contract's too when its feed-in is one of them, which the ranking page says once under the table. Survives a restart, unless you changed a setting of the entry since the ranking ran (the supplier, the meter, the solar regime or any other): it is then discarded until the next nightly ranking. A night on which Home Assistant's recorder does not answer keeps the previous ranking, one on which the card you signed on cannot be read keeps last night's, and one on which it fails only for the year-to-date figures publishes the ranking without them. See [docs/entities.md](./docs/entities.md). |
+| `potential_saving` | *Compare every supplier daily* is ticked, and your contract has an alternative of its kind in your region to rank against | EUR a year the cheapest alternative would save you against your own contract, from the nightly ranking. Negative means nothing on the market beats what you have. Attributes carry the volume it was priced on and where that came from (`volume_basis`; a home with no meter wired, or with less than 90 days of readings, is ranked on 3.500 kWh) and the whole ranking, each row with its annual cost and its year-to-date figure (none on 1 January until the new year's first ranking), or `ytd_gap` for what that one lacks: `card` when the card of one of the year's months is in no archive or could not be read, `index` when a month settles on day-ahead prices or a Synergrid profile that are not held, `meters` when an earlier contract of the year read other meters. On your own row `card` means one of its months is billed on another month's card. A row whose feed-in credit is left out for want of a full year of day-ahead and of your export (a feed-in that follows the spot price per slot) carries `feed_in_uncredited: true`, and the ranking page tags it `NO FEED-IN`: its figure is high by a year of that credit. A row whose card rewards paying by direct debit, when your own card never asked how you pay, is priced as not paying by direct debit, carries `direct_debit_assumed: true` and is tagged `NO DIRECT DEBIT`; the one-off comparison asks instead. A row whose card weights an index by a Synergrid profile the installation does not hold is priced on the plain monthly mean for an energy index, or on the figure the card prints for a feed-in one, carries `profile_missing: true` and is tagged `NO PROFILE`. A row whose card is indexed on the running month or quarter, priced on its printed rate or the running mean until the period settles, carries `provisional: true` (a feed-in index counts only when you sell your export on the injection tariff) and is marked `~`, as the gas integration marks a provisional price. A row billed at the day-ahead price of each hour holds the prices of the day of the ranking for the whole year, so it and the saving move from one night to the next; it carries `dynamic: true` and the page says so under the table. Without an ENTSO-E key and the keyless setting, every feed-in that settles on a month of the day-ahead price is credited at the figure its card prints, your own contract's too when its feed-in is one of them, which the ranking page says once under the table. Survives a restart, unless you changed a setting of the entry since the ranking ran (the supplier, the meter, the solar regime or any other): it is then discarded until the next nightly ranking. A night on which Home Assistant's recorder does not answer keeps the previous ranking, one on which the card you signed on cannot be read keeps last night's, and one on which it fails only for the year-to-date figures publishes the ranking without them. See [docs/entities.md](./docs/entities.md). |
 | `bill_check` | An Eneco entry with an Eneco bill picked under *Check an Eneco bill* | How many lines of the last Eneco bill this entry prices otherwise, beyond the bill's rounding. Each line is in the unrecorded `lines` attribute with the price billed and the price this entry uses for the same dates. See [Checking an Eneco bill](#checking-an-eneco-bill). |
 | `ev_home_charging_rate` | *Publish the CREG home charging rate for a company car* is ticked | For a company car charged at home: the most an employer may reimburse per metered kWh, free of tax and social contributions, when it pays a flat rate (circular 2024/C/77), in EUR/kWh for your region and the running quarter. Computed from the CREG's monthly prices the way the SPF Finances does in the circular's quarterly addenda, and read once a quarter. It is a ceiling, not what every employer pays: an employer may pay less, must pay the lowest of the three regions if it ignores where its staff live, or may reimburse your actual cost instead. Attributes carry the quarter and every quarter the CREG's file covers, so last quarter's kWh can be settled at last quarter's rate. Not part of `current_price`. |
 
@@ -1141,16 +1141,18 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   are a full year's, since a partial window of feed-in cannot be netted
   against a scaled year of consumption), and
   a **year-to-date what-if** that re-prices your actual YTD kWh month
-  by month on each supplier's archived cards (the alternative at the rate
-  its cards printed or its supplier settled the month at, a spot-priced one
-  on the day-ahead, or at today's
-  rate when either supplier keeps no archive back to the window's first
-  day, or a spot-priced side's day-ahead prices are missing) with
-  pro-rated annual fees, plus
-  unicode bar charts so the difference reads at a glance. Your own
+  by month, each on the alternative's own card of that month and at the index
+  the month settled at, or on the day-ahead prices of its days where no later
+  card states one yet, with pro-rated annual fees, plus
+  unicode bar charts so the difference reads at a glance. Where the card or the
+  index of one of the months is missing, the alternative's figure is left out
+  and the note says why: a rate worked at an earlier month's index put it up to
+  79 € off in December 2026. Your own
   year-to-date row is the figure your `current_year_cost` sensor bills, on
   the day-ahead prices your entry holds: an ENTSO-E token typed, or the
-  keyless box ticked, on this page prices the alternative only. The yearly
+  keyless box ticked, on this page prices the alternative only. It is left out
+  where your feed-in follows the spot per slot and the entry holds no day-ahead
+  prices, as the sensor's figure then has none of that credit. The yearly
   bill is an indication of the order of magnitude and will not match
   your settlement: it holds today's tariffs for twelve months and
   assumes your past consumption repeats, neither of which is a
@@ -1217,7 +1219,7 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   ranking below downloads them, at most once a month, for an entry with an
   ENTSO-E key or the keyless setting. A card priced without its profile says
   so: an energy index is then priced on the plain monthly mean (its year to
-  date on the profile your own contract uses, where it has one) and a feed-in
+  date is left out where a month of it has not settled) and a feed-in
   one on the figure its card prints, the one-off quote's note names it, and
   the ranking tags the row `NO PROFILE`. Without either source no profile
   would help, since there is no day-ahead to weigh: every feed-in that settles
@@ -1250,23 +1252,25 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   that publish nothing for your region and segment are not offered, and if your
   own contract is the only one of its kind where you live, the page says so
   instead of showing an empty table. A **year-to-date column** is offered as a
-  second, slower pass: it fetches each past month's card, and a row prints a
-  figure only when it replayed the *same* real archived months your own side
-  did — a supplier that keeps no month-addressable card would otherwise reuse
-  today's card for January and print a confident number that is up to 23% out.
-  It bills another contract's months at the rate its cards printed, or the one its
-  supplier settled a month at where a later card states it, and yours as your
-  sensors do. A card that prints a rate worked at another month's index so stays
-  on that rate in the running month or quarter, and in every month no later card
-  settles (OCTA+, Ecofix and Wase Wind's Vast-variabel, and Luminus BasicFlex's
-  October 2026), beside an indexed contract
-  of yours on each month's own: hold those two against each other on the yearly
-  figure. Bolt's variable cards are the exception, on each month's own index once
-  you have a day-ahead source.
-  A contract whose feed-in tariff is indexed on the spot price likewise prints
-  a figure only where the day-ahead history to credit it is on hand, since that
-  credit is dropped whole rather than estimated, and so does a contract priced
-  on the spot itself. Nothing is saved.
+  second, slower pass: what your meters recorded this year, billed month by
+  month on each contract's own card of that month and at the index the month
+  settled at, as your own contract is. A month no later card has settled, the
+  running one first, is billed on the day-ahead prices of its days so far.
+  **A row is either right or empty.** One month on another month's card, or on a
+  rate worked at another month's index, still makes a confident number, up to
+  23% out, beside rows that are right. An empty row says what it lacks:
+  `NO CARD` where the card of one of the months is in no archive or could not be
+  read just now, `NO INDEX` where a month settles on day-ahead prices, or on a
+  Synergrid profile, that are not held here. Without an ENTSO-E key or the
+  keyless setting the running month of nearly every indexed contract is one of
+  those, so most variable rows stay empty, and on the injection tariff most fixed
+  ones too, since their feed-in is indexed. With a key or that setting, your
+  entry's or typed on this page where it asks, the running month or quarter and
+  the month before it are read for the rows that need them. The day-ahead of the
+  whole year is only on hand where your own contract needs it, and that is what a
+  contract priced on the spot takes, a feed-in that follows it per hour, and a
+  card whose supplier never states what a month settled at (OCTA+, Ecofix and
+  Wase Wind's Vast-variabel). Nothing is saved.
   A tick box on the last setup step, **off by default**, runs the whole ranking
   **once a day in the background** instead of on demand. It publishes a
   **Potential yearly saving** sensor — the euro a year the cheapest alternative
@@ -1377,7 +1381,7 @@ ENTSO-E API key or the keyless setting, and the connection's kVA tier. One you e
 the switch, for instance when a Repairs card asks for it, then reaches the
 months before it as well; one the earlier contract already held is kept.
 When the meter sensors changed at the switch, the comparison pages leave out
-the year to date of the contracts they quote, and the compare page says so:
+the year to date of the contracts they quote, and say so:
 those are replayed on the entry's sensors, which hold nothing for the earlier
 contract's days. They do the same when the meter went from analog to digital
 at the switch, or back: a quoted contract would bill the earlier days on

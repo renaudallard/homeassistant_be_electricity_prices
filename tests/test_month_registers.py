@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from calendar import monthrange
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -671,7 +671,6 @@ def test_a_source_follows_the_hours_it_is_handed(data: dict[str, Any]) -> None:
     the coordinator changes in place, and a proxy with no coordinator to
     count the changes: a price or an hour moved there is a new source, and
     so is another day or another solar curve."""
-    from datetime import timedelta
 
     from custom_components.be_electricity_prices.compare_inputs import _QuoteEntry
     from custom_components.be_electricity_prices.month_registers import (
@@ -1582,11 +1581,7 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
     loads that curve; one without a day-ahead source does not."""
     from unittest.mock import AsyncMock, patch
 
-    from custom_components.be_electricity_prices import (
-        compare_engine,
-        snapshot_months,
-        ytd_cost,
-    )
+    from custom_components.be_electricity_prices import compare_engine, ytd_cost
     from custom_components.be_electricity_prices.compare_table import RankedRow
     from custom_components.be_electricity_prices.coordinator import (
         BePricesCoordinator,
@@ -1609,13 +1604,17 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
     resolved = _resolve_snapshot(entry, raw)
     hh = SimpleNamespace(
         today_local=date(2026, 12, 21),
-        ytd_from=date(2026, 1, 1),
+        # The month the fixture has every day of so far.
+        ytd_from=date(2026, 12, 1),
+        spot_dict={},
         raw_snapshot=None,
         peak_kw=0.0,
         monthly_peaks={},
         current_snapshot=resolved,
         quote_entry=entry,
         parsed_snapshot=raw,
+        regime="injection",
+        rolling_inj_kwh=2000.0,
     )
     sweep = {
         "household": hh,
@@ -1630,7 +1629,6 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
         handed.update(kwargs)
         return 900.0
 
-    every = {(2026, month) for month in range(1, 13)}
     with (
         patch.object(
             compare_engine,
@@ -1643,11 +1641,10 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
             AsyncMock(return_value=("bi", "bi_horaire", entry, resolved)),
         ),
         patch.object(ytd_cost, "_compute_current_year_cost", walk),
-        patch.object(snapshot_months, "_snapshot_for_month", AsyncMock()),
-        patch.object(snapshot_months, "archived_months_present", return_value=every),
-        patch.object(compare_engine, "_meters_rewired", return_value=False),
+        patch.object(BePricesCoordinator, "_ensure_historical_spots", AsyncMock()),
     ):
-        await engine._fill_ytd_column(sweep, coord)
+        (row,) = await engine._fill_ytd_column(sweep, coord)
+    assert (row.ytd, row.ytd_gap) == (900.0, "")
     assert handed["snapshot_raw"] is raw
     assert handed["spp_weights"] is data["spp"]
     assert _spp_weighting_enabled(entry, resolved)

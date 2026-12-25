@@ -274,6 +274,9 @@ async def _metered_sides(
     not go silent, since today is after the silence.
     """
     cons = await _metered_hourly_kwh(hass, entry, "consumption", start, end)
+    # Each side sorts a year of hours into days, which waits on nothing once
+    # the reads are held: the event loop gets its turn between the two.
+    await asyncio.sleep(0)
     inj = (
         await _metered_hourly_kwh(hass, entry, "injection", start, end)
         if _bills_injection(entry)

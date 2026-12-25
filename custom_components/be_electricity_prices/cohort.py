@@ -62,6 +62,7 @@ from .cohort_legs import (
     _with_billed_impact_rule,
     _with_standing_charge,
     _with_yearly_fee,
+    month_index_leg,
 )
 from .const import (
     CONF_CONTRACT,
@@ -317,13 +318,17 @@ async def _cohort_legs(
     meanwhile: the first tick runs inside config-entry setup, which must not
     wait on a supplier reading several PDFs to find it.
 
-    Both legs are ``None`` for a ``contract`` that isn't the entry's own (the
-    OptionsFlow compare path walks an alternative contract with no signing
-    history; its page puts a card on the running month's index itself,
-    ``compare_household._on_running_month``).
+    A ``contract`` that isn't the entry's own, which a comparison walks over
+    the year so far (``compare_year``), was never signed. Each of its months
+    is billed on its own card: at the rate it prints where that is the
+    month's, settled or stated, else on the month's own index, whatever source
+    the entry has, since the page asks for the day-ahead before it walks one.
     """
     if contract != entry.data.get(CONF_CONTRACT):
-        return _CohortLegs(None, None)
+        card = month_snapshot or current_snapshot
+        if getattr(card.energy, "index_realised", None) is not None:
+            return _CohortLegs(None, None)
+        return _CohortLegs(month_index_leg(card), None)
     if entry.data.get(CONF_SUPPLIER) == SUPPLIER_CUSTOM:
         # The custom supplier's rate IS what the user typed on the
         # custom_energy step, so there is nothing for a signing rate to

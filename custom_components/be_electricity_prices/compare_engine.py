@@ -37,7 +37,7 @@ import asyncio
 import contextlib
 import logging
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -45,21 +45,23 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .compare_household import _HouseholdMixin, _meters_rewired
+from .compare_household import _meters_rewired
 from .compare_inputs import (
     _candidate_label,
-    _coordinator_rlp_weights,
-    _coordinator_spp_weights,
     _effective_regime,
     _HouseholdQuote,
-    _keyless_stale_spots,
-    _needs_missing_spots,
-    _own_rlp_index_weights,
-    _spots_cover,
+    _sells_export,
 )
 from .compare_quote import _annual_bill, _candidate_welcome_credit
-from .compare_table import DailyCompare, RankedRow, _ranking_basis
+from .compare_table import (
+    YTD_METERS,
+    YTD_NO_CARD,
+    DailyCompare,
+    RankedRow,
+    _ranking_basis,
+)
 from .compare_weighting import _compare_injection_credit, _tou_weighted_per_kwh
+from .compare_year import YearSpots, _YearMixin
 from .const import (
     CONF_CONTRACT,
     CONF_DIRECT_DEBIT,
@@ -67,13 +69,10 @@ from .const import (
     CONF_SUPPLIER,
     DOMAIN,
     SOLAR_REGIME_INJECTION,
-    SPOT_PRICED_CONTRACT_KINDS,
 )
 from .coordinator_persist import settings_digest
-from .coordinator_profiles import month_index_weights
 from .energy_meters import memoise_meter_reads, meter_settings, noting_failed_reads
 from .flow_contracts import (
-    _contract_kind,
     _ranking_candidates,
 )
 from .providers import get as get_extractor
@@ -82,7 +81,7 @@ from .providers._pdf import memoise_text_fetches
 from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import prices_direct_debit
 from .providers._settle import has_unsettled_index
-from .spot_stats import own_day_ahead, quarter_start, spots_available
+from .spot_stats import spots_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -91,7 +90,7 @@ _LOGGER = logging.getLogger(__name__)
 _ONE_NIGHT = timedelta(hours=36)
 
 
-class _SweepEngine(_HouseholdMixin):
+class _SweepEngine(_YearMixin):
     """The pricing engine behind both comparison pages.
 
     Holds only what pricing needs: the household's entry, the hass it reads
@@ -124,16 +123,13 @@ class _SweepEngine(_HouseholdMixin):
     ) -> list[RankedRow]:
         """Fill the year-to-date column, for rows that can honestly carry one.
 
-        A row prints a figure only when it replayed the SAME real archived
-        months the household's own side did. ``fetch_for_month is not None``
-        is a property of the supplier and not of the contract: seventeen
-        candidates pass it and then have no month-addressable card, and the
-        year-to-date walk quietly substitutes the current one for every past
-        month. That prints 8,5% to 23,3% high next to a real figure, in a
-        column the user can sort, with nothing to tell the two apart.
-
-        A candidate is abandoned at the first month it cannot supply, so a
-        contract with no archive costs one month rather than eight.
+        A row prints what this year so far would have cost on its contract,
+        each month on its own card and at its own index
+        (:meth:`~.compare_year._YearMixin.quoted_year`), or nothing, and then
+        says what it lacks (``RankedRow.ytd_gap``). A month standing in for
+        another printed 8,5% to 23,3% high next to real figures, in a column
+        the user can sort, and a rate worked at the quarter before's index 79
+        EUR low, with nothing to tell the two apart.
 
         On the engine rather than in the dialog step because the scheduled
         sweep runs it too: the column was reachable only by clicking through
@@ -146,8 +142,7 @@ class _SweepEngine(_HouseholdMixin):
         one, and that includes the household's own row, which is where it
         stops agreeing with the current_year_cost sensor next to it.
 
-        Returns the rows; never raises for one row's sake, and every row it
-        cannot price honestly comes back exactly as it went in.
+        Returns the rows; never raises for one row's sake.
         """
         # One meter read for the whole pass. The household's metered kWh is
         # the same for every candidate: it depends on the entry and the
@@ -162,277 +157,73 @@ class _SweepEngine(_HouseholdMixin):
         self, sweep: dict[str, Any], coord: Any
     ) -> list[RankedRow]:
         """The pass itself; see :meth:`fill_ytd_column`, which memoises it."""
-        from .contract_periods import current_period_start, with_previous_contracts
-        from .snapshot_months import (
-            _snapshot_for_month,
-            archived_months_present,
-        )
-        from .ytd_cost import _compute_current_year_cost
-
         hh = sweep["household"]
-        current = self.config_entry.data
-        today = hh.today_local
-        # The months the walk bills: from the entry's own year-to-date window,
-        # not from January. A household billing from its contract start date
-        # walks fewer months, and measuring coverage over January onwards
-        # gave every candidate a month the baseline could never have, so the
-        # column stayed empty for exactly the households the option exists
-        # for.
-        months = [
-            date(today.year, m, 1) for m in range(hh.ytd_from.month, today.month + 1)
-        ]
-        # The household's own side sets the standard, so it is walked first -
-        # again, before anything asks about coverage. Its own snapshot is the
-        # fallback the walk needs, and _compute_current_year_cost is what
-        # fills every month of the cache read below.
-        session = async_get_clientsession(self.hass)
-        # The spots the archive engine credits a per-hour feed-in off. Read
-        # rather than fetched: the coordinator already maintains a year of
-        # them for any entry whose own pricing needs them, they are the
-        # Belgian day-ahead and so supplier-independent, and a year-long
-        # ENTSO-E fetch does not belong in a timer job. A household that
-        # needs none leaves this empty, and the gate below is what keeps
-        # that from printing an uncredited figure.
-        cache = dict(getattr(coord, "_historical_spots", {}) or {})
-        cache_quarters = dict(getattr(coord, "_historical_spot_quarters", {}) or {})
-        # The household's own row reads its own day-ahead, which is what its
-        # current_year_cost sensor bills on: none at all for an entry with no
-        # source, whose cache can only be an earlier contract's
-        # (own_day_ahead). The candidates read the cache, the same Belgian
-        # day-ahead whoever fetched it, unless it is stale: an entry with no
-        # source cannot bring it up to date, and it would credit their
-        # spot-indexed feed-in only up to the day it stops. Asked from the
-        # first day of the window's quarter, which a candidate indexed on the
-        # month or the quarter the window opens in reads from.
-        own_spots = own_day_ahead(current, cache)
-        own_quarters = own_day_ahead(current, cache_quarters)
-        hist_spots, hist_quarters = cache, cache_quarters
-        if _keyless_stale_spots(current, cache, quarter_start(hh.ytd_from), today):
-            hist_spots, hist_quarters = {}, {}
-        spots_held = _spots_cover(hist_spots, hh.ytd_from, today)
-        own_ytd: float | None = None
-        own_start = current_period_start(current, hh.ytd_from)
-        # Judged on the same raw card the walk below is handed, so the guard
-        # and the thing it guards agree about whether a spot is needed: the
-        # cohort splice can turn a spot-monthly leg into a variable one, which
-        # answers "no spots needed" for a walk that still needs them.
-        if hh.raw_snapshot is not None and not _needs_missing_spots(
-            hh.raw_snapshot, hh.quote_entry, own_spots
-        ):
+        # The household's own side first: every other figure is only readable
+        # against it.
+        own_ytd, own_gap = None, ""
+        if hh.raw_snapshot is not None:
             with contextlib.suppress(Exception):
-                own_ytd = await _compute_current_year_cost(
-                    self.hass,
-                    session,
-                    get_extractor(current[CONF_SUPPLIER]),
-                    # The raw card, for the reason the other call site gives:
-                    # the cohort splice is not idempotent through the month
-                    # walk, and this figure sits beside the sensor's.
-                    hh.raw_snapshot,
-                    hh.quote_entry,
-                    historical_spots=own_spots,
-                    spot_quarters=own_quarters,
-                    billed_peak_kw=hh.peak_kw,
-                    monthly_peaks=hh.monthly_peaks,
-                    rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    # As the sensor's walk takes it, an earlier month's card
-                    # included (month_rlp_blend).
-                    rlp_index_weights=_own_rlp_index_weights(self.config_entry),
-                    spp_weights=_coordinator_spp_weights(
-                        self.config_entry, hh.current_snapshot, own_entry=hh.quote_entry
-                    ),
-                    # From the day the entry's contract started when it recorded
-                    # a switch; the contracts before it are added below.
-                    window_start_override=(
-                        own_start if own_start != hh.ytd_from else None
-                    ),
-                    # The day the household was read on, for every row: past
-                    # midnight on 31 December the own row counted the new year
-                    # beside candidates counting the old one.
-                    today=today,
-                    snapshot_raw=hh.parsed_snapshot,
-                )
-                own_ytd = await with_previous_contracts(
-                    self.hass,
-                    session,
-                    coord,
-                    self.config_entry,
-                    hh.quote_entry,
-                    own_ytd,
-                    window_start=hh.ytd_from,
-                    today=today,
-                )
-        # The own contract's cards only from the month it started in: the walk
-        # above starts there after a recorded switch, so the months before it
-        # were never fetched for this contract. They are the earlier
-        # contracts', priced on their own cards, and a candidate replaying the
-        # year from January is asked to hold a real card for every one of
-        # them. Held to the own contract's months alone, no candidate could
-        # ever match and a switch emptied the whole column.
-        #
-        # The running month is left out of every coverage question. The walk
-        # prices it on the current card whether or not the month cache holds
-        # a row for it, and that is the running month's card on every side, so
-        # it is like for like. Whether a supplier also answers it by date only
-        # says how that supplier addresses its cards: Mega never does, Eneco
-        # does from the first, Cociter once it publishes. Counted, it split the
-        # column on that alone, for good between a Mega and an Eneco household.
-        closed = [month for month in months if month < today.replace(day=1)]
-        own_first = own_start.replace(day=1)
-        own_closed = [month for month in closed if month >= own_first]
-        baseline = archived_months_present(
-            self.hass,
-            current[CONF_SUPPLIER],
-            current[CONF_CONTRACT],
-            sweep["region"],
-            own_closed,
-        )
-        # The own row billed every closed month of its contract on a stand-in,
-        # so nothing a candidate replays can be held against it. A contract
-        # with no closed month yet has nothing to fail.
-        proxied = bool(own_closed) and not baseline
+                own_ytd, own_gap = await self.own_year(hh, coord)
+        held = self.held_day_ahead(hh, coord)
         # A candidate replays the window on the entry's sensors, which hold
         # nothing for an earlier contract's days when they were rewired at the
         # switch, and on the entry's meter, analog or digital: it would bill
         # those days at its fees alone, or on a meter they did not run on.
-        rewired = _meters_rewired(self.config_entry, today)
-        if not proxied:
-            baseline |= {
-                (month.year, month.month) for month in closed if month < own_first
-            }
+        rewired = _meters_rewired(self.config_entry, hh.today_local)
         rows: list[RankedRow] = []
         for row in sweep["rows"]:
             # With the months' cards cached nothing below waits, and a year is
             # walked per row: the event loop gets its turn between them.
             await asyncio.sleep(0)
-            if row.is_own:
-                # The own row is the column's whole point: every other figure
-                # is only readable against it. It never carried one, because
-                # the candidate list drops the household's own contract by
-                # design ("a ranking is a list of alternatives"), so its label
-                # is absent from the label map and the lookup below skipped
-                # it. The number was being computed right above and discarded.
-                #
-                # No coverage gate on this one: the baseline IS its coverage,
-                # so there is nothing for it to disagree with.
-                rows.append(row if own_ytd is None else replace(row, ytd=own_ytd))
-                continue
             pair = sweep["labels"].get(row.label)
-            if row.annual is None or pair is None or proxied or rewired:
+            if row.is_own:
+                # Never in the label map, since the candidate list drops the
+                # household's own contract by design.
+                rows.append(replace(row, ytd=own_ytd, ytd_gap=own_gap))
+            elif row.annual is None or pair is None:
                 rows.append(row)
-                continue
-            supplier, contract, quarter_hourly = pair
-            # The card the row was ranked on, or read again where another
-            # page's sweep, the nightly run, a reload or a restart dropped it:
-            # the column was lost whole then, and nothing said why.
-            try:
-                snap = (await self._sweep_card(sweep, supplier, contract))[0]
-            except Exception:  # one row loses its history
-                snap = None
+            elif rewired:
+                rows.append(replace(row, ytd=None, ytd_gap=YTD_METERS))
+            else:
+                ytd, gap = await self._candidate_year(sweep, coord, held, *pair)
+                rows.append(replace(row, ytd=ytd, ytd_gap=gap))
+        return rows
+
+    async def _candidate_year(
+        self,
+        sweep: dict[str, Any],
+        coord: Any,
+        held: YearSpots,
+        supplier: str,
+        contract: str,
+        quarter_hourly: bool,
+    ) -> tuple[float | None, str]:
+        """One candidate's year to date, or ``None`` and what it lacks
+        (:meth:`~.compare_year._YearMixin.quoted_year`), on the card its row
+        was ranked on, or read again where another page's sweep, the nightly
+        run, a reload or a restart dropped it."""
+        hh = sweep["household"]
+        try:
+            snap = (await self._sweep_card(sweep, supplier, contract))[0]
             if snap is None:
-                rows.append(row)
-                continue
+                return None, YTD_NO_CARD
             meter, _dso_mode, target_entry, resolved = await self._target_side(
                 hh, supplier, contract, quarter_hourly, snap
             )
-            # A spot-priced kind only where the cache covers the window, as
-            # the one-to-one page asks: the archive engine bills each past
-            # hour at factor*spot+base. Called without its spot the energy leg
-            # silently vanishes, measured 33,7% low on a dynamic card: in a
-            # column the table sorts.
-            if not spots_held and (
-                _contract_kind(supplier, contract, quarter_hourly=quarter_hourly)
-                in SPOT_PRICED_CONTRACT_KINDS
-            ):
-                rows.append(row)
-                continue
-            # A static card can still carry a spot-indexed FEED-IN, which the
-            # kind above does not describe: the energy is fixed and only the
-            # injection is indexed. Without spots that credit is not
-            # approximated, it is dropped whole, so the row would print a
-            # solar household's bill with no solar in it.
-            if _needs_missing_spots(resolved, target_entry, hist_spots):
-                rows.append(row)
-                continue
-            # The window's first month first, and BEFORE asking about
-            # coverage. The coverage cache is only ever written by this walk,
-            # so checking it up front answers "nothing is covered" for every
-            # candidate and the whole pass becomes a no-op that hides its own
-            # checkbox. One month is also the cheap reject: a contract with no
-            # month-addressable card costs one fetch here rather than a full
-            # year of them.
-            try:
-                await _snapshot_for_month(
-                    self.hass,
-                    session,
-                    get_extractor(supplier),
-                    contract,
-                    sweep["region"],
-                    months[0],
-                    resolved,
-                    target_entry,
-                )
-            except Exception:  # one row loses its history
-                rows.append(row)
-                continue
-            if closed and not archived_months_present(
-                self.hass, supplier, contract, sweep["region"], closed[:1]
-            ):
-                rows.append(row)
-                continue
-            try:
-                value = await _compute_current_year_cost(
-                    self.hass,
-                    session,
-                    get_extractor(supplier),
-                    resolved,
-                    target_entry,
-                    contract_override=contract,
-                    meter_override=meter,
-                    historical_spots=hist_spots,
-                    spot_quarters=hist_quarters,
-                    billed_peak_kw=hh.peak_kw,
-                    monthly_peaks=hh.monthly_peaks,
-                    rlp_weights=_coordinator_rlp_weights(self.config_entry),
-                    rlp_index_weights=await month_index_weights(
-                        self.hass,
-                        session,
-                        get_extractor(supplier),
-                        contract,
-                        target_entry,
-                        resolved,
-                        hh.ytd_from,
-                        today,
-                        coord.quoted_rlp_weights,
-                    ),
-                    # On the card the walk bills, resolved for the row: a Bolt
-                    # variable card credits figures per register only once its
-                    # settlement is resolved.
-                    spp_weights=_coordinator_spp_weights(
-                        self.config_entry, resolved, own_entry=None
-                    ),
-                    # The own row's days, which after a recorded switch the
-                    # entry's settings no longer give.
-                    window_start_override=hh.ytd_from,
-                    today=today,
-                    snapshot_raw=snap,
-                )
-            except Exception:  # one row loses its history
-                rows.append(row)
-                continue
-            # Coverage is judged AFTER the walk, which is what filled the
-            # cache. Equal to the baseline's, not merely non-empty: a row
-            # replaying nine of the baseline's twelve months is not a smaller
-            # figure in the same column, it is a different question answered
-            # in it, and the walk quietly proxies the current card for the
-            # months it could not fetch.
-            covered = archived_months_present(
-                self.hass, supplier, contract, sweep["region"], closed
+            return await self.quoted_year(
+                hh,
+                coord,
+                held,
+                get_extractor(supplier),
+                contract,
+                target_entry,
+                meter,
+                resolved,
+                snap,
             )
-            if covered != baseline:
-                rows.append(row)
-                continue
-            rows.append(replace(row, ytd=value))
-        return rows
+        except Exception as err:  # one row loses its history
+            _LOGGER.debug("year to date of %s/%s: %s", supplier, contract, err)
+            return None, YTD_NO_CARD
 
     async def run_full_sweep(self, coord: Any) -> DailyCompare | str:
         """Price the whole cell with nobody watching, or say why not.
@@ -842,13 +633,6 @@ class _SweepEngine(_HouseholdMixin):
             day_ahead_missing=gaps.day_ahead,
             dynamic=isinstance(card.energy, DynamicRates),
         )
-
-
-def _sells_export(hh: Any) -> bool:
-    """Whether the household sells its export at the card's feed-in price:
-    on the injection tariff and with some measured. Netted under
-    compensation, or with none, no feed-in figure moves its bill."""
-    return bool(hh.regime == SOLAR_REGIME_INJECTION and hh.rolling_inj_kwh > 0)
 
 
 def _provisional(snapshot: Any, hh: Any) -> bool:

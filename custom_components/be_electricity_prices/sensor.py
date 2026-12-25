@@ -857,13 +857,16 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
         Rows are flattened to plain values rather than rendered, so the
         dialog and an automation read the same figures.
 
-        ``ytd_eur`` is what each contract would have cost this household since
-        1 January, on the same real archived months its own side replayed, and
-        it is absent from a row that could not answer that honestly rather
-        than carrying a figure computed against a different set of months. It
-        used to exist only on the options page while that page was open; the
-        nightly sweep fills it now, and ``ranking`` is unrecorded so carrying
-        it costs no database.
+        ``ytd_eur`` is what each contract would have cost this household this
+        year so far, each month on its own card and at its own index, and it
+        is absent from a row that lacks one of them, whose ``ytd_gap`` says
+        which: ``card``, ``index``, or ``meters`` where the household's own
+        meter history does not cover the year on one set of sensors. On the
+        own row, which carries its sensor's figure, ``card`` says a
+        month of it is billed on another month's card. The figure used to
+        exist only on the options page while that page was open; the nightly
+        sweep fills it now, and ``ranking`` is unrecorded so carrying it costs
+        no database.
         """
         result = self.coordinator.daily_compare
         if result is None:
@@ -883,6 +886,7 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
                     "annual_eur": row.annual,
                     "is_own": row.is_own,
                     **({"ytd_eur": row.ytd} if row.ytd is not None else {}),
+                    **({"ytd_gap": row.ytd_gap} if row.ytd_gap else {}),
                     **({"status": row.status} if row.status else {}),
                     **({"feed_in_uncredited": True} if row.feed_in_uncredited else {}),
                     **(

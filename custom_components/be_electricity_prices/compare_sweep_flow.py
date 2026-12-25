@@ -138,8 +138,9 @@ class _SweepStepsMixin(_CompareStepsMixin):
             self._sweep["ran_at"] = stored.ran_at
             self._sweep["basis"] = stored.basis
             # The scheduled run fills the year-to-date column itself, so a
-            # ranking that already carries one is not offered the pass again.
-            if any(row.ytd is not None for row in stored.current_rows):
+            # ranking that already carries one, or says why a row has none,
+            # is not offered the pass again.
+            if any(row.ytd is not None or row.ytd_gap for row in stored.current_rows):
                 self._sweep["ytd_done"] = True
             return await self.async_step_compare_all_result()
         self._sweep_task = None

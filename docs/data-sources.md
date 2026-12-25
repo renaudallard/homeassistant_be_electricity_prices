@@ -1236,8 +1236,8 @@ their month means on carry those curves (`_detached_spot_view`,
 nothing holds the blend the quote falls back to the plain arithmetic mean, the
 same answer an entry with no profile at all gets, and says so: the one-off
 quote's note names the card and the ranking tags its row `NO PROFILE`
-(`profile_missing`). Its year to date is then weighted on the household's own
-curve, where the entry holds one. The dialog never downloads; the nightly
+(`profile_missing`). Its year to date is left out where a month of it is still
+to settle on that curve (`_index_held`, `compare_year.py`). The dialog never downloads; the nightly
 ranking fetches every blend, one download for all of them, before it prices,
 and never twice inside the refresh window. It does so only for an entry with a day-ahead source:
 without one no month index is resolved whatever curve is held, so a row is never
@@ -1245,9 +1245,9 @@ tagged for a missing profile there; the page says once that every
 month-indexed feed-in is credited at its printed figure (`IndexGaps`,
 `compare_table.py`).
 
-All four `_compute_current_year_cost` call sites of the comparison pages
-(`compare_engine.py`, `compare_placeholders.py`) pass it, the household's own
-rows included, where it says the same thing as the default it would fall back
+Both `_compute_current_year_cost` call sites of the comparison pages
+(`compare_year.py`) pass it, the household's own
+row included, where it says the same thing as the default it would fall back
 to. That uniformity is the guard:
 `test_every_compare_year_to_date_call_passes_the_profiles` reads the source and
 holds every call to the list, and it is what caught the one-off quote page still

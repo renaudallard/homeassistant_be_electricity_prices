@@ -34,7 +34,7 @@ the result page prints them; none of it decides anything on its own.
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
@@ -65,6 +65,7 @@ from .const import (
     MEASURED_FULL_YEAR_DAYS,
     METER_MONO,
     SOLAR_REGIME_COMPENSATION,
+    SOLAR_REGIME_INJECTION,
     SOLAR_REGIME_NONE,
 )
 from .injection import _injection_bakes_to_month_mean, _injection_needs_spot
@@ -289,48 +290,11 @@ def _effective_regime(current: Mapping[str, Any], compare: Mapping[str, Any]) ->
     return str(compare.get(CONF_SOLAR_REGIME, stored))
 
 
-def _months_billed(start: date, today: date) -> float:
-    """Months' worth of a MONTHLY fee billed over ``[start, today]``.
-
-    Each month contributes the fraction of itself that falls inside the
-    window, which is what ``_ytd_prosumer`` sums per month for the compare
-    page's prosumer leg. Counting whole elapsed months instead was equivalent
-    while every window began on 1 January; it is not once a window can begin
-    mid-month.
-    """
-    return sum(days / length for _, days, length in _window_months(start, today))
-
-
-def _window_peak_kw(
-    monthly_peaks: Mapping[str, float], peak_kw: float, start: date, today: date
-) -> float:
-    """The billed peak over ``[start, today]`` as one figure, each day on its
-    month's own (``monthly_peaks``, ``peak_kw`` where it holds none): what
-    the own row's walk bills the window on, for a year-to-date quote that
-    takes a single peak to sit beside it."""
-    if not monthly_peaks or start > today:
-        return peak_kw
-    weighted = sum(
-        days * monthly_peaks.get(first.isoformat(), peak_kw)
-        for first, days, _ in _window_months(start, today)
-    )
-    return weighted / ((today - start).days + 1)
-
-
-def _window_months(start: date, today: date) -> Iterator[tuple[date, int, int]]:
-    """Each month ``[start, today]`` touches: its first day, its days inside
-    the window and its length."""
-    cur = start
-    while cur <= today:
-        first = date(cur.year, cur.month, 1)
-        next_first = (
-            date(cur.year + 1, 1, 1)
-            if cur.month == 12
-            else date(cur.year, cur.month + 1, 1)
-        )
-        billed_to = min(next_first - timedelta(days=1), today)
-        yield first, (billed_to - cur).days + 1, (next_first - first).days
-        cur = next_first
+def _sells_export(hh: Any) -> bool:
+    """Whether the household sells its export at the card's feed-in price:
+    on the injection tariff and with some measured. Netted under
+    compensation, or with none, no feed-in figure moves its bill."""
+    return bool(hh.regime == SOLAR_REGIME_INJECTION and hh.rolling_inj_kwh > 0)
 
 
 def _target_dso_mode(kind: str, dso_mode: str) -> str:
@@ -691,10 +655,8 @@ class _HouseholdQuote:
     dso_mode: str
     peak_kw: float
     # Each closed month's own billed peak (``_billed_peaks_by_month``), which
-    # the year-to-date walks bill, and their mean over the window's days,
-    # which the year-to-date quote takes, so every row bills the sensor's.
+    # the year-to-date walks bill, so every row bills the sensor's.
     monthly_peaks: Mapping[str, float]
-    ytd_peak_kw: float
     stored_regime: str
     regime: str
     quote_entry: Any
@@ -704,15 +666,11 @@ class _HouseholdQuote:
     # First day the year-to-date covers: 1 January, or the contract start
     # date on an entry that bills its year-to-date from there.
     ytd_from: date
-    fee_proration: float
-    month_proration: float
     spot_dict: dict[datetime, float]
-    current_kind: str
     avg_spot: float | None
     compare_spot_injection: bool
     ytd_kwh: float | None
     rolling_inj_kwh: float
-    ytd_inj_kwh: float
     annual_kwh: float
     volumes_typed: bool
     placeholders: dict[str, str]

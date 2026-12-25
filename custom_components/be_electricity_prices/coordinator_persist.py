@@ -889,6 +889,7 @@ def _daily_compare_to_dict(result: Any) -> dict[str, Any]:
                 "profile_missing": row.profile_missing,
                 "day_ahead_missing": row.day_ahead_missing,
                 "dynamic": row.dynamic,
+                "ytd_gap": row.ytd_gap,
             }
             for row in result.rows
         ],
@@ -940,6 +941,7 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
         if not isinstance(raw, dict):
             return None
         label, annual = raw.get("label"), raw.get("annual")
+        gap = raw.get("ytd_gap")
         ytd, status, is_own = raw.get("ytd"), raw.get("status", ""), raw.get("is_own")
         if not isinstance(label, str) or not isinstance(status, str):
             return None
@@ -965,6 +967,7 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
                 profile_missing=raw.get("profile_missing") is True,
                 day_ahead_missing=raw.get("day_ahead_missing") is True,
                 dynamic=raw.get("dynamic") is True,
+                ytd_gap=gap if isinstance(gap, str) else "",
             )
         )
     return DailyCompare(

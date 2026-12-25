@@ -1650,28 +1650,11 @@ The per-slot TOU triplet is never clamped. No card ships both a triplet and a
 floor, and `tests/test_custom.py` pins that rather than the pricing code
 carrying a branch that cannot run.
 
-The compare page's simple model, the one it falls back to when a side keeps
-no archive, a spot-priced side has no day-ahead for the window, or the archive
-engine throws, carries the welcome credit on its year-to-date rows too
-(`_ytd_welcome_credit`, `compare_quote.py`). Scoped to the window rather than the
-year the annual rows quote, with the standing charge in the eligible base
-prorated the way the bill beside it prorates it. A candidate's credit runs from
-the day the own contract's does (`credited_from`), as if it signed the card when the
-household signed its contract (`cohort._signed_as`), which is how
-the engine credits it; started on the day of the quote, it accrued one day of
-the window. The own contract quoted on another meter or regime is credited off
-the card it was signed on, as its annual row is, both on the page's own answer
-about direct debit where the entry holds none. Off today's, a Frank JN
-contract of January 2026, whose card pays 35 EUR after the first year, read
-26 EUR too low by Christmas: December's spreads its 27,96 EUR over the year. A
-percentage comes off the kWh the window drew, as in the engine,
-spread evenly over its days since this model holds none by the day, and not off
-the days' share of an estimated year: on 1 March that took a home that heats
-electrically for one that draws the same every month. It carried none at all, so a row
-the engine priced included a credit and the same row from the fallback did not,
-beside annual figures that always do:
+Every annual bill the comparison pages draw carries a welcome credit, or a row
+of one contract is quoted net beside another at its full price:
 `test_every_compare_annual_bill_carries_a_welcome_credit` reads the source and
-holds every call to it.
+holds every call to it. Their year-to-date rows are the sensor's own walk
+(`compare_year.py`), which credits it itself.
 
 When the compare page has no measured export shape it falls back to weighting
 each slot by how long it is active, and those durations are counted off

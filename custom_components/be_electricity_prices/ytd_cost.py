@@ -377,12 +377,12 @@ async def _compute_current_year_cost(
     # Dispatch on the EFFECTIVE energy leg. A variable contract with a start
     # date re-prices its signing cohort to a SpotMonthlyRates leg, which bills
     # on the monthly-mean hourly path rather than the variable static daily
-    # path. _cohort_legs leaves the energy leg None for the compare flow, so
-    # the current card's kind stands, and for a contract without a start
-    # date unless its card is month indexed and the entry has a key: that
-    # card is re-priced on the monthly mean too (_month_indexed_leg). The
-    # per-month walk resolves the same cohort leg through
-    # _effective_snapshot_for_month, so dispatch and per-month pricing agree.
+    # path. So does a month-indexed card with no signing cohort, where the
+    # entry has a day-ahead source (_month_indexed_leg) or a comparison
+    # quotes the card (month_index_leg). _cohort_legs leaves the energy leg
+    # None for any other, and the current card's kind stands. The per-month
+    # walk resolves the same cohort leg through _effective_snapshot_for_month,
+    # so dispatch and per-month pricing agree.
     cohort = await _cohort_legs(
         hass, session, extractor, contract, region, entry, snapshot
     )

@@ -57,13 +57,11 @@ from .compare_inputs import (
     _keyless_stale_spots,
     _label_for_contract,
     _label_for_supplier,
-    _months_billed,
     _on_running_index,
     _quote_entry,
     _spots_cover,
     _spots_cover_a_year,
     _target_dso_mode,
-    _window_peak_kw,
 )
 from .compare_quote import (
     _annual_volume,
@@ -255,8 +253,9 @@ class _HouseholdMixin:
         (``_keyless_stale_spots``): the month mean the household's sides bill
         (``compare_spots._household_spots``), the register indices a quote is
         rebuilt on and the days a candidate's index is read off, one fetch for
-        all, so they cannot part. From ``first`` where given, the first day of
-        the quarter for a card indexed on it.
+        all, so they cannot part. From ``first`` where given: the first day of
+        the quarter for a card indexed on it, or of the month before for a
+        year to date (``compare_year._YearMixin.quoted_year``).
 
         Beside ``window``, the page's day-ahead, the hours its month mean
         merges in (``_billable_spots``), which every caller hands in."""
@@ -486,14 +485,10 @@ class _HouseholdMixin:
         now_utc = dt_util.utcnow()
         today_local = dt_util.now().date()
         # The same window current_year_cost accumulates over: 1 January, or the
-        # contract start date on an entry that bills from it. The archive path
-        # below runs _compute_current_year_cost, which resolves this itself off
-        # entry.data, so reading it here is what keeps the simple model, and
-        # the kWh figure printed beside both: telling the same story as the
-        # sensor on the page rather than a January one. After a recorded switch
-        # it opens where the earliest contract began billing, which the entry's
-        # own settings no longer say, so the quoted side, the kWh read and every
-        # ranking candidate cover the same days as the own row.
+        # contract start date on an entry that bills from it. After a recorded
+        # switch it opens where the earliest contract began billing, which the
+        # entry's own settings no longer say, so the quoted side, the kWh read
+        # and every ranking candidate cover the same days as the own row.
         ytd_from = billed_from(
             current, ytd_window_start(self.config_entry, today_local), today_local
         )
@@ -501,23 +496,6 @@ class _HouseholdMixin:
         # local midnight, so the window is end-inclusive and today counts. The
         # old arithmetic read 366 buckets under a "365 days" label.
         year_ago = today_local - timedelta(days=MEASURED_FULL_YEAR_DAYS - 1)
-        # Inclusive of today: leap years -> 366. Computed off 1 January whatever
-        # the window is: it is the denominator of an ANNUAL fee, so it stays a
-        # year even when only part of one has been billed.
-        days_in_year = (
-            date(today_local.year + 1, 1, 1) - date(today_local.year, 1, 1)
-        ).days
-        days_elapsed = (today_local - ytd_from).days + 1
-        fee_proration = days_elapsed / days_in_year
-        # The prosumer fee is billed per month in the live sensor and
-        # backfill (each month's charge prorated by its OWN days), not by the
-        # uniform days_in_year fraction, so mirror that: sum each month's
-        # billed days over its own length. _ytd_prosumer sums exactly this,
-        # and summing it rather than counting whole months is what carries a
-        # window that starts mid-month. The capacity tariff is billed per day
-        # of the year (#203), which fee_proration already counts.
-        month_proration = _months_billed(ytd_from, today_local)
-        ytd_peak_kw = _window_peak_kw(monthly_peaks, peak_kw, ytd_from, today_local)
         spot_dict: dict[datetime, float] = (
             dict(coord._spot_cache) if coord._spot_cache else {}
         )
@@ -732,9 +710,9 @@ class _HouseholdMixin:
         # resolves and the coordinator splices on every tick. Reading
         # coord._snapshot here compared the alternative against today's
         # published card instead, so the quoted delta was wrong for exactly the
-        # users the start-date feature exists for. _cohort_legs overrides
-        # nothing for a contract that is not the entry's own, so it can never
-        # touch the other side.
+        # users the start-date feature exists for. The other side signed
+        # nothing and is spliced on nothing here: its page puts it on the
+        # running month's index (_on_running_month).
         #
         # Kept before the cohort splice, for two readers. The feed-in credit
         # asks the raw card's energy kind whether the CREDIT rides a month
@@ -889,7 +867,6 @@ class _HouseholdMixin:
             dso_mode=dso_mode,
             peak_kw=peak_kw,
             monthly_peaks=monthly_peaks,
-            ytd_peak_kw=ytd_peak_kw,
             stored_regime=stored_regime,
             regime=regime,
             quote_entry=quote_entry,
@@ -897,15 +874,11 @@ class _HouseholdMixin:
             now_utc=now_utc,
             today_local=today_local,
             ytd_from=ytd_from,
-            fee_proration=fee_proration,
-            month_proration=month_proration,
             spot_dict=spot_dict,
-            current_kind=current_kind,
             avg_spot=avg_spot,
             compare_spot_injection=compare_spot_injection,
             ytd_kwh=ytd_kwh,
             rolling_inj_kwh=rolling_inj_kwh,
-            ytd_inj_kwh=ytd_inj_kwh,
             annual_kwh=annual_kwh,
             volumes_typed=volumes_typed,
             placeholders=placeholders,

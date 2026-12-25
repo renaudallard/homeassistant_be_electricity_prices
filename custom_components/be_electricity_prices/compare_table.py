@@ -138,6 +138,50 @@ class IndexGaps:
         return self.load or self.solar
 
 
+# What a contract's year so far lacks where it is left out: a card of one of
+# its months, the index one settles on, or, for every contract but the
+# household's own, a meter history that covers the year.
+YTD_NO_CARD = "card"
+YTD_NO_INDEX = "index"
+YTD_METERS = "meters"
+
+_YTD_GAPS = {
+    YTD_NO_CARD: (
+        "the card of one of this year's months is in no archive, or could not "
+        "be read just now"
+    ),
+    YTD_NO_INDEX: (
+        "a month of it settles on day-ahead prices, or on a Synergrid profile, "
+        "that are not held here (an ENTSO-E key or the keyless setting brings "
+        "in the prices of the running month and quarter)"
+    ),
+    YTD_METERS: (
+        "an earlier contract this year read other meter sensors or ran on "
+        "another kind of meter (analog or digital)"
+    ),
+}
+# The two that belong to a contract, tagged on its row. The meters are the
+# household's, so the table says that once under the rows.
+_YTD_TAGS = {YTD_NO_CARD: "`NO CARD`", YTD_NO_INDEX: "`NO INDEX`"}
+
+
+def _ytd_left_out(gap: str, label: str = "") -> str:
+    """Why the year to date of ``label``, a contract quoted on its own, or of
+    every other contract, is left out, for a page's note."""
+    whose = f"{label}'s" if label else "the alternatives'"
+    return f"{whose} year to date is left out, as {_YTD_GAPS[gap]}"
+
+
+def _own_year_on_stand_in() -> str:
+    """Said where a month of the household's own year is billed on another
+    month's card for want of its own (``compare_year._YearMixin.own_year``)."""
+    return (
+        "your own contract's card of one of this year's months is in no "
+        "archive, or could not be read just now, so your own year to date "
+        "bills that month on another card, as its sensor does"
+    )
+
+
 @dataclass(frozen=True)
 class RankedRow:
     """One line of the ranking, already priced or explicitly not.
@@ -192,6 +236,11 @@ class RankedRow:
     # The card bills each slot at the day-ahead price, so the row holds the
     # prices of the day it was ranked for a whole year.
     dynamic: bool = False
+    # What the row's year to date lacks (``YTD_NO_CARD``, ``YTD_NO_INDEX`` or
+    # ``YTD_METERS``) where the pass left it out, "" where it filled it or was
+    # not asked. Beside a figure, which is the household's own row alone,
+    # ``YTD_NO_CARD`` says a month of it is billed on another month's card.
+    ytd_gap: str = ""
 
 
 @dataclass(frozen=True)
@@ -234,7 +283,7 @@ class DailyCompare:
         are shown as this year's so far, and on 1 January the night's are not."""
         if dt_util.as_local(self.ran_at).year == dt_util.now().year:
             return self.rows
-        return tuple(replace(row, ytd=None) for row in self.rows)
+        return tuple(replace(row, ytd=None, ytd_gap="") for row in self.rows)
 
     @property
     def cheapest(self) -> RankedRow | None:
@@ -408,6 +457,8 @@ def _ranking_table(
             line += f" · {'+' if delta > 0 else ''}{_eur(delta)}"
         if row.ytd is not None:
             line += f" · YTD {_eur(row.ytd)}"
+        elif row.ytd_gap in _YTD_TAGS:
+            line += f" · YTD {_YTD_TAGS[row.ytd_gap]}"
         if row.read_by_ocr:
             line += " `OCR`"
         if row.feed_in_uncredited:
@@ -462,6 +513,19 @@ def _ranking_table(
             any(r.is_own and r.day_ahead_missing for r in priced),
             any(not r.is_own and r.day_ahead_missing for r in priced),
         )
+        out.append("")
+        out.append(f"{note[0].upper()}{note[1:]}.")
+    left_out = {row.ytd_gap for row in priced if row.ytd is None}
+    for gap, tag in _YTD_TAGS.items():
+        if gap in left_out:
+            out.append("")
+            out.append(f"{tag} no year-to-date figure: {_YTD_GAPS[gap]}.")
+    if YTD_METERS in left_out:
+        note = _ytd_left_out(YTD_METERS)
+        out.append("")
+        out.append(f"{note[0].upper()}{note[1:]}.")
+    if any(row.ytd is not None and row.ytd_gap for row in priced):
+        note = _own_year_on_stand_in()
         out.append("")
         out.append(f"{note[0].upper()}{note[1:]}.")
 

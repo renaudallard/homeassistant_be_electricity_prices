@@ -89,11 +89,9 @@ from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
 from .signing_month import credited_from
 from .welcome_credit import (
     FirstYearVolume,
-    _welcome_credit_eur,
     _year_ahead_welcome_credit,
     first_year_net_kwh,
     grants_a_welcome_credit,
-    last_credited_day,
     window_energy_rate,
 )
 
@@ -112,35 +110,23 @@ def _annual_bill(
     injection_kwh: float = 0.0,
     injection_price: float | None = None,
     export_per_kwh: float | None = None,
-    fee_proration: float = 1.0,
-    prosumer_proration: float | None = None,
     meter: Any = METER_MONO,
     include_capacity: bool = True,
     welcome_credit_eur: float = 0.0,
     register_weights: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     register_rates: RegisterRates | None = None,
 ) -> float:
-    """Estimated EUR bill for ``snapshot`` over the period that produced
-    ``consumption_kwh`` and ``injection_kwh``.
+    """Estimated EUR bill for ``snapshot`` over a year of ``consumption_kwh``
+    and ``injection_kwh``.
 
-    ``welcome_credit_eur`` is a one-off credit the period grants, subtracted
+    ``welcome_credit_eur`` is a one-off credit the year grants, subtracted
     last, after every regime's arithmetic: the card's welcome credit for a
     first subscription year (:func:`welcome_credit._year_ahead_welcome_credit`), which
-    the caller resolves because only it knows whose first year the period is.
-
-    ``fee_proration`` scales the EUR/year fee components (1.0 for a
-    full year, ``days_elapsed/days_in_year`` for YTD). ``prosumer_proration``,
-    when given, overrides that for the prosumer term only: the live sensor and
-    backfill prorate the prosumer fee per-month (each month's fee by its own
-    days), so the YTD what-if passes the same per-month factor there to keep
-    its absolute figure equal to the live ``current_year_cost`` sensor.
-    The Flanders capacity tariff needs no such override: the live sensor
-    bills it per day of the year, as ``fee_proration`` counts (#203).
+    the caller resolves because only it knows whose first year it is.
 
     ``include_capacity`` is forwarded to :func:`_annual_fees`; it exists for
     callers that want the per-kWh and fee terms without the Flanders capacity
-    charge, and both the annual estimate and the YTD what-if keep it on so
-    they match the live ``current_year_cost`` sensor.
+    charge.
 
     Solar handling honours the entry's configured regime:
 
@@ -166,23 +152,7 @@ def _annual_bill(
       subtracted from the cost and can drive the bill negative when
       injection income exceeds consumption + fees.
     """
-    fees = (
-        _annual_fees(snapshot, entry, peak_kw, meter, include_capacity) * fee_proration
-    )
-    if prosumer_proration is not None:
-        # _annual_fees prorated the prosumer term uniformly by fee_proration;
-        # swap in the per-month proration the live sensor and backfill use so
-        # the YTD absolute matches. The delta is zero for a non-compensation
-        # entry (prosumer fee is 0 there).
-        #
-        # ``prosumer_proration`` counts MONTHS (0..12) while ``fee_proration``
-        # is a fraction of a year (0..1), so it has to be divided by 12 before
-        # the two can be subtracted. Without that the correction multiplied an
-        # already-annual fee by a month count and quoted the prosumer term 12x
-        # over on every date. No test caught it because the options-flow stub
-        # DSO publishes no prosumer rate, which zeroes the whole term.
-        prosumer_annual = 12.0 * _compute_prosumer(snapshot, entry)
-        fees += prosumer_annual * (prosumer_proration / 12.0 - fee_proration)
+    fees = _annual_fees(snapshot, entry, peak_kw, meter, include_capacity)
     regime = entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE)
     if regime == "compensation":
         # Article 81's cap on a double-flow meter, settled on the same volumes
@@ -194,7 +164,6 @@ def _annual_bill(
             consumption_kwh,
             injection_kwh,
             register_weights,
-            fee_proration if prosumer_proration is None else prosumer_proration / 12.0,
         )
         if export_per_kwh is None:
             billable = max(consumption_kwh - injection_kwh, 0.0)
@@ -283,16 +252,13 @@ def _annual_network_rebate(
     consumption_kwh: float,
     injection_kwh: float,
     register_weights: tuple[tuple[float, ...], tuple[float, ...]] | None,
-    prosumer_proration: float,
 ) -> float:
-    """:func:`fees.gross_network_rebate` over a period quoted as two totals.
+    """:func:`fees.gross_network_rebate` over a year quoted as two totals.
 
     Each register's draws and export are its share of the totals, on the
     household's own shape when ``register_weights`` carries one and on the
     clock otherwise, the fallback every quote without a measured shape takes.
-    The net draws are clamped per register, as the meter forfeits them, and
-    ``prosumer_proration`` is the share of a year the prosumer tariff is
-    billed for, as the fees above prorate it.
+    The net draws are clamped per register, as the meter forfeits them.
     """
     if not bills_gross_network(entry.data):
         return 0.0
@@ -322,10 +288,8 @@ def _annual_network_rebate(
         exported = injection_kwh * inj_side / inj_total if inj_total > 0.0 else 0.0
         gross += drawn * rate
         net += max(drawn - exported, 0.0) * rate
-    prosumer = (
-        12.0
-        * _dso_prosumer_monthly_fee(snapshot.dsos.get(dso), _compensation_kva(entry))
-        * prosumer_proration
+    prosumer = 12.0 * _dso_prosumer_monthly_fee(
+        snapshot.dsos.get(dso), _compensation_kva(entry)
     )
     return gross_network_rebate(prosumer, net, gross)
 
@@ -374,103 +338,6 @@ def _grants_a_welcome_credit(snapshot: Any) -> bool:
     question is answered now, beside the leaf that has to agree with it.
     """
     return grants_a_welcome_credit(snapshot)
-
-
-def _ytd_welcome_credit(
-    snapshot: Any,
-    credited: Any,
-    start: date | None,
-    when_now: datetime,
-    dso: str,
-    region: str,
-    spot: float | None,
-    meter: Any,
-    dso_mode: Any,
-    hour_weights: dict[int, float] | None,
-    consumption_kwh: float,
-    injection_kwh: float = 0.0,
-    *,
-    annual_kwh: float,
-    regime: str,
-    window_start: date,
-    fee_proration: float,
-    annual_injection_kwh: float = 0.0,
-    day_start: int = DAY_START,
-    metered: FirstYearVolume | None = None,
-) -> float:
-    """The welcome credit the year-to-date window has already accrued.
-
-    The window-scoped sibling of :func:`_annual_welcome_credit`, for the simple
-    model the compare page falls back to when the archive engine throws. That
-    path carried no credit at all, so a row priced by the engine included one
-    and the same row priced by the fallback did not, next to annual figures
-    that always do.
-
-    Same eligible base as the annual helper, over the window rather than the
-    year: the standing charge is prorated the way the bill beside it prorates
-    it, since the cap is what these days were actually charged.
-
-    The per-kWh term is the exception and rides ``annual_kwh``, because the
-    card measures it over the first contract YEAR whatever window is being
-    shown. Passing the window's own volume here made this column disagree
-    with the annual one beside it by most of the credit. A first-year
-    feed-in bonus rides ``annual_injection_kwh`` for the same reason, and
-    ``metered``, the first year's own volume once it has closed, replaces both.
-    A percentage comes off the kWh drawn, so it rides the window's own, spread
-    evenly over its days where the first year covers a part of them.
-    """
-    if start is None or not _grants_a_welcome_credit(credited):
-        return 0.0
-    energy_per_kwh = _tou_weighted_per_kwh(
-        snapshot,
-        dso,
-        region,
-        when_now,
-        spot,
-        meter,
-        dso_mode,
-        hour_weights,
-        component="energy",
-        day_start=day_start,
-    )
-    if energy_per_kwh is None:
-        return 0.0
-    eligible = (
-        consumption_kwh * energy_per_kwh
-        + float(yearly_fixed_fee_for_meter(snapshot.energy, meter) or 0.0)
-        * fee_proration
-        + consumption_kwh * renewables_eur_per_kwh(snapshot.taxes, region)
-    )
-    # "consommation nette d'electricite", which is the volume the energy
-    # price was charged on: netted only where the meter nets it.
-    year_kwh, window_kwh = (
-        first_year_net_kwh(
-            gross,
-            consumption_kwh,
-            injection_kwh,
-            compensation=regime == SOLAR_REGIME_COMPENSATION,
-        )
-        for gross in (annual_kwh, consumption_kwh)
-    )
-    today = when_now.date()
-    first = max(start, window_start)
-    last = min(today, last_credited_day(credited, start, bonus=False))
-    return _welcome_credit_eur(
-        credited,
-        start,
-        window_start,
-        today,
-        eligible,
-        year_kwh,
-        window_energy_rate(consumption_kwh * energy_per_kwh, consumption_kwh),
-        first_year_injection_kwh=(
-            annual_injection_kwh if regime == SOLAR_REGIME_INJECTION else 0.0
-        ),
-        metered=metered,
-        drawn_kwh=window_kwh
-        * max((last - first).days + 1, 0)
-        / ((today - window_start).days + 1),
-    )
 
 
 def _annual_welcome_credit(

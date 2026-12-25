@@ -1,0 +1,784 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""The year to date of the comparison pages: another contract's months each on
+their own card and index, or no figure and what it lacks."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
+
+from custom_components.be_electricity_prices import (
+    compare_engine,
+    compare_placeholders,
+    ytd_cost,
+)
+from custom_components.be_electricity_prices.compare_table import (
+    YTD_METERS,
+    YTD_NO_CARD,
+    YTD_NO_INDEX,
+    DailyCompare,
+    RankedRow,
+    _ranking_table,
+)
+from custom_components.be_electricity_prices.compare_year import _index_held
+from custom_components.be_electricity_prices.coordinator_persist import (
+    _daily_compare_from_dict,
+    _daily_compare_to_dict,
+)
+from custom_components.be_electricity_prices.providers import get
+from custom_components.be_electricity_prices.providers._rates import (
+    DynamicRates,
+    FixedRates,
+    InjectionRates,
+    SpotMonthlyRates,
+    VariableRates,
+)
+from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
+from custom_components.be_electricity_prices.sensor import PotentialSavingSensor
+from custom_components.be_electricity_prices.snapshot_store import (
+    _month_key,
+    _monthly_snapshots,
+)
+from tests import hold_month_cards, make_entry, make_snapshot
+
+_NOW = "2026-12-23 12:00:00+01:00"
+_TODAY = date(2026, 12, 23)
+_CURVE = {(1, 1, 0): 1.0}
+
+
+def _variable(**over: Any) -> VariableRates:
+    """A variable card's energy, on 1,1 times its index plus 0,02."""
+    fields = {"current": 0.15, "formula_factor": 1.1, "formula_base": 0.02}
+    return VariableRates(**(fields | over))
+
+
+def _days(first: date, last: date) -> dict[datetime, float]:
+    """One hour of every local day from ``first`` to ``last``."""
+    return {
+        dt_util.start_of_local_day(first + timedelta(days=day)).astimezone(UTC)
+        + timedelta(hours=12): 0.08
+        for day in range((last - first).days + 1)
+    }
+
+
+class _DayAhead:
+    """What the comparison reads of a coordinator, with a source whose fetch
+    brings the days of ``source`` not held yet, and notes the first one asked
+    for and how many it brought."""
+
+    def __init__(
+        self,
+        held: Mapping[datetime, float] | None = None,
+        source: Mapping[datetime, float] | None = None,
+    ) -> None:
+        self._historical_spots = dict(held or {})
+        self._historical_spot_quarters: dict[datetime, list[float]] = {}
+        self._complete_spot_days: set[date] = set()
+        self._quarter_grid_days: set[date] = set()
+        self._spot_day_retry_at: dict[date, datetime] = {}
+        self.source = dict(source or {})
+        self.asked: list[date] = []
+        self.brought: list[int] = []
+
+    async def _ensure_historical_spots(
+        self, start: date, end: date, api_key: Any = None, *, keyless: bool = False
+    ) -> None:
+        self.asked.append(start)
+        before = len(self._historical_spots)
+        for hour, price in self.source.items():
+            day = dt_util.as_local(hour).date()
+            if start <= day <= end and day not in self._spot_day_retry_at:
+                self._historical_spots[hour] = price
+        self.brought.append(len(self._historical_spots) - before)
+
+    def quoted_rlp_weights(self, _blend: str) -> None:
+        return None
+
+    def quoted_spp_weights(self) -> None:
+        return None
+
+
+def _home(entry: Any, **over: Any) -> SimpleNamespace:
+    """What the year to date reads of a household."""
+    fields: dict[str, Any] = {
+        "spot_dict": {},
+        "today_local": dt_util.now().date(),
+        "ytd_from": date(2026, 1, 1),
+        "quote_entry": entry,
+        "peak_kw": 0.0,
+        "monthly_peaks": {},
+        "regime": "none",
+        "rolling_inj_kwh": 0.0,
+        "compare_spot_injection": False,
+    }
+    return SimpleNamespace(**(fields | over))
+
+
+async def _quoted(
+    hass: HomeAssistant,
+    entry: Any,
+    coord: _DayAhead,
+    card: SupplierSnapshot,
+    page: dict[str, Any] | None = None,
+    own: bool = False,
+    **home: Any,
+) -> tuple[float | None, str]:
+    """The year to date of Eneco's Power Flex, billed on ``card`` today."""
+    engine = compare_engine._SweepEngine(hass, entry, page or {})
+    hh = _home(entry, **home)
+    return await engine.quoted_year(
+        hh,
+        coord,
+        engine.held_day_ahead(hh, coord),
+        get("eneco"),
+        "power_flex",
+        entry,
+        "mono",
+        card,
+        card,
+        own=own,
+    )
+
+
+_FLAT = FixedRates(single=0.2)
+_DEC = (date(2026, 12, 1), date(2026, 12, 22))
+
+
+@pytest.mark.parametrize(
+    ("start", "energy", "injection", "days", "curves"),
+    [
+        # The energy leg: a price the card states bills itself.
+        (_DEC[0], _FLAT, None, None, ""),
+        (_DEC[0], VariableRates(current=0.17), None, None, ""),
+        (_DEC[0], _variable(month_indexed=True, index_realised=0.2), None, None, ""),
+        (
+            _DEC[0],
+            _variable(month_indexed=True, settled_as_stated=True),
+            None,
+            None,
+            "",
+        ),
+        # An index still open reads every day of its month, or its quarter, so
+        # far, from the first one wherever the window opens in it.
+        (_DEC[0], _variable(month_indexed=True), None, _DEC, ""),
+        (date(2026, 12, 10), _variable(month_indexed=True), None, _DEC, ""),
+        (date(2026, 12, 10), SpotMonthlyRates(factor=1.0, base=0.02), None, _DEC, ""),
+        (_DEC[0], _variable(month_indexed=True, rlp_indexed=True), None, _DEC, "load"),
+        (
+            _DEC[0],
+            _variable(quarter_indexed=True),
+            None,
+            (date(2026, 10, 1), date(2026, 12, 22)),
+            "",
+        ),
+        # A closed period reads all of itself and no more.
+        (
+            date(2026, 11, 1),
+            _variable(month_indexed=True),
+            None,
+            (date(2026, 11, 1), date(2026, 11, 30)),
+            "",
+        ),
+        (
+            date(2026, 8, 1),
+            _variable(quarter_indexed=True),
+            None,
+            (date(2026, 7, 1), date(2026, 9, 30)),
+            "",
+        ),
+        # A price per hour reads the days billed, not the whole month.
+        (
+            date(2026, 12, 10),
+            DynamicRates(factor=1.0, base=0.01),
+            None,
+            (date(2026, 12, 10), date(2026, 12, 22)),
+            "",
+        ),
+        # The feed-in.
+        (_DEC[0], _FLAT, InjectionRates(current=0.05), None, ""),
+        (_DEC[0], _FLAT, InjectionRates(current=0.05, month_indexed=True), None, ""),
+        (_DEC[0], _FLAT, InjectionRates(factor=0.9, base=-0.01), _DEC, ""),
+        (
+            _DEC[0],
+            _FLAT,
+            InjectionRates(current=0.05, factor=0.9, base=-0.01, slot_indexed=True),
+            _DEC,
+            "",
+        ),
+        (
+            date(2026, 12, 10),
+            _FLAT,
+            InjectionRates(current=0.05, factor=0.9, base=0.0, month_indexed=True),
+            _DEC,
+            "",
+        ),
+        (
+            _DEC[0],
+            _FLAT,
+            InjectionRates(current=0.05, factor=0.9, base=0.0, spp_indexed=True),
+            _DEC,
+            "solar",
+        ),
+        (
+            _DEC[0],
+            _FLAT,
+            InjectionRates(
+                current=0.05,
+                factor=0.9,
+                base=0.0,
+                month_indexed=True,
+                index_realised=0.1,
+            ),
+            None,
+            "",
+        ),
+        (
+            _DEC[0],
+            _FLAT,
+            InjectionRates(
+                peak=0.06, offpeak=0.03, spp_redistributed=True, spp_settled=True
+            ),
+            None,
+            "",
+        ),
+        # A credit of its own hour beside an energy settled on the month.
+        (
+            _DEC[0],
+            _variable(month_indexed=True, index_realised=0.2),
+            InjectionRates(factor=0.9, base=-0.01),
+            _DEC,
+            "",
+        ),
+    ],
+)
+def test_a_month_is_billed_on_what_its_card_names(
+    start: date,
+    energy: Any,
+    injection: InjectionRates | None,
+    days: tuple[date, date] | None,
+    curves: str,
+) -> None:
+    """``days`` are the ones the month cannot do without, and no other: with
+    them it is billed, with the first or the last of them missing it is not.
+    The index a card names by a Synergrid curve takes that curve too."""
+    card = make_snapshot(energy=energy, injection=injection)
+    held = {} if days is None else _days(*days)
+    load = _CURVE if "load" in curves else None
+    solar = _CURVE if "solar" in curves else None
+
+    def billed(spots: dict[datetime, float], sells: bool = True, **curve: Any) -> bool:
+        weights = {"load": load, "solar": solar} | curve
+        return _index_held(
+            card, start, _TODAY, spots, weights["load"], weights["solar"], sells=sells
+        )
+
+    assert billed(held)
+    if days is not None:
+        assert not billed({})
+        assert not billed(dict(list(held.items())[1:]))
+        assert not billed(dict(list(held.items())[:-1]))
+    if curves:
+        assert not billed(held, load=None, solar=None)
+    if injection is not None:
+        # The feed-in moves nobody's bill who does not sell it.
+        assert billed({}, sells=False) or energy is not _FLAT
+
+
+@pytest.mark.parametrize(
+    ("energy", "injection"),
+    [
+        # An index named and no formula printed to put on it.
+        (VariableRates(current=0.17, rlp_indexed=True), None),
+        # Figures per register at the quarter before's indices.
+        (_FLAT, InjectionRates(peak=0.06, offpeak=0.03, spp_redistributed=True)),
+    ],
+)
+def test_no_day_ahead_bills_a_card_that_does_not_say_how(
+    energy: Any, injection: InjectionRates | None
+) -> None:
+    card = make_snapshot(energy=energy, injection=injection)
+    everything = _days(date(2026, 1, 1), _TODAY)
+    assert not _index_held(
+        card, _DEC[0], _TODAY, everything, _CURVE, _CURVE, sells=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("now", "since", "card", "home", "asked"),
+    [
+        # What November settled at is on the card of December, which may not
+        # be out yet, so a month's index is read from the month before.
+        (_NOW, None, {"month_indexed": True}, {}, date(2026, 11, 1)),
+        (
+            "2026-12-02 12:00:00+01:00",
+            None,
+            {"month_indexed": True},
+            {},
+            date(2026, 11, 1),
+        ),
+        (_NOW, None, {"quarter_indexed": True}, {}, date(2026, 10, 1)),
+        (
+            "2026-10-10 12:00:00+02:00",
+            None,
+            {"quarter_indexed": True},
+            {},
+            date(2026, 7, 1),
+        ),
+        # Not past the window: last year is on no row.
+        (
+            "2026-01-10 12:00:00+01:00",
+            None,
+            {"month_indexed": True},
+            {},
+            date(2026, 1, 1),
+        ),
+        (_NOW, date(2026, 12, 10), {"month_indexed": True}, {}, date(2026, 12, 1)),
+        # A price the card states takes no day-ahead, nor does a feed-in index
+        # beside it where the household sells nothing.
+        (_NOW, None, {}, {}, None),
+        (_NOW, None, {"month_indexed": True, "settled_as_stated": True}, {}, None),
+        (_NOW, None, {"feed_in": True}, {}, None),
+        (
+            _NOW,
+            None,
+            {"feed_in": True},
+            {"regime": "injection", "rolling_inj_kwh": 900.0},
+            date(2026, 11, 1),
+        ),
+    ],
+)
+async def test_the_page_reads_the_days_a_month_not_settled_yet_takes(
+    hass: HomeAssistant,
+    freezer: Any,
+    now: str,
+    since: date | None,
+    card: dict[str, bool],
+    home: dict[str, Any],
+    asked: date | None,
+) -> None:
+    """The running month, or quarter, and the month before it, in one fetch
+    with the page's own source and into a copy of the household's day-ahead.
+    With no source the row stays empty where it needs them."""
+    freezer.move_to(now)
+    today = dt_util.now().date()
+    opens = since or date(2026, 1, 1)
+    feed_in = card.pop("feed_in", False)
+    priced = make_snapshot(
+        energy=_variable(**card),
+        injection=InjectionRates(current=0.05, factor=0.9, base=0.0, month_indexed=True)
+        if feed_in
+        else None,
+    )
+    settled = make_snapshot(energy=_variable(month_indexed=True, index_realised=0.1))
+    # Every closed month but the last, or but the last quarter, is settled.
+    hold_month_cards(hass, "eneco", "power_flex", settled, range(1, today.month))
+    entry = make_entry(solar_regime=home.get("regime", "none"))
+    source = _days(date(2026, 1, 1), today)
+    bill = AsyncMock(return_value=700.0)
+    with patch.object(ytd_cost, "_compute_current_year_cost", bill):
+        for page in ({"api_key": "typed"}, {"keyless_spots": True}):
+            coord = _DayAhead(source=source)
+            year = await _quoted(
+                hass, entry, coord, priced, page, ytd_from=opens, **home
+            )
+            assert year == (700.0, "")
+            assert coord.asked == ([] if asked is None else [asked])
+            assert coord._historical_spots == {}
+        without = await _quoted(
+            hass, entry, _DayAhead(source=source), priced, ytd_from=opens, **home
+        )
+    assert without == ((700.0, "") if asked is None else (None, YTD_NO_INDEX))
+
+
+async def test_another_contract_s_year_is_what_a_home_on_it_pays(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The bill of a household on the contract with a source of its own: the
+    month its supplier settled at that value, the others at their own index,
+    though the entry quoting it has no source, only a key typed on the page.
+    The rate its cards print, worked at an earlier index, is on no month."""
+    freezer.move_to("2026-03-20 12:00:00+01:00")
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    now = dt_util.utcnow()
+    price = {1: 0.30, 2: 0.18, 3: 0.09}
+    spots = {
+        hour: price[dt_util.as_local(hour).month] + 0.001 * hour.hour
+        for hour in (first + timedelta(hours=past) for past in range(24 * 79))
+    }
+
+    async def deltas(
+        _hass: HomeAssistant, _entity: str, start: date, end: date, period: str
+    ) -> list[tuple[datetime, float]]:
+        hours = 1 if period == "hour" else 24
+        slot = dt_util.start_of_local_day(start).astimezone(UTC)
+        stop = dt_util.start_of_local_day(end + timedelta(days=1)).astimezone(UTC)
+        rows = []
+        while slot < min(stop, now):
+            rows.append((slot, 0.4 * hours))
+            slot += timedelta(hours=hours)
+        return rows
+
+    card = make_snapshot(energy=_variable(month_indexed=True, yearly_fixed_fee=60.0))
+    # A settled card carries the rate at the index its month closed at.
+    settled = make_snapshot(
+        energy=_variable(
+            current=1.1 * 0.29 + 0.02,
+            month_indexed=True,
+            yearly_fixed_fee=60.0,
+            index_realised=0.29,
+        )
+    )
+    hold_month_cards(hass, "eneco", "power_flex", settled, (1, 2))
+    february = _month_key("eneco", "power_flex", "wallonia", date(2026, 2, 1))
+    _monthly_snapshots(hass)[february] = card
+    wired: dict[str, Any] = {"consumption_kwh": "sensor.cons", "solar_regime": "none"}
+    on_it = make_entry(contract="power_flex", api_key="k", **wired)
+    base = "custom_components.be_electricity_prices.energy_meters"
+    with (
+        patch(f"{base}._recorder_deltas", new=deltas),
+        patch(f"{base}._live_today_kwh", new=AsyncMock(return_value=None)),
+    ):
+        coord = _DayAhead(source=spots)
+        quoted, gap = await _quoted(
+            hass,
+            make_entry(contract="power_fix_one", **wired),
+            coord,
+            card,
+            {"api_key": "typed"},
+        )
+        billed = await ytd_cost._compute_current_year_cost(
+            hass,
+            async_get_clientsession(hass),
+            get("eneco"),
+            card,
+            on_it,
+            historical_spots=spots,
+            billed_peak_kw=0.0,
+        )
+    assert coord.asked == [date(2026, 2, 1)]
+    assert gap == ""
+    assert quoted is not None and billed is not None
+    assert quoted == pytest.approx(billed, abs=1e-9)
+    # 31 days at 0,29, 28 at 0,18 and 0,09 since, against 0,15 on each.
+    kwh = 0.4 * 24
+    on_index = 31 * (1.1 * 0.29) + 28 * (1.1 * 0.1915) + 19.5 * (1.1 * 0.1015)
+    assert quoted > 0.02 * 78.5 * kwh + on_index * kwh
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["another", "the household's own"])
+@pytest.mark.parametrize(
+    "lacks",
+    [
+        "area today",
+        "area in every closed month",
+        "card of May",
+        "days the walk left out",
+    ],
+)
+async def test_a_year_lacking_a_card_is_left_out(
+    hass: HomeAssistant, freezer: Any, lacks: str, own: bool
+) -> None:
+    """A month standing in for another still makes a figure, 8,5% to 23,3%
+    high. The household's own contract has one whatever it lacks, as its
+    sensor does, so a quote that changes nothing reads zero."""
+    freezer.move_to(_NOW)
+    card = make_snapshot(energy=_FLAT)
+    elsewhere = make_snapshot(energy=_FLAT, dsos={"aieg": card.dsos["ores"]})
+    hold_month_cards(
+        hass,
+        "eneco",
+        "power_flex",
+        elsewhere if "closed" in lacks else card,
+        {*range(1, 12)} - ({5} if "May" in lacks else set()),
+    )
+
+    async def walk(*_args: Any, breakdown: dict[str, float], **_kw: Any) -> float:
+        left_out = 31.0 if "walk" in lacks else 0.0
+        breakdown |= {"days_seen": 357.0, "days_priced": 357.0 - left_out}
+        return 700.0
+
+    with patch.object(ytd_cost, "_compute_current_year_cost", walk):
+        year = await _quoted(
+            hass,
+            make_entry(solar_regime="none"),
+            _DayAhead(),
+            elsewhere if lacks == "area today" else card,
+            own=own,
+        )
+    assert year == ((700.0, "") if own else (None, YTD_NO_CARD))
+
+
+@pytest.mark.parametrize("source", ["none", "held", "typed on the page"])
+async def test_the_household_s_own_year_is_left_out_without_its_feed_in(
+    hass: HomeAssistant, freezer: Any, source: str
+) -> None:
+    """A feed-in that follows the spot per slot is credited on nothing where
+    the entry holds none: the figure of its sensor lacks the whole credit, and
+    stood beside others that have theirs. Quoted with a key typed on the page
+    the contract has one, its own row still none."""
+    freezer.move_to(_NOW)
+    card = make_snapshot(energy=_FLAT, injection=InjectionRates(factor=0.9, base=-0.01))
+    wired: dict[str, Any] = {"solar_regime": "injection"}
+    if source == "held":
+        wired["api_key"] = "k"
+    entry = make_entry(contract="power_flex", **wired)
+    year = _days(date(2026, 1, 1), _TODAY)
+    coord = _DayAhead(year if source == "held" else None, year)
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, 12))
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    hh = _home(entry, raw_snapshot=card, parsed_snapshot=card, current_snapshot=card)
+    bill = AsyncMock(return_value=700.0)
+    with patch.object(ytd_cost, "_compute_current_year_cost", bill):
+        own = await engine.own_year(hh, coord)
+        quoted = await engine.quoted_year(
+            hh,
+            coord,
+            (year if source != "none" else {}, {}),
+            get("eneco"),
+            "power_flex",
+            entry,
+            "mono",
+            card,
+            card,
+            own=True,
+        )
+    left_out = (None, YTD_NO_INDEX)
+    assert own == ((700.0, "") if source == "held" else left_out)
+    assert quoted == (left_out if source == "none" else (700.0, ""))
+
+
+@pytest.mark.parametrize(
+    ("held", "source", "asked", "covered"),
+    [
+        # The year an earlier contract on the spot left up to May: the days
+        # since are read, into a copy.
+        (date(2026, 5, 3), _TODAY, True, True),
+        (_TODAY, _TODAY, False, True),
+        (None, _TODAY, True, True),
+        # A fetch cut off partway, or that brings nothing, leaves what is held.
+        (date(2026, 5, 3), date(2026, 9, 30), True, False),
+        (date(2026, 5, 3), None, True, False),
+        (None, date(2026, 9, 30), True, False),
+    ],
+)
+async def test_a_feed_in_priced_per_hour_reads_the_whole_window(
+    hass: HomeAssistant,
+    freezer: Any,
+    held: date | None,
+    source: date | None,
+    asked: bool,
+    covered: bool,
+) -> None:
+    """With the entry's own key as with a typed one: any day short of the
+    window would leave a part of the export uncredited."""
+    freezer.move_to(_NOW)
+    entry = make_entry(solar_regime="injection", api_key="k")
+    first = date(2026, 1, 1)
+    days = {} if held is None else _days(first, held)
+    coord = _DayAhead(days, None if source is None else _days(first, source))
+    page: Any = SimpleNamespace(_engine=compare_engine._SweepEngine(hass, entry, {}))
+    spots, _quarters = await compare_placeholders._PlaceholdersMixin._quoted_day_ahead(
+        page, _home(entry, compare_spot_injection=True), coord
+    )
+    assert coord.asked == ([first] if asked else [])
+    assert spots == (_days(first, _TODAY) if covered else days)
+    assert coord._historical_spots == days
+    if covered and asked:
+        assert coord.brought == [len(spots) - len(days)]
+
+
+async def test_a_typed_key_asks_again_for_the_days_an_earlier_one_missed(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """An entry with no source holds what an earlier contract's key brought,
+    and the day that key failed on waits for it to be asked again. The key
+    typed on the page is another one, and asks for every day."""
+    freezer.move_to(_NOW)
+    entry = make_entry(solar_regime="injection")
+    first = date(2026, 1, 1)
+    coord = _DayAhead(_days(first, date(2026, 5, 3)), _days(first, _TODAY))
+    coord._spot_day_retry_at[date(2026, 5, 4)] = dt_util.utcnow() + timedelta(hours=1)
+    engine = compare_engine._SweepEngine(hass, entry, {"api_key": "typed"})
+    page: Any = SimpleNamespace(_engine=engine)
+    hh = _home(entry, compare_spot_injection=True)
+    assert engine.held_day_ahead(hh, coord) == ({}, {})
+    spots, _quarters = await compare_placeholders._PlaceholdersMixin._quoted_day_ahead(
+        page, hh, coord
+    )
+    assert spots == _days(first, _TODAY)
+
+
+@pytest.mark.parametrize(
+    ("contract", "settlement", "own", "year"),
+    [
+        ("bolt_variable", None, True, (600.0, YTD_NO_CARD)),
+        ("bolt_variable", True, False, (600.0, YTD_NO_CARD)),
+        ("bolt_online", None, False, (None, YTD_NO_INDEX)),
+    ],
+)
+async def test_only_the_contract_held_is_billed_as_its_sensor_bills_it(
+    hass: HomeAssistant,
+    contract: str,
+    settlement: bool | None,
+    own: bool,
+    year: tuple[float | None, str],
+) -> None:
+    """Quoted on another settlement, the household's own contract is another
+    one, and is asked for its cards and its index like any other."""
+    held: dict[str, Any] = {
+        "supplier": "bolt",
+        "contract": "bolt_variable",
+        "region": "flanders",
+        "dso": "iverlek",
+    }
+    entry = make_entry(**held)
+    if settlement is not None:
+        held["quarter_hourly"] = settlement
+    quote = make_entry(**held)
+    engine = SimpleNamespace(
+        own_year=AsyncMock(return_value=year),
+        quoted_year=AsyncMock(return_value=(None, YTD_NO_INDEX)),
+    )
+    page: Any = SimpleNamespace(
+        hass=hass,
+        config_entry=entry,
+        _compare={"supplier": "bolt", "contract": contract},
+        _engine=engine,
+        _quoted_day_ahead=AsyncMock(return_value=({}, {})),
+    )
+    shown = {"current_ytd": "-", "compare_ytd": "-", "delta_ytd": "-"}
+    notes = await compare_placeholders._PlaceholdersMixin._year_rows(
+        page,
+        shown,
+        SimpleNamespace(today_local=_TODAY, ytd_from=date(2026, 1, 1)),
+        SimpleNamespace(),
+        quote,
+        "mono",
+        (object(), object()),
+    )
+    assert engine.quoted_year.await_args.kwargs["own"] is own
+    figure = "-" if year[0] is None else "600.00"
+    assert shown == {"current_ytd": figure, "compare_ytd": "-", "delta_ytd": "-"}
+    assert [note.split(",")[0] for note in notes] == [
+        "your own contract's year to date is left out"
+        if year[0] is None
+        else "your own contract's card of one of this year's months is in no archive",
+        "Bolt's year to date is left out",
+    ]
+
+
+def test_a_row_without_a_year_to_date_says_what_it_lacks() -> None:
+    """On its line by a tag, once under the table what the tag means, in the
+    sensor for an automation, and after a restart as before it. The meters are
+    the household's, so they are said once and tag no row."""
+    rows = (
+        RankedRow("Engie Easy Fixed", 1200.0, 900.0, is_own=True, ytd_gap=YTD_NO_CARD),
+        RankedRow("Eneco Zon & Wind Flex", 1210.0, 910.0),
+        RankedRow("OCTA+ Boost Fix", 1220.0, ytd_gap=YTD_NO_CARD),
+        RankedRow("Luminus BasicFlex", 1230.0, ytd_gap=YTD_NO_INDEX),
+        RankedRow("Bolt Online", 1240.0, ytd_gap=YTD_METERS),
+    )
+    text = _ranking_table(rows, ran_at=None, deferred=0)
+    said = {
+        row.label: next(line for line in text.splitlines() if row.label in line)
+        for row in rows
+    }
+    assert [
+        [tag in line for tag in ("`NO CARD`", "`NO INDEX`", "YTD")]
+        for line in said.values()
+    ] == [
+        [False, False, True],
+        [False, False, True],
+        [True, False, True],
+        [False, True, True],
+        [False, False, False],
+    ]
+    legends = [
+        "`NO CARD` no year-to-date figure: the card of one of",
+        "`NO INDEX` no year-to-date figure: a month of it settles on",
+        "The alternatives' year to date is left out, as an earlier contract",
+        "Your own contract's card of one of this year's months is in no",
+    ]
+    assert [text.count(legend) for legend in legends] == [1, 1, 1, 1]
+    # The own row's stand-in is no reason to tag or explain the others.
+    alone = _ranking_table(rows[:2], ran_at=None, deferred=0)
+    assert [alone.count(legend) for legend in legends] == [0, 0, 0, 1]
+    # Without a figure it says what it lacks as they do.
+    empty = replace(rows[0], ytd=None, ytd_gap=YTD_NO_INDEX)
+    text = _ranking_table((empty, rows[1]), ran_at=None, deferred=0)
+    assert "YTD `NO INDEX`" in next(
+        line for line in text.splitlines() if empty.label in line
+    )
+    assert [text.count(legend) for legend in legends] == [0, 1, 0, 0]
+
+    ran = DailyCompare(
+        rows=rows, own=1200.0, priced=5, total=5, ran_at=dt_util.utcnow()
+    )
+    kept = _daily_compare_to_dict(ran)
+    assert _daily_compare_from_dict(kept) == ran
+    # Stored by a version that did not say, or damaged.
+    del kept["rows"][2]["ytd_gap"]
+    kept["rows"][3]["ytd_gap"] = 7
+    restored = _daily_compare_from_dict(kept)
+    assert restored is not None
+    assert [row.ytd_gap for row in restored.rows] == [
+        YTD_NO_CARD,
+        "",
+        "",
+        "",
+        YTD_METERS,
+    ]
+
+    coord: Any = SimpleNamespace(
+        data=None, entry=make_entry(), daily_compare=ran, intended_unique_ids={}
+    )
+    ranking = PotentialSavingSensor(coord).extra_state_attributes["ranking"]
+    assert [row.get("ytd_gap") for row in ranking] == [
+        YTD_NO_CARD,
+        None,
+        YTD_NO_CARD,
+        YTD_NO_INDEX,
+        YTD_METERS,
+    ]
+    # Last night's reasons are about last year.
+    old = DailyCompare(
+        rows=rows,
+        own=1200.0,
+        priced=5,
+        total=5,
+        ran_at=dt_util.utcnow() - timedelta(days=370),
+    )
+    assert {(row.ytd, row.ytd_gap) for row in old.current_rows} == {(None, "")}

@@ -68,7 +68,7 @@ from custom_components.be_electricity_prices.snapshot_store import (
     _month_key,
     _monthly_snapshots,
 )
-from tests import make_entry
+from tests import hold_month_cards, make_entry
 from tests.test_options_flow import _real_coordinator, _stub_snapshot
 
 _EVENING = {
@@ -78,16 +78,19 @@ _EVENING = {
 }
 
 
-def _month() -> dict[datetime, float]:
-    """1 to 20 September, dear at 19:00 and cheap otherwise, so the load
-    weighting and the plain mean are far apart."""
-    first = dt_util.start_of_local_day(date(2026, 9, 1)).astimezone(UTC)
-    today = dt_util.start_of_local_day(date(2026, 9, 20)).astimezone(UTC)
+def _month(
+    since: date = date(2026, 9, 1), today: date = date(2026, 9, 20)
+) -> dict[datetime, float]:
+    """The day-ahead from ``since`` to the day before ``today``, dear at 19:00
+    and cheap otherwise, so the load weighting and the plain mean are far
+    apart."""
+    first = dt_util.start_of_local_day(since).astimezone(UTC)
+    last = dt_util.start_of_local_day(today).astimezone(UTC)
     return {
         first + timedelta(hours=h): (
             0.30 if dt_util.as_local(first + timedelta(hours=h)).hour == 19 else 0.05
         )
-        for h in range(int((today - first).total_seconds() // 3600))
+        for h in range(int((last - first).total_seconds() // 3600))
     }
 
 
@@ -584,7 +587,7 @@ async def test_the_one_off_quote_says_once_that_there_is_no_day_ahead(
     note = p["card_note"]
     assert note.count("without a day-ahead source") == 1
     assert "Eneco's feed-in" not in note
-    assert note.endswith("your own contract's included")
+    assert "your own contract's included" in note
     # An own feed-in fixed for the term is credited as its card says, so the
     # note names only the others when the quoted card is month-indexed.
     own = replace(card, injection=InjectionRates(current=0.05))
@@ -601,7 +604,7 @@ async def test_the_one_off_quote_says_once_that_there_is_no_day_ahead(
         )
     note = p["card_note"]
     assert note.count("without a day-ahead source") == 1
-    assert "your own contract" not in note
+    assert "your own contract's included" not in note
 
 
 async def test_a_key_typed_on_the_page_says_the_own_feed_in_stays_printed(
@@ -726,6 +729,8 @@ async def test_the_year_to_date_of_a_quoted_card_reads_the_installation_s_curve(
             factor=1.0, base=0.0, rlp_indexed=True, rlp_blend="columns"
         ),
     )
+    hold_month_cards(hass, "mega", "mega_smart_flex", target, range(1, 9))
+    coord._historical_spots = _month(date(2026, 1, 1))
     walked: list[Any] = []
 
     async def walk(*_a: Any, rlp_index_weights: Any = None, **_k: Any) -> float:
@@ -774,6 +779,7 @@ async def test_a_quoted_month_is_weighted_on_the_profile_its_card_named(
     entry = make_entry(supplier=supplier, contract=contract, api_key="key")
     entry.add_to_hass(hass)
     coord = _real_coordinator(hass, entry, _stub_snapshot(supplier, contract, 0.18))
+    coord._historical_spots = _month(date(2026, 1, 1), date(2026, 12, 20))
     coord._walk_rlp_blend = own_walk
     if own_walk is not None:
         coord._rlp_blend_weights = {own_walk: _EVENING}
@@ -796,6 +802,8 @@ async def test_a_quoted_month_is_weighted_on_the_profile_its_card_named(
                 card,
                 energy=VariableRates(
                     current=0.2,
+                    formula_factor=1.0,
+                    formula_base=0.0,
                     month_indexed=True,
                     rlp_indexed=True,
                     rlp_blend="columns",
@@ -844,9 +852,15 @@ async def test_another_settlement_of_the_own_card_takes_the_curve_it_names(
     card = replace(
         _stub_snapshot("bolt", "bolt_variable", 0.18),
         energy=VariableRates(
-            current=0.2, quarter_indexed=True, rlp_indexed=True, rlp_blend="columns"
+            current=0.2,
+            formula_factor=1.0,
+            formula_base=0.0,
+            quarter_indexed=True,
+            rlp_indexed=True,
+            rlp_blend="columns",
         ),
     )
+    hold_month_cards(hass, "bolt", "bolt_variable", card, range(1, 10))
     coord = _real_coordinator(hass, entry, card)
     first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
     coord._historical_spots = {
@@ -876,7 +890,7 @@ async def test_the_ranking_s_year_to_date_reads_the_installation_s_curve(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """The same on the ranking's year-to-date column."""
-    from custom_components.be_electricity_prices import snapshot_months, ytd_cost
+    from custom_components.be_electricity_prices import ytd_cost
     from custom_components.be_electricity_prices.compare_engine import (
         _sweep_rows,
         _SweepEngine,
@@ -895,6 +909,8 @@ async def test_the_ranking_s_year_to_date_reads_the_installation_s_curve(
             factor=1.0, base=0.0, rlp_indexed=True, rlp_blend="columns"
         ),
     )
+    hold_month_cards(hass, "mega", "mega_smart_flex", card, range(1, 9))
+    coord._historical_spots = _month(date(2026, 1, 1))
     label = _candidate_label("mega", "mega_smart_flex", False)
     _sweep_rows(hass, entry.entry_id, "wallonia")[
         ("wallonia", "mega", "mega_smart_flex")
@@ -914,14 +930,7 @@ async def test_the_ranking_s_year_to_date_reads_the_installation_s_curve(
         walked.append(rlp_index_weights)
         return 100.0
 
-    months = {(2026, m) for m in range(1, 9)}
-    with (
-        patch.object(ytd_cost, "_compute_current_year_cost", walk),
-        patch.object(snapshot_months, "_snapshot_for_month", AsyncMock()),
-        patch.object(
-            snapshot_months, "archived_months_present", lambda *_a: set(months)
-        ),
-    ):
+    with patch.object(ytd_cost, "_compute_current_year_cost", walk):
         rows = await _SweepEngine(hass, entry, {}).fill_ytd_column(sweep, coord)
     assert walked == [None, _EVENING]
     assert [row.ytd for row in rows] == [100.0, 100.0]
