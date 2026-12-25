@@ -34,7 +34,6 @@ code, and how they are shown is somebody else's job.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from dataclasses import replace
 from datetime import timedelta
@@ -162,8 +161,11 @@ class _SweepEngine(_YearMixin):
         # against it.
         own_ytd, own_gap = None, ""
         if hh.raw_snapshot is not None:
-            with contextlib.suppress(Exception):
+            own_gap = YTD_NO_CARD
+            try:
                 own_ytd, own_gap = await self.own_year(hh, coord)
+            except Exception as err:  # the other rows stand without it
+                _LOGGER.debug("the household's own year to date: %s", err)
         held = self.held_day_ahead(hh, coord)
         # A candidate replays the window on the entry's sensors, which hold
         # nothing for an earlier contract's days when they were rewired at the

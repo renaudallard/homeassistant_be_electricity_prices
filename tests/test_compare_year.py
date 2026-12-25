@@ -43,6 +43,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_electricity_prices import (
     compare_engine,
     compare_placeholders,
+    contract_periods,
     snapshot_months,
     ytd_cost,
 )
@@ -52,6 +53,7 @@ from custom_components.be_electricity_prices.compare_table import (
     RankedRow,
     _ranking_table,
 )
+from custom_components.be_electricity_prices.contract_periods import PricedPeriod
 from custom_components.be_electricity_prices.coordinator_persist import (
     _daily_compare_from_dict,
     _daily_compare_to_dict,
@@ -64,7 +66,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     SpotMonthlyRates,
     VariableRates,
 )
-from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
+from custom_components.be_electricity_prices.providers.base import (
+    ExtractorError,
+    SupplierSnapshot,
+)
 from custom_components.be_electricity_prices.sensor import PotentialSavingSensor
 from custom_components.be_electricity_prices.snapshot_store import (
     _month_key,
@@ -747,6 +752,76 @@ async def test_the_own_year_names_a_missing_card_before_a_missing_index(
     assert own == (None, YTD_NO_INDEX)
 
 
+@pytest.mark.parametrize(
+    ("own_months", "before", "year"),
+    [
+        (range(1, 12), [{}, {}], (900.0, "")),
+        # One of them on another month's card or index, or the own months.
+        (range(1, 12), [{}, {"gap": YTD_NO_CARD}], (900.0, YTD_NO_CARD)),
+        (range(1, 12), [{"gap": YTD_NO_INDEX}, {}], (900.0, YTD_NO_INDEX)),
+        (range(1, 11), [{"gap": YTD_NO_INDEX}, {}], (900.0, YTD_NO_CARD)),
+        # One of them short of its energy, or with no price at all.
+        (range(1, 12), [{}, {"gap": YTD_NO_INDEX, "short": True}], (None, "index")),
+        (range(1, 12), [{"cost": None}, {}], (None, YTD_NO_CARD)),
+    ],
+)
+async def test_the_own_year_answers_for_the_contracts_before_it_too(
+    hass: HomeAssistant,
+    freezer: Any,
+    own_months: Any,
+    before: list[dict[str, Any]],
+    year: tuple[float | None, str],
+) -> None:
+    """The sensor adds them, so what one of them lacks the year lacks."""
+    freezer.move_to(_NOW)
+    entry = make_entry(supplier="eneco", contract="power_flex", solar_regime="none")
+    card = make_snapshot(energy=_FLAT)
+    hold_month_cards(hass, "eneco", "power_flex", card, own_months)
+    rows = [
+        replace(
+            PricedPeriod(
+                start=date(2026, 1, 1),
+                end=date(2026, 3, 31),
+                supplier="engie",
+                contract="engie_easy_fixed",
+                cost=100.0,
+                month_cost=None,
+                stand_in=False,
+            ),
+            **lacks,
+        )
+        for lacks in before
+    ]
+    with patch.object(
+        contract_periods, "previous_as_quoted", AsyncMock(return_value=rows)
+    ):
+        own, _quoted_as_held = await _own(hass, entry, _DayAhead(), card, {})
+    assert own == year
+
+
+async def test_an_own_year_that_cannot_be_made_says_so(hass: HomeAssistant) -> None:
+    """It fell to a dash with nothing said, beside rows that each say why."""
+    entry = make_entry(supplier="eneco", contract="power_flex")
+    engine = compare_engine._SweepEngine(hass, entry, {})
+    failing = AsyncMock(side_effect=ExtractorError("the supplier is gone"))
+    own = RankedRow("Eneco", 1200.0, is_own=True)
+    hh = _home(entry, raw_snapshot=make_snapshot())
+    page: Any = SimpleNamespace(config_entry=entry, _engine=engine)
+    shown: dict[str, str] = {}
+    with patch.object(engine, "own_year", failing):
+        (ranked,) = await engine.fill_ytd_column(
+            {"household": hh, "rows": [own], "labels": {}}, _DayAhead()
+        )
+        notes = await compare_placeholders._PlaceholdersMixin._year_rows(
+            page, shown, hh, SimpleNamespace(), entry, "mono", None
+        )
+    assert (ranked.ytd, ranked.ytd_gap) == (None, YTD_NO_CARD)
+    assert shown == {"current_ytd": "-"}
+    assert [note.split(",")[0] for note in notes] == [
+        "your own year to date is left out"
+    ]
+
+
 async def test_a_typed_card_stands_for_every_month(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -915,7 +990,7 @@ def test_a_row_without_a_year_to_date_says_what_it_lacks() -> None:
         "Your own year to date bills at least one month on another month's",
         "Your own year to date bills at least one month at another index",
         "Your own year to date is left out, as a day or more of it settles",
-        "Your own year to date is left out, as at least one month has no card",
+        "Your own year to date is left out, as at least one month of it could",
     ]
     assert [text.count(legend) for legend in legends] == [1, 1, 1, 1, 0, 0, 0]
     # What the own row stands on is no reason to tag or explain the others.

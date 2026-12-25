@@ -678,13 +678,15 @@ such a card on the injection regime, as the backfill does for the same days,
 and the compare dialog only reads what that run left behind.
 
 The comparison pages price the household's own year the same way
-(`with_previous_contracts`): the day's pricing while they quote the household
+(`previous_as_quoted`): the day's pricing while they quote the household
 as it is, and a fresh pricing under a what-if regime or DSO mode, which has to
 reach the earlier contracts too. Both are on the entry's own day-ahead, as the
 sensor reads it: a key typed on the compare page fetches the window for the
 quoted side alone. The own row is there whatever the quoted side lacks
 (`own_year`, `compare_year.py`), an earlier contract on other meters included,
-since it is the sum the sensor publishes.
+since it is the sum the sensor publishes. Each priced row carries what its bill
+lacks (`gap`, and `short` where that is a day or more of its energy;
+`billed_gap`, `year_gaps.py`) for that row alone: the sensor bills it as it is.
 Both sides are measured from the first day the year was billed
 (`billed_from`, `contract_periods.py`): recording a switch unticks "bill from
 contract start" on the entry, whose window then opens on 1 January, while an

@@ -694,15 +694,14 @@ class _PlaceholdersMixin(OptionsFlow):
         """
         current = self.config_entry.data
         notes: list[str] = []
-        own = None
+        own, gap = None, YTD_NO_CARD
         try:
             own, gap = await self._engine.own_year(hh, coord)
         except Exception as err:  # degrade to '-'
             _LOGGER.debug("the household's own year to date: %s", err)
-        else:
-            placeholders["current_ytd"] = "-" if own is None else f"{own:.2f}"
-            if gap:
-                notes.append(_own_year_note(gap, shown=own is not None))
+        placeholders["current_ytd"] = "-" if own is None else f"{own:.2f}"
+        if gap:
+            notes.append(_own_year_note(gap, shown=own is not None))
         if quoted_card is None:
             return notes
         supplier, contract = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]

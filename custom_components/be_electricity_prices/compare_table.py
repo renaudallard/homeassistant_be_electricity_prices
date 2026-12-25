@@ -189,8 +189,9 @@ _OWN_YTD_STANDS_IN = {
 }
 _OWN_YTD_LEFT_OUT = {
     YTD_NO_CARD: (
-        "your own year to date is left out, as at least one month has no card "
-        "with a price to bill it at"
+        "your own year to date is left out, as at least one month of it could "
+        "not be billed: its card is missing, could not be read or has no price "
+        "for your home"
     ),
     YTD_NO_INDEX: (
         "your own year to date is left out, as a day or more of it settles on "

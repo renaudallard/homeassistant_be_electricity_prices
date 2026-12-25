@@ -43,7 +43,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, cast
@@ -51,6 +51,7 @@ from typing import Any, cast
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .cohort import ytd_window_start
 from .compare_inputs import _QuoteEntry
@@ -106,6 +107,7 @@ from .snapshot_resolve import (
     replaced_meter_facts,
 )
 from .spot_stats import _energy_is_rlp_indexed, _spp_weighting_enabled, spots_available
+from .year_gaps import billed_gap
 from .ytd_cost import _compute_current_year_cost
 
 _LOGGER = logging.getLogger(__name__)
@@ -137,6 +139,9 @@ class PricedPeriod:
     later in the day.
     ``read_by_ocr`` says the old supplier's card carries no text layer and
     the period was priced on the archive's reading of its pixels.
+    ``gap`` is what the bill is no exact one for want of, and ``short`` that a
+    day or more of its energy is not on it (``year_gaps.billed_gap``), for a
+    comparison setting the year against others.
     """
 
     start: date
@@ -148,6 +153,8 @@ class PricedPeriod:
     stand_in: bool
     read_failed: bool = False
     read_by_ocr: bool = False
+    gap: str = ""
+    short: bool = False
 
     @property
     def settled(self) -> bool:
@@ -195,6 +202,8 @@ def priced_to_dict(priced: PricedPeriods) -> dict[str, Any]:
                 "stand_in": row.stand_in,
                 "read_failed": row.read_failed,
                 "read_by_ocr": row.read_by_ocr,
+                "gap": row.gap,
+                "short": row.short,
             }
             for row in priced.rows
         ],
@@ -217,6 +226,8 @@ def priced_from_dict(blob: Mapping[str, Any]) -> PricedPeriods | None:
                 stand_in=bool(row["stand_in"]),
                 read_failed=bool(row.get("read_failed", False)),
                 read_by_ocr=bool(row.get("read_by_ocr", False)),
+                gap=str(row.get("gap", "")),
+                short=bool(row.get("short", False)),
             )
             for row in blob["rows"]
         )
@@ -764,6 +775,7 @@ async def price_previous_periods(
         stand_in = False
         read_failed = False
         read_by_ocr = False
+        gap, short = "", False
         try:
             (
                 proxy,
@@ -823,6 +835,7 @@ async def price_previous_periods(
                     # A month no archive holds bills its own levies on it.
                     "snapshot_raw": raw,
                 }
+                walked: dict[str, float] = {}
                 cost = await _compute_current_year_cost(
                     hass,
                     session,
@@ -831,7 +844,25 @@ async def price_previous_periods(
                     proxy,
                     window_start_override=period.start,
                     window_end=period.end,
+                    breakdown=walked,
                     **inputs,
+                )
+                index_curve = inputs["rlp_index_weights"]
+                gap, short = await billed_gap(
+                    hass,
+                    session,
+                    extractor,
+                    contract,
+                    card,
+                    proxy,
+                    walked,
+                    start=period.start,
+                    end=period.end,
+                    today=dt_util.now().date(),
+                    spots=hours or {},
+                    rlp=inputs["rlp_weights"] if index_curve is None else index_curve,
+                    solar=inputs["spp_weights"],
+                    card_raw=card if raw is None else raw,
                 )
                 if period.end >= month_start:
                     month_cost = await _compute_current_year_cost(
@@ -876,51 +907,51 @@ async def price_previous_periods(
                 stand_in=stand_in,
                 read_failed=read_failed,
                 read_by_ocr=read_by_ocr,
+                gap=gap,
+                short=short,
             )
         )
     return out
 
 
-async def with_previous_contracts(
+async def previous_as_quoted(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
     coordinator: Any,
     entry: ConfigEntry,
     quote_entry: ConfigEntry,
-    own: float | None,
     *,
     window_start: date,
     today: date,
-) -> float | None:
-    """The household's own year on the compare page, with any earlier contract.
+) -> Sequence[PricedPeriod]:
+    """The contracts held before the entry's own in the window, as the compare
+    page adds them to its own row, so that reads what the
+    ``current_year_cost`` sensor beside it reads.
 
-    ``own`` is the entry's current contract priced from the day it started
-    (``current_period_start``), and the contracts held before it in the window
-    are added so the figure reads what the ``current_year_cost`` sensor beside
-    it reads. Served from the coordinator's daily pricing while the page quotes
-    the household as it is. A what-if the page quotes both sides on, a solar
-    regime or a DSO tariff mode, has to reach the earlier contracts as well, so
-    those are priced again under it, on the entry's own day-ahead like the
-    current one, which is what the sensor reads. How the household pays is no
-    what-if: each contract keeps its own answer. ``None`` when one cannot be
-    priced.
+    Served from the coordinator's daily pricing while the page quotes the
+    household as it is. A what-if the page quotes both sides on, a solar regime
+    or a DSO tariff mode, has to reach the earlier contracts as well, so those
+    are priced again under it, on the entry's own day-ahead like the current
+    one, which is what the sensor reads. How the household pays is no what-if:
+    each contract keeps its own answer.
     """
     periods = previous_periods(entry.data, window_start, today)
-    if own is None or not periods:
-        return own
+    if not periods:
+        return ()
     overrides = {
         key: value
         for key, value in quote_entry.data.items()
         if key != CONF_DIRECT_DEBIT and entry.data.get(key) != value
     }
     month_start = today.replace(day=1)
-    if not overrides:
-        year, _month = previous_costs(
-            getattr(coordinator, "_previous_priced", None), periods, month_start
-        )
-        if year is not None:
-            return own + year
-    rows = await price_previous_periods(
+    priced: PricedPeriods | None = getattr(coordinator, "_previous_priced", None)
+    if (
+        priced is not None
+        and not overrides
+        and previous_costs(priced, periods, month_start)[0] is not None
+    ):
+        return priced.rows
+    return await price_previous_periods(
         hass,
         session,
         coordinator,
@@ -928,7 +959,3 @@ async def with_previous_contracts(
         month_start=month_start,
         overrides=overrides,
     )
-    costs = [row.cost for row in rows]
-    if any(cost is None for cost in costs):
-        return None
-    return own + sum(cost for cost in costs if cost is not None)

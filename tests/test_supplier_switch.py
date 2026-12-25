@@ -56,12 +56,12 @@ from custom_components.be_electricity_prices.contract_periods import (
     current_period_start,
     keep_settled,
     periods_key,
+    previous_as_quoted,
     previous_costs,
     previous_periods,
     previous_rows,
     priced_from_dict,
     priced_to_dict,
-    with_previous_contracts,
 )
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.coordinator_data import (
@@ -91,7 +91,13 @@ from custom_components.be_electricity_prices.providers.base import (
 )
 from custom_components.be_electricity_prices.signing_month import loyal_since
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
-from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
+from tests import (
+    hold_month_cards,
+    make_entry,
+    make_recorder,
+    make_snapshot,
+    make_stub_extractor,
+)
 from tests.harness import MockConfigEntry
 from tests.test_options_flow import _shown_values
 
@@ -988,8 +994,15 @@ def test_the_earlier_share_is_unknown_until_priced_for_these_periods() -> None:
     assert previous_costs(
         _priced([june], in_month, month=september), [june], september
     ) == (250.0, 40.0)
-    stored = priced_from_dict(priced_to_dict(priced))
-    assert stored == priced
+    assert priced_from_dict(priced_to_dict(priced)) == priced
+    lacking = _priced(
+        [period], dataclasses.replace(row, gap="index", short=True), month=september
+    )
+    blob = priced_to_dict(lacking)
+    assert priced_from_dict(blob) == lacking
+    # Stored by a version that did not ask what the bill lacks.
+    del blob["rows"][0]["gap"], blob["rows"][0]["short"]
+    assert priced_from_dict(blob) == priced
     assert priced_from_dict({"key": "x"}) is None
 
 
@@ -1491,17 +1504,27 @@ async def test_pricing_closes_each_window_on_the_day_before_the_switch(
 
 
 async def _cost_until_september(
+    hass: HomeAssistant, held: dict[str, Any], **kwargs: Any
+) -> tuple[float, bool]:
+    """What ``_priced_until_september`` priced ``held``'s contract at, and
+    whether the entry's own card stood in for it."""
+    row = await _priced_until_september(hass, held, **kwargs)
+    assert row.cost is not None
+    return row.cost, row.stand_in
+
+
+async def _priced_until_september(
     hass: HomeAssistant,
     held: dict[str, Any],
     *,
     own: Any,
     published: Any = None,
     before: tuple[dict[str, Any], ...] = (),
-) -> tuple[float, bool]:
-    """What ``held``'s contract cost from 1 January to 31 August 2026 at 10 kWh
-    a day, and whether the entry's ``own`` card stood in for it. ``published``
-    is the card its supplier has today, None where none is left anywhere, and
-    ``before`` the switches recorded before the one that ended it."""
+) -> PricedPeriod:
+    """``held``'s contract from 1 January to 31 August 2026 at 10 kWh a day.
+    ``published`` is the card its supplier has today, None where none is left
+    anywhere and the entry's ``own`` stands in, and ``before`` the switches
+    recorded before the one that ended it."""
     entry = make_entry(
         consumption_kwh="sensor.cons",
         contract_start_date="2026-09-01",
@@ -1550,8 +1573,64 @@ async def _cost_until_september(
             previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24)),
             month_start=date(2026, 9, 1),
         )
-    assert rows[0].cost is not None
-    return rows[0].cost, rows[0].stand_in
+    return rows[0]
+
+
+@pytest.mark.parametrize(
+    ("energy", "months", "published", "gap", "short"),
+    [
+        (FixedRates(single=0.30), range(1, 9), True, "", False),
+        # April on another month's card, and every month on the card of the
+        # contract that came after.
+        (FixedRates(single=0.30), {1, 2, 3, 5, 6, 7, 8}, True, "card", False),
+        (FixedRates(single=0.30), (), False, "card", False),
+        # At the rate its card prints, and with no price for any hour.
+        (
+            VariableRates(
+                current=0.15, formula_factor=1.1, formula_base=0.02, month_indexed=True
+            ),
+            range(1, 9),
+            True,
+            "index",
+            False,
+        ),
+        (DynamicRates(factor=1.0, base=0.01), range(1, 9), True, "index", True),
+    ],
+)
+async def test_an_earlier_contract_says_what_its_bill_lacks(
+    hass: HomeAssistant,
+    freezer: Any,
+    energy: Any,
+    months: Any,
+    published: bool,
+    gap: str,
+    short: bool,
+) -> None:
+    """The comparison adds it to the household's own year, where it stood
+    unsaid: a contract with cards from May on was billed on them from January."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held("eneco", "power_flex", solar_regime="none")
+    card = make_snapshot(energy=energy)
+    hold_month_cards(hass, "eneco", "power_flex", card, months)
+
+    async def deltas(
+        _h: Any, entity_id: str, first: date, last: date, period: str
+    ) -> list[tuple[datetime, float]]:
+        hours = 1 if period == "hour" else 24
+        slot = dt_util.start_of_local_day(first).astimezone(UTC)
+        stop = dt_util.start_of_local_day(last + timedelta(days=1)).astimezone(UTC)
+        rows = []
+        while entity_id == "sensor.cons" and slot < stop:
+            rows.append((slot, 0.4 * hours))
+            slot += timedelta(hours=hours)
+        return rows
+
+    with patch.object(energy_meters, "_recorder_deltas", new=deltas):
+        row = await _priced_until_september(
+            hass, held, own=card, published=card if published else None
+        )
+    assert (row.gap, row.short, row.stand_in) == (gap, short, not published)
+    assert row.cost
 
 
 async def test_a_stand_in_card_grants_the_old_contract_no_credit(
@@ -1658,7 +1737,7 @@ async def test_an_old_card_published_as_page_images_prices_on_the_archive_readin
             [period],
             month_start=date(2026, 9, 1),
         )
-    assert asked == [date(2026, 9, 1)]
+    assert asked[0] == date(2026, 9, 1)
     assert (rows[0].cost, rows[0].stand_in, rows[0].read_by_ocr) == (300.0, False, True)
     priced = PricedPeriods(
         key=periods_key([period]),
@@ -2540,17 +2619,16 @@ async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
     as_it_is = cast(ConfigEntry, _QuoteEntry(data=entry.data))
     fresh = AsyncMock(return_value=[PricedPeriod(**{**row.__dict__, "cost": 90.0})])
     with patch.object(contract_periods, "price_previous_periods", new=fresh):
-        total = await with_previous_contracts(
+        rows = await previous_as_quoted(
             hass,
             None,  # type: ignore[arg-type]
             coordinator,
             entry,
             as_it_is,
-            100.0,
             window_start=date(2026, 1, 1),
             today=date(2026, 9, 24),
         )
-        assert total == pytest.approx(350.0)
+        assert [added.cost for added in rows] == [250.0]
         assert fresh.await_count == 0, "the household as it is reads the day's pricing"
         # How it pays, asked on the page for the contract held, is no answer
         # of the ones before.
@@ -2564,17 +2642,16 @@ async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
             solar_regime="compensation",
             previous_contracts=entry.data[CONF_PREVIOUS_CONTRACTS],
         )
-        total = await with_previous_contracts(
+        rows = await previous_as_quoted(
             hass,
             None,  # type: ignore[arg-type]
             coordinator,
             entry_with_solar,
             what_if,
-            100.0,
             window_start=date(2026, 1, 1),
             today=date(2026, 9, 24),
         )
-    assert total == pytest.approx(190.0)
+    assert [added.cost for added in rows] == [90.0]
     assert fresh.await_args is not None
     assert fresh.await_args.kwargs["overrides"] == {CONF_SOLAR_REGIME: "none"}
 

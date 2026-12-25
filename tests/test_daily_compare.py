@@ -573,10 +573,15 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
         walked_from[contract] = kw.get("window_start_override")
         return 1000.0
 
-    async def _with_previous(*a: Any, **kw: Any) -> float | None:
-        own = a[5]
-        return None if own is None else own + 250.0
-
+    before = contract_periods.PricedPeriod(
+        start=date(2026, 1, 1),
+        end=date(2026, 6, 14),
+        supplier="engie",
+        contract="engie_easy_fixed",
+        cost=250.0,
+        month_cost=None,
+        stand_in=False,
+    )
     household = _year_home(entry, today, ytd_from=ytd_window_start(entry, today))
     sweep = {
         "region": "wallonia",
@@ -597,7 +602,9 @@ async def test_a_household_that_switched_supplier_keeps_its_year_to_date(
             "._compute_current_year_cost",
             _walk,
         ),
-        patch.object(contract_periods, "with_previous_contracts", _with_previous),
+        patch.object(
+            contract_periods, "previous_as_quoted", AsyncMock(return_value=[before])
+        ),
         patch.object(
             compare_engine,
             "_sweep_rows",

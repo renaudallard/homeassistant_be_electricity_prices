@@ -67,7 +67,14 @@ from .spot_stats import (
     own_day_ahead,
     quarter_start,
 )
-from .year_gaps import YTD_NO_INDEX, billed_gap, left_off, year_gaps
+from .year_gaps import (
+    YTD_NO_CARD,
+    YTD_NO_INDEX,
+    billed_gap,
+    first_of,
+    left_off,
+    year_gaps,
+)
 
 # A day-ahead cache and the quarters of its hours.
 YearSpots = tuple[dict[datetime, float], dict[datetime, list[float]]]
@@ -105,9 +112,10 @@ class _YearMixin(_HouseholdMixin):
         ``None`` where the sensor's figure is short of a day or more of its
         energy or its feed-in: a dynamic contract's months without their
         prices, or a solar home's bill with no solar in it, beside figures
-        that have theirs.
+        that have theirs. And where it has none, for an earlier contract that
+        cannot be priced.
         """
-        from .contract_periods import current_period_start, with_previous_contracts
+        from .contract_periods import current_period_start, previous_as_quoted
         from .ytd_cost import _compute_current_year_cost
 
         current = self.config_entry.data
@@ -175,7 +183,10 @@ class _YearMixin(_HouseholdMixin):
             solar=solar,
             card_raw=hh.parsed_snapshot,
         )
-        cost = await with_previous_contracts(
+        if own is None or short:
+            return None, gap or YTD_NO_CARD
+        gaps = {gap}
+        for before in await previous_as_quoted(
             self.hass,
             session,
             coord,
@@ -183,11 +194,14 @@ class _YearMixin(_HouseholdMixin):
             # Quoted as it is, the contracts before it cost what the sensor
             # adds, however this page was told the household pays.
             hh.quote_entry if hh.overridden else self.config_entry,
-            own,
             window_start=hh.ytd_from,
             today=today,
-        )
-        return None if short else cost, gap
+        ):
+            if before.cost is None or before.short:
+                return None, before.gap or YTD_NO_CARD
+            own += before.cost
+            gaps.add(before.gap)
+        return own, first_of(gaps)
 
     async def quoted_year(
         self,

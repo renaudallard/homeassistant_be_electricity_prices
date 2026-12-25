@@ -11759,11 +11759,6 @@ async def test_compare_ytd_quotes_the_target_on_the_settlement_asked(
             "._compute_current_year_cost",
             _engine,
         ),
-        patch(
-            "custom_components.be_electricity_prices.contract_periods"
-            ".with_previous_contracts",
-            AsyncMock(side_effect=lambda *a, **k: a[5]),
-        ),
     ):
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(

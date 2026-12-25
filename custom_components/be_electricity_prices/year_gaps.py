@@ -35,7 +35,7 @@ the household's own after it (:func:`billed_gap`).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -303,4 +303,10 @@ async def billed_gap(
         # An hourly walk counts the hours of a month whose card has no price
         # for the home with those that have no day-ahead.
         return (YTD_NO_CARD if gaps == {YTD_NO_CARD} else off), True
-    return next((gap for gap in (YTD_NO_CARD, YTD_NO_INDEX) if gap in gaps), ""), False
+    return first_of(gaps), False
+
+
+def first_of(gaps: Collection[str]) -> str:
+    """The one of ``gaps`` to name for a year that has several, the card
+    first, or ``""``."""
+    return next((gap for gap in (YTD_NO_CARD, YTD_NO_INDEX) if gap in gaps), "")
