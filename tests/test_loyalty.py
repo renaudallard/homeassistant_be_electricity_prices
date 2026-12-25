@@ -80,7 +80,9 @@ from custom_components.be_electricity_prices.welcome_credit import (
 from tests import fixture_text, make_entry, make_snapshot, make_stub_extractor
 from tests.test_options_flow import (
     _compare_placeholders,
+    _enter_edit_branch,
     _real_coordinator,
+    _shown_values,
     _stub_snapshot,
 )
 
@@ -476,6 +478,37 @@ async def test_the_flow_asks_a_comfy_household_how_it_pays(
             result["flow_id"], answer
         )
     assert (result["step_id"] == "direct_debit") is asked
+
+
+@pytest.mark.parametrize("answer", [True, False])
+async def test_editing_an_entry_from_before_the_question_asks_it(
+    hass: HomeAssistant, answer: bool
+) -> None:
+    """The box comes up unticked, and what is answered is stored, which is
+    what the notice sends a household there for."""
+    data = {k: v for k, v in _household().data.items() if k != "direct_debit"}
+    entry = make_entry(**data)
+    entry.add_to_hass(hass)
+    result = await _enter_edit_branch(hass, entry)
+    asked = False
+    answers: dict[str, dict[str, Any]] = {
+        "edit": {"supplier": "luminus", "region": "wallonia"},
+        "contract": {"contract": COMFY, "contract_start_date": "2024-03-10"},
+        "dso": {"dso": "ores"},
+        "meter": {"meter": "mono"},
+        "direct_debit": {"direct_debit": answer},
+    }
+    for _ in range(12):
+        if result["type"] != "form":
+            break
+        if result["step_id"] == "direct_debit":
+            asked = True
+            assert _shown_values(result) == {"direct_debit": False}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], answers.get(result["step_id"] or "", {})
+        )
+    assert result["type"] == "create_entry" and asked
+    assert entry.data["direct_debit"] is answer
 
 
 async def test_the_projection_shows_what_the_discount_takes_off(

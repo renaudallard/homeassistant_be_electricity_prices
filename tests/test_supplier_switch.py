@@ -1577,21 +1577,19 @@ async def test_a_stand_in_card_grants_the_old_contract_no_credit(
 
 
 @pytest.mark.parametrize("renewed", [True, False])
-@pytest.mark.parametrize("direct_debit", [True, False])
+@pytest.mark.parametrize("direct_debit", [True, False, None])
 async def test_an_earlier_contract_keeps_its_own_loyalty_discount(
-    hass: HomeAssistant, freezer: Any, direct_debit: bool, renewed: bool
+    hass: HomeAssistant, freezer: Any, direct_debit: bool | None, renewed: bool
 ) -> None:
     """A contract left during the year is owed what its own card takes off, on
     its own answer and from the day the household became its customer: 5 % of
     the energy to 31 March, 10 % from the second anniversary on, whether or not
-    its renewal in between was recorded as a switch."""
+    its renewal in between was recorded as a switch. One left before anything
+    asked how it was paid is owed none."""
     freezer.move_to("2026-09-24 12:00:00+02:00")
-    held = _held(
-        "luminus",
-        "luminus_comfy",
-        contract_start_date="2024-04-01",
-        direct_debit=direct_debit,
-    )
+    held = _held("luminus", "luminus_comfy", contract_start_date="2024-04-01")
+    if direct_debit is not None:
+        held["direct_debit"] = direct_debit
     before: tuple[dict[str, Any], ...] = ()
     if renewed:
         before = ({"until": "2025-04-01", "data": held},)
