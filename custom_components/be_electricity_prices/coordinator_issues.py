@@ -78,7 +78,7 @@ from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
 from .providers._validity import card_valid_until
 from .providers.base import ExtractorError, SupplierExtractor, SupplierSnapshot
-from .signing_month import credited_from, loyal_since
+from .signing_month import credited_from
 from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )
@@ -86,8 +86,6 @@ from .spot_stats import spots_available
 from .welcome_credit import (
     grants_a_welcome_credit,
     last_credited_day,
-    loyalty_share,
-    loyalty_steps,
 )
 
 # Every Repairs issue this integration raises, by the kind its id opens with.
@@ -659,10 +657,10 @@ class _IssuesMixin:
         whatever today's card offers a new customer, or one signed before its
         product had a card, whose credit is withheld (``_signed_as``). A
         card whose reduction comes off the standing charge instead moves the
-        bill every year, and a loyalty discount (``resolve_loyalty``) from the
-        day the contract has run as long as it asks. Nothing is billed before
-        the card is read, so nothing is raised either. The question stays in
-        the options whatever this decides, and the comparison page reads it.
+        bill every year, and a loyalty discount (``resolve_loyalty``) the year
+        ahead from the contract's first one on. Nothing is billed before the
+        card is read, so nothing is raised either. The question stays in the
+        options whatever this decides, and the comparison page reads it.
 
         ``signing`` is the card those credits are read off
         (``signing_month_snapshot``), as parsed, so its terms decide whether
@@ -701,11 +699,7 @@ class _IssuesMixin:
                 raise_it = (
                     raise_it
                     or (asks and credited >= ytd_window_start(self.entry, today))
-                    or loyalty_share(
-                        loyalty_steps(owed.loyalty_discounts, loyal_since(self.entry)),
-                        today,
-                    )
-                    > 0.0
+                    or bool(owed.loyalty_discounts)
                 )
         self._sync_issue("direct_debit_unanswered", raise_it)
 

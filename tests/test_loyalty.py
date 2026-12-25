@@ -422,8 +422,8 @@ def test_a_stored_card_keeps_its_discounts() -> None:
     [
         # Its second year opened in June.
         ("2025-06-01", COMFY, True),
-        # Still in its first, where the answer moves nothing.
-        ("2026-06-01", COMFY, False),
+        # Still in its first, but the year ahead runs into the second.
+        ("2026-06-01", COMFY, True),
         # No anniversary to count to.
         (None, COMFY, False),
         ("2020-01-01", "luminus_maxxfix", False),
@@ -432,8 +432,9 @@ def test_a_stored_card_keeps_its_discounts() -> None:
 async def test_a_kept_customer_never_asked_about_direct_debit_is_told(
     hass: HomeAssistant, freezer: Any, start: str | None, contract: str, asked: bool
 ) -> None:
-    """An entry from before the question has no answer, and is billed without
-    the discount a direct-debit payer is owed from the second contract year."""
+    """An entry from before the question has no answer: it is billed without
+    the discount a direct-debit payer is owed from the second contract year,
+    and its projected cost leaves it out from the first."""
     freezer.move_to("2026-12-25 12:00:00+01:00")
     entry = _household(start, contract=contract)
     data = {k: v for k, v in entry.data.items() if k != "direct_debit"}

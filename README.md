@@ -1737,8 +1737,9 @@ successful refresh:
   contract signed before its product's first card, which is given no credit, and once
   the first year's credit was paid out before 1 January (or before the day
   the year is billed from), on the wait that card states. A reduction off the
-  standing charge raises it every year, and Luminus's loyalty discount from
-  the second year of the contract on.
+  standing charge raises it every year. So does Luminus's loyalty discount,
+  in the first year of the contract too, since the projected cost already
+  depends on it.
 - **`brussels_power_term_missing_<entry>`** — the card prints only the
   metering half of Sibelga's fixed charge and Brugel's sheet, which supplies
   the power half, could not be read. About 50 EUR a year is left out rather
