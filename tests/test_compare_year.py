@@ -44,6 +44,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_electricity_prices import (
     compare_engine,
     compare_placeholders,
+    compare_year,
     contract_periods,
     energy_meters,
     snapshot_months,
@@ -722,15 +723,20 @@ async def _own(
     coord: _DayAhead,
     card: SupplierSnapshot,
     counts: dict[str, float],
+    walked: list[dict[str, Any]] | None = None,
     **home: Any,
 ) -> tuple[tuple[float | None, str], tuple[float | None, str]]:
     """The household's own year on ``card``, whose walk leaves ``counts``, and
-    the same contract quoted on the page as it is held."""
+    the same contract quoted on the page as it is held. ``walked`` is given
+    what each of the two was billed on."""
     engine = compare_engine._SweepEngine(hass, entry, {})
-    hh = _home(entry, raw_snapshot=card, parsed_snapshot=card, current_snapshot=card)
+    cards = dict.fromkeys(("raw_snapshot", "parsed_snapshot", "current_snapshot"), card)
+    hh = _home(entry, **cards, **home)
 
-    async def walk(*_args: Any, breakdown: dict[str, float], **_kw: Any) -> float:
+    async def walk(*_args: Any, breakdown: dict[str, float], **kw: Any) -> float:
         breakdown |= counts
+        if walked is not None:
+            walked.append(kw)
         return 700.0
 
     with patch.object(ytd_cost, "_compute_current_year_cost", walk):
@@ -857,6 +863,37 @@ async def test_the_own_year_is_the_sensor_s_or_left_out_where_that_is_short(
     assert own == year
     # What it stands on is said of the own row; the quote reads the same.
     assert quoted == ((700.0, "") if year[0] else year)
+
+
+async def test_both_years_run_to_the_household_s_day_on_its_load_profile(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Read on 31 December and billed past midnight, the own row counted one
+    day of the new year beside candidates counting the old one. And what a home
+    draws by the hour follows its grid's profile, not the curve a contract's
+    index is weighted by."""
+    read = date(2026, 12, 31)
+    freezer.move_to("2026-12-31 23:55:00+01:00")
+    entry = make_entry(contract="power_flex", solar_regime="none")
+    card = make_snapshot(energy=_FLAT)
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, 12))
+    freezer.move_to("2027-01-01 00:05:00+01:00")
+    profile, curve = {(1, 1, 0): 2.0}, {(1, 1, 0): 3.0}
+    walked: list[dict[str, Any]] = []
+    with (
+        patch.object(compare_year, "_coordinator_rlp_weights", return_value=profile),
+        patch.object(compare_year, "_own_rlp_index_weights", return_value=curve),
+        patch.object(
+            compare_year, "month_index_weights", AsyncMock(return_value=curve)
+        ),
+    ):
+        years = await _own(hass, entry, _DayAhead(), card, {}, walked, today_local=read)
+    assert years == ((700.0, ""), (700.0, ""))
+    billed = ("today", "rlp_weights", "rlp_index_weights")
+    assert [[walk[name] for name in billed] for walk in walked] == [
+        [read, profile, curve],
+        [read, profile, curve],
+    ]
 
 
 async def test_the_own_year_names_a_missing_card_before_a_missing_index(

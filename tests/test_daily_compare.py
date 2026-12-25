@@ -383,9 +383,10 @@ async def test_the_pass_prices_a_row_on_the_same_target_side_as_its_annual_figur
     async def _capture(
         hass_: Any, session: Any, ext: Any, snap: Any, entry: Any, **kw: Any
     ) -> float:
-        seen["snapshot"] = snap
-        seen["entry"] = entry
-        seen.update(kw)
+        # The household's own year comes first: what the row was billed on is
+        # the last of the two.
+        seen.clear()
+        seen.update(kw, snapshot=snap, entry=entry)
         return 2386.52
 
     entry = MockConfigEntry(

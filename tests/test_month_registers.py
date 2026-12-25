@@ -1626,6 +1626,8 @@ async def test_the_ranking_hands_a_bolt_row_the_solar_curve(
     handed: dict[str, Any] = {}
 
     async def walk(*_args: Any, **kwargs: Any) -> float:
+        # The household's own year comes first.
+        handed.clear()
         handed.update(kwargs)
         return 900.0
 
