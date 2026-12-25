@@ -125,7 +125,7 @@ from .providers import (
 )
 from .providers._rates import DynamicRates, EnergyRates, SpotMonthlyRates
 from .signing_card import (
-    cached_signing_card,
+    billed_signing_card,
     signing_card_cached,
     signing_day_card,
 )
@@ -585,17 +585,18 @@ class _TickMixin:
         # The signing card as parsed: the resolved one has the unanswered
         # question settled as no, which clears a credit granted only to a
         # direct-debit payer. None while the month's card is not in yet, when
-        # the credit is withheld anyway.
+        # the credit is withheld anyway, and today's where no archive has it.
         signed_on = self._snapshot_raw
         month = _tariff_card_month(self.entry)
         if costs.signing is not self._snapshot and month is not None:
-            signed_on = cached_signing_card(
+            signed_on = billed_signing_card(
                 self.hass,
                 get_extractor(self.entry.data[CONF_SUPPLIER]),
                 self.entry.data[CONF_CONTRACT],
                 self.entry.data.get(CONF_REGION, ""),
                 month,
                 self.entry,
+                self._snapshot_raw,
             )
         self._sync_direct_debit_unanswered_issue(signed_on)
         self._sync_brussels_power_term_issue()

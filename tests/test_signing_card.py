@@ -602,11 +602,11 @@ async def test_setup_s_first_tick_reads_no_day_and_the_next_one_prices_it(
         else:
             job.close()
 
-    read = MagicMock(wraps=coordinator_tick.cached_signing_card)
+    read = MagicMock(wraps=coordinator_tick.billed_signing_card)
     with (
         patch.object(cohort, "month_card", AsyncMock(return_value=FIRST)),
         patch.object(entry, "async_create_background_task", side_effect=background),
-        patch.object(coordinator_tick, "cached_signing_card", read),
+        patch.object(coordinator_tick, "billed_signing_card", read),
         patch(
             "custom_components.be_electricity_prices.coordinator_costs._compute_current_year_cost",
             AsyncMock(return_value=0.0),
@@ -631,4 +631,4 @@ async def test_setup_s_first_tick_reads_no_day_and_the_next_one_prices_it(
         await scheduled[0]
         on_day.assert_awaited_once()
         reprice.assert_awaited_once()
-    assert read.call_args.args[-1] is entry
+    assert read.call_args.args[-2] is entry

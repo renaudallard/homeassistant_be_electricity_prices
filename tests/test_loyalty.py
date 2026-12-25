@@ -34,7 +34,7 @@ import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -42,7 +42,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import energy_meters
+from custom_components.be_electricity_prices import (
+    cohort,
+    energy_meters,
+    signing_card,
+)
 from custom_components.be_electricity_prices.compare_quote import (
     _candidate_welcome_credit,
     _own_credits,
@@ -76,6 +80,10 @@ from custom_components.be_electricity_prices.snapshot_codec import (
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
+from custom_components.be_electricity_prices.snapshot_store import (
+    _month_key,
+    _monthly_snapshots,
+)
 from custom_components.be_electricity_prices.spot_stats import _NetAllocation
 from custom_components.be_electricity_prices.welcome_credit import (
     CreditTally,
@@ -83,7 +91,13 @@ from custom_components.be_electricity_prices.welcome_credit import (
     loyalty_share_ahead,
     loyalty_steps,
 )
-from tests import fixture_text, make_entry, make_snapshot, make_stub_extractor
+from tests import (
+    fixture_text,
+    hold_month_cards,
+    make_entry,
+    make_snapshot,
+    make_stub_extractor,
+)
 from tests.test_options_flow import (
     _compare_placeholders,
     _enter_edit_branch,
@@ -497,6 +511,52 @@ async def test_a_kept_customer_never_asked_about_direct_debit_is_told(
     hass.config_entries.async_update_entry(entry, data={**data, "direct_debit": False})
     coord._sync_direct_debit_unanswered_issue(card)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+@pytest.mark.parametrize(
+    ("read", "retrievable", "asked"),
+    [
+        # A month asked for that no archive has, and one none can be asked for.
+        (True, True, True),
+        (False, False, True),
+        # The card of the month may still come, and grant nothing.
+        (False, True, False),
+    ],
+)
+async def test_a_customer_whose_signing_card_no_archive_has_is_told_too(
+    hass: HomeAssistant, freezer: Any, read: bool, retrievable: bool, asked: bool
+) -> None:
+    """Such a contract is billed on today's card, loyalty discount included,
+    and today's campaign is no credit of it. The tick took that for a signing
+    card still on its way and never asked: 86 EUR a year left unsaid."""
+    freezer.move_to("2026-12-25 12:00:00+01:00")
+    entry = _household("2019-05-10")
+    data = {k: v for k, v in entry.data.items() if k != "direct_debit"}
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data=data)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot_raw = replace(
+        _comfy(welcome_credit_eur=60.0),
+        welcome_credit_signing_month=date(2026, 12, 1),
+    )
+    coord._snapshot = coord._snapshot_raw
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
+    hold_month_cards(hass, "luminus", COMFY, coord._snapshot_raw, ())
+    if read:
+        signed = _month_key("luminus", COMFY, "wallonia", date(2019, 5, 1))
+        _monthly_snapshots(hass)[signed] = None
+    may_have = Mock(return_value=retrievable)
+    with (
+        patch.object(cohort, "_month_card_retrievable", may_have),
+        patch.object(signing_card, "_month_card_retrievable", may_have),
+        patch.object(cohort, "month_card", AsyncMock(return_value=None)),
+        patch.object(coord, "_save_persistent", AsyncMock()),
+    ):
+        await coord._update_body()
+    issue_id = f"direct_debit_unanswered_{entry.entry_id}"
+    raised = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert (raised is not None) is asked
 
 
 @pytest.mark.parametrize(

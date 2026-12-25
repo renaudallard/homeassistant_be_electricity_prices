@@ -67,7 +67,13 @@ from .snapshot_codec import (
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
-from .snapshot_months import _failed_lately, month_card, month_card_failed
+from .snapshot_months import (
+    _failed_lately,
+    _month_card_retrievable,
+    month_card,
+    month_card_cached,
+    month_card_failed,
+)
 from .snapshot_resolve import _resolve_snapshot
 from .snapshot_store import (
     MONTH_ROW_RECALLED,
@@ -418,6 +424,29 @@ def cached_signing_card(
     if held is not None:
         return held
     return cached_month_card(hass, extractor.id, contract, region, start)
+
+
+def billed_signing_card(
+    hass: HomeAssistant,
+    extractor: SupplierExtractor,
+    contract: str,
+    region: str,
+    start: date,
+    entry: ConfigEntry,
+    current: SupplierSnapshot | None,
+) -> SupplierSnapshot | None:
+    """The card the terms of a contract signed in ``start`` are read off, as
+    parsed: :func:`cached_signing_card`, else ``current`` where no archive has
+    one, or ``None`` while the month's may still come."""
+    held = cached_signing_card(hass, extractor, contract, region, start, entry)
+    if held is not None:
+        return held
+    today = dt_util.now().date()
+    if month_card_cached(
+        hass, extractor.id, contract, region, start, entry
+    ) or not _month_card_retrievable(extractor, contract, region, start, today, entry):
+        return current
+    return None
 
 
 def signing_rows_to_store(
