@@ -86,7 +86,7 @@ from .providers.base import (
     SupplierExtractor,
     SupplierSnapshot,
 )
-from .signing_month import credited_from, lump_due_by
+from .signing_month import credited_from, loyal_since, lump_due_by
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -630,7 +630,6 @@ async def _compute_current_year_cost(
             rlp_index_weights=rlp_index_weights,
             cached_only=cached_only,
             snapshot_raw=snapshot_raw,
-            signing=signing_snapshot,
         )
         # No separate feed-in term here, unlike the per-day walk below: this
         # branch holds the spot cache, so the walk itself credits a per-hour
@@ -711,7 +710,7 @@ async def _compute_current_year_cost(
     injection_credit = 0.0
     # And the same component on the days the contract's credits are a share of,
     # as the hourly walk keeps it.
-    tally = CreditTally(signing_snapshot, credited_from(entry))
+    tally = CreditTally(credited_from(entry), loyal_since(entry))
     netting = _NetAllocation()
     # The DSO's half of the prosumer fee over the days the meter counted, for
     # the article 81 cap (ytd_legs._dso_prosumer_day).
@@ -748,7 +747,8 @@ async def _compute_current_year_cost(
             else total_cons * single_bd.energy
         )
         energy_component += day_component
-        tally.add(day, day_component, total_cons)
+        share = tally.loyalty_share(day, snap_d)
+        tally.add(day, day_component, total_cons, share)
         green_component += total_cons * renewables_eur_per_kwh(snap_d.taxes, region)
         if regime == SOLAR_REGIME_COMPENSATION:
             # Yearly net metering, per register, priced after the walk by
@@ -765,6 +765,7 @@ async def _compute_current_year_cost(
                     day_weights.get("peak"),
                     network=peak_bd.network,
                     gross_kwh=d_cons,
+                    loyalty=share * peak_bd.energy,
                 )
                 netting.add(
                     "offpeak",
@@ -773,6 +774,7 @@ async def _compute_current_year_cost(
                     day_weights.get("offpeak"),
                     network=offpeak_bd.network,
                     gross_kwh=n_cons,
+                    loyalty=share * offpeak_bd.energy,
                 )
             else:
                 netting.add(
@@ -782,6 +784,7 @@ async def _compute_current_year_cost(
                     day_weights.get("single"),
                     network=single_bd.network,
                     gross_kwh=total_cons,
+                    loyalty=share * single_bd.energy,
                 )
             if day in counted_days:
                 reported_prosumer += _dso_prosumer_day(snap_d, entry, day)
@@ -900,7 +903,12 @@ async def _compute_current_year_cost(
     stats["injection_ytd_kwh"] = sum(r[2] + r[3] for r in billed_kwh.values())
     stats["energy_component_ytd_eur"] = energy_component
     stats["green_component_ytd_eur"] = green_component
-    tally.record(stats, compensation=regime == SOLAR_REGIME_COMPENSATION)
+    tally.record(
+        stats,
+        netting.loyalty(allocated=rlp_weights is not None)
+        if regime == SOLAR_REGIME_COMPENSATION
+        else tally.loyalty_eur,
+    )
     if breakdown is not None:
         # The per-day counterpart of hours_seen / hours_priced /
         # hours_elapsed above: the static branch reported no coverage at all,

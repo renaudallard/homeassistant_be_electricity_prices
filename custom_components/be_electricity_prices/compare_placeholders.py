@@ -366,6 +366,7 @@ class _PlaceholdersMixin(OptionsFlow):
                             rolling_inj_kwh,
                             regime=regime,
                             day_start=day_start,
+                            inj_hour_weights=inj_hour_weights,
                         )
                     )
                 else:
@@ -548,6 +549,7 @@ class _PlaceholdersMixin(OptionsFlow):
                         rolling_inj_kwh,
                         regime=stored_regime,
                         day_start=day_start,
+                        inj_hour_weights=inj_hour_weights,
                     )
                 ),
             )

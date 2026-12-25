@@ -90,7 +90,7 @@ from .pricing import (
 from .providers import get as get_extractor
 from .providers._rates import InjectionRates
 from .providers.base import SupplierSnapshot
-from .signing_month import credited_from, lump_due_by
+from .signing_month import credited_from, loyal_since, lump_due_by
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -746,7 +746,7 @@ async def _accrue_cost(
     )
     # The energy component of the hours its credits are a share of, as the live
     # walks keep it.
-    tally = CreditTally(signing, credit_start)
+    tally = CreditTally(credit_start, loyal_since(entry))
     netting = _NetAllocation()
     allocated = ctx.rlp_weights is not None
     async for utc_hour in _in_turns(hours):
@@ -805,7 +805,8 @@ async def _accrue_cost(
             running_green += cons * renewables_eur_per_kwh(snap_h.taxes, region)
             running_consumption_kwh += cons
             running_net_kwh += cons - inj
-            tally.add(local.date(), cons * bd.energy, cons)
+            share = tally.loyalty_share(local.date(), snap_h)
+            tally.add(local.date(), cons * bd.energy, cons, share)
             if is_compensation:
                 netting.add(
                     _register_for(local, meter, dso_mode, region, day_start=day_start),
@@ -814,6 +815,7 @@ async def _accrue_cost(
                     _rlp_hour_weight(ctx.rlp_weights, local),
                     network=bd.network,
                     gross_kwh=cons,
+                    loyalty=share * bd.energy,
                 )
             elif regime == SOLAR_REGIME_INJECTION:
                 running_energy += cons * bd.all_in
@@ -958,10 +960,10 @@ async def _accrue_cost(
             ),
             due_by=lump_due_by(entry, local.date()),
         )
-        credit += tally.loyalty(
-            running_consumption_kwh,
-            running_consumption_kwh - running_net_kwh,
-            compensation=is_compensation,
+        credit += (
+            netting.loyalty(allocated=allocated)
+            if is_compensation
+            else tally.loyalty_eur
         )
         rebate = (
             gross_network_rebate(

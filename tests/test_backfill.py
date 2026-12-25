@@ -79,6 +79,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     ExtractorError,
+    LoyaltyDiscount,
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
@@ -1786,86 +1787,125 @@ def _evening_draw_midday_export(entity_id: str, h: datetime) -> float | None:
     return None
 
 
+def _comfy_card(energy: Any, *discounts: Any) -> SupplierSnapshot:
+    return make_snapshot(
+        supplier="luminus",
+        contract="luminus_comfy",
+        energy=energy,
+        loyalty_discounts=discounts,
+    )
+
+
+def _five_then_ten(**over: Any) -> tuple[Any, Any]:
+    """What Luminus's Comfy cards take off the energy cost of a customer paying
+    by direct debit: 5 % in the second contract year, 10 % from the third."""
+    return (
+        LoyaltyDiscount(after_months=12, pct_of_energy=0.05, **over),
+        LoyaltyDiscount(after_months=24, pct_of_energy=0.10, **over),
+    )
+
+
+async def _comfy_year(
+    hass: HomeAssistant,
+    today: SupplierSnapshot,
+    cards: Callable[[date], SupplierSnapshot | None],
+    last: date,
+    per_hour: Callable[[str, datetime], float | None],
+    *,
+    spots: dict[datetime, float] | None = None,
+    rlp: dict[tuple[int, int, int], float] | None = None,
+    **answers: Any,
+) -> tuple[float, float, dict[str, float]]:
+    """A Comfy household's year so far, by the backfill and by the live walk,
+    with what the live one recorded. ``cards`` answers a month's own card, the
+    one it signed included, through the cache both walks read."""
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    async def served(
+        _s: object, _c: str, _r: str, month: date
+    ) -> SupplierSnapshot | None:
+        return cards(month)
+
+    entry = make_entry(
+        supplier="luminus",
+        contract="luminus_comfy",
+        api_key="k",
+        consumption_kwh="sensor.cons",
+        injection_kwh="sensor.inj",
+        card_archive=False,
+        **answers,
+    )
+    snapshot_months._monthly_snapshots(hass).clear()
+    breakdown: dict[str, float] = {}
+    backfill, live = await _live_and_backfill(
+        hass,
+        entry,
+        _resolve_snapshot(entry, today),
+        last,
+        per_hour,
+        spots=spots,
+        rlp=rlp,
+        breakdown=breakdown,
+        extractor=dataclasses.replace(
+            get_extractor("luminus"), fetch_for_month=served, settle_month=None
+        ),
+    )
+    return backfill, live, breakdown
+
+
+def _spots_until(last: date) -> dict[datetime, float]:
+    hours = bf._hour_iter(
+        dt_util.start_of_local_day(date(last.year, 1, 1)).astimezone(UTC),
+        dt_util.start_of_local_day(last + timedelta(days=1)).astimezone(UTC),
+    )
+    return {h: _sine_spot(h) for h in hours}
+
+
 @pytest.mark.parametrize("regime", ["none", "injection", "compensation"])
 @pytest.mark.parametrize("walk", ["per_day", "per_hour"])
 async def test_every_walk_takes_the_loyalty_discount_off_its_own_days(
     hass: HomeAssistant, walk: str, regime: str
 ) -> None:
-    """Luminus's Comfy cards take 5 % off the energy cost in the second contract
-    year and 10 % from the third, for a customer paying by direct debit. The
-    contract here turns two on 10 March, so the year so far holds 68 days of
-    the one and 22 of the other, and the live walks and the backfill have to
+    """The contract here turns two on 10 March, so the year so far holds 68
+    days at 5 % and 22 at 10 %, and the live walks and the backfill have to
     take the same off: the energy component alone, on what the meter bills. On
-    the terms of the card it signed: today's grants none."""
-    from dataclasses import replace
-
-    from custom_components.be_electricity_prices import backfill_window, ytd_cost
-    from custom_components.be_electricity_prices.providers.base import (
-        LoyaltyDiscount,
-    )
-    from custom_components.be_electricity_prices.snapshot_resolve import (
-        _resolve_snapshot,
-    )
-
+    the terms of the card it signed: the cards since grant none."""
     last = date(2026, 3, 31)
     energy: Any = (
         FixedRates(single=0.18, yearly_fixed_fee=60.0)
         if walk == "per_day"
         else DynamicRates(factor=1.0, base=0.02)
     )
-    today = make_snapshot(supplier="luminus", contract="luminus_comfy", energy=energy)
-    signed = replace(
-        today,
-        loyalty_discounts=(
-            LoyaltyDiscount(after_months=12, pct_of_energy=0.05),
-            LoyaltyDiscount(after_months=24, pct_of_energy=0.10),
-        ),
-    )
-    hours = bf._hour_iter(
-        dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC),
-        dt_util.start_of_local_day(last + timedelta(days=1)).astimezone(UTC),
-    )
-    spots = {h: _sine_spot(h) for h in hours}
+    signed = _comfy_card(energy, *_five_then_ten())
+    spots = _spots_until(last)
 
     async def run(**answers: Any) -> tuple[float, float, dict[str, float]]:
-        breakdown: dict[str, float] = {}
-        entry = make_entry(
-            supplier="luminus",
-            contract="luminus_comfy",
-            api_key="k",
+        return await _comfy_year(
+            hass,
+            _comfy_card(energy),
+            lambda month: signed if month == date(2024, 3, 1) else None,
+            last,
+            _evening_draw_midday_export,
+            spots=spots,
             meter="mono",
             solar_regime=regime,
-            consumption_kwh="sensor.cons",
-            injection_kwh="sensor.inj",
             contract_start_date="2024-03-10",
             **answers,
         )
-        signing = AsyncMock(return_value=_resolve_snapshot(entry, signed))
-        with (
-            patch.object(backfill_window, "signing_month_snapshot", signing),
-            patch.object(ytd_cost, "signing_month_snapshot", signing),
-        ):
-            backfill, live = await _live_and_backfill(
-                hass,
-                entry,
-                _resolve_snapshot(entry, today),
-                last,
-                _evening_draw_midday_export,
-                spots=spots,
-                breakdown=breakdown,
-            )
-        return backfill, live, breakdown
 
     owed = drawn = exported = 0.0
-    for h in hours:
+    for h in spots:
         kwh = _evening_draw_midday_export("sensor.cons", h) or 0.0
-        drawn += kwh
-        exported += _evening_draw_midday_export("sensor.inj", h) or 0.0
+        sold = _evening_draw_midday_export("sensor.inj", h) or 0.0
         rate = 0.18 if walk == "per_day" else spots[h] + 0.02
         third_year = dt_util.as_local(h).date() >= date(2026, 3, 10)
-        owed += kwh * rate * (0.10 if third_year else 0.05)
-    if regime == "compensation":
-        owed *= (drawn - exported) / drawn
+        billed = kwh - sold if regime == "compensation" else kwh
+        owed += billed * rate * (0.10 if third_year else 0.05)
+        drawn += kwh
+        exported += sold
+    assert drawn > exported > 0.0
 
     backfill, live, breakdown = await run(direct_debit=True)
     plain_backfill, plain_live, plain = await run()
@@ -1875,6 +1915,135 @@ async def test_every_walk_takes_the_loyalty_discount_off_its_own_days(
     # The backfill writes its rows to four decimals.
     assert plain_backfill - backfill == pytest.approx(owed, abs=2e-4)
     assert backfill == pytest.approx(live, abs=1e-3)
+
+
+@pytest.mark.parametrize("profile", [False, True])
+@pytest.mark.parametrize(
+    ("meter", "mode"),
+    [("mono", "bi_horaire"), ("bi", "bi_horaire"), ("mono", "impact")],
+)
+async def test_a_reversing_meter_is_discounted_register_by_register(
+    hass: HomeAssistant, meter: str, mode: str, profile: bool
+) -> None:
+    """Each register nets on its own and one that ran backwards bills nothing,
+    here the one the sun shines in, so the discount is a share of what the
+    others bill. That is the bill at energy prices lowered by it, month by
+    month, which a card without the clause can print."""
+
+    def per_hour(entity_id: str, h: datetime) -> float | None:
+        kwh = _evening_draw_midday_export(entity_id, h)
+        return kwh * 1.5 if entity_id == "sensor.inj" and kwh else kwh
+
+    def energy(share: float) -> FixedRates:
+        return FixedRates(
+            single=0.20 * (1.0 - share),
+            peak=0.24 * (1.0 - share),
+            offpeak=0.17 * (1.0 - share),
+            yearly_fixed_fee=60.0,
+        )
+
+    last = date(2026, 3, 31)
+    dso = DsoOverlay(
+        distribution_single=0.10,
+        distribution_peak=0.11,
+        distribution_offpeak=0.08,
+        distribution_pic=0.20,
+        distribution_medium=0.12,
+        distribution_eco=0.05,
+        transport=0.03,
+    )
+
+    def on_the_grid(card: SupplierSnapshot) -> SupplierSnapshot:
+        return dataclasses.replace(card, dsos={"ores": dso})
+
+    loyal = on_the_grid(_comfy_card(energy(0.0), *_five_then_ten()))
+    second, third = (on_the_grid(_comfy_card(energy(s))) for s in (0.05, 0.10))
+    household: dict[str, Any] = {
+        "meter": meter,
+        "dso_tariff_mode": mode,
+        "solar_regime": "compensation",
+        "solar_kva": 5.0,
+        "rlp": _winter_heavy_profile(2026) if profile else None,
+    }
+    backfill, live, breakdown = await _comfy_year(
+        hass,
+        loyal,
+        lambda _month: loyal,
+        last,
+        per_hour,
+        # Two years on 1 March, so each month is at one share.
+        contract_start_date="2024-03-01",
+        direct_debit=True,
+        **household,
+    )
+    lower_backfill, lower_live, _ = await _comfy_year(
+        hass,
+        third,
+        lambda month: third if month == date(2026, 3, 1) else second,
+        last,
+        per_hour,
+        **household,
+    )
+    assert breakdown["loyalty_discount_eur"] > 0.0
+    assert live == pytest.approx(lower_live, abs=1e-6)
+    assert backfill == pytest.approx(lower_backfill, abs=2e-4)
+    assert backfill == pytest.approx(live, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("contract", "discounted"),
+    [
+        # Its card is older than any archive, so each month bills on its own.
+        ({"contract_start_date": "2019-05-01"}, (10,)),
+        # Signed on a card that refuses it, which bills every month since.
+        ({"contract_start_date": "2024-03-01"}, ()),
+        # Renewed on October's card.
+        (
+            {
+                "contract_start_date": "2024-03-01",
+                "tariff_card_date": "2026-10-01",
+            },
+            (10,),
+        ),
+    ],
+)
+async def test_a_night_meter_is_discounted_from_the_card_that_no_longer_refuses_it(
+    hass: HomeAssistant, contract: dict[str, Any], discounted: tuple[int, ...]
+) -> None:
+    """Up to September 2026 the discount is "non-valable sur un compteur
+    exclusif nuit", which October's card leaves out. Today's card granted it
+    on every day of the year."""
+    energy = FixedRates(single=0.22, exclusive_night=0.18, yearly_fixed_fee=60.0)
+    refusing = _comfy_card(energy, *_five_then_ten(excludes_night_meter=True))
+    granting = _comfy_card(energy, *_five_then_ten())
+
+    def cards(month: date) -> SupplierSnapshot | None:
+        if month < date(2023, 12, 1):
+            return None
+        return refusing if month < date(2026, 10, 1) else granting
+
+    def per_hour(entity_id: str, _h: datetime) -> float | None:
+        return 0.5 if entity_id == "sensor.cons" else None
+
+    runs = [
+        await _comfy_year(
+            hass,
+            granting,
+            cards,
+            date(2026, 10, 31),
+            per_hour,
+            meter="exclusive_night",
+            solar_regime="none",
+            direct_debit=direct_debit,
+            **contract,
+        )
+        for direct_debit in (True, False)
+    ]
+    (backfill, live, _), (plain_backfill, plain_live, _) = runs
+    # October 2026 has 745 hours.
+    owed = 745 * 0.5 * 0.18 * 0.10 if discounted else 0.0
+    assert plain_live - live == pytest.approx(owed, abs=1e-6)
+    assert plain_backfill - backfill == pytest.approx(owed, abs=2e-4)
 
 
 @pytest.mark.parametrize("walk", ["dynamic", "impact"])

@@ -246,6 +246,7 @@ async def _compute_projected_year_cost(
     )
     from .compare_weighting import (
         _compare_injection_credit,
+        _netting_rates,
         _tou_weighted_per_kwh,
     )
     from .energy_meters import _kwh_sensor_ids
@@ -449,9 +450,13 @@ async def _compute_projected_year_cost(
     # measured export shape, which under this regime happens only with no
     # feed-in meter wired, billed gross: the branch above refuses a
     # compensation year without a full trailing year of feed-in.
-    export_per_kwh: float | None = None
-    if regime == SOLAR_REGIME_COMPENSATION and inj_hour_weights:
-        export_per_kwh = _tou_weighted_per_kwh(
+    #
+    # Each meter register nets on its own too, so the bill needs the
+    # household's own day/night split of both sides rather than two annual
+    # totals, and each register at its own rates, which is what the meter
+    # forfeits; see the clamp in _netted_year.
+    export_per_kwh, register_weights, register_rates = (
+        _netting_rates(
             priced,
             dso,
             region,
@@ -459,9 +464,13 @@ async def _compute_projected_year_cost(
             None,
             meter,
             dso_mode,
+            hour_weights,
             inj_hour_weights,
             day_start=day_start,
         )
+        if regime == SOLAR_REGIME_COMPENSATION
+        else (None, None, None)
+    )
     # What is left of the household's first-year welcome credit over the
     # coming year, off the card it signed and capped on the same three
     # components as the running bill. Zero without a start date, and zero
@@ -486,56 +495,8 @@ async def _compute_projected_year_cost(
         annual_inj,
         regime=regime,
         day_start=day_start,
+        inj_hour_weights=inj_hour_weights,
     )
-    # Under compensation each meter register nets on its own, so the bill needs
-    # the household's own day/night split of both sides rather than two annual
-    # totals; see the clamp in _annual_bill.
-    # And each register at its own rates, which is what the meter forfeits.
-    register_weights = None
-    register_rates = None
-    if regime == SOLAR_REGIME_COMPENSATION and export_per_kwh is not None:
-        from .compare_weighting import _register_rates, _register_weights
-
-        register_weights = (
-            _register_weights(
-                region,
-                hour_weights,
-                meter=meter,
-                dso_mode=dso_mode,
-                day_start=day_start,
-            ),
-            _register_weights(
-                region,
-                inj_hour_weights,
-                meter=meter,
-                dso_mode=dso_mode,
-                day_start=day_start,
-            ),
-        )
-        register_rates = (
-            _register_rates(
-                priced,
-                dso,
-                region,
-                today,
-                None,
-                meter,
-                dso_mode,
-                hour_weights,
-                day_start=day_start,
-            ),
-            _register_rates(
-                priced,
-                dso,
-                region,
-                today,
-                None,
-                meter,
-                dso_mode,
-                inj_hour_weights,
-                day_start=day_start,
-            ),
-        )
     projected = _annual_bill(
         priced,
         entry,

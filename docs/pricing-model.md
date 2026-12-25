@@ -1210,18 +1210,25 @@ the cards up to September 2026 say).
   that answered it pays by direct debit, and off an exclusive-night meter where the card
   says so. Another contract, quoted or ranked, is one the household would be new to, its
   year to date included.
+- The terms are those of the card each month is billed on. A month from the signing card's
+  first on takes them off that card, with its energy price (`_CohortLegs.charges`,
+  `cohort.py`), and any other month off its own. So a night meter supplied since before the
+  archive's first card gets the discount from October 2026 on, the first card that no longer
+  refuses it, and one signed on a card that does gets none.
 - `loyalty_steps` (`welcome_credit.py`) dates them from the contract start date
-  (`credited_from`), off the card the contract was signed on (`signing_month_snapshot`) as
-  the welcome credit is. A later step replaces the one before it. Without a start date
-  there is none.
+  (`loyal_since`, `signing_month.py`). A later step replaces the one before it. Without a
+  start date there is none.
 - `CreditTally` (`welcome_credit.py`) keeps the energy component of the days walked, times
   each day's share, in the per-day, per-hour and backfill walks alike, and
   `loyalty_discount_eur` in the breakdown is what it comes to. The base is the price of the
   energy alone, *"prix unitaire de l'energie, hors redevance fixe"*, gross of the feed-in
-  credit, and under compensation the share of it the meter bills (`first_year_net_kwh`).
+  credit. Under compensation it is the energy each register is billed once netted
+  (`_NetAllocation.loyalty`): one that ran backwards is billed none, and takes nothing off
+  the discount on what the others are billed.
 - The year ahead takes the mean share of its days (`loyalty_share_ahead`) of the yearly
   volume at the contract's energy price (`_own_credits`, `compare_quote.py`), on the
-  projection and on the household's own row of both comparison pages.
+  projection and on the household's own row of both comparison pages, netted register by
+  register as the bill is (`_netted_year`).
 
 The price per kWh sensors stay as the card prints them, as they do under a welcome credit:
 the discount is one the invoice takes off.
@@ -1861,7 +1868,7 @@ context):
   The coordinator fetches the profile for every compensation entry.
 
   The compare page and the projection reach the same clamp through
-  `_annual_bill` (`compare_quote.py`), and have to divide the year into the
+  `_netted_year` (`compare_quote.py`), and have to divide the year into the
   SAME registers or they forfeit a different quantity than the meter does.
   `_register_weights` therefore reads its registers off the meter and the DSO
   mode exactly as `_register_for` does, and the clamp fires on how many came
@@ -2133,7 +2140,7 @@ CWaPE) and `None` on Flemish SMR3 connections. The supplier-side forfait lives o
 and Trihoraire, Mega and OCTA+ publish one. It is the supplier's own price,
 printed with the standing charge and limited like it to the contracts signed
 that month, so a signing cohort is billed its signing card's
-(`_CohortLegs.prosumer_rate`, `cohort.py`), none where that card asks
+(`_CohortLegs.charges`, `cohort.py`), none where that card asks
 none. It is already TVAC (VAT-incl) and summed raw, never VAT-scaled
 (`fees.py`, `providers/base.py`).
 

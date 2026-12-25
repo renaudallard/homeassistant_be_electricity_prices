@@ -858,6 +858,7 @@ class _HouseholdMixin:
                     rolling_inj_kwh,
                     regime=regime,
                     day_start=day_start,
+                    inj_hour_weights=inj_hour_weights,
                 )
             )
         credit_year = _credit_year(history, export, today_local)

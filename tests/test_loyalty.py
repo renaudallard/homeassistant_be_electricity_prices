@@ -34,7 +34,7 @@ import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -70,13 +70,14 @@ from custom_components.be_electricity_prices.snapshot_codec import (
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
+from custom_components.be_electricity_prices.spot_stats import _NetAllocation
 from custom_components.be_electricity_prices.welcome_credit import (
     CreditTally,
     loyalty_share,
     loyalty_share_ahead,
     loyalty_steps,
 )
-from tests import fixture_text, make_entry, make_snapshot
+from tests import fixture_text, make_entry, make_snapshot, make_stub_extractor
 from tests.test_options_flow import (
     _compare_placeholders,
     _real_coordinator,
@@ -245,7 +246,7 @@ def test_an_exclusive_night_meter_is_denied_what_the_card_denies_it() -> None:
 
 
 def test_the_discount_steps_up_on_each_anniversary() -> None:
-    steps = loyalty_steps(_comfy(), date(2024, 3, 10))
+    steps = loyalty_steps((SECOND_YEAR, THIRD_YEAR), date(2024, 3, 10))
     assert steps == ((date(2026, 3, 10), 0.10), (date(2025, 3, 10), 0.05))
     assert loyalty_share(steps, date(2025, 3, 9)) == 0.0
     assert loyalty_share(steps, date(2025, 3, 10)) == 0.05
@@ -254,12 +255,12 @@ def test_the_discount_steps_up_on_each_anniversary() -> None:
     assert loyalty_share(steps, date(2026, 3, 10)) == 0.10
     assert loyalty_share(steps, date(2031, 1, 1)) == 0.10
     # No start date, no anniversary.
-    assert loyalty_steps(_comfy(), None) == ()
+    assert loyalty_steps((SECOND_YEAR, THIRD_YEAR), None) == ()
     assert loyalty_share((), date(2030, 1, 1)) == 0.0
 
 
 def test_the_year_ahead_takes_the_mean_of_its_days() -> None:
-    steps = loyalty_steps(_comfy(), date(2024, 3, 10))
+    steps = loyalty_steps((SECOND_YEAR, THIRD_YEAR), date(2024, 3, 10))
     # 100 days at 5 % and then 265 at 10 %.
     today = date(2026, 3, 10) - timedelta(days=100)
     assert loyalty_share_ahead(steps, today) == pytest.approx(
@@ -268,31 +269,66 @@ def test_the_year_ahead_takes_the_mean_of_its_days() -> None:
     assert loyalty_share_ahead(steps, date(2026, 3, 10)) == pytest.approx(0.10)
     # Signed today, the second year opens the day after the one quoted, a leap
     # day aside.
-    signed_today = loyalty_steps(_comfy(), date(2026, 12, 25))
+    signed_today = loyalty_steps((SECOND_YEAR, THIRD_YEAR), date(2026, 12, 25))
     assert loyalty_share_ahead(signed_today, date(2026, 12, 25)) == 0.0
 
 
-def test_a_reversing_meter_is_discounted_on_what_it_bills() -> None:
-    tally = CreditTally(_comfy(), date(2024, 3, 10))
-    tally.add(date(2026, 3, 9), 10.0, 50.0)
-    tally.add(date(2026, 3, 10), 20.0, 100.0)
-    owed = 10.0 * 0.05 + 20.0 * 0.10
-    assert tally.loyalty(150.0, 60.0, compensation=False) == pytest.approx(owed)
-    assert tally.loyalty(150.0, 60.0, compensation=True) == pytest.approx(
-        owed * 90.0 / 150.0
-    )
-    # Run backwards over the whole window, it bills no energy to discount.
-    assert tally.loyalty(150.0, 200.0, compensation=True) == 0.0
+def test_each_day_is_discounted_on_the_terms_of_the_card_it_is_billed_on() -> None:
+    """The walks hand each day the card its month is billed on. The share is
+    that card's, so one that refuses the household grants its days nothing."""
+    since = date(2024, 3, 10)
+    tally = CreditTally(since, since)
+    refusing = replace(_comfy(), loyalty_discounts=())
+    for day, card, share in (
+        (date(2026, 3, 9), _comfy(), 0.05),
+        (date(2026, 3, 10), _comfy(), 0.10),
+        (date(2026, 9, 30), refusing, 0.0),
+        (date(2026, 10, 1), _comfy(), 0.10),
+    ):
+        assert tally.loyalty_share(day, card) == share
+        tally.add(day, 20.0, 100.0, share)
+    assert tally.loyalty_eur == pytest.approx(20.0 * (0.05 + 0.10 + 0.10))
+
+
+def test_a_reversing_meter_is_discounted_on_what_each_register_bills() -> None:
+    """Day and night net on their own, and a register that ran backwards bills
+    nothing: what the others bill is discounted, no more and no less."""
+    netting = _NetAllocation()
+    for register, net, energy, weight in (
+        ("peak", 30.0, 0.25, 1.0),
+        ("peak", -80.0, 0.25, 1.0),
+        ("offpeak", 60.0, 0.20, 1.0),
+        ("offpeak", -10.0, 0.20, 1.0),
+    ):
+        netting.add(register, net, energy + 0.15, weight, loyalty=0.10 * energy)
+    for allocated in (False, True):
+        assert netting.billed(allocated=allocated) == pytest.approx(50.0 * 0.35)
+        assert netting.loyalty(allocated=allocated) == pytest.approx(0.10 * 50.0 * 0.20)
+
+
+def test_a_discount_never_adds_to_a_reversing_meters_bill() -> None:
+    """A register billed over the year whose net since the discount began is
+    an export: a share of that would be a charge."""
+    netting = _NetAllocation()
+    netting.add("single", 100.0, 0.35, None, loyalty=0.0)
+    netting.add("single", -40.0, 0.35, None, loyalty=0.02)
+    assert netting.billed(allocated=False) == pytest.approx(60.0 * 0.35)
+    assert netting.loyalty(allocated=False) == 0.0
 
 
 def test_a_walk_records_the_discount_only_where_there_is_one() -> None:
-    stats = {"consumption_ytd_kwh": 50.0, "injection_ytd_kwh": 0.0}
-    first_year = CreditTally(_comfy(), date(2026, 1, 1))
-    first_year.add(date(2026, 3, 1), 10.0, 50.0)
-    first_year.record(stats, compensation=False)
-    assert stats["credit_energy_component_eur"] == 10.0
-    assert stats["credit_consumption_kwh"] == 50.0
-    assert "loyalty_discount_eur" not in stats
+    stats: dict[str, float] = {}
+    start = date(2026, 1, 1)
+    first_year = CreditTally(start, start)
+    day = date(2026, 3, 1)
+    first_year.add(day, 10.0, 50.0, first_year.loyalty_share(day, _comfy()))
+    first_year.record(stats, first_year.loyalty_eur)
+    assert stats == {
+        "credit_energy_component_eur": 10.0,
+        "credit_consumption_kwh": 50.0,
+    }
+    first_year.record(stats, 1.5)
+    assert stats["loyalty_discount_eur"] == 1.5
 
 
 BRUSSELS = ZoneInfo("Europe/Brussels")
@@ -314,7 +350,7 @@ async def _credits(
         "bi_horaire",
         None,
         3500.0,
-        **{"regime": "none", **over},
+        **{"regime": "none", "inj_hour_weights": None, **over},
     )
 
 
@@ -535,3 +571,156 @@ async def test_the_comparison_page_takes_it_off_the_contract_held(
     assert taken_off("compare_annual") == pytest.approx(target_side * a_year, abs=0.01)
     # The price per kWh stays the card's.
     assert taken_off("current_per_kwh") == taken_off("compare_per_kwh") == 0.0
+
+
+def _register_card(scale: float, *discounts: LoyaltyDiscount) -> SupplierSnapshot:
+    """A Comfy card with day and night prices at ``scale`` of the printed ones,
+    on a network area with a price per register."""
+    return replace(
+        _stub_snapshot("luminus", COMFY, 0.20 * scale),
+        energy=FixedRates(
+            single=0.20 * scale,
+            peak=0.24 * scale,
+            offpeak=0.17 * scale,
+            yearly_fixed_fee=60.0,
+        ),
+        dsos={
+            "ores": DsoOverlay(
+                distribution_single=0.10,
+                distribution_peak=0.11,
+                distribution_offpeak=0.08,
+                distribution_pic=0.20,
+                distribution_medium=0.12,
+                distribution_eco=0.05,
+                transport=0.03,
+            )
+        },
+        loyalty_discounts=discounts,
+    )
+
+
+async def _sunny_midday(
+    _hass: Any, entity_id: str, start: date, end: date, period: str
+) -> list[tuple[datetime, float]]:
+    """An evening draw, and more sun from ten to four than the register it
+    shines in draws all year."""
+    rows: dict[datetime, float] = {}
+    moment = dt_util.as_utc(dt_util.start_of_local_day(start))
+    until = dt_util.as_utc(dt_util.start_of_local_day(end + timedelta(days=1)))
+    while moment < until:
+        local = dt_util.as_local(moment)
+        kwh = (
+            0.3 + 0.3 * (18 <= local.hour <= 21)
+            if entity_id == "sensor.cons"
+            else 1.2 * (10 <= local.hour <= 15)
+        )
+        row = (
+            moment
+            if period == "hour"
+            else dt_util.as_utc(dt_util.start_of_local_day(local))
+        )
+        rows[row] = rows.get(row, 0.0) + kwh
+        moment += timedelta(hours=1)
+    return sorted(rows.items())
+
+
+REVERSING = {
+    "solar_regime": "compensation",
+    "solar_kva": 5.0,
+    "consumption_kwh": "sensor.cons",
+    "injection_kwh": "sensor.inj",
+}
+
+
+@pytest.mark.parametrize(
+    ("meter", "mode"),
+    [("mono", "bi_horaire"), ("bi", "bi_horaire"), ("mono", "impact")],
+)
+async def test_the_year_ahead_nets_each_register_before_the_discount(
+    hass: HomeAssistant, freezer: Any, meter: str, mode: str
+) -> None:
+    """A register that runs backwards over the year bills nothing and shelters
+    no other, so a tenth off what the others bill is the bill of a card whose
+    energy costs a tenth less: the projection and the year-end cost."""
+    from custom_components.be_electricity_prices.projected_cost import (
+        _compute_projected_year_cost,
+    )
+    from custom_components.be_electricity_prices.year_end_cost import (
+        _compute_year_end_cost,
+    )
+
+    freezer.move_to("2026-12-25 23:59:00+01:00")
+    today = date(2026, 12, 25)
+
+    async def figures(card: SupplierSnapshot) -> tuple[float, float]:
+        entry = _household("2022-06-01", meter=meter, dso_tariff_mode=mode, **REVERSING)
+        snap = resolve_loyalty(entry, card)
+        projected = await _compute_projected_year_cost(
+            hass, entry, snap, snap, billed_peak_kw=0.0, today=today, signing=snap
+        )
+        year_end = await _compute_year_end_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            make_stub_extractor(),
+            snap,
+            entry,
+            snap,
+            today,
+            energy_index=None,
+            previous_eur=0.0,
+            breakdown={},
+        )
+        assert projected is not None and year_end is not None
+        return projected, year_end
+
+    with (
+        patch.object(energy_meters, "_read_deltas", new=_sunny_midday),
+        patch.object(energy_meters, "_live_today_kwh", AsyncMock(return_value=None)),
+    ):
+        full = await figures(_register_card(1.0))
+        discounted = await figures(_register_card(1.0, SECOND_YEAR, THIRD_YEAR))
+        lower = await figures(_register_card(0.9))
+    assert discounted == pytest.approx(lower, abs=0.01)
+    assert all(a - b > 5.0 for a, b in zip(full, discounted, strict=True))
+
+
+@pytest.mark.parametrize("what_if", ["compensation", "none"])
+async def test_every_figure_of_the_page_takes_it_off_what_each_register_bills(
+    hass: HomeAssistant, freezer: Any, what_if: str
+) -> None:
+    """The contract held on both sides of the page, and beside another regime
+    the contract as configured, which the note gives: each is what a card whose
+    energy costs a tenth less would quote."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+
+    async def page(card: SupplierSnapshot) -> dict[str, str]:
+        entry = _household("2022-06-01", meter="bi", **REVERSING)
+        entry.add_to_hass(hass)
+        entry.runtime_data = _real_coordinator(hass, entry, card)
+        with (
+            patch.object(energy_meters, "_read_deltas", new=_sunny_midday),
+            patch.object(
+                energy_meters, "_live_today_kwh", AsyncMock(return_value=None)
+            ),
+        ):
+            quoted = await _compare_placeholders(
+                hass,
+                entry,
+                supplier="luminus",
+                contract=COMFY,
+                target_snapshot=card,
+                meter="bi",
+                solar_regime=what_if,
+            )
+        assert quoted["error"] == ""
+        return {
+            token: quoted[token]
+            for token in ("current_annual", "compare_annual", "solar_note")
+        }
+
+    full = await page(_register_card(1.0))
+    discounted = await page(_register_card(1.0, SECOND_YEAR, THIRD_YEAR))
+    assert discounted == await page(_register_card(0.9))
+    assert float(full["current_annual"]) - float(discounted["current_annual"]) > 10.0
+    # The contract as configured is only named beside another regime.
+    assert (full["solar_note"] != discounted["solar_note"]) is (what_if == "none")

@@ -40,7 +40,7 @@ from datetime import date, timedelta
 
 from .const import MAX_QUOTED_WELCOME_WAIT_MONTHS, WELCOME_CREDIT_ANNIVERSARY
 from .pricing import static_energy_eur_per_kwh
-from .providers.base import SupplierSnapshot
+from .providers.base import LoyaltyDiscount, SupplierSnapshot
 
 # The first subscription year, counted as a flat 365 days from the start date
 # so the span and the daily rate agree: a full year then accrues exactly the
@@ -194,18 +194,21 @@ def last_credited_day(
 type LoyaltySteps = tuple[tuple[date, float], ...]
 
 
-def loyalty_steps(snapshot: SupplierSnapshot, start: date | None) -> LoyaltySteps:
-    """The days ``snapshot``'s loyalty discounts begin on for a contract that
-    started on ``start``, each with the share of the energy cost it takes off
-    from then on, the latest first. A later one replaces the one before it:
-    "Non cumulable avec la remise de 10 %"."""
-    if start is None:
+def loyalty_steps(
+    discounts: tuple[LoyaltyDiscount, ...], since: date | None
+) -> LoyaltySteps:
+    """The days a card's loyalty ``discounts`` begin on for a customer of the
+    contract ``since`` that day (``signing_month.loyal_since``), each with the
+    share of the energy cost it takes off from then on, the latest first. A
+    later one replaces the one before it: "Non cumulable avec la remise de
+    10 %"."""
+    if since is None:
         return ()
     return tuple(
         sorted(
             (
-                (_months_after(start, discount.after_months), discount.pct_of_energy)
-                for discount in snapshot.loyalty_discounts
+                (_months_after(since, discount.after_months), discount.pct_of_energy)
+                for discount in discounts
             ),
             reverse=True,
         )
@@ -236,46 +239,46 @@ class CreditTally:
     the card is a share of, kept beside the bill by each of the three walks:
     the per-day and per-hour ones of the year to date, and the backfill."""
 
-    def __init__(self, signing: SupplierSnapshot, start: date | None) -> None:
-        """For the credits the card signed grants a contract from ``start``."""
+    def __init__(self, start: date | None, since: date | None) -> None:
+        """For a contract whose first year counts from ``start``
+        (``signing_month.credited_from``) and whose customer the household is
+        ``since`` (``signing_month.loyal_since``)."""
         self._start = start
-        self._steps = loyalty_steps(signing, start)
+        self._since = since
+        self._steps: dict[tuple[LoyaltyDiscount, ...], LoyaltySteps] = {}
         # Over the contract's own first-year days alone: the rate a percentage
         # welcome credit is a share of.
         self.first_year_eur = 0.0
         self.first_year_kwh = 0.0
-        self._loyalty_eur = 0.0
+        # What the loyalty discount takes off the days walked, on the volumes
+        # drawn. A reversing meter is billed each register's net, so there it
+        # is ``_NetAllocation.loyalty``.
+        self.loyalty_eur = 0.0
 
-    def add(self, day: date, energy_eur: float, kwh: float) -> None:
+    def loyalty_share(self, day: date, card: SupplierSnapshot) -> float:
+        """The share of ``day``'s energy cost the loyalty discount of ``card``,
+        the one the day is billed on, takes off."""
+        discounts = card.loyalty_discounts
+        if discounts not in self._steps:
+            self._steps[discounts] = loyalty_steps(discounts, self._since)
+        return loyalty_share(self._steps[discounts], day)
+
+    def add(self, day: date, energy_eur: float, kwh: float, share: float) -> None:
         """``kwh`` drawn on ``day``, which the supplier's energy component
-        billed ``energy_eur``, gross of any feed-in credit."""
+        billed ``energy_eur``, gross of any feed-in credit, and the loyalty
+        discount takes ``share`` of (:meth:`loyalty_share`)."""
         if in_first_contract_year(self._start, day):
             self.first_year_eur += energy_eur
             self.first_year_kwh += kwh
-        self._loyalty_eur += energy_eur * loyalty_share(self._steps, day)
+        self.loyalty_eur += energy_eur * share
 
-    def loyalty(
-        self, consumption_kwh: float, injection_kwh: float, *, compensation: bool
-    ) -> float:
-        """What the loyalty discount takes off the days walked, in EUR, for a
-        window that drew and put back these volumes. A reversing meter is
-        billed its net, so it is a share of that alone, as the volume of a
-        welcome credit is (:func:`first_year_net_kwh`)."""
-        return first_year_net_kwh(
-            self._loyalty_eur, consumption_kwh, injection_kwh, compensation=compensation
-        )
-
-    def record(self, stats: dict[str, float], *, compensation: bool) -> None:
-        """Into a year-to-date walk's ``stats``, beside the volumes it holds."""
+    def record(self, stats: dict[str, float], loyalty_eur: float) -> None:
+        """Into a year-to-date walk's ``stats``, with what the loyalty discount
+        takes off the days it walked."""
         stats["credit_energy_component_eur"] = self.first_year_eur
         stats["credit_consumption_kwh"] = self.first_year_kwh
-        loyalty = self.loyalty(
-            stats["consumption_ytd_kwh"],
-            stats["injection_ytd_kwh"],
-            compensation=compensation,
-        )
-        if loyalty:
-            stats["loyalty_discount_eur"] = loyalty
+        if loyalty_eur:
+            stats["loyalty_discount_eur"] = loyalty_eur
 
 
 async def lump_held_to_first_year(

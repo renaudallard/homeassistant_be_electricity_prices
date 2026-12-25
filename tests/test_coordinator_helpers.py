@@ -17104,6 +17104,7 @@ async def test_the_own_contracts_year_ahead_takes_the_first_year_it_metered(
             # The coming year's volume, half again the first year's.
             3285.0,
             regime="none",
+            inj_hour_weights=None,
         )
     assert quoted == pytest.approx(15.90 + 0.03816 * 6.0 * 365)
     assert loyalty == 0.0

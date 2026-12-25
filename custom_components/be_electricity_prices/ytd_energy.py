@@ -81,7 +81,7 @@ from .pricing import (
 )
 from .providers._rates import InjectionRates
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .signing_month import credited_from
+from .signing_month import credited_from, loyal_since
 from .snapshot_resolve import meter_segment
 from .spot_stats import (
     _bucket_by_local_month,
@@ -164,7 +164,6 @@ async def _ytd_hourly_energy(
     cached_only: bool = False,
     window_end: date | None = None,
     snapshot_raw: SupplierSnapshot | None = None,
-    signing: SupplierSnapshot | None = None,
 ) -> float | None:
     """YTD energy cost for hourly-billed contracts (TOU + dynamic).
 
@@ -219,9 +218,6 @@ async def _ytd_hourly_energy(
     ``snapshot_raw`` is the card ``snapshot`` was resolved from. With it, a
     month no archive holds bills its own month's federal levies on the
     current card rather than today's, as the per-day walk does.
-
-    ``signing`` is the card the contract was signed on, which its credits are
-    read off (``snapshot`` when omitted).
     """
     region = entry.data.get(CONF_REGION, "")
     day_start = day_start_for(entry.data)
@@ -335,7 +331,7 @@ async def _ytd_hourly_energy(
     # its feed-in line.
     injection_credit = 0.0
     # And the same component on the days the contract's credits are a share of.
-    tally = CreditTally(signing or snapshot, credited_from(entry))
+    tally = CreditTally(credited_from(entry), loyal_since(entry))
     # How much of the window actually got an energy price. A YTD that is low
     # because the spot cache is thin looks identical to a low one that is
     # correct, so report the coverage instead of leaving the user to guess.
@@ -460,7 +456,8 @@ async def _ytd_hourly_energy(
         # An unpriced hour carries a zero energy component, so it adds nothing
         # here either: what could not be charged cannot be credited against.
         energy_component += kwh_cons * bd.energy
-        tally.add(local.date(), kwh_cons * bd.energy, kwh_cons)
+        share = tally.loyalty_share(local.date(), snap_h)
+        tally.add(local.date(), kwh_cons * bd.energy, kwh_cons, share)
         # On the HOUR's own card, the way the backfill accumulates it: the
         # green levy belongs to the delivery month, and a welcome credit is
         # capped against what the window was actually charged.
@@ -476,6 +473,7 @@ async def _ytd_hourly_energy(
                 _rlp_hour_weight(rlp_weights, local),
                 network=bd.network,
                 gross_kwh=kwh_cons,
+                loyalty=share * bd.energy,
             )
             if not unrecorded:
                 reported_days.add(local.date())
@@ -603,7 +601,12 @@ async def _ytd_hourly_energy(
         breakdown["green_component_ytd_eur"] = green_component
         if regime == SOLAR_REGIME_INJECTION:
             breakdown["injection_credit_ytd_eur"] = injection_credit
-        tally.record(breakdown, compensation=regime == SOLAR_REGIME_COMPENSATION)
+        tally.record(
+            breakdown,
+            netting.loyalty(allocated=rlp_weights is not None)
+            if regime == SOLAR_REGIME_COMPENSATION
+            else tally.loyalty_eur,
+        )
     return energy_cost
 
 

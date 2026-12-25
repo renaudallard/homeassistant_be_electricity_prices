@@ -78,7 +78,7 @@ from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
 from .providers._validity import card_valid_until
 from .providers.base import ExtractorError, SupplierExtractor, SupplierSnapshot
-from .signing_month import credited_from
+from .signing_month import credited_from, loyal_since
 from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )
@@ -701,7 +701,11 @@ class _IssuesMixin:
                 raise_it = (
                     raise_it
                     or (asks and credited >= ytd_window_start(self.entry, today))
-                    or loyalty_share(loyalty_steps(owed, start), today) > 0.0
+                    or loyalty_share(
+                        loyalty_steps(owed.loyalty_discounts, loyal_since(self.entry)),
+                        today,
+                    )
+                    > 0.0
                 )
         self._sync_issue("direct_debit_unanswered", raise_it)
 

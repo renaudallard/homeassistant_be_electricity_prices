@@ -48,6 +48,7 @@ from homeassistant.util import dt as dt_util
 
 from .cohort import _signed_in
 from .compare_weighting import (
+    _netting_rates,
     _register_network_rates,
     _register_weights,
     _tou_weighted_per_kwh,
@@ -86,7 +87,7 @@ from .meter_daily import (
     _measured_kwh,
 )
 from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
-from .signing_month import credited_from
+from .signing_month import credited_from, loyal_since
 from .welcome_credit import (
     FirstYearVolume,
     _year_ahead_welcome_credit,
@@ -158,9 +159,17 @@ def _annual_bill(
     fees = _annual_fees(snapshot, entry, peak_kw, meter, include_capacity)
     regime = entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE)
     if regime == "compensation":
+        netted = _netted_year(
+            consumption_kwh,
+            injection_kwh,
+            per_kwh,
+            export_per_kwh,
+            register_weights,
+            register_rates,
+        )
         # Article 81's cap on a double-flow meter, settled on the same volumes
-        # and registers as the netting below and subtracted like a credit.
-        credit = credit_eur + _annual_network_rebate(
+        # and registers as the netting and subtracted like a credit.
+        rebate = _annual_network_rebate(
             snapshot,
             entry,
             meter,
@@ -168,65 +177,7 @@ def _annual_bill(
             injection_kwh,
             register_weights,
         )
-        if export_per_kwh is None:
-            billable = max(consumption_kwh - injection_kwh, 0.0)
-            return fees + per_kwh * billable - credit
-        # A reversing meter nets against the rate in force at the time, which
-        # is what the live sensor bills. Netting the two annual totals first
-        # and pricing the residue at the CONSUMPTION-weighted rate prices
-        # exported kWh at hours they were never produced in, and the two
-        # shapes are opposites, evening-heavy against a midday bell. So the
-        # term is split, consumption at its own weighted rate and export
-        # credited at its own.
-        #
-        # The clamp goes PER REGISTER, which is what the meter does and what
-        # ``spot_stats._NetAllocation.billed`` bills: each register nets on its
-        # own and a register that ends the year negative is forfeited, not
-        # carried across to shelter the other one. Clamping the annual total
-        # once instead let a day register running backwards pay off the night
-        # register, which no Belgian meter does: measured at 345 EUR a year
-        # too low on an ordinary pre-2024 net-metering install.
-        #
-        # ``register_weights`` is ((day, night) of consumption, (day, night) of
-        # export) as :func:`_register_weights` returns them, which is hours a
-        # year or those hours under the household's own shape, NOT shares: they
-        # are normalised here so the caller can pass the helper's output
-        # straight through. Without them, or on a single-register meter, the
-        # two clamps are the same sum and the annual one stands.
-        # Whatever registers the meter has, which _register_weights now
-        # decides the same way _register_for does. Gating on the meter here
-        # instead let a mono Impact entry (TotalEnergies Impact is one) take
-        # the annual clamp, where a band running backwards pays off another.
-        #
-        # And each register at its OWN rates, consumption- and export-weighted
-        # over that register's hours, which is what the meter forfeits and
-        # what the year-to-date bills. The all-hours rates price a register
-        # dearer or cheaper than the rest at the mean, which cancels only
-        # while no register clamps: under Tarif Impact the evening band is
-        # billed alone while the other two run backwards, and at the mean it
-        # was quoted 57 to 99 EUR a year under the year-to-date on one card.
-        if register_weights is not None and len(register_weights[0]) > 1:
-            cons_w, inj_w = register_weights
-            cons_total = sum(cons_w)
-            inj_total = sum(inj_w)
-            if cons_total > 0.0 and inj_total > 0.0:
-                cons_rates, inj_rates = register_rates or ((), ())
-                billed = 0.0
-                for index, (cons_side, inj_side) in enumerate(
-                    zip(cons_w, inj_w, strict=True)
-                ):
-                    billed += max(
-                        consumption_kwh
-                        * (cons_side / cons_total)
-                        * _own_rate(cons_rates, index, per_kwh)
-                        - injection_kwh
-                        * (inj_side / inj_total)
-                        * _own_rate(inj_rates, index, export_per_kwh),
-                        0.0,
-                    )
-                return fees + billed - credit
-        netted = consumption_kwh * per_kwh - injection_kwh * export_per_kwh
-        return fees + max(netted, 0.0) - credit
+        return fees + netted - credit_eur - rebate
     if regime == "injection" and injection_price is not None:
         return (
             fees
@@ -235,6 +186,76 @@ def _annual_bill(
             - credit_eur
         )
     return fees + per_kwh * consumption_kwh - credit_eur
+
+
+def _netted_year(
+    consumption_kwh: float,
+    injection_kwh: float,
+    per_kwh: float,
+    export_per_kwh: float | None,
+    register_weights: tuple[tuple[float, ...], tuple[float, ...]] | None,
+    register_rates: RegisterRates | None,
+) -> float:
+    """What a reversing meter is billed for a year of both volumes at these
+    rates, all-in or the supplier's energy alone
+    (:func:`compare_weighting._netting_rates`)."""
+    if export_per_kwh is None:
+        return per_kwh * max(consumption_kwh - injection_kwh, 0.0)
+    # A reversing meter nets against the rate in force at the time, which
+    # is what the live sensor bills. Netting the two annual totals first
+    # and pricing the residue at the CONSUMPTION-weighted rate prices
+    # exported kWh at hours they were never produced in, and the two
+    # shapes are opposites, evening-heavy against a midday bell. So the
+    # term is split, consumption at its own weighted rate and export
+    # credited at its own.
+    #
+    # The clamp goes PER REGISTER, which is what the meter does and what
+    # ``spot_stats._NetAllocation.billed`` bills: each register nets on its
+    # own and a register that ends the year negative is forfeited, not
+    # carried across to shelter the other one. Clamping the annual total
+    # once instead let a day register running backwards pay off the night
+    # register, which no Belgian meter does: measured at 345 EUR a year
+    # too low on an ordinary pre-2024 net-metering install.
+    #
+    # ``register_weights`` is ((day, night) of consumption, (day, night) of
+    # export) as :func:`_register_weights` returns them, which is hours a
+    # year or those hours under the household's own shape, NOT shares: they
+    # are normalised here so the caller can pass the helper's output
+    # straight through. Without them, or on a single-register meter, the
+    # two clamps are the same sum and the annual one stands.
+    # Whatever registers the meter has, which _register_weights now
+    # decides the same way _register_for does. Gating on the meter here
+    # instead let a mono Impact entry (TotalEnergies Impact is one) take
+    # the annual clamp, where a band running backwards pays off another.
+    #
+    # And each register at its OWN rates, consumption- and export-weighted
+    # over that register's hours, which is what the meter forfeits and
+    # what the year-to-date bills. The all-hours rates price a register
+    # dearer or cheaper than the rest at the mean, which cancels only
+    # while no register clamps: under Tarif Impact the evening band is
+    # billed alone while the other two run backwards, and at the mean it
+    # was quoted 57 to 99 EUR a year under the year-to-date on one card.
+    if register_weights is not None and len(register_weights[0]) > 1:
+        cons_w, inj_w = register_weights
+        cons_total = sum(cons_w)
+        inj_total = sum(inj_w)
+        if cons_total > 0.0 and inj_total > 0.0:
+            cons_rates, inj_rates = register_rates or ((), ())
+            return sum(
+                max(
+                    consumption_kwh
+                    * (cons_side / cons_total)
+                    * _own_rate(cons_rates, index, per_kwh)
+                    - injection_kwh
+                    * (inj_side / inj_total)
+                    * _own_rate(inj_rates, index, export_per_kwh),
+                    0.0,
+                )
+                for index, (cons_side, inj_side) in enumerate(
+                    zip(cons_w, inj_w, strict=True)
+                )
+            )
+    return max(consumption_kwh * per_kwh - injection_kwh * export_per_kwh, 0.0)
 
 
 def _own_rate(
@@ -443,17 +464,21 @@ async def _own_credits(
     *,
     regime: str,
     day_start: int = DAY_START,
+    inj_hour_weights: dict[int, float] | None,
 ) -> tuple[float, float]:
     """What the household's own contract takes off the coming year beside its
     rates: what is left of its first-year credit, by
-    :func:`_annual_welcome_credit` from the day that year counts from, and its
-    loyalty discount, for as much of the year as it runs.
+    :func:`_annual_welcome_credit` from the day that year counts from, and the
+    loyalty discount of ``snapshot``, the card the year is billed on, for as
+    much of the year as it runs.
 
     The first on the first contract year's volume as metered once that year has
     closed, which a card paying after fourteen months has still to pay out then:
     priced on the coming year's volume instead, the projection and the page's
-    own row quoted a lump other than the one the card had measured. ``entry``
-    carries the regime the quote is priced under.
+    own row quoted a lump other than the one the card had measured. The second
+    on the energy the year is billed, which a reversing meter nets register by
+    register on ``inj_hour_weights`` (:func:`_netted_year`). ``entry`` carries
+    the regime the quote is priced under.
     """
     start = credited_from(entry)
     welcome = _annual_welcome_credit(
@@ -473,29 +498,46 @@ async def _own_credits(
         day_start=day_start,
         metered=await first_year_volume(hass, entry, credited, when_now.date()),
     )
-    share = loyalty_share_ahead(loyalty_steps(credited, start), when_now.date())
+    share = loyalty_share_ahead(
+        loyalty_steps(snapshot.loyalty_discounts, loyal_since(entry)), when_now.date()
+    )
     if not share:
         return welcome, 0.0
-    energy_per_kwh = _tou_weighted_per_kwh(
-        snapshot,
-        dso,
-        region,
-        when_now,
-        spot,
-        meter,
-        dso_mode,
-        hour_weights,
-        component="energy",
-        day_start=day_start,
+    energy_per_kwh = (
+        _tou_weighted_per_kwh(
+            snapshot,
+            dso,
+            region,
+            when_now,
+            spot,
+            meter,
+            dso_mode,
+            hour_weights,
+            component="energy",
+            day_start=day_start,
+        )
+        or 0.0
     )
-    # Of what the meter bills, as the walks take it (CreditTally.loyalty).
-    billed_kwh = first_year_net_kwh(
-        consumption_kwh,
+    if regime != SOLAR_REGIME_COMPENSATION:
+        return welcome, share * energy_per_kwh * consumption_kwh
+    return welcome, share * _netted_year(
         consumption_kwh,
         injection_kwh,
-        compensation=regime == SOLAR_REGIME_COMPENSATION,
+        energy_per_kwh,
+        *_netting_rates(
+            snapshot,
+            dso,
+            region,
+            when_now,
+            spot,
+            meter,
+            dso_mode,
+            hour_weights,
+            inj_hour_weights,
+            component="energy",
+            day_start=day_start,
+        ),
     )
-    return welcome, share * (energy_per_kwh or 0.0) * billed_kwh
 
 
 def _candidate_welcome_credit(

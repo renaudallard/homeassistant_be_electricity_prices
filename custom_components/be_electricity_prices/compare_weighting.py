@@ -287,11 +287,13 @@ def _register_rates(
     meter: Any,
     dso_mode: Any,
     hour_weights: dict[int, float] | None,
+    component: str = "all_in",
     *,
     day_start: int = DAY_START,
 ) -> tuple[float | None, ...]:
-    """Each register's own all-in EUR/kWh over the year from ``first_day``,
-    weighted by ``hour_weights``, in :func:`_register_hours`' order.
+    """Each register's own EUR/kWh over the year from ``first_day``, weighted
+    by ``hour_weights``, in :func:`_register_hours`' order: the all-in rate,
+    or the ``component`` of it :func:`_year_avg_all_in` takes.
 
     What a reversing meter forfeits is a register's own net at that
     register's own rates, so the per-register clamp in
@@ -311,10 +313,76 @@ def _register_rates(
             meter,
             dso_mode,
             hour_weights,
+            component=component,
             register=name,
             day_start=day_start,
         )
         for name in _register_names(meter, dso_mode, region, day_start=day_start)
+    )
+
+
+def _netting_rates(
+    snapshot: Any,
+    dso: str,
+    region: str,
+    when_now: datetime,
+    spot: float | None,
+    meter: Any,
+    dso_mode: Any,
+    hour_weights: dict[int, float] | None,
+    inj_hour_weights: dict[int, float] | None,
+    component: str = "all_in",
+    *,
+    day_start: int = DAY_START,
+) -> tuple[
+    float | None,
+    tuple[tuple[float, ...], tuple[float, ...]] | None,
+    tuple[tuple[float | None, ...], tuple[float | None, ...]] | None,
+]:
+    """What a reversing meter's year is netted on (:func:`compare_quote._netted_year`)
+    beside the rate of what it draws: the rate of what it feeds back, and each
+    register's share of both and own rates on both. ``None`` for all three
+    without an export shape."""
+    if not inj_hour_weights:
+        return None, None, None
+    export = _tou_weighted_per_kwh(
+        snapshot,
+        dso,
+        region,
+        when_now,
+        spot,
+        meter,
+        dso_mode,
+        inj_hour_weights,
+        component,
+        day_start=day_start,
+    )
+    if export is None:
+        return None, None, None
+
+    def weights(shape: dict[int, float] | None) -> tuple[float, ...]:
+        return _register_weights(
+            region, shape, meter=meter, dso_mode=dso_mode, day_start=day_start
+        )
+
+    def rates(shape: dict[int, float] | None) -> tuple[float | None, ...]:
+        return _register_rates(
+            snapshot,
+            dso,
+            region,
+            when_now.date(),
+            spot,
+            meter,
+            dso_mode,
+            shape,
+            component,
+            day_start=day_start,
+        )
+
+    return (
+        export,
+        (weights(hour_weights), weights(inj_hour_weights)),
+        (rates(hour_weights), rates(inj_hour_weights)),
     )
 
 
