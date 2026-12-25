@@ -98,6 +98,15 @@ def _next_month(month: date) -> date:
     return (month.replace(day=1) + timedelta(days=32)).replace(day=1)
 
 
+def _credits_each_hour(card: SupplierSnapshot) -> bool:
+    """Whether ``card`` credits an exported hour at its own day-ahead price."""
+    return (
+        card.injection is not None
+        and _injection_is_spot_formula(card.injection, card.energy)
+        and not isinstance(card.energy, SpotMonthlyRates)
+    )
+
+
 def _index_held(
     card: SupplierSnapshot,
     start: date,
@@ -141,9 +150,7 @@ def _index_held(
     inj = card.injection
     if not sells or inj is None:
         return True
-    if _injection_is_spot_formula(inj, energy) and not isinstance(
-        energy, SpotMonthlyRates
-    ):
+    if _credits_each_hour(card):
         return _spots_cover(spots, start, after)
     if _leg_settled(inj):
         return True

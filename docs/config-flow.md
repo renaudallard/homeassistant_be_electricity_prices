@@ -1050,11 +1050,14 @@ on 23 December 2026 the ComfyFlex cards read 79 EUR low that way and Eneco's Pow
 11 EUR high. The days come from the coordinator's cache (`held_day_ahead`). For a card
 indexed on the month or the quarter the page's own fetch is laid over them (`_page_month`),
 from the month before the running one: what that one settled at is on the card after it,
-which a supplier publishes some days into the month. The own contract quoted on its own
-settlement skips the questions, on another meter or regime too, and is billed as its sensor
-bills it, stand-ins included, so a quote that changes nothing reads zero. It skips them for
-the days it was held: the ones before a recorded switch to it are nothing its sensor billed,
-and are asked about like another contract's.
+which a supplier publishes some days into the month. A card billed on the price of each hour
+takes every day of the year, so the fetch is made for it only where these months are the ones
+still lacking: in January and February, or beside a cache that holds the others.
+
+The own contract quoted on its own settlement skips the questions, on another meter or regime
+too, and is billed as its sensor bills it, stand-ins included, so a quote that changes nothing
+reads zero. It skips them for the days it was held: the ones before a recorded switch to it
+are nothing its sensor billed, and are asked about like another contract's.
 
 The own year is the sensor's figure (`own_year`), so it is walked first and judged after
 (`billed_gap`, `year_gaps.py`). Short of a day or more, by the walk's own counts

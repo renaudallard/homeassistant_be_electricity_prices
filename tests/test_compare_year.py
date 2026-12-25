@@ -295,6 +295,15 @@ _DEC = (date(2026, 12, 1), date(2026, 12, 22))
             _DEC,
             "",
         ),
+        # The same credit beside a leg billed on the month's mean rides that
+        # mean, of the whole month.
+        (
+            date(2026, 12, 10),
+            SpotMonthlyRates(factor=1.0, base=0.02, index_realised=0.1),
+            InjectionRates(factor=0.9, base=-0.01),
+            _DEC,
+            "",
+        ),
     ],
 )
 def test_a_month_is_billed_on_what_its_card_names(
@@ -429,6 +438,82 @@ async def test_the_page_reads_the_days_a_month_not_settled_yet_takes(
             hass, entry, _DayAhead(source=source), priced, ytd_from=opens, **home
         )
     assert without == ((700.0, "") if asked is None else (None, YTD_NO_INDEX))
+
+
+@pytest.mark.parametrize("billed", ["energy", "feed-in", "a feed-in not sold"])
+@pytest.mark.parametrize(
+    ("now", "held", "asked"),
+    [
+        # The months the page reads are the year so far, or what the days held
+        # still lack of it.
+        ("2026-01-20 12:00:00+01:00", None, date(2026, 1, 1)),
+        ("2026-02-10 12:00:00+01:00", None, date(2026, 1, 1)),
+        ("2026-03-20 12:00:00+01:00", date(2026, 1, 31), date(2026, 2, 1)),
+        # All held, or more to read than a page does.
+        ("2026-03-20 12:00:00+01:00", date(2026, 3, 19), None),
+        ("2026-03-20 12:00:00+01:00", date(2026, 1, 30), None),
+        ("2026-03-20 12:00:00+01:00", None, None),
+    ],
+)
+async def test_a_year_on_hourly_prices_takes_the_months_the_page_reads(
+    hass: HomeAssistant,
+    freezer: Any,
+    now: str,
+    held: date | None,
+    asked: date | None,
+    billed: str,
+) -> None:
+    """It needs the day-ahead of every hour, which in January and February is
+    what the page reads anyway for a contract on the month's index."""
+    freezer.move_to(now)
+    today = dt_util.now().date()
+    card = (
+        make_snapshot(energy=DynamicRates(factor=1.0, base=0.01))
+        if billed == "energy"
+        else make_snapshot(energy=_FLAT, injection=_PER_SLOT)
+    )
+    home: dict[str, Any] = (
+        {"regime": "injection", "rolling_inj_kwh": 900.0} if billed == "feed-in" else {}
+    )
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, today.month))
+    entry = make_entry(solar_regime=home.get("regime", "none"), api_key="k")
+    opens = date(2026, 1, 1)
+    coord = _DayAhead(
+        held=_days(opens, held) if held else None, source=_days(opens, today)
+    )
+    with patch.object(
+        ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=700.0)
+    ):
+        year = await _quoted(hass, entry, coord, card, **home)
+    if billed == "a feed-in not sold":
+        assert (coord.asked, year) == ([], (700.0, ""))
+        return
+    assert coord.asked == ([asked] if asked else [])
+    whole = asked or held == today - timedelta(days=1)
+    assert year == ((700.0, "") if whole else (None, YTD_NO_INDEX))
+
+
+async def test_a_typed_key_does_not_reach_the_own_contract_quoted_on_itself(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Its sensor cannot see the key, and the two would part for a quote that
+    changes nothing."""
+    freezer.move_to("2026-01-20 12:00:00+01:00")
+    entry = make_entry(supplier="eneco", contract="power_flex", solar_regime="none")
+    coord = _DayAhead(source=_days(date(2026, 1, 1), date(2026, 1, 20)))
+    bill = AsyncMock(return_value=70.0)
+    with patch.object(ytd_cost, "_compute_current_year_cost", bill):
+        await _quoted(
+            hass,
+            entry,
+            coord,
+            make_snapshot(energy=_variable(month_indexed=True)),
+            {"api_key": "typed"},
+            own=True,
+        )
+    assert coord.asked == []
+    assert bill.await_args is not None
+    assert bill.await_args.kwargs["historical_spots"] == {}
 
 
 async def test_another_contract_s_year_is_what_a_home_on_it_pays(

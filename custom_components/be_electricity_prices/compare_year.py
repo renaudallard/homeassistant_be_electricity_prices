@@ -59,7 +59,7 @@ from .const import CONF_CONTRACT, CONF_SUPPLIER
 from .coordinator_profiles import month_index_weights
 from .pricing import MeterType
 from .providers import get as get_extractor
-from .providers._rates import SpotMonthlyRates
+from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .spot_stats import (
     _energy_is_rlp_indexed,
@@ -71,6 +71,8 @@ from .spot_stats import (
 from .year_gaps import (
     YTD_NO_CARD,
     YTD_NO_INDEX,
+    _credits_each_hour,
+    _spots_cover,
     billed_gap,
     first_of,
     left_off,
@@ -235,8 +237,9 @@ class _YearMixin(_HouseholdMixin):
         ``card`` is its card resolved for ``entry``, the quote's proxy, and
         before any index of the running month is put on it; ``parsed`` the
         same before the entry's facts were. ``held`` is the day-ahead the page
-        has for the window, to which the running month, or the quarter, the
-        page fetches once with a source of its own is added.
+        has for the window, to which the running month and the one before, or
+        the quarter, that the page fetches once with a source of its own are
+        added where ``contract`` is billed on them.
 
         ``own`` is the household's own contract on its own settlement: billed
         as its sensor bills it, stand-ins included, so a quote that changes
@@ -257,17 +260,25 @@ class _YearMixin(_HouseholdMixin):
         sells = _sells_export(hh)
         spots, quarters = held
         on_index = replace(card, energy=month_index_leg(card) or card.energy)
-        if (
-            not own
-            and (
-                isinstance(on_index.energy, SpotMonthlyRates)
-                or (sells and _injection_on_month_mean(on_index))
-            )
-            and any(self._page_day_ahead())
+        # From the month before: what it settled at is on the card after it,
+        # which its supplier publishes some days into this month.
+        since = max(hh.ytd_from, (running - timedelta(days=1)).replace(day=1))
+        fetch = not own and any(self._page_day_ahead())
+        if fetch and not (
+            isinstance(on_index.energy, SpotMonthlyRates)
+            or (sells and _injection_on_month_mean(on_index))
         ):
-            # From the month before: what it settled at is on the card after
-            # it, which its supplier publishes some days into this month.
-            since = max(hh.ytd_from, (running - timedelta(days=1)).replace(day=1))
+            # Billed on the price of each hour the year takes all its days, so
+            # only where these are the ones it still lacks.
+            fetch = (
+                (
+                    isinstance(card.energy, DynamicRates)
+                    or (sells and _credits_each_hour(card))
+                )
+                and not _spots_cover(spots, since, today)
+                and (since == hh.ytd_from or _spots_cover(spots, hh.ytd_from, since))
+            )
+        if fetch:
             view = await self._page_month(
                 coord, hh.spot_dict, index_window_start(since, on_index, entry.data)
             )

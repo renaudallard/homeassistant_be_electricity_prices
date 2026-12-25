@@ -1279,10 +1279,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   ones too, since their feed-in is indexed. With a key or that setting, your
   entry's or typed on this page where it asks, the running month or quarter and
   the month before it are read for the rows that need them. The day-ahead of the
-  whole year is only on hand where your own contract needs it, and that is what a
-  contract priced on the spot takes, a feed-in that follows it per hour, and a
-  card whose supplier never states what a month settled at (OCTA+, Ecofix and
-  Wase Wind's Vast-variabel). Nothing is saved.
+  whole year is only on hand where your own contract needs it. Without it, these
+  stay empty from March on: a contract priced on the spot, a feed-in that follows
+  it per hour, and a card whose supplier never states what a month settled at
+  (OCTA+, Ecofix and Wase Wind's Vast-variabel). Nothing is saved.
   A tick box on the last setup step, **off by default**, runs the whole ranking
   **once a day in the background** instead of on demand. It publishes a
   **Potential yearly saving** sensor — the euro a year the cheapest alternative
