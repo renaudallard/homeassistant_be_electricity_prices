@@ -1160,7 +1160,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   when that figure bills a month on another month's card, or at another month's
   index for want of day-ahead prices. It is left out where a day or more of your
   energy or feed-in settles on day-ahead prices the entry does not hold, as the
-  sensor's figure then lacks it. Quoted on itself your contract reads the same;
+  sensor's figure then lacks it. With the compensation regime picked on this
+  page both figures spread the netted volume on Synergrid's load profile, and
+  are left out where no entry of yours has fetched one and the daily ranking has
+  not either. Quoted on itself your contract reads the same;
   if you switched to it this year, its months before the switch are priced like
   an alternative's, or its figure is left out. Neither figure is shown while
   Home Assistant's recorder does not answer for your meters. The yearly

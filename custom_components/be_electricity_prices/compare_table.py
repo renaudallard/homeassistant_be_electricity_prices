@@ -194,7 +194,8 @@ _OWN_YTD_STANDS_IN = {
         "your own year to date bills at least one month at another index than "
         "its own, as its sensor does, since that month settles on day-ahead "
         "prices or a Synergrid profile your entry does not hold, or on a "
-        "formula its card does not print"
+        "formula its card does not print, or since your net on compensation is "
+        "spread on that profile"
     ),
 }
 _OWN_YTD_LEFT_OUT = {
@@ -207,7 +208,8 @@ _OWN_YTD_LEFT_OUT = {
         "your own year to date is left out, as a day or more of it settles on "
         "day-ahead prices that your entry does not hold, and its sensor's "
         "figure lacks it too (a key typed on this page prices the alternatives "
-        "only)"
+        "only), or as compensation picked on this page nets on a Synergrid "
+        "profile that is not held here"
     ),
 }
 

@@ -54,7 +54,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .cohort import ytd_window_start
-from .compare_inputs import _QuoteEntry
+from .compare_inputs import _QuoteEntry, _what_if_load_shape
 from .const import (
     CONF_ANALOG_METER,
     CONF_API_KEY,
@@ -793,6 +793,8 @@ async def price_previous_periods(
                 if load_profiles and hours and _spp_weighting_enabled(proxy, card):
                     await coordinator._ensure_spp_weights()
                 rlp = getattr(coordinator, "_rlp_weights", None) or None
+                if allocating and overrides and not rlp:
+                    rlp = _what_if_load_shape(coordinator)
                 billed = (
                     billed_peak_for(proxy.data, coordinator._billed_peak_kw())
                     if proxy.data.get(CONF_REGION) == REGION_FLANDERS

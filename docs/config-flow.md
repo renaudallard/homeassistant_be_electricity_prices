@@ -1059,6 +1059,13 @@ too, and is billed as its sensor bills it, stand-ins included, so a quote that c
 reads zero. It skips them for the days it was held: the ones before a recorded switch to it
 are nothing its sensor billed, and are asked about like another contract's.
 
+Under compensation both sides spread the net on the household's load curve
+(`_load_shape`). A home on another regime holds none, so with compensation picked on the
+page it is taken from the installation (`_what_if_load_shape`, `compare_inputs.py`), and
+without one both figures are left out with `YTD_NO_INDEX`: as metered, the net was up to
+39 EUR out. A compensation entry without its curve has its own year as its sensor bills it,
+with the note, and no other contract's, whatever the installation holds.
+
 The own year is the sensor's figure (`own_year`), so it is walked first and judged after
 (`billed_gap`, `year_gaps.py`). Short of a day or more, by the walk's own counts
 (`left_off`), it is left out with the reason: days of a month whose card has no rate to bill

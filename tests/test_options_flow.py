@@ -12547,6 +12547,11 @@ async def test_the_own_year_of_a_what_if_starts_from_the_card_it_quotes(
     hours = [first + timedelta(hours=h) for h in range(47 * 24)]
     coord._historical_spots = dict.fromkeys(hours, 0.1)
     a_day = {"sensor.cons": 9.6, "sensor.inj": 5.4}
+    # The load curve a net is spread on, as another entry fetched it.
+    curve = {
+        (local.month, local.day, local.hour): 1.0
+        for local in map(dt_util.as_local, hours)
+    }
 
     async def _daily(
         _hass: HomeAssistant, entity_id: str, start: Any, end: Any
@@ -12564,6 +12569,7 @@ async def test_the_own_year_of_a_what_if_starts_from_the_card_it_quotes(
     with (
         patch(f"{meters}_recorder_daily_kwh", new=_daily),
         patch(f"{meters}_recorder_hourly_kwh", new=_hourly),
+        patch.object(coord, "quoted_rlp_weights", {"distinct": curve}.get),
     ):
         page = await _drive_compare(
             hass,

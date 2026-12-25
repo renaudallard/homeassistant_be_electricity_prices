@@ -1439,6 +1439,62 @@ async def test_an_old_feed_in_settled_on_the_solar_profile_loads_it_before_prici
     assert seen[1:] == [profile]
 
 
+@pytest.mark.parametrize("what_if", [True, False])
+async def test_compensation_picked_on_the_page_reaches_the_contracts_before(
+    hass: HomeAssistant, freezer: Any, what_if: bool
+) -> None:
+    """Their net is spread on the curve the installation holds, as the current
+    contract's is: a home on another regime loads none. Priced as they were
+    held, they take what the sensor has."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held("engie", "engie_easy_fixed")
+    regime = {"solar_regime": "compensation"}
+    entry = make_entry(
+        previous_contracts=[
+            {"until": "2026-06-15", "data": held if what_if else held | regime}
+        ]
+    )
+    curve = {(1, 1, 0): 1.0}
+    coordinator = SimpleNamespace(
+        _rlp_weights={},
+        quoted_rlp_weights={"distinct": curve}.get,
+        rlp_weights_for_blend=lambda _blend: None,
+        _billed_peak_kw=lambda: 0.0,
+    )
+    card = make_snapshot(energy=FixedRates(single=0.15))
+    seen: list[Any] = []
+
+    async def _cost(*_args: Any, **kwargs: Any) -> float:
+        seen.append(kwargs["rlp_weights"])
+        return 10.0
+
+    async def _card(
+        hass_: Any, session: Any, coordinator: Any, period: Any, overrides: Any = None
+    ) -> Any:
+        proxy = _QuoteEntry(
+            data={**period.data, **(overrides or {})}, runtime_data=coordinator
+        )
+        return proxy, make_stub_extractor(), card, False, False, False, None
+
+    with (
+        patch.object(contract_periods, "period_card", new=_card),
+        patch.object(contract_periods, "_compute_current_year_cost", new=_cost),
+        patch.object(
+            contract_periods, "billed_gap", AsyncMock(return_value=("", False))
+        ),
+    ):
+        rows = await contract_periods.price_previous_periods(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24)),
+            month_start=date(2026, 9, 1),
+            overrides=regime if what_if else None,
+        )
+    assert [row.cost for row in rows] == [10.0]
+    assert seen == [curve if what_if else None]
+
+
 async def test_pricing_closes_each_window_on_the_day_before_the_switch(
     hass: HomeAssistant, freezer: Any
 ) -> None:

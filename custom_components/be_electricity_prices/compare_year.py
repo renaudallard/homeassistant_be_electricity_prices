@@ -54,8 +54,14 @@ from .compare_inputs import (
     _keyless_stale_spots,
     _own_rlp_index_weights,
     _sells_export,
+    _what_if_load_shape,
 )
-from .const import CONF_CONTRACT, CONF_SUPPLIER
+from .const import (
+    CONF_CONTRACT,
+    CONF_SOLAR_REGIME,
+    CONF_SUPPLIER,
+    SOLAR_REGIME_COMPENSATION,
+)
 from .coordinator_profiles import month_index_weights
 from .pricing import MeterType
 from .providers import get as get_extractor
@@ -68,6 +74,7 @@ from .spot_stats import (
     own_day_ahead,
     quarter_start,
 )
+from .synergrid import RlpWeights
 from .year_gaps import (
     YTD_NO_CARD,
     YTD_NO_INDEX,
@@ -115,6 +122,21 @@ class _YearMixin(_HouseholdMixin):
             _LOGGER.debug("the household's own year to date: %s", err)
             return None, YTD_NO_CARD
 
+    def _load_shape(self, hh: Any, coord: Any) -> tuple[RlpWeights | None, bool]:
+        """The household's load curve, and whether a net of its is left without.
+
+        Its own, which for a home on compensation is the one its sensor nets
+        on, and none where that holds none: another curve on the rows beside
+        it set two ways of netting against each other. Compensation picked on
+        the page takes the installation's, as such a home loads none.
+        """
+        shape = _coordinator_rlp_weights(self.config_entry)
+        if hh.quote_entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_COMPENSATION:
+            return shape, False
+        if hh.overridden and not shape:
+            shape = _what_if_load_shape(coord)
+        return shape, not shape
+
     async def _own_bill(self, hh: Any, coord: Any) -> tuple[float | None, str]:
         """The household's own year as the current_year_cost sensor prices it,
         and what it is no exact bill for want of (``billed_gap``): a month on
@@ -127,7 +149,8 @@ class _YearMixin(_HouseholdMixin):
         energy or its feed-in: a dynamic contract's months without their
         prices, or a solar home's bill with no solar in it, beside figures
         that have theirs. And where it has none, for an earlier contract that
-        cannot be priced.
+        cannot be priced, or for compensation picked on this page without a
+        load curve to spread the net on.
         """
         from .contract_periods import current_period_start, previous_as_quoted
         from .ytd_cost import _compute_current_year_cost
@@ -140,7 +163,9 @@ class _YearMixin(_HouseholdMixin):
         session = async_get_clientsession(self.hass)
         extractor = get_extractor(current[CONF_SUPPLIER])
         started = current_period_start(current, hh.ytd_from)
-        shape = _coordinator_rlp_weights(self.config_entry)
+        shape, as_metered = self._load_shape(hh, coord)
+        if as_metered and hh.overridden:
+            return None, YTD_NO_INDEX
         # As the sensor's walk takes it, an earlier month's card included
         # (month_rlp_blend).
         load = _own_rlp_index_weights(self.config_entry)
@@ -200,6 +225,9 @@ class _YearMixin(_HouseholdMixin):
         if own is None or short:
             return None, gap or YTD_NO_CARD
         gaps = {gap}
+        if as_metered:
+            # As its sensor bills it.
+            gaps.add(YTD_NO_INDEX)
         for before in await previous_as_quoted(
             self.hass,
             session,
@@ -258,6 +286,9 @@ class _YearMixin(_HouseholdMixin):
             held_from = current_period_start(self.config_entry.data, hh.ytd_from)
             never_billed = held_from - timedelta(days=1)
         sells = _sells_export(hh)
+        shape, as_metered = self._load_shape(hh, coord)
+        if as_metered and (hh.overridden or not own):
+            return None, YTD_NO_INDEX
         spots, quarters = held
         on_index = replace(card, energy=month_index_leg(card) or card.energy)
         # From the month before: what it settled at is on the card after it,
@@ -284,7 +315,6 @@ class _YearMixin(_HouseholdMixin):
             )
             spots = {**spots, **view._historical_spots}
             quarters = {**quarters, **view._historical_spot_quarters}
-        shape = _coordinator_rlp_weights(self.config_entry)
         # On the card the walk bills, resolved for the entry: a Bolt variable
         # card credits figures per register only once its settlement is.
         solar = _coordinator_spp_weights(self.config_entry, card, own_entry=None)

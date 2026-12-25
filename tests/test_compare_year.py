@@ -482,9 +482,8 @@ async def test_a_year_on_hourly_prices_takes_the_months_the_page_reads(
     coord = _DayAhead(
         held=_days(opens, held) if held else None, source=_days(opens, today)
     )
-    with patch.object(
-        ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=700.0)
-    ):
+    bill = AsyncMock(return_value=700.0)
+    with patch.object(ytd_cost, "_compute_current_year_cost", bill):
         year = await _quoted(hass, entry, coord, card, **home)
     if billed == "a feed-in not sold":
         assert (coord.asked, year) == ([], (700.0, ""))
@@ -835,7 +834,7 @@ _EXPORT = {"injection_ytd_kwh": 900.0}
                     current=0.05, factor=0.9, base=0.0, month_indexed=True
                 ),
             },
-            {"solar_regime": "compensation"},
+            {"solar_regime": "none"},
             _EXPORT,
             (700.0, ""),
         ),
@@ -894,6 +893,60 @@ async def test_both_years_run_to_the_household_s_day_on_its_load_profile(
         [read, profile, curve],
         [read, profile, curve],
     ]
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["a curve", "none"])
+async def test_compensation_picked_on_the_page_nets_on_the_installation_s_curve(
+    hass: HomeAssistant, freezer: Any, held: bool
+) -> None:
+    """A home on the injection tariff loads no load curve, and one it does not
+    hold left the net as metered, 39 EUR out on MaxxFlex and the difference of
+    another sign. Taken from the installation, else no figure."""
+    freezer.move_to(_NOW)
+    card = make_snapshot(energy=_FLAT)
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, 12))
+    wired: dict[str, Any] = {"contract": "power_flex", "api_key": "k"}
+    entry = make_entry(solar_regime="injection", **wired)
+    what_if = make_entry(solar_regime="compensation", **wired)
+    coord = _DayAhead(_days(date(2026, 1, 1), _TODAY))
+    walked: list[dict[str, Any]] = []
+    curve = {"distinct": _CURVE} if held else {}
+    with patch.object(coord, "quoted_rlp_weights", curve.get):
+        picked = {"quote_entry": what_if, "overridden": True}
+        years = await _own(hass, entry, coord, card, {}, walked, **picked)
+        bill = AsyncMock(return_value=650.0)
+        with patch.object(ytd_cost, "_compute_current_year_cost", bill):
+            another = await _quoted(hass, what_if, coord, card, **picked)
+    if not held:
+        # The household's contract quoted on itself is netted like its own row.
+        assert (*years, another) == ((None, YTD_NO_INDEX),) * 3
+        assert walked == []
+        bill.assert_not_awaited()
+        return
+    assert (*years, another) == ((700.0, ""), (700.0, ""), (650.0, ""))
+    assert [walk["rlp_weights"] for walk in walked] == [_CURVE, _CURVE]
+    assert bill.await_args is not None
+    assert bill.await_args.kwargs["rlp_weights"] == _CURVE
+
+
+async def test_a_compensation_home_without_its_curve_keeps_its_own_year(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Billed as metered by its sensor, so shown as that beside it, and said.
+    Another contract netted on a curve of the installation would be set
+    against it on another basis: 40 EUR apart for 7."""
+    freezer.move_to(_NOW)
+    card = make_snapshot(energy=_FLAT)
+    hold_month_cards(hass, "eneco", "power_flex", card, range(1, 12))
+    entry = make_entry(contract="power_flex", solar_regime="compensation")
+    coord = _DayAhead()
+    walked: list[dict[str, Any]] = []
+    with patch.object(coord, "quoted_rlp_weights", lambda _blend: _CURVE):
+        years = await _own(hass, entry, coord, card, {}, walked)
+        another = await _quoted(hass, entry, coord, card)
+    assert years == ((700.0, YTD_NO_INDEX), (700.0, ""))
+    assert another == (None, YTD_NO_INDEX)
+    assert [walk["rlp_weights"] for walk in walked] == [None, None]
 
 
 async def test_the_own_year_names_a_missing_card_before_a_missing_index(

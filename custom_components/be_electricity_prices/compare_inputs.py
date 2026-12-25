@@ -76,6 +76,7 @@ from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
 from .spot_stats import (
     _injection_is_spp_indexed,
+    _rlp_blend_for,
     _spp_weighting_enabled,
     index_window_start,
     spots_available,
@@ -164,6 +165,15 @@ def _coordinator_rlp_weights(entry: ConfigEntry) -> RlpWeights | None:
     coord = getattr(entry, "runtime_data", None)
     weights = getattr(coord, "_rlp_weights", None)
     return weights or None
+
+
+def _what_if_load_shape(coord: Any) -> RlpWeights | None:
+    """The curve a home that is not on compensation spreads its net on when the
+    page quotes it there, off what the installation holds: its own coordinator
+    loads none. The blend a compensation entry allocates on where its card
+    names none."""
+    weights: RlpWeights | None = coord.quoted_rlp_weights(_rlp_blend_for(None))
+    return weights
 
 
 def _own_rlp_index_weights(entry: ConfigEntry) -> RlpWeights | None:
