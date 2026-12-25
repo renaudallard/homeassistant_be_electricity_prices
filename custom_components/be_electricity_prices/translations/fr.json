@@ -721,12 +721,12 @@
       },
       "compare_direct_debit": {
         "title": "Domiciliation",
-        "description": "Certaines cartes tarifaires de {contract} font un prix différent au ménage qui paie par domiciliation, et votre propre carte ne l'a jamais demandé. Votre réponse ne sert qu'à ce devis.",
+        "description": "Certaines cartes tarifaires de {contract} font un prix différent au ménage qui paie par domiciliation, et cette entrée n'a pas encore de réponse. La vôtre ne sert qu'à ce devis, pour ses deux côtés.",
         "data": {
           "direct_debit": "Je paie par domiciliation"
         },
         "data_description": {
-          "direct_debit": "Sur les produits Mega, c'est la ristourne de bienvenue : la plupart des cartes de Cosy Flex, de Smart Fixed et de leurs équivalents professionnels ne l'accordent qu'au payeur par domiciliation, celles des autres produits ajoutent un supplément. Les cartes résidentielles demandent la domiciliation jusqu'à septembre 2026, celles de Smart Flex et de son équivalent professionnel jusqu'à juin 2026, et un contrat signé jusque-là reste crédité selon elles ; depuis octobre 2026, seules des cartes professionnelles la demandent encore. Sur EnergyVision Groene stroom (vendu sous le nom Brusol à Bruxelles), c'est la redevance fixe annuelle, sur ses cartes jusqu'à septembre 2026."
+          "direct_debit": "Sur les produits Mega, c'est la ristourne de bienvenue : la plupart des cartes de Cosy Flex, de Smart Fixed et de leurs équivalents professionnels ne l'accordent qu'au payeur par domiciliation, celles des autres produits ajoutent un supplément. Les cartes résidentielles demandent la domiciliation jusqu'à septembre 2026, celles de Smart Flex et de son équivalent professionnel jusqu'à juin 2026, et un contrat signé jusque-là reste crédité selon elles ; depuis octobre 2026, seules des cartes professionnelles la demandent encore. Sur EnergyVision Groene stroom (vendu sous le nom Brusol à Bruxelles), c'est la redevance fixe annuelle, sur ses cartes jusqu'à septembre 2026. Sur un contrat Luminus Comfy, Comfy+, ComfyFlex ou ComfyFlex+ que vous avez déjà, c'est la réduction de fidélité."
         }
       },
       "compare_settlement": {

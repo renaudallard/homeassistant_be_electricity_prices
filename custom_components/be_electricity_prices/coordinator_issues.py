@@ -71,8 +71,8 @@ from .fees import (
     compensation_lacks_kva,
 )
 from .markdown_text import escape_markdown
+from .providers import asks_direct_debit
 from .providers import get as get_extractor
-from .providers import offers_direct_debit, rewards_loyalty
 from .providers._pdf import shown_text
 from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
@@ -677,7 +677,7 @@ class _IssuesMixin:
         raise_it = False
         if (
             card is not None
-            and (offers_direct_debit(*held) or rewards_loyalty(*held))
+            and asks_direct_debit(*held)
             and CONF_DIRECT_DEBIT not in self.entry.data
         ):
             if signing is None and card.direct_debit_discount_eur is None:

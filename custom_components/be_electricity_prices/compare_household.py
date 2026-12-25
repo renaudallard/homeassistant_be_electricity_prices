@@ -79,6 +79,7 @@ from .compare_weighting import (
 from .const import (
     CONF_API_KEY,
     CONF_CONTRACT,
+    CONF_DIRECT_DEBIT,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
     CONF_KEYLESS_SPOTS,
@@ -118,8 +119,8 @@ from .month_registers import (
     wants_month_registers,
 )
 from .pricing import MeterType
+from .providers import asks_direct_debit, settlement_answer
 from .providers import get as get_extractor
-from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
@@ -477,8 +478,19 @@ class _HouseholdMixin:
         regime = _effective_regime(current, self._compare)
         # The household's own side: its meter is a fact, not a hypothesis.
         volumes = self._typed_volumes()
+        # How it pays is one too, asked on this page where the entry holds no
+        # answer to what its own card prices.
+        direct_debit = (
+            self._compare.get(CONF_DIRECT_DEBIT)
+            if asks_direct_debit(current[CONF_SUPPLIER], current[CONF_CONTRACT])
+            else None
+        )
         quote_entry = _quote_entry(
-            self.config_entry, regime, meter=None, volumes=volumes
+            self.config_entry,
+            regime,
+            meter=None,
+            direct_debit=direct_debit,
+            volumes=volumes,
         )
         overridden = regime != stored_regime
 
@@ -728,13 +740,16 @@ class _HouseholdMixin:
         # formula, 237 EUR for 1.183.
         parsed_snapshot, raw_snapshot = coord._snapshot_raw, coord._snapshot
         # The card the entry is actually configured on, which the baseline
-        # leg prices, on the volumes the page bills.
+        # leg prices, on the volumes the page bills and as the household pays.
         baseline_raw = raw_snapshot
-        baseline_entry = self.config_entry
-        if volumes is not None:
-            baseline_entry = _quote_entry(
-                self.config_entry, stored_regime, meter=None, volumes=volumes
-            )
+        baseline_entry = _quote_entry(
+            self.config_entry,
+            stored_regime,
+            meter=None,
+            direct_debit=direct_debit,
+            volumes=volumes,
+        )
+        if baseline_entry is not self.config_entry:
             _, baseline_raw = self._own_card(coord, baseline_entry)
         if quote_entry is not self.config_entry:
             parsed_snapshot, raw_snapshot = self._own_card(coord, quote_entry)

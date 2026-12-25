@@ -721,12 +721,12 @@
       },
       "compare_direct_debit": {
         "title": "Lastschrift",
-        "description": "Manche Tarifkarten von {contract} berechnen einem Haushalt, der per Lastschrift zahlt, einen anderen Preis, und Ihre eigene Karte hat nie danach gefragt. Ihre Antwort gilt nur für dieses Angebot.",
+        "description": "Manche Tarifkarten von {contract} berechnen einem Haushalt, der per Lastschrift zahlt, einen anderen Preis, und dieser Eintrag hat noch keine Antwort darauf. Ihre Antwort gilt nur für dieses Angebot, für beide Seiten.",
         "data": {
           "direct_debit": "Ich zahle per Lastschrift"
         },
         "data_description": {
-          "direct_debit": "Bei den Produkten von Mega ist es der Willkommensrabatt: die meisten Karten von Cosy Flex, Smart Fixed und ihren gewerblichen Gegenstücken gewähren ihn nur einem Lastschriftzahler, die der übrigen Produkte legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, die von Smart Flex und seinem gewerblichen Gegenstück bis Juni 2026, und einem bis dahin unterschriebenen Vertrag wird der Rabatt weiterhin nach ihnen gewährt; seit Oktober 2026 verlangen sie nur noch gewerbliche. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr, auf den Karten bis September 2026."
+          "direct_debit": "Bei den Produkten von Mega ist es der Willkommensrabatt: die meisten Karten von Cosy Flex, Smart Fixed und ihren gewerblichen Gegenstücken gewähren ihn nur einem Lastschriftzahler, die der übrigen Produkte legen einen Zuschlag darauf. Die Tarifkarten für Haushalte verlangen die Lastschrift bis September 2026, die von Smart Flex und seinem gewerblichen Gegenstück bis Juni 2026, und einem bis dahin unterschriebenen Vertrag wird der Rabatt weiterhin nach ihnen gewährt; seit Oktober 2026 verlangen sie nur noch gewerbliche. Bei EnergyVision Groene stroom (in Brüssel als Brusol verkauft) ist es die jährliche Grundgebühr, auf den Karten bis September 2026. Bei einem Vertrag Luminus Comfy, Comfy+, ComfyFlex oder ComfyFlex+, den Sie bereits haben, ist es der Treuerabatt."
         }
       },
       "compare_settlement": {

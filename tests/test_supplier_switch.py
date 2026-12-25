@@ -2489,9 +2489,13 @@ async def test_the_compare_page_adds_the_earlier_contracts_under_its_what_if(
         )
         assert total == pytest.approx(350.0)
         assert fresh.await_count == 0, "the household as it is reads the day's pricing"
+        # How it pays, asked on the page for the contract held, is no answer
+        # of the ones before.
         what_if = cast(
             ConfigEntry,
-            _QuoteEntry(data={**entry.data, CONF_SOLAR_REGIME: "none"}),
+            _QuoteEntry(
+                data={**entry.data, CONF_SOLAR_REGIME: "none", "direct_debit": True}
+            ),
         )
         entry_with_solar = make_entry(
             solar_regime="compensation",

@@ -721,12 +721,12 @@
       },
       "compare_direct_debit": {
         "title": "Direct debit",
-        "description": "Some tariff cards of {contract} price a household that pays by direct debit differently, and your own card never asked. Your answer is used for this quote only.",
+        "description": "Some tariff cards of {contract} price a household that pays by direct debit differently, and this entry holds no answer yet. Yours is used for this quote only, on both sides of it.",
         "data": {
           "direct_debit": "I pay by direct debit"
         },
         "data_description": {
-          "direct_debit": "On Mega's products it is the welcome ristourne: most cards of Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, those of the other products add a supplement. The residential cards ask for it up to September 2026, Smart Flex's and its professional twin's up to June 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026."
+          "direct_debit": "On Mega's products it is the welcome ristourne: most cards of Cosy Flex, Smart Fixed and their professional twins grant the whole of it to a direct-debit payer alone, those of the other products add a supplement. The residential cards ask for it up to September 2026, Smart Flex's and its professional twin's up to June 2026, and a contract signed by then is still credited on them; since October 2026 only professional ones do. On EnergyVision Groene stroom (sold as Brusol in Brussels) it is the yearly standing charge, on its cards up to September 2026. On a Luminus Comfy, Comfy+, ComfyFlex or ComfyFlex+ contract you already hold it is the loyalty discount."
         }
       },
       "compare_settlement": {

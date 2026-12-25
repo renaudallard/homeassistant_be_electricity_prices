@@ -117,7 +117,7 @@ the "Shown when" column gives the gate.
                                           │              │
                           _ask_direct_debit  ◄──────────┘
                                           │
-          offers_direct_debit? ───────────┼── yes → async_step_direct_debit
+          asks_direct_debit? ─────────────┼── yes → async_step_direct_debit
                                           │              │
                           _ask_green_option  ◄──────────┘
                                           │
@@ -288,7 +288,8 @@ leave an ex-VAT preference in force.
 ### `direct_debit`: how the household pays, where the card prices it
 
 Schema `_direct_debit_schema` (`flow_schemas.py`), one box, gated on
-`offers_direct_debit` (`providers/__init__.py`) reading `Contract.direct_debit_discount`.
+`asks_direct_debit` (`providers/__init__.py`): `Contract.direct_debit_discount`, or the
+loyalty discount below.
 Brusol's Groene stroom prices it as a lower standing charge, 250 EUR/yr and 230 on
 domiciliëring on its cards up to September 2026; on the Mega cards that carry it, the first-year ristourne depends on it
 instead (`welcome_credit_requires_direct_debit`, `welcome_credit_direct_debit_eur`).
@@ -319,12 +320,14 @@ quoted.
 
 On Luminus's four Comfy products the answer decides a loyalty discount instead
 (`rewards_loyalty`, `resolve_loyalty` in `entry_answers.py`), which comes off the costs and is
-owed to a customer of the contract alone: a quote of one of them never depends on it, so the
-comparison page does not ask for one.
+owed to a customer of the contract alone. So the comparison page asks a household on one of
+them, and not one that only has it quoted (`offers_direct_debit`): what a newcomer pays
+never depends on it.
 
 Not asked means un-answered: `_ask_direct_debit` pops `CONF_DIRECT_DEBIT` on a contract that
 grants neither, the way `_after_contract` pops the settlement answer and
-`_ask_professional` the VAT treatment.
+`_ask_professional` the VAT treatment. An entry set up before its product asked holds no
+answer either, which the notice `direct_debit_unanswered` says and the comparison page asks.
 
 ### `green_option`: the green electricity option, where the card prices one
 
@@ -1140,7 +1143,7 @@ rows.
 | `compare` | `compare_flow.py` | Supplier picker via `_compare_supplier_options` (`compare_flow.py`): suppliers with at least one contract on sale in the user's region **and the entry's own segment**, the entry's own contract counting even when withdrawn (`own`, passed to `_contracts_for` as `keep=`), so its supplier stays listed for the own what-if when that is all it still sells (DATS 24), excluding the expert `custom` supplier, the social tariff, which follows a protected status rather than a choice, and any supplier leaving the market. Aborts `compare_no_alternative` if none |
 | `compare_contract` | `compare_flow.py` | Contract picker via `_compare_contract_schema` (`compare_flow.py`), spans static and dynamic kinds but never crosses the residential/professional line: a pro card is published ex-VAT and bands the excise by annual volume, so `_resolve_snapshot` grosses it at the entry's own rate and the row is neither what the household would pay nor a contract it could sign. The entry's segment is `_entry_is_professional` (`flow_contracts.py`): the registry's flag for a card, the tax step's Business contract box (`CONF_CUSTOM_PROFESSIONAL`) on the expert custom supplier, which has no card for the registry to describe. Such an entry is never asked `CONF_INCLUDE_VAT`, so `_include_vat` (`entry_answers.py`) reads its tax step instead: a 0 `CONF_CUSTOM_VAT_RATE` with the Business contract box ticked quotes a card printed excluding VAT without it, and any other answer with it, since a household types 0 for figures entered VAT-inclusive and pays VAT on Ecopower's cards, which print a household's prices excluding it. On the user's own supplier it lists their own contract too, withdrawn or not, so the meter and solar steps after it can quote that same contract on another meter or regime. Aborts `compare_no_alternative` when nothing remains |
 | `compare_settlement` | `compare_flow.py` | Shown when `offers_quarter_hourly` (`providers/__init__.py`) says the target card can settle per quarter-hour (Bolt's variable family and Frank Energie's dynamic tiers): which settlement to quote the TARGET on. Defaulted from the household's own answer only where the target is a card of the household's own supplier and its own contract offers the same choice, since the settlement is an arrangement with the supplier; read off the entry for another supplier it would quote a Bolt card per quarter-hour because the user happens to be on Frank's quarter-hourly settlement |
-| `compare_direct_debit` | `compare_flow.py` | Shown when `offers_direct_debit` says some of the TARGET's cards price a direct-debit payer differently (Mega's ristourne cards, EnergyVision Groene stroom / Brusol), this month's or an earlier one of the year to date, and the entry holds no answer, which it does only where its own card asks. The answer prices the target alone, through the `direct_debit` override of `_quote_entry` (`compare_inputs.py`); the household's own side is untouched. The ranking cannot ask, so it prices such a row as not paying by direct debit and tags it `NO DIRECT DEBIT` |
+| `compare_direct_debit` | `compare_flow.py` | Shown when the entry holds no answer and either side of the quote prices one (`_direct_debit_asked_for`): the target, where `offers_direct_debit` says some of its cards price a direct-debit payer differently (Mega's ristourne cards, EnergyVision Groene stroom / Brusol), this month's or an earlier one of the year to date, or the household's own contract, where `asks_direct_debit` says it asks and the entry was set up before it did. The step names the target where it does, else the own contract. The answer reaches the target and, where its own contract asks, the household's own side and the contract as configured beside a what-if, through the `direct_debit` override of `_quote_entry` (`compare_inputs.py`), so both are quoted as if it were stored; the contracts held before it keep their own (`with_previous_contracts`). The ranking cannot ask, so it prices such a row as not paying by direct debit and tags it `NO DIRECT DEBIT` |
 | `compare_meter` | `compare_flow.py` | Only for static targets; dynamic/TOU/TOU-Impact targets are forced to `METER_DYNAMIC` and skip the step (`const.py`) |
 | `compare_solar` | `compare_flow.py` | What-if solar regime via `_compare_solar_schema` (`flow_schemas_meters.py`), narrowed to the region by the shared `_regime_options` (`flow_schemas_meters.py`). Skipped for an entry with no solar. Reached from both exits of `compare_meter`, so a dynamic target gets it too |
 | `compare_api_key` | `compare_flow.py` | Shown when `_after_compare_meter` (`compare_flow.py`) finds the quote needs spot data the entry lacks: a spot-priced target (`SPOT_PRICED_CONTRACT_KINDS` - dynamic per slot, spot-monthly on the delivery month's mean), or (injection regime) a spot-indexed-injection contract on *either* side. Key used only for the quote, not saved. The step also carries the keyless box, which fetches the quote's day-ahead without a key, for that quote only. Not shown when the entry holds a key or the keyless setting (`spots_available`). Skippable like `injection_api_key`: a blank submission asks ENTSO-E nothing and goes straight on, since a quote is a one-off and every reader of the key falls back to the entry's own with `or` |

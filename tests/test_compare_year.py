@@ -138,6 +138,7 @@ def _home(entry: Any, **over: Any) -> SimpleNamespace:
         "today_local": dt_util.now().date(),
         "ytd_from": date(2026, 1, 1),
         "quote_entry": entry,
+        "overridden": False,
         "peak_kw": 0.0,
         "monthly_peaks": {},
         "regime": "none",

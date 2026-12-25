@@ -62,6 +62,7 @@ from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
     CONF_DAY_HOURS,
+    CONF_DIRECT_DEBIT,
     CONF_DOMICILED,
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
@@ -900,7 +901,8 @@ async def with_previous_contracts(
     the household as it is. A what-if the page quotes both sides on, a solar
     regime or a DSO tariff mode, has to reach the earlier contracts as well, so
     those are priced again under it, on the entry's own day-ahead like the
-    current one, which is what the sensor reads. ``None`` when one cannot be
+    current one, which is what the sensor reads. How the household pays is no
+    what-if: each contract keeps its own answer. ``None`` when one cannot be
     priced.
     """
     periods = previous_periods(entry.data, window_start, today)
@@ -909,7 +911,7 @@ async def with_previous_contracts(
     overrides = {
         key: value
         for key, value in quote_entry.data.items()
-        if entry.data.get(key) != value
+        if key != CONF_DIRECT_DEBIT and entry.data.get(key) != value
     }
     month_start = today.replace(day=1)
     if not overrides:

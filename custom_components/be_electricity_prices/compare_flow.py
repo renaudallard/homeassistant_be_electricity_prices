@@ -106,6 +106,7 @@ from .flow_schemas import (
 from .flow_schemas_meters import _compare_solar_schema
 from .providers import (
     all_extractors,
+    asks_direct_debit,
     offers_direct_debit,
     offers_quarter_hourly,
     settlement_answer,
@@ -359,7 +360,7 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
         )
 
     async def _after_compare_settlement(self) -> ConfigFlowResult:
-        """Ask how the household pays where the target prices it and the
+        """Ask how the household pays where either side prices it and the
         entry holds no answer.
 
         Direct debit is a fact about the household, so a quote inherits the
@@ -367,34 +368,40 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
         the question, and every other household reached a Mega card priced
         as not paying by direct debit: without a ristourne granted to a
         direct-debit payer alone, about 429 EUR a year on Smart Fixed in
-        Wallonia.
+        Wallonia. One set up before its own card asked holds none either, and
+        was quoted a Luminus Comfy contract without its loyalty discount.
         """
-        if (
-            offers_direct_debit(
-                self._compare.get(CONF_SUPPLIER), self._compare.get(CONF_CONTRACT)
-            )
-            and CONF_DIRECT_DEBIT not in self.config_entry.data
-        ):
+        if self._direct_debit_asked_for() is not None:
             return await self.async_step_compare_direct_debit()
         self._compare.pop(CONF_DIRECT_DEBIT, None)
         return await self.async_step_compare_meter()
 
+    def _direct_debit_asked_for(self) -> tuple[str, str] | None:
+        """The contract on this page that prices how the household pays, the
+        target before its own, ``None`` for neither or once it has answered."""
+        current = self.config_entry.data
+        target = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
+        own = current[CONF_SUPPLIER], current[CONF_CONTRACT]
+        if CONF_DIRECT_DEBIT in current:
+            return None
+        if offers_direct_debit(*target):
+            return target
+        return own if asks_direct_debit(*own) else None
+
     async def async_step_compare_direct_debit(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Whether the household pays by direct debit, for the target alone."""
+        """Whether the household pays by direct debit, for this quote."""
         if user_input is not None:
             self._compare[CONF_DIRECT_DEBIT] = bool(
                 user_input.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)
             )
             return await self.async_step_compare_meter()
+        priced = self._direct_debit_asked_for()
+        assert priced is not None
         return self.async_show_form(
             step_id="compare_direct_debit",
-            description_placeholders={
-                "contract": _label_for_contract(
-                    self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
-                )
-            },
+            description_placeholders={"contract": _label_for_contract(*priced)},
             data_schema=_direct_debit_schema(self._compare),
         )
 

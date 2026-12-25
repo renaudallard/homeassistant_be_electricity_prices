@@ -2,26 +2,43 @@
 
 How a household pays is a fact about the household, so a quote inherits the
 entry's answer. The entry holds one only where its own card asks the question,
-so a target card that prices a direct-debit payer differently is asked about on
-the one-to-one page, and flagged on the ranking, which cannot ask.
+and none if it was set up before its card asked, so the one-to-one page asks
+where either card prices a direct-debit payer differently, and the ranking,
+which cannot ask, flags the row.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices import (
+    contract_periods,
+    energy_meters,
+)
 from custom_components.be_electricity_prices.compare_table import (
     RankedRow,
     _ranking_table,
+)
+from custom_components.be_electricity_prices.contract_periods import (
+    PricedPeriod,
+    PricedPeriods,
+    periods_key,
+    previous_periods,
 )
 from custom_components.be_electricity_prices.coordinator_persist import (
     _daily_compare_from_dict,
     _daily_compare_to_dict,
 )
+from custom_components.be_electricity_prices.providers.base import LoyaltyDiscount
 from custom_components.be_electricity_prices.providers.mega import parse_snapshot
 from tests import fixture_text, make_entry
+from tests.test_loyalty import REVERSING, _sunny_midday
 from tests.test_options_flow import (
     _compare_placeholders,
     _real_coordinator,
@@ -101,6 +118,141 @@ async def test_a_household_that_answered_is_not_asked_again(
         result["flow_id"], {"contract": "mega_smart_fixed"}
     )
     assert result["step_id"] != "compare_direct_debit"
+
+
+def _own_card(supplier: str, contract: str) -> Any:
+    """A card that pays a household on it by direct debit something: Comfy's
+    loyalty discount, or the ristourne Mega ties to it."""
+    card = _stub_snapshot(supplier, contract, 0.20)
+    if supplier == "luminus":
+        return replace(
+            card,
+            loyalty_discounts=(LoyaltyDiscount(after_months=12, pct_of_energy=0.05),),
+        )
+    return replace(
+        card, welcome_credit_eur=100.0, welcome_credit_requires_direct_debit=True
+    )
+
+
+@pytest.mark.parametrize("what_if", ["compensation", "none"])
+@pytest.mark.parametrize("target", [("engie", "engie_easy_fixed"), None])
+@pytest.mark.parametrize(
+    ("own", "started"),
+    [
+        (("luminus", "luminus_comfy"), "2025-01-15"),
+        # Signed this month, so on the card in hand.
+        (("mega", "mega_smart_fixed"), "2026-04-03"),
+    ],
+)
+async def test_the_pages_answer_counts_for_the_contract_held_too(
+    hass: HomeAssistant,
+    freezer: Any,
+    own: tuple[str, str],
+    started: str,
+    target: tuple[str, str] | None,
+    what_if: str,
+) -> None:
+    """An entry set up before its own card asked how it pays holds no answer.
+    The page asks then too, whatever the target is, and the answer quotes
+    what it would stored: every figure of the page, the year to date and the
+    contract as configured beside a what-if included. What the contract held
+    before it cost stands on that one's own answer."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    switched = started > "2026"
+    earlier: dict[str, Any] = {**REVERSING, "contract_start_date": "2025-01-01"}
+    before = make_entry(**earlier)
+    reprice = AsyncMock()
+
+    async def page(answer: bool, stored: bool | None = None) -> dict[str, str]:
+        settings: dict[str, Any] = {**REVERSING, "contract_start_date": started}
+        if stored is not None:
+            settings["direct_debit"] = stored
+        if switched:
+            settings["previous_contracts"] = [
+                {"until": started, "data": dict(before.data)}
+            ]
+        entry = make_entry(supplier=own[0], contract=own[1], **settings)
+        entry.add_to_hass(hass)
+        coord = entry.runtime_data = _real_coordinator(hass, entry, _own_card(*own))
+        periods = previous_periods(entry.data, date(2026, 1, 1), date(2026, 4, 29))
+        row = PricedPeriod(
+            supplier="eneco",
+            contract="power_fix",
+            start=date(2026, 1, 1),
+            end=date(2026, 4, 2),
+            cost=120.0,
+            month_cost=2.0,
+            stand_in=False,
+        )
+        reprice.return_value = [row] * len(periods)
+        reprice.reset_mock()
+        coord._previous_priced = PricedPeriods(
+            key=periods_key(periods),
+            day=date(2026, 4, 29),
+            month=date(2026, 4, 1),
+            rows=(row,) * len(periods),
+        )
+        quoted = target or own
+        with (
+            patch.object(energy_meters, "_read_deltas", new=_sunny_midday),
+            patch.object(
+                energy_meters, "_live_today_kwh", AsyncMock(return_value=None)
+            ),
+            patch.object(contract_periods, "price_previous_periods", new=reprice),
+        ):
+            out = await _compare_placeholders(
+                hass,
+                entry,
+                supplier=quoted[0],
+                contract=quoted[1],
+                target_snapshot=(
+                    _stub_snapshot(*target, 0.18) if target else _own_card(*own)
+                ),
+                solar_regime=what_if,
+                direct_debit=answer,
+            )
+        assert out["error"] == ""
+        # The contract before it is priced again under another regime alone.
+        assert reprice.await_count == (switched and what_if == "none")
+        for call in reprice.await_args_list:
+            assert "direct_debit" not in call.kwargs["overrides"]
+        return out
+
+    stored_yes = await page(False, stored=True)
+    stored_no = await page(False, stored=False)
+    assert await page(True) == stored_yes
+    assert await page(False) == stored_no
+    for figure in ("current_annual", "current_ytd"):
+        assert float(stored_yes[figure]) < float(stored_no[figure])
+
+
+async def test_the_page_names_the_card_that_prices_direct_debit(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The target's where it does, else the household's own."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    entry = make_entry(
+        supplier="luminus", contract="luminus_comfy", solar_regime="none"
+    )
+    entry.add_to_hass(hass)
+    entry.runtime_data = _real_coordinator(
+        hass, entry, _own_card("luminus", "luminus_comfy")
+    )
+    named = []
+    for target in (("engie", "engie_easy_fixed"), ("mega", "mega_smart_fixed")):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        for answer in (
+            {"next_step_id": "compare"},
+            {"supplier": target[0]},
+            {"contract": target[1]},
+        ):
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], answer
+            )
+        assert result["step_id"] == "compare_direct_debit"
+        assert result["description_placeholders"] is not None
+        named.append(result["description_placeholders"]["contract"])
+    assert "Luminus Comfy" in named[0] and "Smart Fixed" in named[1]
 
 
 def test_the_ranking_says_which_rows_assume_no_direct_debit() -> None:

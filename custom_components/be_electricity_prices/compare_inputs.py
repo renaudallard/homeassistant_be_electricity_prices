@@ -379,8 +379,8 @@ def _quote_entry(
     ``_resolve_snapshot`` gates it on the TARGET card's own registry flag, so
     it reaches the reduction only where that card states one and is identity
     everywhere else. The entry holds an answer only where its own card asks
-    the question, though, so the one-to-one page asks when the target prices
-    it and the entry has none, and ``direct_debit`` carries that answer.
+    the question, though, so the one-to-one page asks when either side
+    prices it and the entry has none, and ``direct_debit`` carries that answer.
     ``None`` leaves the household's own.
 
     ``volumes`` is the yearly draw and export typed on the what-if step, which

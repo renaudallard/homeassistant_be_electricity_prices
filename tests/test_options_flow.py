@@ -1769,6 +1769,7 @@ async def test_compare_borrows_the_typed_key_over_a_keyless_stale_cache(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"contract": "cociter_variable"}
         )
+        result = await _answer_direct_debit(hass, result)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
@@ -1892,6 +1893,7 @@ async def test_compare_borrows_the_window_from_the_first_day_of_its_quarter(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"contract": "cociter_variable"}
         )
+        result = await _answer_direct_debit(hass, result)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
@@ -1978,6 +1980,7 @@ async def test_compare_on_the_keyless_setting_asks_for_no_key(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"contract": "cociter_variable"}
         )
+        result = await _answer_direct_debit(hass, result)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
@@ -2188,6 +2191,7 @@ async def test_compare_prices_the_earlier_contracts_on_the_entrys_own_spots(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"contract": "cociter_variable"}
         )
+        result = await _answer_direct_debit(hass, result)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
@@ -11945,7 +11949,7 @@ async def test_the_own_contract_is_credited_on_the_pages_direct_debit_answer(
     the page asks a household that never said whether it does. Quoted on its own
     contract, it read the entry's missing answer off the card it signed, whichever
     was given: over the coming year on every contract, over the year to date
-    where the months cannot be walked."""
+    where the months cannot be walked. Its own side kept that missing answer."""
     from dataclasses import replace
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
@@ -12013,7 +12017,9 @@ async def test_the_own_contract_is_credited_on_the_pages_direct_debit_answer(
     # 205 of the first year's 365 days have gone by.
     assert moved("compare_ytd") == pytest.approx(40.0 * 205 / 365, abs=0.02)
     assert moved("compare_annual") == pytest.approx(40.0 * 160 / 365, abs=0.3)
-    assert moved("current_ytd") == moved("current_annual") == 0.0
+    # Both sides of the page are this contract, and the household pays one way.
+    for side in ("ytd", "annual"):
+        assert moved(f"current_{side}") == pytest.approx(moved(f"compare_{side}"))
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

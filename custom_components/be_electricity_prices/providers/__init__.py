@@ -287,6 +287,14 @@ def rewards_loyalty(supplier_id: str | None, contract_id: str | None) -> bool:
     return contract is not None and contract.loyalty_discount
 
 
+def asks_direct_debit(supplier_id: str | None, contract_id: str | None) -> bool:
+    """True when what a household on this product is billed depends on how it
+    pays, a customer the supplier keeps included."""
+    return offers_direct_debit(supplier_id, contract_id) or rewards_loyalty(
+        supplier_id, contract_id
+    )
+
+
 def offers_green_option(supplier_id: str | None, contract_id: str | None) -> bool:
     """True when this product's card prices an optional green supplement.
 
@@ -414,6 +422,7 @@ __all__ = [
     "TaxOverlay",
     "VariableRates",
     "all_extractors",
+    "asks_direct_debit",
     "bands_are_fixed",
     "effective_kind",
     "get",

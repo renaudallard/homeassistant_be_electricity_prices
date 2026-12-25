@@ -128,6 +128,7 @@ def _year_home(entry: Any, today: date, **over: Any) -> SimpleNamespace:
         "raw_snapshot": object(),
         "parsed_snapshot": None,
         "quote_entry": entry,
+        "overridden": False,
         "peak_kw": 4.0,
         "monthly_peaks": {},
         "current_meter": "mono",

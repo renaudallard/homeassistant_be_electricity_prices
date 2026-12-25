@@ -238,7 +238,9 @@ class _YearMixin(_HouseholdMixin):
             session,
             coord,
             self.config_entry,
-            hh.quote_entry,
+            # Quoted as it is, the contracts before it cost what the sensor
+            # adds, however this page was told the household pays.
+            hh.quote_entry if hh.overridden else self.config_entry,
             own,
             window_start=hh.ytd_from,
             today=today,
