@@ -102,11 +102,11 @@ from .synergrid import (
     SppWeights,
 )
 from .welcome_credit import (
+    CreditTally,
     FirstYearVolume,
     _welcome_credit_eur,
     first_year_net_kwh,
     grants_a_welcome_credit,
-    in_first_contract_year,
     lump_held_to_first_year,
     window_energy_rate,
 )
@@ -584,7 +584,10 @@ async def _compute_current_year_cost(
         # walk settled that comparison (ytd_energy._record_network): the
         # fees-only floor has no draws to bill gross.
         rebate = stats.get("network_cap_rebate_eur", 0.0)
-        return energy + fees - credit - rebate
+        # What the card takes off the energy cost of a customer it keeps, on
+        # the days walked. Absent from the fees-only floor, which charged none.
+        loyalty = stats.get("loyalty_discount_eur", 0.0)
+        return energy + fees - credit - rebate - loyalty
 
     # Per-hour billing is required on a dynamic leg, which replays each hour at
     # its own spot, and on a spot-monthly one, which bills it at its delivery
@@ -627,6 +630,7 @@ async def _compute_current_year_cost(
             rlp_index_weights=rlp_index_weights,
             cached_only=cached_only,
             snapshot_raw=snapshot_raw,
+            signing=signing_snapshot,
         )
         # No separate feed-in term here, unlike the per-day walk below: this
         # branch holds the spot cache, so the walk itself credits a per-hour
@@ -705,11 +709,9 @@ async def _compute_current_year_cost(
     green_component = 0.0
     # The feed-in credit taken off the bill, as the hourly walk keeps it.
     injection_credit = 0.0
-    # Over the contract's own first-year days alone, as the hourly walk keeps
-    # them: the rate a percentage welcome credit is a share of.
-    credit_start = credited_from(entry)
-    credit_component = 0.0
-    credit_kwh = 0.0
+    # And the same component on the days the contract's credits are a share of,
+    # as the hourly walk keeps it.
+    tally = CreditTally(signing_snapshot, credited_from(entry))
     netting = _NetAllocation()
     # The DSO's half of the prosumer fee over the days the meter counted, for
     # the article 81 cap (ytd_legs._dso_prosumer_day).
@@ -746,9 +748,7 @@ async def _compute_current_year_cost(
             else total_cons * single_bd.energy
         )
         energy_component += day_component
-        if in_first_contract_year(credit_start, day):
-            credit_component += day_component
-            credit_kwh += total_cons
+        tally.add(day, day_component, total_cons)
         green_component += total_cons * renewables_eur_per_kwh(snap_d.taxes, region)
         if regime == SOLAR_REGIME_COMPENSATION:
             # Yearly net metering, per register, priced after the walk by
@@ -900,8 +900,7 @@ async def _compute_current_year_cost(
     stats["injection_ytd_kwh"] = sum(r[2] + r[3] for r in billed_kwh.values())
     stats["energy_component_ytd_eur"] = energy_component
     stats["green_component_ytd_eur"] = green_component
-    stats["credit_energy_component_eur"] = credit_component
-    stats["credit_consumption_kwh"] = credit_kwh
+    tally.record(stats, compensation=regime == SOLAR_REGIME_COMPENSATION)
     if breakdown is not None:
         # The per-day counterpart of hours_seen / hours_priced /
         # hours_elapsed above: the static branch reported no coverage at all,

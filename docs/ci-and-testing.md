@@ -146,6 +146,7 @@ machinery.
 | `tests/test_day_hours.py` | The Flemish day hours option (issue #131): the 06:00 to 21:00 schedule, the bill on both legs and the meter step that asks it |
 | `tests/test_compare_direct_debit.py` | Direct debit on the comparison pages |
 | `tests/test_green_option.py` | The green electricity option of the cards that price one: the readers, the setup step and its resolution |
+| `tests/test_loyalty.py` | The loyalty discount of Luminus's Comfy cards: the reader on both wordings, who is owed it, its share by the day and over the year ahead, the notice asking how the household pays, and the projection and comparison page taking it off |
 | `tests/test_compare_own_contract.py` | Quoting the household's own contract on the comparison page |
 | `tests/test_compare_profiles.py` | The Synergrid curves a compared card's own index is weighted by: the entry's own, else the installation's, the nightly ranking's fetch, the `NO PROFILE` tag on a row priced without one, the `~` mark on a provisional price, the one line said instead of a tag when there is no day-ahead source, each caveat once on the one-off quote |
 | `tests/test_compare_year.py` | The year to date of the comparison pages: what a month of another contract takes to be billed on its own card and index, the days the page reads for it, the reason given where one is missing |
@@ -922,6 +923,11 @@ runs these gates:
   stored answer can only be no, and the household has no box to tick to be credited. The reverse
   is common and not asserted, since a product that printed the supplement in some months prints
   nothing in others.
+
+- `_expect_loyalty_discounts` holds the registry's `loyalty_discount` to the card both ways, since
+  every card of Luminus's four Comfy products has stated its discounts since December 2023: an
+  unflagged card stating one is never asked about, and a flagged one stating none has lost its
+  clause. Each is to be 1 to 25 % after one to five years.
 
 - `_validate_energy` (`scripts/live_check.py`) dispatches on the energy dataclass type and
   bounds-checks the rate(s). Fixed/variable/TOU/Impact rates must sit in a loose plausibility band

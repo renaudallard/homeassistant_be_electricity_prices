@@ -5,6 +5,7 @@ walk run to the year's end over last year's same days (``year_end_cost.py``,
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -25,7 +26,10 @@ from custom_components.be_electricity_prices.providers._rates import (
     InjectionRates,
     SpotMonthlyRates,
 )
-from custom_components.be_electricity_prices.providers.base import DsoOverlay
+from custom_components.be_electricity_prices.providers.base import (
+    DsoOverlay,
+    LoyaltyDiscount,
+)
 from custom_components.be_electricity_prices.year_ahead import YearAhead
 from custom_components.be_electricity_prices.year_end_cost import (
     _compute_year_end_cost,
@@ -234,6 +238,46 @@ async def test_last_years_days_read_once_a_day_are_spread_too(
     read_daily, diag = await _year_end(hass, entry, snap, _seasonal, read_at=23)
     assert hourly is not None, diag
     assert read_daily == pytest.approx(hourly, abs=0.01)
+
+
+async def test_the_year_end_takes_the_loyalty_discount_off_the_days_ahead(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A Luminus Comfy contract turning two on 1 December gets 10 % rather than
+    5 % off December's energy, which on 2 November is still to come."""
+    freezer.move_to("2026-11-02 12:00:00+01:00")
+    snap = make_snapshot(
+        supplier="luminus",
+        contract="luminus_comfy",
+        energy=FixedRates(single=0.20, yearly_fixed_fee=60.0),
+        loyalty_discounts=(
+            LoyaltyDiscount(after_months=12, pct_of_energy=0.05),
+            LoyaltyDiscount(after_months=24, pct_of_energy=0.10),
+        ),
+    )
+    entry = make_entry(
+        supplier="luminus",
+        contract="luminus_comfy",
+        solar_regime="none",
+        consumption_kwh="sensor.cons",
+        contract_start_date="2024-12-01",
+    )
+    entry.add_to_hass(hass)
+    got, diag = await _year_end(hass, entry, snap, _seasonal)
+    plain, without = await _year_end(
+        hass, entry, replace(snap, loyalty_discounts=()), _seasonal
+    )
+    assert got is not None and plain is not None, diag
+    metered = _as_if_recorded(_seasonal, date(2026, 11, 2))
+    owed = sum(
+        (metered("sensor.cons", day) or 0.0)
+        * 0.20
+        * (0.10 if day.month == 12 else 0.05)
+        for day in (date(2026, 1, 1) + timedelta(days=n) for n in range(365))
+    )
+    assert plain - got == pytest.approx(owed)
+    assert diag["loyalty_discount_eur"] == pytest.approx(owed)
+    assert "loyalty_discount_eur" not in without
 
 
 async def test_an_hour_shifted_onto_a_shorter_day_keeps_its_energy(

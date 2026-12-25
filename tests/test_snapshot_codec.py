@@ -26,6 +26,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
+    LoyaltyDiscount,
     SupplierSnapshot,
     TaxOverlay,
 )
@@ -472,6 +473,11 @@ def test_every_snapshot_field_survives_the_round_trip() -> None:
         "welcome_credit_signing_month": date(2026, 10, 1),
         "welcome_credit_new_customers": True,
         "network_year": 2025,
+        "loyalty_discounts": (
+            LoyaltyDiscount(
+                after_months=24, pct_of_energy=0.1, excludes_night_meter=True
+            ),
+        ),
     }
     defaulted = {
         f.name
@@ -575,6 +581,7 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         {**_ARCHIVED_ROW, "dsos": {"fluvius_antwerpen": []}},
         {**_ARCHIVED_ROW, "taxes": []},
         {**_ARCHIVED_ROW, "injection": [0.05]},
+        {**_ARCHIVED_ROW, "loyalty_discounts": [[12, 0.05]]},
         *(
             {**_ARCHIVED_ROW, "taxes": {**_ARCHIVED_ROW["taxes"], _BANDS: bands}}
             for bands in _BAD_BANDS
@@ -589,6 +596,7 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         "overlay",
         "taxes",
         "feed-in",
+        "loyalty discount",
         "short band",
         "empty band",
         "text bands",
@@ -640,6 +648,16 @@ async def test_an_archive_row_whose_rates_are_not_figures_reads_as_missing(
         (("taxes", "federal_excise_bands"), [[20000, float("nan")]]),
         (("injection", "factor"), 5000.0),
         (("welcome_credit_eur",), 1e9),
+        # Counted on from the start date, past the last year a date can name.
+        (("welcome_credit_after_months",), 100_000),
+        (("welcome_credit_after_months",), float("inf")),
+        (("loyalty_discounts",), [{"after_months": 100_000, "pct_of_energy": 0.05}]),
+        (
+            ("loyalty_discounts",),
+            [{"after_months": float("inf"), "pct_of_energy": 0.05}],
+        ),
+        # The percentage a card prints, not the fraction a row holds.
+        (("loyalty_discounts",), [{"after_months": 12, "pct_of_energy": 5.0}]),
         (("taxes", "flanders_renewables"), 0.0817),
         (("taxes", "wallonia_renewables"), 0.0817),
         (("taxes", "brussels_renewables"), 0.0817),
@@ -651,6 +669,11 @@ async def test_an_archive_row_whose_rates_are_not_figures_reads_as_missing(
         "excise band",
         "feed-in factor",
         "credit",
+        "credit wait",
+        "endless wait",
+        "loyalty wait",
+        "endless loyalty wait",
+        "loyalty share",
         "Flemish levy",
         "Walloon levy",
         "Brussels levy",
@@ -692,6 +715,7 @@ def test_every_figure_held_as_a_rate_per_kwh_is_named_as_one() -> None:
             InjectionRates,
             DsoOverlay,
             TaxOverlay,
+            LoyaltyDiscount,
             SupplierSnapshot,
         )
         for name, _optional in _figure_fields(cls)

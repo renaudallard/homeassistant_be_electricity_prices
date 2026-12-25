@@ -155,6 +155,13 @@ class Contract:
     # only where the card states the reduction, never to offer a box a
     # supplier's own invoice would not honour.
     direct_debit_discount: bool = False
+    # True when this product's cards take a share of the energy cost off for a
+    # customer they keep who pays by direct debit
+    # (``SupplierSnapshot.loyalty_discounts``): Luminus's four Comfy products.
+    # The config flow asks how such a household pays. Apart from the flag above
+    # because a new customer is owed none of it, so the comparison page does
+    # not ask for a quote. The live check holds the card to it, both ways.
+    loyalty_discount: bool = False
     # True when this product's card prices an optional green electricity
     # supplement per kWh, so the config flow asks whether the household took
     # it: Engie Dynamic's and pro Direct Online's "Option énergie verte" and

@@ -96,9 +96,7 @@ from .spot_stats import (
     _spp_injection_spot,
 )
 from .synergrid import RlpWeights, SppWeights
-from .welcome_credit import (
-    in_first_contract_year,
-)
+from .welcome_credit import CreditTally
 from .ytd_legs import _dso_prosumer_day, metered_span
 
 _LOGGER = logging.getLogger(__name__)
@@ -166,6 +164,7 @@ async def _ytd_hourly_energy(
     cached_only: bool = False,
     window_end: date | None = None,
     snapshot_raw: SupplierSnapshot | None = None,
+    signing: SupplierSnapshot | None = None,
 ) -> float | None:
     """YTD energy cost for hourly-billed contracts (TOU + dynamic).
 
@@ -220,6 +219,9 @@ async def _ytd_hourly_energy(
     ``snapshot_raw`` is the card ``snapshot`` was resolved from. With it, a
     month no archive holds bills its own month's federal levies on the
     current card rather than today's, as the per-day walk does.
+
+    ``signing`` is the card the contract was signed on, which its credits are
+    read off (``snapshot`` when omitted).
     """
     region = entry.data.get(CONF_REGION, "")
     day_start = day_start_for(entry.data)
@@ -332,11 +334,8 @@ async def _ytd_hourly_energy(
     # The feed-in credit taken off the bill, so a bill can be held against
     # its feed-in line.
     injection_credit = 0.0
-    # The same component over the contract's own first-year hours alone, and
-    # what they drew: the rate a percentage welcome credit is a share of.
-    credit_start = credited_from(entry)
-    credit_component = 0.0
-    credit_kwh = 0.0
+    # And the same component on the days the contract's credits are a share of.
+    tally = CreditTally(signing or snapshot, credited_from(entry))
     # How much of the window actually got an energy price. A YTD that is low
     # because the spot cache is thin looks identical to a low one that is
     # correct, so report the coverage instead of leaving the user to guess.
@@ -461,9 +460,7 @@ async def _ytd_hourly_energy(
         # An unpriced hour carries a zero energy component, so it adds nothing
         # here either: what could not be charged cannot be credited against.
         energy_component += kwh_cons * bd.energy
-        if in_first_contract_year(credit_start, local.date()):
-            credit_component += kwh_cons * bd.energy
-            credit_kwh += kwh_cons
+        tally.add(local.date(), kwh_cons * bd.energy, kwh_cons)
         # On the HOUR's own card, the way the backfill accumulates it: the
         # green levy belongs to the delivery month, and a welcome credit is
         # capped against what the window was actually charged.
@@ -606,8 +603,7 @@ async def _ytd_hourly_energy(
         breakdown["green_component_ytd_eur"] = green_component
         if regime == SOLAR_REGIME_INJECTION:
             breakdown["injection_credit_ytd_eur"] = injection_credit
-        breakdown["credit_energy_component_eur"] = credit_component
-        breakdown["credit_consumption_kwh"] = credit_kwh
+        tally.record(breakdown, compensation=regime == SOLAR_REGIME_COMPENSATION)
     return energy_cost
 
 

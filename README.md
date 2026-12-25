@@ -500,7 +500,7 @@ All sensors share one device per config entry.
 | `tomorrow_prices_available` | Binary sensor. ON when the price table covers at least one hour with tomorrow's local date **and** the supplier's published validity still covers tomorrow. Useful as a trigger for dynamic-tariff automations that should only fire after ENTSO-E publishes the next-day curve (~13:00 CET). For fixed/variable contracts it is ON throughout the month, midnight included, but flips OFF on the last day of a month whose card stops at month-end, since next month's rates are not published yet. A dynamic contract whose card stops at month-end turns ON that day too once ENTSO-E publishes, and on the days after it while next month's card is late, up to the 7 days past its end that make the card stale: its tomorrow is the day-ahead curve on the current card's formula, which next month's card may still change. A card that states no validity date is taken to end with the month its title names (Bolt, TotalEnergies). A product the supplier has withdrawn stays ON on its last card, which is the one every day is priced off. |
 | `projected_year_consumption` | kWh your meter will have recorded by 31 December: what it recorded from 1 January to yesterday, plus what it recorded over the same remaining days last year, so the rest of the year follows your own season rather than an average day. Last year's days a reading in January closes the gap over, as in a history imported from readings weeks apart, are shared out from that reading. Without last year's history, an entry that already loads Synergrid's residential load profile (an RLP-indexed card, or the compensation regime) extrapolates this year's days on that profile once 90 of them are recorded; the profile is never downloaded just for this. Otherwise unknown. Moves once a day. The `volume_basis`, `ytd_kwh` and `remaining_kwh` attributes say which method was used and how the figure splits. |
 | `projected_year_cost` | Shown as *Rolling year cost*. Roughly what a year on this contract costs in EUR, priced once at today's tariffs against the volume your meter recorded over the last 365 days (`rolling_year_consumption`), or, short of a year of readings, against the yearly volume you entered or an estimate; the `volume_basis` attribute says which. It covers the last 365 days, not the calendar year that `current_year_cost` and the `projected_year_*` kWh sensors cover. An indication for ranking contracts, not a forecast of your settlement: tariffs move and your usage will not repeat exactly. A card that settles on a monthly Belpex index, or one your ENTSO-E key or signing cohort re-prices on it, holds this month's index for the year (Luminus ComfyFlex and ComfyFlex+ the quarter's), the way a variable card holds its printed rate. Unknown on a dynamic contract, early in a month whose index is not known yet, and under the compensation regime, with a feed-in meter wired, until a full year of your feed-in is recorded, since a shorter window cannot be netted against a year; with no feed-in meter wired the year is billed gross, as `current_year_cost` bills it. A feed-in credit that follows the spot price per slot is credited on the day-ahead prices of the past year's closed days, each hour weighted by what you exported in it, as the comparison page credits it, so the figure does not move with each day's prices. It needs a full year of both: the day-ahead is fetched from 1 January (or from the first day of the quarter your contract started in, if you bill from the contract start) and then kept for a year, so until a full year of day-ahead prices and of your own feed-in is held (in an installation's first year, and after a change of contract) the credit is left out and the attributes say so; the comparison page and the daily ranking leave it out too, the page's note says so and the ranking tags the row. See [docs/entities.md](./docs/entities.md). |
-| `projected_year_end_cost` | What this calendar year's bill will stand at on 31 December, in EUR: the bill `current_year_cost` walks, run on to 31 December over last year's same remaining days (the days `projected_year_consumption` and `projected_year_injection` read them from), each month to date on its own card and the months after this one on today's card. Fees, the welcome credit and any earlier contracts after a supplier switch are in it, and under the Walloon compensation regime the year is netted once, so a summer surplus pays for the winter after it rather than being forfeit. A month-indexed card holds this month's index to 31 December (Luminus ComfyFlex and ComfyFlex+ the quarter's). Unknown on a dynamic contract, on a feed-in credit that follows the spot price per slot, early in a month whose index is not known yet (energy or feed-in), and when your meter's history does not cover last year's remaining days; the `energy_basis` and `volume_basis` attributes say which. A gap in last year's history is shared out over its days, as the projected volumes share it, a gap that a reading in January closes included; an hourly-billed contract reads last year's hours as recorded, so a gap that last year's remaining days begin or end in leaves it unknown once it is longer than the few missing days a measured window allows. The `days_seen`, `days_priced` and `days_elapsed` attributes (`hours_*` on an hourly-billed contract) count the year's days as `current_year_cost` does, so a stretch the recorder lost, which both bill without its energy, shows here too. Moves once a day, and when the card or this month's index does. |
+| `projected_year_end_cost` | What this calendar year's bill will stand at on 31 December, in EUR: the bill `current_year_cost` walks, run on to 31 December over last year's same remaining days (the days `projected_year_consumption` and `projected_year_injection` read them from), each month to date on its own card and the months after this one on today's card. Fees, the welcome credit, a loyalty discount and any earlier contracts after a supplier switch are in it, and under the Walloon compensation regime the year is netted once, so a summer surplus pays for the winter after it rather than being forfeit. A month-indexed card holds this month's index to 31 December (Luminus ComfyFlex and ComfyFlex+ the quarter's). Unknown on a dynamic contract, on a feed-in credit that follows the spot price per slot, early in a month whose index is not known yet (energy or feed-in), and when your meter's history does not cover last year's remaining days; the `energy_basis` and `volume_basis` attributes say which. A gap in last year's history is shared out over its days, as the projected volumes share it, a gap that a reading in January closes included; an hourly-billed contract reads last year's hours as recorded, so a gap that last year's remaining days begin or end in leaves it unknown once it is longer than the few missing days a measured window allows. The `days_seen`, `days_priced` and `days_elapsed` attributes (`hours_*` on an hourly-billed contract) count the year's days as `current_year_cost` does, so a stretch the recorder lost, which both bill without its energy, shows here too. Moves once a day, and when the card or this month's index does. |
 | `rolling_year_consumption` | kWh your meter recorded over the last 365 days, today's live reading included: the volume `projected_year_cost` prices. Up to 15 missing recorder days are scaled across; with more missing it is unknown rather than part of a year. A meter's outage counts once: Home Assistant puts its energy on the first day back, which is shared out over the missing days, as is each reading of a history imported from readings weeks apart, unless the outage outlasted the recorder's `purge_keep_days` and the energy was lost. The `volume_basis` attribute says how many days were measured. |
 
 ### Conditional
@@ -728,14 +728,17 @@ dropped rather than billed on the new card.
    signed by then, and on most pro cards (on Smart Flex and its pro twin up
    to June 2026): either as a larger credit (42,40 € more on Cosy Fixed) or,
    on most cards of Cosy Flex, Smart Fixed and both their pro twins, as the
-   whole credit, granted to a direct-debit payer and to nobody else. The
+   whole credit, granted to a direct-debit payer and to nobody else. On
+   Luminus Comfy, Comfy+, ComfyFlex and ComfyFlex+ it is the loyalty
+   discount: 5% of the energy cost in the second year of the contract and 10%
+   from the third, counted from your contract start date. It comes off the
+   cost sensors and your own row in the comparisons, not off the price per
+   kWh, and without a start date there is none. The
    amounts are read off the card, not typed, and nothing else on the bill
    changes. The box is hidden on every other contract, and an answer given on
    one contract is dropped when you switch to a contract that does not ask for
-   it, so it cannot come back into force later. What Luminus gives a household
-   on direct debit is not priced and so not asked: 5% off the energy of the
-   second year and 10% off that of each year after on the Comfy contracts, and
-   20 € once for taking it up.
+   it, so it cannot come back into force later. The 20 € Luminus gives once for
+   taking direct debit up is not counted.
 7. **Green electricity option** *(only where the card prices it)* — whether
    you took the green electricity option Engie and Dots Energy sell on top of
    the energy price: Engie's 100% Belgian green electricity, on its
@@ -1345,7 +1348,7 @@ one, starting from what you have now. From then on:
   the old supplier's card cannot be had for the day, the last pricing on its
   own cards is kept. A supplier that can no longer be reached, and whose cards
   no archive kept, has its days priced on your current card, without the
-  welcome credit that card offers new customers: the contract's row in
+  welcome credit or loyalty discount of that card: the contract's row in
   `previous_contracts` says so (`priced_on_current_card`), and the statistics
   backfill imports those days the same way and says so. It is tried again
   every hour while the old supplier's site or the card archive does not
@@ -1730,7 +1733,8 @@ successful refresh:
   contract signed before its product's first card, which is given no credit, and once
   the first year's credit was paid out before 1 January (or before the day
   the year is billed from), on the wait that card states. A reduction off the
-  standing charge raises it every year.
+  standing charge raises it every year, and Luminus's loyalty discount from
+  the second year of the contract on.
 - **`brussels_power_term_missing_<entry>`** — the card prints only the
   metering half of Sibelga's fixed charge and Brugel's sheet, which supplies
   the power half, could not be read. About 50 EUR a year is left out rather
@@ -2104,7 +2108,8 @@ all in, network and taxes included and net of the feed-in credit, before a
 compensation net is held at zero (`energy_ytd_raw_eur`, on the per-day walk
 and on a compensation entry), the fees (`fees_ytd_eur`, made of
 `standing_charges_ytd_eur`, `prosumer_ytd_eur` and `capacity_ytd_eur` on
-`billed_peak_kw`), the welcome credit (`welcome_credit_eur`), on a Walloon
+`billed_peak_kw`), the welcome credit (`welcome_credit_eur`) and, where one
+applies, the loyalty discount (`loyalty_discount_eur`), on a Walloon
 double-flow meter the network its net and gross draws pay and the rebate
 that caps it (`net_network_ytd_eur`, `gross_network_ytd_eur`,
 `network_cap_rebate_eur`), and the days or hours it saw and priced

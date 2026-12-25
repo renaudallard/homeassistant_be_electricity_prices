@@ -952,7 +952,7 @@ EUR, and the year to date credited 106,99 on the day, 109,59 at the end of Octob
 contract paying after fourteen months was credited 118,50 on the day it was paid, where
 its card grants 109,11. Every caller reads it: the year to date and the month's share of
 it, the backfill, the compare page's year-to-date column, and the year ahead of the
-contract held, on the compare page and on the projection (`_own_welcome_credit`), where a
+contract held, on the compare page and on the projection (`_own_credits`), where a
 fourteen-month lump is still ahead when the first year closes. Each side stands on its
 own: a draw history that does not cover the year keeps the draw half on the estimate and
 an export one the bonus, the other side still priced on the meter, except under
@@ -1098,13 +1098,13 @@ Two rules the cards make necessary:
   client"* and the signing gate. The October 2026 ComfyFlex card drops the gate and names
   the product in the anchor instead (*"En tant que nouveau client pour Luminus ComfyFlex
   Electricite, vous beneficiez ... d'une remise de 27 %"*), which gates it as plainly, so
-  either form is read. The same block prints standing loyalty discounts in
+  either form is read. The same block prints the loyalty discounts (below) in
   nearly the same words, *"12 mois apres la date de debut, une reduction de 5 % sur les
   couts energetiques ... pendant 12 mois ... au pro rata de la consommation de votre 2e
-  annee"*, which are a year-2 and year-3 benefit for a direct-debit payer that this does not
-model, nor the 20 EUR once for taking the direct debit up. They also say
+  annee"*. They also say
   "pendant 12 mois" and carry their own exclusive-night exclusion, so reading the card as
-  a whole attributed that exclusion to the campaign.
+  a whole attributed that exclusion to the campaign. The 20 EUR once for taking the direct
+  debit up is not modelled.
 - `welcome_credit_excludes_night_meter` is settled by `resolve_welcome_credit_meter`
   against the entry's own meter, beside the direct-debit answer and for the same reason.
   The same resolver keeps a volume credit (`welcome_credit_kwh`) off an exclusive-night
@@ -1178,7 +1178,7 @@ candidate what a customer signing it today is granted over the coming year
 (`_year_ahead_welcome_credit`: 365 days plus the day a lump paid *"na een jaar"* lands on),
 and nothing where the card names another signing month (`_candidate_welcome_credit`):
 a supplier still serving the previous month's card on the 1st, while the new one is unpublished.
-The household's own row carries whatever is left of its first year (`_own_welcome_credit`,
+The household's own row carries whatever is left of its first year (`_own_credits`,
 on what that year metered once it has closed). `_annual_welcome_credit` re-walks the
 energy leg on its `energy` component for the cap, and `_annual_bill` takes the credit off
 last. A Frank Korting tier therefore ranks on the year it would cost,
@@ -1195,6 +1195,36 @@ The statistics backfill (`_backfill_cost_sensor`) subtracts the same credit per 
 the same signing-month card and capped against the same three running components, so the
 imported `current_year_cost` series meets the live sensor at the end of every day instead
 of at a step of everything credited so far.
+
+### The loyalty discount
+
+Luminus's Comfy, Comfy+, ComfyFlex and ComfyFlex+ take a share of the energy cost off for a
+customer they keep who pays by direct debit: 5 % in the second contract year and 10 % from
+the third, on every card from December 2023 to December 2026. `SupplierSnapshot` carries
+each step the card states (`loyalty_discounts`, one `LoyaltyDiscount` per clause: the months
+it asks for, the share, and whether it is *"non-valable sur un compteur exclusif nuit"*, as
+the cards up to September 2026 say).
+
+- `resolve_loyalty` (`entry_answers.py`), beside the direct-debit answer in
+  `_resolve_snapshot`, keeps the steps on the entry's own contract alone, for a household
+  that answered it pays by direct debit, and off an exclusive-night meter where the card
+  says so. Another contract, quoted or ranked, is one the household would be new to, its
+  year to date included.
+- `loyalty_steps` (`welcome_credit.py`) dates them from the contract start date
+  (`credited_from`), off the card the contract was signed on (`signing_month_snapshot`) as
+  the welcome credit is. A later step replaces the one before it. Without a start date
+  there is none.
+- `CreditTally` (`welcome_credit.py`) keeps the energy component of the days walked, times
+  each day's share, in the per-day, per-hour and backfill walks alike, and
+  `loyalty_discount_eur` in the breakdown is what it comes to. The base is the price of the
+  energy alone, *"prix unitaire de l'energie, hors redevance fixe"*, gross of the feed-in
+  credit, and under compensation the share of it the meter bills (`first_year_net_kwh`).
+- The year ahead takes the mean share of its days (`loyalty_share_ahead`) of the yearly
+  volume at the contract's energy price (`_own_credits`, `compare_quote.py`), on the
+  projection and on the household's own row of both comparison pages.
+
+The price per kWh sensors stay as the card prints them, as they do under a welcome credit:
+the discount is one the invoice takes off.
 
 ### Contractual price ceilings
 
@@ -1650,11 +1680,12 @@ The per-slot TOU triplet is never clamped. No card ships both a triplet and a
 floor, and `tests/test_custom.py` pins that rather than the pricing code
 carrying a branch that cannot run.
 
-Every annual bill the comparison pages draw carries a welcome credit, or a row
-of one contract is quoted net beside another at its full price:
-`test_every_compare_annual_bill_carries_a_welcome_credit` reads the source and
+Every annual bill the comparison pages draw carries what its card takes off the
+year beside the rates, the welcome credit and on the own row the loyalty
+discount, or a row of one contract is quoted net beside another at its full
+price: `test_every_compare_annual_bill_carries_the_credits` reads the source and
 holds every call to it. Their year-to-date rows are the sensor's own walk
-(`compare_year.py`), which credits it itself.
+(`compare_year.py`), which credits them itself.
 
 When the compare page has no measured export shape it falls back to weighting
 each slot by how long it is active, and those durations are counted off

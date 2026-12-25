@@ -692,12 +692,13 @@ class _HouseholdQuote:
     # The same on ``baseline_snapshot``, the contract as configured.
     baseline_per_kwh: float | None
     baseline_export_per_kwh: float | None
-    # The card the household's welcome credit is read off (the signing
-    # month's where the supplier keeps an archive), and what is left of that
-    # credit over the coming year. A candidate's is priced per row instead,
-    # since it depends on the card being ranked.
+    # The card the household's credits are read off (the signing month's where
+    # the supplier keeps an archive), and what they take off the coming year:
+    # what is left of its welcome credit, and its loyalty discount. A
+    # candidate's is priced per row instead, since it depends on the card being
+    # ranked.
     signing_snapshot: Any
-    own_welcome_credit: float
+    own_credit: float
     spot_for: Any
     # The index a side's card names that the page could not resolve, by cause
     # (an ``IndexGaps``, ``_resolve_household``), which the page and the

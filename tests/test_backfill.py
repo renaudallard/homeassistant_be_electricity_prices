@@ -1786,6 +1786,97 @@ def _evening_draw_midday_export(entity_id: str, h: datetime) -> float | None:
     return None
 
 
+@pytest.mark.parametrize("regime", ["none", "injection", "compensation"])
+@pytest.mark.parametrize("walk", ["per_day", "per_hour"])
+async def test_every_walk_takes_the_loyalty_discount_off_its_own_days(
+    hass: HomeAssistant, walk: str, regime: str
+) -> None:
+    """Luminus's Comfy cards take 5 % off the energy cost in the second contract
+    year and 10 % from the third, for a customer paying by direct debit. The
+    contract here turns two on 10 March, so the year so far holds 68 days of
+    the one and 22 of the other, and the live walks and the backfill have to
+    take the same off: the energy component alone, on what the meter bills. On
+    the terms of the card it signed: today's grants none."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices import backfill_window, ytd_cost
+    from custom_components.be_electricity_prices.providers.base import (
+        LoyaltyDiscount,
+    )
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    last = date(2026, 3, 31)
+    energy: Any = (
+        FixedRates(single=0.18, yearly_fixed_fee=60.0)
+        if walk == "per_day"
+        else DynamicRates(factor=1.0, base=0.02)
+    )
+    today = make_snapshot(supplier="luminus", contract="luminus_comfy", energy=energy)
+    signed = replace(
+        today,
+        loyalty_discounts=(
+            LoyaltyDiscount(after_months=12, pct_of_energy=0.05),
+            LoyaltyDiscount(after_months=24, pct_of_energy=0.10),
+        ),
+    )
+    hours = bf._hour_iter(
+        dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC),
+        dt_util.start_of_local_day(last + timedelta(days=1)).astimezone(UTC),
+    )
+    spots = {h: _sine_spot(h) for h in hours}
+
+    async def run(**answers: Any) -> tuple[float, float, dict[str, float]]:
+        breakdown: dict[str, float] = {}
+        entry = make_entry(
+            supplier="luminus",
+            contract="luminus_comfy",
+            api_key="k",
+            meter="mono",
+            solar_regime=regime,
+            consumption_kwh="sensor.cons",
+            injection_kwh="sensor.inj",
+            contract_start_date="2024-03-10",
+            **answers,
+        )
+        signing = AsyncMock(return_value=_resolve_snapshot(entry, signed))
+        with (
+            patch.object(backfill_window, "signing_month_snapshot", signing),
+            patch.object(ytd_cost, "signing_month_snapshot", signing),
+        ):
+            backfill, live = await _live_and_backfill(
+                hass,
+                entry,
+                _resolve_snapshot(entry, today),
+                last,
+                _evening_draw_midday_export,
+                spots=spots,
+                breakdown=breakdown,
+            )
+        return backfill, live, breakdown
+
+    owed = drawn = exported = 0.0
+    for h in hours:
+        kwh = _evening_draw_midday_export("sensor.cons", h) or 0.0
+        drawn += kwh
+        exported += _evening_draw_midday_export("sensor.inj", h) or 0.0
+        rate = 0.18 if walk == "per_day" else spots[h] + 0.02
+        third_year = dt_util.as_local(h).date() >= date(2026, 3, 10)
+        owed += kwh * rate * (0.10 if third_year else 0.05)
+    if regime == "compensation":
+        owed *= (drawn - exported) / drawn
+
+    backfill, live, breakdown = await run(direct_debit=True)
+    plain_backfill, plain_live, plain = await run()
+    assert breakdown["loyalty_discount_eur"] == pytest.approx(owed)
+    assert "loyalty_discount_eur" not in plain
+    assert plain_live - live == pytest.approx(owed, abs=1e-6)
+    # The backfill writes its rows to four decimals.
+    assert plain_backfill - backfill == pytest.approx(owed, abs=2e-4)
+    assert backfill == pytest.approx(live, abs=1e-3)
+
+
 @pytest.mark.parametrize("walk", ["dynamic", "impact"])
 @pytest.mark.parametrize("index", ["month_indexed", "spp_indexed"])
 async def test_a_month_indexed_credit_ignores_the_hours_quarters(

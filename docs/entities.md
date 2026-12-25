@@ -158,7 +158,7 @@ pulls (all fields defined at `coordinator_data.py`).
 | Rolling year cost | `projected_year_cost` | - | MEASUREMENT | EUR | `projected_year_cost_eur`, the last 365 days' volume priced at today's tariffs; the key predates the display name and stays for the `unique_id` |
 | Projected year consumption | `projected_year_consumption` | - | MEASUREMENT | kWh | `projected_year_consumption_kwh` (`projected_volume.py`); `volume_basis`, `ytd_kwh` and `remaining_kwh` attributes from `volume_projection_diagnostics["consumption"]` |
 | Projected year injection | `projected_year_injection` | - | MEASUREMENT | kWh | `projected_year_injection_kwh`, the same for feed-in (created only on the compensation or injection regime) |
-| Projected year-end cost | `projected_year_end_cost` | - | MEASUREMENT | EUR | `year_end_cost_eur` (`year_end_cost.py`); `energy_basis`, `volume_basis`, `contract_basis`, `consumption_kwh`, `injection_kwh`, `fees_eur`, `welcome_credit_eur`, the walk's coverage (`days_seen`, `days_priced`, `days_elapsed`, or `hours_seen`, `hours_priced`, `hours_elapsed` on an hourly walk, over the whole year) and, when they apply, `previous_contracts_eur` and `injection_hours_uncredited` attributes from `year_end_diagnostics` |
+| Projected year-end cost | `projected_year_end_cost` | - | MEASUREMENT | EUR | `year_end_cost_eur` (`year_end_cost.py`); `energy_basis`, `volume_basis`, `contract_basis`, `consumption_kwh`, `injection_kwh`, `fees_eur`, `welcome_credit_eur`, the walk's coverage (`days_seen`, `days_priced`, `days_elapsed`, or `hours_seen`, `hours_priced`, `hours_elapsed` on an hourly walk, over the whole year) and, when they apply, `loyalty_discount_eur`, `previous_contracts_eur` and `injection_hours_uncredited` attributes from `year_end_diagnostics` |
 | Rolling year consumption | `rolling_year_consumption` | - | MEASUREMENT | kWh | `rolling_year_consumption_kwh` (`projected_volume.py`), the volume `projected_year_cost` prices; `volume_basis` attribute from `rolling_volume_diagnostics["consumption"]` |
 | Rolling year injection | `rolling_year_injection` | - | MEASUREMENT | kWh | `rolling_year_injection_kwh`, the same for feed-in (created only on the compensation or injection regime) |
 | Capacity cost | `capacity_cost` | - | MEASUREMENT | EUR | `capacity_cost_eur` (Flanders only, not on an exclusive-night circuit, `bills_capacity`; on an analog meter the flat charge on the minimum peak); also `billed_peak_kw` / `months_counted` / `monthly_peaks_kw` attributes (`monthly_peaks_kw` the months in the mean, keyed by their first day, as measured; `_peak_window`), `months_counted` 0 and `monthly_peaks_kw` empty in fixed capacity mode, which takes no mean, and counting no month before the one an analog meter was replaced in (`_peak_terms`) |
@@ -593,7 +593,9 @@ history on both sensors. Two keys are set after the pass:
 `welcome_credit_eur` is the credit the published figure carries, the year's
 less the year's before the month off the compensation regime, not the one the
 month's own window capped, and `previous_contracts_eur` is the earlier
-contracts' share of the month (`previous_costs`).
+contracts' share of the month (`previous_costs`). A loyalty discount that took
+something off is `loyalty_discount_eur`, each day's share of that day's energy
+cost, so the months' add up to the year's where the rest of the bill does.
 
 Off the compensation regime, the welcome credit is the one part of the month
 not priced on the month's own window. Capped on what the month charged, a month

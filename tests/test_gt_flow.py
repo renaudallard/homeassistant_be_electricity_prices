@@ -86,7 +86,8 @@ async def test_where_the_flow_lands(
     if result.get("step_id") == "direct_debit":
         # Offered only where the card prices a direct-debit payer, the same
         # shape as the professional hop above.
-        assert contract.direct_debit_discount, (sid, contract.id)
+        asks = contract.direct_debit_discount or contract.loyalty_discount
+        assert asks, (sid, contract.id)
         result = await cfg(flow, {const.CONF_DIRECT_DEBIT: True})
     if result.get("step_id") == "green_option":
         # Offered only where the card prices a green option, likewise.

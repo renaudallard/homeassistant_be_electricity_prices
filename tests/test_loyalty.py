@@ -1,0 +1,537 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""The loyalty discount: a share of the energy cost a card takes off for a
+customer it keeps, who pays by direct debit. Luminus's Comfy, Comfy+, ComfyFlex
+and ComfyFlex+ print one for the second contract year and one from the third."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from typing import Any
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+
+from custom_components.be_electricity_prices import energy_meters
+from custom_components.be_electricity_prices.compare_quote import (
+    _candidate_welcome_credit,
+    _own_credits,
+)
+from custom_components.be_electricity_prices.const import DOMAIN
+from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
+from custom_components.be_electricity_prices.entry_answers import resolve_loyalty
+from custom_components.be_electricity_prices.providers import (
+    all_extractors,
+    offers_direct_debit,
+    rewards_loyalty,
+)
+from custom_components.be_electricity_prices.providers._luminus_promo import (
+    _extract_loyalty,
+)
+from custom_components.be_electricity_prices.providers._rates import FixedRates
+from custom_components.be_electricity_prices.providers.base import (
+    DsoOverlay,
+    LoyaltyDiscount,
+    SupplierSnapshot,
+    TaxOverlay,
+)
+from custom_components.be_electricity_prices.providers.luminus import parse_snapshot
+from custom_components.be_electricity_prices.snapshot_codec import (
+    _snapshot_from_dict,
+    _snapshot_to_dict,
+)
+from custom_components.be_electricity_prices.welcome_credit import (
+    CreditTally,
+    loyalty_share,
+    loyalty_share_ahead,
+    loyalty_steps,
+)
+from tests import fixture_text, make_entry, make_snapshot
+from tests.test_options_flow import (
+    _compare_placeholders,
+    _real_coordinator,
+    _stub_snapshot,
+)
+
+COMFY = "luminus_comfy"
+SECOND_YEAR = LoyaltyDiscount(after_months=12, pct_of_energy=0.05)
+THIRD_YEAR = LoyaltyDiscount(after_months=24, pct_of_energy=0.10)
+
+
+def _comfy(*discounts: LoyaltyDiscount, **over: Any) -> SupplierSnapshot:
+    """A Comfy card at 0,20 €/kWh, printing both discounts unless told."""
+    return make_snapshot(
+        supplier="luminus",
+        contract=COMFY,
+        energy=FixedRates(single=0.20, yearly_fixed_fee=60.0),
+        taxes=TaxOverlay(federal_excise=0.05, energy_contribution=0.002),
+        loyalty_discounts=discounts or (SECOND_YEAR, THIRD_YEAR),
+        **over,
+    )
+
+
+def _household(start: str | None = "2024-03-10", **over: Any) -> Any:
+    data: dict[str, Any] = {
+        "supplier": "luminus",
+        "contract": COMFY,
+        "title": "Luminus - Luminus Comfy (Wallonia)",
+        "direct_debit": True,
+        "solar_regime": "none",
+        **({"contract_start_date": start} if start else {}),
+        **over,
+    }
+    return make_entry(**data)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region", "excludes_night"),
+    [
+        # "12 mois après la date de début, une réduction de 5 % sur les coûts
+        # énergétiques de votre consommation annuelle, non-valable sur un
+        # compteur exclusif nuit, applicable au tarif Luminus Comfy ...".
+        ("luminus_comfy_w.pdf", COMFY, "wallonia", True),
+        ("luminus_comfy_w_may.pdf", COMFY, "wallonia", True),
+        ("luminus_comfyflex_v.pdf", "luminus_comfyflex", "flanders", True),
+        ("luminus_comfyflex_plus_w.pdf", "luminus_comfyflex_plus", "wallonia", True),
+        # "Si vous êtes client Luminus ComfyFlex Electricité sans interruption
+        # depuis au moins 12 mois ... une remise de 5 %", since October 2026,
+        # which leaves the exclusive-night exclusion out.
+        ("luminus_comfyflex_w_oct.pdf", "luminus_comfyflex", "wallonia", False),
+        (
+            "luminus_comfyflex_plus_w_oct.pdf",
+            "luminus_comfyflex_plus",
+            "wallonia",
+            False,
+        ),
+    ],
+)
+def test_a_comfy_card_states_both_discounts(
+    fixture: str, contract: str, region: str, excludes_night: bool
+) -> None:
+    snap = parse_snapshot(contract, fixture_text(fixture), region)
+    assert snap.loyalty_discounts == (
+        replace(SECOND_YEAR, excludes_night_meter=excludes_night),
+        replace(THIRD_YEAR, excludes_night_meter=excludes_night),
+    )
+    # And the registry says so, which is what the flow asks on.
+    assert rewards_loyalty("luminus", contract)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "contract", "region"),
+    [
+        # "Cette remise est accordée 12 mois après la date de début via un
+        # cashback" pays a campaign out.
+        ("luminus_maxxfix_v_oct.pdf", "luminus_maxxfix", "flanders"),
+        ("luminus_maxxflex_w_oct.pdf", "luminus_maxxflex", "wallonia"),
+        ("luminus_basicflex_w_oct.pdf", "luminus_basicflex", "wallonia"),
+        ("luminus_smartflex_w_oct.pdf", "luminus_smartflex", "wallonia"),
+        ("luminus_dynamic_w_oct.pdf", "luminus_dynamic", "wallonia"),
+    ],
+)
+def test_a_card_without_the_clause_grants_none(
+    fixture: str, contract: str, region: str
+) -> None:
+    snap = parse_snapshot(contract, fixture_text(fixture), region)
+    assert snap.loyalty_discounts == ()
+    assert not rewards_loyalty("luminus", contract)
+
+
+def test_only_the_four_comfy_products_are_flagged() -> None:
+    flagged = {
+        (extractor.id, contract.id)
+        for extractor in all_extractors()
+        for contract in extractor.contracts
+        if contract.loyalty_discount
+    }
+    assert flagged == {
+        ("luminus", "luminus_comfy"),
+        ("luminus", "luminus_comfy_plus"),
+        ("luminus", "luminus_comfyflex"),
+        ("luminus", "luminus_comfyflex_plus"),
+    }
+    # A new customer's quote never depends on the answer, so the comparison
+    # page must not ask for one.
+    assert not any(offers_direct_debit(*product) for product in flagged)
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        "12 mois après la date de début, une réduction ",
+        "12 mois après la date de début, une réduction de 5 % sur les coûts"
+        " énergétiques ",
+        "client Luminus ",
+        "client Luminus Comfy Electricité sans interruption depuis au moins 12 mois ",
+        "client Luminus Comfy Electricité sans interruption depuis au moins 12 mois"
+        " remise de 5",
+    ],
+)
+def test_the_reader_costs_a_cards_length(piece: str) -> None:
+    """A hostile text of nothing but unfinished clauses, with no full stop to
+    end one, takes a time that grows with its length and not with its square."""
+
+    def cost(copies: int) -> float:
+        text = piece * copies
+        began = time.perf_counter()
+        _extract_loyalty(text)
+        return time.perf_counter() - began
+
+    small = min(cost(500) for _ in range(3))
+    # Sixteen times the text: the square of it would be 256 times the time.
+    assert min(cost(8000) for _ in range(2)) < max(small, 0.002) * 80
+
+
+@pytest.mark.parametrize(
+    ("over", "owed"),
+    [
+        ({}, 2),
+        ({"direct_debit": False}, 0),
+        ({"direct_debit": None}, 0),
+        # Another contract, quoted through a proxy carrying these settings, is
+        # one the household would be new to.
+        ({"contract": "luminus_comfy_plus"}, 0),
+        ({"supplier": "eneco", "contract": "power_fix_one"}, 0),
+    ],
+)
+def test_only_the_own_contract_of_a_direct_debit_payer_is_owed(
+    over: dict[str, Any], owed: int
+) -> None:
+    entry = _household(**over)
+    if entry.data["direct_debit"] is None:
+        data = {k: v for k, v in entry.data.items() if k != "direct_debit"}
+        entry = make_entry(**data)
+        assert "direct_debit" not in entry.data
+    card = _comfy()
+    assert len(resolve_loyalty(entry, card).loyalty_discounts) == owed
+
+
+def test_an_exclusive_night_meter_is_denied_what_the_card_denies_it() -> None:
+    entry = _household(meter="exclusive_night")
+    until_september = _comfy(replace(SECOND_YEAR, excludes_night_meter=True))
+    assert resolve_loyalty(entry, until_september).loyalty_discounts == ()
+    since_october = _comfy()
+    assert resolve_loyalty(entry, since_october) == since_october
+
+
+def test_the_discount_steps_up_on_each_anniversary() -> None:
+    steps = loyalty_steps(_comfy(), date(2024, 3, 10))
+    assert steps == ((date(2026, 3, 10), 0.10), (date(2025, 3, 10), 0.05))
+    assert loyalty_share(steps, date(2025, 3, 9)) == 0.0
+    assert loyalty_share(steps, date(2025, 3, 10)) == 0.05
+    assert loyalty_share(steps, date(2026, 3, 9)) == 0.05
+    # In place of the other, not on top of it.
+    assert loyalty_share(steps, date(2026, 3, 10)) == 0.10
+    assert loyalty_share(steps, date(2031, 1, 1)) == 0.10
+    # No start date, no anniversary.
+    assert loyalty_steps(_comfy(), None) == ()
+    assert loyalty_share((), date(2030, 1, 1)) == 0.0
+
+
+def test_the_year_ahead_takes_the_mean_of_its_days() -> None:
+    steps = loyalty_steps(_comfy(), date(2024, 3, 10))
+    # 100 days at 5 % and then 265 at 10 %.
+    today = date(2026, 3, 10) - timedelta(days=100)
+    assert loyalty_share_ahead(steps, today) == pytest.approx(
+        (100 * 0.05 + 265 * 0.10) / 365
+    )
+    assert loyalty_share_ahead(steps, date(2026, 3, 10)) == pytest.approx(0.10)
+    # Signed today, the second year opens the day after the one quoted, a leap
+    # day aside.
+    signed_today = loyalty_steps(_comfy(), date(2026, 12, 25))
+    assert loyalty_share_ahead(signed_today, date(2026, 12, 25)) == 0.0
+
+
+def test_a_reversing_meter_is_discounted_on_what_it_bills() -> None:
+    tally = CreditTally(_comfy(), date(2024, 3, 10))
+    tally.add(date(2026, 3, 9), 10.0, 50.0)
+    tally.add(date(2026, 3, 10), 20.0, 100.0)
+    owed = 10.0 * 0.05 + 20.0 * 0.10
+    assert tally.loyalty(150.0, 60.0, compensation=False) == pytest.approx(owed)
+    assert tally.loyalty(150.0, 60.0, compensation=True) == pytest.approx(
+        owed * 90.0 / 150.0
+    )
+    # Run backwards over the whole window, it bills no energy to discount.
+    assert tally.loyalty(150.0, 200.0, compensation=True) == 0.0
+
+
+def test_a_walk_records_the_discount_only_where_there_is_one() -> None:
+    stats = {"consumption_ytd_kwh": 50.0, "injection_ytd_kwh": 0.0}
+    first_year = CreditTally(_comfy(), date(2026, 1, 1))
+    first_year.add(date(2026, 3, 1), 10.0, 50.0)
+    first_year.record(stats, compensation=False)
+    assert stats["credit_energy_component_eur"] == 10.0
+    assert stats["credit_consumption_kwh"] == 50.0
+    assert "loyalty_discount_eur" not in stats
+
+
+BRUSSELS = ZoneInfo("Europe/Brussels")
+
+
+async def _credits(
+    hass: HomeAssistant, entry: Any, card: SupplierSnapshot, **over: Any
+) -> tuple[float, float]:
+    return await _own_credits(
+        hass,
+        entry,
+        card,
+        resolve_loyalty(entry, card),
+        datetime(2026, 6, 1, 12, tzinfo=BRUSSELS),
+        "ores",
+        "wallonia",
+        None,
+        "mono",
+        "bi_horaire",
+        None,
+        3500.0,
+        **{"regime": "none", **over},
+    )
+
+
+async def test_the_year_ahead_of_the_own_contract_takes_the_discount(
+    hass: HomeAssistant,
+) -> None:
+    """On the coming year's energy at the card's own energy price: the levies,
+    the network and the standing charge are no energy cost."""
+    entry = _household()
+    entry.add_to_hass(hass)
+    with patch.object(dt_util, "DEFAULT_TIME_ZONE", BRUSSELS):
+        welcome, loyalty = await _credits(hass, entry, _comfy())
+        assert welcome == 0.0
+        assert loyalty == pytest.approx(0.10 * 0.20 * 3500.0)
+        # Netted under compensation, and gross where the export is sold.
+        _, netted = await _credits(
+            hass, entry, _comfy(), injection_kwh=1500.0, regime="compensation"
+        )
+        assert netted == pytest.approx(0.10 * 0.20 * 2000.0)
+        _, sold = await _credits(
+            hass, entry, _comfy(), injection_kwh=1500.0, regime="injection"
+        )
+        assert sold == pytest.approx(loyalty)
+
+
+async def test_a_first_year_quote_carries_no_discount(hass: HomeAssistant) -> None:
+    """Started a month ago, the coming year holds eleven months of the first
+    contract year and one of the second."""
+    entry = _household("2026-05-01")
+    entry.add_to_hass(hass)
+    with patch.object(dt_util, "DEFAULT_TIME_ZONE", BRUSSELS):
+        _, loyalty = await _credits(hass, entry, _comfy())
+    # 1 May to 31 May 2027 is 31 of the 365 days from 1 June 2026.
+    assert loyalty == pytest.approx(0.05 * 31 / 365 * 0.20 * 3500.0)
+
+
+def test_a_candidate_is_quoted_as_a_new_customer() -> None:
+    """The candidate's quote prices the welcome credit alone, so a card with a
+    loyalty discount and no welcome credit grants it nothing."""
+    today = datetime(2026, 6, 1, 12, tzinfo=BRUSSELS)
+    quoted = _candidate_welcome_credit(
+        _comfy(),
+        today.date(),
+        today,
+        "ores",
+        "wallonia",
+        None,
+        "mono",
+        "bi_horaire",
+        None,
+        3500.0,
+        regime="none",
+    )
+    assert quoted == 0.0
+
+
+def test_a_stored_card_keeps_its_discounts() -> None:
+    now = datetime(2026, 12, 25, tzinfo=BRUSSELS)
+    card = _comfy(SECOND_YEAR, replace(THIRD_YEAR, excludes_night_meter=True))
+    row = json.loads(json.dumps(_snapshot_to_dict(card, now)))
+    assert _snapshot_from_dict(row).loyalty_discounts == card.loyalty_discounts
+    # A row written before the field was read states none.
+    del row["loyalty_discounts"]
+    assert _snapshot_from_dict(row).loyalty_discounts == ()
+
+
+@pytest.mark.parametrize(
+    ("start", "contract", "asked"),
+    [
+        # Its second year opened in June.
+        ("2025-06-01", COMFY, True),
+        # Still in its first, where the answer moves nothing.
+        ("2026-06-01", COMFY, False),
+        # No anniversary to count to.
+        (None, COMFY, False),
+        ("2020-01-01", "luminus_maxxfix", False),
+    ],
+)
+async def test_a_kept_customer_never_asked_about_direct_debit_is_told(
+    hass: HomeAssistant, freezer: Any, start: str | None, contract: str, asked: bool
+) -> None:
+    """An entry from before the question has no answer, and is billed without
+    the discount a direct-debit payer is owed from the second contract year."""
+    freezer.move_to("2026-12-25 12:00:00+01:00")
+    entry = _household(start, contract=contract)
+    data = {k: v for k, v in entry.data.items() if k != "direct_debit"}
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data=data)
+    coord = BePricesCoordinator(hass, entry)
+    card = coord._snapshot_raw = replace(_comfy(), contract=contract)
+    if contract != COMFY:
+        card = coord._snapshot_raw = replace(card, loyalty_discounts=())
+    issue_id = f"direct_debit_unanswered_{entry.entry_id}"
+
+    coord._sync_direct_debit_unanswered_issue(card)
+    raised = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert (raised is not None) is asked
+
+    # An answer of either value settles it.
+    hass.config_entries.async_update_entry(entry, data={**data, "direct_debit": False})
+    coord._sync_direct_debit_unanswered_issue(card)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+@pytest.mark.parametrize(
+    ("contract", "asked"), [(COMFY, True), ("luminus_maxxfix", False)]
+)
+async def test_the_flow_asks_a_comfy_household_how_it_pays(
+    hass: HomeAssistant, contract: str, asked: bool
+) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    answers: list[dict[str, Any]] = [
+        {"supplier": "luminus", "region": "wallonia"},
+        {"contract": contract},
+        {"dso": "ores"},
+        {"meter": "mono"},
+    ]
+    for answer in answers:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], answer
+        )
+    assert (result["step_id"] == "direct_debit") is asked
+
+
+async def test_the_projection_shows_what_the_discount_takes_off(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The rolling year's figure falls by the discount its breakdown names, and
+    a household that has not answered sees neither."""
+    from custom_components.be_electricity_prices.projected_cost import (
+        _compute_projected_year_cost,
+    )
+
+    freezer.move_to("2026-12-25 12:00:00+01:00")
+    card = _comfy(dsos={"ores": DsoOverlay(distribution_single=0.10, transport=0.0145)})
+
+    async def projected(entry: Any) -> tuple[float, dict[str, Any]]:
+        breakdown: dict[str, Any] = {}
+        snap = resolve_loyalty(entry, card)
+        cost = await _compute_projected_year_cost(
+            hass,
+            entry,
+            snap,
+            snap,
+            billed_peak_kw=0.0,
+            today=date(2026, 12, 25),
+            signing=snap,
+            breakdown=breakdown,
+        )
+        assert cost is not None
+        return cost, breakdown
+
+    with patch.object(energy_meters, "_recorder_daily_kwh", return_value={}):
+        paying, with_it = await projected(_household(annual_consumption_kwh=3500.0))
+        other, without = await projected(
+            _household(annual_consumption_kwh=3500.0, direct_debit=False)
+        )
+    assert with_it["loyalty_discount_eur"] == pytest.approx(0.10 * 0.20 * 3500.0)
+    assert other - paying == pytest.approx(with_it["loyalty_discount_eur"])
+    assert "loyalty_discount_eur" not in without
+
+
+ENECO = ("eneco", "power_fix_one")
+COMFY_HELD = ("luminus", COMFY)
+
+
+@pytest.mark.parametrize(
+    ("held", "quoted", "own_side", "target_side"),
+    [
+        # The household's own row carries it, and no other card's does.
+        (COMFY_HELD, ENECO, 1, 0),
+        # Quoted on the contract it holds, both sides do.
+        (COMFY_HELD, COMFY_HELD, 1, 1),
+        # A household new to the card is owed none, however it pays.
+        (ENECO, COMFY_HELD, 0, 0),
+    ],
+)
+async def test_the_comparison_page_takes_it_off_the_contract_held(
+    hass: HomeAssistant,
+    freezer: Any,
+    held: tuple[str, str],
+    quoted: tuple[str, str],
+    own_side: int,
+    target_side: int,
+) -> None:
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    pages = []
+    for discounts in ((SECOND_YEAR, THIRD_YEAR), ()):
+        entry = _household(supplier=held[0], contract=held[1])
+        entry.add_to_hass(hass)
+        cards = {
+            product: replace(
+                _stub_snapshot(*product, 0.20),
+                loyalty_discounts=discounts if product == COMFY_HELD else (),
+            )
+            for product in (held, quoted)
+        }
+        entry.runtime_data = _real_coordinator(hass, entry, cards[held])
+        page = await _compare_placeholders(
+            hass,
+            entry,
+            supplier=quoted[0],
+            contract=quoted[1],
+            target_snapshot=cards[quoted],
+        )
+        assert page["error"] == ""
+        pages.append(page)
+    with_it, without = pages
+
+    def taken_off(token: str) -> float:
+        return float(without[token]) - float(with_it[token])
+
+    # A year at 10 % of 0,20 €/kWh, the household having turned two in March.
+    a_year = 0.10 * 0.20 * float(with_it["annual_kwh"])
+    assert taken_off("current_annual") == pytest.approx(own_side * a_year, abs=0.01)
+    assert taken_off("compare_annual") == pytest.approx(target_side * a_year, abs=0.01)
+    # The price per kWh stays the card's.
+    assert taken_off("current_per_kwh") == taken_off("compare_per_kwh") == 0.0

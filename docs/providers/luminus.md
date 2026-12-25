@@ -276,6 +276,7 @@ Fields pulled and their helpers:
 | Exclusive-night fee | `_extract_excl_night_fee` | `_luminus_cards.py` |
 | VAT multiplier | `_vat_multiplier` | `_luminus_cards.py` |
 | Signing campaign (`welcome_credit_*`) | `_extract_promo` | `_luminus_promo.py` |
+| Loyalty discounts (`loyalty_discounts`) | `_extract_loyalty` | `_luminus_promo.py` |
 | Formula and unit checks | `_gives_printed`, `_require_unit` | `_luminus_formulas.py` |
 | `valid_until` | `parse_valid_until` (shared) | `_validity.py` |
 
@@ -845,6 +846,16 @@ print a single value and offer no exclusive-night), so the standard fee applies.
   transitoire": the same label returns there with the MaxxFlex mono / jour /
   nuit rates, which a four-figure October row once let the three-figure
   search reach (`_luminus_cards.py`).
+- **Three offers in nearly the same words**: the signing campaign
+  (`_extract_promo`) and the loyalty discounts of Comfy, Comfy+, ComfyFlex and
+  ComfyFlex+ (`_extract_loyalty`, both `_luminus_promo.py`), 5 % of the energy
+  cost after 12 months and 10 % after 24 for a customer on direct debit, on
+  every card from December 2023 to December 2026. Up to September 2026 a clause
+  opens *"12 mois après la date de début, une réduction de 5 %"* and leaves an
+  exclusive-night meter out; since, when the products became contracts of a year
+  each, *"Si vous êtes client Luminus Comfy Electricité sans interruption depuis
+  au moins 12 mois"*, for every meter. The four carry `Contract.loyalty_discount`,
+  on which the flow asks how the household pays.
 - **Fail-loud policy**: yearly fee, injection, per-kWh taxes, and both regional
   renewables all raise on a miss rather than defaulting to 0 and silently
   mispricing (`_luminus_cards.py`, `_luminus_overlays.py`).
@@ -862,7 +873,8 @@ print a single value and offer no exclusive-night), so the standard fee applies.
   characters, where no campaign sentence on file runs past 290, and skips a
   span that ends where the one before it ended, a tail of it: a card of
   anchors and gates before one full stop kept a span from every anchor and
-  read each one.
+  read each one. A loyalty clause (`_LOYALTY_RE`) is read within its sentence,
+  every gap in it bounded.
   A crafted card of 100,000 characters takes milliseconds where it took
   seconds to minutes (`test_a_crafted_card_is_read_in_time_linear_in_its_length`,
   `test_a_crafted_block_is_read_in_time_linear_in_its_length`,

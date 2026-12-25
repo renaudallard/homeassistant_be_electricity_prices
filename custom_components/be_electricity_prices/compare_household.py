@@ -67,7 +67,7 @@ from .compare_quote import (
     _annual_volume,
     _covers_a_year,
     _full_year_kwh,
-    _own_welcome_credit,
+    _own_credits,
     _read_total_kwh,
 )
 from .compare_spots import _household_spots
@@ -827,11 +827,11 @@ class _HouseholdMixin:
             else await own_rates(baseline_snapshot)
         )
         signing_snapshot = current_snapshot
-        own_welcome_credit = 0.0
+        own_credit = 0.0
         if current_snapshot is not None:
-            # What the household's own first year still has to give over the
-            # coming one, read off the card it signed: the live tick resolves
-            # the same row every hour, so this is a cache hit.
+            # What the household's own contract takes off the coming year, read
+            # off the card it signed: the live tick resolves the same row every
+            # hour, so this is a cache hit.
             signing_snapshot = await signing_month_snapshot(
                 self.hass,
                 async_get_clientsession(self.hass),
@@ -841,22 +841,24 @@ class _HouseholdMixin:
                 quote_entry,
                 current_snapshot,
             )
-            own_welcome_credit = await _own_welcome_credit(
-                self.hass,
-                quote_entry,
-                current_snapshot,
-                signing_snapshot,
-                dt_util.as_local(now_utc),
-                dso,
-                region,
-                await spots.spot_for(current_snapshot),
-                current_meter,
-                dso_mode,
-                hour_weights,
-                annual_kwh,
-                rolling_inj_kwh,
-                regime=regime,
-                day_start=day_start,
+            own_credit = sum(
+                await _own_credits(
+                    self.hass,
+                    quote_entry,
+                    current_snapshot,
+                    signing_snapshot,
+                    dt_util.as_local(now_utc),
+                    dso,
+                    region,
+                    await spots.spot_for(current_snapshot),
+                    current_meter,
+                    dso_mode,
+                    hour_weights,
+                    annual_kwh,
+                    rolling_inj_kwh,
+                    regime=regime,
+                    day_start=day_start,
+                )
             )
         credit_year = _credit_year(history, export, today_local)
         return _HouseholdQuote(
@@ -911,7 +913,7 @@ class _HouseholdMixin:
             baseline_per_kwh=baseline_per_kwh,
             baseline_export_per_kwh=baseline_export_per_kwh,
             signing_snapshot=signing_snapshot,
-            own_welcome_credit=own_welcome_credit,
+            own_credit=own_credit,
             spot_for=spots.spot_for,
             index_gaps=spots.index_gaps,
             credit_month_spot_for=spots.credit_month_spot_for,

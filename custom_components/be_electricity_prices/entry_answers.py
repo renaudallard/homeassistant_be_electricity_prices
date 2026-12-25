@@ -33,6 +33,7 @@ some cards, asks the registry about the card in hand. Split out of
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -45,6 +46,7 @@ from .const import (
     CONF_DOMICILED,
     CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
+    CONF_METER,
     CONF_QUARTER_HOURLY,
     CONF_REGION,
     CONF_SUPPLIER,
@@ -52,6 +54,7 @@ from .const import (
     DEFAULT_DOMICILED,
     DEFAULT_GREEN_OPTION,
     DEFAULT_INCLUDE_VAT,
+    METER_EXCLUSIVE_NIGHT,
     REGION_FLANDERS,
     SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
@@ -127,6 +130,35 @@ def _direct_debit(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:
     if not bool(entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)):
         return False
     return offers_direct_debit(snap.supplier, snap.contract)
+
+
+def resolve_loyalty(
+    entry: ConfigEntry, snapshot: SupplierSnapshot, *, direct_debit: bool | None = None
+) -> SupplierSnapshot:
+    """``snapshot`` with the loyalty discounts this entry can be owed, alone.
+
+    They are for a customer who pays by direct debit, as the entry answered or
+    ``direct_debit`` says, and a card may deny them to an exclusive-night
+    meter. And for a customer of the contract itself: another one, quoted or
+    ranked through a proxy carrying this entry's settings, is one the household
+    would be new to.
+    """
+    if not snapshot.loyalty_discounts:
+        return snapshot
+    data = entry.data
+    if direct_debit is None:
+        direct_debit = bool(data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT))
+    own = (data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)) == (
+        snapshot.supplier,
+        snapshot.contract,
+    )
+    night = data.get(CONF_METER) == METER_EXCLUSIVE_NIGHT
+    owed = tuple(
+        discount
+        for discount in snapshot.loyalty_discounts
+        if own and direct_debit and not (night and discount.excludes_night_meter)
+    )
+    return replace(snapshot, loyalty_discounts=owed)
 
 
 def _green_option(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:

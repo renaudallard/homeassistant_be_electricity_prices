@@ -10159,12 +10159,12 @@ def test_the_compare_page_reads_the_solar_profile_for_the_side_that_names_it() -
     assert _coordinator_spp_weights(bare, spp_card, own_entry=bare) is None  # type: ignore[arg-type]
 
 
-def test_every_compare_annual_bill_carries_a_welcome_credit() -> None:
+def test_every_compare_annual_bill_carries_the_credits() -> None:
     """The simple model the page falls back to when the archive engine throws
-    priced its two year-to-date rows without one, while the engine path and
-    every annual row beside them carried one. On a 200 EUR card eight months
-    into the first year that is about 141 EUR missing from a figure printed
-    next to figures that have it.
+    priced its two year-to-date rows without a welcome credit, while the engine
+    path and every annual row beside them carried one. On a 200 EUR card eight
+    months into the first year that is about 141 EUR missing from a figure
+    printed next to figures that have it.
 
     Read from the source of every compare module, like its sibling above, so
     a tenth call added later is held to the same rule rather than to whoever
@@ -10175,8 +10175,8 @@ def test_every_compare_annual_bill_carries_a_welcome_credit() -> None:
     calls = compare_page_calls("_annual_bill")
     assert calls, "the compare page must still price a bill somewhere"
     for name, call in calls:
-        assert "welcome_credit_eur" in {kw.arg for kw in call.keywords}, (
-            f"_annual_bill call at {name}:{call.lineno} omits welcome_credit_eur"
+        assert "credit_eur" in {kw.arg for kw in call.keywords}, (
+            f"_annual_bill call at {name}:{call.lineno} omits credit_eur"
         )
 
 

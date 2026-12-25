@@ -277,6 +277,16 @@ def offers_direct_debit(supplier_id: str | None, contract_id: str | None) -> boo
     return contract is not None and contract.direct_debit_discount
 
 
+def rewards_loyalty(supplier_id: str | None, contract_id: str | None) -> bool:
+    """True when this product's cards take a share of the energy cost off for a
+    customer they keep who pays by direct debit.
+
+    Read from the registry for the reason :func:`offers_direct_debit` is.
+    """
+    contract = _contract(supplier_id, contract_id)
+    return contract is not None and contract.loyalty_discount
+
+
 def offers_green_option(supplier_id: str | None, contract_id: str | None) -> bool:
     """True when this product's card prices an optional green supplement.
 
@@ -411,6 +421,7 @@ __all__ = [
     "offers_direct_debit",
     "offers_green_option",
     "offers_quarter_hourly",
+    "rewards_loyalty",
     "settlement_answer",
     "sold_without_domicile",
     "takes_signing_rate",

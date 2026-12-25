@@ -54,6 +54,7 @@ from .providers._rates import (
 )
 from .providers.base import (
     DsoOverlay,
+    LoyaltyDiscount,
     SupplierSnapshot,
     TaxOverlay,
 )
@@ -113,34 +114,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # the new field. Loading a snapshot whose schema_version is below this
 # raises in _snapshot_from_dict; async_load_persistent then discards the
 # cache and the coordinator's first refresh repopulates from the supplier.
-# v9: DynamicRates gained ``quarter_hourly``. Bump so a cached dynamic
-# snapshot from a pre-15-min release (Engie, Cociter, EBEM, Ecofix) is
-# dropped and re-fetched with the flag set, rather than lingering on the
-# hourly default until the snapshot next refreshes. The probe-based
-# suppliers (Cociter, EBEM, Ecofix) would otherwise keep the stale flag
-# for weeks, until their next monthly card changes the probe key.
-# v10: OCTA+ Dynamic was missed by the v9 sweep; it indexes on the
-# 15-minute Epex spot and now sets ``quarter_hourly`` too. Bump so a
-# cached OCTA+ dynamic snapshot is dropped and re-fetched with the flag
-# set rather than lingering on the hourly default.
-# v11: snapshots gained supplier_prosumer_eur_per_kva_year (Cociter's
-# compensation-regime PV forfait). Bump so a cached Cociter Variable
-# snapshot is re-fetched with the forfait parsed instead of None.
-# v12: InjectionRates gained per-slot peak/transition/offpeak (Engie
-# Empower Flextime's per-slot feed-in tariff). Bump so a cached Flextime
-# snapshot is re-fetched with the triplet instead of the flat single rate.
-# v13: the July 2026 Eneco cards dropped the "/ VALORISATIE" suffix from
-# the injection heading, so 0.8.3 parsed every Eneco injection to None and
-# cached it. 0.8.4 fixed the anchor but probe-based freshness keeps serving
-# that stale None until Eneco republishes. Bump so the mis-parsed snapshot
-# is dropped and re-fetched with the injection block populated.
-# v14: added the SpotMonthlyRates energy kind (expert custom monthly-average
-# supplier) and the InjectionRates.floor_at_zero flag. Bump so a cached
-# snapshot from before the field existed is dropped and rebuilt with it.
-# v15: VariableRates gained formula_factor / formula_base (numeric BELIX-style
-# coefficients) so a variable contract with a contract start date re-prices its
-# signing cohort against the current month's mean. Bump so a cached variable
-# snapshot from before the fields existed is dropped and re-parsed with them.
+# The notes start at v16, the oldest schema a row is read back from
+# (_DEGRADED_MIN_SCHEMA_VERSION); docs/coordinator.md names the ones before.
 # v16: the persisted snapshot now holds the card as parsed rather than as
 # priced, so the entry's VAT preference is re-applied on load, and TaxOverlay
 # gained federal_excise_bands for cards that print the special excise as a
@@ -582,7 +557,10 @@ class _MigratingStore(Store[dict[str, Any]]):
 # January 2026 its direct-debit share, its ceiling or a wait of thirteen
 # months, in words of their own, and two months of 2025 a settled price with a
 # slip in it.
-_SNAPSHOT_SCHEMA_VERSION = 102
+# v103: Luminus's Comfy, Comfy+, ComfyFlex and ComfyFlex+ cards carry what they
+# take off the energy cost of a customer they keep (loyalty_discounts), which a
+# v102 row cannot.
+_SNAPSHOT_SCHEMA_VERSION = 103
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
@@ -830,6 +808,7 @@ def _snapshot_to_dict(
         ),
         "welcome_credit_new_customers": snap.welcome_credit_new_customers,
         "network_year": snap.network_year,
+        "loyalty_discounts": [held.__dict__ for held in snap.loyalty_discounts],
     }
 
 
@@ -940,6 +919,14 @@ def _snapshot_from_dict(
         ),
         welcome_credit_new_customers=bool(data.get("welcome_credit_new_customers")),
         network_year=_year(data.get("network_year")),
+        loyalty_discounts=tuple(
+            LoyaltyDiscount(
+                after_months=int(held["after_months"]),
+                pct_of_energy=held["pct_of_energy"],
+                excludes_night_meter=bool(held.get("excludes_night_meter")),
+            )
+            for held in data.get("loyalty_discounts") or ()
+        ),
     )
 
 

@@ -87,6 +87,7 @@ from custom_components.be_electricity_prices.providers.base import (
     CardNotReadableError,
     DsoOverlay,
     ExtractorError,
+    LoyaltyDiscount,
 )
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
@@ -1366,79 +1367,114 @@ async def test_pricing_closes_each_window_on_the_day_before_the_switch(
     assert all(c["card"] is own_card for c in calls)
 
 
-async def test_a_stand_in_card_grants_the_old_contract_no_welcome_credit(
-    hass: HomeAssistant, freezer: Any
-) -> None:
-    """The entry's own card stands in for a supplier with no card and no
-    archive (DATS 24 today), and it was walked with the OLD contract's start
-    date, so the old contract was credited whatever the current card grants a
-    new customer: 259 EUR of Mega ristourne on a DATS 24 year, plus the
-    first-year feed-in bonus. The stand-in prices the days, not the offer."""
-    freezer.move_to("2026-09-24 12:00:00+02:00")
-    own = make_entry(
+async def _cost_until_september(
+    hass: HomeAssistant, held: dict[str, Any], *, own: Any, published: Any = None
+) -> tuple[float, bool]:
+    """What ``held``'s contract cost from 1 January to 31 August 2026 at 10 kWh
+    a day, and whether the entry's ``own`` card stood in for it. ``published``
+    is the card its supplier has today, None where none is left anywhere."""
+    entry = make_entry(
         consumption_kwh="sensor.cons",
         contract_start_date="2026-09-01",
         previous_contracts=[
-            {
-                "until": "2026-09-01",
-                "data": _held(
-                    "dats24",
-                    "dats24_groen_variabel",
-                    consumption_kwh="sensor.cons",
-                    contract_start_date="2025-04-01",
-                ),
-            }
+            {"until": "2026-09-01", "data": {**held, "consumption_kwh": "sensor.cons"}}
         ],
     )
-    periods = previous_periods(own.data, date(2026, 1, 1), date(2026, 9, 24))
 
     async def _daily(_h: Any, eid: str, start: date, end: date) -> dict[date, float]:
         if eid != "sensor.cons":
             return {}
         return {start + timedelta(days=i): 10.0 for i in range((end - start).days + 1)}
 
-    async def _priced_on(card: Any) -> float | None:
-        coordinator = SimpleNamespace(
-            _snapshot=card,
-            entry=own,
-            _historical_spots={},
-            _historical_spot_quarters={},
-            _spp_weights={},
-            _rlp_weights={},
-            _billed_peak_kw=lambda: 0.0,
-        )
-        with (
-            patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
-            patch.object(
-                period_cards,
-                "_current_card",
-                AsyncMock(return_value=(None, False, False)),
-            ),
-            patch.object(
-                period_cards,
-                "_latest_archived_card",
-                AsyncMock(return_value=(None, False)),
-            ),
-        ):
-            rows = await contract_periods.price_previous_periods(
-                hass,
-                None,  # type: ignore[arg-type]
-                coordinator,
-                periods,
-                month_start=date(2026, 9, 1),
-            )
-        assert rows[0].stand_in
-        return rows[0].cost
+    async def _in_hand(*args: Any, **_kwargs: Any) -> Any:
+        """No card of the signing month is kept: the one in hand."""
+        return args[6]
 
-    plain = make_snapshot(energy=FixedRates(single=0.30))
-    offered = make_snapshot(
-        energy=FixedRates(single=0.30),
-        welcome_credit_eur=200.0,
-        welcome_credit_after_months=12,
+    coordinator = SimpleNamespace(
+        _snapshot=own,
+        entry=entry,
+        _historical_spots={},
+        _historical_spot_quarters={},
+        _spp_weights={},
+        _rlp_weights={},
+        _billed_peak_kw=lambda: 0.0,
     )
-    without = await _priced_on(plain)
-    assert without is not None
-    assert await _priced_on(offered) == pytest.approx(without)
+    with (
+        patch.object(energy_meters, "_recorder_daily_kwh", new=_daily),
+        patch.object(
+            period_cards,
+            "_current_card",
+            AsyncMock(return_value=(published, False, False)),
+        ),
+        patch.object(
+            period_cards,
+            "_latest_archived_card",
+            AsyncMock(return_value=(None, False)),
+        ),
+        patch.object(ytd_cost, "signing_month_snapshot", new=_in_hand),
+    ):
+        rows = await contract_periods.price_previous_periods(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24)),
+            month_start=date(2026, 9, 1),
+        )
+    assert rows[0].cost is not None
+    return rows[0].cost, rows[0].stand_in
+
+
+async def test_a_stand_in_card_grants_the_old_contract_no_credit(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The entry's own card stands in for a supplier with no card and no
+    archive (DATS 24 today), and it was walked with the OLD contract's start
+    date, so the old contract was credited whatever the current card grants a
+    new customer: 259 EUR of Mega ristourne on a DATS 24 year, plus the
+    first-year feed-in bonus. Nor is it owed what the current card takes off
+    for a customer it keeps. The stand-in prices the days, not the offer."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held("dats24", "dats24_groen_variabel", contract_start_date="2025-04-01")
+    plain = make_snapshot(energy=FixedRates(single=0.30))
+    without = await _cost_until_september(hass, held, own=plain)
+    assert without[1]
+    for offer in (
+        {"welcome_credit_eur": 200.0, "welcome_credit_after_months": 12},
+        {"loyalty_discounts": (LoyaltyDiscount(after_months=12, pct_of_energy=0.05),)},
+    ):
+        own = dataclasses.replace(plain, **offer)
+        assert await _cost_until_september(hass, held, own=own) == without
+
+
+@pytest.mark.parametrize("direct_debit", [True, False])
+async def test_an_earlier_contract_keeps_its_own_loyalty_discount(
+    hass: HomeAssistant, freezer: Any, direct_debit: bool
+) -> None:
+    """A contract left during the year is owed what its own card takes off, on
+    its own start date and its own answer: 5 % of the energy to 31 March, 10 %
+    from the second anniversary on."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held(
+        "luminus",
+        "luminus_comfy",
+        contract_start_date="2024-04-01",
+        direct_debit=direct_debit,
+    )
+    plain = make_snapshot(
+        supplier="luminus", contract="luminus_comfy", energy=FixedRates(single=0.30)
+    )
+    clauses = (
+        LoyaltyDiscount(after_months=12, pct_of_energy=0.05),
+        LoyaltyDiscount(after_months=24, pct_of_energy=0.10),
+    )
+    loyal = dataclasses.replace(plain, loyalty_discounts=clauses)
+    without, stood_in = await _cost_until_september(
+        hass, held, own=None, published=plain
+    )
+    assert not stood_in
+    cost, _ = await _cost_until_september(hass, held, own=None, published=loyal)
+    owed = 10.0 * 0.30 * (90 * 0.05 + 153 * 0.10) if direct_debit else 0.0
+    assert without - cost == pytest.approx(owed)
 
 
 async def test_an_old_card_published_as_page_images_prices_on_the_archive_reading(

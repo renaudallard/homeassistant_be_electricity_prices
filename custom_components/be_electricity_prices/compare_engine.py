@@ -452,7 +452,7 @@ class _SweepEngine(_YearMixin):
                     hh.current_snapshot, hh.current_meter, hh.dso_mode
                 ),
                 meter=hh.current_meter,
-                welcome_credit_eur=hh.own_welcome_credit,
+                credit_eur=hh.own_credit,
             )
         except Exception:  # the alternatives are still useful
             return None
@@ -616,7 +616,7 @@ class _SweepEngine(_YearMixin):
             register_weights=hh.register_weights_for(meter, dso_mode),
             register_rates=await hh.register_rates_for(card, meter, dso_mode),
             meter=meter,
-            welcome_credit_eur=welcome_credit,
+            credit_eur=welcome_credit,
         )
         gaps = hh.index_gaps(card)
         return RankedRow(

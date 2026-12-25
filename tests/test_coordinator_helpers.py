@@ -15487,7 +15487,7 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         ytd_cost._compute_current_year_cost,
         coordinator_costs._CostsMixin._tick_costs,
         backfill_window._build_context,
-        compare_quote._own_welcome_credit,
+        compare_quote._own_credits,
     )
     for reader in readers:
         assert "first_year_volume(" in inspect.getsource(reader), reader.__name__
@@ -15495,8 +15495,8 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
     # reads it; only the two quoting helpers call the generic one.
     for name, call in compare_page_calls("_annual_welcome_credit"):
         assert name == "compare_quote.py", f"{name}:{call.lineno}"
-    assert compare_page_calls("_own_welcome_credit")
-    assert "_own_welcome_credit(" in inspect.getsource(
+    assert compare_page_calls("_own_credits")
+    assert "_own_credits(" in inspect.getsource(
         projected_cost._compute_projected_year_cost
     )
 
@@ -17060,9 +17060,7 @@ async def test_the_own_contracts_year_ahead_takes_the_first_year_it_metered(
     """A card paying after fourteen months has its lump still ahead once the
     first year has closed, and the projection and the compare page's own row
     quote it: on what that year drew, not on the coming year's volume."""
-    from custom_components.be_electricity_prices.compare_quote import (
-        _own_welcome_credit,
-    )
+    from custom_components.be_electricity_prices.compare_quote import _own_credits
     from custom_components.be_electricity_prices.const import (
         DSO_MODE_BI_HORAIRE,
         WELCOME_CREDIT_ANNIVERSARY,
@@ -17091,7 +17089,7 @@ async def test_the_own_contracts_year_ahead_takes_the_first_year_it_metered(
         return {day: 6.0 for day in days} if entity_id == "sensor.cons" else {}
 
     with patch.object(energy_meters, "_recorder_daily_kwh", new=_fake_daily):
-        quoted = await _own_welcome_credit(
+        quoted, loyalty = await _own_credits(
             hass,
             entry,
             card,
@@ -17108,6 +17106,7 @@ async def test_the_own_contracts_year_ahead_takes_the_first_year_it_metered(
             regime="none",
         )
     assert quoted == pytest.approx(15.90 + 0.03816 * 6.0 * 365)
+    assert loyalty == 0.0
 
 
 def test_a_failed_read_reaches_every_enclosing_collector() -> None:
@@ -18291,7 +18290,7 @@ def test_annual_bill_subtracts_a_welcome_credit_last() -> None:
         entry = _entry(region="flanders", solar_regime=regime, meter="mono")
         plain = _annual_bill(snap, entry, 0.0, 0.30, 3500.0, 1000.0, 0.05)
         credited = _annual_bill(
-            snap, entry, 0.0, 0.30, 3500.0, 1000.0, 0.05, welcome_credit_eur=200.0
+            snap, entry, 0.0, 0.30, 3500.0, 1000.0, 0.05, credit_eur=200.0
         )
         assert plain - credited == pytest.approx(200.0), regime
 

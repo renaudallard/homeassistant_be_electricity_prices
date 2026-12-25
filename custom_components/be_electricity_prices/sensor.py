@@ -546,6 +546,7 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             "standing_charges_ytd_eur",
             "welcome_credit_eur",
             "welcome_credit_eligible_eur",
+            "loyalty_discount_eur",
             "previous_contracts_eur",
             "previous_contracts",
             "energy_basis",

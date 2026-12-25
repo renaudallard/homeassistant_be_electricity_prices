@@ -78,7 +78,7 @@ from ._luminus_overlays import (
     _green_cost_folded,
     _wallonia_distribution,
 )
-from ._luminus_promo import _extract_promo
+from ._luminus_promo import _extract_loyalty, _extract_promo
 from ._parse import (
     require_contract,
     require_every_area,
@@ -795,6 +795,7 @@ def parse_snapshot(
             publication_label=publication_label,
             valid_until=parse_valid_until(text),
             injection=injection,
+            loyalty_discounts=_extract_loyalty(text),
             **_extract_promo(text, publication_label),  # type: ignore[arg-type]
         ),
         printed_vat_rate(text, *_VAT_PATTERNS),
@@ -861,6 +862,17 @@ _MONTHLY_ENERGY_CONTRACTS: frozenset[str] = frozenset(
     }
 )
 
+# Contracts whose cards take a share of the energy cost off from the second
+# year on (``_luminus_promo._extract_loyalty``).
+_LOYALTY_CONTRACTS: frozenset[str] = frozenset(
+    {
+        "luminus_comfy",
+        "luminus_comfy_plus",
+        "luminus_comfyflex",
+        "luminus_comfyflex_plus",
+    }
+)
+
 
 EXTRACTOR = SupplierExtractor(
     sweep_cost_s=1.1,
@@ -874,6 +886,7 @@ EXTRACTOR = SupplierExtractor(
             regions=_LUMINUS_REGIONS,
             spot_indexed_injection=c.contract_id in _MONTHLY_INJECTION_CONTRACTS,
             month_indexed_energy=c.contract_id in _MONTHLY_ENERGY_CONTRACTS,
+            loyalty_discount=c.contract_id in _LOYALTY_CONTRACTS,
         )
         for c in _CONTRACTS
     ),

@@ -3511,6 +3511,36 @@ def test_a_card_whose_month_indexing_disagrees_with_the_registry_fails() -> None
         lc.CHECKS.clear()
 
 
+def test_a_card_whose_loyalty_discounts_disagree_with_the_registry_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The flow asks how the household pays from the registry and the bill
+    takes the discount off from the parse. A card stating one unflagged never
+    has it asked for, a flagged card stating none lost its clause. A share or
+    a wait no loyalty clause states is another figure read in its place."""
+    from custom_components.be_electricity_prices.providers.base import LoyaltyDiscount
+
+    second_year = LoyaltyDiscount(after_months=12, pct_of_energy=0.05)
+
+    def _check(flagged: bool, *stated: LoyaltyDiscount) -> list[str]:
+        contract = SimpleNamespace(loyalty_discount=flagged)
+        monkeypatch.setitem(lc._CONTRACTS_BY_ID, "harness_loyal", contract)
+        card = SimpleNamespace(loyalty_discounts=stated)
+        return _failures(
+            functools.partial(lc._expect_loyalty_discounts, "x", "harness_loyal", card)
+        )
+
+    assert _check(True, second_year) == []
+    assert _check(False) == []
+    disagree = ["the loyalty discounts and the registry agree"]
+    assert _check(True) == disagree
+    assert _check(False, second_year) == disagree
+    misread = ["loyalty discount of 1 to 25 % after 1 to 5 years"]
+    assert _check(True, replace(second_year, pct_of_energy=5.0)) == misread
+    assert _check(True, replace(second_year, after_months=1)) == misread
+    lc.CHECKS.clear()
+
+
 # A day of the month the archives below are filed under by default: the
 # consensus checks compare the month the calendar names.
 _IN_SEPTEMBER = date(2026, 9, 15)

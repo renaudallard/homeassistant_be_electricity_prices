@@ -24,10 +24,12 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 
-"""Luminus: the signing campaign whose credit rides on the contract for a year.
+"""Luminus: what a card takes off the bill of a new customer, and of one it keeps.
 
-A new-customer offer the card prints in one sentence, tied to the month it
-is signed in, as opposed to the standing loyalty discounts beside it.
+The signing campaign is an offer the card prints in one sentence, tied to the
+month it is signed in, whose credit rides on the contract for a year. The
+loyalty discounts beside it stand on every card of the four Comfy products,
+for a customer of a year or more.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from bisect import bisect_left
 from ..const import WELCOME_CREDIT_ANNIVERSARY, WELCOME_CREDIT_PRO_RATA
 from ._luminus_cards import _ANNUAL_ESTIMATE_RE, _LABEL_MONTH_RE, _named_month
 from ._parse import tier_bound_kwh, to_float
+from .base import LoyaltyDiscount
 
 # Luminus runs occasional new-customer campaigns and prints them in one
 # regular sentence:
@@ -115,6 +118,47 @@ _PROMO_CASHBACK_RE = re.compile(
     r"accord[ée]e?\s+(\d+)\s+mois\s+apr[eè]s[^.]{0,60}?cashback", re.IGNORECASE
 )
 
+# The loyalty clauses, one for the second year and one for each year after it.
+# Up to September 2026:
+#
+#   "12 mois après la date de début, une réduction de 5 % sur les coûts
+#    énergétiques de votre consommation annuelle, non-valable sur un compteur
+#    exclusif nuit, applicable au tarif Luminus Comfy Electricité pendant 12
+#    mois."
+#
+# and since, when the products became contracts of one year each:
+#
+#   "Si vous êtes client Luminus Comfy Electricité sans interruption depuis au
+#    moins 24 mois et que votre domiciliation est toujours active comme mode de
+#    paiement au moment du renouvellement de votre contrat par Luminus, vous
+#    bénéficiez pour chaque kWh consommé d'une remise de 10 % sur les coûts
+#    énergétiques (prix unitaire de l'énergie, hors redevance fixe)".
+_LOYALTY_RE = re.compile(
+    r"(?:(?P<after>\d{1,2}) mois après la date de début, une réduction\b[^.%]{0,60}?"
+    r"|client Luminus [^.]{1,30}? sans interruption depuis au moins"
+    r" (?P<since>\d{1,2}) mois[^.]{0,300}? remise)"
+    r" de (?P<pct>\d{1,2}(?:,\d+)?) ?% sur les coûts énergétiques"
+    r"(?P<terms>[^.]{0,200})",
+    re.IGNORECASE,
+)
+
+
+def _extract_loyalty(text: str) -> tuple[LoyaltyDiscount, ...]:
+    """What the card takes off the energy cost of a customer it keeps, by the
+    months it asks for, or ``()`` on a card that grants none.
+
+    A card prints each clause once a page, in the same words.
+    """
+    found: dict[int, LoyaltyDiscount] = {}
+    for clause in _LOYALTY_RE.finditer(re.sub(r"\s+", " ", text)):
+        months = int(clause["after"] or clause["since"])
+        found[months] = LoyaltyDiscount(
+            after_months=months,
+            pct_of_energy=to_float(clause["pct"]) / 100.0,
+            excludes_night_meter=bool(_PROMO_NIGHT_RE.search(clause["terms"])),
+        )
+    return tuple(found[months] for months in sorted(found))
+
 
 def _extract_promo(text: str, card_month: str = "") -> dict[str, object]:
     """Luminus's new-customer campaign, or ``{}`` when the card runs none.
@@ -131,11 +175,11 @@ def _extract_promo(text: str, card_month: str = "") -> dict[str, object]:
     those are a different thing: "12 mois apres la date de debut, une
     reduction de 5 % sur les couts energetiques ... pendant 12 mois ... au
     pro rata de la consommation de votre 2e annee". They are a year-2 and
-    year-3 benefit this does not model, they also say "pendant 12 mois", and
-    they carry their own exclusive-night exclusion. Reading the card as a
-    whole picked that exclusion up and attached it to the campaign, and a
-    looser amount pattern would have read 5% as a welcome credit. The gate
-    phrase is what separates them, because only a campaign is tied to the
+    year-3 benefit, read by ``_extract_loyalty``, they also say "pendant 12
+    mois", and they carry their own exclusive-night exclusion. Reading the
+    card as a whole picked that exclusion up and attached it to the campaign,
+    and a looser amount pattern would have read 5% as a welcome credit. The
+    gate phrase is what separates them, because only a campaign is tied to the
     month of signing.
 
     A promo stated without that gate is left alone rather than guessed at:

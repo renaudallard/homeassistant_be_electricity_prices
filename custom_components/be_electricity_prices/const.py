@@ -296,8 +296,9 @@ CONF_QUARTER_HOURLY: Final = "quarter_hourly"
 
 # Whether this household pays its supplier by direct debit, where the card
 # prices that differently. Only meaningful on a contract whose card states
-# the reduction (``Contract.direct_debit_discount``); every other card
-# charges the same standing charge however the invoice is settled, and the
+# the reduction (``Contract.direct_debit_discount``) or takes a share of the
+# energy cost off for such a customer it keeps (``Contract.loyalty_discount``);
+# every other card charges the same however the invoice is settled, and the
 # setting cannot change it.
 #
 # Defaults to False, which is the conservative reading and not a neutral one.

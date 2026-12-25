@@ -46,7 +46,7 @@ from .const import (
 )
 from .entry_answers import asks_domicile
 from .flow_schemas import _direct_debit_schema, _domicile_schema, _green_option_schema
-from .providers import offers_direct_debit, offers_green_option
+from .providers import offers_direct_debit, offers_green_option, rewards_loyalty
 
 
 class _CardAnswersMixin:
@@ -60,14 +60,14 @@ class _CardAnswersMixin:
         async def _after_meter(self) -> ConfigFlowResult: ...
 
     async def _ask_direct_debit(self) -> ConfigFlowResult:
-        """Only a card that prices a direct-debit payer differently.
+        """Only a card that prices a direct-debit payer differently, a customer
+        it keeps included.
 
-        Every other card charges the same standing charge however the invoice
-        is settled, so asking would be a box whose answer changes nothing.
+        Every other card charges the same however the invoice is settled, so
+        asking would be a box whose answer changes nothing.
         """
-        if not offers_direct_debit(
-            self._data.get(CONF_SUPPLIER), self._data.get(CONF_CONTRACT)
-        ):
+        picked = self._data.get(CONF_SUPPLIER), self._data.get(CONF_CONTRACT)
+        if not (offers_direct_debit(*picked) or rewards_loyalty(*picked)):
             # The box was not asked, so an answer stored against a previous
             # contract has to go: on a card that grants no reduction it is
             # inert, and it would come back into force the day the user

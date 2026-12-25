@@ -92,6 +92,8 @@ from .welcome_credit import (
     _year_ahead_welcome_credit,
     first_year_net_kwh,
     grants_a_welcome_credit,
+    loyalty_share_ahead,
+    loyalty_steps,
     window_energy_rate,
 )
 
@@ -112,17 +114,18 @@ def _annual_bill(
     export_per_kwh: float | None = None,
     meter: Any = METER_MONO,
     include_capacity: bool = True,
-    welcome_credit_eur: float = 0.0,
+    credit_eur: float = 0.0,
     register_weights: tuple[tuple[float, ...], tuple[float, ...]] | None = None,
     register_rates: RegisterRates | None = None,
 ) -> float:
     """Estimated EUR bill for ``snapshot`` over a year of ``consumption_kwh``
     and ``injection_kwh``.
 
-    ``welcome_credit_eur`` is a one-off credit the year grants, subtracted
-    last, after every regime's arithmetic: the card's welcome credit for a
-    first subscription year (:func:`welcome_credit._year_ahead_welcome_credit`), which
-    the caller resolves because only it knows whose first year it is.
+    ``credit_eur`` is what the card takes off the year beside its rates,
+    subtracted last, after every regime's arithmetic: its welcome credit for a
+    first subscription year (:func:`welcome_credit._year_ahead_welcome_credit`)
+    and its loyalty discount for a customer it keeps, which the caller resolves
+    because only it knows whose year it is.
 
     ``include_capacity`` is forwarded to :func:`_annual_fees`; it exists for
     callers that want the per-kWh and fee terms without the Flanders capacity
@@ -157,7 +160,7 @@ def _annual_bill(
     if regime == "compensation":
         # Article 81's cap on a double-flow meter, settled on the same volumes
         # and registers as the netting below and subtracted like a credit.
-        credit = welcome_credit_eur + _annual_network_rebate(
+        credit = credit_eur + _annual_network_rebate(
             snapshot,
             entry,
             meter,
@@ -229,9 +232,9 @@ def _annual_bill(
             fees
             + per_kwh * consumption_kwh
             - injection_price * injection_kwh
-            - welcome_credit_eur
+            - credit_eur
         )
-    return fees + per_kwh * consumption_kwh - welcome_credit_eur
+    return fees + per_kwh * consumption_kwh - credit_eur
 
 
 def _own_rate(
@@ -423,7 +426,7 @@ def _annual_welcome_credit(
     )
 
 
-async def _own_welcome_credit(
+async def _own_credits(
     hass: HomeAssistant,
     entry: ConfigEntry,
     snapshot: Any,
@@ -440,20 +443,23 @@ async def _own_welcome_credit(
     *,
     regime: str,
     day_start: int = DAY_START,
-) -> float:
-    """What is left of the household's own first-year credit over the coming
-    year, by :func:`_annual_welcome_credit` from the day that year counts from.
+) -> tuple[float, float]:
+    """What the household's own contract takes off the coming year beside its
+    rates: what is left of its first-year credit, by
+    :func:`_annual_welcome_credit` from the day that year counts from, and its
+    loyalty discount, for as much of the year as it runs.
 
-    On the first contract year's volume as metered once that year has closed,
-    which a card paying after fourteen months has still to pay out then:
+    The first on the first contract year's volume as metered once that year has
+    closed, which a card paying after fourteen months has still to pay out then:
     priced on the coming year's volume instead, the projection and the page's
     own row quoted a lump other than the one the card had measured. ``entry``
     carries the regime the quote is priced under.
     """
-    return _annual_welcome_credit(
+    start = credited_from(entry)
+    welcome = _annual_welcome_credit(
         snapshot,
         credited,
-        credited_from(entry),
+        start,
         when_now,
         dso,
         region,
@@ -467,6 +473,29 @@ async def _own_welcome_credit(
         day_start=day_start,
         metered=await first_year_volume(hass, entry, credited, when_now.date()),
     )
+    share = loyalty_share_ahead(loyalty_steps(credited, start), when_now.date())
+    if not share:
+        return welcome, 0.0
+    energy_per_kwh = _tou_weighted_per_kwh(
+        snapshot,
+        dso,
+        region,
+        when_now,
+        spot,
+        meter,
+        dso_mode,
+        hour_weights,
+        component="energy",
+        day_start=day_start,
+    )
+    # Of what the meter bills, as the walks take it (CreditTally.loyalty).
+    billed_kwh = first_year_net_kwh(
+        consumption_kwh,
+        consumption_kwh,
+        injection_kwh,
+        compensation=regime == SOLAR_REGIME_COMPENSATION,
+    )
+    return welcome, share * (energy_per_kwh or 0.0) * billed_kwh
 
 
 def _candidate_welcome_credit(

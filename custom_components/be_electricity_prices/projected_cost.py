@@ -466,10 +466,11 @@ async def _compute_projected_year_cost(
     # coming year, off the card it signed and capped on the same three
     # components as the running bill. Zero without a start date, and zero
     # once it has been credited: a lump paid after fourteen months is still
-    # ahead when the first year closes, on what that year metered.
-    from .compare_quote import _own_welcome_credit
+    # ahead when the first year closes, on what that year metered. And what
+    # the card's loyalty discount takes off it.
+    from .compare_quote import _own_credits
 
-    welcome_credit = await _own_welcome_credit(
+    welcome_credit, loyalty = await _own_credits(
         hass,
         entry,
         priced,
@@ -545,11 +546,13 @@ async def _compute_projected_year_cost(
         inj_rate,
         export_per_kwh=export_per_kwh,
         meter=meter,
-        welcome_credit_eur=welcome_credit,
+        credit_eur=welcome_credit + loyalty,
         register_weights=register_weights,
         register_rates=register_rates,
     )
     breakdown["welcome_credit_eur"] = welcome_credit
+    if loyalty:
+        breakdown["loyalty_discount_eur"] = loyalty
 
     breakdown["energy_basis"] = (
         f"this {index_period(priced.energy)}'s index, held for a full year"

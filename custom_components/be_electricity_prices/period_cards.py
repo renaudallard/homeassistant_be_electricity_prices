@@ -44,6 +44,7 @@ from homeassistant.util import dt as dt_util
 from .annual_volume import entry_annual_kwh
 from .compare_inputs import _QuoteEntry
 from .const import CONF_CONTRACT, CONF_DSO, CONF_REGION, CONF_SUPPLIER, SUPPLIER_CUSTOM
+from .entry_answers import resolve_loyalty
 from .providers import get as get_extractor
 from .providers import withdrawn_on
 from .providers._pdf import is_transient_fetch_error
@@ -244,10 +245,10 @@ async def period_card(
     card, the last resort. ``None`` only when the entry has no card of its own
     either.
 
-    A stand-in prices the days and nothing the card offers a new customer: it
-    is walked with the old contract's start date, so a welcome credit left on
-    it was credited to a contract that never signed that card, 259 EUR of Mega
-    ristourne on a DATS 24 year.
+    A stand-in prices the days and nothing the card offers a new customer or
+    one it keeps: it is walked with the old contract's start date, so a welcome
+    credit left on it was credited to a contract that never signed that card,
+    259 EUR of Mega ristourne on a DATS 24 year.
 
     Raises ``ExtractorError`` for a supplier the registry no longer knows.
     """
@@ -272,7 +273,11 @@ async def period_card(
         else _resolve_snapshot(proxy, raw, annual_kwh=entry_annual_kwh(proxy))
     )
     if card is None:
-        stand_in = None if fallback is None else without_welcome_credit(fallback)
+        stand_in = (
+            None
+            if fallback is None
+            else resolve_loyalty(proxy, without_welcome_credit(fallback))
+        )
         own_raw = getattr(coordinator, "_snapshot_raw", None)
         await _delivery_year_sheets(session, proxy, own_raw, period)
         return proxy, extractor, stand_in, True, read_failed, False, own_raw

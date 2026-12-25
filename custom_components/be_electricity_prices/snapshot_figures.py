@@ -86,6 +86,7 @@ _FIGURE_BOUNDS = {
             "card_vat_rate",
             "assumed_vat_rate",
             "welcome_credit_pct_of_energy",
+            "pct_of_energy",
             "tier_formula_share",
         ),
         _MAX_FRACTION,
@@ -94,12 +95,13 @@ _FIGURE_BOUNDS = {
         (
             "tier_kwh",
             "welcome_credit_kwh",
-            "welcome_credit_after_months",
             "welcome_credit_injection_years",
             "network_year",
         ),
         _MAX_QUANTITY,
     ),
+    # The waits, in months: a date is counted on from each.
+    **dict.fromkeys(("welcome_credit_after_months", "after_months"), 600.0),
 }
 
 
@@ -147,6 +149,7 @@ def _check_figures(snap: SupplierSnapshot) -> None:
     parts: list[object] = [snap, snap.energy, snap.taxes, *snap.dsos.values()]
     if snap.injection is not None:
         parts.append(snap.injection)
+    parts.extend(snap.loyalty_discounts)
     for part in parts:
         for name, optional in _figure_fields(type(part)):
             value = getattr(part, name)

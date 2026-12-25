@@ -65,13 +65,14 @@ from .const import (
     REGION_BRUSSELS,
     SOLAR_REGIME_INJECTION,
 )
+from .entry_answers import resolve_loyalty
 from .fees import (
     _compensation_kva,
     compensation_lacks_kva,
 )
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
-from .providers import offers_direct_debit
+from .providers import offers_direct_debit, rewards_loyalty
 from .providers._pdf import shown_text
 from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
@@ -85,6 +86,8 @@ from .spot_stats import spots_available
 from .welcome_credit import (
     grants_a_welcome_credit,
     last_credited_day,
+    loyalty_share,
+    loyalty_steps,
 )
 
 # Every Repairs issue this integration raises, by the kind its id opens with.
@@ -656,12 +659,12 @@ class _IssuesMixin:
         whatever today's card offers a new customer, or one signed before its
         product had a card, whose credit is withheld (``_signed_as``). A
         card whose reduction comes off the standing charge instead moves the
-        bill every year. Nothing is billed before the card is read, so nothing
-        is raised either. The
-        question stays in the options whatever this decides, and the
-        comparison page reads it.
+        bill every year, and a loyalty discount (``resolve_loyalty``) from the
+        day the contract has run as long as it asks. Nothing is billed before
+        the card is read, so nothing is raised either. The question stays in
+        the options whatever this decides, and the comparison page reads it.
 
-        ``signing`` is the card the welcome credit is read off
+        ``signing`` is the card those credits are read off
         (``signing_month_snapshot``), as parsed, so its terms decide whether
         the credit depends on direct debit and its wait when it was paid out:
         today's card may state others, and the notice then came and went on a
@@ -669,13 +672,14 @@ class _IssuesMixin:
         which leaves the notice as it is.
         """
         card = self._snapshot_raw
+        held = (
+            str(self.entry.data.get(CONF_SUPPLIER, "")),
+            str(self.entry.data.get(CONF_CONTRACT, "")),
+        )
         raise_it = False
         if (
             card is not None
-            and offers_direct_debit(
-                str(self.entry.data.get(CONF_SUPPLIER, "")),
-                str(self.entry.data.get(CONF_CONTRACT, "")),
-            )
+            and (offers_direct_debit(*held) or rewards_loyalty(*held))
             and CONF_DIRECT_DEBIT not in self.entry.data
         ):
             if signing is None and card.direct_debit_discount_eur is None:
@@ -683,21 +687,22 @@ class _IssuesMixin:
                 return
             signing = signing and _signed_as(signing, self.entry)
             start = credited_from(self.entry)
-            raise_it = card.direct_debit_discount_eur is not None or (
-                signing is not None
-                and start is not None
-                and (
-                    bool(signing.welcome_credit_direct_debit_eur)
-                    or (
-                        signing.welcome_credit_requires_direct_debit
-                        and grants_a_welcome_credit(signing)
-                    )
+            today = dt_util.now().date()
+            raise_it = card.direct_debit_discount_eur is not None
+            if signing is not None and start is not None:
+                asks = bool(signing.welcome_credit_direct_debit_eur) or (
+                    signing.welcome_credit_requires_direct_debit
+                    and grants_a_welcome_credit(signing)
                 )
-                # The feed-in bonus asks nothing of the payer, so a term it
-                # runs past the rest of the credit moves no answer.
-                and last_credited_day(signing, start, bonus=False)
-                >= ytd_window_start(self.entry, dt_util.now().date())
-            )
+                # The feed-in bonus asks nothing of the payer, so a term it runs
+                # past the rest of the credit moves no answer.
+                credited = last_credited_day(signing, start, bonus=False)
+                owed = resolve_loyalty(self.entry, signing, direct_debit=True)
+                raise_it = (
+                    raise_it
+                    or (asks and credited >= ytd_window_start(self.entry, today))
+                    or loyalty_share(loyalty_steps(owed, start), today) > 0.0
+                )
         self._sync_issue("direct_debit_unanswered", raise_it)
 
     def _sync_extractor_issue(

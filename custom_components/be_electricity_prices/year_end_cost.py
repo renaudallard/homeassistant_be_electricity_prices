@@ -219,6 +219,8 @@ async def _compute_year_end_cost(
     breakdown["injection_kwh"] = stats.get("injection_ytd_kwh", 0.0)
     breakdown["fees_eur"] = stats.get("fees_ytd_eur", 0.0)
     breakdown["welcome_credit_eur"] = stats.get("welcome_credit_eur", 0.0)
+    if "loyalty_discount_eur" in stats:
+        breakdown["loyalty_discount_eur"] = stats["loyalty_discount_eur"]
     if previous_eur:
         breakdown["previous_contracts_eur"] = previous_eur
     if stats.get("injection_hours_uncredited"):

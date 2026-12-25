@@ -57,7 +57,7 @@ from .compare_inputs import (
 from .compare_quote import (
     _annual_bill,
     _candidate_welcome_credit,
-    _own_welcome_credit,
+    _own_credits,
 )
 from .compare_table import (
     YTD_METERS,
@@ -200,7 +200,7 @@ class _PlaceholdersMixin(OptionsFlow):
         session = async_get_clientsession(self.hass)
         other_extractor = get_extractor(self._compare[CONF_SUPPLIER])
         other_per_kwh: float | None = None
-        other_welcome_credit = 0.0
+        other_credit = 0.0
         other_register_rates: Any = None
         other_snap = None
         other_raw = None
@@ -346,30 +346,33 @@ class _PlaceholdersMixin(OptionsFlow):
                     )
                 elif own_contract:
                     # A contract already held grants no new welcome credit:
-                    # only what is left of the household's own first year,
-                    # read off the card it signed, on the meter quoted.
-                    other_welcome_credit = await _own_welcome_credit(
-                        self.hass,
-                        target_entry,
-                        other_snap,
-                        other_signing,
-                        dt_util.as_local(now_utc),
-                        dso,
-                        region,
-                        await _spot_for(other_snap),
-                        meter,
-                        other_dso_mode,
-                        hour_weights,
-                        annual_kwh,
-                        rolling_inj_kwh,
-                        regime=regime,
-                        day_start=day_start,
+                    # only what is left of the household's own first year, and
+                    # the loyalty discount it has come to, read off the card it
+                    # signed, on the meter quoted.
+                    other_credit = sum(
+                        await _own_credits(
+                            self.hass,
+                            target_entry,
+                            other_snap,
+                            other_signing,
+                            dt_util.as_local(now_utc),
+                            dso,
+                            region,
+                            await _spot_for(other_snap),
+                            meter,
+                            other_dso_mode,
+                            hour_weights,
+                            annual_kwh,
+                            rolling_inj_kwh,
+                            regime=regime,
+                            day_start=day_start,
+                        )
                     )
                 else:
                     # A customer signing this card today, over the coming
                     # year, off the card as it prints today. The own side
-                    # carries what is left of its own first year.
-                    other_welcome_credit = _candidate_welcome_credit(
+                    # carries what its own contract takes off.
+                    other_credit = _candidate_welcome_credit(
                         other_snap,
                         today_local,
                         dt_util.as_local(now_utc),
@@ -467,14 +470,14 @@ class _PlaceholdersMixin(OptionsFlow):
                 register_weights=hh.register_weights,
                 register_rates=current_register_rates,
                 meter=current_meter,
-                welcome_credit_eur=hh.own_welcome_credit,
+                credit_eur=hh.own_credit,
             )
             placeholders["current_per_kwh"] = f"{current_per_kwh:.4f}"
             placeholders["current_annual"] = f"{current_annual:.2f}"
         if other_per_kwh is not None and other_snap is not None:
             placeholders["compare_per_kwh"] = f"{other_per_kwh:.4f}"
             placeholders["compare_annual"] = (
-                f"{_annual_bill(other_snap, target_entry, peak_kw, other_per_kwh, annual_kwh, rolling_inj_kwh, compare_inj_price, export_per_kwh=other_export_per_kwh, register_weights=hh.register_weights_for(meter, other_dso_mode), register_rates=other_register_rates, meter=meter, welcome_credit_eur=other_welcome_credit):.2f}"
+                f"{_annual_bill(other_snap, target_entry, peak_kw, other_per_kwh, annual_kwh, rolling_inj_kwh, compare_inj_price, export_per_kwh=other_export_per_kwh, register_weights=hh.register_weights_for(meter, other_dso_mode), register_rates=other_register_rates, meter=meter, credit_eur=other_credit):.2f}"
             )
 
         # A what-if moves BOTH sides together, so the printed supplier delta
@@ -528,22 +531,24 @@ class _PlaceholdersMixin(OptionsFlow):
                 # and the regime decides whether the ristourne is netted and
                 # whether a feed-in bonus applies, so the what-if regime here
                 # moved the credit the note says the change is worth.
-                welcome_credit_eur=await _own_welcome_credit(
-                    self.hass,
-                    hh.baseline_entry,
-                    baseline_snapshot,
-                    hh.signing_snapshot,
-                    dt_util.as_local(now_utc),
-                    dso,
-                    region,
-                    await _spot_for(baseline_snapshot),
-                    current_meter,
-                    dso_mode,
-                    hour_weights,
-                    annual_kwh,
-                    rolling_inj_kwh,
-                    regime=stored_regime,
-                    day_start=day_start,
+                credit_eur=sum(
+                    await _own_credits(
+                        self.hass,
+                        hh.baseline_entry,
+                        baseline_snapshot,
+                        hh.signing_snapshot,
+                        dt_util.as_local(now_utc),
+                        dso,
+                        region,
+                        await _spot_for(baseline_snapshot),
+                        current_meter,
+                        dso_mode,
+                        hour_weights,
+                        annual_kwh,
+                        rolling_inj_kwh,
+                        regime=stored_regime,
+                        day_start=day_start,
+                    )
                 ),
             )
         # Once each, as the caveats below: two sides on one supplier give the
@@ -620,7 +625,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 register_weights=hh.register_weights_for(meter, other_dso_mode),
                 register_rates=other_register_rates,
                 meter=meter,
-                welcome_credit_eur=other_welcome_credit,
+                credit_eur=other_credit,
             ) - _annual_bill(
                 current_snapshot,
                 quote_entry,
@@ -633,7 +638,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 register_weights=hh.register_weights,
                 register_rates=current_register_rates,
                 meter=current_meter,
-                welcome_credit_eur=hh.own_welcome_credit,
+                credit_eur=hh.own_credit,
             )
             placeholders["delta_annual"] = f"{'+' if delta >= 0 else ''}{delta:.2f}"
 

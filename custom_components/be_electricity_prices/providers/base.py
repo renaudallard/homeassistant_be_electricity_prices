@@ -298,6 +298,24 @@ class TaxOverlay:
 
 
 @dataclass(frozen=True, kw_only=True)
+class LoyaltyDiscount:
+    """A share of the energy cost a card takes off for a customer it keeps, who
+    pays by direct debit: Luminus's "24 mois apres la date de debut, une
+    reduction annuelle recurrente de 10 % sur les couts energetiques de votre
+    consommation annuelle"."""
+
+    # Whole months after the contract's start, from which it applies until the
+    # card's next one does.
+    after_months: int
+    # Of the price of the energy alone, "prix unitaire de l'energie, hors
+    # redevance fixe", as a fraction and so on no VAT basis.
+    pct_of_energy: float
+    # "non-valable sur un compteur exclusif nuit", which the cards up to
+    # September 2026 say.
+    excludes_night_meter: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
 class SupplierSnapshot:
     """Everything extracted from one supplier's tariff card.
 
@@ -515,6 +533,11 @@ class SupplierSnapshot:
     # too, or ask only for a new contract. ``snapshot_resolve`` settles it for
     # the entry and clears the flag, like the meter's above.
     welcome_credit_new_customers: bool = False
+    # What the card takes off the energy cost of a customer it keeps, by the
+    # months since the contract started: Luminus's Comfy, Comfy+, ComfyFlex and
+    # ComfyFlex+. Empty on every other card. Who it is owed to is a fact about
+    # the entry, which ``entry_answers.resolve_loyalty`` settles.
+    loyalty_discounts: tuple[LoyaltyDiscount, ...] = ()
     # The year of the network tariffs the card prints, where its reader knows
     # it is an earlier one than the card's own: Belvus's cards of January to
     # April 2026 print Fluvius's 2025 table. A month of a later year is billed

@@ -5991,6 +5991,7 @@ def _validate_snapshot(
     _expect_welcome_credit(prefix, contract_id, snap)
     _expect_direct_debit_registry(prefix, contract_id, snap)
     _expect_green_option_registry(prefix, contract_id, snap)
+    _expect_loyalty_discounts(prefix, contract_id, snap)
     _expect_month_indexed_registry(
         prefix, contract_id, getattr(snap, "energy", None), snap
     )
@@ -6238,6 +6239,37 @@ def _expect_green_option_registry(prefix: str, contract_id: str, snap: object) -
         offered == (figure is not None),
         detail=f"card prices it at {figure}, registry green_option is {offered}",
     )
+
+
+def _expect_loyalty_discounts(prefix: str, contract_id: str, snap: object) -> None:
+    """A card granting loyalty discounts and the registry's
+    ``loyalty_discount`` say the same thing, both ways round.
+
+    Unflagged with some, the flow never asks how the household pays, and the
+    answer the discount waits on can only be no. Flagged with none, the clause
+    was dropped or reworded past its reader, and a household in its third year
+    is billed a tenth of its energy too much.
+
+    Every card of Luminus's four Comfy products from December 2023 to December
+    2026 states 5 % after 12 months and 10 % after 24. A share or a wait far
+    from those is another figure read in its place.
+    """
+    contract = _CONTRACTS_BY_ID.get(contract_id)
+    if contract is None or snap is None:
+        return
+    stated = getattr(snap, "loyalty_discounts", ())
+    flagged = bool(getattr(contract, "loyalty_discount", False))
+    _expect(
+        f"{prefix}: the loyalty discounts and the registry agree",
+        flagged == bool(stated),
+        detail=f"card states {stated}, registry loyalty_discount is {flagged}",
+    )
+    for held in stated:
+        _expect(
+            f"{prefix}: loyalty discount of 1 to 25 % after 1 to 5 years",
+            0.01 <= held.pct_of_energy <= 0.25 and 12 <= held.after_months <= 60,
+            detail=str(held),
+        )
 
 
 def _expect_month_indexed_registry(
