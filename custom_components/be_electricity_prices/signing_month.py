@@ -139,8 +139,19 @@ def credited_from(entry: ConfigEntry) -> date | None:
 
 def loyal_since(entry: ConfigEntry) -> date | None:
     """The day the household became a customer of its contract, which a
-    loyalty discount counts from: the contract start date, or ``None``."""
-    return _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    loyalty discount counts from, or ``None`` without a contract start date.
+
+    The start date, or that of the first of the contracts it renews: a renewal
+    recorded as a switch keeps the household a customer "sans interruption
+    depuis au moins 24 mois", as Luminus's cards count since October 2026."""
+    from .contract_periods import recorded_contracts, renewed_contracts
+
+    data = entry.data
+    renewed = renewed_contracts(data, recorded_contracts(data))
+    if not renewed:
+        return _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
+    until, first = renewed[0]
+    return _parse_iso_date(first.get(CONF_CONTRACT_START_DATE)) or until
 
 
 def lump_due_by(entry: ConfigEntry, end: date) -> date:

@@ -1215,9 +1215,11 @@ the cards up to September 2026 say).
   `cohort.py`), and any other month off its own. So a night meter supplied since before the
   archive's first card gets the discount from October 2026 on, the first card that no longer
   refuses it, and one signed on a card that does gets none.
-- `loyalty_steps` (`welcome_credit.py`) dates them from the contract start date
-  (`loyal_since`, `signing_month.py`). A later step replaces the one before it. Without a
-  start date there is none.
+- `loyalty_steps` (`welcome_credit.py`) dates them from the contract start date, or from
+  that of the first contract it renews where the renewals were recorded as switches
+  (`loyal_since`, `signing_month.py`): the clause asks for a customer of the contract
+  *"sans interruption"*. A later step replaces the one before it. Without a start date
+  there is none.
 - `CreditTally` (`welcome_credit.py`) keeps the energy component of the days walked, times
   each day's share, in the per-day, per-hour and backfill walks alike, and
   `loyalty_discount_eur` in the breakdown is what it comes to. The base is the price of the

@@ -1339,6 +1339,10 @@ one, starting from what you have now. From then on:
   the last one stands, or the figure stays unknown when there is none, and it
   is tried again the next hour. A contract whose own cards cannot be had is
   priced on your current card instead, as the next point says.
+- A renewal of the same contract can be recorded this way too, so that the days
+  before it stay on the card you had signed. It does not restart the years you
+  have been a customer: Luminus's loyalty discount counts them from the first of
+  the contracts recorded.
 - `current_month_cost` includes the old contract's days in the month of the
   switch, the comparison pages price *your contract* the same way, and the
   statistics backfill prices each hour on the contract that supplied it.

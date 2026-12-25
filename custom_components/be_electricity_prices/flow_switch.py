@@ -363,9 +363,8 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
 
     The settings are kept whole, so the old contract is priced on exactly what
     was configured for it. The switches of earlier years price nothing this
-    year and are dropped, but for the last: the contract after it, held into
-    this year, was signed with a supplier the household may have had already,
-    which decides a new customer's credit. The start date moves to the switch
+    year and are dropped, but for those that decide what the contract held into
+    this year is owed (``records_behind``). The start date moves to the switch
     day, since the contract now being set up is the new one, and the answers
     that belonged to the old contract go: its card month, a typed signing rate
     and its end date, none of which describe the new one. So does the box that
@@ -375,7 +374,7 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     contract: every contract reads the entry's (``_ENTRY_FACTS``), so a later
     change reaches it.
     """
-    from .contract_periods import _ENTRY_FACTS, recorded_contracts
+    from .contract_periods import _ENTRY_FACTS, recorded_contracts, records_behind
 
     held = {
         key: value
@@ -383,14 +382,17 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
         if key != CONF_PREVIOUS_CONTRACTS and key not in _ENTRY_FACTS
     }
     records = recorded_contracts(data)
-    earlier = sum(when <= date(until.year, 1, 1) for when, _settings in records)
-    kept = [
-        {"until": when.isoformat(), "data": dict(settings)}
-        for when, settings in records[max(earlier - 1, 0) :]
-    ]
+    earlier = [r for r in records if r[0] <= date(until.year, 1, 1)]
+    this_year = [*records[len(earlier) :], (until, held)]
     out = {
         **data,
-        CONF_PREVIOUS_CONTRACTS: [*kept, {"until": until.isoformat(), "data": held}],
+        CONF_PREVIOUS_CONTRACTS: [
+            *records_behind(this_year[0][1], earlier),
+            *(
+                {"until": when.isoformat(), "data": dict(settings)}
+                for when, settings in this_year
+            ),
+        ],
         CONF_CONTRACT_START_DATE: until.isoformat(),
     }
     for key in (

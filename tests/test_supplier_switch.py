@@ -89,6 +89,7 @@ from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     LoyaltyDiscount,
 )
+from custom_components.be_electricity_prices.signing_month import loyal_since
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
@@ -465,6 +466,63 @@ def test_recording_a_switch_keeps_the_contract_and_clears_its_answers() -> None:
         CONF_MANUAL_ENERGY_SINGLE,
     ):
         assert key not in out, key
+
+
+def _customer_since(data: Any) -> date | None:
+    return loyal_since(cast(ConfigEntry, _QuoteEntry(data)))
+
+
+def _renewed_yearly(until: int, start: int = 2022) -> dict[str, Any]:
+    """A Luminus Comfy household since 1 June ``start`` that recorded every
+    renewal as a switch, the last on 1 June ``until``."""
+    data = _held(
+        "luminus",
+        "luminus_comfy",
+        contract_start_date=f"{start}-06-01",
+        direct_debit=True,
+    )
+    for year in range(start + 1, until + 1):
+        data = _record_switch(data, date(year, 6, 1))
+    return data
+
+
+def test_a_renewal_recorded_as_a_switch_keeps_the_customers_years() -> None:
+    """Luminus's 10 % asks for a customer "sans interruption depuis au moins 24
+    mois". Its contracts run a year, and a renewal recorded as a switch, which
+    the README advises, had the count start over."""
+    data = _renewed_yearly(2026)
+    held = [r["until"] for r in data[CONF_PREVIOUS_CONTRACTS]]
+    assert held == ["2023-06-01", "2024-06-01", "2025-06-01", "2026-06-01"]
+    assert _customer_since(data) == date(2022, 6, 1)
+    # The contract renewed this June bills January to May on the same years.
+    (left,) = previous_periods(data, date(2026, 1, 1), date(2026, 12, 25))
+    assert left.data[CONF_CONTRACT_START_DATE] == "2025-06-01"
+    assert _customer_since(left.data) == date(2022, 6, 1)
+    # Without a start date on the first, its renewal is the earliest known.
+    data[CONF_PREVIOUS_CONTRACTS][0]["data"].pop(CONF_CONTRACT_START_DATE)
+    assert _customer_since(data) == date(2023, 6, 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        # Another product of the same supplier: "client Luminus Comfy".
+        {"contract": "luminus_comfy_plus"},
+        {"supplier": "eneco", "contract": "power_fix"},
+        # Supplied by nobody it recorded for a month.
+        {"contract_start_date": "2026-07-01"},
+    ],
+)
+def test_a_contract_that_renews_none_counts_from_its_own_start(
+    change: dict[str, str],
+) -> None:
+    data = {**_renewed_yearly(2026), **change}
+    start = date.fromisoformat(data[CONF_CONTRACT_START_DATE])
+    assert _customer_since(data) == start
+    # Left in its turn, it takes along the contract it followed and no other.
+    later = _record_switch(data, date(2027, 9, 1))
+    held = [r["until"] for r in later[CONF_PREVIOUS_CONTRACTS]]
+    assert held == ["2026-06-01", "2027-09-01"]
 
 
 @pytest.mark.parametrize(
@@ -1368,16 +1426,23 @@ async def test_pricing_closes_each_window_on_the_day_before_the_switch(
 
 
 async def _cost_until_september(
-    hass: HomeAssistant, held: dict[str, Any], *, own: Any, published: Any = None
+    hass: HomeAssistant,
+    held: dict[str, Any],
+    *,
+    own: Any,
+    published: Any = None,
+    before: tuple[dict[str, Any], ...] = (),
 ) -> tuple[float, bool]:
     """What ``held``'s contract cost from 1 January to 31 August 2026 at 10 kWh
     a day, and whether the entry's ``own`` card stood in for it. ``published``
-    is the card its supplier has today, None where none is left anywhere."""
+    is the card its supplier has today, None where none is left anywhere, and
+    ``before`` the switches recorded before the one that ended it."""
     entry = make_entry(
         consumption_kwh="sensor.cons",
         contract_start_date="2026-09-01",
         previous_contracts=[
-            {"until": "2026-09-01", "data": {**held, "consumption_kwh": "sensor.cons"}}
+            *before,
+            {"until": "2026-09-01", "data": {**held, "consumption_kwh": "sensor.cons"}},
         ],
     )
 
@@ -1446,13 +1511,15 @@ async def test_a_stand_in_card_grants_the_old_contract_no_credit(
         assert await _cost_until_september(hass, held, own=own) == without
 
 
+@pytest.mark.parametrize("renewed", [True, False])
 @pytest.mark.parametrize("direct_debit", [True, False])
 async def test_an_earlier_contract_keeps_its_own_loyalty_discount(
-    hass: HomeAssistant, freezer: Any, direct_debit: bool
+    hass: HomeAssistant, freezer: Any, direct_debit: bool, renewed: bool
 ) -> None:
     """A contract left during the year is owed what its own card takes off, on
-    its own start date and its own answer: 5 % of the energy to 31 March, 10 %
-    from the second anniversary on."""
+    its own answer and from the day the household became its customer: 5 % of
+    the energy to 31 March, 10 % from the second anniversary on, whether or not
+    its renewal in between was recorded as a switch."""
     freezer.move_to("2026-09-24 12:00:00+02:00")
     held = _held(
         "luminus",
@@ -1460,6 +1527,10 @@ async def test_an_earlier_contract_keeps_its_own_loyalty_discount(
         contract_start_date="2024-04-01",
         direct_debit=direct_debit,
     )
+    before: tuple[dict[str, Any], ...] = ()
+    if renewed:
+        before = ({"until": "2025-04-01", "data": held},)
+        held = {**held, "contract_start_date": "2025-04-01"}
     plain = make_snapshot(
         supplier="luminus", contract="luminus_comfy", energy=FixedRates(single=0.30)
     )
@@ -1469,10 +1540,12 @@ async def test_an_earlier_contract_keeps_its_own_loyalty_discount(
     )
     loyal = dataclasses.replace(plain, loyalty_discounts=clauses)
     without, stood_in = await _cost_until_september(
-        hass, held, own=None, published=plain
+        hass, held, own=None, published=plain, before=before
     )
     assert not stood_in
-    cost, _ = await _cost_until_september(hass, held, own=None, published=loyal)
+    cost, _ = await _cost_until_september(
+        hass, held, own=None, published=loyal, before=before
+    )
     owed = 10.0 * 0.30 * (90 * 0.05 + 153 * 0.10) if direct_debit else 0.0
     assert without - cost == pytest.approx(owed)
 

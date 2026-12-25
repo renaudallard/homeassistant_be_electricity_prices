@@ -567,7 +567,10 @@ meter's too, but a copy recorded before the setup flow asked it holds no
 answer at all, and takes the entry's (`_UNASKED_FACTS`); one that answered
 no keeps its no. The hours a Flemish day register counts, and whether the card
 archive may be read, are the entry's for every contract, whatever the copy holds
-(`_ENTRY_FACTS`).
+(`_ENTRY_FACTS`). The switches behind the contract go with it
+(`records_behind`): the one it began with, which decides a new customer's credit,
+and before a renewal recorded as a switch those of the contracts it renews, which
+a loyalty discount counts from (`loyal_since`, `signing_month.py`).
 `_ensure_annual_volume` adds `previous_meter_faults` to the register card:
 the same pair and silent-side checks over each earlier contract's own sensors
 and days, plus a consumption meter that recorded nothing over the whole

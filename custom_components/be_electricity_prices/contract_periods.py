@@ -60,6 +60,7 @@ from .const import (
     CONF_CARD_ARCHIVE,
     CONF_CONNECTION_KVA_TIER,
     CONF_CONTRACT,
+    CONF_CONTRACT_START_DATE,
     CONF_DAY_HOURS,
     CONF_DOMICILED,
     CONF_DOUBLE_FLOW_METER,
@@ -255,6 +256,36 @@ def recorded_contracts(data: Mapping[str, Any]) -> list[tuple[date, Mapping[str,
     return out
 
 
+def renewed_contracts(
+    settings: Mapping[str, Any], records: list[tuple[date, Mapping[str, Any]]]
+) -> list[tuple[date, Mapping[str, Any]]]:
+    """The last of ``records`` that the contract in ``settings`` renews, oldest
+    first: the same product, each taken over on the day it ended."""
+    out: list[tuple[date, Mapping[str, Any]]] = []
+    for until, before in reversed(records):
+        if settings.get(CONF_CONTRACT_START_DATE) != until.isoformat() or any(
+            settings.get(key) != before.get(key)
+            for key in (CONF_SUPPLIER, CONF_CONTRACT)
+        ):
+            break
+        out.insert(0, (until, before))
+        settings = before
+    return out
+
+
+def records_behind(
+    settings: Mapping[str, Any], records: list[tuple[date, Mapping[str, Any]]]
+) -> list[dict[str, Any]]:
+    """Those of ``records``, as the entry keeps them, that decide what the
+    contract in ``settings`` is owed: the switch it began with, since one signed
+    with the supplier it left earns no new customer's credit, and every contract
+    it renews, since a customer's years count from the first of them."""
+    return [
+        {"until": until.isoformat(), "data": dict(before)}
+        for until, before in renewed_contracts(settings, records) or records[-1:]
+    ]
+
+
 # Facts about the house rather than the contract that a household may only
 # have entered after recording a switch: the inverter's capacity, once the
 # Repairs card asked for it, a day-ahead key taken out for the new contract
@@ -366,21 +397,20 @@ def previous_periods(
     # contracts held before it, which the box left out when it was ticked.
     first = max([window_start, *(min(own, until) for until, _, own in records)])
     periods: list[ContractPeriod] = []
-    # The switch each contract began with, which its own copy does not hold:
-    # one signed with the supplier it left earns no new customer's credit.
-    began: dict[str, Any] = {}
+    before: list[tuple[date, Mapping[str, Any]]] = []
     for until, settings, own in records:
         begins = max(first, own)
         last = min(until - timedelta(days=1), today)
         if last >= begins:
             facts = {
                 **_with_household_facts(settings, data),
-                **began,
                 CONF_LEFT_ON: until.isoformat(),
             }
+            # The switches behind it, which its own copy does not hold.
+            if before:
+                facts[CONF_PREVIOUS_CONTRACTS] = records_behind(settings, before)
             periods.append(ContractPeriod(begins, last, facts))
-        kept = {"until": until.isoformat(), "data": dict(settings)}
-        began = {CONF_PREVIOUS_CONTRACTS: [kept]}
+        before.append((until, settings))
         first = max(first, until)
     return periods
 
