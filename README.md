@@ -1321,7 +1321,12 @@ during the year records the switch: **Configure → Record a supplier switch**,
 then the first day the new supplier supplied, as on its welcome letter or on
 the old supplier's final bill. Where what the old contract cost you depends on
 direct debit and your entry holds no answer, because it was set up before the
-question existed, the step asks that too. Your current settings are kept as the contract
+question existed, the step asks that too. It also asks whether the old contract
+was a renewal, where its card may still charge you a minimum of its standing
+charge for leaving early: tick it when the contract start date you filled in is
+the day you renewed, and nothing is added, except on a card that charges every
+contract year begun. The step's help says when to tick it after another product
+of the same supplier, and when not to. Your current settings are kept as the contract
 you held until the day before, and the edit steps that follow set up the new
 one, starting from what you have now. From then on:
 

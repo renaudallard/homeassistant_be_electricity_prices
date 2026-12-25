@@ -124,6 +124,7 @@ from .fees import (
 from .flow_schemas_meters import _bill_schema, _not_a_bill
 from .flow_switch import (
     _another_contract,
+    _asks_renewed,
     _record_switch,
     _removable_switch,
     _remove_last_switch,
@@ -407,11 +408,17 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
                 until = date.fromisoformat(answers.pop(CONF_SWITCH_DATE))
                 self._data = _record_switch({**self._data, **answers}, until)
                 return await self._async_entry_step()
+        today = dt_util.now().date()
         return self.async_show_form(
             step_id="switch",
             # A rejected date comes back as typed, not reset to today.
             data_schema=self.add_suggested_values_to_schema(
-                _switch_schema(dt_util.now().date(), self._data), user_input
+                _switch_schema(
+                    today,
+                    self._data,
+                    ask_renewed=_asks_renewed(self.hass, self.config_entry, today),
+                ),
+                user_input,
             ),
             errors=errors,
         )

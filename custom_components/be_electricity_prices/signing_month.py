@@ -45,6 +45,7 @@ from .const import (
     CONF_CONTRACT_START_DATE,
     CONF_LEFT_ON,
     CONF_REGION,
+    CONF_RENEWED,
     CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
@@ -198,14 +199,16 @@ def customer_since(entry: ConfigEntry, *same: str) -> date | None:
     """The day the household became a customer of its contract's supplier, or
     with ``CONF_CONTRACT`` in ``same`` of its product there: the start date of
     the first of those contracts held without a break, or ``None`` where that
-    one gives none."""
+    one gives none or is a renewal's (``CONF_RENEWED``)."""
     from .contract_periods import recorded_contracts, renewed_contracts
 
     data = entry.data
     held = renewed_contracts(data, recorded_contracts(data), (CONF_SUPPLIER, *same))
+    first = held[0][1] if held else data
+    if first.get(CONF_RENEWED):
+        return None
     if same and not held:
         return _product_since(entry)
-    first = held[0][1] if held else data
     return _parse_iso_date(first.get(CONF_CONTRACT_START_DATE))
 
 

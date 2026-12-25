@@ -33,9 +33,10 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
+from homeassistant import data_entry_flow
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
@@ -44,8 +45,13 @@ from custom_components.be_electricity_prices.compare_inputs import _QuoteEntry
 from custom_components.be_electricity_prices.contract_periods import (
     previous_periods,
 )
+from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.fees import minimum_fee_share
-from custom_components.be_electricity_prices.flow_switch import _record_switch
+from custom_components.be_electricity_prices.flow_switch import (
+    _asks_renewed,
+    _record_switch,
+    _remove_last_switch,
+)
 from custom_components.be_electricity_prices.providers import (
     belvus,
     bolt,
@@ -73,6 +79,7 @@ from custom_components.be_electricity_prices.snapshot_codec import (
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _resolve_snapshot,
 )
+from custom_components.be_electricity_prices.snapshot_store import _monthly_snapshots
 from tests import (
     FIXTURES,
     fixture_text,
@@ -80,6 +87,7 @@ from tests import (
     make_snapshot,
     make_stub_extractor,
 )
+from tests.test_options_flow import _shown_values
 
 # A contract's own six months, those of a new customer, and so on.
 SIX_MONTHS = MinimumFee(months=6)
@@ -480,6 +488,157 @@ def test_the_same_product_signed_again_early_begins_its_own_term(
     # A card that asks nothing of who stays with the supplier begins no term.
     got = minimum_fee_share(entry, end, _card(MinimumFee(months=12)))
     assert got == pytest.approx(rest(signed[0]), abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("owed", "share"),
+    [
+        (SIX_MONTHS, 0.0),
+        (NEW_SIX_MONTHS, 0.0),
+        (OWN_YEAR, 0.0),
+        (FIRST_YEAR, 0.0),
+        # Every contract year begun, a renewal's too.
+        (EACH_YEAR, 1 - 61 / 365),
+    ],
+)
+def test_a_renewal_s_start_date_begins_no_term(owed: MinimumFee, share: float) -> None:
+    """A household that filled in the day it last renewed as the start date was
+    billed a new customer's term when it left."""
+    held = _held(contract_start_date="2026-03-01", renewed=True)
+    entry, end = _left(held, "2026-05-01")
+    got = minimum_fee_share(entry, end, _card(owed))
+    assert got == pytest.approx(share, abs=1e-12)
+
+
+def test_a_renewal_makes_no_new_customer_of_the_next_contract() -> None:
+    held = _held(contract_start_date="2026-03-01", renewed=True)
+    held = {**_record_switch(held, date(2026, 5, 1)), "contract": "luminus_comfyflex"}
+    assert "renewed" not in held
+    entry, end = _left(held, "2026-08-01")
+    card = _card(FIRST_YEAR, contract="luminus_comfyflex")
+    assert customer_since(entry) is None
+    assert minimum_fee_share(entry, end, card) == 0.0
+    # The product was new to it, and a term of its own counts from there.
+    card = _card(SIX_MONTHS, contract="luminus_comfyflex")
+    share = minimum_fee_share(entry, end, card)
+    assert share == pytest.approx(6 / 12 - 92 / 365, abs=1e-12)
+    # Taken back, the first is asked about again when it is left.
+    back = _remove_last_switch(held)
+    assert back["contract"] == "luminus_comfy"
+    assert "renewed" not in back
+
+
+@pytest.mark.parametrize(
+    ("owed", "start", "asked"),
+    [
+        (FIRST_YEAR, "2026-03-01", True),
+        (OWN_YEAR, "2026-03-01", True),
+        # A term that still ran on 1 January, and one over by then.
+        (FIRST_YEAR, "2025-01-03", True),
+        (FIRST_YEAR, "2025-01-01", False),
+        (SIX_MONTHS, "2025-08-01", True),
+        (SIX_MONTHS, "2025-07-01", False),
+        # Nothing depends on the answer.
+        (EACH_YEAR, "2026-03-01", False),
+        (None, "2026-03-01", False),
+        (FIRST_YEAR, None, False),
+    ],
+)
+@pytest.mark.parametrize("read", ["signed on", "today's", "neither"])
+async def test_a_switch_asks_whether_the_contract_left_was_a_renewal(
+    hass: HomeAssistant,
+    freezer: Any,
+    owed: MinimumFee | None,
+    start: str | None,
+    asked: bool,
+    read: str,
+) -> None:
+    """Where the card it was signed on makes the answer count, else today's.
+    With neither read it is asked of whoever may be in a first year."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    entry = make_entry(
+        supplier="luminus", contract="luminus_comfy", contract_start_date=start
+    )
+    if read != "neither":
+        coordinator = MagicMock(spec=BePricesCoordinator)
+        other = None if read == "today's" else EACH_YEAR
+        coordinator._snapshot_raw = _card(owed if read == "today's" else other)
+        entry.runtime_data = coordinator
+        if read == "signed on" and start is not None:
+            region = entry.data["region"]
+            key = ("luminus", "luminus_comfy", region, start[:7])
+            _monthly_snapshots(hass)[key] = _card(owed)
+    elif start is not None:
+        asked = start > "2025-01-01"
+    assert _asks_renewed(hass, entry, date(2026, 9, 24)) is asked
+
+
+@pytest.mark.parametrize("owed", [FIRST_YEAR, OWN_YEAR])
+@pytest.mark.parametrize(
+    "before",
+    [
+        ("luminus", "luminus_comfy"),
+        ("luminus", "luminus_comfyflex"),
+        ("eneco", "power_fix"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("start", "asked"), [("2026-03-01", False), ("2026-06-01", True)]
+)
+async def test_a_start_date_a_recorded_switch_gives_is_not_asked_about(
+    hass: HomeAssistant,
+    freezer: Any,
+    owed: MinimumFee,
+    before: tuple[str, str],
+    start: str,
+    asked: bool,
+) -> None:
+    """What came before is on record. One filled in later may be a renewal's."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held(*before, contract_start_date="2024-01-01")
+    held = _record_switch(held, date(2026, 3, 1))
+    held.update(supplier="luminus", contract="luminus_comfy")
+    held["contract_start_date"] = start
+    entry = make_entry(**held)
+    coordinator = MagicMock(spec=BePricesCoordinator)
+    coordinator._snapshot_raw = _card(owed)
+    entry.runtime_data = coordinator
+    assert _asks_renewed(hass, entry, date(2026, 9, 24)) is asked
+
+
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_answer_is_kept_with_the_contract_left(
+    hass: HomeAssistant, freezer: Any, answer: bool
+) -> None:
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    entry = make_entry(contract_start_date="2026-03-01")
+    entry.add_to_hass(hass)
+    flow = hass.config_entries.options
+    result = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "switch"})
+    typed = {"switch_date": "2026-10-01", "renewed": answer}
+    result = await flow.async_configure(result["flow_id"], typed)
+    # Refused, the form comes back as it was filled in.
+    assert _shown_values(result) == typed
+    typed["switch_date"] = "2026-06-15"
+    result = await flow.async_configure(result["flow_id"], typed)
+    answers: dict[str, dict[str, Any]] = {
+        "edit": {"supplier": "cociter", "region": "wallonia"},
+        "contract": {"contract": "cociter_variable"},
+        "dso": {"dso": "ores"},
+        "meter": {"meter": "mono"},
+    }
+    for _ in range(12):
+        if result["type"] != data_entry_flow.FlowResultType.FORM:
+            break
+        result = await flow.async_configure(
+            result["flow_id"], answers.get(result["step_id"], {})
+        )
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    (record,) = entry.data["previous_contracts"]
+    assert record["data"]["renewed"] is answer
+    assert "renewed" not in entry.data
 
 
 def test_a_renewal_recorded_as_a_switch_takes_no_new_product() -> None:

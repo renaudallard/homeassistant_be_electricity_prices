@@ -363,11 +363,13 @@
         "description": "Im Laufe des Jahres den Lieferanten gewechselt? Geben Sie den ersten Liefertag des neuen Vertrags an. Ihre aktuellen Einstellungen bleiben als der Vertrag erhalten, den Sie bis zum Vortag hatten, und die folgenden Schritte richten den neuen ein, ausgehend von Ihren jetzigen Einstellungen. Die Kosten dieses Jahres rechnen dann jeden Vertrag nach seinen eigenen Tarifkarten für seine eigenen Tage ab. Verlangt die Tarifkarte des Vertrags, den Sie verlassen, bei vorzeitigem Ausstieg einen Mindestbetrag der jährlichen Grundgebühr, wird der Rest davon am letzten Tag berechnet, sofern der Beginn dieses Vertrags eingetragen ist. In der Wallonie verrechnet im Kompensationsregime jeder Vertrag seine eigene Einspeisung, wie es der Regulator bei einem Wechsel im Laufe des Jahres vorsieht.",
         "data": {
           "switch_date": "Erster Tag mit dem neuen Vertrag",
-          "direct_debit": "Den Vertrag, den ich verlasse, habe ich per Lastschrift bezahlt"
+          "direct_debit": "Den Vertrag, den ich verlasse, habe ich per Lastschrift bezahlt",
+          "renewed": "Der Vertrag, den ich verlasse, war eine Verlängerung"
         },
         "data_description": {
           "switch_date": "Der Tag, an dem der neue Lieferant mit der Lieferung begann, wie auf seinem Willkommensschreiben oder der Schlussrechnung des bisherigen Lieferanten. Zwischen dem 2. Januar und heute, und nach einem bereits erfassten Wechsel dieses Jahres.",
-          "direct_debit": "Gefragt, weil davon abhängt, was dieser Vertrag Sie kostet, und dieser Eintrag noch keine Antwort darauf hat. Bei Luminus Comfy, Comfy+, ComfyFlex und ComfyFlex+ ist es der Treuerabatt, bei Mega der Willkommensrabatt, bei EnergyVision Groene stroom die jährliche Grundgebühr."
+          "direct_debit": "Gefragt, weil davon abhängt, was dieser Vertrag Sie kostet, und dieser Eintrag noch keine Antwort darauf hat. Bei Luminus Comfy, Comfy+, ComfyFlex und ComfyFlex+ ist es der Treuerabatt, bei Mega der Willkommensrabatt, bei EnergyVision Groene stroom die jährliche Grundgebühr.",
+          "renewed": "Viele Tarifkarten berechnen bei vorzeitigem Ausstieg einen Mindestbetrag der jährlichen Grundgebühr, und dieser Eintrag zählt ihn ab dem Vertragsbeginn. Ankreuzen, wenn der Vertrag an diesem Datum nicht neu war, sondern verlängert wurde: Dann wird nichts hinzugerechnet, außer bei einer Karte, die jedes begonnene Vertragsjahr berechnet. Bolt, Eneco, energie.be, Frank Energie, Luminus und TotalEnergies zählen ab dem Tag, an dem Sie ihr Kunde wurden: Dort auch ankreuzen, wenn Sie von einem anderen ihrer Produkte kamen. Nicht ankreuzen bei einem Zeker & Vast von Elegant, den Sie innerhalb der ersten zwölf Monate erneut unterzeichnet haben."
         }
       },
       "remove_switch": {

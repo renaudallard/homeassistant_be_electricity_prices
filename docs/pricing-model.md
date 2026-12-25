@@ -1269,8 +1269,9 @@ whenever within its first year it is left.
   (`customer_since`, `signing_month.py`). A renewal of it begins no new term, and a later
   tariff card month without a recorded switch is taken for one, unless the product is known
   (`Contract.first_cards`) to be younger than the supply. The same Zeker & Vast signed again
-  before its twelve months were over does begin one (`_signed_again_since`): the first owes
-  its rest and the second counts from its own start.
+  before its twelve months were over does begin a new term (`_signed_again_since`): the first owes
+  its rest and the second counts from its own start. A contract the household said was a
+  renewal when it recorded the switch (`CONF_RENEWED`) gives no day to count either term from.
 - A contract year counts from each anniversary of the contract's start, or from the month of a
   later card that renewed it (`contract_since`): OCTA+'s "est entamée lors de l'entrée en
   application de cette carte tarifaire". A card of the month the anniversary falls in, or of

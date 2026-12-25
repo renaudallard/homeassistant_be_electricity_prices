@@ -236,6 +236,9 @@ CONF_PREVIOUS_CONTRACTS: Final = "previous_contracts"
 # The one question the options flow asks when recording a switch: the first
 # day the new contract supplied. A form field, never stored under this name.
 CONF_SWITCH_DATE: Final = "switch_date"
+# Kept with an earlier contract: its start date is a renewal's, so the household
+# had it, or its supplier, since a day the entry does not know.
+CONF_RENEWED: Final = "renewed"
 # The day the next contract started and its supplier, on the stand-in an
 # earlier one is priced as (previous_periods). Never stored either.
 CONF_LEFT_ON: Final = "left_on"

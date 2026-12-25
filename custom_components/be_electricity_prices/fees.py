@@ -70,6 +70,7 @@ from .pricing import (
 from .providers import is_professional
 from .providers.base import (
     DsoOverlay,
+    MinimumFee,
     SupplierSnapshot,
 )
 from .signing_month import (
@@ -446,13 +447,20 @@ def minimum_fee_share(
     renewal too: OCTA+'s begins "lors de l'entree en application de cette carte
     tarifaire".
     """
-    owed = signing.minimum_fee
+    data = entry.data
+    own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    # Another contract's card, standing in for one no archive holds.
+    if (signing.supplier, signing.contract) != own:
+        return 0.0
+    return owed_share(entry, end, signing.minimum_fee)
+
+
+def owed_share(entry: ConfigEntry, end: date, owed: MinimumFee | None) -> float:
+    """:func:`minimum_fee_share` of a contract whose card has it owe ``owed``."""
     data = entry.data
     supplier, left_for = data.get(CONF_SUPPLIER), data.get(CONF_LEFT_FOR)
     if (
         owed is None
-        # Another contract's card, standing in for one no archive holds.
-        or (signing.supplier, signing.contract) != (supplier, data.get(CONF_CONTRACT))
         or lump_due_by(entry, end) == end
         or (left_for == supplier and not owed.on_change)
     ):

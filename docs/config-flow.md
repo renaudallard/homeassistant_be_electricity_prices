@@ -846,7 +846,15 @@ Menu labels live in `options.step.init.menu_options` (`strings.json`).
 supplied, and, where the contract being left asks how the household pays
 (`asks_direct_debit`) and the entry was set up before it did, `CONF_DIRECT_DEBIT`
 (`_switch_schema`): the answer goes into the settings kept for that contract, which
-nothing asks about once it is left, and pre-fills the new one's.
+nothing asks about once it is left, and pre-fills the new one's. It asks `CONF_RENEWED`
+too, whether the contract left was a renewal, where that changes what it can still owe of its
+standing charge (`_asks_renewed`, `flow_switch.py`): a term that counts from the day the
+household took the product, or came to the supplier, cannot count from a renewal's start date.
+It is not asked where a recorded switch falls on the start date: the contract before it is
+known. Nor is it asked for a later contract's sake: where only the next product of the same
+supplier charges its new customers, their term counts from the start date of the first as it
+stands.
+The answer stays with the contract left; removing the switch drops it, to be asked again.
 `_validate_switch_date` (`flow_switch.py`) refuses a date
 on or before 1 January, which would leave the contract being left no day this
 year, a date after today, one not after the last switch recorded, and one
@@ -863,7 +871,7 @@ the first of all. On the social tariff every record is kept, for the day the hou
 goes back to its supplier's own products. It moves `CONF_CONTRACT_START_DATE` to the switch date and pops what
 belonged to the old contract: its tariff card month, the signing-day box
 (`CONF_SIGNED_ON_CARD_DATE`), a typed signing rate (`_MANUAL_RATE_KEYS`), its end
-date and `CONF_YTD_FROM_CONTRACT_START`, which
+date, `CONF_RENEWED` and `CONF_YTD_FROM_CONTRACT_START`, which
 would leave the earlier contract out of the year. The copy kept for the
 contract left still holds that box and its start date, and `previous_periods`
 (`contract_periods.py`) starts its days there, so a household whose first
@@ -877,7 +885,8 @@ configured for it, meter, sensors and regime included. Pricing is in
 Because the kept copy is the whole settings as they stood, it is also the way
 back. `async_step_remove_switch` shows the last record's date and contract and,
 on submit, `_remove_last_switch` makes that copy the entry's settings again,
-keeping the records before it. Four settings are not taken from the copy:
+keeping the records before it. Five settings are not taken from the copy:
+`CONF_RENEWED` is dropped,
 the Flemish day hours and the card archive box are always the entry's
 (`_ENTRY_FACTS`, `_with_entry_facts`), a question added after the switch was
 recorded (`_UNASKED_FACTS`, the double-flow box) keeps the entry's answer

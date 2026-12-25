@@ -363,11 +363,13 @@
         "description": "Changed supplier during the year? Enter the first day the new contract supplied you. Your current settings are kept as the contract you held until the day before, and the next steps set up the new one, starting from what you have now. The year-to-date cost then bills each contract on its own tariff cards for its own days. Where the card of the contract you leave asks whoever leaves early for a minimum of its yearly standing charge, the rest of it is billed on its last day, provided its start date is filled in. In Wallonia under the compensation regime, each contract nets its own injection, as the regulator rules for a switch during the year.",
         "data": {
           "switch_date": "First day with the new contract",
-          "direct_debit": "I paid the contract I am leaving by direct debit"
+          "direct_debit": "I paid the contract I am leaving by direct debit",
+          "renewed": "The contract I am leaving was a renewal"
         },
         "data_description": {
           "switch_date": "The day the new supplier started supplying, as on its welcome letter or on the old supplier's final bill. Between 2 January and today, and after any switch already recorded this year.",
-          "direct_debit": "Asked because what that contract costs you depends on it and this entry holds no answer yet. On Luminus Comfy, Comfy+, ComfyFlex and ComfyFlex+ it is the loyalty discount, on Mega the welcome ristourne, on EnergyVision Groene stroom the yearly standing charge."
+          "direct_debit": "Asked because what that contract costs you depends on it and this entry holds no answer yet. On Luminus Comfy, Comfy+, ComfyFlex and ComfyFlex+ it is the loyalty discount, on Mega the welcome ristourne, on EnergyVision Groene stroom the yearly standing charge.",
+          "renewed": "Many tariff cards charge whoever leaves early for a minimum of the yearly standing charge, and this entry counts that from the contract start date. Tick this if the contract was not new on that date but renewed: nothing is added then, except on a card that charges every contract year begun. Bolt, Eneco, energie.be, Frank Energie, Luminus and TotalEnergies count from the day you became their customer, so there tick it too if you came from another of their products. Do not tick it for an Elegant Zeker & Vast signed again within its first twelve months."
         }
       },
       "remove_switch": {
