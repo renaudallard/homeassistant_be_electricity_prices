@@ -72,6 +72,7 @@ from .day_night import day_start_for
 from .first_year import first_year_charges, first_year_volume
 from .injection import (
     _historical_injection_rate,
+    _injection_replays_hourly_spot,
 )
 from .meter_daily import _resolve_daily_kwh
 from .month_registers import walking_registers
@@ -708,6 +709,7 @@ async def _compute_current_year_cost(
     green_component = 0.0
     # The feed-in credit taken off the bill, as the hourly walk keeps it.
     injection_credit = 0.0
+    uncredited = 0
     # And the same component on the days the contract's credits are a share of,
     # as the hourly walk keeps it.
     tally = CreditTally(credited_from(entry), loyal_since(entry))
@@ -831,6 +833,13 @@ async def _compute_current_year_cost(
                 )
                 for hour in (_DAY_REGISTER_HOUR, _NIGHT_REGISTER_HOUR)
             )
+            if (
+                day_rate is None
+                and total_inj > 0.0
+                and snap_d.injection is not None
+                and not _injection_replays_hourly_spot(snap_d.injection)
+            ):
+                uncredited += 1
             if day_rate is not None:
                 d_cost -= d_inj * day_rate
                 injection_credit += d_inj * day_rate
@@ -892,6 +901,8 @@ async def _compute_current_year_cost(
         energy_cost -= spot_credit
         injection_credit += spot_credit
         stats["injection_credit_ytd_eur"] = injection_credit
+        if uncredited:
+            stats["injection_days_uncredited"] = float(uncredited)
         # This regime has no compensation clamp, so the billed energy is
         # already the raw energy term.
         energy_ytd_raw = energy_cost

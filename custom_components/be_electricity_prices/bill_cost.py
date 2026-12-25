@@ -228,6 +228,7 @@ def _covered(breakdown: dict[str, float]) -> bool:
         and seen == elapsed
         and priced == seen
         and not breakdown.get("injection_hours_uncredited")
+        and not breakdown.get("injection_days_uncredited")
     )
 
 

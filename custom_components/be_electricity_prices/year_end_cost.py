@@ -225,6 +225,8 @@ async def _compute_year_end_cost(
         breakdown["previous_contracts_eur"] = previous_eur
     if stats.get("injection_hours_uncredited"):
         breakdown["injection_hours_uncredited"] = stats["injection_hours_uncredited"]
+    if stats.get("injection_days_uncredited"):
+        breakdown["injection_days_uncredited"] = stats["injection_days_uncredited"]
     # The walk's coverage, as current_year_cost shows its own: a day the
     # recorder lost is billed without its energy here as it is there, and
     # this is where that shows. The per-day walk counts days, the hourly

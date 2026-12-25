@@ -248,11 +248,13 @@ def left_off(walked: Mapping[str, float]) -> str:
     the counts of the walk that made it (its ``breakdown``), or ``""``.
 
     ``YTD_NO_CARD`` for the days of a month whose card has no rate to bill a
-    day at, ``YTD_NO_INDEX`` for hours billed without their energy, or exported
-    without their credit, for want of the day-ahead price.
+    day at, ``YTD_NO_INDEX`` for hours billed without their energy, or hours or
+    days exported without their credit, for want of the day-ahead price.
     """
     if walked.get("days_priced", 0.0) < walked.get("days_seen", 0.0):
         return YTD_NO_CARD
+    if walked.get("injection_days_uncredited"):
+        return YTD_NO_INDEX
     unpriced = walked.get("hours_seen", 0.0) - walked.get("hours_priced", 0.0)
     if max(unpriced, walked.get("injection_hours_uncredited", 0.0)) < _HOURS_LEFT_OFF:
         return ""

@@ -589,6 +589,7 @@ def test_an_uncredited_export_hour_is_not_covered() -> None:
     full = {"hours_seen": 24.0, "hours_priced": 24.0, "hours_elapsed": 24.0}
     assert bill_cost._covered(full)
     assert not bill_cost._covered(full | {"injection_hours_uncredited": 1.0})
+    assert not bill_cost._covered(full | {"injection_days_uncredited": 1.0})
     assert not bill_cost._covered({})
 
 

@@ -606,6 +606,8 @@ async def test_a_feed_in_credit_with_no_rate_yet_is_not_projected(
         hass, entry, snap, _seasonal, card=_bake_monthly_injection(snap, 0.07)
     )
     assert got is not None, diag
+    # The months up to September had no index to be credited at, and it says so.
+    assert diag["injection_days_uncredited"] == 273.0
 
 
 async def test_without_last_years_days_there_is_no_number(

@@ -784,6 +784,16 @@ _EXPORT = {"injection_ytd_kwh": 900.0}
             _EXPORT | {"injection_hours_uncredited": 23.0},
             (700.0, ""),
         ),
+        # A typed formula of the month's index, a day of it credited nothing.
+        (
+            {
+                "energy": _FLAT,
+                "injection": InjectionRates(factor=0.8, base=0.0, month_indexed=True),
+            },
+            {"solar_regime": "injection"},
+            _EXPORT | {"injection_days_uncredited": 1.0},
+            (None, YTD_NO_INDEX),
+        ),
         # A dynamic contract's hours without their price.
         (
             {"energy": DynamicRates(factor=1.0, base=0.01)},

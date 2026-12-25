@@ -8409,6 +8409,70 @@ async def test_a_year_walked_by_the_hour_hands_the_event_loop_its_turns(
     assert turns - before >= 39
 
 
+@pytest.mark.parametrize(
+    ("injection", "index", "days"),
+    [
+        # A typed formula of the month's index and no day-ahead to work it at.
+        ({"month_indexed": True}, False, 2.0),
+        ({"month_indexed": True}, True, None),
+        # A figure to fall back on, no formula to bill, or a price per hour,
+        # which the hours count.
+        ({"month_indexed": True, "current": 0.04}, False, None),
+        (None, False, None),
+        ({}, False, None),
+    ],
+)
+async def test_the_day_walk_counts_the_days_exported_for_nothing(
+    hass: HomeAssistant,
+    freezer: Any,
+    injection: dict[str, Any] | None,
+    index: bool,
+    days: float | None,
+) -> None:
+    """A custom fixed contract with a monthly feed-in formula billed its whole
+    export at nothing without a day-ahead source, and no count said so."""
+    freezer.move_to("2026-01-04 12:00:00+01:00")
+    leg = None
+    if injection is not None:
+        leg = InjectionRates(
+            **{"factor": 0.8, "base": -0.005, "current": None} | injection
+        )
+    snap = make_snapshot(energy=FixedRates(single=0.1), injection=leg)
+    entry = _entry(
+        contract=snap.contract,
+        solar_regime="injection",
+        consumption_kwh="sensor.cons_total",
+        injection_kwh="sensor.inj_total",
+    )
+    metered = {
+        "sensor.cons_total": {date(2026, 1, d): 10.0 for d in (1, 2, 3)},
+        # Nothing exported on the second day.
+        "sensor.inj_total": {date(2026, 1, d): 4.0 * (d != 2) for d in (1, 2, 3)},
+    }
+    first = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
+    hours = {first + timedelta(hours=h): 0.1 for h in range(4 * 24)}
+    walked: dict[str, float] = {}
+    with (
+        patch.object(
+            energy_meters,
+            "_recorder_daily_kwh",
+            AsyncMock(side_effect=lambda _h, sensor, *_a: dict(metered[sensor])),
+        ),
+        patch.object(energy_meters, "_recorder_hourly_kwh", AsyncMock(return_value={})),
+    ):
+        await _compute_current_year_cost(
+            hass,
+            None,  # type: ignore[arg-type]
+            _stub_extractor(),
+            snap,
+            entry,
+            historical_spots=hours if index else {},
+            breakdown=walked,
+        )
+    assert walked["days_priced"] == 3.0
+    assert walked.get("injection_days_uncredited") == days
+
+
 async def test_year_cost_rejects_a_thinly_cached_closed_month(
     hass: HomeAssistant, freezer: Any
 ) -> None:

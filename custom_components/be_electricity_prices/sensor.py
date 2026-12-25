@@ -530,6 +530,7 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             "hours_priced",
             "hours_elapsed",
             "injection_hours_uncredited",
+            "injection_days_uncredited",
             "days_seen",
             "days_priced",
             "days_elapsed",
@@ -729,7 +730,8 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             # entry's DSO row, or has no flat rate for the per-day walk, is
             # left out whole with a warning in the log. And
             # injection_hours_uncredited counts the exported hours whose
-            # feed-in credit follows the spot and had none to follow.
+            # feed-in credit follows the spot and had none to follow, and
+            # injection_days_uncredited the days whose follows the month's mean.
             diag = data.ytd_diagnostics
             attrs: dict[str, Any] = (
                 {k: round(v, 4) for k, v in diag.items()} if diag else {}

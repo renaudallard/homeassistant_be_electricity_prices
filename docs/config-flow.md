@@ -1069,8 +1069,9 @@ with the note, and no other contract's, whatever the installation holds.
 The own year is the sensor's figure (`own_year`), so it is walked first and judged after
 (`billed_gap`, `year_gaps.py`). Short of a day or more, by the walk's own counts
 (`left_off`), it is left out with the reason: days of a month whose card has no rate to bill
-them at, or hours of energy or export the entry holds no day-ahead price for. Fewer are
-hours the exchange published no price for, cents of a year. Otherwise it is shown, and the
+them at, hours of energy or export the entry holds no day-ahead price for, or days of export
+on a typed formula of the month's index with none. A few hours are ones the exchange
+published no price for, cents of a year. Otherwise it is shown, and the
 note says where a month of it is on another month's card or at another index than its own,
 which the same questions tell: a home with no day-ahead source is billed there at the rate
 its card prints, 29 EUR a year over the real index on ComfyFlex in December 2026. The
