@@ -95,6 +95,7 @@ machinery.
 | `tests/test_energyvision_index.py` | EnergyVision's document index (`providers/_energyvision_index.py`) on the listing, its script and the documents after its snapshot as read on 18 December 2026: walked from where it stopped, held for an hour and the script for a day, paths held to the site's files; the later version in force on a day, for today's card, the probe, a closed month and the signing day (`fetch_on_day`); December's second GS1800V version running to the end of December with no welcome discount; an index counting only once a walk ran to its end, a fetch failing rather than take the first version, a 403 or 429 asked again, a failure past the last document failing the walk, failed ids kept across a cut-off walk, a document off the site no card, the daily re-walk from the snapshot, the card name read off the file alone in a bounded path, only listed products looked up, and a replay reading the row's own cards |
 | `tests/test_energyvision_goedkope_stroom.py` | The withdrawn Goedkope stroom off its last card: the tranche, formula and feed-in it prints, the units against the published index, the tier fold, every month read off that card and the 2026 network off Fluvius's sheet |
 | `tests/test_engie.py` | Engie extractor |
+| `tests/test_live_check_refusals.py` | A site behind the cards that answers the live check 403 gets an extractor row of its own, where a timeout or a server error passes (`_check_refusals`, `scripts/live_check.py`) |
 | `tests/test_excise_law.py` | The federal excise read from article 419 on Justel (`excise_law.py`), the household schedule read from its archived copy, started after the transition its law fixed and billed on a card standing in for one of its months, their store round trip, `resolve_federal_excise` billing the law, and a crafted page read in time linear in its length |
 | `tests/test_brugel.py` | Brugel's published Sibelga power term (`brugel.py`) and the card it completes, and a custom Brussels entry's network read off the same sheet, on the real 2026 and 2027 sheets, each asked under its own file name |
 | `tests/test_fluvius.py` | The VREG network ceiling and capacity floor read off Fluvius's yearly tariff sheet (`fluvius.py`), on two real workbooks, the analog meter's kWh surcharge and a custom entry's network rates read off the entry's own area sheet, the year before standing in for a sheet not read, and the restart that has to put the ceiling back on a stored card, from the entry's store while Fluvius does not answer, and each sheet parsed off the event loop |
@@ -598,7 +599,9 @@ readers (`read_area_terms`, `read_network_terms`, `read_listing` and `read_netwo
 raise on a network error where the integration logs. A sheet that no longer reads files one row
 per regulator, `_network: <regulator> <year> network sheet unreadable`, naming each DSO left
 short: such an entry then bills the figures typed into it, with a log line for the only sign. A
-fetch that failed the way a later one recovers from passes. A sheet that reads is compared field
+fetch that failed the way a later one recovers from passes, except Brugel's, whose reader answers
+any refusal or server error with no sheet; a 403 from the others is reported by `_check_refusals`
+below. A sheet that reads is compared field
 by field, in the overlay field the resolver bills each figure in (`overlay_fields`, which
 `_resolve_fluvius_network`, `_resolve_brugel_network` and `_resolve_cwape_network` bill
 through), with what the cards of the month the network check compares print for the DSO, ex VAT
@@ -607,6 +610,14 @@ column read as another stays in bounds, and only the cards show it. Only a month
 year is compared, so in the first days of January, while most suppliers are still on their
 December cards, nothing is. On 6 November 2026 all fourteen read and agreed with the October
 cards. Those rows file under their own title when they are the only failures.
+
+`_check_refusals` (`scripts/live_check.py`) files a site behind the cards that turns the check
+away. The Fluvius sheets, the law on Justel, the CWaPE grids and the published hours pass on a
+403, since a later read may be let in, so a site that refused for good stayed green on every run.
+Each such site gets one extractor row, `_source/<host>: lets the check read it`, which the loop
+retries over the hour and files only when the site refused in every attempt: one that timed out in
+between files on another day. Like the day-ahead sources' rows below, it files under the extractor
+title and fails a pull request while it lasts.
 
 ### The keyless day-ahead fallback
 

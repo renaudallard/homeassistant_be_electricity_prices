@@ -3621,12 +3621,7 @@ async def _fluvius_sheets(
             sheets[year] = await _FETCH_TARIFF_SHEET(session, year)
         except Exception as err:
             sheets[year] = None
-            # The ExtractorError's own text, whose prefix says if it heals.
-            errors[year] = (
-                str(err)
-                if isinstance(err, _EXTRACTOR_ERROR)
-                else f"{type(err).__name__}: {err}"
-            )
+            errors[year] = _sheet_error(err)
     return sheets, errors
 
 
@@ -3643,11 +3638,7 @@ async def _fluvius_analog_surcharges(
             surcharges[area] = await _READ_ANALOG_SURCHARGE(session, today.year, area)
         except Exception as err:
             surcharges[area] = None
-            errors[area] = (
-                str(err)
-                if isinstance(err, _EXTRACTOR_ERROR)
-                else f"{type(err).__name__}: {err}"
-            )
+            errors[area] = _sheet_error(err)
     return surcharges, errors
 
 
@@ -4730,6 +4721,33 @@ def _sheet_error(err: BaseException) -> str:
     if isinstance(err, (aiohttp.ClientError, TimeoutError)):
         return f"network error fetching: {type(err).__name__}: {err}"
     return f"{type(err).__name__}: {err}"
+
+
+_REFUSED_RE: re.Pattern[str] = re.compile(r"HTTP 403 fetching https?://([^/\s]+)")
+
+
+def _check_refusals() -> None:
+    """Fail once per site behind the cards that turned a read away.
+
+    The rows on the Fluvius sheets, the excise law, the CWaPE grids and the
+    published hours pass on a 403, as a later read may be let in, so a site
+    that refuses for good passed on every run and nothing said it. An
+    extractor row of its own is retried over the hour and files only when the
+    site refused in every attempt, as the day-ahead sources' rows do; one that
+    timed out in an attempt files on another day. Brugel's sheet needs none:
+    its reader answers a refusal with no sheet, which fails its own row.
+    """
+    refused: dict[str, str] = {}
+    for check in CHECKS:
+        if check.ok and check.kind in ("tax", "network"):
+            for host in _REFUSED_RE.findall(check.detail):
+                refused.setdefault(host, check.label)
+    for host, label in sorted(refused.items()):
+        _record(
+            f"_source/{host}: lets the check read it",
+            False,
+            f"HTTP 403, met by {label!r}",
+        )
 
 
 async def _network_sheets(
@@ -7134,6 +7152,7 @@ async def _run(texts: Path | None = None) -> int:
                     False,
                     f"{type(err).__name__}: {err}",
                 )
+            _check_refusals()
             try:
                 _check_archive_row_months(texts)
             except Exception as err:
