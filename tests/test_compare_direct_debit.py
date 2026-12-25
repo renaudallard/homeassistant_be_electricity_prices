@@ -10,12 +10,13 @@ which cannot ask, flags the row.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
     contract_periods,
@@ -35,6 +36,7 @@ from custom_components.be_electricity_prices.coordinator_persist import (
     _daily_compare_from_dict,
     _daily_compare_to_dict,
 )
+from custom_components.be_electricity_prices.providers import bolt
 from custom_components.be_electricity_prices.providers.base import LoyaltyDiscount
 from custom_components.be_electricity_prices.providers.mega import parse_snapshot
 from tests import fixture_text, make_entry
@@ -224,6 +226,60 @@ async def test_the_pages_answer_counts_for_the_contract_held_too(
     assert await page(False) == stored_no
     for figure in ("current_annual", "current_ytd"):
         assert float(stored_yes[figure]) < float(stored_no[figure])
+
+
+# As in test_compare_own_contract.py: laying out the card is slow uncached.
+@pytest.mark.timeout(180)
+async def test_a_contract_held_that_prices_none_reads_the_same_either_way(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The answer is the household's, so its own side is quoted on it whatever
+    it holds, and a card that prices none bills the same: Bolt's variable one
+    too, whose months are billed on the coordinator's day-ahead."""
+    freezer.move_to("2026-04-29 13:00:00+02:00")
+    card = bolt.parse_snapshot(
+        "bolt_variable", fixture_text("bolt_variable.pdf", layout=True), "wallonia"
+    )
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = [now - timedelta(hours=h) for h in range(1, 370 * 24)]
+    settings: dict[str, Any] = {
+        "consumption_kwh": "sensor.cons",
+        "injection_kwh": "sensor.inj",
+        "solar_regime": "injection",
+        "solar_kva": 5.0,
+        "api_key": "k",
+    }
+    pages = []
+    for answer in (True, False):
+        entry = make_entry(supplier="bolt", contract="bolt_variable", **settings)
+        entry.add_to_hass(hass)
+        coord = entry.runtime_data = _real_coordinator(hass, entry, card)
+        coord._historical_spots = {
+            t: 0.15 if 17 <= dt_util.as_local(t).hour <= 21 else 0.05 for t in hours
+        }
+        coord._spot_cache = {now + timedelta(hours=h): 0.08 for h in range(24)}
+        with (
+            patch.object(energy_meters, "_read_deltas", new=_sunny_midday),
+            patch.object(
+                energy_meters, "_live_today_kwh", AsyncMock(return_value=None)
+            ),
+        ):
+            page = await _compare_placeholders(
+                hass,
+                entry,
+                supplier="mega",
+                contract="mega_smart_fixed",
+                target_snapshot=_smart_fixed(),
+                solar_regime="none",
+                direct_debit=answer,
+            )
+        assert page["error"] == ""
+        pages.append(page)
+    paying, not_paying = pages
+    assert float(paying["compare_annual"]) < float(not_paying["compare_annual"])
+    own = {k: v for k, v in paying.items() if k.startswith(("current_", "solar_"))}
+    assert own == {k: not_paying[k] for k in own}
+    assert float(own["current_annual"]) > 0.0 and float(own["current_ytd"]) > 0.0
 
 
 async def test_the_page_names_the_card_that_prices_direct_debit(

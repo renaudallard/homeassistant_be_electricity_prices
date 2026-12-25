@@ -119,8 +119,8 @@ from .month_registers import (
     wants_month_registers,
 )
 from .pricing import MeterType
-from .providers import asks_direct_debit, settlement_answer
 from .providers import get as get_extractor
+from .providers import settlement_answer
 from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import analog_meter, ensure_delivery_year_sheet
@@ -478,13 +478,8 @@ class _HouseholdMixin:
         regime = _effective_regime(current, self._compare)
         # The household's own side: its meter is a fact, not a hypothesis.
         volumes = self._typed_volumes()
-        # How it pays is one too, asked on this page where the entry holds no
-        # answer to what its own card prices.
-        direct_debit = (
-            self._compare.get(CONF_DIRECT_DEBIT)
-            if asks_direct_debit(current[CONF_SUPPLIER], current[CONF_CONTRACT])
-            else None
-        )
+        # How it pays is one too, answered on this page where the entry does not.
+        direct_debit = self._compare.get(CONF_DIRECT_DEBIT)
         quote_entry = _quote_entry(
             self.config_entry,
             regime,
