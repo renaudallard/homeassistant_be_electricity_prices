@@ -1219,17 +1219,18 @@ def test_a_row_without_a_year_to_date_says_what_it_lacks() -> None:
     )
     kept = _daily_compare_to_dict(ran)
     assert _daily_compare_from_dict(kept) == ran
-    # Stored by a version that did not say, or damaged.
-    del kept["rows"][2]["ytd_gap"]
+    # Stored by a version that did not say, whose figures stood on anything,
+    # or damaged.
+    del kept["rows"][1]["ytd_gap"], kept["rows"][2]["ytd_gap"]
     kept["rows"][3]["ytd_gap"] = 7
     restored = _daily_compare_from_dict(kept)
     assert restored is not None
-    assert [row.ytd_gap for row in restored.rows] == [
-        YTD_NO_CARD,
-        "",
-        "",
-        "",
-        YTD_METERS,
+    assert [(row.annual, row.ytd, row.ytd_gap) for row in restored.rows] == [
+        (1200.0, 900.0, YTD_NO_CARD),
+        (1210.0, None, ""),
+        (1220.0, None, ""),
+        (1230.0, None, ""),
+        (1240.0, None, YTD_METERS),
     ]
 
     coord: Any = SimpleNamespace(

@@ -951,6 +951,10 @@ def _daily_compare_from_dict(blob: dict[str, Any]) -> Any | None:
             return None
         if not isinstance(is_own, bool):
             return None
+        if "ytd_gap" not in raw:
+            # Stored by a version that billed a year on whatever card and
+            # index it had and did not say so.
+            ytd = None
         rows.append(
             RankedRow(
                 label=label,
