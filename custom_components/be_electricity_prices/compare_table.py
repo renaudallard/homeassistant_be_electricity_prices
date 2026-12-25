@@ -148,13 +148,14 @@ YTD_UNREAD = "unread"
 
 _YTD_GAPS = {
     YTD_NO_CARD: (
-        "the card of one of this year's months is in no archive, or could not "
-        "be read just now"
+        "the card of one of this year's months is in no archive your entry "
+        "reads, could not be read just now, or has no price for your home"
     ),
     YTD_NO_INDEX: (
-        "a month of it settles on day-ahead prices, or on a Synergrid profile, "
-        "that are not held here (an ENTSO-E key or the keyless setting brings "
-        "in the prices of the running month and quarter)"
+        "a month of it settles on day-ahead prices or a Synergrid profile that "
+        "are not held here, or on a formula its card does not print (an ENTSO-E "
+        "key or the keyless setting usually brings in the day-ahead of the last "
+        "months only)"
     ),
     YTD_METERS: (
         "an earlier contract this year read other meter sensors or ran on "
@@ -186,8 +187,8 @@ def _ytd_left_out(gap: str, label: str = "") -> str:
 _OWN_YTD_STANDS_IN = {
     YTD_NO_CARD: (
         "your own year to date bills at least one month on another month's "
-        "card, as its sensor does, since that month's own is in no archive, or "
-        "could not be read just now"
+        "card, as its sensor does, since that month's own is in no archive your "
+        "entry reads, or could not be read just now"
     ),
     YTD_NO_INDEX: (
         "your own year to date bills at least one month at another index than "

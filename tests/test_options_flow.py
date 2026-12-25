@@ -8825,9 +8825,9 @@ _GOLDEN_DYNAMIC_TARGET = {
     "annual_chart": "",
     "annual_kwh": "3500",
     "card_note": "Note: Cociter's year to date is left out, as a month of it "
-    "settles on day-ahead prices, or on a Synergrid profile, that are not held "
-    "here (an ENTSO-E key or the keyless setting brings in the prices of the "
-    "running month and quarter)",
+    "settles on day-ahead prices or a Synergrid profile that are not held here, "
+    "or on a formula its card does not print (an ENTSO-E key or the keyless "
+    "setting usually brings in the day-ahead of the last months only)",
     "compare_annual": "-",
     "compare_contract": "Cociter Tarif Dynamique",
     "compare_per_kwh": "-",

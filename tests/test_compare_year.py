@@ -1184,6 +1184,14 @@ def test_a_row_without_a_year_to_date_says_what_it_lacks() -> None:
         "Your own year to date is left out, as at least one month of it could",
     ]
     assert [text.count(legend) for legend in legends] == [1, 1, 1, 1, 0, 0, 0]
+    # An entry that reads no archive, an area a card leaves out, and a card
+    # that names an index and prints no formula are among what each stands for.
+    for cause in (
+        "in no archive your entry reads, could not be read just now, or has no "
+        "price for your home.",
+        "not held here, or on a formula its card does not print (",
+    ):
+        assert cause in text
     # What the own row stands on is no reason to tag or explain the others.
     alone = _ranking_table(rows[:2], ran_at=None, deferred=0)
     assert [alone.count(legend) for legend in legends] == [0, 0, 0, 1, 0, 0, 0]
