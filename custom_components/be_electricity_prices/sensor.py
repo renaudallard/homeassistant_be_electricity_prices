@@ -862,9 +862,10 @@ class PotentialSavingSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity
         year so far, each month on its own card and at its own index, and it
         is absent from a row that lacks one of them, whose ``ytd_gap`` says
         which: ``card``, ``index``, or ``meters`` where the household's own
-        meter history does not cover the year on one set of sensors. On the
-        own row, which carries its sensor's figure, ``card`` says a
-        month of it is billed on another month's card. The figure used to
+        meter history does not cover the year on one set of sensors. Beside a
+        figure, which is the own row alone, it says a month is billed on
+        another month's card, or at another index, as the sensor of the own
+        contract bills it. The figure used to
         exist only on the options page while that page was open; the nightly
         sweep fills it now, and ``ranking`` is unrecorded so carrying it costs
         no database.

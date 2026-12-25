@@ -2049,11 +2049,14 @@ async def test_a_typed_key_does_not_reach_a_keyless_entry_s_own_row(
         if api_key:
             self._historical_spots.update(fresh)
 
-    async def _engine(*_args: Any, **kwargs: Any) -> float:
+    async def _engine(*_args: Any, breakdown: dict[str, float], **kwargs: Any) -> float:
         # 3000 kWh exported, credited at 0,925 x the window's mean spot: the
         # one input the two rows can differ on.
         spots = kwargs.get("historical_spots") or {}
         mean = sum(spots.values()) / len(spots) if spots else 0.0
+        breakdown["injection_ytd_kwh"] = 3000.0
+        if not spots:
+            breakdown["injection_hours_uncredited"] = 1500.0
         return 1000.0 - 3000 * 0.925 * mean
 
     fake = replace(
@@ -2092,7 +2095,7 @@ async def test_a_typed_key_does_not_reach_a_keyless_entry_s_own_row(
     assert shown["current_ytd"] == shown["delta_ytd"] == "-"
     assert shown["compare_ytd"] == ("805.75" if whole else "-")
     note = shown["card_note"]
-    assert note.count("your own contract's year to date is left out") == 1
+    assert note.count("your own year to date is left out, as a day or more") == 1
     assert note.count("Cociter's year to date is left out") == (0 if whole else 1)
     # The page never writes what it fetched back into the entry.
     assert not coord._historical_spots
@@ -9721,11 +9724,10 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
         assert result["step_id"] == "compare_all_result"
 
     # The household's own year is walked first, then asked for its months.
-    assert trace[:2] == ["engine:eneco", "coverage:eneco"]
+    assert trace[0] == "engine:eneco"
     # And candidates are reached, each month read before it is asked about.
-    candidates = trace[2:]
-    assert sum(e.startswith("engine:") for e in candidates) > 10
-    for before, asked in itertools.pairwise(candidates):
+    assert sum(e.startswith("engine:") for e in trace) > 10
+    for before, asked in itertools.pairwise(trace):
         if asked.startswith("coverage:"):
             assert before == asked.replace("coverage:", "walk:")
 
@@ -11531,13 +11533,13 @@ async def test_compare_prices_a_dynamic_own_year_on_the_spots_it_holds(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_compare_prices_the_own_row_as_the_sensor_a_day_short_too(
+async def test_compare_leaves_out_a_dynamic_year_that_is_a_day_short(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """The own row is the household's actual year, so it reads what the
-    current_year_cost sensor reads, a spot cache one day short included. The
-    quoted side is right or left out: another dynamic contract is, with that
-    day unpriced, and a fixed one needs no day-ahead."""
+    """A day whose day-ahead was never fetched is on the bill without its
+    energy. The own row is left out as another dynamic contract's is, and
+    says why; a fixed contract needs no day-ahead. With an hour of that day
+    alone missing, it reads what the current_year_cost sensor reads."""
     from dataclasses import replace
 
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -11571,9 +11573,13 @@ async def test_compare_prices_the_own_row_as_the_sensor_a_day_short_too(
     # never fetched, so the cache does not cover the window.
     hour = dt_util.start_of_local_day(date(2026, 1, 1)).astimezone(UTC)
     now = dt_util.utcnow()
+    unread = {}
     while hour < now:
-        if dt_util.as_local(hour).date() != date(2026, 3, 10):
-            coord._historical_spots[hour] = 0.20 if hour.month < 7 else 0.05
+        price = 0.20 if hour.month < 7 else 0.05
+        if dt_util.as_local(hour).date() == date(2026, 3, 10):
+            unread[hour] = price
+        else:
+            coord._historical_spots[hour] = price
         hour += timedelta(hours=1)
     coord._spot_cache = {
         dt_util.start_of_local_day().astimezone(UTC) + timedelta(hours=h): 0.05
@@ -11623,6 +11629,15 @@ async def test_compare_prices_the_own_row_as_the_sensor_a_day_short_too(
             other_supplier="eneco",
             other_contract="power_dynamic",
         )
+        # All of that day but one hour, which is cents of a year.
+        coord._historical_spots |= dict(list(unread.items())[1:])
+        whole = await _drive_compare(
+            hass,
+            entry,
+            other_snap=dynamic,
+            other_supplier="eneco",
+            other_contract="power_dynamic",
+        )
         sensor = await _compute_current_year_cost(
             hass,
             async_get_clientsession(hass),
@@ -11635,9 +11650,14 @@ async def test_compare_prices_the_own_row_as_the_sensor_a_day_short_too(
             snapshot_raw=coord._snapshot_raw,
         )
     assert sensor is not None
-    assert page["current_ytd"] == short["current_ytd"] == f"{sensor:.2f}"
+    assert page["current_ytd"] == short["current_ytd"] == "-"
+    said = "your own year to date is left out, as a day or more of it settles"
+    assert said in page["card_note"] and said in short["card_note"]
     assert page["compare_ytd"] != "-"
     assert short["compare_ytd"] == "-"
+    assert whole["current_ytd"] == f"{sensor:.2f}"
+    assert whole["compare_ytd"] != "-"
+    assert "left out" not in whole["card_note"]
     assert "Eneco's year to date is left out, as a month" in short["card_note"]
 
 

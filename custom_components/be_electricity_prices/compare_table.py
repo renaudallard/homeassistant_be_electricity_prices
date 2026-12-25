@@ -171,14 +171,40 @@ def _ytd_left_out(gap: str, label: str = "") -> str:
     return f"{whose} year to date is left out, as {_YTD_GAPS[gap]}"
 
 
-def _own_year_on_stand_in() -> str:
-    """Said where a month of the household's own year is billed on another
-    month's card for want of its own (``compare_year._YearMixin.own_year``)."""
-    return (
-        "your own contract's card of one of this year's months is in no "
-        "archive, or could not be read just now, so your own year to date "
-        "bills that month on another card, as its sensor does"
-    )
+# The household's own is its sensor's figure, shown where a month of it stands
+# on something else and left out where days of it are on no bill
+# (``compare_year._YearMixin.own_year``).
+_OWN_YTD_STANDS_IN = {
+    YTD_NO_CARD: (
+        "your own year to date bills at least one month on another month's "
+        "card, as its sensor does, since that month's own is in no archive, or "
+        "could not be read just now"
+    ),
+    YTD_NO_INDEX: (
+        "your own year to date bills at least one month at another index than "
+        "its own, as its sensor does, since that month settles on day-ahead "
+        "prices or a Synergrid profile your entry does not hold, or on a "
+        "formula its card does not print"
+    ),
+}
+_OWN_YTD_LEFT_OUT = {
+    YTD_NO_CARD: (
+        "your own year to date is left out, as at least one month has no card "
+        "with a price to bill it at"
+    ),
+    YTD_NO_INDEX: (
+        "your own year to date is left out, as a day or more of it settles on "
+        "day-ahead prices that your entry does not hold, and its sensor's "
+        "figure lacks it too (a key typed on this page prices the alternatives "
+        "only)"
+    ),
+}
+
+
+def _own_year_note(gap: str, *, shown: bool) -> str:
+    """What the household's own year to date stands on for want of ``gap``, or
+    why it is not ``shown``."""
+    return (_OWN_YTD_STANDS_IN if shown else _OWN_YTD_LEFT_OUT)[gap]
 
 
 @dataclass(frozen=True)
@@ -237,8 +263,8 @@ class RankedRow:
     dynamic: bool = False
     # What the row's year to date lacks (``YTD_NO_CARD``, ``YTD_NO_INDEX`` or
     # ``YTD_METERS``) where the pass left it out, "" where it filled it or was
-    # not asked. Beside a figure, which is the household's own row alone,
-    # ``YTD_NO_CARD`` says a month of it is billed on another month's card.
+    # not asked. Beside a figure, which is the household's own row alone, what
+    # a month of it stands on something else for want of.
     ytd_gap: str = ""
 
 
@@ -523,10 +549,11 @@ def _ranking_table(
         note = _ytd_left_out(YTD_METERS)
         out.append("")
         out.append(f"{note[0].upper()}{note[1:]}.")
-    if any(row.ytd is not None and row.ytd_gap for row in priced):
-        note = _own_year_on_stand_in()
-        out.append("")
-        out.append(f"{note[0].upper()}{note[1:]}.")
+    for row in priced:
+        if row.is_own and row.ytd_gap in _YTD_TAGS:
+            note = _own_year_note(row.ytd_gap, shown=row.ytd is not None)
+            out.append("")
+            out.append(f"{note[0].upper()}{note[1:]}.")
 
     if unpriced:
         out.append("")

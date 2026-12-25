@@ -28,7 +28,9 @@
 A month whose card or whose index is not held still makes a figure: on another
 month's card, at a rate worked out on an earlier month's index, or with its
 energy left out. That can be tens of euro, beside years that are right, so a
-year is asked here what it lacks before a comparison sets it against another.
+year is asked here what it lacks before a comparison sets it against another:
+the year to quote on another contract before it is walked (:func:`year_gaps`),
+the household's own after it (:func:`billed_gap`).
 """
 
 from __future__ import annotations
@@ -44,7 +46,13 @@ from homeassistant.util import dt as dt_util
 
 from .cohort import _cohort_legs, _month_snapshot_cache
 from .cohort_legs import month_index_leg
-from .const import CONF_DSO, CONF_REGION
+from .const import (
+    CONF_DSO,
+    CONF_REGION,
+    CONF_SOLAR_REGIME,
+    SOLAR_REGIME_INJECTION,
+    SUPPLIER_CUSTOM,
+)
 from .injection import _injection_is_spot_formula
 from .month_registers import registers_from, walk_registers
 from .providers._rates import DynamicRates, SpotMonthlyRates
@@ -58,6 +66,10 @@ from .synergrid import RlpWeights, SppWeights
 # card of a month, or what a month's card bills it on.
 YTD_NO_CARD = "card"
 YTD_NO_INDEX = "index"
+
+# Hours billed without their price that leave a year out. The exchange can
+# miss one or two, and those are cents of a year.
+_HOURS_LEFT_OFF = 24
 
 
 def _spots_cover(spots: Mapping[datetime, float], start: date, today: date) -> bool:
@@ -158,7 +170,7 @@ def _on_load_curve(card: SupplierSnapshot) -> bool:
     )
 
 
-async def year_gap(
+async def year_gaps(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
     extractor: SupplierExtractor,
@@ -174,23 +186,26 @@ async def year_gap(
     rlp: RlpWeights | None,
     solar: SppWeights | None,
     card_raw: SupplierSnapshot,
-) -> tuple[str, bool]:
-    """What the first month found short lacks between ``start`` and ``end``,
-    ``YTD_NO_CARD`` or ``YTD_NO_INDEX``, and ``""`` where each is billed on its
-    own card and index. With it, whether one of them is on a mean that a load
-    curve weighs (:func:`_on_load_curve`), for the caller to ask of the curve
-    it bills with.
+    every: bool = False,
+) -> tuple[set[str], bool]:
+    """What the months between ``start`` and ``end`` lack, ``YTD_NO_CARD`` or
+    ``YTD_NO_INDEX``: the first gap found alone, or with ``every`` each kind.
+    Empty where each month is billed on its own card and index. With it,
+    whether one of them is on a mean that a load curve weighs
+    (:func:`_on_load_curve`), for the caller to ask of the curve it bills with.
 
     Each month is judged on the card the walk of the same arguments bills it
     on (``cohort._month_snapshot_cache``). The running one first, on ``card``:
     it rules out many a year with nothing to read, where each closed month may
-    be a card to fetch.
+    be a card to fetch. The custom supplier's card is typed and stands for any
+    month.
     """
     region, dso = entry.data.get(CONF_REGION, ""), entry.data.get(CONF_DSO, "")
     running = today.replace(day=1)
     snap_for = _month_snapshot_cache(
         hass, session, extractor, contract, region, card, entry, current_raw=card_raw
     )
+    gaps: set[str] = set()
     curve = False
     months = [running] if end >= running else []
     month = start.replace(day=1)
@@ -205,12 +220,87 @@ async def year_gap(
             billed = legs.splice(card) if month == running else await snap_for(first)
             if dso not in billed.dsos or (
                 month < running
+                and extractor.id != SUPPLIER_CUSTOM
                 and not archived_months_present(
                     hass, extractor.id, contract, region, [month]
                 )
             ):
-                return YTD_NO_CARD, curve
+                gaps.add(YTD_NO_CARD)
+                if not every:
+                    break
             if not _index_held(billed, first, today, spots, solar, sells=sells):
-                return YTD_NO_INDEX, curve
+                gaps.add(YTD_NO_INDEX)
+                if not every:
+                    break
             curve = curve or _on_load_curve(billed)
-    return "", curve
+    return gaps, curve
+
+
+def left_off(walked: Mapping[str, float]) -> str:
+    """What a year's bill was short of where a day or more is not on it, by
+    the counts of the walk that made it (its ``breakdown``), or ``""``.
+
+    ``YTD_NO_CARD`` for the days of a month whose card has no rate to bill a
+    day at, ``YTD_NO_INDEX`` for hours billed without their energy, or exported
+    without their credit, for want of the day-ahead price.
+    """
+    if walked.get("days_priced", 0.0) < walked.get("days_seen", 0.0):
+        return YTD_NO_CARD
+    unpriced = walked.get("hours_seen", 0.0) - walked.get("hours_priced", 0.0)
+    if max(unpriced, walked.get("injection_hours_uncredited", 0.0)) < _HOURS_LEFT_OFF:
+        return ""
+    return YTD_NO_INDEX
+
+
+async def billed_gap(
+    hass: HomeAssistant,
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    contract: str,
+    card: SupplierSnapshot,
+    entry: ConfigEntry,
+    walked: Mapping[str, float],
+    *,
+    start: date,
+    end: date,
+    today: date,
+    spots: dict[datetime, float],
+    rlp: RlpWeights | None,
+    solar: SppWeights | None,
+    card_raw: SupplierSnapshot,
+) -> tuple[str, bool]:
+    """What a year of the household's own, already billed, is no exact bill
+    for want of, and whether it is short of a day or more of its energy.
+
+    The bill is what the walk of the same arguments makes, ``walked`` its
+    counts and ``rlp`` the curve it takes an index on. ``YTD_NO_CARD`` is a
+    month on another month's card, ``YTD_NO_INDEX`` one at another index than
+    its own, and the card is named where both are.
+    """
+    gaps, curve = await year_gaps(
+        hass,
+        session,
+        extractor,
+        contract,
+        card,
+        entry,
+        start=start,
+        end=end,
+        today=today,
+        # Judged on what the walk read: with nothing exported in these days no
+        # feed-in figure moved their bill.
+        sells=entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
+        and walked.get("injection_ytd_kwh", 0.0) > 0.0,
+        spots=spots,
+        rlp=rlp,
+        solar=solar,
+        card_raw=card_raw,
+        every=True,
+    )
+    if curve and not rlp:
+        gaps.add(YTD_NO_INDEX)
+    if off := left_off(walked):
+        # An hourly walk counts the hours of a month whose card has no price
+        # for the home with those that have no day-ahead.
+        return (YTD_NO_CARD if gaps == {YTD_NO_CARD} else off), True
+    return next((gap for gap in (YTD_NO_CARD, YTD_NO_INDEX) if gap in gaps), ""), False

@@ -63,7 +63,7 @@ from .compare_table import (
     _card_caveats,
     _day_ahead_note,
     _no_day_ahead,
-    _own_year_on_stand_in,
+    _own_year_note,
     _populate_charts,
     _signing_note,
     _solar_note,
@@ -702,11 +702,7 @@ class _PlaceholdersMixin(OptionsFlow):
         else:
             placeholders["current_ytd"] = "-" if own is None else f"{own:.2f}"
             if gap:
-                notes.append(
-                    _own_year_on_stand_in()
-                    if own is not None
-                    else _ytd_left_out(gap, "your own contract")
-                )
+                notes.append(_own_year_note(gap, shown=own is not None))
         if quoted_card is None:
             return notes
         supplier, contract = self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]

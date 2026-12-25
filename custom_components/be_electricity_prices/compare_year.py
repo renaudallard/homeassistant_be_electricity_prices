@@ -26,11 +26,12 @@
 """What this year so far cost the household, and would have on another contract.
 
 Both comparison pages show the two side by side, so both read them here. The
-own year is the one the current_year_cost sensor bills. Another contract's is
-right or left out: a month whose card or whose index is not held still makes a
-figure, tens of euro out beside rows that are right, so both are asked of every
-month before the year is walked, and what is missing is handed back for the
-page to say.
+own year is the one the current_year_cost sensor bills, with what it stands on
+instead where a month lacks its card or its index, and left out only where the
+sensor's bill is short of days. Another contract's is right or left out: a
+month whose card or whose index is not held still makes a figure, tens of euro
+out beside rows that are right, so both are asked of every month before the
+year is walked, and what is missing is handed back for the page to say.
 """
 
 from __future__ import annotations
@@ -50,16 +51,10 @@ from .compare_inputs import (
     _coordinator_rlp_weights,
     _coordinator_spp_weights,
     _keyless_stale_spots,
-    _needs_missing_spots,
     _own_rlp_index_weights,
     _sells_export,
 )
-from .const import (
-    CONF_CONTRACT,
-    CONF_REGION,
-    CONF_SUPPLIER,
-    SUPPLIER_CUSTOM,
-)
+from .const import CONF_CONTRACT, CONF_SUPPLIER
 from .coordinator_profiles import month_index_weights
 from .pricing import MeterType
 from .providers import get as get_extractor
@@ -72,7 +67,7 @@ from .spot_stats import (
     own_day_ahead,
     quarter_start,
 )
-from .year_gaps import YTD_NO_CARD, YTD_NO_INDEX, _next_month, year_gap
+from .year_gaps import YTD_NO_INDEX, billed_gap, left_off, year_gaps
 
 # A day-ahead cache and the quarters of its hours.
 YearSpots = tuple[dict[datetime, float], dict[datetime, list[float]]]
@@ -101,18 +96,18 @@ class _YearMixin(_HouseholdMixin):
 
     async def own_year(self, hh: Any, coord: Any) -> tuple[float | None, str]:
         """The household's own year as the current_year_cost sensor prices it,
-        and ``YTD_NO_CARD`` where a month of it is billed on another month's
-        card for want of its own.
+        and what it is no exact bill for want of (``billed_gap``): a month on
+        another month's card, or at the figure its card prints.
 
         The entry's contract from the day it started, plus the contracts it
         held before it in the window, on the entry's own day-ahead: never on
         what the page fetched with a typed key, which the sensor cannot see.
-        ``None`` and ``YTD_NO_INDEX`` where its feed-in follows the spot per
-        slot and the entry holds none of it: the sensor's figure is then a
-        solar home's bill with no solar in it, beside figures that have theirs.
+        ``None`` where the sensor's figure is short of a day or more of its
+        energy or its feed-in: a dynamic contract's months without their
+        prices, or a solar home's bill with no solar in it, beside figures
+        that have theirs.
         """
         from .contract_periods import current_period_start, with_previous_contracts
-        from .snapshot_months import archived_months_present
         from .ytd_cost import _compute_current_year_cost
 
         current = self.config_entry.data
@@ -120,17 +115,21 @@ class _YearMixin(_HouseholdMixin):
         spots = own_day_ahead(
             current, dict(getattr(coord, "_historical_spots", None) or {})
         )
-        # Judged on the raw card the walk is handed, so the two agree: the
-        # cohort splice can turn a spot-monthly leg into a variable one, which
-        # answers "no spots needed" for a walk that still needs them.
-        if _needs_missing_spots(hh.raw_snapshot, hh.quote_entry, spots):
-            return None, YTD_NO_INDEX
         session = async_get_clientsession(self.hass)
+        extractor = get_extractor(current[CONF_SUPPLIER])
         started = current_period_start(current, hh.ytd_from)
+        shape = _coordinator_rlp_weights(self.config_entry)
+        # As the sensor's walk takes it, an earlier month's card included
+        # (month_rlp_blend).
+        load = _own_rlp_index_weights(self.config_entry)
+        solar = _coordinator_spp_weights(
+            self.config_entry, hh.current_snapshot, own_entry=hh.quote_entry
+        )
+        walked: dict[str, float] = {}
         own = await _compute_current_year_cost(
             self.hass,
             session,
-            get_extractor(current[CONF_SUPPLIER]),
+            extractor,
             # The raw card, which is what the coordinator hands the same
             # function. Handing it the cohort-spliced one is not idempotent,
             # for all that it resolves the cohort itself: the splice has
@@ -146,13 +145,9 @@ class _YearMixin(_HouseholdMixin):
             ),
             billed_peak_kw=hh.peak_kw,
             monthly_peaks=hh.monthly_peaks,
-            rlp_weights=_coordinator_rlp_weights(self.config_entry),
-            # As the sensor's walk takes it, an earlier month's card included
-            # (month_rlp_blend).
-            rlp_index_weights=_own_rlp_index_weights(self.config_entry),
-            spp_weights=_coordinator_spp_weights(
-                self.config_entry, hh.current_snapshot, own_entry=hh.quote_entry
-            ),
+            rlp_weights=shape,
+            rlp_index_weights=load,
+            spp_weights=solar,
             # From the day the entry's contract started when it recorded a
             # switch; the contracts before it are added below.
             window_start_override=started if started != hh.ytd_from else None,
@@ -161,6 +156,24 @@ class _YearMixin(_HouseholdMixin):
             # candidates counting the old one.
             today=today,
             snapshot_raw=hh.parsed_snapshot,
+            breakdown=walked,
+        )
+        # After the walk, which has read the cards it asks about.
+        gap, short = await billed_gap(
+            self.hass,
+            session,
+            extractor,
+            current[CONF_CONTRACT],
+            hh.raw_snapshot,
+            hh.quote_entry,
+            walked,
+            start=started,
+            end=today,
+            today=today,
+            spots=spots,
+            rlp=shape if load is None else load,
+            solar=solar,
+            card_raw=hh.parsed_snapshot,
         )
         cost = await with_previous_contracts(
             self.hass,
@@ -174,23 +187,7 @@ class _YearMixin(_HouseholdMixin):
             window_start=hh.ytd_from,
             today=today,
         )
-        # The custom supplier's prices are typed, so they stand for any month.
-        # Asked after the walk, which is what fills the cache this reads.
-        closed = []
-        month = started.replace(day=1)
-        while month < today.replace(day=1):
-            closed.append(month)
-            month = _next_month(month)
-        complete = current[CONF_SUPPLIER] == SUPPLIER_CUSTOM or len(closed) == len(
-            archived_months_present(
-                self.hass,
-                current[CONF_SUPPLIER],
-                current[CONF_CONTRACT],
-                current.get(CONF_REGION, ""),
-                closed,
-            )
-        )
-        return cost, "" if complete else YTD_NO_CARD
+        return None if short else cost, gap
 
     async def quoted_year(
         self,
@@ -207,7 +204,7 @@ class _YearMixin(_HouseholdMixin):
         own: bool = False,
     ) -> tuple[float | None, str]:
         """What the year so far would have cost on ``contract``, or ``None``
-        and what it lacks: ``YTD_NO_CARD`` or ``YTD_NO_INDEX``.
+        and what it lacks (``year_gaps``).
 
         ``card`` is its card resolved for ``entry``, the quote's proxy, and
         before any index of the running month is put on it; ``parsed`` the
@@ -263,11 +260,9 @@ class _YearMixin(_HouseholdMixin):
             coord.quoted_rlp_weights,
         )
         load = await weights() if _energy_is_rlp_indexed(card.energy) else None
-        if own and _needs_missing_spots(card, entry, spots):
-            return None, YTD_NO_INDEX
         curve = False
         if not own:
-            gap, curve = await year_gap(
+            gaps, curve = await year_gaps(
                 self.hass,
                 session,
                 extractor,
@@ -283,8 +278,8 @@ class _YearMixin(_HouseholdMixin):
                 solar=solar,
                 card_raw=parsed,
             )
-            if gap:
-                return None, gap
+            if gaps:
+                return None, gaps.pop()
             # Asking may have read a year of cards, and the walk opens by
             # sorting a year of metered hours into days.
             await asyncio.sleep(0)
@@ -316,8 +311,7 @@ class _YearMixin(_HouseholdMixin):
             snapshot_raw=parsed,
             breakdown=walked,
         )
-        if not own and walked.get("days_priced", 0.0) < walked.get("days_seen", 0.0):
-            # A month of another kind of card than today's, which the walk
-            # leaves out whole.
-            return None, YTD_NO_CARD
-        return cost, ""
+        # A month of another kind of card than today's, which the walk leaves
+        # out whole, and with ``own`` what its sensor's bill is short of too.
+        off = left_off(walked)
+        return None if off else cost, off

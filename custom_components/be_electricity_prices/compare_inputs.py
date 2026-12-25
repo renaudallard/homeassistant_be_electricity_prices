@@ -68,7 +68,7 @@ from .const import (
     SOLAR_REGIME_INJECTION,
     SOLAR_REGIME_NONE,
 )
-from .injection import _injection_bakes_to_month_mean, _injection_needs_spot
+from .injection import _injection_bakes_to_month_mean
 from .providers import effective_kind
 from .providers import get as get_extractor
 from .providers._rates import SpotMonthlyRates
@@ -441,28 +441,6 @@ def _quote_entry(
     # fee, injection and year-to-date helpers), so the mapping is a
     # complete stand-in; the cast is what tells mypy that.
     return cast(ConfigEntry, _QuoteEntry({**entry.data, **overrides}))
-
-
-def _needs_missing_spots(
-    snapshot: SupplierSnapshot,
-    entry: ConfigEntry,
-    spots: Mapping[datetime, float],
-) -> bool:
-    """Whether this card's feed-in needs spots the caller does not have.
-
-    A static-energy card whose INJECTION is spot-indexed is not caught by
-    the contract-kind test, which describes the energy leg only. The
-    year-to-date engine drops such a credit whole rather than approximating
-    it (``_ytd_spot_injection_credit`` returns 0.0 on an empty cache), so a
-    row priced without spots is a solar household's bill with no solar in
-    it, printed beside rows that have theirs.
-
-    Judged on the SNAPSHOT's own energy kind through
-    ``_injection_needs_spot``, never on the effective one: a
-    cohort-respliced contract whose injection genuinely is month-indexed
-    would otherwise be swept in and lose a figure it could have carried.
-    """
-    return not spots and _injection_needs_spot(snapshot, entry)
 
 
 def _on_running_index(

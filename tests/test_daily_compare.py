@@ -119,13 +119,15 @@ def _coord_with_spots(spots: dict[datetime, float]) -> SimpleNamespace:
 
 
 def _year_home(entry: Any, today: date, **over: Any) -> SimpleNamespace:
-    """What the year-to-date pass reads of a household."""
+    """What the year-to-date pass reads of a household, on a fixed card."""
+    from tests import make_snapshot
+
     fields: dict[str, Any] = {
         "spot_dict": {},
         "today_local": today,
         "ytd_from": date(today.year, 1, 1),
-        "current_snapshot": object(),
-        "raw_snapshot": object(),
+        "current_snapshot": make_snapshot(),
+        "raw_snapshot": make_snapshot(),
         "parsed_snapshot": None,
         "quote_entry": entry,
         "overridden": False,
@@ -835,39 +837,6 @@ async def test_a_spot_priced_row_takes_a_figure_once_the_window_s_spots_are_held
     ):
         (row,) = await engine.fill_ytd_column(sweep, _coord_with_spots(spots))
     assert (row.ytd, row.ytd_gap) == ((9.5, "") if held else (None, "index"))
-
-
-async def test_a_row_needing_spots_that_are_absent_prints_no_figure(
-    hass: HomeAssistant,
-) -> None:
-    """Better no figure than a solar bill with the solar silently missing.
-
-    The contract-kind test above describes the ENERGY leg only, so a static
-    card whose injection alone is spot-indexed walks straight past it.
-    """
-    from custom_components.be_electricity_prices import compare_inputs
-    from custom_components.be_electricity_prices.providers._rates import InjectionRates
-
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={"supplier": "cociter", "contract": "x", "solar_regime": "injection"},
-    )
-    entry.add_to_hass(hass)
-    snap = SimpleNamespace(
-        injection=InjectionRates(current=None, factor=1.0, base=0.0),
-        energy=SimpleNamespace(),
-    )
-    # Needs spots and has none: no figure.
-    assert compare_inputs._needs_missing_spots(snap, entry, {}) is True  # type: ignore[arg-type]
-    # The same card once the cache holds something.
-    spots = {datetime(2026, 1, 1, tzinfo=dt_util.UTC): 0.08}
-    assert compare_inputs._needs_missing_spots(snap, entry, spots) is False  # type: ignore[arg-type]
-    # A printed monthly indicative needs no spot at all.
-    monthly = SimpleNamespace(
-        injection=InjectionRates(current=0.05, factor=1.0, base=0.0),
-        energy=SimpleNamespace(),
-    )
-    assert compare_inputs._needs_missing_spots(monthly, entry, {}) is False  # type: ignore[arg-type]
 
 
 async def test_the_pass_reads_the_meter_once_for_every_candidate(
