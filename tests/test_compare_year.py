@@ -549,6 +549,38 @@ async def test_a_year_lacking_a_card_is_left_out(
 
 
 @pytest.mark.parametrize(
+    ("missing", "year"),
+    [
+        (0, (700.0, "")),
+        # The switch's own month counts for the days it had before it.
+        (3, (None, YTD_NO_CARD)),
+        (6, (None, YTD_NO_CARD)),
+        (7, (700.0, "")),
+    ],
+)
+async def test_the_days_before_a_switch_are_quoted_on_their_own_cards(
+    hass: HomeAssistant, freezer: Any, missing: int, year: tuple[float | None, str]
+) -> None:
+    """The household was never billed for them on the contract it switched to,
+    so there is no sensor to agree with: quoted over the whole year, a contract
+    with cards from September on had eight months on September's, unsaid."""
+    freezer.move_to(_NOW)
+    before = make_entry(supplier="engie", contract="engie_easy_fixed").data
+    entry = make_entry(
+        supplier="eneco",
+        contract="power_flex",
+        solar_regime="none",
+        previous_contracts=[{"until": "2026-06-15", "data": dict(before)}],
+    )
+    card = make_snapshot(energy=_FLAT)
+    hold_month_cards(hass, "eneco", "power_flex", card, {*range(1, 12)} - {missing})
+    with patch.object(
+        ytd_cost, "_compute_current_year_cost", AsyncMock(return_value=700.0)
+    ):
+        assert await _quoted(hass, entry, _DayAhead(), card, own=True) == year
+
+
+@pytest.mark.parametrize(
     ("energy", "months"),
     [
         # Ruled out by the running month, on the card at hand.

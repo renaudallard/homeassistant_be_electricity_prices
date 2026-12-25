@@ -1160,7 +1160,9 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   when that figure bills a month on another month's card, or at another month's
   index for want of day-ahead prices. It is left out where a day or more of your
   energy or feed-in settles on day-ahead prices the entry does not hold, as the
-  sensor's figure then lacks it. The yearly
+  sensor's figure then lacks it. Quoted on itself your contract reads the same;
+  if you switched to it this year, its months before the switch are priced like
+  an alternative's, or its figure is left out. The yearly
   bill is an indication of the order of magnitude and will not match
   your settlement: it holds today's tariffs for twelve months and
   assumes your past consumption repeats, neither of which is a

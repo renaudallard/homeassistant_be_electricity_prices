@@ -228,13 +228,20 @@ class _YearMixin(_HouseholdMixin):
 
         ``own`` is the household's own contract on its own settlement: billed
         as its sensor bills it, stand-ins included, so a quote that changes
-        nothing reads zero, and left out where that one is (``own_year``).
+        nothing reads zero, and left out where that one is (``own_year``). The
+        days before a recorded switch to it have no such bill, and are asked
+        about like another contract's.
         """
+        from .contract_periods import current_period_start
         from .ytd_cost import _compute_current_year_cost
 
         session = async_get_clientsession(self.hass)
         today = hh.today_local
         running = today.replace(day=1)
+        never_billed = today
+        if own:
+            held_from = current_period_start(self.config_entry.data, hh.ytd_from)
+            never_billed = held_from - timedelta(days=1)
         sells = _sells_export(hh)
         spots, quarters = held
         on_index = replace(card, energy=month_index_leg(card) or card.energy)
@@ -275,7 +282,7 @@ class _YearMixin(_HouseholdMixin):
         )
         load = await weights() if _energy_is_rlp_indexed(card.energy) else None
         curve = False
-        if not own:
+        if never_billed >= hh.ytd_from:
             gaps, curve = await year_gaps(
                 self.hass,
                 session,
@@ -284,7 +291,7 @@ class _YearMixin(_HouseholdMixin):
                 card,
                 entry,
                 start=hh.ytd_from,
-                end=today,
+                end=never_billed,
                 today=today,
                 sells=sells,
                 spots=spots,
