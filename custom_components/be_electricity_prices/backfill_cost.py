@@ -76,6 +76,7 @@ from .fees import (
     bills_gross_network,
     days_in_year,
     gross_network_rebate,
+    minimum_fee_share,
 )
 from .first_year import first_year_charges
 from .injection import _historical_injection_rate, _injection_is_spot_formula
@@ -715,6 +716,7 @@ async def _accrue_cost(
     # that bills from it, for the entry's own contract, and the day an earlier
     # one began for that one, which is the window the live walk credits over.
     credit_window_start = dt_util.as_local(hours[0]).date()
+    last_day = dt_util.as_local(hours[-1]).date()
     credit_start = credited_from(entry)
     # A lump held to what its first contract year charged, on that year's own
     # charges, as the live walk holds it.
@@ -724,7 +726,7 @@ async def _accrue_cost(
         ctx.signing,
         credit_start,
         credit_window_start,
-        lump_due_by(entry, dt_util.as_local(hours[-1]).date()),
+        lump_due_by(entry, last_day),
         partial(
             first_year_charges,
             hass,
@@ -744,6 +746,9 @@ async def _accrue_cost(
             ),
         ),
     )
+    # What a contract left early owes of its standing charge beside its days,
+    # accrued over the last of them.
+    owed_share = minimum_fee_share(entry, last_day, signing)
     # The energy component of the hours its credits are a share of, as the live
     # walks keep it.
     tally = CreditTally(credit_start, loyal_since(entry))
@@ -862,11 +867,12 @@ async def _accrue_cost(
         # The supplier's share of that, spread the same way, because a welcome
         # credit may come off the standing charge and off none of the energy
         # fund, data-management or OSP fees accrued beside it.
-        running_supplier_fee += (
-            float(yearly_fixed_fee_for_meter(snap_h.energy, meter) or 0.0)
-            / year_days
-            / hours_per_local_date[local.date()]
-        )
+        yearly = float(yearly_fixed_fee_for_meter(snap_h.energy, meter) or 0.0)
+        running_supplier_fee += yearly / year_days / hours_per_local_date[local.date()]
+        if local.date() == last_day:
+            owed = yearly * owed_share / hours_per_local_date[last_day]
+            running_fees += owed
+            running_supplier_fee += owed
 
         # Flemish capacity tariff, spread per local day like the static fee
         # above (its year's charge over that year's days), so the backfill

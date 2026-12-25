@@ -429,6 +429,10 @@ standing charge all drift monthly. Agilior ran `x 1,07 + 7` on a 15,00 EUR abonn
 from January to July 2026 and `x 1 + 12` on 25,00 in August; its injection went
 `x 0,86 - 5` to `x 0,94 - 11` to `x 1 - 12` inside the same year.
 
+**Leaving early.** A contract ended in its first six months owes six months of the
+standing charge (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+
 **Two products can print the identical formula.** In August 2026 Agilior and Optima both
 read `Belpex_15 * 1 + 12`, the same `- 12` injection and the same 25,00 abonnement. No
 check on the formula or the figures can tell them apart, so `_require_product` reads the

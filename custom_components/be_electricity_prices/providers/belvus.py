@@ -82,6 +82,7 @@ from ._belvus_older import (
 )
 from ._belvus_older import blocks as older_blocks
 from ._belvus_older import read as read_older
+from ._minimum_fee import minimum_fee
 from ._parse import (
     SIGN_CHARS,
     numeric_row,
@@ -450,6 +451,7 @@ def parse_snapshot(
             publication_label=f"{NL_MONTHS[month.month - 1]} {month.year}",
             valid_until=end_of_month(month.year, month.month),
             network_year=card.network_year,
+            minimum_fee=minimum_fee(text),
         ),
         # The cards state no rate; the formulas are grossed by the
         # residential one, recorded as assumed.

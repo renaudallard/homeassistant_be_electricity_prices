@@ -478,6 +478,11 @@ dynamic  -> DynamicRates(factor, base, yearly_fixed_fee)   # quarter_hourly=Fals
             base   = sign * base_cents * vat / 100.0
 ```
 
+A customer who leaves early owes the first year's fee on the fixed cards and six
+months of it on the others, professional or not (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). It is read
+before a Dutch card is put in French, in either language's words.
+
 The dynamic scaling converts the card's HTVA c€/kWh formula (against BELPEX in
 EUR/MWh) into a VAT-incl EUR/kWh formula against a EUR/kWh spot. The derivation
 is in the source (`_totalenergies_cards.py`): factor gains `vat * 10`, base gains

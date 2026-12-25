@@ -133,6 +133,7 @@ from ._mega_overlays import (
     ristourne_requires_direct_debit,
     ristourne_wait_months,
 )
+from ._minimum_fee import minimum_fee
 from ._parse import (
     fold_accents,
     require_contract,
@@ -908,6 +909,7 @@ def parse_snapshot(
             welcome_credit_requires_direct_debit=ristourne_requires_direct_debit(text),
             welcome_credit_after_months=ristourne_wait_months(text),
             welcome_credit_kind=ristourne_kind(text),
+            minimum_fee=minimum_fee(text),
         ),
         None if professional else printed_vat_rate(text, *_VAT_PATTERNS),
         professional=professional,

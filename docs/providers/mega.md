@@ -505,7 +505,10 @@ Fields pulled and their helpers:
 (`_extract_yearly_fee`, `_mega_cards.py`), which accepts both the split dynamic layout
 (`Redevance fixe\n(€/an)\n42.4`) and the joined fixed layout
 (`Redevance fixe (€/an)\n111.3`). A missing standing charge raises (it is on every
-card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it.
+card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it. The fixed and
+the professional cards have it paid "par année de contrat entamée", the others for the
+first six months at least (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
 
 - `dynamic`: parse the consumption formula (see next section) into `DynamicRates`.
 - `tou_impact`: parse three CWaPE bands (`_extract_impact_tier` for `PIC`,

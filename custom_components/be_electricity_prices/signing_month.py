@@ -48,12 +48,14 @@ from .const import (
     CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
+    SUPPLIER_SOCIAL,
 )
 from .providers import (
     after_last_card,
     feed_in_floor_from,
     first_card,
     renewal_credit_from,
+    supplies_social,
 )
 from .providers.base import SupplierSnapshot
 
@@ -106,35 +108,73 @@ def _cohort_first_month(entry: ConfigEntry, card_month: date) -> date:
     return card_month if d is None else max(card_month, date(d.year, d.month, 1))
 
 
-def credited_from(entry: ConfigEntry) -> date | None:
-    """The day the first year a welcome credit is for counts from, or ``None``
-    where none can be placed: the contract start date.
+def _later_card(entry: ConfigEntry) -> date | None:
+    """The tariff card month, where it comes after the contract start date: the
+    card of a renewal, or of a product the supply moved to. ``None`` past a
+    withdrawn product's last card, a month none was chosen in."""
+    data = entry.data
+    began = _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
+    signed = _tariff_card_month(entry)
+    own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    if began is None or signed is None or signed <= began:
+        return None
+    return None if after_last_card(*own, signed) else signed
+
+
+def _product_since(entry: ConfigEntry) -> date | None:
+    """The day the household took its product, or ``None`` where that cannot be
+    placed: the contract start date.
 
     A supply older than its product (``Contract.first_cards``) moved to it
-    later, and a card month typed within the product's first year says when: a
-    household supplied by Mega since 2022 that took Zen Fixed, first sold in
-    February 2026, on March's card is owed that card's discount fourteen months
-    from March. A later card may be a renewal's, which is owed nothing unless
-    the card grants it then too (``Contract.renewal_credit_from``). A month past
-    a withdrawn product's last card is none it was chosen in, and says nothing.
+    later, and a card month typed within the product's first year says when. A
+    later card may be a renewal's."""
+    data = entry.data
+    began = _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
+    if began is None:
+        return None
+    own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
+    first = first_card(*own, data.get(CONF_REGION, ""))
+    if first <= began:
+        return began
+    signed = _later_card(entry)
+    if signed is not None and first <= signed < first.replace(year=first.year + 1):
+        return signed
+    return None
+
+
+def contract_since(entry: ConfigEntry) -> date | None:
+    """A day the household's contract years count from, or ``None`` without a
+    contract start date.
+
+    The start date, or the month of a later card that renewed the supply. One
+    of the month its anniversary falls in, or of the month before, is what a
+    renewal on that anniversary is signed on, and the years count from the
+    start date still."""
+    began = _parse_iso_date(entry.data.get(CONF_CONTRACT_START_DATE))
+    signed = _later_card(entry)
+    if began is None or signed is None:
+        return began
+    return began if (began.month - signed.month) % 12 <= 1 else signed
+
+
+def credited_from(entry: ConfigEntry) -> date | None:
+    """The day the first year a welcome credit is for counts from, or ``None``
+    where none can be placed.
+
+    The day the product was taken (:func:`_product_since`): a household
+    supplied by Mega since 2022 that took Zen Fixed, first sold in February
+    2026, on March's card is owed that card's discount fourteen months from
+    March. A renewal is owed nothing unless the card grants it then too
+    (``Contract.renewal_credit_from``).
 
     Read off the household's own contract, for a candidate on the comparison
     page too: each is credited as if signed when it signed its own."""
     data = entry.data
-    began = _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
-    signed = _tariff_card_month(entry)
-    if began is None or signed is None:
-        return began
+    signed = _later_card(entry)
     own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
-    chosen = signed > began and not after_last_card(*own, signed)
-    if chosen and signed >= renewal_credit_from(*own):
+    if signed is not None and signed >= renewal_credit_from(*own):
         return signed
-    first = first_card(*own, data.get(CONF_REGION, ""))
-    if first <= began:
-        return began
-    if chosen and first <= signed < first.replace(year=first.year + 1):
-        return signed
-    return None
+    return _product_since(entry)
 
 
 def loyal_since(entry: ConfigEntry) -> date | None:
@@ -152,6 +192,29 @@ def loyal_since(entry: ConfigEntry) -> date | None:
         return _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
     until, first = renewed[0]
     return _parse_iso_date(first.get(CONF_CONTRACT_START_DATE)) or until
+
+
+def customer_since(entry: ConfigEntry, *same: str) -> date | None:
+    """The day the household became a customer of its contract's supplier, or
+    with ``CONF_CONTRACT`` in ``same`` of its product there: the start date of
+    the first of those contracts held without a break, or ``None`` where that
+    one gives none."""
+    from .contract_periods import recorded_contracts, renewed_contracts
+
+    data = entry.data
+    held = renewed_contracts(data, recorded_contracts(data), (CONF_SUPPLIER, *same))
+    if same and not held:
+        return _product_since(entry)
+    first = held[0][1] if held else data
+    return _parse_iso_date(first.get(CONF_CONTRACT_START_DATE))
+
+
+def social_kept(settings: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Whether ``other`` is the social tariff, supplied by whoever supplies the
+    contract in ``settings``."""
+    return other.get(CONF_SUPPLIER) == SUPPLIER_SOCIAL and supplies_social(
+        settings.get(CONF_SUPPLIER), other.get(CONF_CONTRACT)
+    )
 
 
 def lump_due_by(entry: ConfigEntry, end: date) -> date:

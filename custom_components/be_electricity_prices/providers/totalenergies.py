@@ -77,6 +77,7 @@ from ..const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
+from ._minimum_fee import minimum_fee
 from ._parse import (
     LINE_BREAK,
     require_contract,
@@ -549,6 +550,7 @@ def parse_snapshot(
     """Pure parser exposed for unit tests."""
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "TotalEnergies")
     single_under_impact = _NO_BI_HOURLY_UNDER_IMPACT_RE.search(text) is not None
+    left_early = minimum_fee(text)
     if is_dutch_card(text):
         place = rf"Elektriciteit\s+in\s+het\s+{_DUTCH_PLACES[region]}"
         _check_card(text, contract.dutch_title, place, region)
@@ -561,7 +563,9 @@ def parse_snapshot(
             contract_id, contract.kind, text, region, source_url
         )
         return replace(
-            snapshot, energy=_impact_routed(snapshot.energy, single_under_impact)
+            snapshot,
+            energy=_impact_routed(snapshot.energy, single_under_impact),
+            minimum_fee=left_early,
         )
 
     energy: EnergyRates
@@ -631,6 +635,7 @@ def parse_snapshot(
             publication_label=publication_label,
             valid_until=parse_valid_until(text),
             injection=injection,
+            minimum_fee=left_early,
         ),
         printed_vat_rate(text, _VAT_RE),
     )

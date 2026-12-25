@@ -69,6 +69,7 @@ from .const import (
     SOLAR_REGIME_INJECTION,
 )
 from .day_night import day_start_for
+from .fees import minimum_fee_share
 from .first_year import first_year_charges, first_year_volume
 from .injection import (
     _historical_injection_rate,
@@ -469,6 +470,7 @@ async def _compute_current_year_cost(
         meter=meter,
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
+        owed_share=minimum_fee_share(entry, end, signing_snapshot),
     )
     prosumer_ytd = await _ytd_prosumer(
         hass,

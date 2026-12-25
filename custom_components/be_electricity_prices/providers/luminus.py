@@ -79,6 +79,7 @@ from ._luminus_overlays import (
     _wallonia_distribution,
 )
 from ._luminus_promo import _extract_loyalty, _extract_promo
+from ._minimum_fee import minimum_fee
 from ._parse import (
     require_contract,
     require_every_area,
@@ -796,6 +797,7 @@ def parse_snapshot(
             valid_until=parse_valid_until(text),
             injection=injection,
             loyalty_discounts=_extract_loyalty(text),
+            minimum_fee=minimum_fee(text),
             **_extract_promo(text, publication_label),  # type: ignore[arg-type]
         ),
         printed_vat_rate(text, *_VAT_PATTERNS),

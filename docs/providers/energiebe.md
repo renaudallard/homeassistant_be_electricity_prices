@@ -405,6 +405,10 @@ The yearly fixed fee ("vaste vergoeding") is parsed by `_FEE_RE` matching
 per-month "Abonnementskost", energie.be quotes it already annual (25 EUR/jaar), so it is
 carried through unscaled - no x12 (`test_yearly_fixed_fee_is_already_annual`). A missing row
 is fatal: "energie.be: vaste vergoeding row not found" (`test_missing_fee_is_fatal`).
+A new customer owes six months of it, and the first year on the fixed card (`minimum_fee`, [the
+pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). It is read off the
+residential section: since September 2026 the dynamic file holds the professional card too,
+whose clause is for a year.
 
 `_FEE_RE` allows the rest of the number's line and at most one newline before the unit.
 The dynamic card prints the row as three clean lines, but the variable card wraps a

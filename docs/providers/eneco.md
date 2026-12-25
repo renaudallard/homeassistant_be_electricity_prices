@@ -366,6 +366,13 @@ values from `test_fix_extracts_energy_block` (`tests/test_eneco.py`):
 `single = 0.1865`, `peak = 0.2055`, `offpeak = 0.1699`, `exclusive_night = 0.1699`,
 `yearly_fixed_fee = 65.0`.
 
+Every card says of the yearly fee that it is "forfaitair en integraal verschuldigd vanaf
+levering tenzij de wetgeving beperkingen oplegt", and names no term. `_minimum_fee`
+(`eneco.py`) reads it as Eneco's page on its prices explains it: a new customer who leaves
+owes the first year of a fixed product and six months of any other, the most the law lets a
+variable contract charge (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+
 Variable (`_extract_variable`) anchors the yearly fee on the `(€/jaar)` header and
 the `Geschatte jaarprijs` row rather than counting newlines. The comment records
 the reason (`eneco.py`): a single extra header line on a future card broke

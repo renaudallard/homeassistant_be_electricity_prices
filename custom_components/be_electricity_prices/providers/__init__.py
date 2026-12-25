@@ -41,6 +41,7 @@ from ..const import (
     CONF_QUARTER_HOURLY,
     CONF_SUPPLIER,
     SUPPLIER_CUSTOM,
+    SUPPLIER_SOCIAL,
 )
 from ._moved import with_moved_fallbacks
 from ._rates import (
@@ -79,6 +80,7 @@ from .frank import EXTRACTOR as _FRANK
 from .luminus import EXTRACTOR as _LUMINUS
 from .mega import EXTRACTOR as _MEGA
 from .octaplus import EXTRACTOR as _OCTAPLUS
+from .social import CONTRACT_OTHER
 from .social import EXTRACTOR as _SOCIAL
 from .totalenergies import EXTRACTOR as _TOTALENERGIES
 from .trevion import EXTRACTOR as _TREVION
@@ -232,6 +234,15 @@ def renewal_credit_from(supplier_id: str | None, contract_id: str | None) -> dat
     gives."""
     contract = _contract(supplier_id, contract_id)
     return date.max if contract is None else contract.renewal_credit_from
+
+
+def supplies_social(supplier_id: str | None, contract_id: str | None) -> bool:
+    """Whether ``contract_id`` is the social tariff as a household that
+    ``supplier_id`` supplies has it: the one naming that supplier, or, for a
+    supplier none names, the one for the others."""
+    own = f"{SUPPLIER_SOCIAL}_{supplier_id}"
+    named = _contract(SUPPLIER_SOCIAL, own) is not None
+    return contract_id == (own if named else CONTRACT_OTHER)
 
 
 def _contract(supplier_id: str | None, contract_id: str | None) -> Contract | None:

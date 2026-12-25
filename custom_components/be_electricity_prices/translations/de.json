@@ -360,7 +360,7 @@
       },
       "switch": {
         "title": "Lieferantenwechsel erfassen",
-        "description": "Im Laufe des Jahres den Lieferanten gewechselt? Geben Sie den ersten Liefertag des neuen Vertrags an. Ihre aktuellen Einstellungen bleiben als der Vertrag erhalten, den Sie bis zum Vortag hatten, und die folgenden Schritte richten den neuen ein, ausgehend von Ihren jetzigen Einstellungen. Die Kosten dieses Jahres rechnen dann jeden Vertrag nach seinen eigenen Tarifkarten für seine eigenen Tage ab. In der Wallonie verrechnet im Kompensationsregime jeder Vertrag seine eigene Einspeisung, wie es der Regulator bei einem Wechsel im Laufe des Jahres vorsieht.",
+        "description": "Im Laufe des Jahres den Lieferanten gewechselt? Geben Sie den ersten Liefertag des neuen Vertrags an. Ihre aktuellen Einstellungen bleiben als der Vertrag erhalten, den Sie bis zum Vortag hatten, und die folgenden Schritte richten den neuen ein, ausgehend von Ihren jetzigen Einstellungen. Die Kosten dieses Jahres rechnen dann jeden Vertrag nach seinen eigenen Tarifkarten für seine eigenen Tage ab. Verlangt die Tarifkarte des Vertrags, den Sie verlassen, bei vorzeitigem Ausstieg einen Mindestbetrag der jährlichen Grundgebühr, wird der Rest davon am letzten Tag berechnet, sofern der Beginn dieses Vertrags eingetragen ist. In der Wallonie verrechnet im Kompensationsregime jeder Vertrag seine eigene Einspeisung, wie es der Regulator bei einem Wechsel im Laufe des Jahres vorsieht.",
         "data": {
           "switch_date": "Erster Tag mit dem neuen Vertrag",
           "direct_debit": "Den Vertrag, den ich verlasse, habe ich per Lastschrift bezahlt"

@@ -76,6 +76,11 @@ comparison.
 | Smart Plus | `(Belpex_RLP × 1,1) + € 19/MWh` | `(Belpex_SPP × 1) + € -20/MWh` | € 130/jaar |
 | Smart Plus, January and February 2026 | `(Belpex_RLP x 1,037) + €12,21/MWh` | `(Belpex_SPP x 1) + €-20/MWh` | €130 |
 
+A contract ended in its first six months owes six months of the standing charge, counted
+from the day the household became a customer on Flex Online's and Smart Plus's cards up to October 2026
+(`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+
 The cards since September 2026 say the formula stays as it is for the
 contract's year ("De prijsformule blijft gedurende deze termijn
 ongewijzigd"), so an entry with a signing month is billed its signing card's
@@ -195,8 +200,6 @@ figures as the later cards.
 ## Not modelled
 
 - Energiedelen, € 100 a year, billed only to a connection sharing energy.
-- Ending a contract in its first six months owes six months of the standing
-  charge.
 - A digital meter that does not communicate is billed the classic meter's
   network tariffs, and Dynamisch without SMR3 may be moved to a variable
   product: both are the entry's own setup to describe.

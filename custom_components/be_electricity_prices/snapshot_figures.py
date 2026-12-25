@@ -100,8 +100,8 @@ _FIGURE_BOUNDS = {
         ),
         _MAX_QUANTITY,
     ),
-    # The waits, in months: a date is counted on from each.
-    **dict.fromkeys(("welcome_credit_after_months", "after_months"), 600.0),
+    # The waits and the terms, in months: a date is counted on from each.
+    **dict.fromkeys(("welcome_credit_after_months", "after_months", "months"), 600.0),
 }
 
 
@@ -150,6 +150,8 @@ def _check_figures(snap: SupplierSnapshot) -> None:
     if snap.injection is not None:
         parts.append(snap.injection)
     parts.extend(snap.loyalty_discounts)
+    if snap.minimum_fee is not None:
+        parts.append(snap.minimum_fee)
     for part in parts:
         for name, optional in _figure_fields(type(part)):
             value = getattr(part, name)

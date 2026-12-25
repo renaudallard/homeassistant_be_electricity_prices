@@ -116,6 +116,7 @@ from ._energyknights_formulas import (
     _misstated_unit,
 )
 from ._energyknights_overlays import _NUM, _extract_dsos, _extract_taxes
+from ._minimum_fee import minimum_fee
 from ._parse import (
     parse_sign,
     require_every_area,
@@ -618,6 +619,7 @@ def parse_snapshot(
             publication_label=_publication_label(text),
             valid_until=parse_valid_until(text),
             injection=_extract_injection(text, contract),
+            minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),
     )

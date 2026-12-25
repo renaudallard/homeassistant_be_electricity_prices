@@ -180,6 +180,7 @@ async def _ytd_static_fees(
     meter: MeterType | None = None,
     cached_only: bool = False,
     snapshot_raw: SupplierSnapshot | None = None,
+    owed_share: float = 0.0,
 ) -> _StaticFees:
     """Pro-rated YTD total of yearly_fixed_fee + 12*energy_fund using each
     month's archived snapshot.
@@ -200,9 +201,13 @@ async def _ytd_static_fees(
     Brussels OSP fee. A welcome credit may come off the standing charge and
     off none of the other three, so it needs them told apart; the same walk
     answers both rather than a second one drifting from this.
+
+    ``owed_share`` is the part of a year of that charge a contract left early
+    owes beside its days (``fees.minimum_fee_share``), at its last month's.
     """
     total = 0.0
     supplier_fee = 0.0
+    yearly = 0.0
     for_meter = meter or entry.data.get(CONF_METER, METER_MONO)
     async for snap_m, month_first, _, days_in_ytd in _walk_ytd_months(
         hass,
@@ -218,10 +223,10 @@ async def _ytd_static_fees(
     ):
         share = days_in_ytd / days_in_year(month_first.year)
         total += _annual_static_fees(snap_m, for_meter, entry, day=month_first) * share
-        supplier_fee += (
-            float(yearly_fixed_fee_for_meter(snap_m.energy, for_meter) or 0.0) * share
-        )
-    return _StaticFees(total, supplier_fee)
+        yearly = float(yearly_fixed_fee_for_meter(snap_m.energy, for_meter) or 0.0)
+        supplier_fee += yearly * share
+    owed = yearly * owed_share
+    return _StaticFees(total + owed, supplier_fee + owed)
 
 
 async def _ytd_prosumer(

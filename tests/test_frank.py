@@ -1013,7 +1013,8 @@ async def test_a_waived_subscription_is_billed_and_credited_back(
     """The November 2026 JN card prints "Abonnementskost (EUR/maand) 0,00*",
     waived for a contract's first twelve months, after which the October
     card's 2,33 applies. An entry is billed 27,96 a year, and a contract
-    signed on the card is credited the same amount over its first year."""
+    signed on the card is credited the same amount over its first year. The
+    six months it asks of who leaves early are six of those it waives."""
     from custom_components.be_electricity_prices.const import WELCOME_CREDIT_PRO_RATA
 
     printed = parse_snapshot(
@@ -1021,12 +1022,14 @@ async def test_a_waived_subscription_is_billed_and_credited_back(
     )
     assert printed.energy.yearly_fixed_fee == 0.0
     assert printed.welcome_credit_eur is None
+    assert printed.minimum_fee is not None
     resolve = _served_jn(monkeypatch, _jn_nov_text())
     for _ in range(2):
         snap = await frank.fetch(None, "frank_dynamic_jn", REGION_FLANDERS)  # type: ignore[arg-type]
         assert snap.energy.yearly_fixed_fee == pytest.approx(27.96)
         assert snap.welcome_credit_eur == pytest.approx(27.96)
         assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
+        assert snap.minimum_fee is None
     # The named card is read once: its subscription does not change.
     assert [call.kwargs.get("target_month") for call in resolve.call_args_list] == [
         None,

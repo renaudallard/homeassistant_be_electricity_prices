@@ -316,6 +316,26 @@ class LoyaltyDiscount:
 
 
 @dataclass(frozen=True, kw_only=True)
+class MinimumFee:
+    """The standing charge a card has a customer who leaves early pay, whatever
+    the days supplied: OCTA+'s "sauf si le contrat prend fin endeans les 6
+    premiers mois qui suivent son commencement, auquel cas la redevance est
+    facturee pour une periode de 6 mois"."""
+
+    # The months of it that are owed once supply began.
+    months: int
+    # From every anniversary again: Mega's "payee par annee de contrat
+    # entamee".
+    each_year: bool = False
+    # Counted from the household's first contract with the supplier, "dat men
+    # klant is" at energie.be, and not from the start of this one.
+    new_customer: bool = False
+    # Owed for another product of the supplier too: Elegant's "eveneens
+    # verschuldigd indien de Klant een nieuwe overeenkomst aangaat bij Elegant".
+    on_change: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
 class SupplierSnapshot:
     """Everything extracted from one supplier's tariff card.
 
@@ -538,6 +558,9 @@ class SupplierSnapshot:
     # ComfyFlex+. Empty on every other card. Who it is owed to is a fact about
     # the entry, which ``entry_answers.resolve_loyalty`` settles.
     loyalty_discounts: tuple[LoyaltyDiscount, ...] = ()
+    # What a customer who leaves early owes of the standing charge
+    # (``fees.minimum_fee_share``), None where the card bills it by the day.
+    minimum_fee: MinimumFee | None = None
     # The year of the network tariffs the card prints, where its reader knows
     # it is an earlier one than the card's own: Belvus's cards of January to
     # April 2026 print Fluvius's 2025 table. A month of a later year is billed

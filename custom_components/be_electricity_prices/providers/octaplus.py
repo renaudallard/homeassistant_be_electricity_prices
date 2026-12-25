@@ -59,6 +59,7 @@ from ..const import (
     WELCOME_CREDIT_ANNIVERSARY,
     WELCOME_CREDIT_PRO_RATA,
 )
+from ._minimum_fee import minimum_fee
 from ._octaplus_formulas import (
     _RLP_IMPACT_RES,
     _RLP_METER_RES,
@@ -517,6 +518,7 @@ def parse_snapshot(
             if credit_note is not None
             else WELCOME_CREDIT_PRO_RATA
         ),
+        minimum_fee=minimum_fee(text),
     )
 
 

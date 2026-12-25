@@ -68,6 +68,7 @@ from .const import (
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
     CONF_KEYLESS_SPOTS,
+    CONF_LEFT_FOR,
     CONF_LEFT_ON,
     CONF_PREVIOUS_CONTRACTS,
     CONF_REGION,
@@ -78,6 +79,7 @@ from .const import (
     SOLAR_REGIME_COMPENSATION,
     SOLAR_REGIME_INJECTION,
     SPOT_PRICED_CONTRACT_KINDS,
+    SUPPLIER_SOCIAL,
 )
 from .coordinator_profiles import month_index_weights
 from .energy_meters import (
@@ -100,7 +102,7 @@ from .providers.base import (
     ExtractorError,
 )
 from .signing_card import signing_card_not_read
-from .signing_month import signing_month_of
+from .signing_month import signing_month_of, social_kept
 from .snapshot_resolve import (
     analog_meter,
     ensure_custom_network,
@@ -269,19 +271,24 @@ def recorded_contracts(data: Mapping[str, Any]) -> list[tuple[date, Mapping[str,
 
 
 def renewed_contracts(
-    settings: Mapping[str, Any], records: list[tuple[date, Mapping[str, Any]]]
+    settings: Mapping[str, Any],
+    records: list[tuple[date, Mapping[str, Any]]],
+    same: tuple[str, ...] = (CONF_SUPPLIER, CONF_CONTRACT),
 ) -> list[tuple[date, Mapping[str, Any]]]:
     """The last of ``records`` that the contract in ``settings`` renews, oldest
-    first: the same product, each taken over on the day it ended."""
+    first: the same product, each taken over on the day it ended. Or, with the
+    supplier alone in ``same``, those held with its supplier without a break:
+    a spell on the social tariff it supplied is none."""
     out: list[tuple[date, Mapping[str, Any]]] = []
+    began = settings.get(CONF_CONTRACT_START_DATE)
     for until, before in reversed(records):
-        if settings.get(CONF_CONTRACT_START_DATE) != until.isoformat() or any(
-            settings.get(key) != before.get(key)
-            for key in (CONF_SUPPLIER, CONF_CONTRACT)
+        if began != until.isoformat() or not (
+            all(settings.get(key) == before.get(key) for key in same)
+            or (CONF_CONTRACT not in same and social_kept(settings, before))
         ):
             break
         out.insert(0, (until, before))
-        settings = before
+        began = before.get(CONF_CONTRACT_START_DATE)
     return out
 
 
@@ -289,12 +296,18 @@ def records_behind(
     settings: Mapping[str, Any], records: list[tuple[date, Mapping[str, Any]]]
 ) -> list[dict[str, Any]]:
     """Those of ``records``, as the entry keeps them, that decide what the
-    contract in ``settings`` is owed: the switch it began with, since one signed
-    with the supplier it left earns no new customer's credit, and every contract
-    it renews, since a customer's years count from the first of them."""
+    contract in ``settings`` is owed, and owes: the switch it began with, since
+    one signed with the supplier it left earns no new customer's credit, and
+    every contract held with its supplier until then, since a customer's months
+    and years count from the first of them. All of them on the social tariff,
+    which the supplier of the contract before it may take the household back
+    from."""
+    if settings.get(CONF_SUPPLIER) == SUPPLIER_SOCIAL:
+        behind = records
+    else:
+        behind = renewed_contracts(settings, records, (CONF_SUPPLIER,)) or records[-1:]
     return [
-        {"until": until.isoformat(), "data": dict(before)}
-        for until, before in renewed_contracts(settings, records) or records[-1:]
+        {"until": until.isoformat(), "data": dict(before)} for until, before in behind
     ]
 
 
@@ -376,6 +389,16 @@ def _unasked_facts(
     return filled | replaced_meter_facts(settings, data)
 
 
+def _left_for(settings: Mapping[str, Any], following: Mapping[str, Any]) -> str | None:
+    """The supplier the contract in ``settings`` was left for: the social
+    tariff only where its own supplier supplies that, "another supplier" where
+    it does not."""
+    supplier: str | None = following.get(CONF_SUPPLIER)
+    if supplier == SUPPLIER_SOCIAL and not social_kept(settings, following):
+        return following.get(CONF_CONTRACT)
+    return supplier
+
+
 def previous_periods(
     data: Mapping[str, Any], window_start: date, today: date
 ) -> list[ContractPeriod]:
@@ -410,13 +433,15 @@ def previous_periods(
     first = max([window_start, *(min(own, until) for until, _, own in records)])
     periods: list[ContractPeriod] = []
     before: list[tuple[date, Mapping[str, Any]]] = []
-    for until, settings, own in records:
+    after = [*(settings for _, settings, _ in records[1:]), data]
+    for (until, settings, own), following in zip(records, after, strict=False):
         begins = max(first, own)
         last = min(until - timedelta(days=1), today)
         if last >= begins:
             facts = {
                 **_with_household_facts(settings, data),
                 CONF_LEFT_ON: until.isoformat(),
+                CONF_LEFT_FOR: _left_for(settings, following),
             }
             # The switches behind it, which its own copy does not hold.
             if before:
@@ -454,13 +479,19 @@ def periods_key(periods: list[ContractPeriod]) -> str:
     stored under another key is never served for these periods. ``CONF_LEFT_ON``
     is no setting and follows from a period's end: in the key, it had the year
     read unknown after an upgrade until each contract left was priced again.
+    ``CONF_LEFT_FOR`` stays out for the same reason: a supplier corrected
+    afterwards reaches the contract before it with the next day's pricing.
     """
     blob = json.dumps(
         [
             [
                 p.start.isoformat(),
                 p.end.isoformat(),
-                {k: v for k, v in p.data.items() if k != CONF_LEFT_ON},
+                {
+                    k: v
+                    for k, v in p.data.items()
+                    if k not in (CONF_LEFT_ON, CONF_LEFT_FOR)
+                },
             ]
             for p in periods
         ],

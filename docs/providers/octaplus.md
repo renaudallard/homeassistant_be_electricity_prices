@@ -206,7 +206,10 @@ unit tests. It dispatches by `contract.kind` and by region. Fields pulled:
 `_extract_yearly_fee` always runs first and matches `Redevance
 fixe (€/an) <value>` (illustrative ~65 EUR/year per the comment and
 `test_fixed_wallonia_extracts_meter_rates`). A miss raises rather than defaulting
-to 0, so a layout drift surfaces instead of silently dropping the annual fee.
+to 0, so a layout drift surfaces instead of silently dropping the annual fee. The
+fixed cards bill it "par année entamée", owed on a change of tariff too, and the
+others for the first six months at least (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
 
 By kind:
 

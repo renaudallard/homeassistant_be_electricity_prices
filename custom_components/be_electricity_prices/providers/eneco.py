@@ -96,6 +96,7 @@ from ._validity import (
 from ._vat_basis import vat_basis
 from .base import (
     ExtractorError,
+    MinimumFee,
     SupplierExtractor,
     SupplierSnapshot,
     no_card_listed,
@@ -563,7 +564,23 @@ def parse_snapshot(
         publication_label=_extract_publication_month(text),
         valid_until=parse_valid_until(text),
         injection=_extract_injection(text, contract_id),
+        minimum_fee=_minimum_fee(text, energy),
     )
+
+
+# "Deze vaste vergoeding is forfaitair en integraal verschuldigd vanaf levering
+# tenzij de wetgeving beperkingen oplegt of anders bepaalt."
+_WHOLE_FEE_RE = re.compile(r"integraal\s+verschuldigd\s+vanaf\s+levering", re.I)
+
+
+def _minimum_fee(text: str, energy: EnergyRates) -> MinimumFee | None:
+    """What the clause above has a new customer who leaves early pay: the
+    first year of a fixed product, and six months of any other, all the law
+    lets a variable contract charge, as Eneco's page on its prices puts it."""
+    if _WHOLE_FEE_RE.search(text) is None:
+        return None
+    months = 12 if isinstance(energy, FixedRates) else 6
+    return MinimumFee(months=months, new_customer=True)
 
 
 def _extract_publication_month(text: str) -> str:

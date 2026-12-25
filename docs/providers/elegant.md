@@ -109,8 +109,12 @@ formulas give back every printed rate to the cent it is printed to (19,87,
 
 Zeker & Vast prints the same row with no formula behind it, which is read as a
 `FixedRates` leg. The fixed fee is 75 EUR/yr on the variable cards and 120 on
-Zeker & Vast. The "Energiedelen" fee (75 EUR/yr) applies only to energy sharing
-and is not read.
+Zeker & Vast. A customer who leaves early owes six months of it on the variable
+cards and twelve on Zeker & Vast (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)), the twelve
+for another contract with Elegant too: "eveneens verschuldigd indien de Klant een
+nieuwe overeenkomst aangaat bij Elegant". The
+"Energiedelen" fee (75 EUR/yr) applies only to energy sharing and is not read.
 
 ## Feed-in
 

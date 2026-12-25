@@ -360,7 +360,7 @@
       },
       "switch": {
         "title": "Record a supplier switch",
-        "description": "Changed supplier during the year? Enter the first day the new contract supplied you. Your current settings are kept as the contract you held until the day before, and the next steps set up the new one, starting from what you have now. The year-to-date cost then bills each contract on its own tariff cards for its own days. In Wallonia under the compensation regime, each contract nets its own injection, as the regulator rules for a switch during the year.",
+        "description": "Changed supplier during the year? Enter the first day the new contract supplied you. Your current settings are kept as the contract you held until the day before, and the next steps set up the new one, starting from what you have now. The year-to-date cost then bills each contract on its own tariff cards for its own days. Where the card of the contract you leave asks whoever leaves early for a minimum of its yearly standing charge, the rest of it is billed on its last day, provided its start date is filled in. In Wallonia under the compensation regime, each contract nets its own injection, as the regulator rules for a switch during the year.",
         "data": {
           "switch_date": "First day with the new contract",
           "direct_debit": "I paid the contract I am leaving by direct debit"

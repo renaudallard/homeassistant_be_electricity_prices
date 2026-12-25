@@ -55,6 +55,7 @@ from .providers._rates import (
 from .providers.base import (
     DsoOverlay,
     LoyaltyDiscount,
+    MinimumFee,
     SupplierSnapshot,
     TaxOverlay,
 )
@@ -560,7 +561,9 @@ class _MigratingStore(Store[dict[str, Any]]):
 # v103: Luminus's Comfy, Comfy+, ComfyFlex and ComfyFlex+ cards carry what they
 # take off the energy cost of a customer they keep (loyalty_discounts), which a
 # v102 row cannot.
-_SNAPSHOT_SCHEMA_VERSION = 103
+# v104: twelve suppliers' cards carry what a customer who leaves early owes of
+# their standing charge (minimum_fee), which a v103 row bills by the day.
+_SNAPSHOT_SCHEMA_VERSION = 104
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
@@ -809,6 +812,7 @@ def _snapshot_to_dict(
         "welcome_credit_new_customers": snap.welcome_credit_new_customers,
         "network_year": snap.network_year,
         "loyalty_discounts": [held.__dict__ for held in snap.loyalty_discounts],
+        "minimum_fee": snap.minimum_fee and snap.minimum_fee.__dict__,
     }
 
 
@@ -927,6 +931,18 @@ def _snapshot_from_dict(
             )
             for held in data.get("loyalty_discounts") or ()
         ),
+        minimum_fee=_minimum_fee(data.get("minimum_fee")),
+    )
+
+
+def _minimum_fee(held: dict[str, Any] | None) -> MinimumFee | None:
+    if not held:
+        return None
+    return MinimumFee(
+        months=int(held["months"]),
+        each_year=bool(held.get("each_year")),
+        new_customer=bool(held.get("new_customer")),
+        on_change=bool(held.get("on_change")),
     )
 
 

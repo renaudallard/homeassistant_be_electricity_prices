@@ -546,7 +546,11 @@ Bolt's price model has two convention quirks the parser normalizes:
    (a silent miss would undercount the bill by roughly 130 EUR/year, illustrative from the
    docstring). The decimal portion is optional so a future round fee like `€ 11 / mois` still
    parses. `test_fix_yearly_fee_is_monthly_x_12` (`tests/test_bolt.py`) asserts `10.99 * 12`
-   (illustrative).
+   (illustrative). The fixed cards charge a customer who leaves in the first year the whole of
+   it (`minimum_fee`, [the pricing
+   model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)): "les frais de plateforme
+   mensuels pour l'année entière doivent être payés", of which the column beside it leaves
+   only the last words in one piece. The variable ones are left free of charge.
 
 2. **`Prix mensuel` is the price a fixed card bills, and a variable card's last closed quarter.**
    On a variable card it is the formula at the index of the quarter before (see

@@ -360,7 +360,7 @@
       },
       "switch": {
         "title": "Leverancierswissel registreren",
-        "description": "In de loop van het jaar van leverancier gewisseld? Geef de eerste leveringsdag van het nieuwe contract op. Je huidige instellingen blijven bewaard als het contract dat je tot de dag ervoor had, en de volgende stappen stellen het nieuwe in, vertrekkend van wat je nu hebt. De kost sinds het begin van het jaar rekent dan elk contract af op zijn eigen tariefkaarten voor zijn eigen dagen. In Wallonië onder het compensatiestelsel verrekent elk contract zijn eigen injectie, zoals de regulator bepaalt bij een wissel in de loop van het jaar.",
+        "description": "In de loop van het jaar van leverancier gewisseld? Geef de eerste leveringsdag van het nieuwe contract op. Je huidige instellingen blijven bewaard als het contract dat je tot de dag ervoor had, en de volgende stappen stellen het nieuwe in, vertrekkend van wat je nu hebt. De kost sinds het begin van het jaar rekent dan elk contract af op zijn eigen tariefkaarten voor zijn eigen dagen. Vraagt de tariefkaart van het contract dat je verlaat bij vroegtijdig vertrek een minimum van de jaarlijkse vaste vergoeding, dan wordt de rest daarvan op de laatste dag aangerekend, op voorwaarde dat de startdatum van dat contract is ingevuld. In Wallonië onder het compensatiestelsel verrekent elk contract zijn eigen injectie, zoals de regulator bepaalt bij een wissel in de loop van het jaar.",
         "data": {
           "switch_date": "Eerste dag met het nieuwe contract",
           "direct_debit": "Ik betaalde het contract dat ik verlaat via domiciliëring"

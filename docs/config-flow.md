@@ -857,8 +857,10 @@ it began (`switch_date_outside_year`, `switch_date_before_last`,
 they stand>}` to `CONF_PREVIOUS_CONTRACTS`, dropping the records of earlier years
 but those the contract held into this year depends on (`records_behind`,
 `contract_periods.py`): the last, which says who supplied the household before
-it, or every contract it renews (`renewed_contracts`), since a loyalty discount
-counts from the first of them. It moves `CONF_CONTRACT_START_DATE` to the switch date and pops what
+it, or every contract held with its supplier until then (`renewed_contracts`), since
+a loyalty discount counts from the first it renews and a new customer's months from
+the first of all. On the social tariff every record is kept, for the day the household
+goes back to its supplier's own products. It moves `CONF_CONTRACT_START_DATE` to the switch date and pops what
 belonged to the old contract: its tariff card month, the signing-day box
 (`CONF_SIGNED_ON_CARD_DATE`), a typed signing rate (`_MANUAL_RATE_KEYS`), its end
 date and `CONF_YTD_FROM_CONTRACT_START`, which

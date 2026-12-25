@@ -71,6 +71,7 @@ from ..const import (
 from ._energiebe_overlays import _extract_dsos, _extract_taxes
 from ._energiebe_row import PriceRow, price_row, price_row_by_position
 from ._links import on_hosts
+from ._minimum_fee import minimum_fee
 from ._parse import (
     SIGN_CHARS,
     parse_sign,
@@ -657,6 +658,7 @@ def parse_snapshot(
         publication_label=publication_label or _publication_label(section),
         valid_until=parse_valid_until(section),
         injection=injection,
+        minimum_fee=minimum_fee(formulas),
     )
 
 

@@ -128,8 +128,8 @@ per day of the month. Read as printed, VAT included, times twelve: 63,60 and
 95,40 EUR a year. Both are a round 5,00 and 7,50 before VAT, and the gas card
 prints the same €5,3 under the same statement. On the Dynamic card the figure
 sits on the line above its label, so it is read by its unit (`/maand/EAN`).
-Ending the contract in its first six months owes the fee to the sixth month,
-which is not modelled.
+Ending the contract in its first six months owes the fee to the sixth month
+(`minimum_fee`, [the pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
 
 ## Network and taxes
 

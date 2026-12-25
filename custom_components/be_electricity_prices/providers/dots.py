@@ -78,6 +78,7 @@ from yarl import URL
 
 from ..const import FLUVIUS_CARD_LABELS, REGION_FLANDERS
 from ._links import on_page_site
+from ._minimum_fee import minimum_fee
 from ._parse import (
     LINE_BREAK,
     SIGN_CHARS,
@@ -290,6 +291,7 @@ def parse_snapshot(
             publication_label=f"{NL_MONTHS[month.month - 1]} {month.year}",
             valid_until=end_of_month(month.year, month.month),
             green_option_eur_per_kwh=_green_option(text),
+            minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),
     )

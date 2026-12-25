@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from calendar import isleap
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -42,13 +42,16 @@ from homeassistant.config_entries import ConfigEntry
 from .annual_volume import entry_annual_kwh
 from .const import (
     CONF_CONNECTION_KVA_TIER,
+    CONF_CONTRACT,
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
+    CONF_LEFT_FOR,
     CONF_METER,
     CONF_REGION,
     CONF_SOLAR_KVA,
     CONF_SOLAR_REGIME,
+    CONF_SUPPLIER,
     CONNECTION_KVA_TIERS_ABOVE_13,
     DEFAULT_CONNECTION_KVA_TIER,
     DSO_MODE_IMPACT,
@@ -64,11 +67,24 @@ from .pricing import (
     MeterType,
     yearly_fixed_fee_for_meter,
 )
+from .providers import is_professional
 from .providers.base import (
     DsoOverlay,
     SupplierSnapshot,
 )
+from .signing_month import (
+    contract_since,
+    customer_since,
+    lump_due_by,
+    signing_month_of,
+)
 from .snapshot_resolve import analog_meter
+from .welcome_credit import _months_after
+
+# A household's contract signed from this day on may only be billed its
+# standing charge by the day until it ends, whatever its card says: article
+# 20bis of the law of 29 April 1999, as the law of 12 July 2026 replaced it.
+_FEE_BY_THE_DAY_FROM = date(2027, 1, 1)
 
 
 def bills_capacity(data: Mapping[str, Any]) -> bool:
@@ -386,6 +402,63 @@ def _annual_static_fees(
         + fixed_term
         + _brussels_osp_fee(overlay, entry)
     )
+
+
+def _anniversary(since: date, years: int) -> date:
+    """The day a contract year begins ``years`` after ``since``: 1 March for one
+    from 29 February, whose year is complete on the evening of the 28th."""
+    day = _months_after(since, 12 * years)
+    return day if day.day == since.day else day + timedelta(days=1)
+
+
+def minimum_fee_share(
+    entry: ConfigEntry, end: date, signing: SupplierSnapshot
+) -> float:
+    """The share of a year's standing charge that a contract left at the end of
+    ``end`` owes beside the days it ran, by its ``signing`` card
+    (``MinimumFee``). 0.0 for one still held, or held past that term.
+
+    The term counts from the day the household took the product, or came to the
+    supplier where the card counts from that. Leaving for another product of the
+    supplier owes it where the card says so. A contract year counts from a
+    renewal too: OCTA+'s begins "lors de l'entree en application de cette carte
+    tarifaire".
+    """
+    owed = signing.minimum_fee
+    data = entry.data
+    supplier, left_for = data.get(CONF_SUPPLIER), data.get(CONF_LEFT_FOR)
+    if (
+        owed is None
+        # Another contract's card, standing in for one no archive holds.
+        or (signing.supplier, signing.contract) != (supplier, data.get(CONF_CONTRACT))
+        or lump_due_by(entry, end) == end
+        or (left_for == supplier and not owed.on_change)
+    ):
+        return 0.0
+    signed = signing_month_of(data)
+    if owed.each_year:
+        since = contract_since(entry)
+    elif owed.new_customer:
+        since = customer_since(entry)
+    else:
+        since = customer_since(entry, CONF_CONTRACT)
+    if signed is None or since is None or since > end:
+        return 0.0
+    if signed >= _FEE_BY_THE_DAY_FROM and not is_professional(
+        supplier, data.get(CONF_CONTRACT)
+    ):
+        return 0.0
+    if owed.each_year:
+        years = end.year - since.year
+        since = max(
+            began
+            for began in (_anniversary(since, n) for n in (years - 1, years))
+            if began <= end
+        )
+    if _months_after(since, owed.months) <= end + timedelta(days=1):
+        return 0.0
+    ran = (since + timedelta(days=n) for n in range((end - since).days + 1))
+    return max(owed.months / 12 - sum(1 / days_in_year(d.year) for d in ran), 0.0)
 
 
 def _dso_prosumer_monthly_fee(overlay: DsoOverlay | None, kva: float) -> float:

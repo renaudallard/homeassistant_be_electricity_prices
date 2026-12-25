@@ -360,7 +360,7 @@
       },
       "switch": {
         "title": "Enregistrer un changement de fournisseur",
-        "description": "Vous avez changé de fournisseur en cours d'année ? Indiquez le premier jour de fourniture du nouveau contrat. Vos paramètres actuels sont conservés comme le contrat détenu jusqu'à la veille, et les étapes suivantes configurent le nouveau à partir de ceux-ci. Le coût depuis le début de l'année facture alors chaque contrat sur ses propres cartes tarifaires pour ses propres jours. En Wallonie, sous le régime de compensation, chaque contrat compense sa propre injection, comme le prévoit le régulateur en cas de changement en cours d'année.",
+        "description": "Vous avez changé de fournisseur en cours d'année ? Indiquez le premier jour de fourniture du nouveau contrat. Vos paramètres actuels sont conservés comme le contrat détenu jusqu'à la veille, et les étapes suivantes configurent le nouveau à partir de ceux-ci. Le coût depuis le début de l'année facture alors chaque contrat sur ses propres cartes tarifaires pour ses propres jours. Si la carte tarifaire du contrat que vous quittez exige, en cas de départ anticipé, un minimum de la redevance fixe annuelle, le reste en est facturé le dernier jour, à condition que la date de début de ce contrat soit renseignée. En Wallonie, sous le régime de compensation, chaque contrat compense sa propre injection, comme le prévoit le régulateur en cas de changement en cours d'année.",
         "data": {
           "switch_date": "Premier jour avec le nouveau contrat",
           "direct_debit": "Je payais le contrat que je quitte par domiciliation"

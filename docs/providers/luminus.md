@@ -799,6 +799,12 @@ not a fee-free contract; the comment notes dropping this would silently lose
 ~70 EUR/year from the user's annual estimate). Illustrative: ~65 EUR static,
 ~75 EUR dynamic.
 
+A customer who leaves early owes the first year's fee on the fixed cards and half
+of it, within the first six months, on the others (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). The
+Dynamic card says "résilié prématurément par Luminus" where its Dutch edition
+says "bij Luminus": it is the customer's leaving on both.
+
 `_extract_excl_night_fee` (`_luminus_cards.py`) reads the third column of the
 `Redevance fixe` row on static/variable cards (`mono | bi | exclusif nuit`, e.g.
 `65,00 65,00 -`). A `-` means the exclusive-night circuit carries no separate

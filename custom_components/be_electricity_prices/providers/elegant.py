@@ -80,6 +80,7 @@ import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import DSO_FLUVIUS_INTERGEM, FLUVIUS_CARD_LABELS, REGION_FLANDERS
+from ._minimum_fee import minimum_fee
 from ._parse import (
     BRACKETED_UNIT,
     SIGN_CHARS,
@@ -724,6 +725,7 @@ def parse_snapshot(
             supplier_prosumer_eur_per_kva_year=(
                 to_float(forfait.group(1)) * 12.0 if forfait else None
             ),
+            minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),
         # The consumption formula carries its own "x 1,06".

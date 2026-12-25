@@ -256,8 +256,11 @@ Verwacht volgens methode VNR voor november 2026 (EURct/kWh)  8,2277
   VAT-exempt, and the sign is kept. Up to February 2025 the cards credited the feed-in
   per hour, "(0,1 x BELPEX per uur -1,150)", the dynamic wording, which
   `_extract_injection` reads as the hourly shape.
-- **Not modelled.** HV, JN and Plus bill six months' subscription when a contract ends
-  in its first six months. The November 2026 cards charge "Forfait zonnepanelen voor
+- **Left early.** HV, JN, Plus and VT, and Dynamisch Korting from September 2026, bill six
+  months' subscription when a contract ends in its first six months (`minimum_fee`, [the
+  pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). A
+  subscription waived for the first year is not owed either.
+- **Not modelled.** The November 2026 cards charge "Forfait zonnepanelen voor
   aansluitingen met analoge meter: 6,50 EUR/kVA/maand", which applies to a Flemish
   connection with a meter that runs backwards; the integration bills a supplier's solar
   forfait on the Walloon compensation regime only, so it is not read.

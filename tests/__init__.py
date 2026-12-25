@@ -59,6 +59,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     LoyaltyDiscount,
+    MinimumFee,
     SupplierExtractor,
     SupplierSnapshot,
     TaxOverlay,
@@ -275,6 +276,7 @@ def make_snapshot(
     welcome_credit_excludes_night_meter: bool = False,
     welcome_credit_injection_eur_per_kwh: float | None = None,
     loyalty_discounts: tuple[LoyaltyDiscount, ...] = (),
+    minimum_fee: MinimumFee | None = None,
 ) -> SupplierSnapshot:
     """SupplierSnapshot with sensible defaults for tests.
 
@@ -312,6 +314,7 @@ def make_snapshot(
         welcome_credit_excludes_night_meter=welcome_credit_excludes_night_meter,
         welcome_credit_injection_eur_per_kwh=welcome_credit_injection_eur_per_kwh,
         loyalty_discounts=loyalty_discounts,
+        minimum_fee=minimum_fee,
     )
 
 

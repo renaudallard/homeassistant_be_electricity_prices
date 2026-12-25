@@ -146,6 +146,7 @@ machinery.
 | `tests/test_day_hours.py` | The Flemish day hours option (issue #131): the 06:00 to 21:00 schedule, the bill on both legs and the meter step that asks it |
 | `tests/test_compare_direct_debit.py` | Direct debit on the comparison pages |
 | `tests/test_green_option.py` | The green electricity option of the cards that price one: the readers, the setup step and its resolution |
+| `tests/test_minimum_fee.py` | The standing charge a contract left early still owes: the clause on a card of each supplier that has one, the share left by its term, whom it was left for and when it was signed, and the last bill holding it |
 | `tests/test_loyalty.py` | The loyalty discount of Luminus's Comfy cards: the reader on both wordings, who is owed it, its share by the day and over the year ahead, the notice asking how the household pays, and the projection and comparison page taking it off |
 | `tests/test_compare_own_contract.py` | Quoting the household's own contract on the comparison page |
 | `tests/test_compare_profiles.py` | The Synergrid curves a compared card's own index is weighted by: the entry's own, else the installation's, the nightly ranking's fetch, the `NO PROFILE` tag on a row priced without one, the `~` mark on a provisional price, the one line said instead of a tag when there is no day-ahead source, each caveat once on the one-off quote |

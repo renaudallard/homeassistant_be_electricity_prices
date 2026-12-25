@@ -102,6 +102,7 @@ from ..const import (
 )
 from ._frank_variable import require_formula_unit, variable_energy, variable_injection
 from ._links import on_hosts
+from ._minimum_fee import minimum_fee
 from ._parse import (
     LINE_BREAK,
     SIGN_CHARS,
@@ -521,6 +522,8 @@ async def _with_waived_fee(
         energy=replace(snap.energy, yearly_fixed_fee=yearly),
         welcome_credit_eur=yearly,
         welcome_credit_kind=WELCOME_CREDIT_PRO_RATA,
+        # The six months it asks of who leaves early are waived with the rest.
+        minimum_fee=None,
     )
 
 
@@ -625,6 +628,7 @@ def parse_snapshot(
             injection=injection,
             welcome_credit_eur=_welcome_credit(text),
             welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY,
+            minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),
         # Grossed by the multiplier its formula prints, not by this rate.

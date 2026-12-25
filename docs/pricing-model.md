@@ -1141,13 +1141,6 @@ grants 26,28, and capped a site exporting more than it used below its own energi
 It binds only on a very small connection: around 1.100 kWh a year against a 200 EUR
 credit.
 
-The standing charge a contract left early still owes is not billed. The cards of
-Luminus, TotalEnergies, OCTA+, energie.be, Mega, Elegant, Energy Knights, Frank,
-Belvus and Dots charge a minimum of six months or the whole first year, and
-`_ytd_static_fees` prorates every window by its days, a closed contract's
-included (`price_previous_periods`, `contract_periods.py`): after a switch it is 3 to
-83 EUR short of the final bill on a residential contract left after three months.
-
 The amount is read from the SIGNING month's card (`signing_month_snapshot`), because the
 credit belongs to the product version signed and EnergyVision moved its figure four times
 between March and September 2026. Until that card has been read, on the tick inside setup or
@@ -1234,6 +1227,57 @@ the cards up to September 2026 say).
 
 The price per kWh sensors stay as the card prints them, as they do under a welcome credit:
 the discount is one the invoice takes off.
+
+### The standing charge of a contract left early
+
+A standing charge is billed by the day, and the cards of twelve suppliers have a customer who
+leaves early pay more of it than its days (`SupplierSnapshot.minimum_fee`, read by
+`providers/_minimum_fee.py` and, for Eneco, `eneco.py`):
+
+| Owed | On |
+|---|---|
+| Six months of the contract | the variable and dynamic cards of Mega and OCTA+, Elegant's Flex and ComfortFlex, Energy Knights, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
+| A new customer's six months | the variable and dynamic cards of Luminus, TotalEnergies, Eneco and energie.be, Frank's HV, JN, Plus, VT and, since September 2026, Dynamisch Korting, and the older cards of Belvus and Mega |
+| The contract's first year | Elegant's Zeker & Vast |
+| A new customer's first year | the fixed cards of Luminus, TotalEnergies, Eneco, energie.be and Bolt |
+| Every contract year begun | Mega's fixed and professional cards and OCTA+'s fixed ones |
+
+`minimum_fee_share` (`fees.py`) turns that into a share of a year's charge: the months owed less
+the days run, each at the 365th or 366th it was billed at. `_ytd_static_fees` and the backfill
+(`_accrue_cost`) bill it on the contract's last day, at that month's charge, so it is in the
+year and the month the contract was left in, and a welcome credit held to what the contract
+charged counts it. A Mega Cosy Fixed at 145 EUR a year left after six months owes 73 EUR more
+than its days.
+
+- Only a contract a switch was recorded for owes it. `previous_periods` (`contract_periods.py`)
+  gives the settings it is priced on the day it was left (`CONF_LEFT_ON`) and the supplier it
+  was left for (`CONF_LEFT_FOR`), neither of them stored.
+- A new customer's term counts from the day the household came to the supplier, through every
+  contract it held there without a break, a spell on the social tariff it supplied among them.
+  The contract's own counts from the day the household took the product
+  (`customer_since`, `signing_month.py`). A renewal of it begins no new term, and a later
+  tariff card month without a recorded switch is taken for one, unless the product is known
+  (`Contract.first_cards`) to be younger than the supply.
+- A contract year counts from each anniversary of the contract's start, or from the month of a
+  later card that renewed it (`contract_since`): OCTA+'s "est entamée lors de l'entrée en
+  application de cette carte tarifaire". A card of the month the anniversary falls in, or of
+  the month before, renewed the contract on that anniversary.
+- Moving to another product of the same supplier owes the rest where the card says so
+  (`MinimumFee.on_change`): OCTA+'s fixed ones, "Si vous changez de tarif ou si votre contrat
+  est résilié en cours d'année, vous serez redevable de l'intégralité de la redevance fixe pour
+  l'année entamée", Mega's, paid "quelle que soit la durée de la livraison", and Elegant's
+  Zeker & Vast. The other cards name no such move, and nothing is billed for it.
+- The social tariff takes a contract's place without ending it where the same supplier
+  supplies it (`social_kept`, `signing_month.py`), so nothing is owed for it
+  (`resolve_leaving`, `entry_answers.py`).
+- A household's contract signed from 1 January 2027 owes nothing, whatever its card says: the
+  charge "ne peut être facturée qu'au prorata du nombre de jours du contrat de fourniture
+  d'électricité jusqu'à sa résiliation" (article 20bis of the law of 29 April 1999, as the law
+  of 12 July 2026 replaced it). Professional contracts are not covered. A household's open-ended
+  contract signed earlier follows on 1 January 2028, which is not applied yet: no card is read
+  for whether its contract has an end.
+- Without a contract start date there is nothing to count from, and nothing is billed. Nor is it
+  on another contract's card standing in for one no archive holds.
 
 ### Contractual price ceilings
 

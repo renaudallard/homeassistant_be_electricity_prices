@@ -85,6 +85,7 @@ from .entry_answers import (
     _green_option,
     _include_vat,
     _quarter_hourly,
+    resolve_leaving,
     resolve_loyalty,
 )
 from .excise_law import household_schedule, professional_schedule
@@ -814,6 +815,7 @@ def _resolve_snapshot(
     # be applied would not.
     resolved = resolve_direct_debit(resolved, direct_debit=_direct_debit(entry, snap))
     resolved = resolve_loyalty(entry, resolved)
+    resolved = resolve_leaving(entry, resolved)
     # The energy fund of a connection nobody is domiciled at, for the year of
     # the month billed. Anywhere, since apply_vat never touches the fund.
     # A professional card prints that rate for its own year alone.

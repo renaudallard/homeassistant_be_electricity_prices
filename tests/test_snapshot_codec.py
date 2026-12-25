@@ -27,6 +27,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     LoyaltyDiscount,
+    MinimumFee,
     SupplierSnapshot,
     TaxOverlay,
 )
@@ -478,6 +479,7 @@ def test_every_snapshot_field_survives_the_round_trip() -> None:
                 after_months=24, pct_of_energy=0.1, excludes_night_meter=True
             ),
         ),
+        "minimum_fee": MinimumFee(months=6, each_year=True),
     }
     defaulted = {
         f.name
@@ -582,6 +584,7 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         {**_ARCHIVED_ROW, "taxes": []},
         {**_ARCHIVED_ROW, "injection": [0.05]},
         {**_ARCHIVED_ROW, "loyalty_discounts": [[12, 0.05]]},
+        {**_ARCHIVED_ROW, "minimum_fee": [6]},
         *(
             {**_ARCHIVED_ROW, "taxes": {**_ARCHIVED_ROW["taxes"], _BANDS: bands}}
             for bands in _BAD_BANDS
@@ -597,6 +600,7 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         "taxes",
         "feed-in",
         "loyalty discount",
+        "minimum fee",
         "short band",
         "empty band",
         "text bands",
@@ -658,6 +662,9 @@ async def test_an_archive_row_whose_rates_are_not_figures_reads_as_missing(
         ),
         # The percentage a card prints, not the fraction a row holds.
         (("loyalty_discounts",), [{"after_months": 12, "pct_of_energy": 5.0}]),
+        (("minimum_fee",), {"months": 100_000}),
+        (("minimum_fee",), {"months": float("inf")}),
+        (("minimum_fee",), {"each_year": True}),
         (("taxes", "flanders_renewables"), 0.0817),
         (("taxes", "wallonia_renewables"), 0.0817),
         (("taxes", "brussels_renewables"), 0.0817),
@@ -674,6 +681,9 @@ async def test_an_archive_row_whose_rates_are_not_figures_reads_as_missing(
         "loyalty wait",
         "endless loyalty wait",
         "loyalty share",
+        "fee term",
+        "endless fee term",
+        "no fee term",
         "Flemish levy",
         "Walloon levy",
         "Brussels levy",

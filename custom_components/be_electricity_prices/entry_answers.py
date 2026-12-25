@@ -46,6 +46,7 @@ from .const import (
     CONF_DOMICILED,
     CONF_GREEN_OPTION,
     CONF_INCLUDE_VAT,
+    CONF_LEFT_FOR,
     CONF_METER,
     CONF_QUARTER_HOURLY,
     CONF_REGION,
@@ -159,6 +160,15 @@ def resolve_loyalty(
         if own and direct_debit and not (night and discount.excludes_night_meter)
     )
     return replace(snapshot, loyalty_discounts=owed)
+
+
+def resolve_leaving(entry: ConfigEntry, snapshot: SupplierSnapshot) -> SupplierSnapshot:
+    """``snapshot`` without what its card has a contract that ends owe, on one
+    the social tariff took the place of: the household keeps its supplier,
+    which bills it on and closes nothing."""
+    if entry.data.get(CONF_LEFT_FOR) != SUPPLIER_SOCIAL:
+        return snapshot
+    return replace(snapshot, minimum_fee=None)
 
 
 def _green_option(entry: ConfigEntry, snap: SupplierSnapshot) -> bool:

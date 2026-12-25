@@ -112,6 +112,7 @@ from ._bolt_overlays import (
     _extract_taxes,
     _extract_wallonia_dsos,
 )
+from ._minimum_fee import minimum_fee
 from ._parse import (
     require_contract,
     require_every_area,
@@ -901,6 +902,7 @@ def parse_snapshot(
             WELCOME_CREDIT_ANNIVERSARY if promotion else WELCOME_CREDIT_PRO_RATA
         ),
         welcome_credit_signing_month=promotion.month if promotion else None,
+        minimum_fee=minimum_fee(text),
     )
 
 
