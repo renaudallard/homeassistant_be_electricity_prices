@@ -8409,6 +8409,33 @@ async def test_a_year_walked_by_the_hour_hands_the_event_loop_its_turns(
     assert turns - before >= 39
 
 
+async def test_the_two_metered_sides_are_sorted_on_turns_of_their_own(
+    hass: HomeAssistant,
+) -> None:
+    """Each sorts a year of hours into days, which waits on nothing."""
+    import asyncio
+
+    events: list[str] = []
+
+    async def read(
+        _hass: Any, _entry: Any, side: str, *_a: Any
+    ) -> meter_hourly.MeteredHours:
+        events.append(side)
+        return meter_hourly.MeteredHours({}, ())
+
+    async def other() -> None:
+        events.append("home assistant")
+
+    entry = _entry(solar_regime="injection")
+    with patch.object(meter_hourly, "_metered_hourly_kwh", read):
+        task = asyncio.ensure_future(other())
+        await meter_hourly._metered_sides(
+            hass, entry, date(2026, 1, 1), date(2026, 1, 2)
+        )
+        await task
+    assert events == ["consumption", "home assistant", "injection"]
+
+
 @pytest.mark.parametrize(
     ("injection", "index", "days"),
     [

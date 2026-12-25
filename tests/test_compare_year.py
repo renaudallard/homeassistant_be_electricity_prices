@@ -135,6 +135,7 @@ class _DayAhead:
             day = dt_util.as_local(hour).date()
             if start <= day <= end and day not in self._spot_day_retry_at:
                 self._historical_spots[hour] = price
+                self._historical_spot_quarters[hour] = [price] * 4
         self.brought.append(len(self._historical_spots) - before)
 
     def quoted_rlp_weights(self, _blend: str) -> None:
@@ -488,6 +489,11 @@ async def test_a_year_on_hourly_prices_takes_the_months_the_page_reads(
     if billed == "a feed-in not sold":
         assert (coord.asked, year) == ([], (700.0, ""))
         return
+    if asked:
+        # And their quarters, which a card billed on them takes.
+        assert bill.await_args is not None
+        fetched = _days(asked, today)
+        assert bill.await_args.kwargs["spot_quarters"].keys() == fetched.keys()
     assert coord.asked == ([asked] if asked else [])
     whole = asked or held == today - timedelta(days=1)
     assert year == ((700.0, "") if whole else (None, YTD_NO_INDEX))
@@ -957,6 +963,25 @@ async def test_a_compensation_home_without_its_curve_keeps_its_own_year(
     assert years == ((700.0, YTD_NO_INDEX), (700.0, ""))
     assert another == (None, YTD_NO_INDEX)
     assert [walk["rlp_weights"] for walk in walked] == [None, None]
+
+
+async def test_a_year_whose_past_months_name_a_curve_not_held_is_left_out(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Today's card names no load curve and an earlier month's does: that month
+    would settle on the plain mean."""
+    freezer.move_to(_NOW)
+    now = make_snapshot(energy=_variable(month_indexed=True))
+    then = make_snapshot(energy=_variable(month_indexed=True, rlp_indexed=True))
+    hold_month_cards(hass, "eneco", "power_flex", then, range(1, 12))
+    entry = make_entry(contract="power_fix_one", solar_regime="none", api_key="k")
+    coord = _DayAhead(_days(date(2026, 1, 1), _TODAY))
+    bill = AsyncMock(return_value=700.0)
+    with patch.object(ytd_cost, "_compute_current_year_cost", bill):
+        assert await _quoted(hass, entry, coord, now) == (None, YTD_NO_INDEX)
+        bill.assert_not_awaited()
+        with patch.object(coord, "quoted_rlp_weights", lambda _blend: _CURVE):
+            assert await _quoted(hass, entry, coord, now) == (700.0, "")
 
 
 async def test_the_own_year_names_a_missing_card_before_a_missing_index(
