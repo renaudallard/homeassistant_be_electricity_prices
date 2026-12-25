@@ -850,7 +850,9 @@ print a single value and offer no exclusive-night), so the standard fee applies.
   (`_extract_promo`) and the loyalty discounts of Comfy, Comfy+, ComfyFlex and
   ComfyFlex+ (`_extract_loyalty`, both `_luminus_promo.py`), 5 % of the energy
   cost after 12 months and 10 % after 24 for a customer on direct debit, on
-  every card from December 2023 to December 2026. Up to September 2026 a clause
+  every card from December 2023 to December 2026 and on the earlier ones
+  sampled from Luminus's own archive, back to July 2021, which a household that
+  signed then is billed on. Up to September 2026 a clause
   opens *"12 mois après la date de début, une réduction de 5 %"* and leaves an
   exclusive-night meter out; since, when the products became contracts of a year
   each, *"Si vous êtes client Luminus Comfy Electricité sans interruption depuis
