@@ -465,9 +465,21 @@ def test_who_comes_from_its_supplier_s_social_tariff_is_no_new_customer(
         (("2026-01-01", "2026-05-01"), "2026-08-01", "2026-05-01"),
         (("2025-05-02", "2026-05-01"), "2026-08-01", "2026-05-01"),
         (("2025-11-01", "2026-02-01", "2026-06-01"), "2026-08-01", "2026-06-01"),
-        # Once they are over it is a renewal of the same.
+        # On an anniversary it is a renewal of the same.
         (("2025-05-01", "2026-05-01"), "2026-08-01", None),
-        (("2024-11-01", "2026-02-01", "2026-06-01"), "2026-08-01", None),
+        (("2025-05-01", "2026-06-01"), "2026-08-01", None),
+        # One across the new year from its anniversary.
+        (("2024-12-20", "2026-01-05"), "2026-08-01", None),
+        (("2025-01-10", "2026-12-20"), "2027-03-01", None),
+        (("2023-05-20", "2026-05-01"), "2026-08-01", None),
+        (("2024-02-29", "2026-03-01"), "2026-08-01", None),
+        # Its end date is each anniversary: signed at another time it is new.
+        (("2025-01-01", "2026-01-01", "2026-05-01"), "2026-08-01", "2026-05-01"),
+        (("2025-05-01", "2026-06-02"), "2026-08-01", "2026-06-02"),
+        (("2024-11-01", "2026-02-01", "2026-06-01"), "2026-08-01", "2026-06-01"),
+        # The one after it has anniversaries of its own.
+        (("2024-01-01", "2025-05-01", "2026-05-01"), "2026-08-01", None),
+        (("2024-01-01", "2025-05-01", "2026-01-01"), "2026-08-01", "2026-01-01"),
     ],
 )
 def test_the_same_product_signed_again_early_begins_its_own_term(
@@ -508,6 +520,63 @@ def test_a_renewal_s_start_date_begins_no_term(owed: MinimumFee, share: float) -
     entry, end = _left(held, "2026-05-01")
     got = minimum_fee_share(entry, end, _card(owed))
     assert got == pytest.approx(share, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("again", "since"), [("2026-05-01", "2026-05-01"), ("2026-01-20", None)]
+)
+def test_a_renewal_signed_again_later_begins_its_own_term(
+    again: str, since: str | None
+) -> None:
+    """The renewal's day is the contract's anniversary."""
+    held = _held(contract_start_date="2026-01-01", renewed=True)
+    held = _record_switch(held, date.fromisoformat(again))
+    entry, end = _left(held, "2026-08-01")
+    share = 1 - ((end - date.fromisoformat(since)).days + 1) / 365 if since else 0.0
+    got = minimum_fee_share(entry, end, _card(OWN_YEAR))
+    assert got == pytest.approx(share, abs=1e-12)
+
+
+@pytest.mark.parametrize("behind", [False, True])
+@pytest.mark.parametrize(
+    ("again", "renews"),
+    [
+        ("2026-03-10", False),
+        ("2026-07-31", False),
+        ("2026-08-01", True),
+        ("2026-09-01", True),
+        # Signed on the card of the month before.
+        ("2026-10-15", True),
+        ("2026-12-03", True),
+        ("2026-12-04", False),
+    ],
+)
+def test_a_later_card_moves_the_renewal_of_a_contract_signed_again(
+    again: str, renews: bool, behind: bool
+) -> None:
+    """Supplied since March 2020 on the card of September 2025: that is when
+    its years count from, in the middle of a chain too."""
+    held = _held(contract_start_date="2020-03-10")
+    if behind:
+        held = _record_switch(held, date(2024, 3, 10))
+    held = _record_switch(
+        {**held, "tariff_card_date": "2025-09-01"}, date.fromisoformat(again)
+    )
+    entry, end = _left(held, "2026-12-31", today=date(2026, 12, 31))
+    ran = (end - date.fromisoformat(again)).days + 1
+    got = minimum_fee_share(entry, end, _card(OWN_YEAR))
+    assert got == pytest.approx(0.0 if renews else 1 - ran / 365, abs=1e-12)
+
+
+def test_a_contract_signed_again_after_one_of_unknown_start_has_its_own_term() -> None:
+    held = _held()
+    held.pop("contract_start_date", None)
+    held = _record_switch(held, date(2026, 1, 1))
+    entry, end = _left(held, "2026-08-01")
+    assert minimum_fee_share(entry, end, _card(OWN_YEAR)) == 0.0
+    entry, end = _left(_record_switch(held, date(2026, 5, 1)), "2026-08-01")
+    got = minimum_fee_share(entry, end, _card(OWN_YEAR))
+    assert got == pytest.approx(1 - 92 / 365, abs=1e-12)
 
 
 def test_a_renewal_makes_no_new_customer_of_the_next_contract() -> None:

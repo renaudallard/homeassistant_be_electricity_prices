@@ -35,7 +35,7 @@ from __future__ import annotations
 from calendar import isleap
 from collections.abc import Mapping
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.config_entries import ConfigEntry
 
@@ -43,6 +43,7 @@ from .annual_volume import entry_annual_kwh
 from .const import (
     CONF_CONNECTION_KVA_TIER,
     CONF_CONTRACT,
+    CONF_CONTRACT_START_DATE,
     CONF_DOUBLE_FLOW_METER,
     CONF_DSO,
     CONF_DSO_TARIFF_MODE,
@@ -74,6 +75,8 @@ from .providers.base import (
     SupplierSnapshot,
 )
 from .signing_month import (
+    _later_card,
+    _parse_iso_date,
     contract_since,
     customer_since,
     lump_due_by,
@@ -412,24 +415,51 @@ def _anniversary(since: date, years: int) -> date:
     return day if day.day == since.day else day + timedelta(days=1)
 
 
+# How far from the anniversary a renewal's first day, as the household types it,
+# may fall: a contract signed again further from one is a new contract.
+_RENEWAL_DAYS = 31
+
+
+def _renews(settings: Mapping[str, Any], again: date) -> bool:
+    """Whether a contract signed ``again`` renews the one in ``settings``: it
+    starts on an anniversary of that one, give or take ``_RENEWAL_DAYS``. Yes
+    where that one says no day to count from.
+
+    A renewal kept as a later card says its month alone, and that card is often
+    the one of the month before the supply it prices: it began by the end of the
+    next."""
+    from .compare_inputs import _QuoteEntry
+
+    card = _later_card(cast(ConfigEntry, _QuoteEntry(data=settings)))
+    began = card or _parse_iso_date(settings.get(CONF_CONTRACT_START_DATE))
+    if began is None:
+        return True
+    late = _RENEWAL_DAYS + (2 * 31 if card else 0)
+    years = again.year - began.year
+    return any(
+        -_RENEWAL_DAYS <= (again - _anniversary(began, n)).days <= late
+        for n in (years - 1, years, years + 1)
+    )
+
+
 def _signed_again_since(entry: ConfigEntry, months: int) -> date | None:
     """The day the term of ``months`` counts from where a new contract owes its
-    own: the day the household took its product, or last signed it again within
-    that term.
+    own: the day the household took its product, or last signed it anew.
 
     Elegant's Zeker & Vast is owed for twelve months "na de aanvang van de
     levering onder de Overeenkomst", and one signed before they were over owes
     its own, "ongeacht enige vaste vergoeding die verschuldigd is op grond van
-    deze nieuwe overeenkomst". A later one is taken for a renewal, which its
-    general terms call an extension of the same contract."""
+    deze nieuwe overeenkomst". One signed on an anniversary is the renewal of
+    the same: its general terms extend a contract at its end date. At any other
+    time it is a new one."""
     from .contract_periods import recorded_contracts, renewed_contracts
 
     data = entry.data
     since = customer_since(entry, CONF_CONTRACT)
-    if since is not None:
-        for until, _ in renewed_contracts(data, recorded_contracts(data)):
-            if until < _months_after(since, months):
-                since = until
+    for until, settings in renewed_contracts(data, recorded_contracts(data)):
+        early = since is not None and until < _months_after(since, months)
+        if early or not _renews(settings, until):
+            since = until
     return since
 
 
@@ -443,9 +473,9 @@ def minimum_fee_share(
     The term counts from the day the household took the product, or came to the
     supplier where the card counts from that. Leaving for another product of the
     supplier owes it where the card says so, and so does signing the same one
-    again within the term, which then begins anew. A contract year counts from a
-    renewal too: OCTA+'s begins "lors de l'entree en application de cette carte
-    tarifaire".
+    again, where the term then begins anew (:func:`_signed_again_since`). A
+    contract year counts from a renewal too: OCTA+'s begins "lors de l'entree en
+    application de cette carte tarifaire".
     """
     data = entry.data
     own = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)

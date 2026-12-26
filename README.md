@@ -1343,8 +1343,8 @@ one, starting from what you have now. From then on:
   billed on the last day, provided you filled in the contract start date. Some
   cards count that from the contract, others from the day you became the
   supplier's customer, and some ask for it when you take another product of the
-  same supplier too. Elegant's Zeker & Vast signed again within its first twelve
-  months counts them anew. Such a term no longer holds for a household's contract signed from 1 January 2027,
+  same supplier too. Elegant's Zeker & Vast counts twelve months anew when you
+  sign it again within them, or later at another time than its yearly renewal. Such a term no longer holds for a household's contract signed from 1 January 2027,
   whose standing charge the law bills by the day. A
   discount its card pays after a year comes off it once you held it that long,
   the day before the switch included.
