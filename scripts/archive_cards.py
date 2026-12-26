@@ -3167,24 +3167,11 @@ async def archive(
 # (the owner's choice), so the issue names only rows that need a look. The
 # first address the parser asks for each EnergyVision card answered 404, and
 # the row holds only the upload the walk fell back to, so the replay's ask
-# for the first address finds nothing. TotalEnergies' myDrive and Impact,
-# withdrawn from December 2026, are read off the copies kept of November, and
-# their rows of September to November 2026 hold only the cards read at the
-# live address.
+# for the first address finds nothing.
 _KNOWN_UNREPLAYABLE = frozenset(
     {
         "energyvision/energyvision_fixed_injection_3y/flanders/2026-01",
         "energyvision/energyvision_goedkope_groene_stroom/flanders/2026-11",
-        *(
-            f"totalenergies/{product}/{month}"
-            for product in (
-                "totalenergies_impact/wallonia",
-                "totalenergies_mydrive/brussels",
-                "totalenergies_mydrive/flanders",
-                "totalenergies_mydrive/wallonia",
-            )
-            for month in ("2026-09", "2026-10", "2026-11")
-        ),
     }
 )
 
