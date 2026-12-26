@@ -835,6 +835,24 @@ async def test_discover_reads_the_year_s_household_tariffs(freezer: Any) -> None
         assert await wasewind.discover(None) == set()  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("unread", [2026, 2027])
+async def test_discover_finds_nothing_with_a_page_missing(
+    freezer: Any, unread: int
+) -> None:
+    """With the next year's page timing out in December 2026, Vast and Vol
+    dynamisch energiedelen, listed on it alone, read as withdrawn. Nothing
+    found is a failed discovery."""
+    freezer.move_to("2026-12-26 12:00:00+01:00")
+
+    def page(_session: object, url: str) -> str:
+        if url.endswith(f"/tarieven-{unread}-gezin"):
+            raise ExtractorError(f"network error fetching {url}: TimeoutError")
+        return _gezin(2026 if "2026" in url else 2027)
+
+    with patch.object(wasewind, "fetch_text", AsyncMock(side_effect=page)):
+        assert await wasewind.discover(None) == set()  # type: ignore[arg-type]
+
+
 # Card text a host could serve instead, on which a pattern tried from every
 # place it could start would cost the square of its length.
 @pytest.mark.parametrize(

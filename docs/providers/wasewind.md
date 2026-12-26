@@ -26,7 +26,7 @@ alongside the framework and pricing references:
 | Listing | `https://www.wasewind.be/tariefkaarten-<year>-incl.-btw-<product>`, one page per product and year | `_listing_url` |
 | Archive | Every card of the year the listing links | `fetch_for_month` |
 | Probe | The addresses of the card `fetch` reads, and on Vast the month it reads it as | `probe` |
-| Discovery | The product pages `/klant-worden/gezin/tarieven/tarieven-<year>-gezin` links, for the running year and the next one once its page is up | `discover` |
+| Discovery | The product pages `/klant-worden/gezin/tarieven/tarieven-<year>-gezin` links, for the running year and the next one once its page is up; nothing when either cannot be read, a 404 on the next year's aside, which the live check reports as a failed discovery | `discover` |
 
 The listing links each month's card as
 `/frontend/files/userfiles/files/[<folder>/...]Tariefkaart WW-<code>-HH-<YYMM>.pdf`,
@@ -213,7 +213,7 @@ one line), the listing of Vast-dynamisch's 2026 and 2027 pages, Vast's 2027 one
 and Vol dynamisch energiedelen's two cards, a month of it with no feed-in card,
 the month `fetch` and `fetch_for_month` read, Vast's and Vol dynamisch
 energiedelen's first cards read before their year, the
-year-before network, `discover` on the 2026 and 2027 household tariffs pages,
+year-before network, `discover` on the 2026 and 2027 household tariffs pages and with one of them unread,
 and the time of every pattern on crafted text. `tests/test_archive_cards.py`
 replays the archive's Vol dynamisch row of November 2026
 (`tests/fixtures/archive_replay/wasewind_vol_dynamisch`) on its own sheets,

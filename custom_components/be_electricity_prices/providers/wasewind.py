@@ -92,6 +92,7 @@ from ._pdf import (
     NL_MONTHS,
     fetch_pdf_text_layout,
     fetch_text,
+    is_missing_card_error,
     is_transient_fetch_error,
     printed_vat_rate,
 )
@@ -470,8 +471,13 @@ async def probe(
 async def discover(session: aiohttp.ClientSession) -> set[str]:
     """The products the running year's household tariffs page links, and the
     next year's once it is up, by contract id where one is registered and as
-    ``wasewind_<name>`` where none is. Nothing when the running year's page
-    cannot be read."""
+    ``wasewind_<name>`` where none is.
+
+    A next year with no page yet is answered with the site's last one, whose
+    products are of another year and left out, and a 404 would say the same.
+    Nothing when either page cannot be read otherwise, which the live check
+    asks again and then reports as a failed discovery: the products of the
+    other page alone read as this one's being withdrawn."""
     year = dt_util.now().year
     out: set[str] = set()
     for listed in (year, year + 1):
@@ -479,10 +485,10 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
             page = await fetch_text(
                 session, f"{_SITE}/klant-worden/gezin/tarieven/tarieven-{listed}-gezin"
             )
-        except ExtractorError:
-            if listed == year:
-                return set()
-            continue
+        except ExtractorError as err:
+            if listed > year and is_missing_card_error(str(err)):
+                continue
+            return set()
         for href in _HREF_RE.findall(page):
             path = URL(href).path if href.startswith(_SITE) else href
             match = _PRODUCT_PATH_RE.fullmatch(path)

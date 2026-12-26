@@ -1162,7 +1162,8 @@ two sites, its own and Brusol's, so its `discover()` returns the empty set when 
 cannot be read: with energyvision.be turning the runner away and Brusol's pages answering, the
 nine products of the one were filed as gone (issue #230,
 `test_energyvision_discover_finds_nothing_with_a_page_missing`). Ecopower's, over the pages of
-its two products, does the same.
+its two products, does the same, and so does Wase Wind's, over the running year's page and the
+next year's, where only a 404 is taken for a page not up yet.
 
 The diff runs both ways. A registered product the listing no longer names fails
 `<supplier>/catalog: no products gone from supplier`, because that is what a withdrawal looks
