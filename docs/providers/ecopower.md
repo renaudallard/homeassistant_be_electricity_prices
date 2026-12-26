@@ -201,8 +201,9 @@ scrapes both pages, emits `_CONTRACT_ID` when a gbs card is seen and `_DBS_DISCO
 (`ecopower_dbs`, `ecopower.py`) when a dbs card is seen, and surfaces any **new**
 `..._tariefkaart.pdf` family on either page as `ecopower_<family>` for the drift detector. The
 baseline it diffs against is `DISCOVER_IDS = {_CONTRACT_ID, _DBS_DISCOVER_ID}`
-(`ecopower.py`). A page that fails to fetch is logged, not swallowed, so a partial failure
-cannot slip a dropped family past the empty-result warning.
+(`ecopower.py`). A page that fails to fetch is logged and nothing is returned, which the live
+check reports as a failed discovery: the family of the other page alone read as this one's being
+withdrawn.
 
 ## Parsing
 
@@ -565,8 +566,8 @@ Every non-obvious hazard the source comments flag:
   `apply_vat` adds the 6% once per entry. Multiplying it here as well billed it twice.
 - **Fail-loud on empty DSO / missing GSC/WKK.** Both are deliberate guards against a silent
   backfill skip / silently-dropped mandatory charge (`_ecopower_overlays.py`).
-- **`discover` logs unreachable pages.** A partial page failure is logged, not swallowed, so a
-  dropped family is not masked by a still-non-empty result (`ecopower.py`).
+- **`discover` finds nothing with a page unreachable.** The page is logged and the family of the
+  other one is not returned alone, which would report its own as withdrawn (`ecopower.py`).
 - **A card costs its length.** A pattern tried from every place it could start, split or
   backtrack to read the rest of a long run again from each: digits after the energy and feed-in
   labels, blanks around a sign or a plus, a label over and over on one line, an unclosed SPP

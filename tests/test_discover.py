@@ -634,27 +634,29 @@ def test_ecopower_discover_surfaces_new_family_on_dbs_page() -> None:
     }
 
 
-def test_ecopower_discover_logs_partial_page_failure(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize("page", [ecopower_mod._PRICE_PAGE, ecopower_mod._DBS_PAGE])
+def test_ecopower_discover_finds_nothing_with_a_page_missing(
+    page: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """When one page fetches and the other fails, discover() returns the
-    reachable result but logs the failure - otherwise the missing family
-    would slip past live_check's empty-result warning (the result is still
-    non-empty)."""
-    session = _UrlFakeSession(
-        {
-            ecopower_mod._PRICE_PAGE: (
-                '<a href="https://cdn.nimbu.io/202601_gbs_tariefkaart.pdf">x</a>',
-                200,
-            ),
-            ecopower_mod._DBS_PAGE: ("", 503),
-        }
-    )
+    """With one page read and the other not, the family of the one not read
+    was reported as withdrawn. Nothing found is a failed discovery, and the
+    log names the page."""
+    pages = {
+        ecopower_mod._PRICE_PAGE: (
+            '<a href="https://cdn.nimbu.io/202601_gbs_tariefkaart.pdf">x</a>',
+            200,
+        ),
+        ecopower_mod._DBS_PAGE: (
+            '<a href="https://cdn.nimbu.io/202601_dbs_tariefkaart.pdf">x</a>',
+            200,
+        ),
+    }
+    session = _UrlFakeSession(pages)
+    assert _run(ecopower_mod.discover(session)) == set(ecopower_mod.DISCOVER_IDS)
+    session = _UrlFakeSession({**pages, page: ("", 503)})
     with caplog.at_level(logging.WARNING):
-        discovered = _run(ecopower_mod.discover(session))
-    assert discovered == {ecopower_mod._CONTRACT_ID}
-    assert ecopower_mod._DBS_DISCOVER_ID not in discovered
-    assert ecopower_mod._DBS_PAGE in caplog.text
+        assert _run(ecopower_mod.discover(session)) == set()
+    assert page in caplog.text
 
 
 def test_ecopower_discover_surfaces_genuinely_new_family() -> None:

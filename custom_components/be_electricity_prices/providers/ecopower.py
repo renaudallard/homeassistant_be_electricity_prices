@@ -391,9 +391,10 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     ``gbs_inschatting`` is the next-month preview the fetcher ignores) and
     dbs is matched by its dedicated regex.
 
-    A page that fails to fetch is logged rather than swallowed: otherwise
-    a partial failure would drop that page's family from a still-non-empty
-    result and slip past live_check's empty-result warning.
+    Nothing, and a line in the log, when either page cannot be read, which
+    the live check asks again and then reports as a failed discovery: the
+    family of the other page alone reads as the missing one's being
+    withdrawn.
     """
     bodies: list[str] = []
     for page in (_PRICE_PAGE, _DBS_PAGE):
@@ -401,6 +402,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
             bodies.append(await fetch_text(session, page))
         except ExtractorError as err:
             _LOGGER.warning("Ecopower discover: %s unreachable: %s", page, err)
+            return set()
     combined = "\n".join(bodies)
     out: set[str] = set()
     if _card_links(combined, _CARD_RE, pdf_after=False):

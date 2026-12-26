@@ -1161,7 +1161,8 @@ while the extractor rows fetching the same listing retried and passed
 two sites, its own and Brusol's, so its `discover()` returns the empty set when any of those pages
 cannot be read: with energyvision.be turning the runner away and Brusol's pages answering, the
 nine products of the one were filed as gone (issue #230,
-`test_energyvision_discover_finds_nothing_with_a_page_missing`).
+`test_energyvision_discover_finds_nothing_with_a_page_missing`). Ecopower's, over the pages of
+its two products, does the same.
 
 The diff runs both ways. A registered product the listing no longer names fails
 `<supplier>/catalog: no products gone from supplier`, because that is what a withdrawal looks
