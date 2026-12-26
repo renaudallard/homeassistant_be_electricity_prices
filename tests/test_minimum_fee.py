@@ -678,6 +678,83 @@ async def test_a_start_date_a_recorded_switch_gives_is_not_asked_about(
     assert _asks_renewed(hass, entry, date(2026, 9, 24)) is asked
 
 
+@pytest.mark.parametrize(
+    ("named", "owed", "asked"),
+    [
+        ("eneco", FIRST_YEAR, False),
+        ("eneco", OWN_YEAR, False),
+        # The customer of its first contract, but maybe of another product.
+        ("luminus", FIRST_YEAR, False),
+        ("luminus", OWN_YEAR, True),
+    ],
+)
+async def test_a_typed_card_that_names_its_supplier_is_known_to_the_switch(
+    hass: HomeAssistant, freezer: Any, named: str, owed: MinimumFee, asked: bool
+) -> None:
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held("custom", "custom_fixed", custom_supplier=named)
+    held = _record_switch(
+        {**held, "contract_start_date": "2024-01-01"}, date(2026, 3, 1)
+    )
+    held.update(supplier="luminus", contract="luminus_comfy")
+    entry = make_entry(**held)
+    coordinator = MagicMock(spec=BePricesCoordinator)
+    coordinator._snapshot_raw = _card(owed)
+    entry.runtime_data = coordinator
+    assert _asks_renewed(hass, entry, date(2026, 9, 24)) is asked
+
+
+@pytest.mark.parametrize(
+    ("named", "owed", "share"),
+    [
+        ("luminus", FIRST_YEAR, 0.0),
+        # Asked of who takes another product of the same supplier too.
+        ("luminus", OWN_YEAR, 1 - 92 / 365),
+        ("eneco", FIRST_YEAR, 1 - 92 / 365),
+        (None, FIRST_YEAR, 1 - 92 / 365),
+    ],
+)
+def test_a_contract_left_for_a_typed_card_of_its_own_supplier_owes_nothing(
+    named: str | None, owed: MinimumFee, share: float
+) -> None:
+    held = _held(contract_start_date="2026-03-01")
+    data = {
+        **_record_switch(held, date(2026, 6, 1)),
+        "supplier": "custom",
+        "contract": "custom_fixed",
+        "custom_supplier": named,
+    }
+    (period,) = previous_periods(data, date(2026, 1, 1), date(2026, 6, 30))
+    entry = cast(ConfigEntry, _QuoteEntry(data=period.data))
+    got = minimum_fee_share(entry, period.end, _card(owed))
+    assert got == pytest.approx(share, abs=1e-12)
+
+
+@pytest.mark.parametrize("social", [True, False])
+@pytest.mark.parametrize(
+    ("named", "since"),
+    [("luminus", "2020-01-01"), ("eneco", None), (None, None)],
+)
+def test_a_customer_is_one_since_the_typed_card_of_its_supplier(
+    named: str | None, since: str | None, social: bool
+) -> None:
+    """Through a spell on the social tariff of that supplier too."""
+    held = _held("custom", "custom_fixed", contract_start_date="2020-01-01")
+    held = _record_switch({**held, "custom_supplier": named}, date(2026, 2, 1))
+    # The next contract is not its supplier's until the household says so.
+    assert "custom_supplier" not in held
+    assert _remove_last_switch(held)["custom_supplier"] == named
+    began = "2026-02-01"
+    if social:
+        held.update(supplier="social", contract="social_luminus")
+        held = _record_switch(held, date(2026, 3, 1))
+    held.update(supplier="luminus", contract="luminus_comfy")
+    entry, end = _left(held, "2026-06-01")
+    assert customer_since(entry) == date.fromisoformat(since or began)
+    owed = minimum_fee_share(entry, end, _card(FIRST_YEAR))
+    assert owed == pytest.approx(0.0 if since else 1 - 120 / 365, abs=1e-12)
+
+
 @pytest.mark.parametrize("answer", [True, False])
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_the_answer_is_kept_with_the_contract_left(

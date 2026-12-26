@@ -1123,7 +1123,8 @@ Two rules the cards make necessary:
   apart from *"si vous etes deja client et que vous passez a un autre tarif"*, so another
   contract of the household's own supplier is quoted and ranked without it, and so is the
   entry's own bill when its last recorded switch left a contract of the same supplier
-  (`previous_periods` hands each earlier contract the switch it began with). An entry with no
+  (`previous_periods` hands each earlier contract the switch it began with). A typed card is
+  the supplier's its household named (`real_supplier`, `signing_month.py`). An entry with no
   recorded switch is taken for a new customer's. Of the other cards on file only Mega's up
   to January 2024 and DATS 24's of August 2024 word their credit that way, which was paid by
   the end of 2025 and is given without that condition. Mega's since name nobody or, some of
@@ -1287,6 +1288,11 @@ whenever within its first year it is left.
   est résilié en cours d'année, vous serez redevable de l'intégralité de la redevance fixe pour
   l'année entamée", Mega's, paid "quelle que soit la durée de la livraison", and Elegant's
   Zeker & Vast. The other cards name no such move, and nothing is billed for it.
+- A typed card names no supplier, so a contract left for one, or that follows one, is taken for
+  a change of supplier unless the household named it (`CONF_CUSTOM_SUPPLIER`, the custom energy
+  step). `real_supplier` (`signing_month.py`) answers for every contract, and the chain of
+  contracts held (`renewed_contracts`), the supplier left for (`_left_for`) and the social
+  tariff kept (`social_kept`) all read it.
 - The social tariff takes a contract's place without ending it where the same supplier
   supplies it (`social_kept`, `signing_month.py`), so nothing is owed for it, nor the
   rest of a credit paid (`resolve_leaving`, `entry_answers.py`).

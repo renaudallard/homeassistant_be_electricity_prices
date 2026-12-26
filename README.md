@@ -267,7 +267,11 @@ dropdown lets a knowledgeable user type the pricing themselves: a dynamic
 equal to `factor × the delivery month's mean spot + base`, or a plain fixed
 rate, each with an optional never-negative injection floor (on by default for
 the monthly average) — plus the regulated DSO
-and tax values, which are identical for every supplier on your grid. The
+and tax values, which are identical for every supplier on your grid. You can
+also say which supplier the contract is with. The prices of this contract stay
+as typed: naming it tells a
+[supplier switch](#switching-supplier-during-the-year) and the comparisons whether you stay with the same supplier, since some cards charge
+a customer who leaves early and some credits are for new customers only. The
 network step can take the DSO values off the published tariff sheet instead:
 tick **Take them from Fluvius's tariff sheet for my area** in Flanders,
 **Take them from Brugel's tariff sheet** in Brussels or **Take them from the
@@ -1326,8 +1330,9 @@ was a renewal, where its card may still charge you a minimum of its standing
 charge for leaving early: tick it when the contract start date you filled in is
 the day you renewed, and nothing is added, except on a card that charges every
 contract year begun. The step's help says when to tick it after another product
-of the same supplier, a contract whose prices you typed yourself included, and
-when not to. Your current settings are kept as the contract
+of the same supplier, and when not to. A contract whose prices you typed
+yourself counts as another supplier's unless you named its supplier: for the
+one you hold now, that can still be done under **Edit settings**. Your current settings are kept as the contract
 you held until the day before, and the edit steps that follow set up the new
 one, starting from what you have now. From then on:
 
@@ -1344,7 +1349,8 @@ one, starting from what you have now. From then on:
   cards count that from the contract, others from the day you became the
   supplier's customer, and some ask for it when you take another product of the
   same supplier too. Elegant's Zeker & Vast counts twelve months anew when you
-  sign it again within them, or later at another time than its yearly renewal. Such a term no longer holds for a household's contract signed from 1 January 2027,
+  sign it again within them, or later at another time than its yearly renewal.
+  Such a term no longer holds for a household's contract signed from 1 January 2027,
   whose standing charge the law bills by the day. A
   discount its card pays after a year comes off it once you held it that long,
   the day before the switch included.

@@ -2332,3 +2332,45 @@ async def test_the_backfill_leaves_out_the_months_no_sheet_was_read_for(
         date(2026, 11, 6),
     )
     assert spans == []
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_the_form_asks_whose_contract_it_is_and_takes_a_blank(
+    hass: HomeAssistant,
+) -> None:
+    """The supplier can be named, comes back on the next edit, and a blank box
+    drops it, a selector left empty being absent from what the form submits."""
+    entry = make_entry(
+        supplier="custom",
+        contract="custom_fixed",
+        custom_energy_single=0.13,  # type: ignore[arg-type]
+        custom_yearly_fixed_fee=60.0,  # type: ignore[arg-type]
+    )
+    entry.add_to_hass(hass)
+    flow = hass.config_entries.options
+    before: str | None = None
+    for named in ("luminus", None):
+        result = await flow.async_init(entry.entry_id)
+        result = await flow.async_configure(result["flow_id"], {"next_step_id": "edit"})
+        asked = False
+        for _ in range(14):
+            if result["type"] != FlowResultType.FORM:
+                break
+            answer: dict[str, Any] = {}
+            if result["step_id"] == "custom_energy":
+                asked = True
+                schema = result["data_schema"]
+                assert schema is not None
+                ((marker, box),) = (
+                    (k, v) for k, v in schema.schema.items() if k == "custom_supplier"
+                )
+                assert (marker.description or {}).get("suggested_value") == before
+                offered = {option["value"] for option in box.config["options"]}
+                assert {"luminus", "eneco"} <= offered
+                assert not {"custom", "social"} & offered
+                answer = {"custom_supplier": named} if named else {}
+            result = await flow.async_configure(result["flow_id"], answer)
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert asked
+        assert entry.data.get("custom_supplier") == named
+        before = named

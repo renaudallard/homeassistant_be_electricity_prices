@@ -86,6 +86,7 @@ from .const import (
     CONF_CUSTOM_INJECTION_MODE,
     CONF_CUSTOM_INJECTION_SPP_WEIGHTED,
     CONF_CUSTOM_PROFESSIONAL,
+    CONF_CUSTOM_SUPPLIER,
     CONF_CUSTOM_TAX_ENERGY_CONTRIBUTION,
     CONF_CUSTOM_TAX_ENERGY_FUND_PER_MONTH,
     CONF_CUSTOM_TAX_FEDERAL_EXCISE,
@@ -108,7 +109,10 @@ from .const import (
     REGION_BRUSSELS,
     REGION_FLANDERS,
     REGION_WALLONIA,
+    SUPPLIER_CUSTOM,
+    SUPPLIER_SOCIAL,
 )
+from .flow_contracts import _supplier_options
 from .flow_decimal import DecimalSelector, decimal_text
 from .flow_schemas import _add_manual_num, _custom_num
 from .vat_rates import residential_vat
@@ -233,6 +237,20 @@ def _custom_energy_schema(defaults: dict[str, Any]) -> vol.Schema:
                 )
             ] = BooleanSelector()
     _add_custom_num(fields, defaults, CONF_CUSTOM_YEARLY_FIXED_FEE)
+    named = defaults.get(CONF_CUSTOM_SUPPLIER)
+    # A suggestion, so it can be blanked: a default comes back when it is.
+    fields[
+        vol.Optional(CONF_CUSTOM_SUPPLIER, description={"suggested_value": named})
+    ] = SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                option
+                for option in _supplier_options(keep=named)
+                if option["value"] not in (SUPPLIER_CUSTOM, SUPPLIER_SOCIAL)
+            ],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
     return vol.Schema(fields)
 
 

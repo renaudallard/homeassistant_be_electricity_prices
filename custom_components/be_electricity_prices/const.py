@@ -840,6 +840,9 @@ CONF_CUSTOM_ENERGY_BASE_EXCLUSIVE_NIGHT: Final = "custom_energy_base_exclusive_n
 # by Synergrid's residential load profile (a Belpex RLP), not the plain mean.
 CONF_CUSTOM_ENERGY_RLP_WEIGHTED: Final = "custom_energy_rlp_weighted"
 CONF_CUSTOM_YEARLY_FIXED_FEE: Final = "custom_yearly_fixed_fee"
+# Who the typed card is from, or absent where the household left it blank. Read
+# only to tell whether a switch changed supplier (signing_month.real_supplier).
+CONF_CUSTOM_SUPPLIER: Final = "custom_supplier"
 
 # Injection formula inputs. "current" = a flat EUR/kWh value; "formula" =
 # factor/base applied against the live spot (dynamic) or the monthly mean

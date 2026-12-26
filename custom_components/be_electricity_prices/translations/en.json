@@ -219,7 +219,11 @@
           "custom_energy_peak": "Peak rate (EUR/kWh, excl. VAT)",
           "custom_energy_offpeak": "Off-peak rate (EUR/kWh, excl. VAT)",
           "custom_energy_exclusive_night": "Exclusive-night rate (EUR/kWh, excl. VAT)",
-          "custom_yearly_fixed_fee": "Yearly fixed fee (EUR/year, excl. VAT)"
+          "custom_yearly_fixed_fee": "Yearly fixed fee (EUR/year, excl. VAT)",
+          "custom_supplier": "Supplier of this contract (optional)"
+        },
+        "data_description": {
+          "custom_supplier": "Says whether you stay with the same supplier when you record a switch from or to this contract, or compare it with others: some tariff cards charge whoever leaves a supplier early, and some credits are for new customers only. It does not change the prices of this contract. Leave it blank if your supplier is not listed."
         }
       },
       "custom_injection": {
@@ -653,7 +657,11 @@
           "custom_energy_peak": "Peak rate (EUR/kWh, excl. VAT)",
           "custom_energy_offpeak": "Off-peak rate (EUR/kWh, excl. VAT)",
           "custom_energy_exclusive_night": "Exclusive-night rate (EUR/kWh, excl. VAT)",
-          "custom_yearly_fixed_fee": "Yearly fixed fee (EUR/year, excl. VAT)"
+          "custom_yearly_fixed_fee": "Yearly fixed fee (EUR/year, excl. VAT)",
+          "custom_supplier": "Supplier of this contract (optional)"
+        },
+        "data_description": {
+          "custom_supplier": "Says whether you stay with the same supplier when you record a switch from or to this contract, or compare it with others: some tariff cards charge whoever leaves a supplier early, and some credits are for new customers only. It does not change the prices of this contract. Leave it blank if your supplier is not listed."
         }
       },
       "custom_injection": {

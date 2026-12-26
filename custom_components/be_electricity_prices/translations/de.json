@@ -219,7 +219,11 @@
           "custom_energy_peak": "Tagtarif (EUR/kWh, ohne MwSt.)",
           "custom_energy_offpeak": "Nachttarif (EUR/kWh, ohne MwSt.)",
           "custom_energy_exclusive_night": "Exklusiver Nachttarif (EUR/kWh, ohne MwSt.)",
-          "custom_yearly_fixed_fee": "Jährliche Grundgebühr (EUR/Jahr, ohne MwSt.)"
+          "custom_yearly_fixed_fee": "Jährliche Grundgebühr (EUR/Jahr, ohne MwSt.)",
+          "custom_supplier": "Lieferant dieses Vertrags (optional)"
+        },
+        "data_description": {
+          "custom_supplier": "Gibt an, ob Sie beim selben Lieferanten bleiben, wenn Sie einen Wechsel von oder zu diesem Vertrag erfassen oder ihn mit anderen vergleichen: Manche Tarifkarten berechnen einen Betrag, wenn man einen Lieferanten früh verlässt, und manche Gutschriften gelten nur für Neukunden. An den Preisen dieses Vertrags ändert es nichts. Leer lassen, wenn Ihr Lieferant nicht in der Liste steht."
         }
       },
       "custom_injection": {
@@ -653,7 +657,11 @@
           "custom_energy_peak": "Tagtarif (EUR/kWh, ohne MwSt.)",
           "custom_energy_offpeak": "Nachttarif (EUR/kWh, ohne MwSt.)",
           "custom_energy_exclusive_night": "Exklusiver Nachttarif (EUR/kWh, ohne MwSt.)",
-          "custom_yearly_fixed_fee": "Jährliche Grundgebühr (EUR/Jahr, ohne MwSt.)"
+          "custom_yearly_fixed_fee": "Jährliche Grundgebühr (EUR/Jahr, ohne MwSt.)",
+          "custom_supplier": "Lieferant dieses Vertrags (optional)"
+        },
+        "data_description": {
+          "custom_supplier": "Gibt an, ob Sie beim selben Lieferanten bleiben, wenn Sie einen Wechsel von oder zu diesem Vertrag erfassen oder ihn mit anderen vergleichen: Manche Tarifkarten berechnen einen Betrag, wenn man einen Lieferanten früh verlässt, und manche Gutschriften gelten nur für Neukunden. An den Preisen dieses Vertrags ändert es nichts. Leer lassen, wenn Ihr Lieferant nicht in der Liste steht."
         }
       },
       "custom_injection": {

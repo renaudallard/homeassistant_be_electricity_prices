@@ -128,7 +128,7 @@ from .providers._resolve import (
 )
 from .providers._settlement_grid import resolve_settlement_grid
 from .providers.base import SupplierSnapshot
-from .signing_month import resolve_signed_feed_in_floor
+from .signing_month import real_supplier, resolve_signed_feed_in_floor
 
 
 def offers_analog_meter(data: Mapping[str, Any]) -> bool:
@@ -186,7 +186,7 @@ def _resolve_new_customer_credit(
     if snapshot.contract == entry.data.get(CONF_CONTRACT):
         before = _contract_before(entry.data)
     snapshot = replace(snapshot, welcome_credit_new_customers=False)
-    if before.get(CONF_SUPPLIER) != snapshot.supplier:
+    if real_supplier(before) != snapshot.supplier:
         return snapshot
     return without_welcome_credit(snapshot)
 

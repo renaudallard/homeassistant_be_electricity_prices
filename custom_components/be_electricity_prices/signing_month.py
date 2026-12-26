@@ -43,12 +43,14 @@ from homeassistant.config_entries import ConfigEntry
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
+    CONF_CUSTOM_SUPPLIER,
     CONF_LEFT_ON,
     CONF_REGION,
     CONF_RENEWED,
     CONF_SIGNED_ON_CARD_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_CARD_DATE,
+    SUPPLIER_CUSTOM,
     SUPPLIER_SOCIAL,
 )
 from .providers import (
@@ -195,6 +197,16 @@ def loyal_since(entry: ConfigEntry) -> date | None:
     return _parse_iso_date(first.get(CONF_CONTRACT_START_DATE)) or until
 
 
+def real_supplier(settings: Mapping[str, Any]) -> str | None:
+    """Who supplies the contract in ``settings``: on a typed card the supplier
+    the household named (``CONF_CUSTOM_SUPPLIER``), ``SUPPLIER_CUSTOM`` where it
+    named none."""
+    supplier: str | None = settings.get(CONF_SUPPLIER)
+    if supplier == SUPPLIER_CUSTOM:
+        return settings.get(CONF_CUSTOM_SUPPLIER) or supplier
+    return supplier
+
+
 def customer_since(entry: ConfigEntry, *same: str) -> date | None:
     """The day the household became a customer of its contract's supplier, or
     with ``CONF_CONTRACT`` in ``same`` of its product there: the start date of
@@ -216,7 +228,7 @@ def social_kept(settings: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether ``other`` is the social tariff, supplied by whoever supplies the
     contract in ``settings``."""
     return other.get(CONF_SUPPLIER) == SUPPLIER_SOCIAL and supplies_social(
-        settings.get(CONF_SUPPLIER), other.get(CONF_CONTRACT)
+        real_supplier(settings), other.get(CONF_CONTRACT)
     )
 
 

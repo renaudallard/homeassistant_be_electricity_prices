@@ -52,6 +52,7 @@ from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_END_DATE,
     CONF_CONTRACT_START_DATE,
+    CONF_CUSTOM_SUPPLIER,
     CONF_DIRECT_DEBIT,
     CONF_LEFT_ON,
     CONF_MANUAL_YEARLY_FEE,
@@ -336,7 +337,7 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
     start date being a renewal's (``CONF_RENEWED``): on the card it was signed
     on, else today's, and on a new customer's first year while the entry holds
     neither. Not where a switch recorded on that date says what came before,
-    which a typed card does not: it names no supplier.
+    which a typed card does not unless the household named another supplier.
     What is left of a term shrinks by the day, so the first day a switch can
     still be recorded for tells."""
     from .compare_inputs import _QuoteEntry
@@ -344,7 +345,7 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
     from .coordinator import BePricesCoordinator
     from .fees import owed_share
     from .signing_card import billed_signing_card
-    from .signing_month import _parse_iso_date, signing_month_of
+    from .signing_month import _parse_iso_date, real_supplier, signing_month_of
 
     data = entry.data
     start = _parse_iso_date(data.get(CONF_CONTRACT_START_DATE))
@@ -352,7 +353,11 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
     if start is None or signed is None:
         return False
     if any(
-        until == start and before.get(CONF_SUPPLIER) != SUPPLIER_CUSTOM
+        until == start
+        and (
+            before.get(CONF_SUPPLIER) != SUPPLIER_CUSTOM
+            or real_supplier(before) not in (SUPPLIER_CUSTOM, real_supplier(data))
+        )
         for until, before in recorded_contracts(data)
     ):
         return False
@@ -448,10 +453,9 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     this year is owed (``records_behind``). The start date moves to the switch
     day, since the contract now being set up is the new one, and the answers
     that belonged to the old contract go: its card month, a typed signing rate,
-    its end date and whether it was a renewal, none of which describe the new
-    one. So does the box that
-    bills the year from the contract start, which would leave the old contract
-    out of the year.
+    its end date, whether it was a renewal and the supplier a typed card named,
+    none of which describe the new one. So does the box that bills the year from
+    the contract start, which would leave the old contract out of the year.
     The meter's day hours and the card archive box are not kept with the old
     contract: every contract reads the entry's (``_ENTRY_FACTS``), so a later
     change reaches it.
@@ -483,6 +487,7 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
         CONF_CONTRACT_END_DATE,
         CONF_YTD_FROM_CONTRACT_START,
         CONF_RENEWED,
+        CONF_CUSTOM_SUPPLIER,
         *_MANUAL_RATE_KEYS,
     ):
         out.pop(key, None)

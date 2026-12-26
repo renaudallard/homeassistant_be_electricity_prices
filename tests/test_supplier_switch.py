@@ -202,6 +202,11 @@ def test_a_new_customers_credit_is_not_for_a_household_the_supplier_has() -> Non
 
     elsewhere = _held("eneco", "power_fix")
     plus = _held("luminus", "luminus_comfy_plus")
+    # A typed card is its supplier's, where the household named it.
+    typed = _held("custom", "custom_fixed")
+    assert credit(typed, "luminus_comfy") == 0.2
+    assert credit({**typed, "custom_supplier": "eneco"}, "luminus_comfy") == 0.2
+    assert credit({**typed, "custom_supplier": "luminus"}, "luminus_comfy") == 0.0
     # A contract not held yet: new to one household, a change of tariff to
     # the other, unless the card asks for no new customer.
     assert credit(elsewhere, "luminus_comfy") == 0.2

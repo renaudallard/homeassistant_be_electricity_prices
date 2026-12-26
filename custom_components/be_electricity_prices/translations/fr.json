@@ -219,7 +219,11 @@
           "custom_energy_peak": "Tarif jour (EUR/kWh, hors TVA)",
           "custom_energy_offpeak": "Tarif nuit (EUR/kWh, hors TVA)",
           "custom_energy_exclusive_night": "Tarif nuit exclusif (EUR/kWh, hors TVA)",
-          "custom_yearly_fixed_fee": "Redevance annuelle (EUR/an, hors TVA)"
+          "custom_yearly_fixed_fee": "Redevance annuelle (EUR/an, hors TVA)",
+          "custom_supplier": "Fournisseur de ce contrat (facultatif)"
+        },
+        "data_description": {
+          "custom_supplier": "Indique si vous restez chez le même fournisseur lorsque vous enregistrez un changement depuis ou vers ce contrat, ou le comparez à d'autres : certaines cartes tarifaires facturent un montant à qui quitte tôt un fournisseur, et certaines réductions sont réservées aux nouveaux clients. Cela ne change pas les prix de ce contrat. Laissez vide si votre fournisseur n'est pas dans la liste."
         }
       },
       "custom_injection": {
@@ -653,7 +657,11 @@
           "custom_energy_peak": "Tarif jour (EUR/kWh, hors TVA)",
           "custom_energy_offpeak": "Tarif nuit (EUR/kWh, hors TVA)",
           "custom_energy_exclusive_night": "Tarif nuit exclusif (EUR/kWh, hors TVA)",
-          "custom_yearly_fixed_fee": "Redevance annuelle (EUR/an, hors TVA)"
+          "custom_yearly_fixed_fee": "Redevance annuelle (EUR/an, hors TVA)",
+          "custom_supplier": "Fournisseur de ce contrat (facultatif)"
+        },
+        "data_description": {
+          "custom_supplier": "Indique si vous restez chez le même fournisseur lorsque vous enregistrez un changement depuis ou vers ce contrat, ou le comparez à d'autres : certaines cartes tarifaires facturent un montant à qui quitte tôt un fournisseur, et certaines réductions sont réservées aux nouveaux clients. Cela ne change pas les prix de ce contrat. Laissez vide si votre fournisseur n'est pas dans la liste."
         }
       },
       "custom_injection": {

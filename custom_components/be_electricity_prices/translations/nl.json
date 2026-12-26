@@ -219,7 +219,11 @@
           "custom_energy_peak": "Dagtarief (EUR/kWh, excl. btw)",
           "custom_energy_offpeak": "Nachttarief (EUR/kWh, excl. btw)",
           "custom_energy_exclusive_night": "Exclusief nachttarief (EUR/kWh, excl. btw)",
-          "custom_yearly_fixed_fee": "Jaarlijkse vaste vergoeding (EUR/jaar, excl. btw)"
+          "custom_yearly_fixed_fee": "Jaarlijkse vaste vergoeding (EUR/jaar, excl. btw)",
+          "custom_supplier": "Leverancier van dit contract (optioneel)"
+        },
+        "data_description": {
+          "custom_supplier": "Geeft aan of je bij dezelfde leverancier blijft wanneer je een wissel van of naar dit contract registreert of het met andere vergelijkt: sommige tariefkaarten rekenen iets aan wie vroeg bij een leverancier vertrekt, en sommige kortingen zijn alleen voor nieuwe klanten. Het verandert niets aan de prijzen van dit contract. Laat leeg als je leverancier niet in de lijst staat."
         }
       },
       "custom_injection": {
@@ -653,7 +657,11 @@
           "custom_energy_peak": "Dagtarief (EUR/kWh, excl. btw)",
           "custom_energy_offpeak": "Nachttarief (EUR/kWh, excl. btw)",
           "custom_energy_exclusive_night": "Exclusief nachttarief (EUR/kWh, excl. btw)",
-          "custom_yearly_fixed_fee": "Jaarlijkse vaste vergoeding (EUR/jaar, excl. btw)"
+          "custom_yearly_fixed_fee": "Jaarlijkse vaste vergoeding (EUR/jaar, excl. btw)",
+          "custom_supplier": "Leverancier van dit contract (optioneel)"
+        },
+        "data_description": {
+          "custom_supplier": "Geeft aan of je bij dezelfde leverancier blijft wanneer je een wissel van of naar dit contract registreert of het met andere vergelijkt: sommige tariefkaarten rekenen iets aan wie vroeg bij een leverancier vertrekt, en sommige kortingen zijn alleen voor nieuwe klanten. Het verandert niets aan de prijzen van dit contract. Laat leeg als je leverancier niet in de lijst staat."
         }
       },
       "custom_injection": {

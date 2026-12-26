@@ -102,7 +102,7 @@ from .providers.base import (
     ExtractorError,
 )
 from .signing_card import signing_card_not_read
-from .signing_month import signing_month_of, social_kept
+from .signing_month import real_supplier, signing_month_of, social_kept
 from .snapshot_resolve import (
     analog_meter,
     ensure_custom_network,
@@ -282,10 +282,12 @@ def renewed_contracts(
     out: list[tuple[date, Mapping[str, Any]]] = []
     began = settings.get(CONF_CONTRACT_START_DATE)
     for until, before in reversed(records):
-        if began != until.isoformat() or not (
-            all(settings.get(key) == before.get(key) for key in same)
-            or (CONF_CONTRACT not in same and social_kept(settings, before))
-        ):
+        kept = real_supplier(settings) == real_supplier(before)
+        if CONF_CONTRACT in same:
+            kept &= settings.get(CONF_CONTRACT) == before.get(CONF_CONTRACT)
+        else:
+            kept |= social_kept(settings, before)
+        if not kept or began != until.isoformat():
             break
         out.insert(0, (until, before))
         began = before.get(CONF_CONTRACT_START_DATE)
@@ -393,7 +395,7 @@ def _left_for(settings: Mapping[str, Any], following: Mapping[str, Any]) -> str 
     """The supplier the contract in ``settings`` was left for: the social
     tariff only where its own supplier supplies that, "another supplier" where
     it does not."""
-    supplier: str | None = following.get(CONF_SUPPLIER)
+    supplier = real_supplier(following)
     if supplier == SUPPLIER_SOCIAL and not social_kept(settings, following):
         return following.get(CONF_CONTRACT)
     return supplier
