@@ -569,8 +569,7 @@ async def _listed_codes(session: aiohttp.ClientSession) -> set[str]:
     Wallonia with no end month, a Walloon code without its "-WAL" (the card
     is ``EV-<MMYY>-GS1JV-WAL-fr.pdf``). The script is the one the listing
     names, so a renamed one is followed rather than an old copy read.
-    Nothing when either cannot be read, which the live check reports as
-    every product gone."""
+    Nothing when either cannot be read."""
     try:
         listing = await fetch_text(session, _LISTING_URL)
         src = _SCRIPT_SRC_RE.search(listing)
@@ -601,6 +600,10 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     Only pages advertising the CURRENT cards are read. Brusol also publishes
     an archive page, and reading that would report every product it has ever
     sold as a new SKU.
+
+    Nothing when any of them cannot be read, which the live check asks again
+    and then reports as a failed discovery: the products of the others alone
+    read as the missing page's being withdrawn.
     """
     tokens = "|".join(
         sorted(
@@ -609,11 +612,13 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
         )
     )
     found = await _listed_codes(session)
+    if not found:
+        return set()
     for url in _index_urls():
         try:
             html = await fetch_text(session, url)
         except ExtractorError:
-            continue
+            return set()
         found |= set(re.findall(rf"EV-\d{{4}}-([A-Z0-9]+)-(?:{tokens})", html))
     return found
 

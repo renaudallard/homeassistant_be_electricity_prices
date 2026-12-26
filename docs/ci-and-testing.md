@@ -1155,7 +1155,11 @@ expected and files nothing (`test_a_discovery_that_sees_nothing_fails`). An empt
 again after the card fetch's backoff (`_discover`), up to three times: the workflow does not
 retry the catalog bit, so one listing timeout on the run's last attempt filed "discovery failed"
 while the extractor rows fetching the same listing retried and passed
-(`test_a_discovery_that_comes_back_on_a_second_ask_passes`).
+(`test_a_discovery_that_comes_back_on_a_second_ask_passes`). EnergyVision's products are listed on
+two sites, its own and Brusol's, so its `discover()` returns the empty set when any of those pages
+cannot be read: with energyvision.be turning the runner away and Brusol's pages answering, the
+nine products of the one were filed as gone (issue #230,
+`test_energyvision_discover_finds_nothing_with_a_page_missing`).
 
 The diff runs both ways. A registered product the listing no longer names fails
 `<supplier>/catalog: no products gone from supplier`, because that is what a withdrawal looks

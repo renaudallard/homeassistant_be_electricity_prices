@@ -306,9 +306,10 @@ product (`_PRODUCT_RE`). A product of Flanders or Wallonia with no `end` month i
 Walloon code drops its `-WAL` (`GS1JV-WAL` is the `EV-<MMYY>-GS1JV-WAL-fr.pdf` card); the
 business products (`zakelijk`) and the group buys are left out. The script is the one the
 listing names, so a renamed one is followed rather than an old copy read, as long as it
-stays on the listing's site (`on_page_site`, as for Brusol's cards); a listing or script
-that does not read, or a script named on another host, gives no code, which the live check
-reports as every product gone.
+stays on the listing's site (`on_page_site`, as for Brusol's cards). A listing, a script or a
+Brusol page that does not read, or a script named on another host, gives no code at all, which
+the live check reports as a failed discovery: the codes of the other site alone read as this
+one's products being gone (issue #230).
 Brusol's codes come off every page a registered card is advertised on; the token
 alternation is built from the registered cards rather than written out, so a card added
 with a new token extends the check with it. Only pages advertising CURRENT cards are read:
