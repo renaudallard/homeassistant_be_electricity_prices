@@ -1326,7 +1326,8 @@ was a renewal, where its card may still charge you a minimum of its standing
 charge for leaving early: tick it when the contract start date you filled in is
 the day you renewed, and nothing is added, except on a card that charges every
 contract year begun. The step's help says when to tick it after another product
-of the same supplier, and when not to. Your current settings are kept as the contract
+of the same supplier, a contract whose prices you typed yourself included, and
+when not to. Your current settings are kept as the contract
 you held until the day before, and the edit steps that follow set up the new
 one, starting from what you have now. From then on:
 

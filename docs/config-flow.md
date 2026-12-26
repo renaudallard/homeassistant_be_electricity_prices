@@ -851,9 +851,9 @@ too, whether the contract left was a renewal, where that changes what it can sti
 standing charge (`_asks_renewed`, `flow_switch.py`): a term that counts from the day the
 household took the product, or came to the supplier, cannot count from a renewal's start date.
 It is not asked where a recorded switch falls on the start date: the contract before it is
-known. Nor is it asked for a later contract's sake: where only the next product of the same
-supplier charges its new customers, their term counts from the start date of the first as it
-stands.
+known, unless its card was typed (`SUPPLIER_CUSTOM`), which names no supplier. Nor is it
+asked for a later contract's sake: where only the next product of the same supplier charges
+its new customers, their term counts from the start date of the first as it stands.
 The answer stays with the contract left; removing the switch drops it, to be asked again.
 `_validate_switch_date` (`flow_switch.py`) refuses a date
 on or before 1 January, which would leave the contract being left no day this

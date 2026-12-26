@@ -66,6 +66,7 @@ from .const import (
     CONF_YTD_FROM_CONTRACT_START,
     DEFAULT_DIRECT_DEBIT,
     MANUAL_PER_KWH_KEYS,
+    SUPPLIER_CUSTOM,
 )
 from .providers import asks_direct_debit, signing_cards, takes_signing_rate
 from .providers import get as get_extractor
@@ -334,7 +335,8 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
     """Whether what ``entry``'s contract owes when left early depends on its
     start date being a renewal's (``CONF_RENEWED``): on the card it was signed
     on, else today's, and on a new customer's first year while the entry holds
-    neither. Not where a switch recorded on that date says what came before.
+    neither. Not where a switch recorded on that date says what came before,
+    which a typed card does not: it names no supplier.
     What is left of a term shrinks by the day, so the first day a switch can
     still be recorded for tells."""
     from .compare_inputs import _QuoteEntry
@@ -349,7 +351,10 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
     signed = signing_month_of(data)
     if start is None or signed is None:
         return False
-    if any(until == start for until, _ in recorded_contracts(data)):
+    if any(
+        until == start and before.get(CONF_SUPPLIER) != SUPPLIER_CUSTOM
+        for until, before in recorded_contracts(data)
+    ):
         return False
     owed: MinimumFee | None = MinimumFee(months=12, new_customer=True)
     coord = getattr(entry, "runtime_data", None)

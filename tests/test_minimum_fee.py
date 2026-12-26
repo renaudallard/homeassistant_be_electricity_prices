@@ -580,6 +580,7 @@ async def test_a_switch_asks_whether_the_contract_left_was_a_renewal(
         ("luminus", "luminus_comfy"),
         ("luminus", "luminus_comfyflex"),
         ("eneco", "power_fix"),
+        ("custom", "custom_fixed"),
     ],
 )
 @pytest.mark.parametrize(
@@ -593,7 +594,8 @@ async def test_a_start_date_a_recorded_switch_gives_is_not_asked_about(
     start: str,
     asked: bool,
 ) -> None:
-    """What came before is on record. One filled in later may be a renewal's."""
+    """What came before is on record, unless its card was typed, which names no
+    supplier. One filled in later may be a renewal's."""
     freezer.move_to("2026-09-24 12:00:00+02:00")
     held = _held(*before, contract_start_date="2024-01-01")
     held = _record_switch(held, date(2026, 3, 1))
@@ -603,6 +605,7 @@ async def test_a_start_date_a_recorded_switch_gives_is_not_asked_about(
     coordinator = MagicMock(spec=BePricesCoordinator)
     coordinator._snapshot_raw = _card(owed)
     entry.runtime_data = coordinator
+    asked = asked or before[0] == "custom"
     assert _asks_renewed(hass, entry, date(2026, 9, 24)) is asked
 
 
