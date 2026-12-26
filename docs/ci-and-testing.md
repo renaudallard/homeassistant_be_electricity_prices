@@ -817,8 +817,10 @@ served myDrive's November 2026 card (issue #153), while the Dutch edition, myDyn
 billed. The December cards of 1 December (issue #187) fixed the myDynamic address, and that
 entry was removed. The other two defects were still there, and so was the blank first excise
 tranche on the Dutch proEssential card in Flanders, first seen in November, where the French
-card prints 1,11 and is billed; those three entries now run to 1 January 2027. The report gives
-these rows their own section.
+card prints 1,11 and is billed; those three entries now run to 1 January 2027. Two Dutch fixed
+cards print the variable cards' six months for a contract left early where the French ones say the
+first year (issue #232), and are allowed until the same day. The report gives these rows their own
+section.
 
 An unreadable label is reported but does not fail: unknown is not evidence of staleness. The label
 parser is unicode-aware on purpose - a character class that forgets the `u` in `août` silently

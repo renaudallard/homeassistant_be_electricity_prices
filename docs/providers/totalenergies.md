@@ -481,7 +481,10 @@ dynamic  -> DynamicRates(factor, base, yearly_fixed_fee)   # quarter_hourly=Fals
 A customer who leaves early owes the first year's fee on the fixed cards and six
 months of it on the others, professional or not (`minimum_fee`, [the pricing
 model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). It is read
-before a Dutch card is put in French, in either language's words.
+before a Dutch card is put in French, in either language's words. Two fixed cards print the
+six months in Dutch and the first year in French, as every other fixed card does in both:
+myComfort Smart Fixe in Brussels (December 2026) and myEssential Fixe in Wallonia (September to
+December 2026). The French card is billed.
 
 The dynamic scaling converts the card's HTVA c€/kWh formula (against BELPEX in
 EUR/MWh) into a VAT-incl EUR/kWh formula against a EUR/kWh spot. The derivation
@@ -1027,6 +1030,7 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_electricite_variable_w_2026-12.pdf` | the same, Wallonia |
 | `totalenergies_electricite_variable_b_2026-12.pdf` | the same, Brussels |
 | `totalenergies_mydynamic_v_2026-12.pdf` | myDynamic, Flanders, December 2026 (28,99 at 232,9, 21,34 at 162,40) |
+| `totalenergies_mydynamic_b_2026-12_nl.pdf` | the same, Brussels, in Dutch (its own wording of the six months owed on leaving early) |
 | `totalenergies_injection_mycomfort_v_2026-10.pdf` | myComfort feed-in card, Flanders, October 2026 ("Injection Variable", `0.02151 * BELPEXM -0.625`, 2,74 for the month) |
 | `totalenergies_injection_electricite_fixe_v_2026-09.pdf` | Electricité Fixe feed-in card, Flanders, as still served on 5 October 2026 (dated September) |
 | `totalenergies_injection_electricite_fixe_v_2026-10_nl.pdf` | its Dutch edition, dated October |

@@ -202,6 +202,28 @@ _READ: dict[str, Callable[[str, str, str], SupplierSnapshot]] = {
             "wallonia",
             NEW_SIX_MONTHS,
         ),
+        # "Indien de Klant zijn leveringscontract van elektriciteit opzegt
+        # binnen de eerste 6 maanden na de aanvang van de levering"
+        (
+            "totalenergies_mydynamic",
+            "totalenergies_mydynamic_b_2026-12_nl",
+            "brussels",
+            NEW_SIX_MONTHS,
+        ),
+        # "door de Klant zes maanden na de start", the variable cards' clause on
+        # a fixed one: its French edition says the first year.
+        (
+            "totalenergies_mycomfort_smart_fixed",
+            "totalenergies_mycomfort_smart_fixed_b_2026-12_nl",
+            "brussels",
+            NEW_SIX_MONTHS,
+        ),
+        (
+            "totalenergies_mycomfort_smart_fixed",
+            "totalenergies_mycomfort_smart_fixed_v_2026-12_nl",
+            "flanders",
+            FIRST_YEAR,
+        ),
         # Its clause breaks over two lines.
         (
             "totalenergies_pro_procomfort",

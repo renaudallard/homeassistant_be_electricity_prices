@@ -99,7 +99,8 @@ _CLAUSES: tuple[tuple[MinimumFee, re.Pattern[str]], ...] = (
             # TotalEnergies
             r"|au cours des six premiers mois apr[èe]s le d[ée]but de la fourniture"
             r"|anticip[ée]e par le Client six mois apr[èe]s le d[ée]but"
-            r"|be[ëe]indiging door de Klant 6 maanden na de aanvang"
+            r"|be[ëe]indiging door de Klant (?:6|zes) maanden na de (?:aanvang|start)"
+            r"|opzegt binnen de eerste 6 maanden na de aanvang van de levering"
             # Belvus's older cards and energie.be
             r"|tijdens de eerste (?:zes|6) maanden dat men klant is"
             # Frank Energie, "te rekenen vanaf de start van de levering"

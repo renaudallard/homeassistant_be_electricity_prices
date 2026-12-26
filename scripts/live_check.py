@@ -1007,6 +1007,28 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "first excise tranche blank, which the French card prints (1,11); the "
         "French card is billed",
     ),
+    (
+        "totalenergies/totalenergies_mycomfort_smart_fixed/brussels: French and "
+        "Dutch cards agree",
+        "minimum_fee.months: French 12, Dutch 6",
+    ): (
+        date(2027, 1, 1),
+        "the December 2026 Dutch card has who leaves early owe six months of the "
+        "standing charge, as the variable cards do, where the French card and the "
+        "Dutch ones of Flanders and Wallonia say the first year; the French card "
+        "is billed",
+    ),
+    (
+        "totalenergies/totalenergies_myessential_fixed/wallonia: French and Dutch "
+        "cards agree",
+        "minimum_fee.months: French 12, Dutch 6",
+    ): (
+        date(2027, 1, 1),
+        "the September to December 2026 Dutch cards have who leaves early owe six "
+        "months of the standing charge, as the variable cards do, where the French "
+        "card and the Dutch ones of Flanders and Brussels say the first year; the "
+        "French card is billed",
+    ),
 }
 
 
