@@ -1018,8 +1018,9 @@ def test_the_green_adder_reaches_every_register() -> None:
 
 
 def test_the_green_premium_is_parsed_not_pinned() -> None:
-    """It moves. September 2025 printed 0,42 c€/kWh against 0,32 everywhere
-    else, so a hardcoded adder would have under-billed that month by a third.
+    """It moves. April to November 2025 printed 0,42 c€/kWh against 0,32 before
+    and since, so a hardcoded adder would have under-billed those months by a
+    quarter.
     """
     sep = parse_snapshot(
         _AGILIOR_GREEN,
@@ -1034,7 +1035,7 @@ def test_the_green_premium_is_parsed_not_pinned() -> None:
     ).energy
     assert isinstance(sep, DynamicRates) and isinstance(aug, DynamicRates)
     # The September card's own base card carries 0,00742, so the adder is the
-    # difference: 0,42 c€/kWh there against 0,32 in August.
+    # difference: 0,42 c€/kWh there against 0,32 in August 2026.
     assert sep.base == pytest.approx(0.00742 + 0.0042)
     plain_aug = _agilior().energy
     assert isinstance(plain_aug, DynamicRates)

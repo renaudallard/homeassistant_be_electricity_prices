@@ -76,8 +76,8 @@ to Agilior Online.
 and no footnote, so it is on the same VAT-inclusive basis as the printed rate columns and
 is added straight to every register's offset - a bi-hourly or night-circuit customer pays
 it on every kWh too, so putting it on the mono offset alone would under-bill them. It is
-**not** a constant: September 2025 printed 0,42 c€/kWh against 0,32 everywhere else, so a
-hardcoded adder would have been a third light that month. It is mandatory on a green
+**not** a constant: April to November 2025 printed 0,42 c€/kWh against 0,32 before and since,
+so a hardcoded adder would have been a quarter light those months. It is mandatory on a green
 card, since the row is what the customer is paying the premium for.
 
 `DISCOVER_IDS` lists the six published slugs so `discover()` only flags a genuinely new

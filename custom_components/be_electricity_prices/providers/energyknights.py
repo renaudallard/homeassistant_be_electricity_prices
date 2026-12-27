@@ -51,8 +51,8 @@ the other two bill on when Fluvius cannot deliver quarter values.
 
 Each also has a "green" twin, which is the same card plus one flat
 "Groene stroom" row applying to every kWh, so they all share every parser
-here. That row is not a constant: it printed 0,42 c€/kWh in September 2025
-against 0,32 everywhere else.
+here. That row is not a constant: it printed 0,42 c€/kWh from April to
+November 2025 against 0,32 before and since.
 
 Optima Online and its twin are Agilior's card for a household whose home
 energy management system trades its flexibility on the imbalance market, sold
@@ -223,8 +223,8 @@ class _ContractDef:
     archive_from: date = _ARCHIVE_HORIZON
     # The "green" twin of a product is the same card plus one flat
     # "Groene stroom" row, which is added to every register's offset. The rate
-    # is not constant: it printed 0,42 c€/kWh in September 2025 and 0,32
-    # everywhere else, so it is parsed like everything else here.
+    # is not constant: it printed 0,42 c€/kWh from April to November 2025 and
+    # 0,32 before and since, so it is parsed like everything else here.
     green: bool = False
     # The first day Energy Knights no longer sold it; see ``Contract.withdrawn``.
     withdrawn: date | None = None
@@ -733,10 +733,10 @@ def _green_premium(text: str, contract: _ContractDef) -> float:
 
     Mandatory on a green product: the row is what the customer is paying the
     premium for, so a card that stopped printing it would silently bill them
-    the grey rate. It is not constant either, 0,42 c€/kWh in September 2025
-    against 0,32 everywhere else, so it is parsed rather than pinned. The row
-    carries no formula and no footnote, which puts it on the same
-    VAT-inclusive basis as the printed rate columns.
+    the grey rate. It is not constant either, 0,42 c€/kWh from April to
+    November 2025 against 0,32 before and since, so it is parsed rather than
+    pinned. The row carries no formula and no footnote, which puts it on the
+    same VAT-inclusive basis as the printed rate columns.
     """
     m = _GREEN_RE.search(text)
     if m is None:
