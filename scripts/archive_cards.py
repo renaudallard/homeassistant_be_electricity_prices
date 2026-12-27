@@ -195,6 +195,9 @@ from custom_components.be_electricity_prices.providers._settle import (  # noqa:
     settled_as,
     settling_as,
 )
+from custom_components.be_electricity_prices.providers._validity import (  # noqa: E402
+    end_of_month,
+)
 from custom_components.be_electricity_prices.providers.base import (  # noqa: E402
     ArchivedSnapshotFetcher,
     CardNotReadableError,
@@ -2212,6 +2215,74 @@ def _row_index(
     )
 
 
+async def _parsed_again(
+    path: Path,
+    row: dict[str, Any],
+    extractor: SupplierExtractor,
+    replay: _ReplaySession,
+    memo: _RecordingMemo,
+    cards: _Cards,
+    own: list[dict[str, Any]],
+    seen_on: date,
+) -> tuple[SupplierSnapshot, HeldSettlement | None] | str:
+    """The card the row at ``path`` parses to on ``seen_on``, the clock's day,
+    with the settlement put back on it, or why the row does not replay."""
+    contract, region = path.parts[-3], path.parts[-2]
+    first = date(int(path.stem[:4]), int(path.stem[5:]), 1)
+    memo.touched.clear()
+    cards.calls.clear()
+    _forget_earlier_reads()
+    session: Any = replay
+    held: HeldSettlement | None = None
+    with (
+        memoise_text_fetches(memo),
+        render_through(cards.render),
+        _row_index(extractor.id, own),
+    ):
+        try:
+            if row.get("_via") == "archive":
+                fetch_for_month = extractor.month_fetcher(contract, region, first)
+                if fetch_for_month is None:
+                    return "supplier has no archive now"
+                # A month settled on a source apart from its own card
+                # (Elegant's index series, or the next card before
+                # December 2026), which is not asked again, keeps what it
+                # settled at.
+                holding: AbstractContextManager[HeldSettlement | None] = (
+                    settling_as(_snapshot_from_dict(row, min_schema_version=0))
+                    if extractor.settles_on_next_card
+                    else nullcontext()
+                )
+                with holding as held:
+                    snap = await fetch_for_month(session, contract, region, first)
+            else:
+                snap = await _published(extractor, session, contract, region)
+            if snap is not None and extractor.settle_month is not None:
+                # A month settled in place keeps the index it settled at.
+                snap = settled_as(snap, _snapshot_from_dict(row, min_schema_version=0))
+        except Exception as err:  # a row that will not replay is reported, not fatal
+            return f"{type(err).__name__}: {err}"
+    if snap is None or snap.provisional:
+        return "the archive path no longer settles it"
+    named = _card_month(snap, seen_on)
+    # Or a copy, still of the month its row's card names.
+    in_force = (
+        _seen_in_force(extractor, contract, snap, seen_on)
+        if named == _named_month(row)
+        else None
+    )
+    if row.get("_via", "live") == "live" and path.stem not in (named, in_force):
+        # The walk files a live card under the month it names, so a replay
+        # reading another month's card read one the row never held: a resolver
+        # fixed since the capture day asked an address the row never named,
+        # and the next month's row answered it. Elegant's renamed files and
+        # EnergyVision's upload folders put November's cards into four
+        # October rows that way on 3 November 2026 (issue #156). The row
+        # keeps its own card, as _retry_unparsed never files over a month.
+        return f"reads {named}'s card now, kept as it was"
+    return snap, held
+
+
 async def _replay_row(
     path: Path,
     extractors: dict[str, SupplierExtractor],
@@ -2332,68 +2403,33 @@ async def _replay_row(
         if url is not None
     }
     cards.digests.update(replay.pdfs)
-    cards.calls.clear()
-    _forget_earlier_reads()
     try:
         seen_on = date.fromisoformat(row["_seen_on"])
     except (KeyError, ValueError):
         summary.unreplayable.append(f"{label}: no capture date")
         return
-    first = date(int(path.stem[:4]), int(path.stem[5:]), 1)
-    session: Any = replay
-    held: HeldSettlement | None = None
-    with (
-        memoise_text_fetches(memo),
-        render_through(cards.render),
-        _row_index(supplier, own),
-    ):
-        try:
-            if row.get("_via") == "archive":
-                fetch_for_month = extractor.month_fetcher(contract, region, first)
-                if fetch_for_month is None:
-                    summary.unreplayable.append(f"{label}: supplier has no archive now")
-                    return
-                # A month settled on a source apart from its own card
-                # (Elegant's index series, or the next card before
-                # December 2026), which is not asked again, keeps what it
-                # settled at.
-                holding: AbstractContextManager[HeldSettlement | None] = (
-                    settling_as(_snapshot_from_dict(row, min_schema_version=0))
-                    if extractor.settles_on_next_card
-                    else nullcontext()
-                )
-                with holding as held:
-                    snap = await fetch_for_month(session, contract, region, first)
-            else:
-                snap = await _published(extractor, session, contract, region)
-            if snap is not None and extractor.settle_month is not None:
-                # A month settled in place keeps the index it settled at.
-                snap = settled_as(snap, _snapshot_from_dict(row, min_schema_version=0))
-        except Exception as err:  # a row that will not replay is reported, not fatal
-            summary.unreplayable.append(f"{label}: {type(err).__name__}: {err}")
-            return
-    if snap is None or snap.provisional:
-        summary.unreplayable.append(f"{label}: the archive path no longer settles it")
-        return
-    named = _card_month(snap, seen_on)
-    # Or a copy, still of the month its row's card names.
-    in_force = (
-        _seen_in_force(extractor, contract, snap, seen_on)
-        if named == _named_month(row)
-        else None
+    parse = functools.partial(
+        _parsed_again, path, row, extractor, replay, memo, cards, own
     )
-    if row.get("_via", "live") == "live" and path.stem not in (named, in_force):
-        # The walk files a live card under the month it names, so a replay
-        # reading another month's card read one the row never held: a resolver
-        # fixed since the capture day asked an address the row never named,
-        # and the next month's row answered it. Elegant's renamed files and
-        # EnergyVision's upload folders put November's cards into four
-        # October rows that way on 3 November 2026 (issue #156). The row
-        # keeps its own card, as _retry_unparsed never files over a month.
-        summary.unreplayable.append(
-            f"{label}: reads {named}'s card now, kept as it was"
-        )
+    parsed = await parse(seen_on)
+    last_day = end_of_month(int(path.stem[:4]), int(path.stem[5:]))
+    if (
+        isinstance(parsed, str)
+        and row.get("_via", "live") == "live"
+        and last_day < seen_on
+    ):
+        # A card still served in the first days of the next month: on that day
+        # the parse asks the new month's address first, which the site had not
+        # and the row cannot say, or which the next month's row has answered
+        # since. On its own month's last day it asks for the card it read.
+        with _capture_day(last_day.isoformat()):
+            again = await parse(last_day)
+        if not isinstance(again, str):
+            parsed = again
+    if isinstance(parsed, str):
+        summary.unreplayable.append(f"{label}: {parsed}")
         return
+    snap, held = parsed
     seen_month = _month_id(seen_on.year, seen_on.month)
     sources = _sources_of(memo, cards, out, seen_month)
     if held is not None and held.taken:

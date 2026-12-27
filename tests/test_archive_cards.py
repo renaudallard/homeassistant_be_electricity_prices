@@ -5451,6 +5451,57 @@ def test_a_failure_quoting_half_a_surrogate_pair_is_printed_and_listed(
     assert report.read_text(encoding="utf-8") == f"{line}\n"
 
 
+async def test_a_card_read_after_its_month_replays_as_of_its_month(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Mega's card is asked at the running month's address, then at the one
+    before. December's, read again on 2 January with January's not out, was
+    never replayable again: the replay cannot tell that January's address had
+    nothing, and once January's row holds a card there it answers for it."""
+    address = "https://acme.test/{:%Y-%m}".format
+    december, january = date(2026, 12, 1), date(2027, 1, 1)
+    live = _Session({address(december): "month=december 2026"})
+    parser = {"price": 0.1}
+
+    async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        session = _session if isinstance(_session, ac._ReplaySession) else live
+        month = datetime.now(UTC).date().replace(day=1)
+        if session is live and address(month) not in live.pages:
+            month = december
+        text = await fetch_text(session, address(month))  # type: ignore[arg-type]
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=parser["price"]),
+            publication_label=text.split("month=")[1],
+            source_url=address(month),
+        )
+
+    async def walk(day: datetime, digest: str) -> Any:
+        freezer.move_to(day)
+        monkeypatch.setattr(ac, "_parser_digest", lambda: digest)
+        return await ac.archive(
+            tmp_path, extractors=[_extractor(fetch)], now=day, sleep=_no_sleep
+        )
+
+    row = tmp_path / "cards/acme/acme_fix/wallonia/2026-12.json"
+    await walk(datetime(2027, 1, 2, 9, tzinfo=UTC), "digest-a")
+    assert json.loads(row.read_text())["_seen_on"] == "2027-01-02"
+
+    # A parser change before January's card is out, then one after it.
+    for day, digest, price in ((3, "digest-b", 0.2), (12, "digest-c", 0.3)):
+        parser["price"] = price
+        if day == 12:
+            live.pages[address(january)] = "month=januari 2027"
+            row.write_text(row.read_text().replace('"single": 0.2', '"single": 0.1'))
+        summary = await walk(datetime(2027, 1, day, 9, tzinfo=UTC), digest)
+        assert summary.unreplayable == []
+        card = json.loads(row.read_text())
+        assert card["energy"]["single"] == price
+        assert card["publication_label"] == "december 2026"
+        assert [s["url"] for s in card["_sources"]] == [address(december)]
+
+
 async def test_a_row_priced_on_a_sibling_card_replays_from_the_siblings_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

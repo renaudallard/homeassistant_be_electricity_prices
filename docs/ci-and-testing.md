@@ -1538,7 +1538,11 @@ one the row never held, asked at an address it never named by a resolver fixed s
 capture day and answered from the next month's row. Elegant's renamed files and EnergyVision's
 upload folders put November's cards into four October rows that way on 3 November 2026 (issue
 #156); such a row is reported as not replayable and keeps its own card, as `_retry_unparsed`
-never files a card over another month's row. A copy of a card seen in force after its month
+never files a card over another month's row. A live row read after its month, off
+a card the supplier still served in the first days of the next, is tried once more with the clock on
+its month's last day: on its capture day Mega's reader asks for the new month's card first, which the
+session cannot say was not out yet, and 16 of 145 December rows read again on 3 January could not be
+replayed (`test_a_card_read_after_its_month_replays_as_of_its_month`). A copy of a card seen in force after its month
 replays under its month while the card read names the month its row names. A row kept that way stays at the schema an older
 parser wrote it under, and installations go on reading it; the walk's log alone said so, and the
 21 rows the replay of 7 December 2026 could not read went unnoticed. `--unreplayable FILE` lists
