@@ -847,8 +847,8 @@ missing area failed every tick with no network figures. A table nothing could be
 empty rather than raising (`test_a_live_card_short_of_an_area_is_refused`,
 `test_a_past_fix_month_keeps_a_short_network_table`, `tests/test_bolt.py`).
 
-The swap needs manual re-validation at least every 6 months (last done 2026-05, next due 2026-11,
-`_bolt_overlays.py`). `test_resa_is_cheaper_than_rew_after_label_swap` (`tests/test_bolt.py`) guards
+The swap needs manual re-validation at least every 6 months (last done on the December 2026 cards,
+next due on the January 2027 card, `_bolt_overlays.py`). `test_resa_is_cheaper_than_rew_after_label_swap` (`tests/test_bolt.py`) guards
 the invariant in CI.
 
 **Walloon figures the card prints differently from every other card.** The network rates are set
