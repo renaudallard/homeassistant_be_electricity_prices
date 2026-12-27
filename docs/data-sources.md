@@ -1727,7 +1727,9 @@ as it does for a year with no sheet to read: Fluvius's area sheets go back
 to 2023 for Antwerpen, Limburg and West and to 2025 for the other areas,
 Brugel serves no final sheet for 2025, and the CWaPE's grids are read from
 2026 (`FIRST_YEAR`, `cwape.py`). The tick
-reads the running year's sheet for such an entry only, the backfill each
+reads the running year's sheet for such an entry only, and on 31 December the
+next year's, off which its table bills the hours of 1 January
+(`_ensure_network_sheets`, `coordinator_tick.py`), the backfill each
 year it walks, an earlier contract's card each year of the contract it
 does not price (`_delivery_year_sheets`, `period_cards.py`), and both
 comparison pages the running year's for a quoted card (`_resolve_quoted`,
@@ -1865,7 +1867,8 @@ held, never a later one. Nothing Brugel's module reads is kept over a restart,
 and Brugel has no listing to find the year before on, so `ensure_custom_network`
 (`snapshot_resolve.py`) reads the year before's sheet when the year's network
 is not held: from 1 January until the new sheet is out, last year's stands in.
-The tick asks for this year, the backfill for every year its window spans and
+The tick asks for this year, and on 31 December for the next one too, the
+backfill for every year its window spans and
 `ensure_period_analog_rates` (`contract_periods.py`) for every year an earlier
 custom contract covers. `_resolve_brugel_network` (`snapshot_resolve.py`) puts
 the figures on the basis the entry typed on (`on_card_basis`), before

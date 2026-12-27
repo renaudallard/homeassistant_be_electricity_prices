@@ -617,7 +617,7 @@ class _PricesMixin:
         # tomorrow's slots are the next one's, which owes its own federal
         # levies (``_proxy_for_month``): on 31 December every 1 January slot
         # carried December's excise. Its card is not out yet, so the rest of
-        # this one stands.
+        # this one stands, but for a new year's network once its sheet is read.
         months = {dt_util.now().date().replace(day=1): snap}
         raw = self._snapshot_raw
 

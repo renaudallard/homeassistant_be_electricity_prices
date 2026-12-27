@@ -425,7 +425,9 @@ def test_the_sheet_is_fetched_before_the_card_is_resolved() -> None:
 
     body = inspect.getsource(BePricesCoordinator._update_body)
     published = inspect.getsource(BePricesCoordinator._ensure_published_rates)
-    assert "ensure_power_term(" in published
+    assert "_ensure_network_sheets(dt_util.now().year)" in published
+    sheets = inspect.getsource(BePricesCoordinator._ensure_network_sheets)
+    assert "ensure_power_term(" in sheets
     fetch = body.index("_ensure_published_rates()")
     resolve = body.index("_maybe_refresh_snapshot()")
     assert fetch < resolve, (

@@ -293,39 +293,8 @@ class _TickMixin:
         # excise is resolved against it. First, since a social tariff entry
         # publishes nothing without it and setup's budget may run out below.
         await ensure_excise_law(self._session)
-        # Sibelga's power term, for a Brussels entry whose card prints only the
-        # metering half of the fixed charge. One small PDF a year, cached for
-        # the life of the process, and the resolver leaves the card alone
-        # until it is there, so a slow or blocked Brugel costs nothing but the
-        # gap the entry already had.
-        #
-        # Before the snapshot for the same reason the volume is: _resolve_snapshot
-        # reads it out of the cache synchronously and cannot await, so fetching
-        # afterwards left the card resolved without the term for the whole tick
-        # that fetched it, 50,07 EUR/year short on a Brussels Bolt entry and
-        # disagreeing with what the next tick would say.
-        if self.entry.data.get(CONF_REGION) == REGION_BRUSSELS:
-            await ensure_power_term(self._session, dt_util.now().year)
-        # The VREG network ceiling, off Fluvius's tariff sheet, for a Flemish
-        # entry and for the same reason, and on an analog meter its own area's
-        # kWh rate, the year before standing in until Fluvius publishes one,
-        # which a meter replaced this year still bills its first days on.
-        if self.entry.data.get(CONF_REGION) == REGION_FLANDERS:
-            year = dt_util.now().year
-            await ensure_tariff_sheet(self._session, year)
-            if analog_meter(self.entry.data, date(year, 1, 1)):
-                await ensure_analog_surcharge(
-                    self._session, year, str(self.entry.data.get(CONF_DSO, ""))
-                )
-        # An entry taking its network off its region's sheet: a custom one
-        # that asks for it, and a withdrawn product past its card's year.
-        await ensure_custom_network(self._session, self.entry.data, dt_util.now().year)
-        # And any other entry holding a card of another year, which bills
-        # this year's months off this year's sheet once it is out.
-        await ensure_delivery_year_sheet(
-            self._session, self.entry.data, self._snapshot_raw, dt_util.now().year
-        )
-        # The month's VAT rate, read before the card is resolved like the term
+        await self._ensure_network_sheets(dt_util.now().year)
+        # The month's VAT rate, read before the card is resolved like the sheets
         # above, and from the card archive, so only where the entry reads it;
         # with it what the law billed each month the law no longer gives.
         if self.entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE):
@@ -342,6 +311,41 @@ class _TickMixin:
             # And the years the card archive kept, for one the page dropped.
             if self.entry.data.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE):
                 await ensure_energy_fund_archive(self._session)
+
+    async def _ensure_network_sheets(self, year: int) -> None:
+        """Read what the regulators publish of ``year``'s network and this
+        entry bills."""
+        # Sibelga's power term, for a Brussels entry whose card prints only the
+        # metering half of the fixed charge. One small PDF a year, cached for
+        # the life of the process, and the resolver leaves the card alone
+        # until it is there, so a slow or blocked Brugel costs nothing but the
+        # gap the entry already had.
+        #
+        # Before the snapshot for the same reason the volume is: _resolve_snapshot
+        # reads it out of the cache synchronously and cannot await, so fetching
+        # afterwards left the card resolved without the term for the whole tick
+        # that fetched it, 50,07 EUR/year short on a Brussels Bolt entry and
+        # disagreeing with what the next tick would say.
+        if self.entry.data.get(CONF_REGION) == REGION_BRUSSELS:
+            await ensure_power_term(self._session, year)
+        # The VREG network ceiling, off Fluvius's tariff sheet, for a Flemish
+        # entry and for the same reason, and on an analog meter its own area's
+        # kWh rate, the year before standing in until Fluvius publishes one,
+        # which a meter replaced this year still bills its first days on.
+        if self.entry.data.get(CONF_REGION) == REGION_FLANDERS:
+            await ensure_tariff_sheet(self._session, year)
+            if analog_meter(self.entry.data, date(year, 1, 1)):
+                await ensure_analog_surcharge(
+                    self._session, year, str(self.entry.data.get(CONF_DSO, ""))
+                )
+        # An entry taking its network off its region's sheet: a custom one
+        # that asks for it, and a withdrawn product past its card's year.
+        await ensure_custom_network(self._session, self.entry.data, year)
+        # And any other entry holding a card of another year, which bills the
+        # year's months off the year's own sheet once it is out.
+        await ensure_delivery_year_sheet(
+            self._session, self.entry.data, self._snapshot_raw, year
+        )
 
     async def _update_body(self) -> CoordinatorData:
         # Setup's own refresh reads no meter: the day's results and the costs
@@ -386,6 +390,13 @@ class _TickMixin:
         else:
             await self._maybe_refresh_snapshot()
         self._reresolve_snapshot()
+        # On 31 December the table holds the hours of 1 January, billed off the
+        # new year's sheets once they are out (``_proxy_for_month``). Setup's
+        # own refresh leaves them to the one it asks for next.
+        today = dt_util.now().date()
+        tomorrow = today + timedelta(days=1)
+        if tomorrow.year != today.year and not deferred:
+            await self._ensure_network_sheets(tomorrow.year)
         # A social tariff card whose month the law has not been read for has
         # no excise to bill, nor has a card printing no federal levy. Nothing
         # is published until it has: the excise is the law's rate, the

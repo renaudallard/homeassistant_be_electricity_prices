@@ -664,6 +664,8 @@ def test_the_sheet_is_read_before_the_card_is_resolved() -> None:
 
     body = inspect.getsource(BePricesCoordinator._update_body)
     published = inspect.getsource(BePricesCoordinator._ensure_published_rates)
+    assert "_ensure_network_sheets(dt_util.now().year)" in published
+    sheets = inspect.getsource(BePricesCoordinator._ensure_network_sheets)
     # The ceiling, an analog meter's area sheet, and a custom entry's network
     # before its card is built.
     for read in (
@@ -671,7 +673,7 @@ def test_the_sheet_is_read_before_the_card_is_resolved() -> None:
         "ensure_analog_surcharge(",
         "ensure_custom_network(",
     ):
-        assert read in published
+        assert read in sheets
     read_at = body.index("_ensure_published_rates()")
     assert read_at < body.index("_maybe_refresh_snapshot()")
     assert read_at < body.index("_refresh_custom_snapshot()")

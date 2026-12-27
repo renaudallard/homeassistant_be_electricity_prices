@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_electricity_prices import (
     brugel,
     cohort,
+    coordinator_tick,
     cwape,
     fluvius,
     network_year,
@@ -29,6 +30,7 @@ from custom_components.be_electricity_prices import (
     ytd_cost,
 )
 from custom_components.be_electricity_prices.const import DOMAIN
+from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.flow_schemas_custom import (
     _NETWORK_SOURCE,
 )
@@ -37,6 +39,7 @@ from custom_components.be_electricity_prices.providers import (
     custom,
     mega,
     social,
+    totalenergies,
     trevion,
 )
 from custom_components.be_electricity_prices.providers._pdf_render import (
@@ -118,6 +121,7 @@ def _brugel_held() -> Iterator[brugel.NetworkTerms]:
     assert terms is not None
     yield terms
     brugel._network.clear()
+    brugel._failed_at.clear()
 
 
 @pytest.mark.usefixtures("_fluvius_held")
@@ -718,3 +722,201 @@ async def test_a_custom_entry_s_month_of_last_year_bills_that_year_s_sheet(
     assert await billed(ticked, date(2027, 1, 1)) == pytest.approx(january)
     typed = _custom_entry(region, dso, ticked=False)
     assert await billed(typed, date(2026, 12, 1)) == pytest.approx(0.04)
+
+
+def _ticking(
+    hass: Any, entry: MockConfigEntry, card: SupplierSnapshot | None, **setup: bool
+) -> BePricesCoordinator:
+    """A coordinator holding ``card``, or none, whose tick reads no other and
+    prices a dynamic contract's quarters at 0,10 EUR/kWh."""
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry, **setup)
+    if card is not None:
+        coord._set_snapshot(card)
+
+    def spots(_priced: SupplierSnapshot) -> dict[datetime, float]:
+        start = dt_util.start_of_local_day().astimezone(UTC)
+        return {start + timedelta(minutes=15 * n): 0.1 for n in range(192)}
+
+    for name, mock in {
+        "_maybe_refresh_snapshot": AsyncMock(),
+        "_track_monthly_peak": AsyncMock(),
+        "_tick_spot_prices": AsyncMock(side_effect=spots),
+        "_tick_profiles": AsyncMock(return_value=(False, False, False)),
+        "_save_persistent": AsyncMock(),
+    }.items():
+        setattr(coord, name, mock)
+    return coord
+
+
+@pytest.fixture
+def _sheets_out() -> Iterator[list[tuple[str, str, int]]]:
+    """The sheets a tick asks for, each region, area and year, with every one
+    asked for out: read off the copies kept in place of the regulators."""
+    asked: list[tuple[str, str, int]] = []
+
+    async def read(_session: Any, region: str, area: str, year: int) -> None:
+        asked.append((region, area, year))
+        _hold_sheets(year)
+
+    with (
+        patch.object(
+            coordinator_tick,
+            "ensure_delivery_year_sheet",
+            snapshot_resolve.ensure_delivery_year_sheet,
+        ),
+        patch.object(
+            coordinator_tick,
+            "ensure_custom_network",
+            snapshot_resolve.ensure_custom_network,
+        ),
+        patch.object(snapshot_resolve, "_ensure_sheet", AsyncMock(side_effect=read)),
+        patch(
+            "custom_components.be_electricity_prices.coordinator_costs"
+            "._compute_current_year_cost",
+            AsyncMock(return_value=0.0),
+        ),
+    ):
+        yield asked
+
+
+def _network_of(data: Any, day: date) -> float:
+    """What every slot of ``day`` in the tick's table bills for the network."""
+    rates = {
+        row.network
+        for slot, row in data.hourly.items()
+        if dt_util.as_local(slot).date() == day
+    }
+    (rate,) = rates
+    return rate
+
+
+def _december_card(contract: str, region: str) -> SupplierSnapshot:
+    """TotalEnergies' own December 2026 card of ``contract`` in ``region``."""
+    letter = {"flanders": "v", "wallonia": "w", "brussels": "b"}[region]
+    dutch = "_nl" if (contract, region) == ("mydynamic", "brussels") else ""
+    name = f"totalenergies_{contract}_{letter}_2026-12{dutch}.pdf"
+    return totalenergies.parse_snapshot(
+        f"totalenergies_{contract}", fixture_text(name, layout=True), region
+    )
+
+
+_NEW_YEAR_S_EVE = date(2026, 12, 31)
+_NEW_YEAR = date(2027, 1, 1)
+
+
+@pytest.mark.parametrize(
+    ("contract", "region", "dso"),
+    [
+        *(("electricite_variable", region, dso) for region, dso in _AREAS),
+        ("mydynamic", "flanders", "fluvius_antwerpen"),
+        ("mydynamic", "brussels", "sibelga"),
+    ],
+)
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held", "_brugel_held")
+async def test_the_first_of_january_bills_its_own_sheet_the_day_before(
+    hass: Any,
+    freezer: Any,
+    _sheets_out: list[tuple[str, str, int]],
+    contract: str,
+    region: str,
+    dso: str,
+) -> None:
+    """The table of 31 December holds the hours of 1 January, which the new
+    year's network bills. The tick read the running year's sheet alone, so
+    they stood on the December card's table until the first tick of the new
+    year, in the cheapest hours and in a dynamic contract's tomorrow sensors.
+    The new year's sheet is asked for on that day and no other, and the hours
+    of the 31st stay on the card."""
+    card = _december_card(contract, region)
+    entry = _entry(card.supplier, card.contract, region, dso)
+    freezer.move_to("2026-12-30 15:00:00+01:00")
+    coord = _ticking(hass, entry, card)
+    on_card = _network_of(await coord._async_update_data(), _NEW_YEAR_S_EVE)
+    assert _sheets_out == []
+
+    freezer.move_to("2026-12-31 15:00:00+01:00")
+    data = await coord._async_update_data()
+    assert _sheets_out == [(region, dso, 2027)]
+    assert _network_of(data, _NEW_YEAR_S_EVE) == on_card
+    sheet = _hold_sheets(2027)[dso]
+    printed = card.dsos[dso].transport / 1.06
+    assert _network_of(data, _NEW_YEAR) == pytest.approx(
+        (sheet["distribution_single"] + sheet.get("transport", printed)) * 1.06
+    )
+
+
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held", "_brugel_held")
+async def test_setup_leaves_the_new_year_s_sheet_to_the_refresh_after_it(
+    hass: Any, freezer: Any, _sheets_out: list[tuple[str, str, int]]
+) -> None:
+    """A restart at 23:50 on 31 December: setup's own refresh, which Home
+    Assistant waits for, asks for nothing more than on any other day, and the
+    one it asks for next prices the hours after midnight on the new sheet. At
+    00:10 the new year is the running one, whose sheet setup reads."""
+    card = _december_card("electricite_variable", "wallonia")
+    entry = _entry(card.supplier, card.contract, "wallonia", "ores")
+    freezer.move_to("2026-12-31 23:50:00+01:00")
+    coord = _ticking(hass, entry, card, defer_meter_reads=True)
+    on_card = _network_of(await coord._async_update_data(), _NEW_YEAR)
+    assert _sheets_out == []
+    coord._tick_asked = True
+    on_sheet = _network_of(await coord._async_update_data(), _NEW_YEAR)
+    assert _sheets_out == [("wallonia", "ores", 2027)]
+    assert on_sheet != on_card
+
+    _sheets_out.clear()
+    cwape._grids.clear()
+    freezer.move_to("2027-01-01 00:10:00+01:00")
+    coord = _ticking(hass, entry, card, defer_meter_reads=True)
+    assert _network_of(await coord._async_update_data(), _NEW_YEAR) == on_sheet
+    assert _sheets_out == [("wallonia", "ores", 2027)]
+
+
+@pytest.mark.parametrize(("region", "dso"), _AREAS)
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held", "_brugel_held")
+async def test_a_custom_entry_s_first_of_january_bills_the_new_sheet(
+    hass: Any,
+    freezer: Any,
+    _sheets_out: list[tuple[str, str, int]],
+    region: str,
+    dso: str,
+) -> None:
+    """An entry taking its network off its region's sheet, on 31 December: the
+    day on the running year's sheet, the hours after midnight on the new
+    year's, and both on the figures typed for an entry that types them."""
+    freezer.move_to("2026-12-31 15:00:00+01:00")
+    coord = _ticking(hass, _custom_entry(region, dso), None)
+    data = await coord._async_update_data()
+    assert _sheets_out == [(region, dso, 2026), (region, dso, 2027)]
+    for day in (_NEW_YEAR_S_EVE, _NEW_YEAR):
+        sheet = _hold_sheets(day.year)[dso]
+        assert _network_of(data, day) == pytest.approx(
+            (sheet["distribution_single"] + sheet.get("transport", 0.01)) * 1.06
+        )
+
+    _sheets_out.clear()
+    coord = _ticking(hass, _custom_entry(region, dso, ticked=False), None)
+    data = await coord._async_update_data()
+    assert _sheets_out == []
+    for day in (_NEW_YEAR_S_EVE, _NEW_YEAR):
+        assert _network_of(data, day) == pytest.approx(0.05 * 1.06)
+
+
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held", "_brugel_held")
+async def test_an_analog_meter_s_rate_of_the_new_year_is_read_with_its_sheet(
+    hass: Any, freezer: Any, _sheets_out: list[tuple[str, str, int]]
+) -> None:
+    """An analog meter pays its area's analog column of the same sheet: the
+    new year's rate with the old year's surcharge would mix two of them."""
+    card = _december_card("electricite_variable", "flanders")
+    data = _entry(card.supplier, card.contract, "flanders", "fluvius_antwerpen").data
+    entry = MockConfigEntry(domain=DOMAIN, data={**data, "analog_meter": True})
+    freezer.move_to("2026-12-31 15:00:00+01:00")
+    read = AsyncMock()
+    with patch.object(coordinator_tick, "ensure_analog_surcharge", read):
+        await _ticking(hass, entry, card)._async_update_data()
+    assert [call.args[1:] for call in read.await_args_list] == [
+        (2026, "fluvius_antwerpen"),
+        (2027, "fluvius_antwerpen"),
+    ]

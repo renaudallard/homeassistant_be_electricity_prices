@@ -1929,7 +1929,8 @@ On the last day a monthly card covers, the table already holds tomorrow's
 hours (a dynamic contract's from ENTSO-E's curve, any other's forward-filled),
 and a window reaching past midnight is priced on the current card, with the
 federal levies of the month those hours fall in (on 31 December the excise
-the law sets for the new year): the figures the `tomorrow_*` sensors show on
+the law sets for the new year, and that year's network tariffs once the
+regulator has published them): the figures the `tomorrow_*` sensors show on
 a dynamic contract, while on any other `tomorrow_prices_available` is off and
 they are empty. On a spot-priced contract a new
 positive factor or base on the energy leg moves every hour alike, so the
