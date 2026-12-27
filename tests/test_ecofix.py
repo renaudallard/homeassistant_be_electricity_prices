@@ -914,7 +914,7 @@ def _quietly(read: Callable[[], object]) -> Callable[[], None]:
 # Card text a host could serve instead, about 100,000 characters each, on
 # which a pattern was tried again from every place it could start: block
 # headings with no closing heading after them, a long number before the
-# Flexy renewables label, WKK headers with no unit after them, Walloon
+# Flexy fee and renewables labels, WKK headers with no unit after them, Walloon
 # headings with no levy unit, ORES labels with no closing bracket, and unit
 # statements whose bracket never closes after a formula.
 @pytest.mark.parametrize(
@@ -931,6 +931,14 @@ def _quietly(read: Callable[[], object]) -> Callable[[], None]:
                 )
             ),
             id="flexy renewables",
+        ),
+        pytest.param(
+            _quietly(
+                lambda: _extract_fee_and_flanders_renewables(
+                    "Vaste Energieprijs Vlaanderen " * 10 + "1" * 100_000, "variable"
+                )
+            ),
+            id="flexy fee",
         ),
         pytest.param(
             _quietly(

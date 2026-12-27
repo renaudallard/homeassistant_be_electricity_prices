@@ -377,10 +377,11 @@ def _extract_fee_and_flanders_renewables(
         #     Verbruik 1,60
         # Anchor on the "Vaste ... Vlaanderen" header before the
         # "meter Piekuren" hit, so a future stray integer earlier in
-        # the document can't shadow the fee.
+        # the document can't shadow the fee. The fee is read from the start
+        # of its digits, as the renewable below is.
         fee_match = re.search(
             r"Vaste\s+Energieprijs\s+Vlaanderen[\s\S]{0,400}?"
-            r"(\d+(?:,\d+)?)\s+meter Piekuren",
+            r"(?<!\d)(\d+(?:,\d+)?)\s+meter Piekuren",
             text,
         )
         # The July 2026 Flexy card re-rendered the Vlaanderen renewable
