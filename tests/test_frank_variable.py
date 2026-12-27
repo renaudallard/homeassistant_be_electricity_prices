@@ -209,7 +209,8 @@ async def test_a_feed_in_signed_per_hour_shows_the_price_of_the_hour(
     coord = BePricesCoordinator(hass, entry)
     coord._snapshot = coord._snapshot_raw = november
     quiet = ("_maybe_refresh_snapshot", "_track_monthly_peak", "_save_persistent")
-    for name in (*quiet, "_ensure_historical_spots", "_ensure_spp_weights"):
+    later = ("_ensure_historical_spots", "_fill_profiles", "_fill_month_cards")
+    for name in (*quiet, *later):
         monkeypatch.setattr(coord, name, AsyncMock())
     spots = _cheap_at_noon(date(2026, 11, 20), 1)
     monkeypatch.setattr(coord, "_fetch_spot_prices", AsyncMock(return_value=spots))
