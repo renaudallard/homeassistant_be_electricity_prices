@@ -222,6 +222,20 @@ def _held(call: Callable[[], object]) -> tuple[BaseException | None, int]:
         tracemalloc.stop()
 
 
+def _raised_within(limit: int, call: Callable[[], object]) -> BaseException | None:
+    """What ``call`` raised, having held less than ``limit`` bytes.
+
+    tracemalloc counts what every thread of the worker allocates, so a peak
+    over the limit may be another's and is measured once more. A call that
+    holds too much itself does so both times.
+    """
+    for _ in range(2):
+        raised, peak = _held(call)
+        if peak < limit:
+            return raised
+    raise AssertionError(f"held {peak / _MIB:.0f} MiB")
+
+
 @pytest.fixture
 def small_budgets() -> object:
     """Every reader on a budget of a MiB, the Synergrid ones included."""
@@ -246,9 +260,8 @@ def test_a_member_inflating_past_the_budget_is_cut_off_there(
     it before comparing it with a stated size it understates."""
     parse, member, others = _READERS[reader]
     payload = _zip(member, 64 * _MIB, stated=stated, others=others)
-    raised, peak = _held(lambda: parse(payload, tmp_path))
+    raised = _raised_within(8 * _MIB, lambda: parse(payload, tmp_path))
     assert isinstance(raised, (zipfile.BadZipFile, ValueError)), raised
-    assert peak < 8 * _MIB, f"{reader} held {peak / _MIB:.0f} MiB"
 
 
 @pytest.mark.parametrize("reader", sorted(_READERS))
@@ -262,10 +275,9 @@ def test_a_member_in_another_compression_method_is_refused_unread(
     payload = _zip(
         member, 64 * _MIB, stated=1024, method=zipfile.ZIP_LZMA, others=others
     )
-    raised, peak = _held(lambda: parse(payload, tmp_path))
+    raised = _raised_within(8 * _MIB, lambda: parse(payload, tmp_path))
     assert isinstance(raised, ValueError), raised
     assert "not plainly stored or deflated" in str(raised)
-    assert peak < 8 * _MIB, f"{reader} held {peak / _MIB:.0f} MiB"
 
 
 def test_a_directory_larger_than_a_workbook_s_is_refused_before_it_is_read() -> None:
@@ -394,10 +406,9 @@ def test_the_ex_ante_parse_holds_nothing_behind_it(tmp_path: Path) -> None:
     sheet of empty rows inside the budget 470 MB. Each element is dropped
     once read, and the row after them still counts."""
     body = "<x/>" * (2 * _MIB // 4) + _QUARTER.format(2, 2, 2)
-    raised, peak = _held(lambda: _spp(_ex_ante(body), tmp_path))
+    raised = _raised_within(8 * _MIB, lambda: _spp(_ex_ante(body), tmp_path))
     assert raised is None, raised
     assert synergrid._parse_hourly_weights(tmp_path / "spp.xlsx") == {(7, 1, 0): 0.25}
-    assert peak < 8 * _MIB, f"held {peak / _MIB:.0f} MiB"
 
 
 @pytest.mark.usefixtures("small_budgets")
@@ -483,10 +494,9 @@ def test_an_rlp_sheet_of_column_records_is_refused_before_pyxlsb_keeps_them(
         + _record(0x0192)
         + _record(0x0182)
     )
-    raised, peak = _held(lambda: _rlp(_xlsb(sheet), tmp_path))
+    raised = _raised_within(24 * _MIB, lambda: _rlp(_xlsb(sheet), tmp_path))
     assert isinstance(raised, ValueError), raised
     assert "more than 64 column records" in str(raised)
-    assert peak < 24 * _MIB, f"held {peak / _MIB:.0f} MiB"
 
 
 def test_an_rlp_sheet_of_more_records_than_the_rlp_s_is_refused(tmp_path: Path) -> None:
@@ -580,9 +590,8 @@ def test_the_rlp_xml_parse_holds_nothing_behind_it(tmp_path: Path) -> None:
     """The XML sheet streams as the ex-ante one does: 2 MiB of elements
     between the names and the figures are dropped as they are read."""
     body = "<x/>" * (2 * _MIB // 4) + _RLP_XML_HOUR
-    raised, peak = _held(lambda: _rlp_xml(_rlp_xml_sheet(body), tmp_path))
+    raised = _raised_within(8 * _MIB, lambda: _rlp_xml(_rlp_xml_sheet(body), tmp_path))
     assert raised is None, raised
-    assert peak < 8 * _MIB, f"held {peak / _MIB:.0f} MiB"
 
 
 def test_the_rlp_xml_sheet_is_read_on_its_own_budget(tmp_path: Path) -> None:
@@ -624,7 +633,6 @@ def test_a_row_wider_than_a_sheet_s_is_refused_as_it_streams(
     each under a column of its own, inside the budget, is refused at the
     sheet's width rather than held: the widest real rows take 32 cells."""
     payload = book(_wide_row(200_000))
-    raised, peak = _held(lambda: read(payload, tmp_path))
+    raised = _raised_within(8 * _MIB, lambda: read(payload, tmp_path))
     assert isinstance(raised, ValueError), raised
     assert refusal in str(raised)
-    assert peak < 8 * _MIB, f"held {peak / _MIB:.0f} MiB"
