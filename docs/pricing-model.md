@@ -1146,7 +1146,9 @@ Two rules the cards make necessary:
   contract of the household's own supplier is quoted and ranked without it, and so is the
   entry's own bill when its last recorded switch left a contract of the same supplier
   (`previous_periods` hands each earlier contract the switch it began with). A typed card is
-  the supplier's its household named (`real_supplier`, `signing_month.py`). An entry with no
+  the supplier's its household named (`real_supplier`, `signing_month.py`), and the social
+  tariff that of whoever supplies it (`social_kept`): Luminus's to Luminus, while the one for
+  another supplier leaves its household a new customer there. An entry with no
   recorded switch is taken for a new customer's. Of the other cards on file only Mega's up
   to January 2024 and DATS 24's of August 2024 word their credit that way, which was paid by
   the end of 2025 and is given without that condition. Mega's since name nobody or, some of

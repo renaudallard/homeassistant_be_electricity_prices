@@ -92,7 +92,10 @@ from custom_components.be_electricity_prices.providers.base import (
     LoyaltyDiscount,
     MinimumFee,
 )
-from custom_components.be_electricity_prices.signing_month import loyal_since
+from custom_components.be_electricity_prices.signing_month import (
+    customer_since,
+    loyal_since,
+)
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from custom_components.be_electricity_prices.welcome_credit import _welcome_credit_eur
 from tests import (
@@ -232,6 +235,48 @@ def test_a_new_customers_credit_is_not_for_a_household_the_supplier_has() -> Non
         (only,) = previous_periods(later, date(2027, 1, 1), date(2027, 8, 1))
         assert credit(only.data, "luminus_comfy") == granted
         assert credit(_remove_last_switch(later), "luminus_comfy") == granted
+
+
+@pytest.mark.parametrize(
+    ("social", "granted"),
+    [("social_luminus", 0.0), ("social_engie", 0.2), ("social_other", 0.2)],
+)
+def test_a_household_on_the_suppliers_social_tariff_is_no_new_customer(
+    social: str, granted: float
+) -> None:
+    """A household Luminus supplies on the social tariff was quoted and ranked
+    its campaign for new customers, 183,33 EUR on Comfy, and credited it once it
+    was back on Comfy, though its months as a customer count through that
+    spell. The social tariff of another supplier leaves it a new customer."""
+    from custom_components.be_electricity_prices.providers import get
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    assert social in {c.id for c in get("social").contracts}
+    card = dataclasses.replace(
+        make_snapshot(supplier="luminus", contract="luminus_comfy"),
+        welcome_credit_pct_of_energy=0.2,
+        welcome_credit_new_customers=True,
+    )
+
+    def credit(data: Any) -> float:
+        entry = cast(ConfigEntry, _QuoteEntry(data=dict(data)))
+        return _resolve_snapshot(entry, card).welcome_credit_pct_of_energy or 0.0
+
+    held = {**_held("social", social), "contract_start_date": "2025-06-01"}
+    # Quoted and ranked, then on its own bill, also once that is left too.
+    assert credit(held) == granted
+    back = _record_switch(held, date(2026, 4, 1))
+    back.update(supplier="luminus", contract="luminus_comfy")
+    assert credit(back) == granted
+    ended = _record_switch(back, date(2026, 8, 1))
+    ended.update(supplier="eneco", contract="power_fix")
+    _first, second = previous_periods(ended, date(2026, 1, 1), date(2026, 9, 24))
+    assert credit(second.data) == granted
+    # The same answer as the day it became Luminus's customer.
+    since = customer_since(cast(ConfigEntry, _QuoteEntry(data=back)))
+    assert since == (date(2025, 6, 1) if not granted else date(2026, 4, 1))
 
 
 @pytest.mark.parametrize(

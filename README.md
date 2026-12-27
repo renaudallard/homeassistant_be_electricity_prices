@@ -145,6 +145,8 @@ day/night meter pays the day price in the PIC and MEDIUM bands and the night
 price in ECO. Engie's Walloon social card states that mapping since April 2026,
 so with Engie it holds on a single-rate meter too. Past months back to October
 2022 bill on their own quarter's card.
+The contract you pick also tells the comparisons whose customer you are: a
+credit for new customers alone is not quoted for the supplier that has you.
 
 Feed-in is the part no rule sets: each supplier pays its own or none. Engie and
 Luminus print it on their social card and those two contracts credit it;
