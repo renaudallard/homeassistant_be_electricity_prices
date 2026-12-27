@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
     brugel,
+    cohort,
     cwape,
     fluvius,
     network_year,
@@ -28,8 +29,12 @@ from custom_components.be_electricity_prices import (
     ytd_cost,
 )
 from custom_components.be_electricity_prices.const import DOMAIN
+from custom_components.be_electricity_prices.flow_schemas_custom import (
+    _NETWORK_SOURCE,
+)
 from custom_components.be_electricity_prices.providers import (
     EXTRACTORS,
+    custom,
     mega,
     social,
     trevion,
@@ -53,6 +58,12 @@ from . import fixture_text
 _FIXTURES = Path(__file__).parent / "fixtures"
 _ZENNE_DIJLE = "fluvius_zenne_dijle"
 _FEBRUARY = date(2027, 2, 1)
+# An area of each region whose sheets of 2026 and 2027 are both kept.
+_AREAS = [
+    ("flanders", "fluvius_antwerpen"),
+    ("wallonia", "ores"),
+    ("brussels", "sibelga"),
+]
 
 
 def _entry(supplier: str, contract: str, region: str, dso: str) -> MockConfigEntry:
@@ -630,3 +641,80 @@ def test_the_social_tariff_keeps_its_network_in_a_new_year(
     assert network_year.own_year_sheet(region, january, dso)
     assert network_year.delivery_year_network(data, snap, january, region) is snap
     assert snapshot_resolve.sheet_network(data, january, snap) == {}
+
+
+def _hold_sheets(year: int) -> dict[str, dict[str, float]]:
+    """What the three regulators published for ``year``, held as a tick that
+    read it would have it, and the overlay fields each area takes off it,
+    excluding VAT."""
+    area = fluvius.parse_area_terms(
+        (_FIXTURES / f"fluvius_antwerpen_{year}.xlsx").read_bytes(), year
+    )
+    grid = cwape.parse_grid((_FIXTURES / f"cwape_ores_{year}.xlsx").read_bytes())
+    text = extract_pdf_text((_FIXTURES / f"brugel_elec_{year}.pdf").read_bytes())
+    terms = brugel._parse_network(text)
+    assert area is not None and grid is not None and terms is not None
+    fluvius._area[(year, "fluvius_antwerpen")] = area
+    cwape._grids.setdefault("ores", {})[str(year)] = grid
+    brugel._network[year] = terms
+    sheets: dict[str, Any] = {
+        "fluvius_antwerpen": area,
+        "ores": grid,
+        "sibelga": terms,
+    }
+    return {
+        dso: {k: v for k, v in sheet.overlay_fields().items() if v is not None}
+        for dso, sheet in sheets.items()
+    }
+
+
+def _custom_entry(region: str, dso: str, *, ticked: bool = True) -> MockConfigEntry:
+    """A custom entry whose network was typed by hand, taking its region's
+    sheet instead where ``ticked``."""
+    from .test_custom import _brussels_network, _flemish_network, _walloon_network
+
+    typed = {
+        "flanders": _flemish_network,
+        "wallonia": _walloon_network,
+        "brussels": _brussels_network,
+    }[region]
+    data = typed(**({_NETWORK_SOURCE[region]: True} if ticked else {}))
+    return MockConfigEntry(domain=DOMAIN, data={**data, "dso": dso})
+
+
+@pytest.mark.parametrize(("region", "dso"), _AREAS)
+@pytest.mark.usefixtures("_fluvius_held", "_cwape_held", "_brugel_held")
+async def test_a_custom_entry_s_month_of_last_year_bills_that_year_s_sheet(
+    hass: Any, freezer: Any, region: str, dso: str
+) -> None:
+    """December backfilled in January, on an entry taking its network off its
+    region's sheet: no archive holds a card for it, so the entry stands in, on
+    the sheet of December's year and not of the running one. An entry typing
+    its network bills what it typed, whatever the month."""
+    freezer.move_to("2027-01-15 12:00:00+01:00")
+    december, january = (
+        _hold_sheets(year)[dso]["distribution_single"] for year in (2026, 2027)
+    )
+    assert december != january
+
+    async def billed(entry: MockConfigEntry, month: date) -> float | None:
+        entry.add_to_hass(hass)
+        raw = custom.build_snapshot(entry.data, region, dso)
+        snap = await cohort._effective_snapshot_for_month(
+            hass,
+            None,  # type: ignore[arg-type]
+            EXTRACTORS["custom"],
+            entry.data["contract"],
+            region,
+            month,
+            _resolve_snapshot(entry, raw),
+            entry,
+            current_raw=raw,
+        )
+        return snap.dsos[dso].distribution_single
+
+    ticked = _custom_entry(region, dso)
+    assert await billed(ticked, date(2026, 12, 1)) == pytest.approx(december)
+    assert await billed(ticked, date(2027, 1, 1)) == pytest.approx(january)
+    typed = _custom_entry(region, dso, ticked=False)
+    assert await billed(typed, date(2026, 12, 1)) == pytest.approx(0.04)

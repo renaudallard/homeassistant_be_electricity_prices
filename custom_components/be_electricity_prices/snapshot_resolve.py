@@ -885,7 +885,10 @@ def _proxy_for_month(
     table. The same holds for a card billed in a year other than its own
     off that year's sheet (``network_year``): held into a later year, or
     standing in for a month of an earlier one, which bills that month off
-    its own year's sheet where ``current`` holds the card's table.
+    its own year's sheet where ``current`` holds the card's table. And for a
+    custom entry taking its network off its region's sheet, where one held
+    covers the month (:func:`sheet_network`): ``current`` holds the running
+    year's.
 
     A Bolt variable card is rebuilt on the month it bills
     (``resolve_month_registers``), and ``current`` on the running month's
@@ -920,6 +923,7 @@ def _proxy_for_month(
         and network != today.dsos.get(dso)
         and (
             withdrawn_on(raw.supplier, raw.contract) is not None
+            or sheet_network(entry.data, year_month)
             or billed_outside_its_year(raw, year_month)
             or billed_outside_its_year(raw, dt_util.now().date())
         )

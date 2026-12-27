@@ -1688,6 +1688,9 @@ archive reads them the same way every day and keeps each month's in
 `network.json`, which stands in for a month until the entry reads that
 month's own sheet (`network_archive.py`), ahead of an earlier year's sheet
 held and of the figures typed (`_sheet_fields`, `snapshot_resolve.py`).
+No archive holds a card for a custom entry, so the entry as it stands bills
+every month, and one of another year, December backfilled in January, takes
+the sheet that covers it rather than the running year's (`_proxy_for_month`).
 
 A withdrawn product takes the same overlay, off the same sheets, for a month
 of a later year than its last card's (`past_last_card`, `snapshot_resolve.py`):
