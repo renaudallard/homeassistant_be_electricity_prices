@@ -100,10 +100,11 @@ def _next_month(month: date) -> date:
 
 def _credits_each_hour(card: SupplierSnapshot) -> bool:
     """Whether ``card`` credits an exported hour at its own day-ahead price."""
+    inj = card.injection
     return (
-        card.injection is not None
-        and _injection_is_spot_formula(card.injection, card.energy)
-        and not isinstance(card.energy, SpotMonthlyRates)
+        inj is not None
+        and _injection_is_spot_formula(inj, card.energy)
+        and (inj.hour_indexed or not isinstance(card.energy, SpotMonthlyRates))
     )
 
 

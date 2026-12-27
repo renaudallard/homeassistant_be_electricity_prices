@@ -28,17 +28,22 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
+from custom_components.be_electricity_prices import coordinator_costs, energy_meters
 from custom_components.be_electricity_prices.const import (
     FLUVIUS_KEYS,
     REGION_FLANDERS,
     WELCOME_CREDIT_PRO_RATA,
 )
+from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.providers import EXTRACTORS, frank
 from custom_components.be_electricity_prices.providers._rates import SpotMonthlyRates
 from custom_components.be_electricity_prices.providers.base import (
@@ -49,7 +54,13 @@ from custom_components.be_electricity_prices.providers.frank import (
     _matches_suffix,
     parse_snapshot,
 )
-from tests import fixture_text
+from custom_components.be_electricity_prices.snapshot_store import (
+    _monthly_fetched_at,
+    _monthly_snapshots,
+)
+from custom_components.be_electricity_prices.year_gaps import _credits_each_hour
+from custom_components.be_electricity_prices.ytd_cost import _compute_current_year_cost
+from tests import fixture_text, make_entry
 
 # A Frank card laid out with no text cached took up to 55 s on a loaded
 # Raspberry Pi 4, too close to the suite's 60 s.
@@ -148,9 +159,102 @@ def test_a_card_crediting_the_feed_in_per_hour_is_read_per_hour() -> None:
     assert inj is not None
     assert inj.current is None
     assert not inj.spp_indexed
+    assert inj.hour_indexed
     assert (inj.factor, inj.base) == pytest.approx((1.0, -0.0115))
     assert isinstance(snap.energy, SpotMonthlyRates)
     assert snap.valid_until == date(2025, 2, 28)
+    later = _snap("frank_variable_nov.pdf", "frank_variable").injection
+    assert later is not None and not later.hour_indexed
+
+
+def _signed_in_february_2025(hass: HomeAssistant) -> tuple[Any, SupplierSnapshot]:
+    """An entry that signed the card crediting per hour, and November's."""
+    entry = make_entry(
+        supplier="frank",
+        contract="frank_variable",
+        region="flanders",
+        dso="fluvius_antwerpen",
+        solar_regime="injection",
+        contract_start_date="2025-02-10",
+        api_key="k",
+        consumption_kwh="sensor.cons",
+        injection_kwh="sensor.inj",
+    )
+    entry.add_to_hass(hass)
+    key = ("frank", "frank_variable", "flanders", "2025-02")
+    _monthly_snapshots(hass)[key] = parse_snapshot(
+        fixture_text("frank_variable_feb25.pdf", layout=True),
+        "test://",
+        "frank_variable",
+        "februari 2025",
+    )
+    _monthly_fetched_at(hass)[key] = dt_util.utcnow()
+    return entry, _snap("frank_variable_nov.pdf", "frank_variable")
+
+
+def _cheap_at_noon(start: date, days: int) -> dict[datetime, float]:
+    """3 c/kWh from 10 to 17 h, when the panels export, and 15 otherwise."""
+    first = dt_util.start_of_local_day(start).astimezone(UTC)
+    hours = (first + timedelta(hours=h) for h in range(24 * days))
+    return {h: 0.03 if 10 <= dt_util.as_local(h).hour < 17 else 0.15 for h in hours}
+
+
+async def test_a_feed_in_signed_per_hour_shows_the_price_of_the_hour(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sensor took it for the month's mean, as the energy beside it is, and
+    showed 21,85 c/kWh at noon where the contract pays 1,85."""
+    freezer.move_to("2026-11-20 12:30:00+01:00")
+    entry, november = _signed_in_february_2025(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = coord._snapshot_raw = november
+    quiet = ("_maybe_refresh_snapshot", "_track_monthly_peak", "_save_persistent")
+    for name in (*quiet, "_ensure_historical_spots", "_ensure_spp_weights"):
+        monkeypatch.setattr(coord, name, AsyncMock())
+    spots = _cheap_at_noon(date(2026, 11, 20), 1)
+    monkeypatch.setattr(coord, "_fetch_spot_prices", AsyncMock(return_value=spots))
+    monkeypatch.setattr(coord, "_monthly_spot_mean", lambda *_args: 0.23)
+    monkeypatch.setattr(
+        coordinator_costs, "_compute_current_year_cost", AsyncMock(return_value=0.0)
+    )
+    data = await coord._update_body()
+    assert data.injection_price_eur_per_kwh == pytest.approx(0.0185)
+    assert {round(v, 4) for v in data.injection_hourly.values()} == {0.0185, 0.1385}
+
+
+async def test_a_feed_in_signed_per_hour_is_credited_hour_by_hour(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The year to date credited 1 kWh exported at noon each day at the month's
+    mean, dear nights included, in place of the price of the hour."""
+    freezer.move_to("2026-01-11 00:30:00+01:00")
+    entry, november = _signed_in_february_2025(hass)
+    card = replace(november, valid_until=date(2026, 1, 31))
+    spots = _cheap_at_noon(date(2026, 1, 1), 10)
+    exported = {h: 1.0 for h in spots if dt_util.as_local(h).hour == 12}
+
+    async def metered(_hass: Any, entity: str, *_a: Any) -> dict[datetime, float]:
+        return exported if entity == "sensor.inj" else dict.fromkeys(spots, 0.0)
+
+    monkeypatch.setattr(energy_meters, "_recorder_hourly_kwh", metered)
+    breakdown: dict[str, Any] = {}
+    await _compute_current_year_cost(
+        hass,
+        None,  # type: ignore[arg-type]
+        EXTRACTORS["frank"],
+        card,
+        entry,
+        historical_spots=spots,
+        breakdown=breakdown,
+    )
+    assert breakdown["injection_credit_ytd_eur"] == pytest.approx(10 * 0.0185)
+    # And the days ahead of the year ask for each hour's price too.
+    february = _monthly_snapshots(hass)[
+        ("frank", "frank_variable", "flanders", "2025-02")
+    ]
+    assert february is not None
+    assert _credits_each_hour(replace(november, injection=february.injection))
+    assert not _credits_each_hour(november)
 
 
 @pytest.mark.parametrize(

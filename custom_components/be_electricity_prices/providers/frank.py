@@ -611,7 +611,9 @@ def parse_snapshot(
     if _PRODUCT.get(contract_id) == "Variabel":
         energy = variable_energy(text, _yearly_fee(text))
         # Credited per hour up to February 2025, in the dynamic cards' words.
-        injection = variable_injection(text) or _extract_injection(text)
+        injection = variable_injection(text) or replace(
+            _extract_injection(text), hour_indexed=True
+        )
     else:
         energy = _extract_dynamic(text)
         injection = _extract_injection(text)

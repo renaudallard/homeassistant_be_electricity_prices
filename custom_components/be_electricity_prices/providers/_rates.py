@@ -876,6 +876,11 @@ class InjectionRates:
     # ``month_indexed`` / ``spp_indexed``: a credit settles per slot or per
     # month, never both.
     slot_indexed: bool = False
+    # True when the formula reads the hour's own price beside an energy leg
+    # billed on the month's mean, which a formula there reads too unless the
+    # card says otherwise. Frank's Variabel cards of January and February 2025
+    # do: "(0,1 x BELPEX per uur -1,150)".
+    hour_indexed: bool = False
     # True when the card credits the feed-in per slot on its quarter-hourly
     # settlement and, on the other, at the figures it prints per meter
     # register: ``current`` for a single register, ``peak`` and ``offpeak``

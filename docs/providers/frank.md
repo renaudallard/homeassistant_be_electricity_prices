@@ -255,7 +255,8 @@ Verwacht volgens methode VNR voor november 2026 (EURct/kWh)  8,2277
   credits it, the printed estimate standing in while the Synergrid profile is not held.
   VAT-exempt, and the sign is kept. Up to February 2025 the cards credited the feed-in
   per hour, "(0,1 x BELPEX per uur -1,150)", the dynamic wording, which
-  `_extract_injection` reads as the hourly shape.
+  `_extract_injection` reads as the hourly shape, marked `hour_indexed`: the energy beside
+  it settles on the month's mean, which a formula without the mark would read too.
 - **Left early.** HV, JN, Plus and VT, and Dynamisch Korting from September 2026, bill six
   months' subscription when a contract ends in its first six months (`minimum_fee`, [the
   pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). A

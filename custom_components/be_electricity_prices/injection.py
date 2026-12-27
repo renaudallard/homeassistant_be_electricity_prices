@@ -322,14 +322,16 @@ def _injection_hourly_on_cohort(
     """True when this entry's injection keeps a PER-HOUR spot index even though
     its energy is being priced on a monthly mean.
 
-    That happens only through a signing-cohort re-price: a variable card whose
+    That happens through a signing-cohort re-price: a variable card whose
     ENERGY is monthly-indexed gets a SpotMonthlyRates leg spliced on, while its
     injection formula is untouched. Cociter Tarif Variable is the one such card
     (note (7) "indexe mensuellement ... (BELIX)" for consumption against note
-    (9) "le prix de l'injection varie chaque heure").
+    (9) "le prix de l'injection varie chaque heure"). And on a card that is
+    itself monthly-indexed and credits by the hour, which its reader marks
+    (``InjectionRates.hour_indexed``, Frank Variabel up to February 2025).
 
-    A card that is ITSELF monthly-indexed (the custom monthly contract, the
-    Mega groepsaankoop) indexes its injection on the month too, so it must keep
+    Any other card that is ITSELF monthly-indexed (the custom monthly contract,
+    the Mega groepsaankoop) indexes its injection on the month too, so it must keep
     the month mean - and the SPP weighting when the card or the entry calls for
     it. That is why the snapshot's own energy kind, not the effective one,
     decides.
@@ -341,9 +343,10 @@ def _injection_hourly_on_cohort(
     part ways on a product that changes its feed-in shape after a cohort
     signed. On every archived card they agree.
     """
-    return _injection_needs_spot(
-        replace(snapshot, injection=credited), entry
-    ) and not isinstance(snapshot.energy, SpotMonthlyRates)
+    return _injection_needs_spot(replace(snapshot, injection=credited), entry) and (
+        not isinstance(snapshot.energy, SpotMonthlyRates)
+        or (credited is not None and credited.hour_indexed)
+    )
 
 
 def _injection_bakes_to_month_mean(
