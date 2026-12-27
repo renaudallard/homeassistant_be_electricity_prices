@@ -738,7 +738,7 @@ def test_the_dynamic_card_for_both_regions_reads_without_its_walloon_network() -
     assert snap.taxes.wallonia_renewables == pytest.approx(0.0302)
     assert snap.taxes.region_connection_fee == pytest.approx(0.00075)
     assert snap.dsos == {}
-    with pytest.raises(ExtractorError, match="Wallonia renewables"):
+    with pytest.raises(ExtractorError, match="no connection fee"):
         parse_snapshot(
             "luminus_dynamic", fixture_text("luminus_dynamic_v_2024-06.pdf"), "wallonia"
         )

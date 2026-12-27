@@ -207,7 +207,13 @@ naming another month leaves that month without a card rather than billing it
 on the wrong one. The live fetch takes the newest card as it is.
 
 `parse_luminus` reads the feed-in row, "Tarif de l'énergie injectée" since
-2026 and "Compensation pour l'énergie injectée" before; the card a change of
+2026 and "Compensation pour l'énergie injectée" before, and off a sheet of its own
+on the January 2027 card, whose "Estimation annuelle du tarif de l'énergie injectée"
+under it is no rate (`card_sheets`, `_luminus_sheets.py`, [the Luminus
+page](luminus.md#the-sheets-of-january-2027)). That card's consumption row is
+"Énergie fournie + énergie verte" under "Prix de l’énergie (c€/kWh)", and an
+operator's row not filled in, "AIEG - - -", gives no connection fee, which is
+disclosed as missing. The card a change of
 rate falls in (June 2025) prints two dated rows, and the first, "jusqu'au" the
 end of its own month, is the month's. The footnote and the date each take the
 blanks before them: spelt as runs of blanks of their own between optional
@@ -242,6 +248,7 @@ runners are not served the law, so the card carries `protected_excise_unread`.
 layout), the Walloon social cards of Engie for September 2023 (the older formula
 spelling) and
 October 2026, and those of Luminus for June 2025 (two dated feed-in rows) and
-October 2026. Parsed beyond the fixtures when this was written: all seventeen
+October 2026, and in `tests/test_luminus_sheets.py` the one it put online for
+January 2027. Parsed beyond the fixtures when this was written: all seventeen
 CREG quarters, Engie's Walloon social card monthly back to November 2022 and
 Luminus's quarterly back to October 2022.

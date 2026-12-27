@@ -47,6 +47,7 @@ from ._luminus_formulas import (
     _signed_cents,
 )
 from ._luminus_overlays import _NUM
+from ._luminus_sheets import _TRANSITIONAL_HEADING
 from ._parse import SIGN_CHARS, numeric_row, parse_sign, to_float
 from ._pdf import _MONTH_NAMES, vat_multiplier
 from ._rates import (
@@ -68,8 +69,6 @@ def _named_month(match: re.Match[str] | None) -> date | None:
     number = _MONTH_NAMES.get(match.group(1).lower())
     return None if number is None else date(int(match.group(2)), number, 1)
 
-
-_TRANSITIONAL_HEADING = "Informations sur le prix transitoire"
 
 # The cards reissued on 29 October 2026 name the energy row for what it
 # carries: "Énergie fournie + énergie verte" in Wallonia and "Énergie
@@ -93,6 +92,9 @@ def _energy_row(text: str, columns: int, before: str | None = None) -> list[str]
         row = numeric_row(text, label, columns, before=_ESTIMATE_HEADING)
     if row:
         _require_energy_unit(text, row)
+        # A Happy Sunday, the fourth figure, is free on SmartFlex's cards.
+        if not all(map(to_float, row[:3])):
+            raise ExtractorError("Luminus: the energy row prints a price of zero")
     return row
 
 
@@ -624,11 +626,12 @@ def _with_registers(
 # label wraps and a footnote marker may sit against the closing parenthesis
 # ("(c€/kWh)3 20,70 24,11").
 # The cards reissued on 29 October 2026 head the row "Estimation annuelle
-# du prix de l'énergie" and label it as the energy row above it is.
+# du prix de l'énergie" and label it as the energy row above it is, and those
+# of January 2027 give it two footnotes, "(c€/kWh)2,3".
 _ANNUAL_ESTIMATE_RE = re.compile(
     r"Estimation\s+annuelle\s+"
     r"(?:de\s+l['\u2019]énergie\s+fournie|du\s+prix\s+de\s+l['\u2019]énergie)"
-    r"\s*\(c€/kWh\)\d*\s+"
+    r"\s*\(c€/kWh\)(?:\d+(?:,\d)?)?\s+"
     r"(?:Énergie\s+fournie(?:,\s*énergie\s+verte\s*\+\s*cogénération"
     r"|\s*\+\s*énergie\s+verte)\s+)?"
     r"(\d+,\d+)"
@@ -667,13 +670,14 @@ _INJECTION_ESTIMATE_RE = re.compile(
 # single figure is kept with it. The gap to the figures stops at the next
 # label, whose own gap reaches the same figures: run on to them from each, a
 # run of labels with no figure after them was read to the end again from
-# every one.
+# every one. The single figure is printed with decimals, which its footnote
+# marker is not: "(c€/kWh)2 - - - -", a row not filled in, prints none.
 _INJECTION_ROW_LABEL = (
     r"(?:Tarif\s+de|Compensation\s+pour)\s+l[\"'’©]énergie\s+injectée"
 )
 _INJECTION_ROW_RE = re.compile(
     rf"{_INJECTION_ROW_LABEL}(?:(?!{_INJECTION_ROW_LABEL})[^0-9{SIGN_CHARS}])*"
-    rf"(?:\d+\s+)?{_signed('single')}"
+    rf"(?:\d+\s+)?(?=(?:[{SIGN_CHARS}][ \t]*+)?\d+[,.]\d){_signed('single')}"
     rf"(?:[ \t]+{_signed('day')}[ \t]+{_signed('night')})?"
 )
 # The unit the feed-in row's label states, "Tarif de l'énergie injectée
@@ -763,6 +767,8 @@ _ENERGY_FORMULA_BLOCK_RE = re.compile(
 )
 # The rows of the feed-in block too, which prints no exclusive night.
 _ENERGY_BANDS: tuple[tuple[str, str], ...] = (
+    # The night row is "et heures creuses" on the cards of January 2027.
+    #
     # The label wraps after its hyphen on the April to June 2026 ComfyFlex
     # cards: "Compteur mono-\nhoraire". The cards until July 2025 name each
     # row after its meter instead, "Jour (compteur de jour)", "Jour (compteur
@@ -776,7 +782,7 @@ _ENERGY_BANDS: tuple[tuple[str, str], ...] = (
         r"(?:Heures\s+pleines(?:\s*\((?:(?!Heures\s+pleines\s*\()[^)])*\))?"
         r"|Jour\s*\(compteur\s+de\s+jour\s+et\s+de\s+nuit\)+)",
     ),
-    ("offpeak", r"(?:Heures\s+creuses|(?<!Exclusif\s)\b[Nn]uit)"),
+    ("offpeak", r"(?:[Hh]eures\s+creuses|(?<!Exclusif\s)\b[Nn]uit)"),
     ("exclusive_night", r"Exclusif\s+nuit"),
 )
 
@@ -788,23 +794,28 @@ def _extract_excl_night_fee(text: str) -> float | None:
     (mono | bi | exclusif nuit), e.g. "65,00 65,00 -". The "-" means the
     exclusive-night circuit carries no separate abonnement (0) - it is billed
     once on the main connection - so a second exclusive-night entry must bill
-    0, not the standard fee. Returns None when the row has no third column
-    (dynamic cards print a single value and don't offer exclusive-night), so
-    the standard fee applies.
+    0, not the standard fee. The cards of January 2027 print one figure across
+    the three columns, for a fee they still call "forfaitaire annuelle par
+    raccordement", so it is owed once there too. Returns None on a row that
+    says neither, so the standard fee applies.
     """
     match = re.search(
-        rf"Redevance fixe\s*\(€/an\)\s+{_NUM}\s+{_NUM}\s+({_NUM}|-)", text
+        rf"Redevance fixe\s*\(€/an\)[^\S\n]+{_NUM}[^\S\n]+{_NUM}[^\S\n]+({_NUM}|-)",
+        text,
     )
     if match is None:
-        return None
+        return 0.0 if _FEE_PER_CONNECTION_RE.search(text) else None
     col = match.group(1)
     return 0.0 if col == "-" else to_float(col)
 
 
+_FEE_PER_CONNECTION_RE = re.compile(
+    r"redevance\s+forfaitaire\s+annuelle\s+par\s+raccordement"
+)
 _TOU_BANDS: tuple[tuple[str, str], ...] = (
-    ("peak", r"Pr[ée]l[èe]vement\s+Heures\s+pleines"),
-    ("transition", r"Pr[ée]l[èe]vement\s+Heures\s+creuses"),
-    ("offpeak", r"Pr[ée]l[èe]vement\s+Heures\s+super[\s-]*creuses"),
+    ("peak", r"Pr[ée]l[èe]vement\s+[Hh]eures\s+pleines"),
+    ("transition", r"Pr[ée]l[èe]vement\s+[Hh]eures\s+creuses"),
+    ("offpeak", r"Pr[ée]l[èe]vement\s+[Hh]eures\s+super[\s-]*creuses"),
 )
 _HAPPY_SUNDAY_LABEL = r"Pr[ée]l[èe]vement\s+Happy\s+Sunday"
 # "(valeur de l'indice de mars 2026)" against ComfyFlex's "(valeur de l'indice
@@ -894,9 +905,10 @@ def _extract_yearly_fee(text: str) -> float:
     line (~65 EUR for static, ~75 EUR for dynamic). A regex miss is a
     layout drift, not a fee-free contract; raise rather than default to
     0 so the coordinator surfaces the failure instead of silently
-    dropping ~70 EUR/year from the user's annual estimate.
+    dropping ~70 EUR/year from the user's annual estimate. The figure stands
+    on the row's own line: the one under it opens on a footnote's number.
     """
-    match = re.search(rf"Redevance fixe\s*\(€/an\)\s+({_NUM})", text)
+    match = re.search(rf"Redevance fixe\s*\(€/an\)[^\S\n]+({_NUM})", text)
     if match is None:
         raise ExtractorError("Luminus: yearly fee (Redevance fixe) not found")
     return to_float(match.group(1))

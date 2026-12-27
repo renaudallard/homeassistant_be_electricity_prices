@@ -64,6 +64,7 @@ from ..const import (
 )
 from ..excise_law import protected_excise
 from ._engie_cards import _IMPACT_PAIR_RE, _result_holds, _result_unit
+from ._luminus_sheets import card_sheets
 from ._parse import UNIT_WORD, stated_unit, to_float
 from ._pdf import FR_MONTHS, fetch_pdf_text, fetch_text, is_transient_fetch_error
 from ._rates import Contract, InjectionRates, VariableRates
@@ -252,17 +253,24 @@ _LUMINUS_TAB = {
     REGION_BRUSSELS: "Brussels",
 }
 _LUMINUS_PRODUCT_RE = re.compile(r"tarif social", re.IGNORECASE)
+# "Énergie (c€/kWh)" until December 2026, and since "Prix de l’énergie (c€/kWh)"
+# over a row named for what it carries, as on Luminus's own cards: "Énergie
+# fournie + énergie verte", "Énergie fournie, énergie verte + cogénération".
 _LUMINUS_CONSUMPTION_RE = re.compile(
-    rf"Énergie \(c€/kWh\)\s+{_NUM}\s+{_NUM}\s+{_NUM}\s+{_NUM}"
+    r"(?:Énergie \(c€/kWh\)|Prix de l['\u2019]énergie \(c€/kWh\)\d?"
+    r"\s+Énergie fournie(?: \+|,) énergie verte(?: \+ cogénération)?)"
+    rf"\s+{_NUM}\s+{_NUM}\s+{_NUM}\s+{_NUM}"
 )
 # "Tarif de l'énergie injectée" since 2026, "Compensation pour l'énergie
-# injectée" before. The card a change of rate falls in prints two rows, the
-# first "jusqu'au" the end of its own month (June 2025), which is the one.
-# The footnote and the date each take the blanks before them: spelt as runs
-# of blanks of their own between optional pieces, a run of blanks was split
-# between them in every way before the figures failed.
+# injectée" before, and never the "Estimation annuelle du tarif de l'énergie
+# injectée" the January 2027 card prints under it. The card a change of rate
+# falls in prints two rows, the first "jusqu'au" the end of its own month (June
+# 2025), which is the one. The footnote and the date each take the blanks
+# before them: spelt as runs of blanks of their own between optional pieces, a
+# run of blanks was split between them in every way before the figures failed.
 _LUMINUS_INJECTION_RE = re.compile(
-    r"injectée \(c€/\s*kWh\)(?:\s*1)?(?:\s*-\s*jusqu'au [\d/]+)?"
+    r"(?:Tarif\s+de|Compensation\s+pour)\s+l['\u2019]énergie\s+injectée \(c€/\s*kWh\)"
+    r"(?:\s*\d)?(?:\s*-\s*jusqu'au [\d/]+)?"
     rf"\s+{_NUM}\s+{_NUM}\s+{_NUM}"
 )
 # Any Walloon operator's row: connection fee, energy fund (none), excise
@@ -357,16 +365,17 @@ def parse_luminus(text: str, card: CregCard) -> tuple[InjectionRates, float | No
     the previous quarter's, which is the one figure the card states for a
     quarter whose own index is not known until it ends.
     """
-    consumption = _LUMINUS_CONSUMPTION_RE.search(text)
+    _, sheet, feed_in = card_sheets(text)
+    consumption = _LUMINUS_CONSUMPTION_RE.search(sheet)
     if consumption is None or not _matches_creg(
         tuple(to_float(v) for v in consumption.groups()), card, 2
     ):
         raise ExtractorError("Luminus social card: not this quarter's CREG prices")
-    injection = _LUMINUS_INJECTION_RE.search(text)
+    injection = _LUMINUS_INJECTION_RE.search(feed_in)
     if injection is None:
         raise ExtractorError("Luminus social card: no feed-in row")
     mono, day, night = (to_float(v) / 100.0 for v in injection.groups())
-    fee = _LUMINUS_FEE_RE.search(text)
+    fee = _LUMINUS_FEE_RE.search(sheet)
     return (
         InjectionRates(current=mono, peak=day, offpeak=night, bi_hourly=True),
         None if fee is None else to_float(fee.group(1)) / 100.0,

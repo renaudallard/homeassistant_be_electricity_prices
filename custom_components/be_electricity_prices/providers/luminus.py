@@ -79,6 +79,7 @@ from ._luminus_overlays import (
     _wallonia_distribution,
 )
 from ._luminus_promo import _extract_loyalty, _extract_promo
+from ._luminus_sheets import card_sheets, sheets_month
 from ._minimum_fee import minimum_fee
 from ._parse import (
     require_contract,
@@ -96,6 +97,7 @@ from ._rates import (
     Contract,
     EnergyRates,
     TariffKind,
+    TimeOfUseRates,
     VariableRates,
 )
 from ._settle import indexed_energy, settled_energy, settled_injection
@@ -370,8 +372,10 @@ async def _with_sibling_prosumer(
     brut d'electricite, si ce calcul est plus avantageux que la facturation du
     tarif prosumer". So a household under compensation still owes it, and an
     overlay without it billed that household nothing. The rate is the DSO's,
-    so it is taken from a sibling card of the same region and month. Dynamic's
-    card names no prosumer tariff at all and is left as it is.
+    so it is taken from a sibling card of the same region and month, and still
+    is where the card names it nowhere, as SmartFlex's of January 2027 drops
+    the footnote with the column. Dynamic's card names no prosumer tariff at
+    all and is left as it is.
 
     The card fails to parse when no sibling carries the rate
     (``_sibling_rows``).
@@ -380,7 +384,10 @@ async def _with_sibling_prosumer(
         region != REGION_WALLONIA
         or not snap.dsos
         or any(o.prosumer_eur_per_kva_year is not None for o in snap.dsos.values())
-        or _PROSUMER_NAMED_RE.search(text) is None
+        or (
+            not isinstance(snap.energy, TimeOfUseRates)
+            and _PROSUMER_NAMED_RE.search(text) is None
+        )
     ):
         return snap
     rows = await _sibling_rows(
@@ -616,7 +623,9 @@ async def fetch_for_month(
         return None
     if running_month_short_of_an_area(snap.dsos, REGION_DSO_KEYS[region], first):
         return None
-    return archive_validity_check(snap, text, first, month_names=FR_MONTHS)
+    return archive_validity_check(
+        snap, card_sheets(text).terms, first, month_names=FR_MONTHS
+    )
 
 
 async def settle_month(
@@ -751,29 +760,30 @@ def parse_snapshot(
     """
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "Luminus")
 
-    energy = _extract_energy(text, contract.kind)
-    injection = _extract_injection(text, contract.kind)
+    terms, sheet, feed_in = card_sheets(text)
+    energy = _extract_energy(sheet, contract.kind)
+    injection = _extract_injection(feed_in, contract.kind)
     publication_label = _extract_publication_month(text)
     federal_excise, energy_contribution, connection_fee = _extract_per_kwh_taxes(
-        text, region
+        sheet, region
     )
-    energy_fund = _extract_energy_fund(text) if region == REGION_FLANDERS else 0.0
+    energy_fund = _extract_energy_fund(sheet) if region == REGION_FLANDERS else 0.0
 
     in_energy = _green_cost_in_energy(text)
     if in_energy:
         renewables = 0.0
     elif renewables is None:
-        renewables = _extract_renewables(text, region)
+        renewables = _extract_renewables(sheet, region)
     flanders_renewables = 0.0
     wallonia_renewables = 0.0
     if region == REGION_FLANDERS:
         flanders_renewables = renewables
         dsos = _extract_flanders_dsos(
-            text, contract.kind, _label_year(publication_label)
+            sheet, contract.kind, _label_year(publication_label)
         )
     else:
         wallonia_renewables = renewables
-        dsos = _extract_wallonia_dsos(text)
+        dsos = _extract_wallonia_dsos(sheet)
 
     return with_vat_basis(
         SupplierSnapshot(
@@ -783,7 +793,7 @@ def parse_snapshot(
             dsos=dsos,
             taxes=TaxOverlay(
                 federal_excise=federal_excise,
-                federal_excise_bands=_extract_excise_bands(text, federal_excise),
+                federal_excise_bands=_extract_excise_bands(sheet, federal_excise),
                 energy_contribution=energy_contribution,
                 flanders_renewables=flanders_renewables,
                 wallonia_renewables=wallonia_renewables,
@@ -794,7 +804,9 @@ def parse_snapshot(
             ),
             source_url=source_url,
             publication_label=publication_label,
-            valid_until=parse_valid_until(text),
+            # The discounts, a sheet of their own, print the days they are
+            # granted in, which are not the card's.
+            valid_until=parse_valid_until(terms),
             injection=injection,
             loyalty_discounts=_extract_loyalty(text),
             minimum_fee=minimum_fee(text),
@@ -815,6 +827,8 @@ def _extract_publication_month(text: str) -> str:
     # The May 2026 cards started padding the inside of the parens with a
     # trailing space ("(mai 2026 )"), so tolerate optional whitespace
     # against future-similar formatting drift.
+    if month := sheets_month(text):
+        return month
     match = re.search(
         r"\(\s*([a-zA-Zéèû]+\s+\d{4})\s*\)",
         text,

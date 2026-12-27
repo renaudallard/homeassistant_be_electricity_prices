@@ -83,7 +83,8 @@ def _tax_block_values(text: str, region: str) -> list[str]:
     "3 Taxes et redevances : FL WAL" and prints the Flemish column's values,
     then the Walloon one's, five each, so the Walloon connection fee is the
     tenth value where the fifth is the Flemish "-". ``region`` takes its own
-    share of the run; a block naming one region is that region's whole.
+    share of the run; a block naming one region is that region's whole, and so
+    is one naming none, as from January 2027 ("Taxes et redevances :").
     """
     # 'Taxes et redevances' is mentioned twice in every PDF: once in the
     # 'Composition du prix' legend (no colon, no region) and once for the
@@ -101,7 +102,7 @@ def _tax_block_values(text: str, region: str) -> list[str]:
         r"(?=INFORMATION SUR VOTRE TARIF|Conditions\b)",
         text,
         re.S,
-    )
+    ) or _TAX_SHEET_RE.search(text)
     if not block:
         return []
     values = re.findall(rf"^[^\S\n]*(-|{_NUM})[^\S\n]*$", block.group(0), re.MULTILINE)
@@ -118,6 +119,14 @@ def _tax_block_values(text: str, region: str) -> list[str]:
     return values[start : start + width]
 
 
+# The block on the consumption sheet of a January 2027 card, headed by neither
+# a number nor a region, which "Conditions particulières" names instead: the
+# empty group stands for it.
+_TAX_SHEET_RE = re.compile(
+    r"Taxes et redevances\s*:()(?:(?!Taxes et redevances\s*:).)+?"
+    r"(?=INFORMATION SUR VOTRE TARIF|Information sur votre tarif)",
+    re.S,
+)
 # The heading a region's column of the tax block goes by.
 _TAX_COLUMNS = {REGION_FLANDERS: "FL", REGION_WALLONIA: "WAL"}
 
@@ -130,7 +139,9 @@ def _extract_per_kwh_taxes(text: str, region: str) -> tuple[float, float, float]
     'Redevance de raccordement' label is present on a Wallonia card, and on
     one printed for both regions, whose Flemish column prints "-" for it).
     Raise on a layout drift that would otherwise zero out the regulated tax
-    silently and underbill ~50 EUR/year per missed tier.
+    silently and underbill ~50 EUR/year per missed tier, and on a "-" where
+    one is due, which is a card not filled in. The contribution alone is
+    printed so, since the excise took it in, in August 2026.
     """
     values = _tax_block_values(text, region)
 
@@ -144,6 +155,8 @@ def _extract_per_kwh_taxes(text: str, region: str) -> tuple[float, float, float]
             f"Luminus: 'Taxes et redevances' block too short ({len(values)} values; "
             "expected ≥4 BTNR / BTR / excise / contribution)"
         )
+    if values[2] == "-":
+        raise ExtractorError("Luminus: the tax block prints no excise")
     excise = _decimal(values[2])
     contribution = _decimal(values[3])
     has_connection = "Redevance de raccordement" in text
@@ -151,6 +164,8 @@ def _extract_per_kwh_taxes(text: str, region: str) -> tuple[float, float, float]
         raise ExtractorError(
             "Luminus: Walloon connection-fee row missing from tax block"
         )
+    if region == REGION_WALLONIA and has_connection and values[4] == "-":
+        raise ExtractorError("Luminus: the tax block prints no connection fee")
     connection = _decimal(values[4]) if has_connection else 0.0
     return excise, contribution, connection
 
@@ -372,10 +387,11 @@ def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
     The IMPACT triplet takes the prosumer column's place on the SMR3
     cards. Where such a card still bills the prosumer tariff (SmartFlex's
     footnote does), ``luminus._with_sibling_prosumer`` fills it from a
-    sibling card. Its band order
-    is read from the headings: cards up to September 2026 print
-    ECO | MEDIUM | PIC, October 2026 turned it round to PIC | MEDIUM | ECO
-    with the same figures.
+    sibling card. The bands are told apart by their rates, the CWaPE pricing
+    PIC over MEDIUM over ECO: cards up to September 2026 print them
+    ECO | MEDIUM | PIC, October 2026 turned them round to PIC | MEDIUM | ECO
+    with the same figures, and the January 2027 cards kept those headings
+    over the figures in the first order.
 
     The Dynamic card Luminus printed for both regions from May to December
     2025 gives each Walloon row four figures, the distribution alone, with
@@ -385,7 +401,7 @@ def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
     distribution (:func:`_wallonia_distribution`).
     """
     out: dict[str, DsoOverlay] = {}
-    order: tuple[str, ...] | None = None
+    impact_named = False
     for label, key in _WALLONIA_LABELS.items():
         # Nine figures on an SMR3 card, which carries the IMPACT triplet,
         # seven on a static one, which carries the prosumer rate instead.
@@ -396,10 +412,10 @@ def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
         eco = medium = pic = None
         if len(nums) == 9:
             mono, pleines, creuses = nums[0], nums[1], nums[2]
-            if order is None:
-                order = _impact_order(text)
-            bands = dict(zip(order, nums[3:6], strict=True))
-            eco, medium, pic = bands["eco"], bands["medium"], bands["pic"]
+            if not impact_named:
+                _require_impact_headings(text)
+                impact_named = True
+            eco, medium, pic = sorted(nums[3:6])
             excl_night = nums[6]
             transport = nums[7]
             data_mgmt = nums[8]
@@ -449,22 +465,17 @@ _IMPACT_HEADINGS_RE = re.compile(r"Tarif\s+Impact([\s\S]{0,200}?)Exclusif\s+nuit
 _IMPACT_BAND_RE = re.compile(r"Heures\s+(ECO|MEDIUM|PIC)(?![A-Za-z])")
 
 
-def _impact_order(text: str) -> tuple[str, ...]:
-    """Return the Impact bands in the order the card prints their columns.
+def _require_impact_headings(text: str) -> None:
+    """Refuse a table of nine figures whose Impact bands are not headed.
 
     Each heading may be followed by its hours, on lines of their own or
     run into it ("Heures PIC / 17h-22h / Heures MEDIUM / ..."), so only the
     band names between "Tarif Impact" and the next column heading count.
     """
     head = _IMPACT_HEADINGS_RE.search(text)
-    order = (
-        tuple(m.group(1).lower() for m in _IMPACT_BAND_RE.finditer(head.group(1)))
-        if head is not None
-        else ()
-    )
-    if sorted(order) != ["eco", "medium", "pic"]:
+    bands = [] if head is None else _IMPACT_BAND_RE.findall(head.group(1))
+    if sorted(bands) != ["ECO", "MEDIUM", "PIC"]:
         raise ExtractorError("Luminus: Impact column headings not found")
-    return order
 
 
 _FLANDERS_LABELS = FLUVIUS_CARD_LABELS

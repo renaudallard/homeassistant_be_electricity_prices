@@ -280,6 +280,45 @@ Fields pulled and their helpers:
 | Formula and unit checks | `_gives_printed`, `_require_unit` | `_luminus_formulas.py` |
 | `valid_until` | `parse_valid_until` (shared) | `_validity.py` |
 
+### The sheets of January 2027
+
+Until December 2026 a card is one text, its feed-in row under the energy row.
+From 1 January 2027 the feed-in has to stand on a card of its own, and the cards
+Luminus put online for January in December 2026 print it so: the terms of the
+contract, `Fiche tarifaire : consommation`, `Fiche tarifaire : injection` and, on
+the Comfy products, `Vos Réductions`. `card_sheets` (`_luminus_sheets.py`) cuts a
+card at those titles, and `parse_snapshot` reads the energy, the fees, the
+network and the taxes off the first sheet and the feed-in off the second, so
+neither leg can take the other's row, index or formula. A card with one of the
+two titles and not the other is refused, and a card with neither is read whole,
+as before.
+
+What moved with it, each read in both layouts:
+
+- The month stands in every title (`Pour les contrats conclus en Novembre 2026`,
+  `Fiche tarifaire : consommation • Novembre 2026`) instead of between brackets.
+  `sheets_month` reads it from all of them, and titles naming two months, or none,
+  refuse the card.
+- One `Redevance fixe (€/an) 65,00` stands across the meter columns, see
+  [the exclusive-night circuit](#yearly-fees-and-exclusive-night-circuit).
+- The tax block is headed `Taxes et redevances :`, with no number and no region.
+- The night rows are `et heures creuses` and `Prélèvement heures creuses`, with no
+  capital, and `Happy Sunday` prints `0`.
+- SmartFlex repeats the MaxxFlex prices it bills in the meantime on both sheets,
+  ahead of the sentence stating the cadence. `card_sheets` leaves that passage out.
+- `Cette réduction est valable du 01/11/2026 au 30/11/2026` on the discounts sheet
+  dates the discounts. `valid_until` and the archive's month check read the terms
+  alone.
+- An early leaver owes the fee `uniquement au prorata`, so no `minimum_fee`.
+
+The cards of 27 December 2026 were still being filled in: titled November, at
+November's prices, with the excise of before August 2026. Two traps they set are
+closed for either layout. The figures of the Impact columns stood in the old order
+under the new headings (see below), and a row not filled in prints `-` for every
+figure: `Tarif de l'énergie injectée (c€/kWh)2 - - - -` read as 2 c€/kWh, its
+footnote's marker, and a `-` for the excise as no excise. Both are refused, as is a
+price of zero (`test_a_card_not_filled_in_is_refused`, `tests/test_luminus_sheets.py`).
+
 ### Numeric token
 
 `_NUM = r"\d+(?:[,.]\d+)?"` (`_luminus_overlays.py`) is anchored on a starting and
@@ -347,7 +386,8 @@ feed-in rate in force, raises).
 `(<month> <year>)` on the first page, e.g. `(avril 2026)`. The May 2026 cards
 started padding the inside of the parens (`(mai 2026 )` with a trailing space),
 so the regex tolerates optional whitespace inside the parens
-(`test_publication_label_tolerates_padded_parens`, `test_luminus.py`).
+(`test_publication_label_tolerates_padded_parens`, `test_luminus.py`). A card
+printed on sheets names it in its titles instead (`sheets_month`).
 
 ## Energy formula per kind
 
@@ -547,6 +587,8 @@ Two column layouts (`_luminus_overlays.py`):
   of the same month (ComfyFlex, then MaxxFlex, then BasicFlex; the archive's
   card of that month for a past one) whenever a card names the tariff and
   prints no rate, and the card fails to parse when no sibling carries it.
+  SmartFlex's January 2027 card drops the footnote too, over the network
+  figures of the card that had it, so SmartFlex takes the rate either way.
 - **The Dynamic card of May to December 2025 prints 4 numbers**: mono,
   pleines, creuses, excl_nuit, the distribution alone, with no transport and no
   fixed term. `_extract_wallonia_dsos` reads no row off it, since those would be
@@ -564,11 +606,14 @@ Two column layouts (`_luminus_overlays.py`):
   of 2025 prints the Walloon table whole
   (`test_the_dynamic_card_takes_its_walloon_network_from_a_sibling`).
 
-Band-ordering gotcha: the triplet's order is read from the column headings
-(`_impact_order`, `_luminus_overlays.py`), never assumed. Cards up to September
-2026 print **ECO | MEDIUM | PIC**, the October 2026 cards turned it round to
-**PIC | MEDIUM | ECO** with the same figures, and a positional read billed every
-ECO hour at the PIC rate. Headings that do not name all three bands raise.
+Band-ordering gotcha: the bands are told apart by their rates, the CWaPE pricing
+PIC over MEDIUM over ECO, and never by position. Cards up to September 2026 print
+**ECO | MEDIUM | PIC**, the October 2026 cards turned them round to
+**PIC | MEDIUM | ECO** with the same figures, and those put online for January 2027
+print the headings PIC first over the figures ECO first (`4,56 9,82 15,08` on AIEG).
+Read by position or by heading, one or the other billed every ECO hour at the PIC
+rate. Headings that do not name all three bands raise
+(`_require_impact_headings`, `_luminus_overlays.py`).
 pypdf 6.20 runs the headings and their hours together with no space
 ("Tarif ImpactHeures PIC17h-22h Heures MEDIUM07h-11h22h-01h ..."), and 7 sets
 a space between them, so neither "Impact" nor a band name is read with a word
@@ -584,7 +629,9 @@ Illustrative
 (`_luminus_overlays.py`). That helper anchors on the colon after the label because
 `Taxes et redevances` also appears in the `Composition du prix` legend without a
 colon or region (`_luminus_overlays.py`); the block runs until
-`INFORMATION SUR VOTRE TARIF` or `Conditions`. Inside the block, values sit alone
+`INFORMATION SUR VOTRE TARIF` or `Conditions`. On the consumption sheet of a
+January 2027 card the heading names neither number nor region and the block runs
+until `Information sur votre tarif` (`_TAX_SHEET_RE`). Inside the block, values sit alone
 on their own lines, and the parser collects that contiguous run of `-` /
 `_NUM` tokens (`_luminus_overlays.py`). The label order and matching value order are
 documented in the `_tax_block_values` docstring (`_luminus_overlays.py`): BTNR,
@@ -609,9 +656,9 @@ The `values[...]` below index the region's column.
 | `wallonia_renewables` | `_extract_wallonia_renewables` | Wallonia only |
 | `vat_rate` | `0.0` (prices already VAT-incl) | `luminus.py` |
 
-`_extract_per_kwh_taxes` raises on a short block (`< 4` values) or a missing
-Walloon connection row, rather than silently zeroing a regulated tax and
-underbilling (`_luminus_overlays.py`). Illustrative
+`_extract_per_kwh_taxes` raises on a short block (`< 4` values), a missing
+Walloon connection row, or a `-` for the excise or that fee, rather than silently
+zeroing a regulated tax and underbilling (`_luminus_overlays.py`). Illustrative
 (`test_taxes_split_correctly_per_region`): excise `0.050329`, contribution
 `0.002042` (both regions); Wallonia green `0.0303` and connection `0.00075`;
 Flanders green `0.0117` + cogen `0.0039` = `0.0156`.
@@ -778,7 +825,8 @@ Two anchoring subtleties in the indicative regex (`_luminus_cards.py`):
    so picking the wrong row would under-credit.
 2. **Footnote digit + mid-phrase wrap.** Some cards print a footnote digit right
    after the unit (`(c€/kWh)2 3,81`), so the regex skips an optional
-   digit-then-whitespace; and the label can wrap mid-phrase
+   digit-then-whitespace, and takes a figure with decimals only, so the marker of
+   a row not filled in is not its price; and the label can wrap mid-phrase
    (`Tarif de l'énergie \ninjectée`), so `\s+` is used between every word with
    `re.S` (`_luminus_cards.py`).
 
@@ -809,8 +857,10 @@ says "bij Luminus": it is the customer's leaving on both.
 `Redevance fixe` row on static/variable cards (`mono | bi | exclusif nuit`, e.g.
 `65,00 65,00 -`). A `-` means the exclusive-night circuit carries no separate
 abonnement, so it must bill `0`, not the standard fee (it is billed once on the
-main connection). Returns `None` when there is no third column (dynamic cards
-print a single value and offer no exclusive-night), so the standard fee applies.
+main connection). The January 2027 cards print one figure across the three
+columns, for a fee they still call `forfaitaire annuelle par raccordement`, so it is
+owed once there too. Returns `None` on a row that says neither, so the standard fee
+applies.
 `test_comfy_wallonia_fixed_rates_and_dso` (`test_luminus.py`) confirms
 `yearly_fixed_fee_exclusive_night == 0.0` and that
 `yearly_fixed_fee_for_meter(..., "exclusive_night")` returns `0.0`.
@@ -837,8 +887,9 @@ print a single value and offer no exclusive-night), so the standard fee applies.
 - **Two DSO column widths** per region (static wide, dynamic narrow); the row
   is asked for at each width in turn, with prosumer present only on static
   (`_luminus_overlays.py`).
-- **Wallonia Impact triplet order follows the headings**: ECO/MEDIUM/PIC up to
-  September 2026, PIC/MEDIUM/ECO from October (`_luminus_overlays.py`).
+- **The Impact headings do not order the figures**: ECO/MEDIUM/PIC up to
+  September 2026, PIC/MEDIUM/ECO from October, and headed the second way over
+  figures in the first on the January 2027 cards (`_luminus_overlays.py`).
 - **Label-to-key remaps**: Fluvius Kempen -> IVEKA, Fluvius Midden-Vlaanderen ->
   INTERGEM, in the shared `FLUVIUS_CARD_LABELS` (`const.py`, aliased at
   `_luminus_overlays.py`).
@@ -929,6 +980,13 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_dynamic_v_oct.pdf` | Dynamic, Flanders, October 2026 | green energy cost printed beside a base of 1,9591 c/kWh excluding VAT |
 | `luminus_dynamic_v_nov.pdf` | Dynamic, Flanders, November 2026 | green energy cost in the energy row, base 3,4208 c/kWh excluding VAT |
 | `luminus_maxxflex_w_nov.pdf` | MaxxFlex (variable), Wallonia, November 2026 | green energy cost in the energy row, mono formula base 6,6115 |
+| `luminus_comfyflex_v_2027-01.pdf` | ComfyFlex (variable), Flanders, put online for January 2027 | sheets, quarterly index, discounts sheet, Flemish network and taxes |
+| `luminus_basicflex_w_2027-01.pdf` | BasicFlex (variable), Wallonia, put online for January 2027 | sheets, monthly index, Walloon network and taxes |
+| `luminus_smartflex_w_2027-01.pdf` | SmartFlex (tou), Wallonia, put online for January 2027 | sheets, transitional prices on both, Impact figures against their headings |
+| `luminus_dynamic_w_2027-01.pdf` | Dynamic, Wallonia, put online for January 2027 | sheets, hourly formulas |
+
+The four of January 2027 are titled November 2026 and are read by
+`tests/test_luminus_sheets.py`.
 
 Note: fixtures for `luminus_comfy_plus` and `luminus_basicfix` are not present;
 those contracts share the fixed / variable parse paths already covered by the
@@ -946,6 +1004,7 @@ fixtures above.
 | Card refused as stated in another unit | `_require_unit` (`_luminus_formulas.py`) | the energy or feed-in row's `(c€/kWh)` respelled, moved past its reach, or gone |
 | A DSO row missing | `_FLANDERS_LABELS` / `_WALLONIA_LABELS` + row regexes (`_luminus_overlays.py`) | printed label renamed, or column count changed |
 | Dynamic data-management fee wrong (Flanders) | table column (`_extract_flanders_dsos`, `_luminus_overlays.py`) | four-column row width; Fluvius splitting the regimes again |
+| A card refused for its sheets, or their month | `card_sheets` / `sheets_month` (`_luminus_sheets.py`) | a `Fiche tarifaire : ...` title reworded, or a month left over in one of them |
 | Tax value zeroed / block too short | `_tax_block_values` + `_extract_per_kwh_taxes` (`_luminus_overlays.py`) | colon anchor, value-run boundary, BTNR/BTR ordering |
 | Yearly / exclusive-night fee wrong | `_extract_yearly_fee` / `_extract_excl_night_fee` (`_luminus_cards.py`) | `Redevance fixe` line format, third-column `-` handling |
 | Publication label empty | `_extract_publication_month` (`luminus.py`) | parens padding / month spelling |
@@ -953,5 +1012,5 @@ fixtures above.
 | A new product appears / a slug 404s | `_CONTRACTS` + `discover` (`luminus.py`) | add a `_ContractDef`; sitemap slug directory |
 
 When the layout drifts, refresh the affected fixture PDF under `tests/fixtures/`
-and re-run `pytest tests/test_luminus.py`; the test assertions encode the
+and re-run `pytest tests/test_luminus.py tests/test_luminus_sheets.py`; the test assertions encode the
 expected numeric output and will pinpoint which helper regressed.

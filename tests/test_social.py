@@ -864,5 +864,7 @@ def test_a_crafted_luminus_feed_in_row_is_read_in_time_linear_in_its_length() ->
     each stood between runs of blanks of their own: the run was split between
     them in every way before the figures failed."""
     started = time.perf_counter()
-    social._LUMINUS_INJECTION_RE.search("injectée (c€/kWh) " + "\xa0" * 100_000)
+    social._LUMINUS_INJECTION_RE.search(
+        "Tarif de l'énergie injectée (c€/kWh) " + "\xa0" * 100_000
+    )
     assert time.perf_counter() - started < 2.0

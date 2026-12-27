@@ -116,6 +116,7 @@ machinery.
 | `tests/test_frank.py` | Frank Energie extractor |
 | `tests/test_frank_variable.py` | Frank Energie's variable tiers, on their real cards |
 | `tests/test_luminus.py` | Luminus extractor |
+| `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of four cards, and a sheet not filled in refused |
 | `tests/test_mega.py` | Mega extractor |
 | `tests/test_octaplus.py` | OCTA+ extractor |
 | `tests/test_signed_fee.py` | A yearly fee typed on a variable, time-of-use or Tarif Impact contract (issue #224): it replaces the card's fee and nothing else, 0 included, from the contract's first month on; never one left with another contract's per-kWh figures, billed or offered; without VAT for a business that deducts it; not asked on the social tariff or a custom entry |
