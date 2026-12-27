@@ -61,18 +61,42 @@ from ._parse import (
 from .base import DsoOverlay, ExtractorError, walloon_dso_overlay
 
 
+def _row_unit(text: str) -> str | None:
+    """The unit the price row states itself, or None where it follows a heading.
+
+    The Flemish Empower cards of June 2025, the first with Flextime prices,
+    alone print "Consommation(2) (c€/kWh) 9,936 [...] 8,667": the last figure is
+    the exclusive night price, and the green energy cost stands below the
+    table under a heading of its own.
+    """
+    row = re.search(r"Consommation\(2\)(?:[^\S\n]*\(([^()\n]{1,30})\))?", text)
+    return row.group(1) if row else None
+
+
+# That heading, with the figure under it.
+_GREEN_COST_BLOCK_RE = re.compile(
+    r"Coûts\s+énergie\s+verte\s*&\s*cogénération\(\d+\)\s+pour\s+la\s+"
+    r"consommation\s+\(c€/kWh\)\s+(\d+[,.]\d+)"
+)
+
+
 def _extract_consumption_renewables(text: str) -> float:
     """Pick the trailing 'Coûts énergie verte' value off the Consommation row.
 
     The row carries 2 to 8 numbers, by layout, and the last one is always
     the regional renewable surcharge: Flanders cogen + green,
-    Wallonia green-energy contribution, or Brussels green-energy levy.
+    Wallonia green-energy contribution, or Brussels green-energy levy. A row
+    stating its own unit leaves it out, and it is read off its own heading.
 
     Mandatory in every region (~1.5-3 c€/kWh); raise on miss so a layout
     drift surfaces as an extractor failure rather than silently dropping
     the levy from the user's bill.
     """
-    match = re.search(r"Consommation\(2\)\s+((?:[\d,.]+\s+)+[\d,.]+)", text)
+    match = (
+        re.search(r"Consommation\(2\)\s+((?:[\d,.]+\s+)+[\d,.]+)", text)
+        if _row_unit(text) is None
+        else _GREEN_COST_BLOCK_RE.search(text)
+    )
     if not match:
         raise ExtractorError("Engie: Consommation(2) row (renewables) not found")
     nums = match.group(1).split()

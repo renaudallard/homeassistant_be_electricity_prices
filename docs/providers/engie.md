@@ -287,7 +287,7 @@ Fields pulled from the card:
 | Publication month label | `_extract_publication_month` (`_engie_cards.py`) | Anchored on `contrats conclus en <Month> <Year>`. |
 | Federal excise | `_extract_federal_excise` (`_engie_overlays.py`) | Flat "Toutes consommations" row when present, else the whole tier table, returned as `federal_excise_bands` beside the 0-3000 kWh rate and blended over the household's volume (a single tier row is one rate); a professional card's three bands are always read whole. The federal scheme folded the energy contribution into the special excise and flattened it on 2026-08-01, so the August card dropped the four-tier table. The energy contribution row went with it and now defaults to 0 rather than raising. |
 | Energy contribution | `_extract_energy_contribution` (`_engie_overlays.py`) | Comma-stripped digits reconstructed. |
-| Regional renewables | `_extract_consumption_renewables` (`_engie_overlays.py`) | Trailing column of the Consommation row. |
+| Regional renewables | `_extract_consumption_renewables` (`_engie_overlays.py`) | Trailing column of the Consommation row, or its own heading on a card stating the unit on that row. |
 | Flemish energy fund | `_extract_energy_fund` (`_engie_overlays.py`) | `avec`/`sans domicile` cases. |
 | Walloon connection fee | `_extract_connection_fee` (`engie.py`) | Wallonia only. |
 | Flanders DSOs | `_extract_flanders_dsos` (`_engie_overlays.py`) | Digital-meter Fluvius table. |
@@ -295,9 +295,9 @@ Fields pulled from the card:
 | Brussels DSO | `_extract_brussels_dsos` (`_engie_overlays.py`) | Sibelga row + Brugel OSP table. |
 | `valid_until` | `parse_valid_until` (`_validity.py`) | Best-effort validity date. |
 
-### The yearly-fee two-layout problem
+### The yearly-fee three-layout problem
 
-Engie prints the yearly subscription fee in two different places
+Engie prints the yearly subscription fee in three different places
 (`_engie_cards.py`):
 
 - Standard cards (Easy / Dynamic / Empty House): the fee sits on the same logical
@@ -305,9 +305,11 @@ Engie prints the yearly subscription fee in two different places
 - Empower variants (Variable / Flextime): the fee is the first number on the
   `Prix mensuels` row, just before `Consommation(2)`, and there is no
   `Type d'usage` anchor at all (`_engie_cards.py`).
+- The Flemish Empower cards of June 2025, residential and pro, the first with Flextime
+  prices: beside its heading, `Redevance fixe(1) 85,00 €/an`.
 
-The parser tries the standard anchor, falls back to the Empower layout, and
-raises `yearly fee row not found` if neither matches (`_engie_cards.py`): every
+The parser tries the standard anchor, falls back to the Empower layouts, and
+raises `yearly fee row not found` if none matches (`_engie_cards.py`): every
 residential Engie card carries a fee, so a miss is layout drift, not a fee-free
 product. The standard anchor reads the fee with its `€/an`; the Empower row's fee is
 held to the heading over it, `Redevance fixe(1) €/an` (`_FEE_HEADER_RE`, 237
@@ -327,6 +329,14 @@ heading over it, "Prix par kWh (€cent/kWh)" up to December 2025 and "(c€/kWh
 every archived card prints within 216 characters ahead of the row. A row headed in
 another unit, or not at all, is refused: a price restated in €/kWh would read a
 hundredth of itself.
+
+The Flemish Empower cards of June 2025 alone state the unit on the row itself,
+`Consommation(2) (c€/kWh) 9,936 11,222 7,812 11,660 8,868 6,657 8,667`, and print the
+green energy cost under a heading of its own below the table (`_row_unit`,
+`_GREEN_COST_BLOCK_RE`, `_engie_overlays.py`). Such a row holds prices alone, so its last
+figure is the exclusive night price, and one that still ends on the green energy cost, or
+has none under that heading, is refused. Until these cards were read, June 2025 was priced
+on the current card in Flanders (`test_the_first_flemish_empower_card_prices_its_month`).
 
 | Column count | Layout | Meaning |
 | --- | --- | --- |
@@ -754,8 +764,8 @@ No supplier-side PV / prosumer forfait: Engie does not populate
   multiplier` if absent, rather than falling back to the shared helper's 6%
   default and masking a rate/wording change. Test
   `test_dynamic_missing_vat_phrase_is_fatal` (`tests/test_engie.py`).
-- Yearly-fee two-layout fallback (standard `Type d'usage` vs Empower
-  `Prix mensuels`), `_engie_cards.py`.
+- Yearly-fee three-layout fallback (standard `Type d'usage`, Empower
+  `Prix mensuels`, beside its heading in June 2025), `_engie_cards.py`.
 - One PDF, three billing modes. Empower Variable and Empower Flextime share the
   same 7-column card; the parser returns bi-horaire rates for `variable` and the
   Flextime triplet for `tou` from the same row (`_engie_cards.py`).
@@ -813,6 +823,8 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_easy_indexed_v_2026-08.pdf` | Easy Variable, Flanders, **August 2026**: the month an April 2026 cohort is billed at on April's formulas. |
 | `engie_empower_flextime_w.pdf` | Empower Flextime, Wallonia (7-price TOU triplet, per-slot injection). |
 | `engie_empower_variable_v.pdf` | Empower Variable, Flanders (7-price row, Flextime columns skipped). |
+| `engie_empower_variable_v_2025-06.pdf` | Empower Variable, Flanders, **June 2025**, the first card with Flextime prices, on a layout of its own. |
+| `engie_pro_empower_variable_v_2025-06.pdf` | The same card, pro. |
 | `engie_empty_house_v.pdf` | Empty House, Flanders (mono-only, `sans domicile` energy fund). |
 | `engie_empty_house_v_2024-01.pdf` | Empty House, Flanders, **January 2024**, the one card that spells the index "EPEX DAM" (`test_the_january_2024_card_spells_the_index_epex_dam`). |
 | `engie_empty_house_w_2026-10.pdf` | Empty House, Wallonia, **October 2026**, the last card under the `00` slug, printed at September's EPEXDAM (156,41). |

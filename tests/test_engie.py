@@ -1197,6 +1197,8 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
         pytest.param("0" * 100_000, id="digits"),
         pytest.param("1,1€/an" + " " * 100_000, id="blanks"),
         pytest.param("Prix mensuels" + "\n" * 100_000, id="line breaks"),
+        pytest.param("Redevance fixe(1)" + " " * 100_000, id="heading blanks"),
+        pytest.param("Redevance fixe(1) " + "0" * 100_000, id="heading digits"),
     ],
 )
 def test_a_crafted_fee_row_is_read_in_time_linear_in_its_length(crafted: str) -> None:
@@ -1245,6 +1247,13 @@ _FEE_ROW = "65,00 €/an Type d'usage "
             id="levy blanks",
         ),
         pytest.param("excise", "Accise fédérale" * 20_000, id="excise headings"),
+        pytest.param(
+            "green cost",
+            "Consommation(2) (c€/kWh) 1,1\n"
+            + "Coûts énergie verte & cogénération(5) pour la " * 2_000
+            + " " * 100_000,
+            id="green cost headings",
+        ),
         pytest.param("flanders", "Compteur digital " * 6_000, id="table headings"),
         pytest.param("wallonia", "ORES(\n" * 25_000, id="open brackets"),
     ],
@@ -1266,6 +1275,7 @@ def test_a_crafted_row_is_read_in_time_linear_in_its_length(
         "named": _engie_cards.published_index,
         "contribution": _engie_overlays._extract_energy_contribution,
         "excise": _engie_overlays._extract_federal_excise,
+        "green cost": _engie_overlays._extract_consumption_renewables,
         "flanders": lambda text: _engie_overlays._extract_flanders_dsos(
             text, quarter_hourly=False
         ),
@@ -2223,6 +2233,131 @@ async def test_a_closed_epexdam_month_is_settled_on_the_index_the_next_card_name
     assert running is not None and running.provisional
     assert len(urls) == 1
     assert EXTRACTORS["engie"].settles_on_next_card is True
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture", "fee", "green", "prices", "feed_in"),
+    [
+        (
+            "engie_empower_variable",
+            "engie_empower_variable_v_2025-06.pdf",
+            85.0,
+            0.01582,
+            {
+                "current": (2.3200, 0.1155),
+                "peak": (2.7700, 0.1280),
+                "offpeak": (1.7148, 0.0926),
+                "exclusive_night": (2.4477, 0.0938),
+            },
+            {"current": 0.0543},
+        ),
+        (
+            "engie_empower_flextime",
+            "engie_empower_variable_v_2025-06.pdf",
+            85.0,
+            0.01582,
+            {
+                "peak": (2.2613, 0.1431),
+                "transition": (2.1613, 0.1016),
+                "offpeak": (1.4613, 0.0789),
+            },
+            {"peak": 0.0996, "transition": 0.0525, "offpeak": 0.0145},
+        ),
+        (
+            "engie_pro_empower_variable",
+            "engie_pro_empower_variable_v_2025-06.pdf",
+            95.0,
+            0.01492,
+            {
+                "current": (2.8622, 0.1155),
+                "peak": (2.8622, 0.1279),
+                "offpeak": (1.8569, 0.0927),
+                "exclusive_night": (3.1045, 0.0939),
+            },
+            {"current": 0.0544},
+        ),
+        (
+            "engie_pro_empower_flextime",
+            "engie_pro_empower_variable_v_2025-06.pdf",
+            95.0,
+            0.01492,
+            {
+                "peak": (2.4613, 0.1431),
+                "transition": (2.3613, 0.1016),
+                "offpeak": (1.7613, 0.0789),
+            },
+            {"peak": 0.0996, "transition": 0.0525, "offpeak": 0.0145},
+        ),
+    ],
+)
+async def test_the_first_flemish_empower_card_prices_its_month(
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: Any,
+    contract: str,
+    fixture: str,
+    fee: float,
+    green: float,
+    prices: dict[str, tuple[float, float]],
+    feed_in: dict[str, float],
+) -> None:
+    """The June 2025 cards print "Redevance fixe(1) 85,00 €/an" over the table,
+    state the unit on the price row and keep the green energy cost off it. They
+    were refused, and the month was priced on today's card: 30,89 c/kWh in
+    December 2026 for 10,46."""
+    from custom_components.be_electricity_prices.providers import engie
+
+    freezer.move_to("2026-12-27 12:00:00+01:00")
+
+    async def _fake_pdf(session: object, url: str, **kwargs: object) -> str:
+        if "monthOffset=18&" in url:
+            return fixture_text(fixture)
+        return "... valeur du EPEXDAM connue (Juin 2025: 65,33 €/MWh)."
+
+    monkeypatch.setattr(engie, "fetch_pdf_text", _fake_pdf)
+    snap = await engie.fetch_for_month(
+        None,  # type: ignore[arg-type]
+        contract,
+        REGION_FLANDERS,
+        date(2025, 6, 1),
+    )
+    assert snap is not None and not snap.provisional
+    assert isinstance(snap.energy, VariableRates | TimeOfUseRates)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(fee)
+    assert snap.taxes.flanders_renewables == pytest.approx(green)
+    vat = 1.0 if "pro" in contract else 1.06
+    for band, (base, factor) in prices.items():
+        assert getattr(snap.energy, band) == pytest.approx(
+            (base + factor * 65.33) / 100.0 * vat
+        )
+    assert snap.injection is not None
+    for band, factor in feed_in.items():
+        assert getattr(snap.injection, band) == pytest.approx(
+            (0.0300 + factor * 65.33) / 100.0
+        )
+    assert len(snap.dsos) == 8
+
+
+@pytest.mark.parametrize(
+    ("printed", "restated", "refusal"),
+    [
+        # The night price would be the last figure of a row still ending on the
+        # green energy cost, and that cost a night price.
+        ("6,657 8,667", "6,657 8,667 1,582", "price column count"),
+        ("Coûts énergie verte &\ncogénération(5)", "Coûts(5)", "renewables"),
+        ("(c€/kWh) 9,936", "(€/kWh) 9,936", "prices headed '€/kWh'"),
+        ("85,00 €/an", "7,08 €/mois", "yearly fee"),
+    ],
+)
+def test_the_first_flemish_empower_card_is_read_by_what_it_states(
+    printed: str, restated: str, refusal: str
+) -> None:
+    text = fixture_text("engie_empower_variable_v_2025-06.pdf")
+    assert text.count(printed) == 1
+    with pytest.raises(ExtractorError, match=re.escape(refusal)):
+        parse_snapshot(
+            "engie_empower_variable",
+            {REGION_FLANDERS: text.replace(printed, restated)},
+        )
 
 
 @pytest.mark.parametrize("named", ["Mars", "Février", "Mai"])

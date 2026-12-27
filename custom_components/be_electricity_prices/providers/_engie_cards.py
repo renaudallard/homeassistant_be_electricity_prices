@@ -37,7 +37,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Any
 
-from ._engie_overlays import _GREEN_OPTION_HEAD_RE
+from ._engie_overlays import _GREEN_OPTION_HEAD_RE, _row_unit
 from ._parse import (
     LINE_BREAK,
     SIGN_CHARS,
@@ -153,7 +153,7 @@ def _band_coefficients(
 def _extract_energy(
     text: str, kind: TariffKind, *, professional: bool = False
 ) -> EnergyRates:
-    # Engie prints the yearly fee in two different layouts:
+    # Engie prints the yearly fee in three different layouts:
     #
     # 1. Standard cards (Easy / Dynamic / Empty House): the fee sits on
     #    the same logical row as "Type d'usage", e.g. "65,00 €/an Type
@@ -161,9 +161,11 @@ def _extract_energy(
     # 2. Empower variants (Variable / Flextime): the fee is the first
     #    number on the "Prix mensuels" row, just before "Consommation(2)".
     #    The card has no "Type d'usage" anchor at all.
+    # 3. The Flemish Empower cards of June 2025: beside its heading,
+    #    "Redevance fixe(1) 85,00 €/an".
     #
-    # Try the standard anchor first, fall back to the Empower layout, and
-    # raise if neither matches: every residential Engie card the
+    # Try the standard anchor first, fall back to the Empower layouts, and
+    # raise if none matches: every residential Engie card the
     # integration covers carries a yearly fee, so a miss is a layout drift
     # rather than a fee-free contract.
     #
@@ -185,6 +187,7 @@ def _extract_energy(
                 raise ExtractorError(
                     f"Engie: yearly fee headed {fee_unit!r}, expected {_FEE_UNIT!r}"
                 )
+    fee_match = fee_match or _FEE_BESIDE_HEADER_RE.search(text)
     if fee_match is None:
         raise ExtractorError("Engie: yearly fee row not found")
     yearly_fee = to_float(fee_match.group(1))
@@ -222,7 +225,10 @@ def _extract_energy(
     consumption = re.search(r"Consommation\(2\)([^\n]+)", text)
     if not consumption:
         raise ExtractorError(f"could not parse Engie {kind} consumption block")
-    unit = stated_unit(text, _ROW_HEADER_RE, consumption.span(), before=_HEADER_REACH)
+    row_unit = _row_unit(text)
+    unit = row_unit or stated_unit(
+        text, _ROW_HEADER_RE, consumption.span(), before=_HEADER_REACH
+    )
     if unit not in _PRICE_HEADERS:
         raise ExtractorError(
             f"Engie: {kind} prices headed {unit!r}, expected one of "
@@ -230,8 +236,8 @@ def _extract_energy(
         )
     nums = [to_float(n) for n in re.findall(r"[\d,.]+", consumption.group(1))]
     # Last column is the regional renewables levy; drop it, what remains
-    # is the price columns.
-    prices = nums[:-1] if len(nums) >= 2 else nums
+    # is the price columns. A row stating its own unit holds prices alone.
+    prices = nums[:-1] if len(nums) >= 2 and row_unit is None else nums
     start = consumption.start()
     if _GREEN_OPTION_HEAD_RE.search(text, max(0, start - _HEADER_REACH), start):
         # The pro Direct Online cards, and the pro Easy and Flow ones up to
@@ -635,6 +641,7 @@ _ROW_HEADER_RE = re.compile(
 )
 _FEE_HEADER_RE = re.compile(r"Redevance\s+fixe\(\d+\)\s*([^\s()]{1,30})")
 _FEE_UNIT = "€/an"
+_FEE_BESIDE_HEADER_RE = re.compile(r"Redevance\s+fixe\(\d+\)\s+(\d+[,.]\d+)\s*€/an")
 # The heading of every fixed card, Easy and Empower, residential and pro, on
 # every archived month since November 2023: "Prix fixes électricité pour les
 # contrats conclus en Août 2026". The variable cards read "Prix variables".
