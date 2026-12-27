@@ -149,7 +149,7 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import Contract, last_card_month
+from ._rates import Contract, VariableRates, last_card_month
 from ._settle import settled_as
 from ._validity import (
     archive_validity_check,
@@ -793,11 +793,27 @@ async def _apply_realized_for_month(
     injection = snap.injection
     if injection is not None and realized.get("injection") is not None:
         injection = _settled_injection(injection, realized["injection"], card.injection)
-    return replace(
-        snap,
-        energy=_settled_energy(snap.energy, realized, card.energy),
-        injection=injection,
-    )
+    energy = _settled_energy(snap.energy, realized, card.energy)
+    if (
+        isinstance(energy, VariableRates)
+        and energy.settled_as_stated
+        and energy.index_realised is None
+    ):
+        # The card states its prices and prints no formula, as Flanders' pro
+        # Smart Flex since October 2026. The index is one for every region, so
+        # it is read off the next card of another.
+        near = REGION_BRUSSELS if region == REGION_WALLONIA else REGION_WALLONIA
+        elsewhere = await _realized_rates_for_month(
+            session, contract, near, _REGION_TO_CODE[near], year_month
+        )
+        if elsewhere is not None:
+            stated = _settled_energy(energy, elsewhere[0], elsewhere[1].energy)
+            index = getattr(stated, "index_realised", None)
+            energy = replace(energy, index_realised=index)
+        elif _next_month(year_month) == dt_util.now().date().replace(day=1):
+            # Not out yet, so the month is asked again like one of its own.
+            snap = replace(snap, provisional=True)
+    return replace(snap, energy=energy, injection=injection)
 
 
 def _assert_card_region(text: str, region: str) -> None:

@@ -2675,6 +2675,76 @@ async def test_a_timeout_on_the_next_card_is_retried_not_filed() -> None:
         )
 
 
+_SMART_PRO = {
+    f"B2B-{code}-{month}2026-Smart01{month}.pdf": (
+        FIXTURES / f"archive_text_mega_pro_smart_flex_{region}_2026-{month}.txt"
+    ).read_text(encoding="utf-8")
+    for region, code, month in (("v", "VL", "09"), ("v", "VL", "10"), ("w", "WL", "10"))
+}
+
+
+async def test_a_card_stating_no_formula_takes_the_index_of_another_region(
+    freezer: Any,
+) -> None:
+    """Flanders' professional Smart Flex cards state the month before's prices
+    and print no formula since October 2026, so September settled on prices
+    alone and a contract signed earlier, with no key, was billed those rather
+    than its own formula. The Walloon card of October states the same month
+    and prints one."""
+    freezer.move_to("2026-12-27 12:00:00+01:00")
+    with _cdn(_SMART_PRO) as cdn:
+        snap = await mega_mod.fetch_for_month(
+            None,  # type: ignore[arg-type]
+            "mega_pro_smart_flex",
+            "flanders",
+            date(2026, 9, 1),
+        )
+    assert snap is not None and not snap.provisional
+    energy = snap.energy
+    assert isinstance(energy, VariableRates) and energy.settled_as_stated
+    # Flanders' own prices and formula, and the index 21,02 c is at on
+    # Wallonia's "Epex RLP x 1,1095 + 2,75".
+    assert energy.current == pytest.approx(0.2107)
+    assert energy.formula_factor == pytest.approx(1.113)
+    index = energy.index_realised
+    assert index is not None
+    assert index == pytest.approx((0.2102 - 0.0275) / 1.1095)
+    # Its own formula gives its price there, to the 0,01 c the cards round at.
+    assert 1.113 * index + 0.0275 == pytest.approx(0.2107, abs=1e-4)
+    # One more card read, and no other region's asked for.
+    assert cdn.read == [
+        "B2B-VL-092026-Smart0109.pdf",
+        "B2B-VL-102026-Smart0110.pdf",
+        "B2B-WL-102026-Smart0110.pdf",
+    ]
+
+
+async def test_a_month_keeps_its_stated_prices_where_the_other_region_has_no_card(
+    freezer: Any,
+) -> None:
+    """No card of the other region leaves the month as its own cards settle it,
+    once the month that card is out in is over: in its first days it may come
+    after the region's own. A timeout there says nothing about the card, so
+    the month is asked again rather than kept without its index."""
+    freezer.move_to("2026-12-27 12:00:00+01:00")
+    *flemish, walloon = _SMART_PRO
+    cards: dict[str, str | ExtractorError] = {n: _SMART_PRO[n] for n in flemish}
+    ask = (None, "mega_pro_smart_flex", "flanders", date(2026, 9, 1))
+    with _cdn(cards):
+        snap = await mega_mod.fetch_for_month(*ask)  # type: ignore[arg-type]
+    assert snap is not None and not snap.provisional
+    assert isinstance(snap.energy, VariableRates) and snap.energy.settled_as_stated
+    assert snap.energy.current == pytest.approx(0.2107)
+    assert snap.energy.index_realised is None
+    freezer.move_to("2026-10-01 09:00:00+02:00")
+    with _cdn(cards):
+        early = await mega_mod.fetch_for_month(*ask)  # type: ignore[arg-type]
+    assert early == replace(snap, provisional=True)
+    cards[walloon] = ExtractorError("network error fetching a card: TimeoutError")
+    with _cdn(cards), pytest.raises(ExtractorError, match="network error fetching"):
+        await mega_mod.fetch_for_month(*ask)  # type: ignore[arg-type]
+
+
 async def test_a_fixed_card_is_never_re_read_from_the_next_month() -> None:
     """Only variable and Impact cards carry the simulation disclaimer; a fixed
     card's table IS its billed rate, so it must not trigger the extra fetch."""

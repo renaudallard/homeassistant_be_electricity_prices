@@ -6412,6 +6412,44 @@ async def test_a_replay_settles_on_a_next_card_the_listing_links_elsewhere(
     assert json.loads(path.read_text())["energy"]["single"] == 0.15
 
 
+async def test_a_replay_settles_on_the_next_card_of_another_region(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mega's professional Smart Flex of Flanders settles on the index the
+    next Walloon card states, its own printing none. Its rows, mirrored
+    before that card was read, name their own two cards alone, and the replay
+    refused the third: they could not be read again. The other region's row
+    of that month holds it, and stands behind the row's own region where both
+    hold one address."""
+    aug, sep = "https://acme.test/2608.pdf", "https://acme.test/2609.pdf"
+    elsewhere = "https://acme.test/2609-brussels.pdf"
+    path = _settling_rows(
+        tmp_path, monkeypatch, [(aug, "plain", "august")], [(sep, "plain", "index=0.1")]
+    )
+    row = json.loads(path.with_name("2026-09.json").read_text())
+    [own] = row["_sources"]
+    row["_sources"] = [
+        {**own, "url": url, "text": ac._write_text(tmp_path, "2026-10", text)}
+        for url, text in ((elsewhere, "index=0.16"), (sep, "index=0.9"))
+    ]
+    other = tmp_path / "cards/acme/acme_fix/brussels/2026-09.json"
+    other.parent.mkdir()
+    other.write_text(json.dumps(row))
+
+    async def fetch_for_month(
+        session: Any, _contract: str, _region: str, _month: date
+    ) -> SupplierSnapshot | None:
+        await _pdf.fetch_pdf_text(session, aug)
+        assert await _pdf.fetch_pdf_text(session, sep) == "index=0.1"
+        return _settled(await _pdf.fetch_pdf_text(session, elsewhere))
+
+    summary = await _replay_one(tmp_path, path, fetch_for_month)
+    assert (summary.reparsed, summary.unreplayable) == (1, [])
+    row = json.loads(path.read_text())
+    assert row["energy"]["single"] == 0.16
+    assert elsewhere in {s["url"] for s in row["_sources"]}
+
+
 def test_a_card_in_one_month_folder_is_not_relisted_under_another() -> None:
     """Aspiravi files its January and July cards under one file name in two
     month folders. Those are two cards, so the July address must not stand

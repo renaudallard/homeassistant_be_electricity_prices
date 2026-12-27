@@ -629,12 +629,19 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > in January 2026 0,26 c/kWh under its own formula in August and September. The
 > running month, and one whose next card is not out, has no index yet, so a
 > keyless entry bills its printed figure there and is credited its own feed-in
-> formula at the index that card was printed at. A stating card printing no
-> formula gives no index. The M+1 card goes through the same `archive_validity_check` as
-> the main path, so a CDN stub cannot shift the rates by a further month. When
-> that card is not out yet (or does not resolve) the month keeps its own
-> figures but comes back `provisional`, as Eneco, EBEM and Trevion do, so the
-> month cache asks again and the archive walk leaves it for later: unflagged,
+> formula at the index that card was printed at. A stating card printing its
+> prices and no formula, as the professional Smart Flex of Flanders does since
+> October 2026, gives no index, and the one its Walloon edition states is taken
+> (Wallonia's own would be read off Brussels'). The index is one for every region: the 191
+> contract-months of the archive that state it in two or more of them agree within
+> 0,08 EUR/MWh, the rounding of the prices. A month neither card gives an index for,
+> as Online Flex's March 2025 in all three regions, keeps its stated prices alone. That
+> second card not being out yet leaves the month `provisional` while the month it is out in
+> runs, and a timeout on it is raised. The M+1 card goes through the same
+> `archive_validity_check` as the main path, so a CDN stub cannot shift the rates by
+> a further month. When that card is not out yet (or does not resolve) the month
+> keeps its own figures but comes back `provisional`, as Eneco, EBEM and Trevion do,
+> so the month cache asks again and the archive walk leaves it for later: unflagged,
 > the running month's row cached on the 30th became a closed month at midnight
 > and kept the previous month's figures for good (Smart Flex Wallonia September
 > 2026 at 0,1943 where Mega settled 0,2291). A timeout on that card is raised
@@ -643,9 +650,10 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 >
 > Two consequences worth knowing. It costs **one extra archive fetch per month**
 > for a variable or Impact contract, on a walk that already caches one snapshot
-> per month. And the most recently completed month's source card is the CURRENT
-> one, so `_archive_pdf_urls` takes `allow_current=True` there; `fetch_for_month`
-> itself still refuses to serve the current card as a historical month.
+> per month, and a second one where the stating card prints no formula. And the
+> most recently completed month's source card is the CURRENT one, so
+> `_archive_pdf_urls` takes `allow_current=True` there; `fetch_for_month` itself still
+> refuses to serve the current card as a historical month.
 
 The Wallonia Smart Fixed fixture pins mono / peak / offpeak / exclusive-night to
 0.1712 / 0.1938 / 0.1549 / 0.1549 EUR/kWh with a 111.3 EUR/yr fee (illustrative,

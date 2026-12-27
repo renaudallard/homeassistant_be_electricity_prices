@@ -602,7 +602,7 @@ class _ReplaySession:
     numbers) lands on the card the row was parsed from, and a GET for the
     kept card's file under another folder or another spelling answers 404
     the same way (the Brusol, Mega and Bolt walks below). The cards the
-    supplier's other rows of the month and the next month's row read
+    supplier's other rows of the month and the next month's rows read
     (``related``) are answered like the row's own, since a month can settle
     on the next card or be priced on another product's. Anything else is
     refused as a network error, which the readers wrap the way they wrap a
@@ -2116,23 +2116,33 @@ def _memo_key(source: dict[str, str]) -> str:
     )
 
 
+def _named_by(rows: Iterable[Path]) -> list[dict[str, str]]:
+    """The sources ``rows`` name, each row's in turn, one that is not JSON
+    naming none."""
+    sources: list[dict[str, str]] = []
+    for path in rows:
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        sources.extend(
+            s for s in row.get("_sources", []) if isinstance(s, dict) and "text" in s
+        )
+    return sources
+
+
 def _follower_sources(path: Path) -> list[dict[str, str]]:
-    """The sources of the row for the month after ``path``, or none.
+    """The sources of the row for the month after ``path``, then of the other
+    regions' rows for it: Mega's professional Smart Flex of Flanders, whose
+    cards state no index, takes the one the next card of Wallonia does.
 
     Read from disk rather than passed in, because the replay walks rows
     grouped by capture day and the follower is filed under its own month.
     """
     year, month = int(path.stem[:4]), int(path.stem[5:])
     year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    follower = path.with_name(f"{year:04d}-{month:02d}.json")
-    if not follower.exists():
-        return []
-    try:
-        row = json.loads(follower.read_text(encoding="utf-8"))
-    except ValueError:
-        return []
-    sources = row.get("_sources", [])
-    return [s for s in sources if isinstance(s, dict) and "text" in s]
+    followers = path.parent.parent.glob(f"*/{year:04d}-{month:02d}.json")
+    return _named_by(sorted(followers, key=lambda r: (r.parent != path.parent, r)))
 
 
 def _sibling_sources(path: Path) -> list[dict[str, str]]:
@@ -2142,20 +2152,8 @@ def _sibling_sources(path: Path) -> list[dict[str, str]]:
     parse reads that card too, and a row captured before it did names only
     its own. The Online row of the same month holds the card it needs.
     """
-    sources: list[dict[str, str]] = []
-    for sibling in sorted(
-        path.parent.parent.parent.glob(f"*/{path.parent.name}/{path.name}")
-    ):
-        if sibling == path:
-            continue
-        try:
-            row = json.loads(sibling.read_text(encoding="utf-8"))
-        except ValueError:
-            continue
-        sources.extend(
-            s for s in row.get("_sources", []) if isinstance(s, dict) and "text" in s
-        )
-    return sources
+    siblings = path.parent.parent.parent.glob(f"*/{path.parent.name}/{path.name}")
+    return _named_by(sorted(sibling for sibling in siblings if sibling != path))
 
 
 # An address in a stored page: a listing's links, a JSON answer's URLs.

@@ -674,7 +674,7 @@ def _settled_energy(
     ``index_realised``, which such a contract bills M at. A band the sentence
     leaves out is priced through the stating card's pair, or M's own where
     that card's text layer lost it. A stating card printing no formula for
-    the leg gives no index.
+    the leg gives no index, and the caller asks another region's.
     """
     pairs = _BAND_COEFFICIENTS.get(type(energy), {})
     basis = energy
