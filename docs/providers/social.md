@@ -170,8 +170,8 @@ have to imply one index. The leg is `month_indexed` and carries one pair per
 register (`factor` / `base` for the single one, `factor_peak` / `base_peak` and
 `factor_offpeak` / `base_offpeak` for day and night, `_register_coefficients`
 in `injection.py`), so every register resolves on the delivery month's mean
-where the entry has an ENTSO-E key, and the printed rates stand in until it is
-known. The card limits its feed-in to a
+where the entry has an ENTSO-E key, and the printed rates stand in until the
+month settles (below). The card limits its feed-in to a
 digital or bidirectional meter.
 
 The arithmetic does not catch factors moved onto an index quoted in c€/kWh, which
@@ -221,7 +221,25 @@ pieces, a long run of blanks was split between them in every way before the
 figures failed
 (`test_a_crafted_luminus_feed_in_row_is_read_in_time_linear_in_its_length`). The card indexes
 it on the delivery quarter's Belpex and prints it on the previous quarter's,
-the one figure known while the quarter runs, which is what is credited.
+the one figure known while the quarter runs, with a formula per register:
+"Compteur mono-horaire = 0,0644 x Belpex - 1,5900", 0,0794 by day and 0,0414 by
+night. `_luminus_indexed` reads them with the helpers ComfyFlex's feed-in is read
+with, and keeps them where they give the three printed rates back at the index
+the card names. The leg is `month_indexed` like ComfyFlex's, so the running
+quarter's months are credited on their own mean where the entry has a day-ahead
+source, which is what Luminus says it applies to a period whose quarter is not
+known yet, and as printed without one.
+
+`settle_month` settles both in place, the regulated price being final from the
+start. An Engie month settles on the EPEXDAM the next month's card is printed at:
+that card does not name it, but its rates tell it through their formulas
+(`printed_injection_index`, `_settle.py`), to the cent of the index Engie's own
+cards name on each of the 37 months archived. A Luminus month settles on the index
+of its quarter, "Belpex = 131,39 €/MWh (valeur de l'indice du 3ième trimestre
+2026)", named by the first card of the quarter after. Until that card is out, or
+while it still names another period, the month stays `provisional`. Credited as
+printed for good, the third quarter of 2026 paid 4,48 c/kWh at Luminus where its
+index gives 6,87, and the second quarter of 2025 6,21 where it gives 3,34.
 
 Both cards print the quarter's CREG prices on their consumption row, and that
 is what dates them: a card whose row is not the quarter's CREG price is

@@ -64,10 +64,19 @@ from ..const import (
 )
 from ..excise_law import protected_excise
 from ._engie_cards import _IMPACT_PAIR_RE, _result_holds, _result_unit
+from ._luminus_cards import (
+    _DYNAMIC_INJECTION_BLOCK_RE,
+    _ENERGY_BANDS,
+    _band_formula_re,
+    _formula_pairs,
+    published_indices,
+)
+from ._luminus_formulas import _bands_give_printed
 from ._luminus_sheets import card_sheets
 from ._parse import UNIT_WORD, stated_unit, to_float
 from ._pdf import FR_MONTHS, fetch_pdf_text, fetch_text, is_transient_fetch_error
 from ._rates import Contract, InjectionRates, VariableRates
+from ._settle import printed_injection_index, settled_injection
 from ._validity import end_of_month, text_mentions_month
 from .base import (
     DsoOverlay,
@@ -287,26 +296,33 @@ def _matches_creg(printed: tuple[float, ...], card: CregCard, places: int) -> bo
 
 
 def parse_engie(text: str, card: CregCard) -> tuple[InjectionRates, float | None]:
-    """Engie's social feed-in and the Walloon connection fee it prints.
-
-    The card prints its feed-in for a single register, the day and the night
-    one, last month's EPEXDAM put through a formula on the delivery month's.
-    The index itself is left out of this card, so the formulas are bound by
-    arithmetic: all three printed rates have to imply one index. A card with
-    no formula at all is credited as printed, and so is one stating its
-    formulas in other units than its cards have (``_engie_units_hold``).
-    """
+    """Engie's social feed-in and the Walloon connection fee it prints."""
     consumption = _ENGIE_CONSUMPTION_RE.search(text)
     if consumption is None or not _matches_creg(
         tuple(to_float(v) for v in consumption.groups()), card, 3
     ):
         raise ExtractorError("Engie social card: not this quarter's CREG prices")
+    fee = _ENGIE_FEE_RE.search(text)
+    return (
+        _engie_feed_in(text),
+        None if fee is None else to_float(fee.group(1)) / 100.0,
+    )
+
+
+def _engie_feed_in(text: str) -> InjectionRates:
+    """The feed-in Engie's social card prints.
+
+    It is printed for a single register, the day and the night one, last
+    month's EPEXDAM put through a formula on the delivery month's. The index
+    itself is left out of this card, so the formulas are bound by
+    arithmetic: all three printed rates have to imply one index. A card with
+    no formula at all is credited as printed, and so is one stating its
+    formulas in other units than its cards have (``_engie_units_hold``).
+    """
     injection = _ENGIE_INJECTION_RE.search(text)
     if injection is None:
         raise ExtractorError("Engie social card: no feed-in row")
     printed = [to_float(v) for v in injection.groups()]
-    fee = _ENGIE_FEE_RE.search(text)
-    connection_fee = None if fee is None else to_float(fee.group(1)) / 100.0
     rates = InjectionRates(
         current=printed[0] / 100.0,
         peak=printed[1] / 100.0,
@@ -323,7 +339,7 @@ def parse_engie(text: str, card: CregCard) -> tuple[InjectionRates, float | None
         if max(implied) - min(implied) > 0.5:
             raise ExtractorError("Engie social card: the formulas do not fit the rates")
         if not _engie_units_hold(text, found):
-            return rates, connection_fee
+            return rates
         # c/kWh per EUR/MWh onto a EUR/kWh spot: x10 the factor, /100 the
         # base. Injection is exempt from VAT. One pair per register, so a
         # two-register meter is credited on the delivery month's mean too.
@@ -339,7 +355,7 @@ def parse_engie(text: str, card: CregCard) -> tuple[InjectionRates, float | None
             formula=f"{base:.4f} + ({factor:.4f} x EPEXDAM) c€/kWh",
             month_indexed=True,
         )
-    return rates, connection_fee
+    return rates
 
 
 def _engie_units_hold(text: str, formulas: list[re.Match[str]]) -> bool:
@@ -363,7 +379,7 @@ def parse_luminus(text: str, card: CregCard) -> tuple[InjectionRates, float | No
 
     The feed-in is indexed on the delivery quarter's Belpex and printed on
     the previous quarter's, which is the one figure the card states for a
-    quarter whose own index is not known until it ends.
+    quarter whose own index is not known until it ends (:func:`settle_month`).
     """
     _, sheet, feed_in = card_sheets(text)
     consumption = _LUMINUS_CONSUMPTION_RE.search(sheet)
@@ -376,9 +392,43 @@ def parse_luminus(text: str, card: CregCard) -> tuple[InjectionRates, float | No
         raise ExtractorError("Luminus social card: no feed-in row")
     mono, day, night = (to_float(v) / 100.0 for v in injection.groups())
     fee = _LUMINUS_FEE_RE.search(sheet)
+    rates = InjectionRates(current=mono, peak=day, offpeak=night, bi_hourly=True)
     return (
-        InjectionRates(current=mono, peak=day, offpeak=night, bi_hourly=True),
+        _luminus_indexed(rates, feed_in),
         None if fee is None else to_float(fee.group(1)) / 100.0,
+    )
+
+
+def _luminus_indexed(rates: InjectionRates, text: str) -> InjectionRates:
+    """``rates`` with the formula behind each, "0,0644 x Belpex - 1,5900".
+
+    They are read as ComfyFlex's are, which prints the same block on the same
+    quarter: ``month_indexed`` is the one period flag a feed-in leg has. The
+    card a change of rate falls in prints a block for each (June 2025), its
+    own quarter's first, as it does its rows. Formulas that do not give the
+    printed rates back at the index the card names leave them as printed.
+    """
+    block = _DYNAMIC_INJECTION_BLOCK_RE.search(text)
+    named = published_indices(text, quarterly=True).get("Belpex")
+    if block is None or named is None:
+        return rates
+    pairs = _formula_pairs(block.group(0), _ENERGY_BANDS, _band_formula_re, 1.0)
+    printed = {"single": rates.current, "peak": rates.peak, "offpeak": rates.offpeak}
+    if pairs.keys() != printed.keys() or not _bands_give_printed(
+        pairs, printed, named[1]
+    ):
+        return rates
+    factor, base = pairs["single"]
+    return replace(
+        rates,
+        factor=factor,
+        base=base,
+        factor_peak=pairs["peak"][0],
+        base_peak=pairs["peak"][1],
+        factor_offpeak=pairs["offpeak"][0],
+        base_offpeak=pairs["offpeak"][1],
+        formula=f"({factor / 10.0:.4f} x Belpex) {base * 100.0:+.4f} c€/kWh",
+        month_indexed=True,
     )
 
 
@@ -668,6 +718,57 @@ async def fetch_for_month(
         return None
 
 
+async def settle_month(
+    session: aiohttp.ClientSession,
+    contract_id: str,
+    region: str,
+    year_month: date,
+    held: SupplierSnapshot,
+) -> SupplierSnapshot:
+    """``held``, the card of a closed month, its feed-in re-priced on the
+    index the month closed at. The regulated price has nothing to settle.
+
+    Both suppliers print the credit at the index of the period before and
+    name the period's own on the first card after it: Engie of the month,
+    left out of its social card but told by the rates it prints, and the same
+    to the cent as the one its other cards name on every month archived;
+    Luminus of the quarter, in so many words. Kept as printed, July to
+    September 2026 credited 4,48 c/kWh at Luminus where its own index gives
+    6,87.
+
+    In place, so nothing else of the row moves. A period still running, or
+    whose next card is not out yet or names another, leaves the month
+    ``provisional``, so it is asked again.
+    """
+    injection = held.injection
+    if injection is None or not injection.month_indexed:
+        return held
+    start = last = year_month.replace(day=1)
+    if contract_id == CONTRACT_LUMINUS:
+        start = _quarter_of(start)
+        last = start.replace(month=start.month + 2)
+    following = end_of_month(last.year, last.month) + timedelta(days=1)
+    running = dt_util.now().date().replace(day=1)
+    if following > running:
+        return replace(held, provisional=True)
+    index: float | None = None
+    try:
+        if contract_id == CONTRACT_LUMINUS:
+            text, _ = await _luminus_card(session, region, following)
+            named = published_indices(card_sheets(text).injection, quarterly=True)
+            period, value = named.get("Belpex", (None, None))
+            index = value if period == start else None
+        else:
+            text, _ = await _engie_card(session, region, following, archived=True)
+            index = printed_injection_index(_engie_feed_in(text))
+    except ExtractorError as err:
+        if is_transient_fetch_error(str(err)):
+            raise
+    if index is None:
+        return replace(held, provisional=True) if following == running else held
+    return replace(held, injection=settled_injection(injection, index))
+
+
 _CONTRACT_IDS = frozenset({CONTRACT_ENGIE, CONTRACT_LUMINUS, CONTRACT_OTHER})
 
 EXTRACTOR = SupplierExtractor(
@@ -684,7 +785,12 @@ EXTRACTOR = SupplierExtractor(
             kind="variable",
             spot_indexed_injection=True,
         ),
-        Contract(id=CONTRACT_LUMINUS, label="Supplied by Luminus", kind="variable"),
+        Contract(
+            id=CONTRACT_LUMINUS,
+            label="Supplied by Luminus",
+            kind="variable",
+            spot_indexed_injection=True,
+        ),
         Contract(
             id=CONTRACT_OTHER,
             label="Supplied by another supplier or the network operator",
@@ -693,4 +799,6 @@ EXTRACTOR = SupplierExtractor(
     ),
     fetch=fetch,
     fetch_for_month=fetch_for_month,
+    settles_on_next_card=True,
+    settle_month=settle_month,
 )

@@ -150,12 +150,15 @@ Feed-in is the part no rule sets: each supplier pays its own or none. Engie and
 Luminus print it on their social card and those two contracts credit it;
 Fluvius, as social supplier, says it pays none, and no other supplier or
 network operator publishes a rate, so the third contract credits nothing
-rather than a guess. Engie's rates, single and day/night alike, follow the
-delivery month's EPEXDAM where you have an ENTSO-E key, as its card's formulas
-say; Luminus's are credited as its card prints them, which is the previous
-quarter's index. In Wallonia Engie's feed-in row sits under the same head as its
-prices, so under the Impact tariff its night figure is credited in ECO and its
-day figure in PIC and MEDIUM, on a single-rate meter too.
+rather than a guess. Both cards print their rates, single and day/night alike,
+at the index of the period before and give the formulas behind them: Engie's on
+the delivery month's EPEXDAM, Luminus's on the delivery quarter's Belpex. Once
+the month or the quarter is over, it settles on its own index, which the next
+card tells, key or not; until then it is credited on the month's own mean with a
+key or the keyless setting, and as printed without either. In Wallonia Engie's
+feed-in row sits under the same head as its prices, so under the Impact tariff
+its night figure is credited in ECO and its day figure in PIC and MEDIUM, on a
+single-rate meter too.
 
 Until the law has been read once (Justel unreachable on the very first start),
 a social tariff entry publishes nothing and a Repairs card says why, since
@@ -993,7 +996,7 @@ It is optional everywhere else, but two features use it when present: an
 injection tariff that is itself index-linked — the hourly-spot shape
 (Cociter Variable and Variable Trihoraire, every Bolt fixed card, and a Bolt
 variable card billed per quarter-hour) and the monthly-mean shape (energie.be Vast on Belpex_SPP, and most
-other static cards), 91 contracts across 18 suppliers between them, and the
+other static cards), 92 contracts across 18 suppliers between them, and the
 re-price of a month-indexed contract on the delivery month's own mean, cohort
 or not, for which the flow offers the key on every solar regime (Aspiravi
 Eco Plus Flex, Belvus Flex Online and Smart Plus, Cociter Variable and
@@ -2779,8 +2782,8 @@ three ids the integration uses, which are the directory names under
    `_via` (`live` for a card captured while it was current, `archive`
    for one mirrored from the supplier's archive, or replaced by the settled
    copy from that archive once a month-indexed card's month had closed; a
-   row settled in place, at Luminus, TotalEnergies and Bolt, keeps the one it
-   had)
+   row settled in place, at Luminus, TotalEnergies, Bolt and on the social
+   tariff, keeps the one it had)
    and `_sources`: every
    page or document the parse read, each with its text file under
    `texts/` and, for a PDF, the digest of the file.
@@ -2860,7 +2863,9 @@ to the index the next card names. TotalEnergies settles in place too, on the
 card after the month: the live one while that month runs, and the copy kept
 beside it after, so a month the daily run missed still settles. Bolt's variable cards are settled in place
 too, a quarter at a time: a closed quarter's months move to the indices the
-next quarter's card prints, one per meter register and Impact band. Ecofix's
+next quarter's card prints, one per meter register and Impact band. The feed-in
+on the social tariff settles in place as well, Engie's by the month and
+Luminus's by the quarter. Ecofix's
 Flexy cards print the formula at an earlier month's index, one to three months
 back, and no later card names the month's own, so a closed month is billed on
 its delivery month's mean with a key or the keyless setting and on the printed

@@ -1928,8 +1928,11 @@ async def _check_social(
                     and -0.05 < inj.current < 0.5,
                     f"{inj}",
                 )
-                # Engie's card bills a month formula per register, whose
-                # factor a missing x10 would cut to a tenth.
+                # Both cards print a formula per register, without which a
+                # closed period never settles, and whose factor a missing x10
+                # would cut to a tenth.
+                if inj is not None:
+                    _expect(f"{prefix}: feed-in formulas", inj.month_indexed, f"{inj}")
                 for slot in ("peak", "offpeak"):
                     _expect_rate(
                         prefix,

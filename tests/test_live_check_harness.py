@@ -7473,6 +7473,18 @@ async def test_the_social_tariff_is_checked_on_its_own_bounds(
         "social/social_engie/wallonia: offpeak injection factor in [0.15, 2]"
     }
 
+    # Rates read without the formulas behind them, which never settle.
+    lc.CHECKS.clear()
+    cards["wallonia"] = replace(
+        good,
+        injection=replace(
+            inj, month_indexed=False, factor_peak=None, factor_offpeak=None
+        ),
+    )
+    await lc._check_social(None, module)  # type: ignore[arg-type]
+    failed = {check.label for check in lc.CHECKS if not check.ok}
+    assert failed == {"social/social_engie/wallonia: feed-in formulas"}
+
 
 def _schedule_pages(
     monkeypatch: Any, pages: dict[str, str], errors: dict[str, str] | None = None

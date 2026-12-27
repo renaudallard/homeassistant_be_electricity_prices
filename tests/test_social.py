@@ -4,16 +4,18 @@ protected customer's excise and the feed-in two suppliers publish."""
 from __future__ import annotations
 
 import time
-from datetime import date, datetime
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices import excise_law
+from custom_components.be_electricity_prices import excise_law, snapshot_months
 from custom_components.be_electricity_prices.const import (
     REGION_BRUSSELS,
     REGION_FLANDERS,
@@ -627,8 +629,41 @@ def test_luminus_prints_its_feed_in_and_the_walloon_fee() -> None:
     assert (injection.current, injection.peak, injection.offpeak) == pytest.approx(
         (0.0688, 0.0885, 0.0385)
     )
-    assert injection.bi_hourly and not injection.month_indexed
+    assert injection.bi_hourly
+    # "0,0644 x Belpex - 1,5900", day and night on factors of their own.
+    assert injection.month_indexed
+    assert (injection.factor, injection.base) == pytest.approx((0.644, -0.0159))
+    assert (injection.factor_peak, injection.base_peak) == pytest.approx(
+        (0.794, -0.0159)
+    )
+    assert (injection.factor_offpeak, injection.base_offpeak) == pytest.approx(
+        (0.414, -0.0159)
+    )
     assert fee == pytest.approx(0.00075)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("Formule tarifaire de", "Calcul de"),
+        ("0,0794 x Belpex", "0,794 x Belpex"),
+        ("0,0414 x Belpex", "0,0414 x Endex"),
+        ("131,39 €/MWh", "13,139 c€/kWh"),
+    ],
+)
+def test_a_luminus_formula_that_does_not_give_the_printed_rate_is_not_kept(
+    old: str, new: str
+) -> None:
+    text = fixture_text("luminus_social_w_2026-10.pdf")
+    assert text.count(old) == 1
+    injection, _ = social.parse_luminus(
+        text.replace(old, new), _card("creg_social_2026_q4.pdf")
+    )
+    assert (injection.current, injection.peak, injection.offpeak) == pytest.approx(
+        (0.0688, 0.0885, 0.0385)
+    )
+    assert injection.factor is injection.factor_peak is None
+    assert not injection.month_indexed
 
 
 async def test_another_suppliers_household_reads_the_fee_off_the_luminus_card() -> None:
@@ -857,6 +892,253 @@ def test_luminus_s_card_of_a_change_of_rate_bills_its_own_month() -> None:
     assert (injection.current, injection.peak, injection.offpeak) == pytest.approx(
         (0.0621, 0.0786, 0.0368)
     )
+    assert (injection.factor, injection.base) == pytest.approx((0.66, -0.0105))
+    assert injection.month_indexed
+
+
+@contextmanager
+def _served(cards: dict[str, str]) -> Iterator[list[str]]:
+    """The supplier's social cards, ``cards`` the fixture each month's address
+    serves, beside the CREG's and with none in the card archive. Yields the
+    months asked."""
+    asked: list[str] = []
+    today = dt_util.now().date()
+
+    async def pdf(_session: object, url: str, **_kw: object) -> str:
+        if "creg.be" in url:
+            year, quarter = url[-11:-4].split("-Q")
+            return fixture_text(f"creg_social_{year}_q{quarter}.pdf")
+        if "monthOffset=" in url:
+            offset = int(url.split("monthOffset=")[1].split("&")[0])
+            back = today.year * 12 + today.month - 1 - offset
+            month = f"{back // 12}-{back % 12 + 1:02d}"
+        else:
+            month = url.split("&date=")[1][:7]
+        asked.append(month)
+        if month not in cards:
+            raise ExtractorError("HTTP 404")
+        return fixture_text(cards[month])
+
+    products = '[{"Product": "Tarif social Electricité", "ProductId": "x"}]'
+    with (
+        patch.object(social, "fetch_pdf_text", side_effect=pdf),
+        patch.object(social, "fetch_text", AsyncMock(return_value=products)),
+        patch.object(
+            snapshot_months,
+            "fetch_text",
+            AsyncMock(side_effect=ExtractorError("HTTP 404")),
+        ),
+    ):
+        yield asked
+
+
+async def _month(
+    hass: HomeAssistant, contract: str, first: date
+) -> SupplierSnapshot | None:
+    """``first`` as the month cache holds it for ``contract`` in Wallonia."""
+    return await snapshot_months.month_card(
+        hass, MagicMock(), social.EXTRACTOR, contract, REGION_WALLONIA, first
+    )
+
+
+_Q2_2025 = {
+    "2025-06": "luminus_social_w_2025-06.pdf",
+    "2025-07": "luminus_social_w_2025-07.pdf",
+}
+
+
+async def test_a_closed_quarter_settles_luminus_s_social_feed_in(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The second quarter of 2025 is printed at the first's 110,01 EUR/MWh and
+    closed at 66,53, which July's card names: 3,34 c/kWh, day 4,34 and night
+    1,81, where it was credited 6,21, 7,86 and 3,68 for good."""
+    freezer.move_to("2025-08-10 12:00:00+02:00")
+    with _served(_Q2_2025) as asked:
+        snap = await _month(hass, social.CONTRACT_LUMINUS, date(2025, 6, 1))
+    assert snap is not None and snap.injection is not None
+    assert not snap.provisional
+    inj = snap.injection
+    assert inj.index_realised == pytest.approx(0.06653)
+    assert (inj.current, inj.peak, inj.offpeak) == pytest.approx(
+        (0.0334098, 0.0433893, 0.0181079)
+    )
+    assert asked == ["2025-06", "2025-07"]
+
+
+@pytest.mark.parametrize("keyed", [False, True])
+@pytest.mark.parametrize(
+    ("meter", "credit"),
+    [("mono", 300 * 0.0334098), ("bi", 189 * 0.0433893 + 111 * 0.0181079)],
+)
+async def test_a_settled_quarter_is_billed_with_a_key_or_without(
+    hass: HomeAssistant, freezer: Any, meter: str, credit: float, keyed: bool
+) -> None:
+    """June 2025, 10 kWh a day fed in, 9 of them around noon, on the night
+    register over its 9 weekend days. The day-ahead an entry holds stands in
+    for the quarter's index only until it is named."""
+    from custom_components.be_electricity_prices import energy_meters
+    from custom_components.be_electricity_prices.ytd_cost import (
+        _compute_current_year_cost,
+    )
+    from tests import make_entry
+
+    freezer.move_to("2025-08-10 12:00:00+02:00")
+    first, last = date(2025, 6, 1), date(2025, 6, 30)
+    days = [date(2025, 6, day) for day in range(1, 31)]
+    kwh = {"sensor.inj": 10.0, "sensor.inj_day": 9.0, "sensor.inj_night": 1.0}
+
+    async def daily(_hass: Any, entity: str, *_window: Any) -> dict[date, float]:
+        return dict.fromkeys(days, kwh.get(entity, 0.0))
+
+    async def hourly(_hass: Any, entity: str, *_window: Any) -> dict[datetime, float]:
+        hour = 1 if entity == "sensor.inj_night" else 10
+        return {
+            datetime(2025, 6, day.day, hour, tzinfo=UTC): kwh.get(entity, 0.0)
+            for day in days
+        }
+
+    meters: dict[str, Any] = (
+        {"consumption_kwh": "sensor.cons", "injection_kwh": "sensor.inj"}
+        if meter == "mono"
+        else {
+            "day_consumption_kwh": "sensor.cons_day",
+            "night_consumption_kwh": "sensor.cons_night",
+            "day_injection_kwh": "sensor.inj_day",
+            "night_injection_kwh": "sensor.inj_night",
+        }
+    )
+    entry = make_entry(
+        supplier="social",
+        contract=social.CONTRACT_LUMINUS,
+        meter=meter,
+        solar_regime="injection",
+        **meters,
+    )
+    midnight = datetime(2025, 6, 1, tzinfo=BRUSSELS).astimezone(UTC)
+    spots = {midnight + timedelta(hours=hour): 0.0701 for hour in range(30 * 24)}
+    breakdown: dict[str, float] = {}
+    with (
+        _served(_Q2_2025),
+        patch.object(energy_meters, "_recorder_daily_kwh", new=daily),
+        patch.object(energy_meters, "_recorder_hourly_kwh", new=hourly),
+    ):
+        held = await _month(hass, social.CONTRACT_LUMINUS, first)
+        assert held is not None
+        await _compute_current_year_cost(
+            hass,
+            MagicMock(),
+            social.EXTRACTOR,
+            held,
+            entry,
+            historical_spots=spots if keyed else None,
+            breakdown=breakdown,
+            window_start_override=first,
+            window_end=last,
+        )
+    assert breakdown["injection_credit_ytd_eur"] == pytest.approx(credit, abs=1e-3)
+
+
+async def test_a_running_quarter_stands_at_the_printed_feed_in(freezer: Any) -> None:
+    """Its index is not known yet: the month is asked again, and no card is
+    downloaded for it."""
+    freezer.move_to("2025-06-20 12:00:00+02:00")
+    held = social.build_snapshot(
+        social.CONTRACT_LUMINUS,
+        REGION_WALLONIA,
+        _card("creg_social_2025_q2.pdf"),
+        date(2025, 5, 1),
+        injection=social.parse_luminus(
+            fixture_text("luminus_social_w_2025-06.pdf"),
+            _card("creg_social_2025_q2.pdf"),
+        )[0],
+        connection_fee=0.00075,
+        source_url="t://",
+    )
+    with patch.object(social, "fetch_text", AsyncMock(side_effect=AssertionError)):
+        out = await social.settle_month(
+            MagicMock(),
+            social.CONTRACT_LUMINUS,
+            REGION_WALLONIA,
+            date(2025, 5, 1),
+            held,
+        )
+    assert out.provisional and out.injection == held.injection
+
+
+async def test_a_closed_month_settles_engie_s_social_feed_in(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """October 2026 is printed at September's EPEXDAM, 9,935 c/kWh, and
+    credited what November's card prints, October's own: 11,072, day 13,025
+    and night 5,387. That card leaves the index out, and its rates tell it."""
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    cards = {
+        "2026-10": "engie_social_w_2026-10.pdf",
+        "2026-11": "engie_social_w_2026-11.pdf",
+    }
+    with _served(cards) as asked:
+        snap = await _month(hass, social.CONTRACT_ENGIE, OCT)
+    assert snap is not None and snap.injection is not None
+    assert not snap.provisional
+    inj = snap.injection
+    assert inj.index_realised == pytest.approx(0.1744, abs=1e-5)
+    assert (inj.current, inj.peak, inj.offpeak) == pytest.approx(
+        (0.11072, 0.13025, 0.05387), abs=1e-5
+    )
+    # The Impact connection keeps its pair.
+    assert inj.day_night_under_impact
+    assert asked == ["2026-10", "2026-11"]
+
+
+@pytest.mark.parametrize(
+    ("contract", "today", "cards"),
+    [
+        # Engie's address still serves October's card on the 1st of November.
+        (
+            social.CONTRACT_ENGIE,
+            "2026-11-01 09:00:00+01:00",
+            {
+                "2026-10": "engie_social_w_2026-10.pdf",
+                "2026-11": "engie_social_w_2026-10.pdf",
+            },
+        ),
+        # Luminus's card for January still names the third quarter.
+        (
+            social.CONTRACT_LUMINUS,
+            "2027-01-10 09:00:00+01:00",
+            {
+                "2026-10": "luminus_social_w_2026-10.pdf",
+                "2027-01": "luminus_social_w_2027-01.pdf",
+            },
+        ),
+    ],
+)
+async def test_a_next_card_of_another_period_settles_no_social_feed_in(
+    hass: HomeAssistant,
+    freezer: Any,
+    contract: str,
+    today: str,
+    cards: dict[str, str],
+) -> None:
+    freezer.move_to(today)
+    with _served(cards) as asked:
+        snap = await _month(hass, contract, OCT)
+    assert snap is not None and snap.injection is not None
+    assert snap.provisional
+    assert snap.injection.index_realised is None
+    assert asked == list(cards)
+
+
+async def test_a_social_contract_paid_no_feed_in_asks_no_next_card(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    with _served({"2026-10": "luminus_social_w_2026-10.pdf"}) as asked:
+        snap = await _month(hass, social.CONTRACT_OTHER, OCT)
+    assert snap is not None and snap.injection is None
+    assert not snap.provisional
+    assert asked == ["2026-10"]
 
 
 def test_a_crafted_luminus_feed_in_row_is_read_in_time_linear_in_its_length() -> None:

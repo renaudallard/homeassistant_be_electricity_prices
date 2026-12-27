@@ -639,11 +639,11 @@ async def month_card(
     holds the estimate the card printed rather than what the month settled
     at, or that the archive could not re-read and never settled
     (``_awaits_settlement``); a supplier that settles in place (``settle_month``,
-    Luminus, TotalEnergies, Bolt) re-prices the row it holds instead, whichever
-    tier gave it, unless the live card held is older (``next_card_not_out``). None
-    when neither has the month: the current card is then the proxy, and it is
-    the running month's card by definition, so that month never reaches the
-    repository.
+    Luminus, TotalEnergies, Bolt, the social tariff) re-prices the row it holds
+    instead, whichever tier gave it, unless the live card held is older
+    (``next_card_not_out``). None when neither has the month: the current card
+    is then the proxy, and it is the running month's card by definition, so
+    that month never reaches the repository.
     A blip reading the archive is not "no card": a card of the month already
     held stays, asked of the supplier only where it still has to settle on
     its next one, else the supplier is asked, and a month neither could give

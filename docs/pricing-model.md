@@ -551,7 +551,7 @@ rather than as a spread; their feed-in formula, on the same index, is
 `month_indexed` for want of a quarter flag on a feed-in leg, and settles with
 the energy. See [providers/luminus.md](providers/luminus.md).
 
-Luminus, TotalEnergies and Bolt settle a closed month IN PLACE rather than through
+Luminus, TotalEnergies, Bolt and the social tariff settle a closed month IN PLACE rather than through
 `fetch_for_month` (`settle_month`, `providers/_settle.py`). The card held for the month, the card
 archive's row or the supplier's own answer, keeps every field, and only its
 month-indexed energy and feed-in legs are re-priced at the index the next card
@@ -574,7 +574,9 @@ index for each meter register and Impact band, each rate is rebuilt on the
 month's formula at its own index (`settled_registers`), and the mono index is
 recorded; its variable folder addresses no card by month either, so the next
 card is the live one. Luminus ComfyFlex settles a quarter at a time on the index
-the first card of the next quarter names, every register on its own pair. A
+the first card of the next quarter names, every register on its own pair. The
+social tariff's price is regulated and settles nothing; its feed-in does, off the
+supplier's next social card ([providers/social.md](providers/social.md#feed-in)). A
 signing cohort bills such a month on its own formula at
 each of those indices (`_on_settled_quarter`, `cohort_legs.py`), or at the
 month's own where the card was rebuilt on them, not on the spreads its signing

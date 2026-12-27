@@ -121,7 +121,7 @@ machinery.
 | `tests/test_octaplus.py` | OCTA+ extractor |
 | `tests/test_signed_fee.py` | A yearly fee typed on a variable, time-of-use or Tarif Impact contract (issue #224): it replaces the card's fee and nothing else, 0 included, from the contract's first month on; never one left with another contract's per-kWh figures, billed or offered; without VAT for a business that deducts it; not asked on the social tariff or a custom entry |
 | `tests/test_signing_card.py` | The signing card read by the day signed (`signing_card.py`): the day typed with the box ticked, else the start of supply in the card's month, on the entry's own contract and a closed month; read once, a month with one card answering None, a failed read falling back and holding the backfill, the automatic one for twelve hours of failures in a row at most, unless the day's card is held, nothing read under `cached_only`, setup's first tick reading no day while the background fill and the next tick price it, an entry naming neither day taking today's path, a closed first year walked again once the day's card arrives, and the `signing_cards` store rows, saved and restored by the coordinator |
-| `tests/test_social.py` | Social tariff extractor: the CREG quarterly card, the protected customer's excise, the feed-in on Engie's and Luminus's social cards |
+| `tests/test_social.py` | Social tariff extractor: the CREG quarterly card, the protected customer's excise, the feed-in on Engie's and Luminus's social cards and the index a closed month or quarter of it settles on |
 | `tests/test_totalenergies.py` | TotalEnergies extractor |
 | `tests/test_totalenergies_smart.py` | TotalEnergies' myComfort Smart and Smart Fixe (issue #220): the three bands and their formulas on the December 2026 cards of every region, the hours, the network left alone, the settlement, a fixed contract's own bands |
 | `tests/test_totalenergies_pro.py` | TotalEnergies' professional cards |
@@ -1756,7 +1756,7 @@ index, and the supplier settles the month on the card after it. At a supplier fl
 (`_awaits_settlement`, counted as `settled` in the summary); while the answer is still
 provisional or None the live row stays. The live walk never writes a card back over a closed
 month already filed under `archive`, which keeps a supplier still serving last month's card on
-the 1st from undoing the settlement. A supplier with `settle_month` (Luminus, TotalEnergies, Bolt) is the exception
+the 1st from undoing the settlement. A supplier with `settle_month` (Luminus, TotalEnergies, Bolt, the social tariff) is the exception
 to the replacement: every row of its, live or archive, is settled in place (`_settle_held`), the
 row keeping its sources, capture day and every field but the re-priced month-indexed rates. The
 backfill runs before the replay of the same run, so while `parser.txt` is stale such a row is
