@@ -309,10 +309,11 @@ _CONNECTION_FR_RE = re.compile(
 )
 # The Walloon green-certificate quota cost, the CV counterpart of Flanders'
 # GSC + WKC. Supplier-specific (EnergyVision prints 3,00 where DATS 24 prints
-# 2,860 for the same month), so it is always read off this card.
+# 2,860 for the same month), so it is always read off this card. The gap to
+# the figure stops at the next label, as in the tranche row.
+_CV_FR_LABEL = r"certificats\s+verts\s+et\s+certificats\s+de\s+cogénération"
 _CV_FR_RE = re.compile(
-    rf"certificats\s+verts\s+et\s+certificats\s+de\s+cogénération"
-    rf"[^\d]*{_NUM}{_CENT}\s*/\s*kWh",
+    rf"{_CV_FR_LABEL}(?:(?!{_CV_FR_LABEL})[^\d])*{_NUM}{_CENT}\s*/\s*kWh",
     re.IGNORECASE,
 )
 # Walloon DSO row label -> DSO key. EnergyVision drops the "ORES" prefix from

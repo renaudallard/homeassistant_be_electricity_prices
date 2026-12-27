@@ -978,8 +978,8 @@ figures are billed as each card prints them.
 - **A card costs its length.** Read as two runs of blanks either side of an optional euro
   sign, bracket or gap, a run of blanks after a figure or label was split between them in
   every way before the unit failed; a formula's factor and the VAT rate were tried from every
-  digit of a long run; the dynamic formula's gap to its colon and the tranche row's gap to its
-  bracket ran past the next row name; and
+  digit of a long run; the dynamic formula's gap to its colon, the tranche row's gap to its
+  bracket and the Walloon certificates row's gap to its figure ran past the next row name; and
   the listing's script path was read to its end again from every mention of the cards'
   folder. Each now reads its text once, so a crafted card of 100,000 characters takes
   milliseconds where it took seconds to minutes

@@ -2523,6 +2523,11 @@ _BLANKS = " " * 100_000
             id="walloon certificates",
         ),
         pytest.param(
+            _energyvision_wallonia._CV_FR_RE,
+            "certificats verts et certificats de cogénération " * 2_000,
+            id="walloon certificate labels",
+        ),
+        pytest.param(
             energyvision._SCRIPT_SRC_RE,
             'src="' + "/tariefkaarten" * 7_150,
             id="listing script",
