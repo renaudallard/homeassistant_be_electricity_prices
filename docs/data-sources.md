@@ -1933,6 +1933,11 @@ holds a year it covers, so each operator's year asks the listing again once a
 day (`_RELIST_S`, `_checked`) for a grid published since. Each day's grid is
 read off its workbook, else its PDF: RESA's new 2028 electricity grid was
 first published as a PDF alone, beside the workbook of the one it replaces.
+The workbook it gained prints `#REF!` for the days it is valid and gives no
+grid, so a day's PDF is read too where none of its workbooks gave one
+(`_grid_documents`), and not where one did, since it would be billed as the one
+read last. The eleven grids of 2026 to 2028 published as both agree to the
+rounding the PDF prints at.
 RESA lists its 2028 gas grid among these,
 titled as electricity, so a file named "GAZ" is left out.
 

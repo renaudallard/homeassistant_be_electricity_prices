@@ -30,8 +30,10 @@ from __future__ import annotations
 import io
 import json
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import replace
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -191,8 +193,6 @@ def test_the_grid_valid_on_the_month_is_billed_and_the_year_before_stands_in() -
 def test_a_grid_still_valid_wins_over_a_later_one_that_has_ended() -> None:
     """A grid published for a few months inside another's year bills those
     months, and the year's own the months after it."""
-    from dataclasses import replace
-
     year = _grid("ores", 2026)
     march = replace(
         year, valid_from=date(2026, 3, 1), valid_to=date(2026, 3, 31), single=0.2
@@ -218,18 +218,22 @@ def test_a_grid_whose_period_ends_early_still_bills_until_another_begins() -> No
 def test_the_listing_gives_each_document_its_year_operator_and_address() -> None:
     documents = cwape.parse_listing(_LISTING)
     assert len(documents) == 36, "the 2026 to 2029 record spans years"
-    wanted = cwape._wanted(documents, 2026, cwape._OPERATORS[DSO_ORES], False, False)
-    assert [doc.url.rsplit("/", 1)[-1] for doc in wanted] == [
+    ores, rew = cwape._OPERATORS[DSO_ORES], cwape._OPERATORS[DSO_REW]
+    assert _read_in_turn(
+        partial(cwape._wanted, documents, 2026, ores, False, False)
+    ) == [
         "ORES%20-%20Tarifs%20p%C3%A9riodiques%20de%20pr%C3%A9l%C3%A8vement%202026_0.xlsx",
         "GRD%27s-Tarifs%20de%20refacturation%20du%20transport%202026.xlsx",
     ]
     # REW's workbook is the old binary format: its PDF is read instead.
-    rew = cwape._wanted(documents, 2026, cwape._OPERATORS[DSO_REW], False, True)
-    assert [doc.url.rsplit("/", 1)[-1] for doc in rew] == [
+    assert _read_in_turn(partial(cwape._wanted, documents, 2026, rew, False, True)) == [
         "REW%20-%20Tarifs%20p%C3%A9riodiques%20de%20pr%C3%A9l%C3%A8vement%202026.pdf"
     ]
     # An id that came to name another operator's files is not taken for it.
-    assert cwape._wanted(documents, 2026, ("453", "RESA"), False, True) == []
+    other = ("453", "RESA")
+    assert not _read_in_turn(
+        partial(cwape._wanted, documents, 2026, other, False, True)
+    )
 
 
 class _Response:
@@ -382,7 +386,8 @@ async def test_a_document_that_does_not_read_waits_for_the_backoff(
     freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
     await cwape.ensure_network(session, 2026, DSO_ORES)
     assert session.asked[0] == cwape._LISTING_URL
-    assert len(session.asked) == 3
+    # The workbook, the PDF in its place and the transport grid.
+    assert len(session.asked) == 4
 
 
 @pytest.mark.parametrize(
@@ -511,6 +516,16 @@ def _december_session() -> Any:
 
 def _files(urls: list[str]) -> list[str]:
     return [url.rsplit("/", 1)[-1] for url in urls]
+
+
+def _read_in_turn(pick: Callable[[set[str]], Iterable[Any]]) -> list[str]:
+    """The files ``pick`` asks for when each reads."""
+    read: set[str] = set()
+    urls: list[str] = []
+    for doc in pick(read):
+        urls.append(doc.url)
+        read.add(doc.url)
+    return _files(urls)
 
 
 async def test_a_grid_published_again_replaces_the_one_before(
@@ -681,7 +696,7 @@ async def test_a_file_put_in_the_place_of_another_is_billed(freezer: Any) -> Non
 def _grid_files(
     documents: list[Any], year: int, operator: tuple[str, str]
 ) -> list[str]:
-    return _files([doc.url for doc in cwape._grid_documents(documents, year, operator)])
+    return _read_in_turn(partial(cwape._grid_documents, documents, year, operator))
 
 
 def test_every_publication_of_a_year_is_read() -> None:
@@ -702,6 +717,89 @@ def test_every_publication_of_a_year_is_read() -> None:
     assert grids(DSO_RESA, 2027) == [_RESA_2027, _RESA_2027_SUPERSEDED]
     assert grids(DSO_ORES, 2027) == [f"ORES%20-%20{_PERIODIC}2027_1.xlsx"]
     assert grids(DSO_REW, 2027) == [f"REW%20-%20{_PERIODIC}2027.pdf"]
+
+
+_RESA_2028 = f"RESA%20ELEC%20{_PERIODIC}2028.pdf"
+_RESA_2028_WORKBOOK = f"RESA%20ELEC%20{_PERIODIC}2028_0.xlsx"
+
+
+def _resa_2028_session() -> Any:
+    """The service as of 27 December 2026: the workbook added to the record of
+    RESA's 2028 grid, beside the PDF of 30 November, and no July 2025 one."""
+    listing = [
+        item
+        for item in json.loads(_LISTING_DECEMBER)
+        if f"RESA%20-%20{_PERIODIC}2028" not in item["field_file"]
+    ]
+    grid = next(item for item in listing if item["field_file"].endswith(_RESA_2028))
+    book = grid["field_file"].replace(_RESA_2028, _RESA_2028_WORKBOOK)
+    listing.append({**grid, "field_file": book})
+    session = _december_session()
+    session.pages[cwape._LISTING_URL] = json.dumps(listing).encode()
+    for item, file in ((book, "xlsx"), (grid["field_file"], "pdf")):
+        session.pages[cwape._SITE + item] = (
+            _FIXTURES / f"cwape_resa_elec_2028.{file}"
+        ).read_bytes()
+    return session
+
+
+async def test_a_workbook_giving_no_grid_leaves_the_day_to_its_pdf(
+    freezer: Any,
+) -> None:
+    """The workbook of RESA's 2028 grid prints "#REF!" where the others say the
+    days they are valid, so it cannot be billed, and it kept the PDF published
+    beside it from being asked for: RESA had no 2028 grid at all. The live
+    check and the card archive read it off the PDF the same way."""
+    session = _resa_2028_session()
+    documents = await cwape.read_listing(session)
+    [grid] = await cwape.read_grids(session, documents, 2028, DSO_RESA)
+    assert (grid.valid_from, grid.valid_to) == (date(2028, 1, 1), date(2028, 12, 31))
+    assert grid.single == pytest.approx(0.1200413, abs=1e-7)
+    assert grid.pic == pytest.approx(0.1621753, abs=1e-7)
+    assert (grid.fixed_per_year, grid.prosumer_per_kva_year) == (25.0, 81.26)
+    session.asked.clear()
+    for _tick in range(2):
+        await cwape.ensure_network(session, 2028, DSO_RESA)
+        assert cwape.cached_network(date(2028, 6, 1), DSO_RESA)[0] == grid
+    assert _files(session.asked)[1:3] == [_RESA_2028_WORKBOOK, _RESA_2028]
+    assert _files(session.asked).count(_RESA_2028) == 1
+    # A workbook put right is billed over the PDF, and the PDF not read again.
+    corrected = replace(grid, single=0.13)
+    session.asked.clear()
+    freezer.tick(timedelta(days=1, seconds=1))
+    with patch.object(cwape, "parse_grid", return_value=corrected):
+        await cwape.ensure_network(session, 2028, DSO_RESA)
+    assert _files(session.asked).count(_RESA_2028) == 0
+    assert cwape.cached_network(date(2028, 6, 1), DSO_RESA)[0] == corrected
+
+
+async def test_a_workbook_that_reads_keeps_its_pdf_unread() -> None:
+    """One grid is read off each day: a PDF read after its workbook would be
+    billed in its place, and takes seconds to lay out. One of another year's
+    days is no reason to read it either, and bills those days alone."""
+    session = _resa_2028_session()
+    for url in session.pages:
+        if url.endswith(_RESA_2028_WORKBOOK):
+            session.pages[url] = (_FIXTURES / "cwape_resa_elec_2027.xlsx").read_bytes()
+    await cwape.ensure_network(session, 2028, DSO_RESA)
+    assert _RESA_2028_WORKBOOK in _files(session.asked)
+    assert _RESA_2028 not in _files(session.asked)
+    assert cwape._covered(DSO_RESA, 2028)[0] is False
+
+
+async def test_a_site_that_hangs_is_not_asked_for_the_pdf_too() -> None:
+    session = _resa_2028_session()
+    get = session.get
+
+    def slow(url: str, *args: object, **kwargs: object) -> _Response:
+        if not url.endswith(_RESA_2028_WORKBOOK):
+            return get(url, *args, **kwargs)  # type: ignore[no-any-return]
+        session.asked.append(url)
+        raise TimeoutError
+
+    session.get = slow
+    await cwape.ensure_network(session, 2028, DSO_RESA)
+    assert _files(session.asked)[1:] == [_RESA_2028_WORKBOOK]
 
 
 async def test_a_year_split_in_two_grids_bills_each_part() -> None:
@@ -741,8 +839,6 @@ def test_a_grid_for_the_first_months_published_last_bills_only_those() -> None:
     ]
     files = _grid_files(documents, 2023, cwape._OPERATORS["aieg"])
     assert files == [f"{january_file}.xlsx", f"{march_file}.xlsx"]
-    from dataclasses import replace
-
     year = _grid("aieg")
     january = replace(
         year,

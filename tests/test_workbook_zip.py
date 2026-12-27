@@ -373,8 +373,11 @@ def test_a_real_workbook_reads_inside_a_tenth_of_its_budget(fixture: str) -> Non
         return
     tenth = cwape._MAX_UNPACKED_BYTES // 10
     parse = cwape.parse_transport if "transport" in fixture else cwape.parse_grid
+    # RESA's 2028 workbook prints no days it is valid, so it gives no grid; one
+    # past its budget raises.
+    gives_none = fixture == "cwape_resa_elec_2028.xlsx"
     with patch.object(cwape, "_MAX_UNPACKED_BYTES", tenth):
-        assert parse(payload) is not None
+        assert (parse(payload) is None) is gives_none
 
 
 def _xml_book(body: str, sheet: str = "SPP_ex-ante_2026") -> bytes:

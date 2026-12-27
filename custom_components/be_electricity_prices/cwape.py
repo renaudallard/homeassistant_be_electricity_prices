@@ -34,10 +34,11 @@ Both are found through the documents service the CWaPE's tariff page is built
 from (``/rest/documents``), which lists every document with its type, its
 operator, the years it applies to and its file. An operator's grid is read off
 its workbook, or off its PDF where the workbook is the old binary format no
-reader here opens (REW's), and from its low-voltage page alone, a household's
-connection being low voltage without a peak meter. The transport grid is read
-off its workbook. Only the 2026 to 2029 tariff structure is read, the first
-with the Impact bands; a year before it keeps the figures typed.
+reader here opens (REW's) or gives no grid (RESA's of 2028), and from its
+low-voltage page alone, a household's connection being low voltage without a
+peak meter. The transport grid is read off its workbook. Only the 2026 to 2029
+tariff structure is read, the first with the Impact bands; a year before it
+keeps the figures typed.
 
 Every rate per kWh is the network use rate with the public service, surcharge
 and regulatory balance rates added, which is how the cards print it, all
@@ -67,7 +68,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, Final
@@ -326,7 +327,8 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
                 grid, transport = _covered(dso, year)
             if (grid and transport) or wanted < FIRST_YEAR:
                 return
-            for doc in _wanted(documents, wanted, operator, grid, transport):
+            held = _grids.setdefault(dso, {})
+            for doc in _wanted(documents, wanted, operator, grid, transport, held):
                 # Every file is on the one site: once it did not answer, none
                 # of them is asked for until its backoff ends.
                 if _backing_off(_SITE):
@@ -364,19 +366,30 @@ def _wanted(
     operator: tuple[str, str],
     grid_held: bool,
     transport_held: bool,
-) -> list[_Document]:
+    read: Container[str],
+) -> Iterator[_Document]:
     """The documents to read for ``year``: the operator's grid and the
     transport grid, each unless what is held already covers the year asked."""
-    grids = [] if grid_held else _grid_documents(documents, year, operator)
-    return grids + ([] if transport_held else _transport_documents(documents, year))
+    if not grid_held:
+        yield from _grid_documents(documents, year, operator, read)
+    if not transport_held:
+        yield from _transport_documents(documents, year)
 
 
 def _grid_documents(
-    documents: Sequence[_Document], year: int, operator: tuple[str, str]
-) -> list[_Document]:
+    documents: Sequence[_Document],
+    year: int,
+    operator: tuple[str, str],
+    read: Container[str],
+) -> Iterator[_Document]:
     """The operator's grids for ``year``, the last published first, each day's
     off its workbook, else off its PDF: RESA published its new 2028 grid as
-    a PDF alone beside the workbook of the one it replaces."""
+    a PDF alone beside the workbook of the one it replaces, and the workbook
+    it added in December prints "#REF!" for the days it is valid.
+
+    One at a time, since ``read`` is looked at between two: the addresses the
+    caller read a grid off, where a day's workbooks have to be by the time its
+    PDF would be next."""
     grd, name = operator
     grids = [
         doc
@@ -387,14 +400,12 @@ def _grid_documents(
         and _names(doc.url, name)
         and _GAS_RE.search(_file_name(doc.url)) is None
     ]
-    picked: list[_Document] = []
     for day in sorted({doc.published for doc in grids}, reverse=True):
         published = [doc for doc in grids if doc.published == day]
         workbooks = [doc for doc in published if doc.url.lower().endswith(".xlsx")]
-        picked += workbooks or [
-            doc for doc in published if doc.url.lower().endswith(".pdf")
-        ]
-    return picked
+        yield from workbooks
+        if not any(doc.url in read for doc in workbooks):
+            yield from (doc for doc in published if doc.url.lower().endswith(".pdf"))
 
 
 def _transport_documents(documents: Sequence[_Document], year: int) -> list[_Document]:
@@ -556,12 +567,12 @@ async def read_grids(
     Raises on a network error, for the live check and the card archive to
     tell it from a grid that does not read; ``KeyError`` for a key that is
     not a Walloon operator."""
-    grids: list[GridTerms] = []
-    for doc in _grid_documents(documents, year, _OPERATORS[dso]):
+    grids: dict[str, GridTerms] = {}
+    for doc in _grid_documents(documents, year, _OPERATORS[dso], grids):
         terms = await read_document(session, doc)
         if isinstance(terms, GridTerms):
-            grids.append(terms)
-    return grids
+            grids[doc.url] = terms
+    return list(grids.values())
 
 
 async def read_transports(
