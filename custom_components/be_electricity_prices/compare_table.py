@@ -183,16 +183,17 @@ def _ytd_left_out(gap: str, label: str = "") -> str:
 
 # The household's own is its sensor's figure, shown where a month of it stands
 # on something else and left out where days of it are on no bill
-# (``compare_year._YearMixin.own_year``).
+# (``compare_year._YearMixin.own_year``). ``{sensor}`` says so, but for a solar
+# regime picked on the page, which the sensor does not bill.
 _OWN_YTD_STANDS_IN = {
     YTD_NO_CARD: (
         "your own year to date bills at least one month on another month's "
-        "card, as its sensor does, since that month's own is in no archive your "
+        "card{sensor}, since that month's own is in no archive your "
         "entry reads, or could not be read just now"
     ),
     YTD_NO_INDEX: (
         "your own year to date bills at least one month at another index than "
-        "its own, as its sensor does, since that month settles on day-ahead "
+        "its own{sensor}, since that month settles on day-ahead "
         "prices or a Synergrid profile your entry does not hold, or on a "
         "formula its card does not print, or since your net on compensation is "
         "spread on that profile"
@@ -206,18 +207,26 @@ _OWN_YTD_LEFT_OUT = {
     ),
     YTD_NO_INDEX: (
         "your own year to date is left out, as a day or more of it settles on "
-        "day-ahead prices that your entry does not hold, and its sensor's "
-        "figure lacks it too (a key typed on this page prices the alternatives "
-        "only), or as compensation picked on this page nets on a Synergrid "
-        "profile that is not held here"
+        "day-ahead prices that your entry does not hold{sensor}, or as "
+        "compensation picked on this page nets on a Synergrid profile that is "
+        "not held here"
     ),
 }
 
 
-def _own_year_note(gap: str, *, shown: bool) -> str:
+def _own_year_note(gap: str, *, shown: bool, billed: bool = True) -> str:
     """What the household's own year to date stands on for want of ``gap``, or
-    why it is not ``shown``."""
-    return (_OWN_YTD_STANDS_IN if shown else _OWN_YTD_LEFT_OUT)[gap]
+    why it is not ``shown``. ``billed`` is whether its sensor bills the regime
+    the year is quoted on."""
+    sensor = (
+        ", as its sensor does"
+        if shown
+        else ", and its sensor's figure lacks it too (a key typed on this page "
+        "prices the alternatives only)"
+    )
+    return (_OWN_YTD_STANDS_IN if shown else _OWN_YTD_LEFT_OUT)[gap].format(
+        sensor=sensor if billed else ""
+    )
 
 
 @dataclass(frozen=True)
@@ -367,7 +376,7 @@ _NO_DIRECT_DEBIT = "`NO DIRECT DEBIT`"
 _NO_PROFILE = "`NO PROFILE`"
 
 
-def _no_day_ahead(own: bool, others: bool) -> str:
+def _no_day_ahead(own: bool, others: bool, *, billed: bool = True) -> str:
     """What a household with no day-ahead source is told once, under the
     ranking and in a quote's note, rather than per row: every month-indexed
     feed-in is at the index the month's card was printed at, the own one on
@@ -382,13 +391,16 @@ def _no_day_ahead(own: bool, others: bool) -> str:
     so a key typed on the page resolves the others and leaves the own one at
     that index: said of every feed-in, the note was wrong, and left
     out, the page showed a contract costing more than itself unexplained.
+    ``billed`` is whether the sensor bills the regime quoted: under one picked
+    on the page the own side reads what the others do.
     """
     if not others:
         return (
             "your own contract's feed-in, indexed on a month, is credited at "
-            "the index this month's card was printed at, as its sensor credits it "
-            "without a day-ahead source (an ENTSO-E key or the keyless setting) "
-            "of its own"
+            "the index this month's card was printed at, "
+            + ("as its sensor credits it " if billed else "")
+            + "without a day-ahead source (an ENTSO-E key or the keyless setting)"
+            + (" of its own" if billed else "")
         )
     note = (
         "without a day-ahead source (an ENTSO-E key or the keyless setting) "

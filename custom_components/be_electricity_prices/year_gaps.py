@@ -59,7 +59,7 @@ from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._settle import _leg_settled, credits_registers
 from .providers.base import SupplierExtractor, SupplierSnapshot
 from .snapshot_months import archived_months_present
-from .spot_stats import _injection_on_month_mean, quarter_start
+from .spot_stats import _injection_on_month_mean, quarter_start, spots_available
 from .synergrid import RlpWeights, SppWeights
 
 # What a year lacks, as a ranking row and its sensor attribute name it: the
@@ -116,6 +116,7 @@ def _index_held(
     solar: SppWeights | None,
     *,
     sells: bool,
+    reprices: bool = True,
 ) -> bool:
     """Whether the days of ``card``'s month from ``start`` can be billed on
     what the card bills them on: a price it states, the value its month or
@@ -124,13 +125,17 @@ def _index_held(
     (:func:`_on_load_curve`).
 
     ``sells`` is whether the household sells its export: the feed-in index
-    moves no other bill.
+    moves no other bill. ``reprices`` is whether the walk puts a rate printed
+    at an earlier index on the month's own.
     """
     month = start.replace(day=1)
     after = min(today, _next_month(month))
     energy = card.energy
-    leg = month_index_leg(card) or energy
+    indexed = month_index_leg(card)
+    leg = indexed or energy
     if not _leg_settled(energy):
+        if indexed is not None and not reprices:
+            return False
         if isinstance(leg, DynamicRates):
             if not _spots_cover(spots, start, after):
                 return False
@@ -195,6 +200,7 @@ async def year_gaps(
     solar: SppWeights | None,
     card_raw: SupplierSnapshot,
     every: bool = False,
+    reprices: bool = True,
 ) -> tuple[set[str], bool]:
     """What the months between ``start`` and ``end`` lack, ``YTD_NO_CARD`` or
     ``YTD_NO_INDEX``: the first gap found alone, or with ``every`` each kind.
@@ -236,7 +242,9 @@ async def year_gaps(
                 gaps.add(YTD_NO_CARD)
                 if not every:
                     break
-            if not _index_held(billed, first, today, spots, solar, sells=sells):
+            if not _index_held(
+                billed, first, today, spots, solar, sells=sells, reprices=reprices
+            ):
                 gaps.add(YTD_NO_INDEX)
                 if not every:
                     break
@@ -306,6 +314,9 @@ async def billed_gap(
         solar=solar,
         card_raw=card_raw,
         every=True,
+        # Its energy at the rate each card prints without a source of its own
+        # (``cohort_legs._month_indexed_leg``), whatever day-ahead it is given.
+        reprices=spots_available(entry.data),
     )
     if curve and not rlp:
         gaps.add(YTD_NO_INDEX)

@@ -1096,6 +1096,16 @@ year lacks what any of them lacks: one billed on the card of the contract that c
 is said, and one short of a day or without a price leaves the year out. A year that cannot be
 made at all says a card is missing, as another contract's does.
 
+A solar regime picked on the page is one no sensor bills. A home on compensation holds no
+day-ahead for a feed-in it does not sell, so with the injection tariff picked its own year
+stood at the figures its cards print beside a year fetched for the contract quoted, and a
+contract quoted on itself did not cost what it costs. `_year_rows` reads `_quoted_day_ahead`
+once and hands it to both sides, the contracts held before a switch included, and the own
+note leaves the sensor out (`billed`). The own feed-in of the yearly bill takes the page's
+source the same way (`_credit_month_spot_for`, `compare_spots.py`). The energy does not move
+with the regime: with no source of the entry's own it stays at the rate each card prints,
+and the note says so (`reprices`, `year_gaps.py`).
+
 Neither year is shown where the recorder did not answer for a meter while these were
 walked, or where none runs (`noting_failed_reads`), and the note says that once: an
 unanswered read reads as a meter that measured nothing, and put the household's year at

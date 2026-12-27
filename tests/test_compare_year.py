@@ -1253,7 +1253,9 @@ async def test_only_the_contract_held_is_billed_as_its_sensor_bills_it(
     notes = await compare_placeholders._PlaceholdersMixin._year_rows(
         page,
         shown,
-        SimpleNamespace(today_local=_TODAY, ytd_from=date(2026, 1, 1)),
+        SimpleNamespace(
+            today_local=_TODAY, ytd_from=date(2026, 1, 1), overridden=False
+        ),
         SimpleNamespace(),
         quote,
         "mono",

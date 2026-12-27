@@ -1167,7 +1167,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   79 € off in December 2026. Your own
   year-to-date row is the figure your `current_year_cost` sensor bills, on
   the day-ahead prices your entry holds: an ENTSO-E token typed, or the
-  keyless box ticked, on this page prices the alternative only. The note says
+  keyless box ticked, on this page prices the alternative only. Under another
+  solar regime picked on this page, which that sensor does not bill, your
+  feed-in is worked out at the same day-ahead prices as the alternative's, in
+  the yearly bill too. The note says
   when that figure bills a month on another month's card, or at another month's
   index for want of day-ahead prices. It is left out where a day or more of your
   energy or feed-in settles on day-ahead prices the entry does not hold, as the

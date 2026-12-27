@@ -607,7 +607,11 @@ class _PlaceholdersMixin(OptionsFlow):
         # both sides, and its every caveat read twice in a row.
         caveats = [note for note in dict.fromkeys(caveats) if note]
         if own_gaps.day_ahead or other_gaps.day_ahead:
-            caveats.append(_no_day_ahead(own_gaps.day_ahead, other_gaps.day_ahead))
+            caveats.append(
+                _no_day_ahead(
+                    own_gaps.day_ahead, other_gaps.day_ahead, billed=not overridden
+                )
+            )
         vintage = _vintage_note(
             current_snapshot,
             _label_for_supplier(current[CONF_SUPPLIER]),
@@ -690,7 +694,9 @@ class _PlaceholdersMixin(OptionsFlow):
         The own row is the household's actual year, as the current_year_cost
         sensor prices it, and the quoted one the same walk on each month's
         card and index of the contract quoted. Either is left out where it
-        cannot be right, with the reason (``compare_year._YearMixin``).
+        cannot be right, with the reason (``compare_year._YearMixin``). Under
+        a solar regime picked on this page, which that sensor does not bill,
+        both are priced on one and the same day-ahead.
         ``quoted_card`` is that contract's card as resolved for ``entry``, the
         quote's proxy, and as parsed, both before any splice; None where the
         page has none to price.
@@ -700,16 +706,19 @@ class _PlaceholdersMixin(OptionsFlow):
         """
         other, other_gap = None, ""
         with noting_failed_reads() as failed:
-            own, gap = await self._engine.own_year(hh, coord)
+            held = await self._quoted_day_ahead(hh, coord) if hh.overridden else None
+            own, gap = await self._engine.own_year(hh, coord, held)
             if quoted_card is not None and not failed:
                 other, other_gap = await self._quoted_year(
-                    hh, coord, entry, meter, *quoted_card
+                    hh, coord, held, entry, meter, *quoted_card
                 )
         if failed:
             return [_YTD_NOT_READ]
         notes: list[str] = []
         if gap:
-            notes.append(_own_year_note(gap, shown=own is not None))
+            notes.append(
+                _own_year_note(gap, shown=own is not None, billed=not hh.overridden)
+            )
         if other_gap:
             supplier = _label_for_supplier(self._compare[CONF_SUPPLIER])
             notes.append(_ytd_left_out(other_gap, supplier))
@@ -726,6 +735,7 @@ class _PlaceholdersMixin(OptionsFlow):
         self,
         hh: Any,
         coord: Any,
+        held: YearSpots | None,
         entry: ConfigEntry,
         meter: Any,
         card: Any,
@@ -746,7 +756,7 @@ class _PlaceholdersMixin(OptionsFlow):
             return await self._engine.quoted_year(
                 hh,
                 coord,
-                await self._quoted_day_ahead(hh, coord),
+                held or await self._quoted_day_ahead(hh, coord),
                 get_extractor(supplier),
                 contract,
                 entry,

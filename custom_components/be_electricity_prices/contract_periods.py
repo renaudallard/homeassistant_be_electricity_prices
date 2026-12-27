@@ -966,9 +966,9 @@ async def previous_as_quoted(
     Served from the coordinator's daily pricing while the page quotes the
     household as it is. A what-if the page quotes both sides on, a solar regime
     or a DSO tariff mode, has to reach the earlier contracts as well, so those
-    are priced again under it, on the entry's own day-ahead like the current
-    one, which is what the sensor reads. How the household pays is no what-if:
-    each contract keeps its own answer.
+    are priced again under it, on the day-ahead of ``coordinator``, a copy with
+    the page's laid over it (``compare_year._own_bill``). How the household pays
+    is no what-if: each contract keeps its own answer.
     """
     periods = previous_periods(entry.data, window_start, today)
     if not periods:

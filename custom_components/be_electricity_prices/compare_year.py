@@ -37,6 +37,7 @@ year is walked, and what is missing is handed back for the page to say.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -113,11 +114,13 @@ class _YearMixin(_HouseholdMixin):
             return {}, {}
         return spots, quarters
 
-    async def own_year(self, hh: Any, coord: Any) -> tuple[float | None, str]:
+    async def own_year(
+        self, hh: Any, coord: Any, held: YearSpots | None = None
+    ) -> tuple[float | None, str]:
         """The household's own year (:meth:`_own_bill`), or ``None`` where it
         cannot be made: the rows beside it stand without it."""
         try:
-            return await self._own_bill(hh, coord)
+            return await self._own_bill(hh, coord, held)
         except Exception as err:
             _LOGGER.debug("the household's own year to date: %s", err)
             return None, YTD_NO_CARD
@@ -137,7 +140,9 @@ class _YearMixin(_HouseholdMixin):
             shape = _what_if_load_shape(coord)
         return shape, not shape
 
-    async def _own_bill(self, hh: Any, coord: Any) -> tuple[float | None, str]:
+    async def _own_bill(
+        self, hh: Any, coord: Any, held: YearSpots | None
+    ) -> tuple[float | None, str]:
         """The household's own year as the current_year_cost sensor prices it,
         and what it is no exact bill for want of (``billed_gap``): a month on
         another month's card, or at the figure its card prints.
@@ -145,6 +150,10 @@ class _YearMixin(_HouseholdMixin):
         The entry's contract from the day it started, plus the contracts it
         held before it in the window, on the entry's own day-ahead: never on
         what the page fetched with a typed key, which the sensor cannot see.
+        A solar regime picked on the page is one no sensor bills, and a home on
+        compensation need not hold any day-ahead: there ``held`` is what the
+        contract quoted is priced on, for this one too, or a contract quoted
+        on itself does not cost what it costs.
         ``None`` where the sensor's figure is short of a day or more of its
         energy or its feed-in: a dynamic contract's months without their
         prices, or a solar home's bill with no solar in it, beside figures
@@ -157,9 +166,18 @@ class _YearMixin(_HouseholdMixin):
 
         current = self.config_entry.data
         today = hh.today_local
-        spots = own_day_ahead(
-            current, dict(getattr(coord, "_historical_spots", None) or {})
-        )
+        spots = dict(getattr(coord, "_historical_spots", None) or {})
+        quarters = dict(getattr(coord, "_historical_spot_quarters", None) or {})
+        if held is None:
+            spots = own_day_ahead(current, spots)
+            quarters = own_day_ahead(current, quarters)
+        else:
+            # The contracts before it are priced on the coordinator's, which
+            # an entry with no source of its own holds for their days alone.
+            coord = copy.copy(coord)
+            coord._historical_spots = {**spots, **held[0]}
+            coord._historical_spot_quarters = {**quarters, **held[1]}
+            spots, quarters = held
         session = async_get_clientsession(self.hass)
         extractor = get_extractor(current[CONF_SUPPLIER])
         started = current_period_start(current, hh.ytd_from)
@@ -187,9 +205,7 @@ class _YearMixin(_HouseholdMixin):
             hh.raw_snapshot,
             hh.quote_entry,
             historical_spots=spots,
-            spot_quarters=own_day_ahead(
-                current, dict(getattr(coord, "_historical_spot_quarters", None) or {})
-            ),
+            spot_quarters=quarters,
             billed_peak_kw=hh.peak_kw,
             monthly_peaks=hh.monthly_peaks,
             rlp_weights=shape,
