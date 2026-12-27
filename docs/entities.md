@@ -1016,12 +1016,15 @@ Top-level dump keys:
 | `shared_failure` | sibling-coordinator negative-fetch marker, or null |
 
 The `coordinator` block (`diagnostics.py`) mirrors the current-price
-attributes plus every scalar `CoordinatorData` field:
+attributes plus these `CoordinatorData` figures (not the month's cost, the
+billed peak and its months, the spot source, the resolution, the EV rate or
+whether the card is the last one or was read by OCR):
 `snapshot_publication`, `signing_card`, `snapshot_age_hours`, `snapshot_stale`,
 `snapshot_valid_until`, `last_error`, `energy_index_mtd`, `monthly_peak_kw`, `monthly_peak_month`,
 `capacity_cost_eur`, `prosumer_cost_eur`, `yearly_fixed_fee_eur`,
 `energy_fund_eur_per_month`, `injection_price_eur_per_kwh`,
-`current_year_cost_eur`, `projected_year_cost_eur`, `annual_kwh_priced` (the
+`current_year_cost_eur`, `projected_year_cost_eur`, `year_end_cost_eur`,
+`year_end` (what that one was projected on), `annual_kwh_priced` (the
 yearly volume the excise band, the network ceiling and any volume tranche were
 resolved against, which a blended tiered rate otherwise hides),
 `annual_kwh_netted` (what a meter on compensation nets off it, which the tranche
