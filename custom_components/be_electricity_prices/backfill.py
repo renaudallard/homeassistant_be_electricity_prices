@@ -949,16 +949,19 @@ async def backfill_if_missing(
         if runtime is None:
             return None
         wait = min(wait * 2, _RETRY_AT_MOST)
+    kept = runtime._backfill_retry_from
+    if found and kept is None:
+        _LOGGER.debug(
+            "backfill skipped: statistics already present at %s for %s",
+            anchor_utc.isoformat(),
+            sid,
+        )
+        return None
     start: date | datetime = anchor_local
-    if found:
-        if runtime._backfill_retry_from is None:
-            _LOGGER.debug(
-                "backfill skipped: statistics already present at %s for %s",
-                anchor_utc.isoformat(),
-                sid,
-            )
-            return None
-        start = runtime._backfill_retry_from
+    # A day left out before the anchor is still owed when the new window
+    # holds nothing, as after a New Year with Home Assistant down.
+    if kept is not None and (found or kept < anchor_local.date()):
+        start = kept
     while True:
         pending = runtime._backfill_retry_from
         result = await backfill_range(

@@ -4266,6 +4266,52 @@ async def test_a_month_whose_card_read_just_failed_waits_for_the_next_run(
     )
 
 
+@pytest.mark.parametrize(
+    ("rows_at_new_year", "kept", "start"),
+    [
+        (True, date(2026, 12, 12), date(2026, 12, 12)),
+        (False, date(2026, 12, 12), date(2026, 12, 12)),
+        # The database deleted with a day of this year left out: the whole year.
+        (False, date(2027, 2, 3), datetime(2027, 1, 1, tzinfo=BRUSSELS)),
+        (False, None, datetime(2027, 1, 1, tzinfo=BRUSSELS)),
+    ],
+)
+async def test_days_left_out_before_new_year_are_written_after_it(
+    hass: HomeAssistant,
+    freezer: Any,
+    rows_at_new_year: bool,
+    kept: date | None,
+    start: date | datetime,
+) -> None:
+    """Home Assistant down over New Year leaves no row at the new anchor, and
+    the run then started there and forgot the December days it still owed."""
+    freezer.move_to("2027-02-10 10:07:00+01:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    _register_sensors(hass, entry, ["current_price"])
+    entry.runtime_data = await _make_coordinator(entry)
+    entry.runtime_data._backfill_retry_from = kept
+
+    async def writes_all(*_a: Any, **_kw: Any) -> dict[str, Any]:
+        entry.runtime_data._backfill_retry_from = None
+        return {}
+
+    runs = AsyncMock(side_effect=writes_all)
+    with (
+        patch.object(bf, "BePricesCoordinator", SimpleNamespace),
+        patch.object(bf, "backfill_range", runs),
+        patch.object(
+            bf, "_existing_stat_window", AsyncMock(return_value=rows_at_new_year)
+        ),
+        patch(
+            "homeassistant.components.recorder.get_instance",
+            return_value=make_recorder(),
+        ),
+    ):
+        assert await bf.backfill_if_missing(hass, entry) == {}
+    assert [call.args[2] for call in runs.await_args_list] == [start]
+
+
 async def test_the_automatic_backfill_runs_once_more_when_a_read_failed(
     hass: HomeAssistant,
 ) -> None:

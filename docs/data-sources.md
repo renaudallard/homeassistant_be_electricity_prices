@@ -976,7 +976,8 @@ that left days out for want of a card read and wrote the rest, 1 January
 included, so the first of those days is kept in the coordinator's store
 (`_backfill_retry_from`, `coordinator_persist.py`) until a run has written
 them: a restart or a reload during a wait cancels the task, and the next setup
-runs it from that day whatever the probe finds.
+runs it from that day whatever the probe finds, or from the anchor when that is
+earlier and holds nothing.
 
 ### `clear=True` is series-scoped and guarded
 
