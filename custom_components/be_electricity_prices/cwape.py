@@ -37,8 +37,8 @@ its workbook, or off its PDF where the workbook is the old binary format no
 reader here opens (REW's) or gives no grid (RESA's of 2028), and from its
 low-voltage page alone, a household's connection being low voltage without a
 peak meter. The transport grid is read off its workbook. Only the 2026 to 2029
-tariff structure is read, the first with the Impact bands; a year before it
-keeps the figures typed.
+tariff structure is read, the first with the Impact bands; a month of a year
+before it is billed on the running year's grids where the entry read them.
 
 Every rate per kWh is the network use rate with the public service, surcharge
 and regulatory balance rates added, which is how the cards print it, all

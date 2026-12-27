@@ -873,7 +873,7 @@ CONF_CUSTOM_DSO_DISTRIBUTION_EXCLUSIVE_NIGHT: Final = (
 )
 CONF_CUSTOM_DSO_TRANSPORT: Final = "custom_dso_transport"
 # Flanders only: take the network rates off Fluvius's sheet for the entry's
-# area and each delivery year, the figures typed standing in until it is read.
+# area and each delivery year, the figures typed standing in until one is read.
 CONF_CUSTOM_DSO_FROM_FLUVIUS: Final = "custom_dso_from_fluvius"
 # Brussels only: the same off Brugel's yearly sheet for Sibelga.
 CONF_CUSTOM_DSO_FROM_BRUGEL: Final = "custom_dso_from_brugel"

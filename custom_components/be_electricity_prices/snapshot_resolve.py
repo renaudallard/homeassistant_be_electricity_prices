@@ -467,10 +467,12 @@ def network_sheet_unread(data: Mapping[str, Any], month: date) -> bool:
 
     This year only, whose sheet every regulator publishes before it starts,
     or else the year before's stands in: a read that failed just now may work
-    later. An earlier year keeps the figures typed, since a regulator may
-    never have published it (Brugel serves no final sheet for 2025, and the
-    CWaPE's grids are read from 2026). A withdrawn product's card year is
-    the last month it was sold, which is the year of its last card.
+    later. A month of an earlier year is not one, since a regulator may never
+    have published that year's (Brugel serves no final sheet for 2025, and
+    the CWaPE's grids are read from 2026): with none, a custom entry's is
+    billed on the running year's (:func:`_proxy_for_month`). A withdrawn
+    product's card year is the last month it was sold, which is the year of
+    its last card.
     """
     region = _sheet_region(data)
     if region is None or month.year != dt_util.now().year:
@@ -891,7 +893,7 @@ def _proxy_for_month(
     its own year's sheet where ``current`` holds the card's table. And for a
     custom entry taking its network off its region's sheet, where one held
     covers the month (:func:`sheet_network`): ``current`` holds the running
-    year's.
+    year's, which stands where none does.
 
     A Bolt variable card is rebuilt on the month it bills
     (``resolve_month_registers``), and ``current`` on the running month's

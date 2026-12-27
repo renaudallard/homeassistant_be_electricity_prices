@@ -720,6 +720,8 @@ async def test_a_custom_entry_s_month_of_last_year_bills_that_year_s_sheet(
     ticked = _custom_entry(region, dso)
     assert await billed(ticked, date(2026, 12, 1)) == pytest.approx(december)
     assert await billed(ticked, date(2027, 1, 1)) == pytest.approx(january)
+    # No sheet of 2025 is held: the running year's bills it, not what is typed.
+    assert await billed(ticked, date(2025, 12, 1)) == pytest.approx(january)
     typed = _custom_entry(region, dso, ticked=False)
     assert await billed(typed, date(2026, 12, 1)) == pytest.approx(0.04)
 

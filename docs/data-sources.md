@@ -824,8 +824,9 @@ cost. Two rules enforce this:
   neither a sheet of that year or an earlier one nor the card archive's copy,
   the running month included (`network_sheet_unread`,
   `snapshot_resolve.py`, asked by `network_months_not_read`, which the
-  bill_cost action asks too; an earlier year keeps the figures typed, since a
-  regulator may never have published it). An
+  bill_cost action asks too; a month of an earlier year is not one, since a
+  regulator may never have published that year's sheet: with none, a
+  custom entry's is billed on the running year's). An
   earlier contract no archive kept is priced on the stand-in the live walk
   uses, imported at once so the anchor probe finds its
   row on the next restart; the response lists it under `stand_in` and a
@@ -1691,6 +1692,10 @@ held and of the figures typed (`_sheet_fields`, `snapshot_resolve.py`).
 No archive holds a card for a custom entry, so the entry as it stands bills
 every month, and one of another year, December backfilled in January, takes
 the sheet that covers it rather than the running year's (`_proxy_for_month`).
+A month no sheet covers, one of 2025 in Brussels or Wallonia, stays on the
+running year's sheet, and the figures typed bill it only while none is read,
+as on an earlier Walloon contract that ended before 2026, for which no grid is
+asked.
 
 A withdrawn product takes the same overlay, off the same sheets, for a month
 of a later year than its last card's (`past_last_card`, `snapshot_resolve.py`):
@@ -1908,8 +1913,8 @@ Each record carries its type, its operator (`field_grd`: 213 AIEG, 214 AIESH,
 name is checked against its id (`_names`), so an id that came to mean another
 operator is not billed for it. Only records for one year are read, and only
 from 2026, the first year of the 2026 to 2029 tariff structure with its Impact
-bands: the 2025 grids print another layout, and a year before 2026 keeps the
-figures typed.
+bands: the 2025 grids print another layout, and a month of a year before
+2026 is billed on the running year's grids where the entry read them.
 
 A grid the CWaPE approves again is listed beside the one it replaces, with
 the same type, operator and years: on 30 November 2026 AIESH's and RESA's 2027
