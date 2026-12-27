@@ -984,13 +984,3 @@ def _printed_energy_index(energy: EnergyRates) -> float | None:
         if rate is not None and factor and base is not None
     ]
     return median(indices) if indices else None
-
-
-def _printed_injection_index(injection: InjectionRates | None) -> float | None:
-    """The Belpex_M a card's feed-in rate is printed at, or ``None``."""
-    if injection is None or not injection.month_indexed:
-        return None
-    factor, base, rate = injection.factor, injection.base, injection.current
-    if not factor or base is None or rate is None:
-        return None
-    return (rate - base) / factor

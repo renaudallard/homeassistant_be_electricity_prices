@@ -10973,9 +10973,8 @@ async def test_cohort_freezes_the_feed_in_coefficients(
     current card's. On his contract that is 0,94 x spot - 11 EUR/MWh against
     1 x spot - 12, which over-credits at any spot above about 16,7 EUR/MWh.
 
-    The coefficients move and the printed indicative does not: ``current`` is
-    the illustration the supplier published for that month's new customers, so
-    a keyless entry keeps seeing today's figure.
+    The coefficients move and the printed indicative does not on a formula read
+    per slot: ``current`` is an illustration there, and no month's index.
     """
     from custom_components.be_electricity_prices.cohort import _cohort_legs
 
@@ -11001,7 +11000,6 @@ async def test_cohort_freezes_the_feed_in_coefficients(
     assert legs.injection is not None
     assert legs.injection.factor == 0.94
     assert legs.injection.base == -0.011
-    # The keyless fallback stays on the current card's printed figure.
     assert legs.injection.current == 0.058
 
 
@@ -11510,17 +11508,19 @@ async def test_a_month_before_the_cohort_bills_its_own_card(
             assert snap.energy.single == pytest.approx(0.30), month
 
 
-async def test_a_keyless_cohort_credits_each_past_month_its_own_printed_figure(
+async def test_a_keyless_cohort_credits_each_past_month_at_its_own_cards_index(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """With no ENTSO-E key a past month is credited at its printed figure, so
-    that figure has to be the month's own.
+    """With no ENTSO-E key a past month that has not settled is credited at the
+    index its own card was printed at, on the formula signed.
 
     The frozen leg was built on TODAY's card, so every month of the year to
     date carried today's printed figure. On Eneco Power Fix signed in January
     the cards print 4,12 to 6,38 c/kWh from January to August, and all eight
     months were credited September's 7,86: the running bill came out 63,53 EUR
-    too low by late September on 3000 kWh a year exported.
+    too low by late September on 3000 kWh a year exported. The month's own
+    figure is no answer either: it is that month's formula, sold to the
+    customers who signed then (issue #233).
     """
     from custom_components.be_electricity_prices.cohort import (
         _effective_snapshot_for_month,
@@ -11571,9 +11571,14 @@ async def test_a_keyless_cohort_credits_each_past_month_its_own_printed_figure(
     assert eff.injection is not None
     assert eff.injection.factor == pytest.approx(0.80)
     assert eff.injection.base == pytest.approx(-0.0271)
-    # May's own printed figure, which is what a keyless walk credits.
-    assert eff.injection.current == pytest.approx(0.0398)
-    assert _historical_injection_rate(eff.injection, None) == pytest.approx(0.0398)
+    # May's card prints 3,98 at an index of 78,93, where January's gives 3,60.
+    index = (0.0398 + 0.0265) / 0.84
+    credited = 0.80 * index - 0.0271
+    assert credited == pytest.approx(0.03604, abs=5e-6)
+    assert eff.injection.current == pytest.approx(credited)
+    assert _historical_injection_rate(eff.injection, None) == pytest.approx(credited)
+    # The month has not settled for it.
+    assert eff.injection.index_realised is None
 
 
 async def test_cohort_freezes_a_feed_in_slot_triplet(
@@ -11637,8 +11642,117 @@ async def test_cohort_freezes_a_feed_in_slot_triplet(
     assert (legs.injection.factor_peak, legs.injection.base_peak) == (0.912, 0.0003)
     assert legs.injection.factor_transition == pytest.approx(0.56)
     assert legs.injection.factor_offpeak == pytest.approx(0.164)
-    # The printed triplet is today's illustration, the keyless fallback.
-    assert legs.injection.peak == pytest.approx(0.12975)
+    # And the triplet a keyless entry is credited is August's formulas at the
+    # index September's was printed at, 129,32 EUR/MWh.
+    index = (0.12975 - 0.0003) / 1.001
+    assert legs.injection.peak == pytest.approx(0.912 * index + 0.0003)
+    assert legs.injection.transition == pytest.approx(0.56 * index + 0.0003)
+    assert legs.injection.offpeak == pytest.approx(0.164 * index + 0.0003)
+
+
+_SIGNED = InjectionRates(factor=0.2, base=-0.006, current=0.012, month_indexed=True)
+_LATER = InjectionRates(factor=0.4, base=-0.005, current=0.093, month_indexed=True)
+
+
+@pytest.mark.parametrize(
+    ("signed", "later", "expected"),
+    [
+        # 0,093 is December's formula at 245 EUR/MWh.
+        pytest.param(_SIGNED, _LATER, 0.2 * 0.245 - 0.006, id="running-month"),
+        pytest.param(
+            replace(_SIGNED, month_indexed=False, spp_indexed=True),
+            replace(_LATER, month_indexed=False, spp_indexed=True),
+            0.2 * 0.245 - 0.006,
+            id="solar-weighted",
+        ),
+        # A stated figure is no formula of its own card's; the index is.
+        pytest.param(
+            _SIGNED,
+            replace(_LATER, index_realised=0.2, settled_as_stated=True),
+            0.2 * 0.2 - 0.006,
+            id="settled-month",
+        ),
+        # Nothing tells the index: the card's figure stands.
+        pytest.param(
+            _SIGNED,
+            replace(_LATER, month_indexed=False, spp_indexed=True),
+            0.093,
+            id="another-index",
+        ),
+        pytest.param(
+            _SIGNED,
+            replace(_LATER, current=0.01, minimum=0.01),
+            0.01,
+            id="figure-at-its-minimum",
+        ),
+        pytest.param(
+            _SIGNED,
+            replace(_LATER, current=0.0, floor_at_zero=True),
+            0.0,
+            id="figure-at-zero",
+        ),
+        # Stated by the next card, on a formula this one does not carry.
+        pytest.param(
+            _SIGNED,
+            replace(_LATER, settled_as_stated=True),
+            0.093,
+            id="stated-without-its-index",
+        ),
+        pytest.param(
+            _SIGNED, replace(_LATER, factor=None, base=None), 0.093, id="no-formula"
+        ),
+        pytest.param(_SIGNED, replace(_LATER, factor=0.0), 0.093, id="no-factor"),
+        pytest.param(_SIGNED, replace(_LATER, current=None), None, id="no-figure"),
+    ],
+)
+def test_a_signed_feed_in_is_credited_at_the_index_the_card_prints_at(
+    signed: InjectionRates, later: InjectionRates, expected: float | None
+) -> None:
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_injection_from_archived,
+    )
+
+    leg = _cohort_injection_from_archived(
+        make_snapshot(injection=signed), make_snapshot(injection=later)
+    )
+    assert leg is not None
+    assert (leg.factor, leg.base) == (0.2, -0.006)
+    assert leg.current == (None if expected is None else pytest.approx(expected))
+    same = signed.month_indexed == later.month_indexed
+    assert leg.index_realised == (later.index_realised if same else None)
+
+
+def test_each_register_signed_is_credited_at_the_index_the_card_prints_at() -> None:
+    """A Luminus card of early 2025 prints a feed-in formula per register and
+    the later ones one for both, whose figure a keyless two-register meter was
+    credited on each."""
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_injection_from_archived,
+    )
+
+    signed = InjectionRates(
+        current=0.04,
+        factor=0.644,
+        base=-0.0159,
+        month_indexed=True,
+        bi_hourly=True,
+        peak=0.05,
+        offpeak=0.02,
+        factor_peak=0.794,
+        base_peak=-0.0159,
+        factor_offpeak=0.414,
+        base_offpeak=-0.0159,
+    )
+    later = InjectionRates(
+        current=0.481 * 0.1 - 0.0114, factor=0.481, base=-0.0114, month_indexed=True
+    )
+    leg = _cohort_injection_from_archived(
+        make_snapshot(injection=signed), make_snapshot(injection=later)
+    )
+    assert leg is not None and leg.bi_hourly
+    assert (leg.current, leg.peak, leg.offpeak) == pytest.approx(
+        (0.0485, 0.0635, 0.0255)
+    )
 
 
 async def test_cohort_keeps_the_index_its_feed_in_formula_was_signed_on(

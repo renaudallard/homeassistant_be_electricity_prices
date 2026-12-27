@@ -130,6 +130,33 @@ def settled_injection(inj: InjectionRates, index: float) -> InjectionRates:
     return replace(inj, current=inj.factor * index + inj.base)
 
 
+def printed_injection_index(inj: InjectionRates | None) -> float | None:
+    """The index the figures of a feed-in leg indexed on the month stand at,
+    or ``None`` where they do not tell it.
+
+    The one the month settled at where the leg carries it, else the printed
+    figure read back through its own formula: the single pair's, or the peak
+    slot's on a leg priced per slot. A figure the supplier stated the month
+    settled at is another formula's, and one at the leg's floor may be the
+    floor: neither tells an index.
+    """
+    if inj is None or not (inj.month_indexed or inj.spp_indexed):
+        return None
+    if inj.index_realised is not None:
+        return inj.index_realised
+    if inj.settled_as_stated:
+        return None
+    factor, base, rate = inj.factor, inj.base, inj.current
+    if factor is None or base is None:
+        factor, base, rate = inj.factor_peak, inj.base_peak, inj.peak
+    if not factor or base is None or rate is None:
+        return None
+    floor = 0.0 if inj.minimum is None and inj.floor_at_zero else inj.minimum
+    if floor is not None and rate <= floor:
+        return None
+    return (rate - base) / factor
+
+
 def settled_energy(energy: EnergyRates, index: float) -> EnergyRates:
     """A month-indexed energy leg recomputed at the index its month settled at.
 

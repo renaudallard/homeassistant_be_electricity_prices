@@ -628,7 +628,8 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > pair, read the two legs off two cards and billed a Cosy Flex contract signed
 > in January 2026 0,26 c/kWh under its own formula in August and September. The
 > running month, and one whose next card is not out, has no index yet, so a
-> keyless entry bills its printed figure there. A stating card printing no
+> keyless entry bills its printed figure there and is credited its own feed-in
+> formula at the index that card was printed at. A stating card printing no
 > formula gives no index. The M+1 card goes through the same `archive_validity_check` as
 > the main path, so a CDN stub cannot shift the rates by a further month. When
 > that card is not out yet (or does not resolve) the month keeps its own

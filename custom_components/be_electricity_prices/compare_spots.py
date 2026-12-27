@@ -276,11 +276,11 @@ def _household_spots(
         read.
 
         Without a day-ahead source no month index is resolved, whatever
-        curve is held: a feed-in on one is credited at the figure its card
-        prints, and an energy leg on one is not priced at all, so the cause
+        curve is held: a feed-in on one is credited at the index its card
+        prints at, and an energy leg on one is not priced at all, so the cause
         is the source and never the profile. With one, a weighted index
         whose curve is not held is priced without it: the plain mean for
-        the energy, the printed figure for the feed-in. A feed-in only
+        the energy, the card's own index for the feed-in. A feed-in only
         counts where it is credited at a price on export the household
         measured, and where the card prints a figure to fall back on;
         without one the credit is left out, which ``feed_in_uncredited``

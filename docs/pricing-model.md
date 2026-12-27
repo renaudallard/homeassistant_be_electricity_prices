@@ -642,6 +642,17 @@ printed 6,38 c/kWh against 8,0649 that August settles at: a 20,9%
 under-credit. A closed month is settled on the value the next card prints
 (below), and that is also what an entry without a key is credited.
 
+A signing cohort keeps the feed-in formula it signed (`_cohort_injection_from_archived`,
+`cohort_legs.py`), so until its month settles an entry with no day-ahead source is
+credited that formula at the index the month's card was printed at, read back from
+that card's own figure and formula (`printed_injection_index`, `_settle.py`). The
+figure itself is another contract's: TotalEnergies' Walloon feed-in went from `0.02132 *
+BELPEXM - 0.625` on the March 2026 card to `0.04225 * BELPEXM - 0.5` in December,
+and a March signer was credited December's printed 9,34 c/kWh where the signed
+formula gives 4,34 at the same index (issue #233). The printed figure stands where
+the two cards name different indices, or where it tells none: it sits at the
+card's floor, or is the figure the supplier stated the month settled at.
+
 Belpex-injectie is the plain arithmetic monthly mean of the Belgian day-ahead.
 Checked against the real 2026 series it reproduces the card's own published
 values to four decimals (March 92,6102 against the card's 92,6114, July

@@ -3281,3 +3281,63 @@ def test_a_card_billing_the_contribution_apart_signs_none() -> None:
     )
     assert snap.taxes.wallonia_renewables > 0
     assert snap.taxes.renewables_signed is False
+
+
+async def test_a_signed_feed_in_formula_is_credited_without_a_day_ahead_source(
+    hass: Any, freezer: Any
+) -> None:
+    """Issue #233: February's card credits 0,02132 x Belpex_M - 0,625 and
+    December's 0,03137 x Belpex_M - 0,5, printed as 6,80 at November's 232,7
+    EUR/MWh. A February contract with no ENTSO-E key and no keyless setting was
+    credited December's 6,80, where its own formula gives 4,34."""
+    from custom_components.be_electricity_prices.injection import (
+        _compute_injection_price,
+    )
+
+    contract, region = "totalenergies_mycomfort", "flanders"
+
+    def card(fixture: str) -> Any:
+        return parse_snapshot(contract, fixture_text(fixture, layout=True), region)
+
+    freezer.move_to("2026-12-15 12:00:00+01:00")
+    signed = card("totalenergies_mycomfort_v_2026-02.pdf")
+    feed_in, _month = parse_injection_card(
+        contract,
+        fixture_text("totalenergies_injection_mycomfort_v_2026-12.pdf", layout=True),
+        region,
+    )
+    today = replace(card("totalenergies_mycomfort_v_2026-12.pdf"), injection=feed_in)
+    assert feed_in is not None and feed_in.current == pytest.approx(0.068)
+    entry = make_entry(
+        supplier="totalenergies",
+        contract=contract,
+        region=region,
+        dso="fluvius_antwerpen",
+        meter="mono",
+        solar_regime="injection",
+        contract_start_date="2026-02-15",
+    )
+    with (
+        patch(
+            "custom_components.be_electricity_prices.cohort.signing_day_card",
+            AsyncMock(return_value=None),
+        ),
+        patch(
+            "custom_components.be_electricity_prices.cohort.month_card",
+            AsyncMock(return_value=signed),
+        ),
+    ):
+        legs = await _cohort_legs(
+            hass,
+            MagicMock(),
+            EXTRACTORS["totalenergies"],
+            contract,
+            region,
+            entry,
+            today,
+        )
+    index = (0.068 + 0.005) / 0.3137
+    assert index == pytest.approx(0.2327, abs=5e-5)
+    credited = _compute_injection_price(legs.splice(today), entry, {})
+    assert credited == pytest.approx(0.2132 * index - 0.00625)
+    assert credited == pytest.approx(0.0434, abs=5e-5)

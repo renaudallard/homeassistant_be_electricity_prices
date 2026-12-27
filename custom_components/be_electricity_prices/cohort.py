@@ -629,8 +629,8 @@ async def _cohort_legs(
         vat_rate = None
     else:
         vat_rate = _leg_vat(current_snapshot, now.date())
-    # A frozen feed-in leg bills off the signing card only where it is not
-    # the printed figure: fixed for the term, or resolved on spots.
+    # A frozen feed-in leg names the signing card alone where it is fixed for
+    # the term or resolved on spots, not at the index a figure is printed at.
     billed_off_archive = (
         manual is not None
         or archived is not None
@@ -940,7 +940,7 @@ async def _effective_snapshot_for_month(
         # The feed-in coefficients lock with the offtake ones, so the credit
         # for a past month is billed off the signing card too (issue #85).
         #
-        # The INDEX and the printed figure still belong to the delivery month,
+        # The INDEX still belongs to the delivery month, printed or settled,
         # exactly as on the energy leg above: the signing card holds what the
         # contract pays per unit of index, the month holds what the index
         # settled at. _cohort_legs lays the coefficients onto this month's own

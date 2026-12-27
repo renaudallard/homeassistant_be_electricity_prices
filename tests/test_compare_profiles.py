@@ -460,6 +460,7 @@ def test_the_ranking_says_which_rows_lack_their_curve() -> None:
     # The profile line says what its rows were priced on, leg by leg, and names
     # the source a profile is fetched for.
     assert "an energy index is then priced on the plain monthly mean" in table
+    assert "credited at the index this month's card was printed at. The" in table
     assert "with an ENTSO-E key or the keyless setting" in table
     assert "`NO PROFILE`" not in _ranking_table(rows[:1])
     # A household without a day-ahead source is told so once, under the rows,
@@ -468,8 +469,8 @@ def test_the_ranking_says_which_rows_lack_their_curve() -> None:
     assert "DAY-AHEAD`" not in table
     line = (
         "Without a day-ahead source (an ENTSO-E key or the keyless setting) every "
-        "feed-in indexed on a month is credited at the figure its card prints, "
-        "your own contract's included."
+        "feed-in indexed on a month is credited at the index this month's card "
+        "was printed at, your own contract's included."
     )
     assert table.count(line) == 1
     assert line not in _ranking_table(rows[1:2])
@@ -493,14 +494,15 @@ def test_the_ranking_says_which_rows_lack_their_curve() -> None:
     assert "your own contract" not in without
     assert without.count(line.removesuffix(", your own contract's included.")) == 1
     # The own row alone: a key typed on the page resolved every other row, and
-    # the own one stays on its printed figure, as its sensor does.
+    # the own one stays at the index its card prints at, as its sensor does.
     own_only = _ranking_table([rows[0], replace(rows[2], day_ahead_missing=False)])
     assert "every feed-in" not in own_only
     assert (
         own_only.count(
             "Your own contract's feed-in, indexed on a month, is credited at the "
-            "figure its card prints, as its sensor credits it without a day-ahead "
-            "source (an ENTSO-E key or the keyless setting) of its own."
+            "index this month's card was printed at, as its sensor credits it "
+            "without a day-ahead source (an ENTSO-E key or the keyless setting) of "
+            "its own."
         )
         == 1
     )
@@ -511,8 +513,8 @@ async def test_without_a_day_ahead_source_the_cause_is_the_source(
 ) -> None:
     """No ENTSO-E key and the keyless setting off: no month index resolves,
     whatever curve is held, and the nightly ranking fetches none. A feed-in on
-    a month index, plain or solar-weighted, is credited at the figure its card
-    prints, and the page says that, not that a profile is missing."""
+    a month index, plain or solar-weighted, is credited at the index its card
+    prints at, and the page says that, not that a profile is missing."""
     from custom_components.be_electricity_prices.compare_engine import (
         _sweep_rows,
         _SweepEngine,

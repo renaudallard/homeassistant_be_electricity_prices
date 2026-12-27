@@ -162,9 +162,10 @@ range to `_fill_spots_from_fallback` at once, one request per grid, which is
 what energy-charts' two requests a minute allows.
 
 The key was also the test for "can this entry be priced on the day-ahead at
-all": a month-indexed card, a variable signing cohort, a frozen feed-in leg,
-the earlier contracts of a switch and the compare pages each bill the card's
-printed figure without one. All of them ask `spots_available` (`spot_stats.py`)
+all": a month-indexed card, a variable signing cohort, the earlier contracts of
+a switch and the compare pages each bill the card's printed figure without one,
+and a frozen feed-in leg the signed formula at the index that figure is printed
+at. All of them ask `spots_available` (`spot_stats.py`)
 instead, a key or the setting, so an entry on the setting is priced exactly as
 one with a key. The setting is a household fact like the key
 (`_HOUSEHOLD_BLANKS`, `contract_periods.py`), so an earlier contract inherits
@@ -1246,7 +1247,7 @@ ranking fetches every blend, one download for all of them, before it prices,
 and never twice inside the refresh window. It does so only for an entry with a day-ahead source:
 without one no month index is resolved whatever curve is held, so a row is never
 tagged for a missing profile there; the page says once that every
-month-indexed feed-in is credited at its printed figure (`IndexGaps`,
+month-indexed feed-in is credited at the index the month's card was printed at (`IndexGaps`,
 `compare_table.py`).
 
 Both `_compute_current_year_cost` call sites of the comparison pages
@@ -1343,7 +1344,7 @@ Both the live injection sensor and the year-to-date credit use it. The
 comparison pages credit an SPP-indexed feed-in on the entry's curve, else the
 installation's (`quoted_spp_weights`), as they do the load profile; the nightly
 ranking of a household on the injection tariff fetches it before pricing, and a
-row priced without it is credited the figure its card prints and tagged.
+row priced without it is credited at the index the month's card was printed at and tagged.
 
 ### The ex-ante caveat
 

@@ -122,10 +122,10 @@ class IndexGaps:
 
     ``load``: an energy index weighted by the Synergrid load profile, priced on
     the plain monthly mean because no load profile is held. ``solar``: a
-    feed-in index weighted by the solar profile, credited at the figure the
-    card prints because no solar profile is held. ``day_ahead``: a feed-in that
-    settles on a month of the day-ahead price, credited at the printed figure
-    because the household has no day-ahead source, which no profile would
+    feed-in index weighted by the solar profile, credited at the index the
+    card was printed at because no solar profile is held. ``day_ahead``: a
+    feed-in that settles on a month of the day-ahead price, credited the same
+    way because the household has no day-ahead source, which no profile would
     change. The first two are only asked with a source.
     """
 
@@ -261,13 +261,13 @@ class RankedRow:
     direct_debit_assumed: bool = False
     # The card names an index weighted by a Synergrid profile that was not
     # held, so its energy was priced on the plain monthly mean, or its
-    # SPP-indexed feed-in at the figure it prints (``IndexGaps.load`` or
+    # SPP-indexed feed-in at the index it prints at (``IndexGaps.load`` or
     # ``.solar``). Only the nightly ranking downloads one, and only for a
     # household with a day-ahead source; a dialog reads what is held.
     profile_missing: bool = False
     # The card's feed-in settles on a month of the day-ahead price and the
-    # household has no day-ahead source, so it was credited at the figure the
-    # card prints (``IndexGaps.day_ahead``). No profile would change that. Not
+    # household has no day-ahead source, so it was credited at the index the
+    # card prints at (``IndexGaps.day_ahead``). No profile would change that. Not
     # a tag: the cause is the household's, so the table says it once under the
     # rows, and keeps the fact with a stored ranking to say it there too.
     day_ahead_missing: bool = False
@@ -370,28 +370,30 @@ _NO_PROFILE = "`NO PROFILE`"
 def _no_day_ahead(own: bool, others: bool) -> str:
     """What a household with no day-ahead source is told once, under the
     ranking and in a quote's note, rather than per row: every month-indexed
-    feed-in is on the figure its card prints, which is a fact about the
-    household and not about any one card.
+    feed-in is at the index the month's card was printed at, the own one on
+    the formula it signed, which is a fact about the household and not about
+    any one card.
 
     ``own`` is whether the household's own contract is one of them, which it
     is only when its own feed-in settles on a month: one fixed for the term
     is credited exactly as the card says, and naming it read as though its
     own figure were a stand-in too. ``others`` is whether any other contract
     is. The own side reads only the entry's own source, as its sensor does,
-    so a key typed on the page resolves the others and leaves the own one on
-    its printed figure: said of every feed-in, the note was wrong, and left
+    so a key typed on the page resolves the others and leaves the own one at
+    that index: said of every feed-in, the note was wrong, and left
     out, the page showed a contract costing more than itself unexplained.
     """
     if not others:
         return (
             "your own contract's feed-in, indexed on a month, is credited at "
-            "the figure its card prints, as its sensor credits it without a "
-            "day-ahead source (an ENTSO-E key or the keyless setting) of its own"
+            "the index this month's card was printed at, as its sensor credits it "
+            "without a day-ahead source (an ENTSO-E key or the keyless setting) "
+            "of its own"
         )
     note = (
         "without a day-ahead source (an ENTSO-E key or the keyless setting) "
-        "every feed-in indexed on a month is credited at the figure its card "
-        "prints"
+        "every feed-in indexed on a month is credited at the index this month's "
+        "card was printed at"
     )
     return f"{note}, your own contract's included" if own else note
 
@@ -542,9 +544,9 @@ def _ranking_table(
         out.append(
             f"{_NO_PROFILE} its card weights an index by a Synergrid profile "
             "this installation has not downloaded: an energy index is then "
-            "priced on the plain monthly mean, a feed-in one at the figure the "
-            "card prints. The daily ranking downloads the profiles for an entry "
-            "with an ENTSO-E key or the keyless setting."
+            "priced on the plain monthly mean, a feed-in one credited at the index "
+            "this month's card was printed at. The daily ranking downloads the "
+            "profiles for an entry with an ENTSO-E key or the keyless setting."
         )
     if any(row.day_ahead_missing for row in priced):
         note = _no_day_ahead(
@@ -803,7 +805,7 @@ def _card_caveats(
         out.append(
             f"{label}'s feed-in index is weighted by the Synergrid solar profile, "
             "which this installation has not downloaded, so its feed-in is "
-            "credited at the figure the card prints"
+            "credited at the index this month's card was printed at"
         )
     # A card whose rate IS the delivery month's index prints one computed from
     # an EARLIER month's and says so, worth 8,1% under in May and 15,4% over

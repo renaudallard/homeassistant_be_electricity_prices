@@ -906,7 +906,10 @@ Two shapes, selected on `kind` in `_extract_injection` (`_totalenergies_cards.py
   the injection heading is surfaced as `factor`/`base` with `month_indexed`, so
   the delivery month's mean re-prices it (`_totalenergies_cards.py`), and a closed
   month settles on the next feed-in card (`settle_month`, `totalenergies.py`), the
-  fixed products included. Illustrative 0.0112 EUR/kWh for both a variable and a
+  fixed products included: their cards fix the consumption price alone ("Le prix de
+  l'injection est un prix variable et est indexé mensuellement selon la formule reprise
+  dans le tableau"), so a contract keeps the formula it signed and not the figure
+  beside it. Illustrative 0.0112 EUR/kWh for both a variable and a
   fixed card (`tests/test_totalenergies.py`).
 
 This places TotalEnergies in two of the injection taxonomy shapes

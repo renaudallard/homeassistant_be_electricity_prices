@@ -100,7 +100,7 @@ from ._rates import (
     VariableRates,
     last_card_month,
 )
-from ._settle import settled_energy, settled_injection
+from ._settle import printed_injection_index, settled_energy, settled_injection
 from ._totalenergies_cards import (
     _IMPACT_BANDS,
     _INDEX_FIT,
@@ -109,7 +109,6 @@ from ._totalenergies_cards import (
     _extract_energy,
     _extract_injection,
     _extract_publication_month,
-    _printed_injection_index,
     _vat_multiplier,
     _without_renewables,
     in_french,
@@ -870,7 +869,7 @@ async def settle_month(
         if index is not None:
             energy = settled_energy(energy, index)
     if injection is not None and injection.month_indexed:
-        index = _printed_injection_index(feed_in) if monthly_feed_in else None
+        index = printed_injection_index(feed_in) if monthly_feed_in else None
         pending = pending or index is None
         if index is not None:
             injection = settled_injection(injection, index)
