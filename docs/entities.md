@@ -526,7 +526,7 @@ statistics setup, documented in its source comment:
   statistics bucket each calendar year separately.
 
 Missing meter inputs collapse to the fees-only floor rather than to
-`unknown`. The value is `unknown` in two cases. The first is the minutes after
+`unknown`. The value is `unknown` in three cases. The first is the minutes after
 setup when no figure from before it applies: setup reads no meter and publishes
 the figures the last refresh that read them published (issue #107), so a new
 entry, a year that turned over while Home Assistant was down (a month, for
@@ -548,7 +548,10 @@ hour, as is one whose signing card could not be read just now, each month
 billed on its own card meanwhile, or on the signing month's last one where only
 the card of the day signed could not be read. `last_reset` stays where the year began
 billing across a switch, and across removing one, so the year remains one
-statistics cycle.
+statistics cycle. The third is a recorder that does not answer: the last costs
+published stand in while they cover the window, so a year (a month) that began
+since reads unknown until a read is answered, and without the recorder no cost
+is published at all.
 
 ### `current_month_cost`: the same bill over a shorter window
 
