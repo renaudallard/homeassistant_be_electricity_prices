@@ -6743,9 +6743,9 @@ async def test_an_edit_to_another_supplier_or_region_offers_the_dates_empty(
     they were submitted as the new contract's own: the card month put it on
     the card of the month the old contract was signed, which on Luminus Comfy
     billed 0,1747 against 0,2443 EUR/kWh, and a newly typed start date did not
-    help, since the card month wins over it. A supply that starts on 1
-    January cannot be recorded as a switch, so this edit is how that one is
-    made."""
+    help, since the card month wins over it. A supply that began in
+    an earlier year cannot be recorded as a switch, so this edit is how that one
+    is made."""
     entry = make_entry(
         contract_start_date="2026-03-01",
         tariff_card_date="2026-02-15",

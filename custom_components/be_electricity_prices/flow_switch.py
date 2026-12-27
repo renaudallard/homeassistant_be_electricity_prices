@@ -282,7 +282,7 @@ def _drop_left_contract_answers(
     the dates were submitted as the new contract's own, and the card month put
     it on the card of the month the old one was signed, which a newly typed
     start date does not override (``_tariff_card_month``). A supply that
-    starts on 1 January cannot be recorded as a switch, so this edit is how
+    began in an earlier year cannot be recorded as a switch, so this edit is how
     such a change is made. The box billing the year from the start date goes
     with them, as ``_record_switch`` drops it. So does the settlement answer,
     which is the household's arrangement with the supplier it leaves: ticked
@@ -379,7 +379,7 @@ def _asks_renewed(hass: HomeAssistant, entry: ConfigEntry, today: date) -> bool:
         )
         if card is not None:
             owed = card.minimum_fee
-    last = max(start, date(today.year, 1, 1))
+    last = max(start, date(today.year - 1, 12, 31))
     left = {**data, CONF_LEFT_ON: (last + timedelta(days=1)).isoformat()}
     new, renewed = (
         owed_share(
@@ -418,11 +418,13 @@ def _switch_schema(
 def _validate_switch_date(
     data: Mapping[str, Any], user_input: dict[str, Any]
 ) -> dict[str, str]:
-    """Refuse a switch date that prices nothing, or that overlaps a recorded one.
+    """Refuse a switch date of another year, or that overlaps a recorded one.
 
-    It has to fall after 1 January, so the contract being left has at least one
-    day this year, and not after today, since the day is when the new contract
-    started supplying, not when it will. And after the last switch recorded,
+    It has to fall in this year, whose bill it splits, and not after today,
+    since the day is when the new contract started supplying, not when it will.
+    On 1 January the contract being left has no day this year and nothing of it
+    is priced, but it still says what the new one is owed: a customer of its
+    supplier earns no new customer's credit. And after the last switch recorded,
     because each contract ends where the next begins, and after the start date
     of the contract being left, which cannot end before it began.
     """
@@ -431,7 +433,7 @@ def _validate_switch_date(
 
     until = _parse_iso_date(user_input.get(CONF_SWITCH_DATE))
     today = dt_util.now().date()
-    if until is None or until > today or until <= date(today.year, 1, 1):
+    if until is None or until > today or until.year < today.year:
         return {CONF_SWITCH_DATE: "switch_date_outside_year"}
     records = recorded_contracts(data)
     if records and until <= records[-1][0]:
@@ -448,7 +450,7 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     the day before ``until``, ready for the new contract to be picked.
 
     The settings are kept whole, so the old contract is priced on exactly what
-    was configured for it. The switches of earlier years price nothing this
+    was configured for it. The switches up to 1 January price nothing this
     year and are dropped, but for those that decide what the contract held into
     this year is owed (``records_behind``). The start date moves to the switch
     day, since the contract now being set up is the new one, and the answers
@@ -499,15 +501,14 @@ def _removable_switch(
 ) -> tuple[date, Mapping[str, Any]] | None:
     """The last recorded switch, when it falls in ``today``'s year.
 
-    Only such a switch prices days of this year on another contract, so only
-    it can be a mistake worth undoing. One recorded in an earlier year is a
-    real change of supplier long settled, and removing it would put back a
-    contract the household left before the year began.
+    Only a date of this year can still be recorded, so only such a switch can
+    be a mistake worth undoing. One of an earlier year is a real change of
+    supplier long settled.
     """
     from .contract_periods import recorded_contracts
 
     records = recorded_contracts(data)
-    if not records or records[-1][0] <= date(today.year, 1, 1):
+    if not records or records[-1][0].year < today.year:
         return None
     return records[-1]
 

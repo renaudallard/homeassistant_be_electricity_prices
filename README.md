@@ -1078,7 +1078,7 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   parameters — anything. Moving to another supplier or region offers the
   contract's start date, tariff card month, end date and the box billing the
   year from the start date empty, since they described the contract you left;
-  a supply that began on 1 January, which cannot be recorded as a switch, is
+  a supply that began in an earlier year, which cannot be recorded as a switch, is
   set up this way with its own dates. A start date on the day of a supplier
   switch recorded this year stays, since it is when whichever contract
   followed the switch began, so correcting the supplier picked at the switch
@@ -1418,9 +1418,12 @@ billed its year from its own start date keeps doing so: the days before it
 began stay out of the year, the contracts it left out included, so a later
 switch moves neither the figure nor its long-term statistics, and the
 comparison pages measure both sides from that day too. The new contract's start date
-cannot be set before the switch. A new contract that began on 1 January is not
-a switch during the year, since the contract you left supplied none of it: set
-it up with **Edit settings**, which offers its dates empty.
+cannot be set before the switch. A new contract that began on 1 January is
+recorded the same way: nothing of the contract you left is in the year, but it
+tells whether you were its supplier's customer already, and whatever leaving it
+cost or earned you belongs to last year's bill. One that began in an earlier year
+can no longer be recorded: set it up with **Edit settings**, which offers its
+dates empty.
 
 The switch step keeps your settings *as they stand* as the contract you left.
 If you already set the entry up for the new contract before recording the
@@ -1467,9 +1470,8 @@ question added after the switch was recorded (whether the meter counts draw
 and injection apart), which is kept, and the **Day the digital meter was
 placed** given since, which is kept where the contract you left holds none.
 To correct the date, remove the switch, record it again with the
-right date and pick the new contract again. A switch recorded in an earlier
-year is not offered: it is settled, and removing it would bring
-back a contract you left before the year began.
+right date and pick the new contract again. A switch of an earlier
+year is not offered: it is settled.
 
 ## Daily operation
 

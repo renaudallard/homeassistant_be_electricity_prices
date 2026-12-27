@@ -341,7 +341,7 @@
       "invalid_number": "Geben Sie eine Zahl mit Dezimalkomma oder -punkt ein, zum Beispiel 0,25, innerhalb dessen, was dieses Feld annimmt. Ein Preis in EUR/kWh, in c€/kWh eingegeben, ist hundertmal zu hoch.",
       "supplier_region_unavailable": "Dieser Lieferant verkauft in der gewählten Region keinen Haushaltsstrom. Wählen Sie einen anderen Lieferanten oder eine andere Region.",
       "whatif_volumes_required": "Geben Sie beide Jahreswerte in kWh an, Bezug und Einspeisung: diesem Eintrag ist kein Einspeisezähler zugeordnet, sie können also nicht ausgelesen werden. Lassen Sie beide nur leer, wenn Sie das Regime des Eintrags beibehalten.",
-      "switch_date_outside_year": "Das Wechseldatum muss zwischen dem 2. Januar und heute liegen.",
+      "switch_date_outside_year": "Das Wechseldatum muss zwischen dem 1. Januar und heute liegen.",
       "switch_date_before_last": "Das Wechseldatum muss nach dem zuletzt erfassten Wechsel dieses Jahres liegen.",
       "switch_date_before_start": "Das Wechseldatum muss nach dem Beginn des Vertrags liegen, den Sie verlassen.",
       "analog_replaced_in_future": "Der Tag des Zählerwechsels darf nicht in der Zukunft liegen.",
@@ -371,7 +371,7 @@
           "renewed": "Der Vertrag, den ich verlasse, war eine Verlängerung"
         },
         "data_description": {
-          "switch_date": "Der Tag, an dem der neue Lieferant mit der Lieferung begann, wie auf seinem Willkommensschreiben oder der Schlussrechnung des bisherigen Lieferanten. Zwischen dem 2. Januar und heute, und nach einem bereits erfassten Wechsel dieses Jahres.",
+          "switch_date": "Der Tag, an dem der neue Lieferant mit der Lieferung begann, wie auf seinem Willkommensschreiben oder der Schlussrechnung des bisherigen Lieferanten. Zwischen dem 1. Januar und heute, und nach einem bereits erfassten Wechsel dieses Jahres.",
           "direct_debit": "Gefragt, weil davon abhängt, was dieser Vertrag Sie kostet, und dieser Eintrag noch keine Antwort darauf hat. Bei Luminus Comfy, Comfy+, ComfyFlex und ComfyFlex+ ist es der Treuerabatt, bei Mega der Willkommensrabatt, bei EnergyVision Groene stroom die jährliche Grundgebühr.",
           "renewed": "Viele Tarifkarten berechnen bei vorzeitigem Ausstieg einen Mindestbetrag der jährlichen Grundgebühr, und dieser Eintrag zählt ihn ab dem Vertragsbeginn. Ankreuzen, wenn der Vertrag an diesem Datum nicht neu war, sondern verlängert wurde: Dann wird nichts hinzugerechnet, außer bei einer Karte, die jedes begonnene Vertragsjahr berechnet. Bolt, Eneco, energie.be, Frank Energie, Luminus und TotalEnergies zählen ab dem Tag, an dem Sie ihr Kunde wurden: Dort auch ankreuzen, wenn Sie von einem anderen ihrer Produkte kamen. Nicht ankreuzen bei einem Zeker & Vast von Elegant, den Sie zu einem anderen Zeitpunkt als dem der jährlichen Verlängerung erneut unterzeichnet haben."
         }

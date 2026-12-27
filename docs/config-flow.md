@@ -857,11 +857,13 @@ asked for a later contract's sake: where only the next product of the same suppl
 its new customers, their term counts from the start date of the first as it stands.
 The answer stays with the contract left; removing the switch drops it, to be asked again.
 `_validate_switch_date` (`flow_switch.py`) refuses a date
-on or before 1 January, which would leave the contract being left no day this
-year, a date after today, one not after the last switch recorded, and one
-on or before the start date of the contract being left, which cannot end before
-it began (`switch_date_outside_year`, `switch_date_before_last`,
-`switch_date_before_start`). `_record_switch`
+of an earlier year, whose bill is closed, a date after today, one not after the
+last switch recorded, and one on or before the start date of the contract being
+left, which cannot end before it began (`switch_date_outside_year`, `switch_date_before_last`,
+`switch_date_before_start`). A switch on 1 January leaves the contract before it
+no day this year: `previous_periods` prices nothing of it, and it is kept for what
+the new contract is owed, since a customer of its supplier earns no new customer's
+credit (`_resolve_new_customer_credit`, `snapshot_resolve.py`). `_record_switch`
 (`flow_switch.py`) then appends `{"until": <date>, "data": <the settings as
 they stand>}` to `CONF_PREVIOUS_CONTRACTS`, dropping the records of earlier years
 but those the contract held into this year depends on (`records_behind`,
@@ -927,8 +929,8 @@ and `CONF_YTD_FROM_CONTRACT_START` while they still hold the stored values
 them empty, as `_record_switch` does for a switch. Pre-filled, they were
 submitted as the new contract's own, and the card month put it on the card of
 the month the old contract was signed, which a newly typed start date does not
-override (`_tariff_card_month`, `signing_month.py`). A supply that starts on 1 January
-cannot be recorded as a switch, so this path is how that change is made. Only a
+override (`_tariff_card_month`, `signing_month.py`). A supply that began in an earlier
+year cannot be recorded as a switch, so this path is how that change is made. Only a
 value still equal to the stored one goes, so the start date a switch has just
 moved to the switch day stays. So does a stored start date on the day of the
 last switch recorded this year (`_removable_switch`): it is when the contract

@@ -71,6 +71,7 @@ from custom_components.be_electricity_prices.coordinator_data import (
     ytd_window_reset,
 )
 from custom_components.be_electricity_prices.flow_switch import (
+    _drop_left_contract_answers,
     _record_switch,
     _removable_switch,
     _remove_last_switch,
@@ -661,7 +662,7 @@ def test_a_contract_that_renews_none_counts_from_its_own_start(
     ("switch_date", "error"),
     [
         ("2026-09-25", "switch_date_outside_year"),
-        ("2026-01-01", "switch_date_outside_year"),
+        ("2026-01-01", "switch_date_before_last"),
         ("2025-12-31", "switch_date_outside_year"),
         ("2026-06-30", "switch_date_before_last"),
         ("2026-07-01", "switch_date_before_last"),
@@ -1043,10 +1044,8 @@ async def test_the_options_menu_removes_the_last_switch(
 async def test_a_switch_from_an_earlier_year_is_not_offered_for_removal(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """A switch recorded last year prices nothing this year and is a real
-    change of supplier, long settled. Removing it would put back a contract
-    the household left before the year began, so the menu does not offer it
-    and the step refuses it."""
+    """A switch recorded last year is a real change of supplier, long settled,
+    so the menu does not offer it and the step refuses it."""
     freezer.move_to("2027-02-10 12:00:00+01:00")
     before = dict(make_entry(contract_start_date="2025-03-01").data)
     after = {
@@ -1061,6 +1060,72 @@ async def test_a_switch_from_an_earlier_year_is_not_offered_for_removal(
     # The step asks the same question, so it refuses the record too.
     assert _removable_switch(after, date(2027, 2, 10)) is None
     assert _removable_switch(after, date(2026, 9, 24)) is not None
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_contract_that_begins_on_1_january_is_recorded_as_a_switch(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """1 January is when most new prices begin, and the step refused it, on
+    that day its own default. Made as an edit, the change named no contract
+    before it, and a household moving from Comfy+ to Comfy was credited
+    Luminus's campaign for new customers, 183,33 EUR over 2027."""
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    freezer.move_to("2027-01-01 12:00:00+01:00")
+    settings = {"region": "flanders", "dso": "fluvius_antwerpen"}
+    before = {
+        **_held("luminus", "luminus_comfy_plus", **settings),
+        CONF_CONTRACT_START_DATE: "2024-05-01",
+    }
+    entry = MockConfigEntry(domain=DOMAIN, data=before, title="Luminus")
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "switch"}
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "edit"
+
+    new_year = date(2027, 1, 1)
+    after = {**_record_switch(before, new_year), "contract": "luminus_comfy"}
+    assert after[CONF_CONTRACT_START_DATE] == "2027-01-01"
+    # No day of the year is the old contract's, and all of last year's are.
+    assert previous_periods(after, new_year, date(2027, 9, 24)) == []
+    assert current_period_start(after, new_year) == new_year
+    (left,) = previous_periods(after, date(2026, 1, 1), date(2026, 12, 31))
+    assert (left.start, left.end) == (date(2026, 1, 1), date(2026, 12, 31))
+    assert left.data[CONF_LEFT_ON] == "2027-01-01"
+    # A customer since 2024, so no new one.
+    moved = cast(ConfigEntry, _QuoteEntry(data=after))
+    assert customer_since(moved) == date(2024, 5, 1)
+    card = dataclasses.replace(
+        make_snapshot(supplier="luminus", contract="luminus_comfy"),
+        welcome_credit_pct_of_energy=0.2,
+        welcome_credit_new_customers=True,
+    )
+    assert _resolve_snapshot(moved, card).welcome_credit_pct_of_energy is None
+
+    # Taken back like any switch of the year, and the start date it moved stays
+    # when an edit corrects the supplier picked.
+    assert _removable_switch(after, date(2027, 9, 24)) is not None
+    assert _removable_switch(after, date(2028, 1, 2)) is None
+    assert _remove_last_switch(after) == before
+    corrected = {**after, "supplier": "eneco", "contract": "power_fix"}
+    _drop_left_contract_answers(after, corrected)
+    assert corrected[CONF_CONTRACT_START_DATE] == "2027-01-01"
+    # Still there once this contract is left in its turn, by itself.
+    later = _record_switch(after, date(2027, 6, 1))
+    assert [r["until"] for r in later[CONF_PREVIOUS_CONTRACTS]] == [
+        "2027-01-01",
+        "2027-06-01",
+    ]
+    (own,) = previous_periods(later, new_year, date(2027, 9, 24))
+    assert (own.start, own.end) == (new_year, date(2027, 5, 31))
+    own_entry = cast(ConfigEntry, _QuoteEntry(data=own.data))
+    assert _resolve_snapshot(own_entry, card).welcome_credit_pct_of_energy is None
 
 
 def test_the_reload_signature_takes_a_list_of_earlier_contracts() -> None:
