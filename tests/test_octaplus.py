@@ -330,6 +330,76 @@ def test_a_cohort_signed_before_april_2025_keeps_its_belpex_formula() -> None:
 
 
 @pytest.mark.parametrize(
+    ("signed_on", "source", "mean", "expected"),
+    [
+        # The month's plain mean, on the formula of the card signed.
+        ("octaplus_fixed_w_mar2025.pdf", {"api_key": "k"}, 0.12932, 0.0984978),
+        # None yet, or no day-ahead source: the figure that card printed, never
+        # the 4,42 August's card prints on the solar-weighted Belpex.
+        ("octaplus_fixed_w_mar2025.pdf", {"api_key": "k"}, None, 0.0980),
+        ("octaplus_fixed_w_mar2025.pdf", {}, None, 0.0980),
+        # Signed on August's own index, which is held for neither: unmoved.
+        ("octaplus_fixed_w_aug.pdf", {"api_key": "k"}, 0.12932, 0.0442),
+        ("octaplus_fixed_w_aug.pdf", {}, None, 0.0442),
+    ],
+    ids=["month-mean", "no-prices-yet", "no-source", "same-index", "same-no-source"],
+)
+async def test_the_live_feed_in_reads_the_index_the_contract_was_signed_on(
+    hass: HomeAssistant,
+    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    signed_on: str,
+    source: dict[str, Any],
+    mean: float | None,
+    expected: float,
+) -> None:
+    """The sensor, the projection and the year to date credit one contract on
+    one index. The tick asked the running card which one, so a contract signed
+    in March 2025 was shown August 2026's estimate, another contract's, beside
+    a year to date credited on its own formula."""
+    from custom_components.be_electricity_prices import coordinator_costs
+    from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
+    from custom_components.be_electricity_prices.snapshot_store import (
+        _monthly_fetched_at,
+        _monthly_snapshots,
+    )
+
+    freezer.move_to("2026-08-20 12:00:00+02:00")
+    signed = parse_snapshot("octaplus_fixed", _text(signed_on), "wallonia")
+    august = parse_snapshot(
+        "octaplus_fixed", _text("octaplus_fixed_w_aug.pdf"), "wallonia"
+    )
+    entry = make_entry(
+        supplier="octaplus",
+        contract="octaplus_fixed",
+        solar_regime="injection",
+        contract_start_date="2025-03-10",
+        **source,
+    )
+    entry.add_to_hass(hass)
+    key = ("octaplus", "octaplus_fixed", "wallonia", "2025-03")
+    _monthly_snapshots(hass)[key] = signed
+    _monthly_fetched_at(hass)[key] = datetime(2026, 8, 20, tzinfo=UTC)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = coord._snapshot_raw = august
+    quiet = ("_maybe_refresh_snapshot", "_track_monthly_peak", "_save_persistent")
+    for name in (*quiet, "_ensure_historical_spots", "_ensure_spp_weights"):
+        monkeypatch.setattr(coord, name, AsyncMock())
+    monkeypatch.setattr(coord, "_fetch_spot_prices", AsyncMock(return_value={}))
+    monkeypatch.setattr(coord, "_monthly_spot_mean", lambda *_args: mean)
+    projected = AsyncMock(return_value=None)
+    monkeypatch.setattr(coordinator_costs, "_compute_projected_year_cost", projected)
+    monkeypatch.setattr(
+        coordinator_costs, "_compute_current_year_cost", AsyncMock(return_value=0.0)
+    )
+    data = await coord._update_body()
+    assert data.injection_price_eur_per_kwh == pytest.approx(expected)
+    assert set(data.injection_hourly.values()) == {data.injection_price_eur_per_kwh}
+    credited = projected.await_args.kwargs["credited"].injection  # type: ignore[union-attr]
+    assert credited.current == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
     ("contract_id", "fixture", "line", "figure"),
     [
         # Consumption twice, injection twice: the first injection column, the

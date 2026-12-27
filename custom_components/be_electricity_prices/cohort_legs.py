@@ -770,8 +770,10 @@ def _cohort_injection_from_archived(
     any floor it promises. Trevion LifePowr moved its feed-in from the
     quarter-hour Belpex to the month's Belpex_SPP in June 2026, and copying an
     April signer's coefficients onto September's leg credited them on an index
-    neither card names. A month's settled index is then kept only for a
-    formula that reads the same one.
+    neither card names. Where the month's card reads another index nothing on
+    it is this contract's, so the signed leg stands whole: until its own index
+    is held it is credited the figure its card printed, or nothing where that
+    printed none.
 
     ``None`` when the archived leg carries no coefficients: a card that
     publishes only a printed monthly figure re-prices every month by its own
@@ -824,6 +826,10 @@ def _cohort_injection_from_archived(
     slots = _slot_coefficients(old)
     if slots is None and old.factor is None and old.base is None:
         return None
+    if (old.month_indexed, old.spp_indexed) != (leg.month_indexed, leg.spp_indexed):
+        # OCTA+ went from the plain Belpex to the solar-weighted one in April
+        # 2025, and Mega in December 2023.
+        return replace(old, index_realised=None, settled_as_stated=False)
     (f_peak, b_peak), (f_trans, b_trans), (f_off, b_off) = slots or (
         (None, None),
         (None, None),
@@ -832,11 +838,6 @@ def _cohort_injection_from_archived(
     registers = _register_coefficients(old)
     if registers is not None:
         (f_peak, b_peak), (f_off, b_off) = registers
-    # Of the same index: Mega's cards of October and November 2023 read the
-    # plain mean, and its months settle on the solar-weighted one.
-    same_index = (old.spp_indexed and leg.spp_indexed) or (
-        old.month_indexed and leg.month_indexed
-    )
     frozen = replace(
         leg,
         factor=old.factor,
@@ -848,12 +849,9 @@ def _cohort_injection_from_archived(
         factor_offpeak=f_off,
         base_offpeak=b_off,
         formula=old.formula,
-        spp_indexed=old.spp_indexed,
-        month_indexed=old.month_indexed,
         slot_indexed=old.slot_indexed,
         floor_at_zero=old.floor_at_zero,
         minimum=old.minimum,
-        index_realised=leg.index_realised if same_index else None,
         # The cohort's own formula at that index, not the month's stated
         # figure (Mega's, the next card's formula at the index).
         settled_as_stated=False,
@@ -864,7 +862,7 @@ def _cohort_injection_from_archived(
         frozen = replace(frozen, bi_hourly=True, peak=leg.current, offpeak=leg.current)
     if frozen == leg:
         return None
-    printed_at = printed_injection_index(leg) if same_index else None
+    printed_at = printed_injection_index(leg)
     if printed_at is None:
         return frozen
     # Its figures alone: the month has settled only where its card says so.

@@ -652,8 +652,17 @@ figure itself is another contract's: TotalEnergies' Walloon feed-in went from `0
 BELPEXM - 0.625` on the March 2026 card to `0.04225 * BELPEXM - 0.5` in December,
 and a March signer was credited December's printed 9,34 c/kWh where the signed
 formula gives 4,34 at the same index (issue #233). The printed figure stands where
-the two cards name different indices, or where it tells none: it sits at the
-card's floor, or is the figure the supplier stated the month settled at.
+it tells no index: it sits at the card's floor, or is the figure the supplier stated
+the month settled at.
+
+Where the two cards name different indices the signing card's leg stands whole, on
+every path: OCTA+ credited the plain Belpex until March 2025 and the solar-weighted one
+since, so a cohort of then is credited its own formula on the month's plain mean, and
+the figure its signing card printed while no mean is held. A card that printed none,
+Trevion LifePowr's of March to May 2026, leaves the credit unknown there. The live
+tick takes the index and that fallback from the leg it prices, not from today's card:
+in November 2026 it showed such an OCTA+ contract today's 6,65 c/kWh, a figure on the
+other index, beside a year to date credited 19,32.
 
 Belpex-injectie is the plain arithmetic monthly mean of the Belgian day-ahead.
 Checked against the real 2026 series it reproduces the card's own published

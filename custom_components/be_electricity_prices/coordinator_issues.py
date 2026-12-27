@@ -185,6 +185,7 @@ class _IssuesMixin:
         hass: HomeAssistant
 
         def _snapshot_age_hours(self) -> float: ...
+        def _billing_snapshot(self) -> SupplierSnapshot | None: ...
 
     def _sync_issue(
         self,
@@ -490,9 +491,12 @@ class _IssuesMixin:
         silently. The flow asks such an entry for a key or the keyless box,
         but the step is optional and an entry set up before 2026.12.0 never
         saw it. A withdrawn product's own card says this already
-        (``contract_withdrawn_no_spots``).
+        (``contract_withdrawn_no_spots``). Asked of the leg the tick prices:
+        a contract signed on a Trevion LifePowr card of March to May 2026,
+        which printed no figure, has none though today's card prints one.
         """
-        inj = None if self._snapshot is None else self._snapshot.injection
+        card = self._billing_snapshot()
+        inj = None if card is None else card.injection
         self._sync_issue(
             "feed_in_uncredited",
             self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION

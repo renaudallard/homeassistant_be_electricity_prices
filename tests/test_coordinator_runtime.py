@@ -3095,6 +3095,24 @@ async def test_a_feed_in_formula_nothing_can_price_raises_a_card(
         )
 
 
+async def test_a_signed_feed_in_that_printed_no_figure_raises_the_card_too(
+    hass: HomeAssistant,
+) -> None:
+    """Trevion LifePowr printed no feed-in figure until May 2026 and prints one
+    since. A contract signed then is credited on its own formula, so without
+    day-ahead prices its credit is unknown whatever today's card prints."""
+    entry = make_entry(contract="power_flex", solar_regime="injection")
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot(injection=replace(_FORMULA_ONLY, current=0.05))
+    issues, key = ir.async_get(hass), f"feed_in_uncredited_{entry.entry_id}"
+    coord._sync_feed_in_uncredited_issue()
+    assert issues.async_get_issue(DOMAIN, key) is None
+    coord._priced = replace(coord._snapshot, injection=_FORMULA_ONLY)
+    coord._sync_feed_in_uncredited_issue()
+    assert issues.async_get_issue(DOMAIN, key) is not None
+
+
 @pytest.fixture
 def _dats24_leaving() -> Iterator[None]:
     """DATS 24 as it was declared until issue #169, the supplier these tests

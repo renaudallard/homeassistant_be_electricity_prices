@@ -316,10 +316,9 @@ class _PricesMixin:
         # the opt-in falls back to the plain mean, an SPP-indexed card must
         # not and keeps its printed indicative instead (see the bake below).
         # Asked of the priced leg: a signing cohort's feed-in reads the index
-        # its own card names. Not every gate here does: the spot fetches and
-        # the bake's SPP-only and indicative tests read today's card, and the
-        # per-hour test reads today's energy kind with the priced leg, which it
-        # must (see _injection_hourly_on_cohort).
+        # its own card names. Not every gate here does: the spot fetches read
+        # today's card, and the per-hour test reads today's energy kind with
+        # the priced leg, which it must (see _injection_hourly_on_cohort).
         spp_weighted = _spp_weighting_enabled(self.entry, priced)
         # Only worth the download when there are prices to weight. energie.be
         # Vast offers its ENTSO-E key as optional, so an entry that skipped it
@@ -554,12 +553,16 @@ class _PricesMixin:
         injection_snapshot = priced
         if _injection_bakes_to_month_mean(priced, self._snapshot, self.entry):
             inj_mean = plain_mean
-            spp_only = _injection_is_spp_indexed(self._snapshot)
+            # Asked of the priced leg, as the weighting is: OCTA+ credited the
+            # plain Belpex until March 2025 and the solar-weighted one since,
+            # and today's card had a cohort of then credited its own estimate
+            # on an index the contract does not name.
+            spp_only = _injection_is_spp_indexed(priced)
             # A card that prints an indicative has something to fall back to
             # when the mean is missing; a formula-only leg does not. That, not
             # which index the formula names, is what decides whether the bake
             # can be skipped.
-            inj = self._snapshot.injection
+            inj = priced.injection
             has_indicative = inj is not None and inj.current is not None
             if spp_weighted and spots_available(self.entry.data):
                 # SPP-weight the injection month-mean; keep the flat mean for

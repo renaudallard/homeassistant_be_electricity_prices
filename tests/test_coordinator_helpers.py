@@ -11672,13 +11672,21 @@ _LATER = InjectionRates(factor=0.4, base=-0.005, current=0.093, month_indexed=Tr
             0.2 * 0.2 - 0.006,
             id="settled-month",
         ),
-        # Nothing tells the index: the card's figure stands.
+        # The card is on another index, so its figure is no reading of this one:
+        # the figure of the card signed stands.
         pytest.param(
             _SIGNED,
             replace(_LATER, month_indexed=False, spp_indexed=True),
-            0.093,
+            0.012,
             id="another-index",
         ),
+        pytest.param(
+            replace(_SIGNED, month_indexed=False, current=None),
+            replace(_LATER, month_indexed=False, spp_indexed=True, index_realised=0.2),
+            None,
+            id="signed-per-hour",
+        ),
+        # Nothing tells the index: the card's figure stands.
         pytest.param(
             _SIGNED,
             replace(_LATER, current=0.01, minimum=0.01),
@@ -11718,7 +11726,7 @@ def test_a_signed_feed_in_is_credited_at_the_index_the_card_prints_at(
     assert leg is not None
     assert (leg.factor, leg.base) == (0.2, -0.006)
     assert leg.current == (None if expected is None else pytest.approx(expected))
-    same = signed.month_indexed == later.month_indexed
+    same = signed.spp_indexed == later.spp_indexed
     assert leg.index_realised == (later.index_realised if same else None)
 
 
