@@ -81,7 +81,7 @@ class Card(NamedTuple):
     feed_in: Leg
     dsos: dict[str, DsoOverlay]
     taxes: TaxOverlay
-    # The year of the network table, where it is not the card's own.
+    # The year of the network table, where it may not be the card's own.
     network_year: int | None = None
 
 
@@ -191,8 +191,15 @@ _ROW_RE = re.compile(
 _AREAS = {
     re.sub("[^A-Z]", "", label): key for label, key in FLUVIUS_AREA_LABELS_UPPER.items()
 }
-# Fluvius's 2025 table, on the cards of January to April 2026.
-_TABLE_OF_2025 = frozenset(date(2026, month, 1) for month in range(1, 5))
+
+
+def network_year(month: date) -> int | None:
+    """The year of the network table a card of ``month`` prints, where it may
+    not be its own: the cards of January to April 2026 print Fluvius's 2025
+    one and nothing on a card says which it is. So those months of any year
+    are billed off Fluvius's sheet, which a card printing the right table
+    agrees with."""
+    return month.year - 1 if month.month <= 4 else None
 
 
 def is_older(text: str) -> bool:
@@ -240,7 +247,7 @@ def read(text: str, file: str, indices: tuple[str, str]) -> Card:
             contribution=_CONTRIBUTION_RE,
             fund=_FUND_RE,
         ),
-        network_year=2025 if month in _TABLE_OF_2025 else None,
+        network_year=network_year(month),
     )
 
 

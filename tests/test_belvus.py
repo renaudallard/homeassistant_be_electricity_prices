@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from unittest.mock import AsyncMock
 
@@ -103,10 +104,8 @@ def test_belvus_sells_three_flemish_contracts() -> None:
     for contract in by_id.values():
         assert contract.regions == frozenset({REGION_FLANDERS})
         assert not contract.quarter_hourly_option
-    # The older cards of January to April 2026 print Fluvius's 2025 table.
-    assert by_id[_FLEX].earlier_network_cards
-    assert by_id[_SMART].earlier_network_cards
-    assert not by_id[_DYNAMISCH].earlier_network_cards
+        # The cards of January to April 2026 print Fluvius's 2025 table.
+        assert contract.earlier_network_cards
     assert extractor.fetch_for_month is not None
     assert extractor.probe is not None
     assert extractor.settles_on_next_card
@@ -623,6 +622,48 @@ def test_an_older_card_of_2026_bills_fluvius_s_2026_sheet() -> None:
         _entry(_FLEX), august, delivery_month=date(2026, 8, 1)
     ).dsos[_ZENNE_DIJLE]
     assert kept.distribution_single == pytest.approx(0.0587)
+
+
+@pytest.mark.parametrize("contract", [_DYNAMISCH, _FLEX, _SMART])
+def test_a_card_of_the_new_year_bills_that_year_s_sheet(contract: str) -> None:
+    """January 2026's card printed 2025's table under its own month, and
+    January 2027's may do the same with 2026's: up to April the entry's area
+    is billed Fluvius's sheet, and May's card keeps the table it prints."""
+    terms = fluvius.parse_area_terms(
+        (FIXTURES / "fluvius_zenne_dijle_2026.xlsx").read_bytes(), 2026
+    )
+    assert terms is not None
+    fluvius._area[(2026, _ZENNE_DIJLE)] = terms
+    fluvius._area[(2027, _ZENNE_DIJLE)] = replace(terms, kwh_normal=0.0611)
+    november = _card(contract)
+    billed = {}
+    for number, name in ((1, "Januari"), (4, "April"), (5, "Mei")):
+        text = november.replace("November 2026", f"{name} 2027")
+        snap = belvus.parse_snapshot(contract, text, "t://")
+        month = date(2027, number, 1)
+        assert snap.valid_until is not None and snap.valid_until.year == 2027
+        billed[number] = _resolve_snapshot(
+            _entry(contract), snap, delivery_month=month
+        ).dsos[_ZENNE_DIJLE]
+    assert billed[1].distribution_single == pytest.approx(0.0611 * 1.06)
+    assert billed[4].distribution_single == pytest.approx(0.0611 * 1.06)
+    assert billed[5].distribution_single == pytest.approx(0.0587)
+
+
+def test_a_card_of_the_new_year_keeps_its_table_until_that_year_s_sheet() -> None:
+    """Nothing on January's card says which year's table it prints: one that
+    prints 2027's is not billed the 2026 sheet while 2027's is not read."""
+    terms = fluvius.parse_area_terms(
+        (FIXTURES / "fluvius_zenne_dijle_2026.xlsx").read_bytes(), 2026
+    )
+    assert terms is not None
+    fluvius._area[(2026, _ZENNE_DIJLE)] = terms
+    text = _card(_FLEX).replace("November 2026", "Januari 2027")
+    snap = belvus.parse_snapshot(_FLEX, text, "t://")
+    printed = replace(snap.dsos[_ZENNE_DIJLE], distribution_single=0.0648)
+    snap = replace(snap, dsos={**snap.dsos, _ZENNE_DIJLE: printed})
+    billed = _resolve_snapshot(_entry(_FLEX), snap, delivery_month=date(2027, 1, 1))
+    assert billed.dsos[_ZENNE_DIJLE].distribution_single == pytest.approx(0.0648)
 
 
 _ZENNE_DIJLE = "fluvius_zenne_dijle"

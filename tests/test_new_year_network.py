@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -553,6 +553,46 @@ async def test_a_quoted_card_of_another_year_reads_the_year_s_sheet(
         forget()
         assert await row() == pytest.approx(on_sheet[1])
     assert reader.await_count == 2
+
+
+@pytest.mark.usefixtures("_fluvius_held")
+async def test_a_quote_reads_the_sheet_of_a_product_printing_an_older_table(
+    hass: Any, freezer: Any
+) -> None:
+    """Belvus's first cards of a year may print the last year's table, so the
+    product is billed off the sheet. The page reads it for a candidate as the
+    tick does for an entry on it: unread, the last year's sheet a household
+    holds stood in."""
+    from types import SimpleNamespace
+
+    from custom_components.be_electricity_prices import compare_household
+    from custom_components.be_electricity_prices.providers import belvus
+
+    freezer.move_to("2027-01-06 12:00:00+01:00")
+    text = fixture_text("belvus_flex_online_2026-11.pdf")
+    card = belvus.parse_snapshot(
+        "belvus_flex_online", text.replace("November 2026", "Januari 2027")
+    )
+    fluvius._area[(2026, _ZENNE_DIJLE)] = _zenne_dijle(2026)
+
+    async def read(_session: Any, year: int, area: str) -> None:
+        fluvius._area[(year, area)] = _zenne_dijle(year)
+
+    with (
+        patch.object(
+            compare_household,
+            "ensure_custom_network",
+            snapshot_resolve.ensure_custom_network,
+        ),
+        patch.object(snapshot_resolve, "ensure_area_terms", read),
+    ):
+        quoted = await compare_household._HouseholdMixin._resolve_quoted(
+            cast(Any, SimpleNamespace(hass=hass)),
+            _entry("belvus", "belvus_flex_online", "flanders", _ZENNE_DIJLE),
+            card,
+            {},
+        )
+    assert quoted.dsos[_ZENNE_DIJLE].distribution_single == pytest.approx(0.0611 * 1.06)
 
 
 @pytest.mark.parametrize(

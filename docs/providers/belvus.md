@@ -192,7 +192,10 @@ figures do not match even the 2025 sheet: Limburg's and West's normal rates,
 rate, 4,91 for 5,21. Those cards name 2025 (`SupplierSnapshot.network_year`),
 the contracts carry `Contract.earlier_network_cards`, and the months are
 billed their network off Fluvius's 2026 sheet (`past_last_card`,
-`snapshot_resolve.py`). The sheet sets the normal and exclusive-night rates,
+`snapshot_resolve.py`). Nothing on a card says which year's table it prints, so
+the cards of January to April of every year, in either layout, name the year
+before (`network_year`, `_belvus_older.py`): one printing the right table is
+billed the same figures off the sheet, and as it prints them until that year's sheet is read. The sheet sets the normal and exclusive-night rates,
 the capacity and the data management fee; the prosumer rate stays the card's,
 2025's. The cards of May to August print the 2026 table with the same four
 figures as the later cards.

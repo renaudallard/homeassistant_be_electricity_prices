@@ -292,9 +292,9 @@ def past_last_card(
     sold (:func:`last_card_year`).
 
     A card whose reader found it printing an earlier year's table is billed
-    the same way from the next year on, which is its own: Belvus's cards of
-    January to April 2026 print Fluvius's 2025 table
-    (``SupplierSnapshot.network_year``).
+    the same way from the next year on, which is its own, but on no sheet
+    standing in (:func:`_with_sheet`): Belvus's cards of January to April
+    2026 print Fluvius's 2025 table (``SupplierSnapshot.network_year``).
 
     Asked of the card in hand rather than of the entry, for the reason
     :func:`_quarter_hourly` gives: a compare-page proxy carries this entry's
@@ -538,9 +538,17 @@ def _with_sheet(
     snap: SupplierSnapshot, month: date, dso: str, region: str
 ) -> SupplierSnapshot:
     """``snap`` with ``dso``'s overlay set from what ``region``'s sheets give
-    for ``month`` (:func:`_sheet_fields`)."""
+    for ``month`` (:func:`_sheet_fields`).
+
+    A card taken to print an earlier year's table (``network_year``) keeps it
+    until the month's own sheet is read: one that prints the right table after
+    all would be billed the year before's off an earlier sheet."""
     overlay = snap.dsos.get(dso)
-    fields = _sheet_fields(region, month, dso)
+    fields = (
+        _sheet_fields(region, month, dso)
+        if snap.network_year is None
+        else {**archived_network(month, dso), **own_year_sheet(region, month, dso)}
+    )
     if overlay is None or not fields:
         return snap
     sheet = on_sheet(snap, month, overlay, fields)

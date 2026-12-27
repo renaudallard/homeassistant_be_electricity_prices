@@ -79,6 +79,7 @@ from ._belvus_older import (
     held_to_price,
     is_older,
     named_index,
+    network_year,
 )
 from ._belvus_older import blocks as older_blocks
 from ._belvus_older import read as read_older
@@ -480,6 +481,7 @@ def _read_card(text: str, product: _Product) -> Card:
             contribution=_CONTRIBUTION_RE,
             fund=_FUND_RE,
         ),
+        network_year=network_year(month),
     )
 
 
@@ -662,8 +664,8 @@ EXTRACTOR = SupplierExtractor(
             regions=frozenset({REGION_FLANDERS}),
             spot_indexed_injection=p.kind == "variable",
             month_indexed_energy=p.kind == "variable",
-            # The older cards of January to April 2026 (_belvus_older.py).
-            earlier_network_cards=p.kind == "variable",
+            # The cards of January to April (_belvus_older.network_year).
+            earlier_network_cards=True,
         )
         for p in _PRODUCTS
     ),
