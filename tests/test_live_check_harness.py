@@ -4942,10 +4942,10 @@ def test_a_federal_reader_files_under_its_own_title(tmp_path: Path) -> None:
 def test_a_network_sheet_that_stops_reading_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A custom entry taking its network from a regulator's sheet bills the
-    figures typed into it once the sheet stops reading, with only a log line
-    in Home Assistant to say so. One network row per regulator, naming each
-    DSO left short; a fetch that heals on its own passes."""
+    """A custom entry taking its network from a regulator's sheet bills what
+    stands in for it once the sheet stops reading, with only a log line in
+    Home Assistant to say so. One network row per regulator, naming each DSO
+    left short; a fetch that heals on its own passes."""
     monkeypatch.setattr(lc, "_is_transient_fetch_error", is_transient_fetch_error)
     today = date(2026, 11, 6)
     lc._check_network_sheets({}, {}, None, today)
@@ -4968,6 +4968,11 @@ def test_a_network_sheet_that_stops_reading_is_reported(
     assert fluvius.label == "_network: Fluvius 2026 network sheet unreadable"
     assert not fluvius.ok and fluvius.kind == "network"
     assert "fluvius_west: not listed or not read" in fluvius.detail
+    # In the order the integration takes them (_sheet_fields).
+    assert (
+        "bills what the card archive kept of the month, else an earlier sheet "
+        "it holds, else the figures typed into it"
+    ) in fluvius.detail
     assert fluvius.detail.endswith("see fluvius.py")
     assert cwape.label == "_network: CWaPE 2026 network sheet unreadable"
     assert not cwape.ok and "rew: no transport grid read" in cwape.detail

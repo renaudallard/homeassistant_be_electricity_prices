@@ -3710,13 +3710,13 @@ def _check_fluvius_sheet(
 ) -> None:
     """Assert this year's Fluvius tariff sheet can still be read, whole.
 
-    Without it the integration bills the ceiling each card prints, which for
-    Mega and Bolt is the 2023 one, and without its minimum contribution the
-    capacity floor falls back to the constant; nothing else would say the
-    reader broke. Reported as a tax row, so it files in the federal block's
-    thread and fails no pull request. A fetch that failed the way a later one
-    recovers from passes, as the Frank freshness rows do: the integration
-    retries it within hours, and a DNS blip on the runner is no broken reader.
+    Without it the integration bills an earlier year's ceiling and minimum
+    contribution, or where it holds no sheet the ceiling each card prints and
+    the constant floor; nothing else would say the reader broke. Reported as a
+    tax row, so it files in the federal block's thread and fails no pull
+    request. A fetch that failed the way a later one recovers from passes, as
+    the Frank freshness rows do: the integration retries it within hours, and
+    a DNS blip on the runner is no broken reader.
     """
     today = today or datetime.now(ZoneInfo("Europe/Brussels")).date()
     label = f"_federal: Fluvius {today.year} tariff sheet unreadable"
@@ -3728,12 +3728,14 @@ def _check_fluvius_sheet(
     if terms is None:
         detail = (
             "the maximumtarief could not be read off this year's Fluvius sheet, "
-            "so Flemish cards are billed with the ceiling they print"
+            "so Flemish cards are billed with the latest earlier sheet's, or the "
+            "one they print where that is higher or no earlier sheet is held"
         )
     elif terms.floor_kw is None:
         detail = (
             "the minimum contribution could not be read off this year's Fluvius "
-            "sheet, so the capacity floor falls back to VREG_CAPACITY_FLOOR_KW"
+            "sheet, so the capacity floor falls back to the latest earlier "
+            "sheet's, or to VREG_CAPACITY_FLOOR_KW where none is held"
         )
     else:
         return
@@ -4840,8 +4842,9 @@ def _check_network_sheets(
 
     A custom entry can take its whole network off its Fluvius area sheet,
     Brugel's sheet or its operator's CWaPE grid, and without the sheet it
-    bills the figures typed into it, with a log line in Home Assistant for
-    the only sign. One row per regulator says a sheet stopped reading; a
+    bills what the card archive kept of the month, else an earlier sheet it
+    holds, else the figures typed into it, with a log line in Home Assistant
+    for the only sign. One row per regulator says a sheet stopped reading; a
     fetch that failed the way a later one recovers from passes, as for the
     Fluvius ceiling.
 
@@ -4869,8 +4872,9 @@ def _check_network_sheets(
                 label,
                 False,
                 f"{reader}'s sheet could not be read ({'; '.join(unread)}), so a "
-                "custom entry taking its network from it bills the figures "
-                f"typed into it; see {module}",
+                "custom entry taking its network from it bills what the card "
+                "archive kept of the month, else an earlier sheet it holds, else "
+                f"the figures typed into it; see {module}",
                 kind="network",
             )
         elif passed:

@@ -598,7 +598,8 @@ operator's CWaPE grid with the transport grid, read for this year through the in
 readers (`read_area_terms`, `read_network_terms`, `read_listing` and `read_network`), which
 raise on a network error where the integration logs. A sheet that no longer reads files one row
 per regulator, `_network: <regulator> <year> network sheet unreadable`, naming each DSO left
-short: such an entry then bills the figures typed into it, with a log line for the only sign. A
+short: such an entry then bills what the card archive kept of the month, else an earlier sheet it
+holds, else the figures typed into it, with a log line for the only sign. A
 fetch that failed the way a later one recovers from passes, except Brugel's, whose reader answers
 any refusal or server error with no sheet; a 403 from the others is reported by `_check_refusals`
 below. A sheet that reads is compared field
