@@ -73,6 +73,9 @@ def on_page_site(page: str, href: str) -> str | None:
     """
     try:
         host = URL(page).raw_host
+        # urljoin raises on a bracket it cannot read as an IPv6 address, as
+        # an unfilled "[site:url]" is, and one such link would lose the page.
+        url = urljoin(page, href)
     except ValueError:
         return None
-    return on_hosts(urljoin(page, href), () if host is None else (host,))
+    return on_hosts(url, () if host is None else (host,))

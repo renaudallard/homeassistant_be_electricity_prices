@@ -104,7 +104,10 @@ async def test_an_aspiravi_card_off_its_site_is_neither_read_nor_probed(
         return f'<a class="btn" href="{url}"><span>Huidige tariefkaart</span></a>'
 
     crafted = link(f"{host}/wp-content/uploads/2026/12/900027_card.pdf")
-    stray = '<a href="https://xn--zz.example/brochure.pdf">brochure</a>'
+    stray = (
+        '<a href="https://xn--zz.example/brochure.pdf">brochure</a>'
+        '<a href="https://[site:url]/brochure.pdf">brochure</a>'
+    )
     monkeypatch.setattr(
         aspiravi, "fetch_text", AsyncMock(return_value=crafted + stray + link(real))
     )
@@ -142,6 +145,8 @@ def test_a_trevion_card_off_its_site_is_not_followed(host: str) -> None:
         ("//cards.example/b.pdf", None),
         ("http://www.cociter.be/b.pdf", None),
         ("https://WWW.COCITER.BE/b.pdf", "https://WWW.COCITER.BE/b.pdf"),
+        ("https://[site:url]/b.pdf", None),
+        ("//[/b.pdf", None),
     ],
 )
 def test_a_link_is_read_against_the_page_it_is_on(href: str, url: str | None) -> None:
