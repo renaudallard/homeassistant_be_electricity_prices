@@ -710,6 +710,10 @@
           "custom_professional": "Contrat professionnel : facturer l'accise fédérale et la cotisation énergie ci-dessus telles que saisies"
         }
       },
+      "compare_unread": {
+        "title": "Comparer un autre fournisseur",
+        "description": "L'enregistreur n'a pas répondu. Réessayez dans un instant."
+      },
       "compare_all_progress": {
         "title": "Calcul des alternatives"
       },

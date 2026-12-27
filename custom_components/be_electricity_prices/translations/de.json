@@ -710,6 +710,10 @@
           "custom_professional": "Geschäftsvertrag: Bundesverbrauchsteuer und Energiebeitrag oben wie eingegeben abrechnen"
         }
       },
+      "compare_unread": {
+        "title": "Anderen Lieferanten vergleichen",
+        "description": "Der Recorder hat nicht geantwortet. Bitte gleich erneut versuchen."
+      },
       "compare_all_progress": {
         "title": "Alternativen werden berechnet"
       },

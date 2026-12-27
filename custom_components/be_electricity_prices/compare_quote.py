@@ -72,6 +72,7 @@ from .const import (
     SOLAR_REGIME_NONE,
 )
 from .day_night import day_start_for
+from .energy_meters import _kwh_sensor_ids
 from .fees import (
     _annual_static_fees,
     _compensation_kva,
@@ -682,7 +683,7 @@ async def _annual_volume(
     Consumption only, deliberately. The injection leg looked like it wanted the
     same treatment and is harmed by it in both bands: refusing a short window
     discards a real feed-in measurement (and ``_solar_note`` reads the
-    resulting zero as "no injection sensor wired" while the same page prints
+    resulting zero as no feed-in recorded while the same page prints
     the YTD injected kWh), while scaling a longer one by a bare day count
     ignores that PV output is far more seasonal than consumption, which can
     over-credit enough to drive the compensation net to its zero clamp. That
@@ -720,9 +721,16 @@ def _volume_of(measured: MeasuredKwh, entry: ConfigEntry) -> _AnnualVolume:
             f"default {DEFAULT_ANNUAL_CONSUMPTION_KWH:.0f} kWh"
             f" - only {days} day{'' if days == 1 else 's'} of history",
         )
+    # One wired today, a pair with a half that records nothing, or a home
+    # without Home Assistant's recorder.
+    wired = any(_kwh_sensor_ids(entry, "consumption"))
     return _AnnualVolume(
         DEFAULT_ANNUAL_CONSUMPTION_KWH,
         0,
-        f"default {DEFAULT_ANNUAL_CONSUMPTION_KWH:.0f} kWh"
-        " - wire a kWh sensor for a measured estimate",
+        f"default {DEFAULT_ANNUAL_CONSUMPTION_KWH:.0f} kWh - "
+        + (
+            "no usable history from your kWh sensor"
+            if wired
+            else "wire a kWh sensor for a measured estimate"
+        ),
     )

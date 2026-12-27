@@ -190,6 +190,7 @@ async def test_a_quoted_card_is_weighted_on_the_installation_s_curve(
     assert _own_rlp_index_weights(entry) == _EVENING
 
 
+@pytest.mark.usefixtures("quiet_recorder")
 async def test_a_card_priced_without_its_curve_says_so(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -554,6 +555,7 @@ async def test_without_a_day_ahead_source_the_cause_is_the_source(
     assert row.day_ahead_missing and not row.profile_missing
 
 
+@pytest.mark.usefixtures("quiet_recorder")
 async def test_the_one_off_quote_says_once_that_there_is_no_day_ahead(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -611,6 +613,7 @@ async def test_the_one_off_quote_says_once_that_there_is_no_day_ahead(
     assert "your own contract's included" not in note
 
 
+@pytest.mark.usefixtures("quiet_recorder")
 async def test_a_key_typed_on_the_page_says_the_own_feed_in_stays_printed(
     hass: HomeAssistant, freezer: Any
 ) -> None:

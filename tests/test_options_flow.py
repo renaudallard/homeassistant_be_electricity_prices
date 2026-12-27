@@ -66,6 +66,8 @@ from tests import (
 )
 from tests.harness import MockConfigEntry
 
+pytestmark = pytest.mark.usefixtures("quiet_recorder")
+
 
 @pytest.fixture(autouse=True)
 def _bypass_setup() -> Iterator[MagicMock]:

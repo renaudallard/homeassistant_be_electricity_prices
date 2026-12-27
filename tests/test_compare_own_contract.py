@@ -23,6 +23,8 @@ from tests.test_options_flow import (
     _stub_snapshot,
 )
 
+pytestmark = pytest.mark.usefixtures("quiet_recorder")
+
 
 @pytest.mark.parametrize(
     "extra",

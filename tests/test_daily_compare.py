@@ -2112,6 +2112,7 @@ async def test_a_new_dialog_sweep_prices_the_cards_published_since_the_last_one(
     assert first != second
 
 
+@pytest.mark.usefixtures("quiet_recorder")
 async def test_the_page_and_the_ranking_resolve_a_target_on_its_own_dso_mode(
     hass: HomeAssistant, freezer: Any
 ) -> None:

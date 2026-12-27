@@ -58,9 +58,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .compare_engine import (
-    _SweepEngine,
-)
+from .compare_engine import MetersUnreadError, _SweepEngine
 from .compare_inputs import (
     _effective_regime,
     _kva,
@@ -208,6 +206,7 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
 
     _compare: dict[str, Any]
     _engine_obj: _SweepEngine | None = None
+    _unread_next_step: Callable[[], Awaitable[ConfigFlowResult]]
 
     @property
     def _engine(self) -> _SweepEngine:
@@ -612,7 +611,10 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_abort(reason="compare_done")
-        placeholders = await self._build_compare_placeholders()
+        try:
+            placeholders = await self._build_compare_placeholders()
+        except MetersUnreadError:
+            return self._ask_again(self.async_step_compare_result)
         if placeholders is None:
             return self.async_abort(reason="compare_all_entry_reloading")
         return self.async_show_form(
@@ -621,6 +623,21 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
             description_placeholders=placeholders,
             last_step=True,
         )
+
+    def _ask_again(
+        self, step: Callable[[], Awaitable[ConfigFlowResult]]
+    ) -> ConfigFlowResult:
+        """Say the recorder did not answer, and run ``step`` again on submit,
+        with every answer given on the way here kept."""
+        self._unread_next_step = step
+        return self.async_show_form(
+            step_id="compare_unread", data_schema=vol.Schema({}), last_step=False
+        )
+
+    async def async_step_compare_unread(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._unread_next_step()
 
 
 _YTD_FIELD = "with_ytd"

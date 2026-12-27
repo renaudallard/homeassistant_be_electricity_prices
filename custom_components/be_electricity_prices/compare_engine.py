@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -45,6 +45,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
+from . import energy_meters
 from .compare_household import _meters_rewired
 from .compare_inputs import (
     _candidate_label,
@@ -91,6 +92,10 @@ _LOGGER = logging.getLogger(__name__)
 _ONE_NIGHT = timedelta(hours=36)
 
 
+class MetersUnreadError(Exception):
+    """The recorder did not answer for a meter a page prices its year on."""
+
+
 class _SweepEngine(_YearMixin):
     """The pricing engine behind both comparison pages.
 
@@ -118,6 +123,29 @@ class _SweepEngine(_YearMixin):
         self.config_entry = config_entry
         self._compare = overrides
         self._quoted_months = {}
+
+    async def read_household(
+        self,
+        coord: Any,
+        *,
+        candidates: Sequence[tuple[str, str, bool]],
+        year_basis: bool = False,
+    ) -> _HouseholdQuote:
+        """The household of a page (``_resolve_household``), or
+        ``MetersUnreadError`` where the recorder did not answer for a meter.
+
+        A busy recorder answers with nothing, which quoted a home on the 3.500
+        kWh default with no feed-in and told it to wire the sensors it has.
+        Whoever reads the page can ask again in a moment. Without a recorder at
+        all that never helps, so the quote stands on the default.
+        """
+        with noting_failed_reads() as failed:
+            household = await self._resolve_household(
+                coord, candidates=candidates, year_basis=year_basis
+            )
+        if failed and energy_meters.recorder_loaded(self.hass):
+            raise MetersUnreadError
+        return household
 
     async def fill_ytd_column(
         self, sweep: dict[str, Any], coord: Any

@@ -32,7 +32,7 @@ import threading
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -149,6 +149,20 @@ def _recorder_as_loaded() -> Iterator[None]:
     from custom_components.be_electricity_prices import energy_meters
 
     with patch.object(energy_meters, "recorder_loaded", lambda _hass: True):
+        yield
+
+
+@pytest.fixture
+def quiet_recorder() -> Iterator[None]:
+    """A recorder that answers, and holds nothing for the meters.
+
+    The compare pages quote no year on a meter that could not be read, and a
+    Home Assistant that never loads the recorder fails every read. For tests of
+    those pages that stub the volumes above the recorder.
+    """
+    from custom_components.be_electricity_prices import energy_meters
+
+    with patch.object(energy_meters, "_query_rows", AsyncMock(return_value=[])):
         yield
 
 

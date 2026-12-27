@@ -596,8 +596,8 @@ class _HouseholdMixin:
             # Short of a full year, injection stays on the raw window sum.
             # Putting it through _annual_volume looked symmetric and is wrong in
             # both bands: below the floor it discards a real feed-in
-            # measurement, and _solar_note reads that zero as "no injection
-            # sensor wired" while the same page prints the YTD injected kWh;
+            # measurement, and _solar_note reads that zero as no feed-in
+            # recorded while the same page prints the YTD injected kWh;
             # above it, PV is far more seasonal than consumption, so a 365/days
             # factor on a spring window can over-credit enough to drive the
             # compensation net to its zero clamp and quote both sides at fees
@@ -711,7 +711,11 @@ class _HouseholdMixin:
                 if regime != SOLAR_REGIME_NONE and not volumes_typed
                 else "-"
             ),
-            "solar_note": _solar_note(regime, rolling_inj_kwh),
+            "solar_note": _solar_note(
+                regime,
+                rolling_inj_kwh,
+                wired=any(_kwh_sensor_ids(self.config_entry, "injection")),
+            ),
             "consumption_source": consumption_source,
             "card_note": "",
             "error": "",

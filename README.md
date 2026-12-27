@@ -1176,8 +1176,9 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   are left out where no entry of yours has fetched one and the daily ranking has
   not either. Quoted on itself your contract reads the same;
   if you switched to it this year, its months before the switch are priced like
-  an alternative's, or its figure is left out. Neither figure is shown while
-  Home Assistant's recorder does not answer for your meters. The yearly
+  an alternative's, or its figure is left out. While Home Assistant's recorder
+  does not answer for your meters, this page and the ranking below say so and
+  read them again when you submit, rather than quote a default year. The yearly
   bill is an indication of the order of magnitude and will not match
   your settlement: it holds today's tariffs for twelve months and
   assumes your past consumption repeats, neither of which is a

@@ -710,6 +710,10 @@
           "custom_professional": "[%key:component::be_electricity_prices::config::step::custom_tax::data::custom_professional%]"
         }
       },
+      "compare_unread": {
+        "title": "[%key:component::be_electricity_prices::options::step::compare::title%]",
+        "description": "[%key:component::be_electricity_prices::options::abort::monthly_peaks_unreadable%]"
+      },
       "compare_all_progress": {
         "title": "Pricing the alternatives"
       },

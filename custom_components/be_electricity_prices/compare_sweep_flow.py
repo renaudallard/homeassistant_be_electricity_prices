@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
@@ -42,7 +43,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .compare_engine import _SweepEngine, evict_sweep_rows
+from .compare_engine import MetersUnreadError, _SweepEngine, evict_sweep_rows
 from .compare_flow import _REFRESH_FIELD, _YTD_FIELD, _CompareStepsMixin
 from .compare_inputs import _candidate_label, _effective_regime
 from .compare_table import YTD_UNREAD, RankedRow, _ranking_basis, _ranking_table
@@ -179,10 +180,14 @@ class _SweepStepsMixin(_CompareStepsMixin):
             return await self.async_step_compare_api_key()
         return await self.async_step_compare_all_progress()
 
-    async def _ensure_household(self) -> str | None:
+    async def _ensure_household(
+        self, step: Callable[[], Awaitable[ConfigFlowResult]]
+    ) -> ConfigFlowResult | None:
         """Resolve the household half once, for whichever page needs it first.
 
-        Returns an abort reason, or None when the household is in hand.
+        Returns None when the household is in hand, or what to show instead:
+        the entry has no coordinator, or the recorder did not answer for a
+        meter and ``step``, which asked for the household, is to run again.
 
         The progress step used to be the only way in, so it owned this. A
         ranking served from the schedule skips that step entirely, which left
@@ -202,11 +207,14 @@ class _SweepStepsMixin(_CompareStepsMixin):
 
         coord = getattr(self.config_entry, "runtime_data", None)
         if not isinstance(coord, BePricesCoordinator):
-            return "compare_all_entry_reloading"
-        household = await self._engine._resolve_household(
-            coord,
-            candidates=sweep["candidates"],
-        )
+            return self.async_abort(reason="compare_all_entry_reloading")
+        try:
+            household = await self._engine.read_household(
+                coord,
+                candidates=sweep["candidates"],
+            )
+        except MetersUnreadError:
+            return self._ask_again(step)
         sweep["household"] = household
         # A stored ranking keeps the volume its own rows were priced on.
         sweep.setdefault(
@@ -231,9 +239,9 @@ class _SweepStepsMixin(_CompareStepsMixin):
         """
         sweep = self._sweep
         if "household" not in sweep:
-            reason = await self._ensure_household()
-            if reason is not None:
-                return self.async_abort(reason=reason)
+            stopped = await self._ensure_household(self.async_step_compare_all_progress)
+            if stopped is not None:
+                return stopped
             own = await self._engine._sweep_own_row(sweep["household"])
             if own is not None:
                 # Placed before the first candidate so the table has a
@@ -433,9 +441,9 @@ class _SweepStepsMixin(_CompareStepsMixin):
         from .coordinator import BePricesCoordinator
 
         if self._ytd_task is None:
-            reason = await self._ensure_household()
-            if reason is not None:
-                return self.async_abort(reason=reason)
+            stopped = await self._ensure_household(self.async_step_compare_all_ytd)
+            if stopped is not None:
+                return stopped
             # The same coordinator _ensure_household just resolved, for its
             # spot cache: the pass credits a spot-indexed feed-in off it.
             coord = getattr(self.config_entry, "runtime_data", None)

@@ -710,6 +710,10 @@
           "custom_professional": "Zakelijk contract: de federale accijns en energiebijdrage hierboven aanrekenen zoals ingevuld"
         }
       },
+      "compare_unread": {
+        "title": "Andere leverancier vergelijken",
+        "description": "De recorder antwoordde niet. Probeer het zo meteen opnieuw."
+      },
       "compare_all_progress": {
         "title": "Alternatieven berekenen"
       },

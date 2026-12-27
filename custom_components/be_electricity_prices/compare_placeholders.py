@@ -84,7 +84,7 @@ from .const import (
     METER_MONO,
     SOLAR_REGIME_INJECTION,
 )
-from .energy_meters import noting_failed_reads
+from .energy_meters import _kwh_sensor_ids, noting_failed_reads
 from .flow_contracts import _contract_kind
 from .markdown_text import escape_markdown
 from .providers import get as get_extractor
@@ -117,7 +117,8 @@ class _PlaceholdersMixin(OptionsFlow):
         yearly fees are yearly_fixed_fee + 12 * energy_fund + 12 *
         capacity (Flanders) + 12 * prosumer (Wallonia compensation +
         solar). Errors collapse to ``-`` so the page always renders.
-        ``None`` while the entry has no coordinator to quote from.
+        ``None`` while the entry has no coordinator to quote from, and
+        ``MetersUnreadError`` where the recorder did not answer for a meter.
         """
 
         from .coordinator import BePricesCoordinator
@@ -132,7 +133,7 @@ class _PlaceholdersMixin(OptionsFlow):
             return None
 
         meter = self._compare.get(CONF_METER, current.get(CONF_METER, METER_MONO))
-        hh = await self._engine._resolve_household(
+        hh = await self._engine.read_household(
             coord,
             candidates=[
                 (
@@ -557,7 +558,12 @@ class _PlaceholdersMixin(OptionsFlow):
         # Once each, as the caveats below: two sides on one supplier give the
         # same clause.
         placeholders["solar_note"] = _whatif_note(
-            _solar_note(regime, rolling_inj_kwh, list(dict.fromkeys(uncredited))),
+            _solar_note(
+                regime,
+                rolling_inj_kwh,
+                list(dict.fromkeys(uncredited)),
+                wired=any(_kwh_sensor_ids(self.config_entry, "injection")),
+            ),
             stored_regime=stored_regime,
             regime=regime,
             baseline_eur=baseline_annual,

@@ -710,6 +710,10 @@
           "custom_professional": "Business contract: bill the federal excise and energy contribution above as typed"
         }
       },
+      "compare_unread": {
+        "title": "Compare another supplier",
+        "description": "The recorder did not answer. Try again in a moment."
+      },
       "compare_all_progress": {
         "title": "Pricing the alternatives"
       },

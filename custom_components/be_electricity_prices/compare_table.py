@@ -170,7 +170,7 @@ _YTD_TAGS = {YTD_NO_CARD: "`NO CARD`", YTD_NO_INDEX: "`NO INDEX`"}
 # Said once, for the household's own year and the others alike.
 _YTD_NOT_READ = (
     "no year to date is shown, as Home Assistant's recorder did not answer for "
-    "your meters: try again later"
+    "your meters (it is busy, or not running)"
 )
 
 
@@ -884,23 +884,30 @@ def _uncredited_note(snapshot: Any, label: str) -> str:
 
 
 def _solar_note(
-    regime: str, rolling_inj_kwh: float, uncredited: Sequence[str] = ()
+    regime: str, rolling_inj_kwh: float, uncredited: Sequence[str] = (), *, wired: bool
 ) -> str:
     """One-line description of how solar is folded into the comparison.
 
     Renders into the result form's description placeholder. Empty for
     the no-solar case so the page doesn't show a misleading label.
     ``uncredited`` carries one clause per side whose injection could not
-    be priced, so the page never claims a credit it did not apply."""
+    be priced, so the page never claims a credit it did not apply. ``wired``
+    is whether the entry has an injection meter, which can have recorded
+    nothing: one wired today, or a home without Home Assistant's recorder."""
+    meter = (
+        "no feed-in read from your injection sensor"
+        if wired
+        else "no injection sensor wired"
+    )
     if regime == "compensation":
         if rolling_inj_kwh > 0:
             return f"compensation regime: meter netted (consumption -= {rolling_inj_kwh:.0f} kWh, surplus forfeited)"
-        return "compensation regime configured but no injection sensor wired - net = consumption"
+        return f"compensation regime configured but {meter} - net = consumption"
     if regime == "injection":
         if rolling_inj_kwh > 0:
             note = f"injection regime: {rolling_inj_kwh:.0f} kWh credited at each supplier's injection price"
             for reason in uncredited:
                 note += f" - {reason}"
             return note
-        return "injection regime configured but no injection sensor wired - no injection credit applied"
+        return f"injection regime configured but {meter} - no injection credit applied"
     return ""

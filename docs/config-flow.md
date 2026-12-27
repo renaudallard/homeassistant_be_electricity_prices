@@ -1096,9 +1096,10 @@ year lacks what any of them lacks: one billed on the card of the contract that c
 is said, and one short of a day or without a price leaves the year out. A year that cannot be
 made at all says a card is missing, as another contract's does.
 
-Neither year is shown where the recorder did not answer for a meter (`noting_failed_reads`),
-and the note says that once: an unanswered read reads as a meter that measured nothing, and
-put the household's year at 291,69 EUR of fees where it had cost 1186,95.
+Neither year is shown where the recorder did not answer for a meter while these were
+walked, or where none runs (`noting_failed_reads`), and the note says that once: an
+unanswered read reads as a meter that measured nothing, and put the household's year at
+291,69 EUR of fees where it had cost 1186,95.
 
 ### The ranking branch
 
@@ -1200,6 +1201,7 @@ rows.
 | `compare_meter` | `compare_flow.py` | Only for static targets; dynamic/TOU/TOU-Impact targets are forced to `METER_DYNAMIC` and skip the step (`const.py`) |
 | `compare_solar` | `compare_flow.py` | What-if solar regime via `_compare_solar_schema` (`flow_schemas_meters.py`), narrowed to the region by the shared `_regime_options` (`flow_schemas_meters.py`). Skipped for an entry with no solar. Reached from both exits of `compare_meter`, so a dynamic target gets it too |
 | `compare_api_key` | `compare_flow.py` | Shown when `_after_compare_meter` (`compare_flow.py`) finds the quote needs spot data the entry lacks: a spot-priced target (`SPOT_PRICED_CONTRACT_KINDS` - dynamic per slot, spot-monthly on the delivery month's mean), or (injection regime) a spot-indexed-injection contract on *either* side. Key used only for the quote, not saved. The step also carries the keyless box, which fetches the quote's day-ahead without a key, for that quote only. Not shown when the entry holds a key or the keyless setting (`spots_available`). Skippable like `injection_api_key`: a blank submission asks ENTSO-E nothing and goes straight on, since a quote is a one-off and every reader of the key falls back to the entry's own with `or` |
+| `compare_unread` | `compare_flow.py` | In place of `compare_result`, `compare_all_progress` or `compare_all_ytd` while the recorder does not answer for a wired meter (`MetersUnreadError`, raised by `read_household`, `compare_engine.py`). An empty form: submit runs that step again (`_ask_again`) with every answer given kept |
 | `compare_result` | `compare_flow.py` | Renders a side-by-side annual + YTD estimate via `_build_compare_placeholders` (`compare_placeholders.py`); submit aborts `compare_done`. Each side is priced on the spot its own energy shape bills. A dynamic leg is linear in the spot, so its year bills the year's prices weighted by what the household draws, which one or two days do not give: it is priced on the closed days of day-ahead held for the past year, each hour weighted by the household's own consumption in it (`_draw_year_spot`, `compare_inputs.py`, the rule `_credit_year` sets for export), once a full year of both is held, and on the mean of the fetched day-ahead window weighted by the household's hourly shape until then; its feed-in follows it onto the past year of export where one is held (`year_basis`, `_compare_injection_credit`). A spot-monthly leg is priced on the DELIVERY MONTH's mean, which is the flat rate it actually bills, held for the year. `{card_note}` says which of these each priced side holds (`_day_ahead_note`, `compare_table.py`). The ranking keeps the window for a dynamic row (`_resolve_household` without `year_basis`): its month-indexed rows are priced on the running month, and a year beside a month would set rows of one table on different prices. A static card's per-slot feed-in credit is quoted on the closed days of day-ahead the entry holds for the past year, each hour weighted by the household's own export in it (`_credit_year`, `compare_inputs.py`), the window the projection credits it on, once a full year of both is held; short of that it is left out, as the projection leaves it out, and the solar note names it, since the day-ahead window in front of the page moved a year of export by hundreds of euro from one day to the next. The daily ranking prices it the same way. The year-to-date rows are the ranking's (`_year_rows`): the own one as the `current_year_cost` sensor prices it, on the entry's own day-ahead, and the quoted one on its own card and index of each month (`quoted_year`, `compare_year.py`), or a dash with the reason in `{card_note}`. The page fetches a year of day-ahead only for a feed-in that follows the spot per slot (`_quoted_day_ahead`), never for a spot-priced side, whose year then has a figure only where the entry's own cache covers the window, as it does on an entry that is spot-priced itself |
 
 The quoted supplier's freshly fetched card is resolved through
@@ -1267,6 +1269,17 @@ does not print, built by `_card_caveats`), and so on; `_build_compare_placeholde
 populates every token so HA never renders a raw `{token}`. While the entry has no
 coordinator (mid-reload) it returns `None` and the step aborts with
 `compare_all_entry_reloading`, the reason the ranking already used.
+
+Both pages resolve the household through `read_household` (`compare_engine.py`), which
+raises `MetersUnreadError` where any read behind it failed: the volumes of the day, the
+hours a card with more than one rate is weighed on, either side of the meter. A busy
+recorder answers with nothing, which priced a home of 3.263 kWh on the 3.500 kWh default
+with no feed-in, 2.098 EUR a year for 996, and told it to wire the sensors it has. The
+`compare_unread` step says the recorder did not answer and asks again; the household is not
+kept, so a ranking stored overnight keeps its rows and its volume. The capacity peak is the
+coordinator's and is not read here. A Home Assistant that runs no recorder
+(`recorder_loaded`) would be asked for ever, so it is quoted on the default, and
+`{consumption_source}` and `{solar_note}` say that nothing was read from the wired sensors.
 
 No placeholder carries a slug: the meter the target is quoted on is said in the
 template's own words (the one picked on `compare_meter`, or the digital meter a
