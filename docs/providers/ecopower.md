@@ -473,9 +473,9 @@ VAT-exempt). Sets `current=None`, `factor`, `base`, and a diagnostic `formula` s
 | Transport | 0.0 (rolled into distribution) | 0.0 |
 | Tax overlay | federal excise + energy contribution + GSC+WKK renewables + energy fund, `vat_rate=0.06` | identical block, reused |
 | Injection shape | monthly indicative (`current`), blended with the SPP-indexed pair on the 2026-07+ cards | per quarter-hour `factor × spot + base` |
-| Prosumer / PV forfait | printed for a turning-back meter on the May to September 2026 cards (60 EUR/kVA/yr), not read | none |
+| Prosumer / PV forfait | printed for a turning-back meter on the May to November 2026 cards (60 EUR/kVA/yr), not read | none |
 
-The Groene burgerstroom cards of May to September 2026 print a supplier-side forfait for a
+The Groene burgerstroom cards of May to November 2026 print a supplier-side forfait for a
 turning-back meter, "Forfait terugdraaiende meter 60,0 euro/kVA/jaar". It is not read, so
 `supplier_prosumer_eur_per_kva_year` stays `None`: Flemish net metering is not modelled
 (`fees._compensation_kva` bills a prosumer fee in Wallonia only). Flanders digital meters
