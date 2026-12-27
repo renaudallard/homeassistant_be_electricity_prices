@@ -3376,13 +3376,15 @@ def _prosumer_entry_and_snapshots(hass: HomeAssistant) -> tuple[Any, Any, Any]:
 
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_compare_solar_whatif_reprices_both_sides(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any
 ) -> None:
     """Quoting a compensation entry on the injection tariff has to move
     three things at once: the Walloon prosumer fee stops being billed, the
     meter stops netting, and the injected kWh start earning a credit. The
     regime reaches those through entry.data, so a picker that only changed
     a local variable would leave every euro exactly where it was."""
+    # On 1 January no day of the year is over and both years to date read "-".
+    freezer.move_to("2026-06-15 12:00:00+02:00")
     entry, current_snap, other_snap = _prosumer_entry_and_snapshots(hass)
     entry.runtime_data = _real_coordinator(hass, entry, current_snap)
 
