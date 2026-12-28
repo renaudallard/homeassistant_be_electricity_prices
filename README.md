@@ -1888,7 +1888,8 @@ card of the day you signed or started on where it is read by the day (Bolt,
 EnergyVision and Mega), **and today's and tomorrow's** ENTSO-E prices again,
 for every loaded entry or only the one `entry_id` names. A month stays billed on
 the card held for it until the new one is read. With the card archive box off
-only your supplier is asked, so a card the archive gave may stay as it is. Handy
+only your supplier is asked, so a card the archive gave, or one kept with
+Luminus's campaign for new customers, may stay as it is. Handy
 after a tariff card update or to clear a transient fetch error without waiting
 for the next hourly tick. Only an administrator can call it, as with the backfill below; an
 automation can too.
@@ -2969,6 +2970,11 @@ card does not state is the last one read while the box was on, or else 6%
 for a household and 21% on a professional contract, and a card published as
 page images
 (Ecofix's) has no prices, since the archive's reading of it is the only one.
+The card the entry holds as a month ends is then kept as that month's before the
+next one takes its place, for a year while you stay on that contract, or for as
+long as it is the card you signed on: a supplier that keeps no past cards, such
+as Dots or Bolt for its variable range, serves it no more. One that does keep
+them is asked for the month where the card was last read before its last day.
 A row
 holds what the extractor of that day parsed, and the day after a parser
 change every row is re-parsed from the texts the archive kept, so a fix

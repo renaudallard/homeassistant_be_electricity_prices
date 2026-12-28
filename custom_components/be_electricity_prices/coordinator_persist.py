@@ -76,7 +76,11 @@ from .signing_card import restore_signing_rows, signing_rows_to_store
 from .signing_month import _tariff_card_month
 from .snapshot_codec import _MigratingStore, _snapshot_from_dict, _snapshot_to_dict
 from .snapshot_feed_in import reference_rows_to_store, restore_reference_rows
-from .snapshot_month_rows import monthly_rows_to_store, restore_monthly_rows
+from .snapshot_month_rows import (
+    held_months,
+    monthly_rows_to_store,
+    restore_monthly_rows,
+)
 from .snapshot_resolve import reads_network_sheet
 from .spot_stats import spots_available
 from .vat_rates import held_table as held_vat_table
@@ -528,13 +532,17 @@ class _PersistMixin:
         as the month cache holds it, back to the card printing the cost beside
         its energy row (``green_cost_months``): ``_cohort_legs`` reads them on
         every tick, inside setup too, for the same reason as the signing month.
+        So are the cards held as their months ended (``held_months``).
         """
         months = self._year_months(today)
         signing = _tariff_card_month(self.entry)
         if signing is not None and signing not in months:
             months.append(signing)
-        for month in green_cost_months(
-            self.hass, *self._supplier_tuple, signing, date(today.year, 1, 1)
+        for month in (
+            *green_cost_months(
+                self.hass, *self._supplier_tuple, signing, date(today.year, 1, 1)
+            ),
+            *held_months(self.hass, *self._supplier_tuple, today),
         ):
             if month not in months:
                 months.append(month)
@@ -691,8 +699,8 @@ class _PersistMixin:
         self._prune_historical_spots()
         # The archived cards each past month is billed with. Written under
         # the tuple guard above like everything else, and only for the
-        # calendar year so far plus the signing month, so the blob does not
-        # grow past a year of them (about 5 KB apiece).
+        # months _persisted_months names, so the blob does not grow far past a
+        # year of them (about 5 KB apiece).
         months = self._persisted_months(dt_util.now().date())
         monthly_cards = monthly_rows_to_store(self.hass, *self._supplier_tuple, months)
         if monthly_cards:

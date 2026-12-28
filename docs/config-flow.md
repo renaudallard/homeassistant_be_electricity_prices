@@ -1178,7 +1178,8 @@ that cannot be read, and the VAT, excise, energy fund and network figures it kee
 Those are the only calls the integration makes to GitHub. `_archive_allowed`
 (`snapshot_months.py`) reads it, and a caller with no entry in hand keeps the
 default. Those months are then priced on the current card, as they were before
-the archive existed. The last box,
+the archive existed, but for one whose card the entry held as it ended
+(`_file_ended_card`, `coordinator_snapshot.py`). The last box,
 `CONF_EV_HOME_CHARGING_RATE` (default off), creates the
 `ev_home_charging_rate` sensor and is the only thing that lets the entry
 contact creg.be: the tick fetches the CREG's file only for an entry that

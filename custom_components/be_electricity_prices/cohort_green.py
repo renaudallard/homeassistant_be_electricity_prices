@@ -95,7 +95,7 @@ async def _green_cost_card(
     while month > start:
         month = month_before(month)
         if not _month_card_retrievable(
-            extractor, contract, region, month, today, entry
+            hass, extractor, contract, region, month, today, entry
         ):
             continue
         if unread is not None and not month_card_cached(

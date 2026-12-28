@@ -5917,7 +5917,7 @@ async def test_a_month_no_archive_covers_is_asked_of_neither(
         )
         assert (
             snapshot_months._month_card_retrievable(
-                extractor, contract, "flanders", month, today, None
+                hass, extractor, contract, "flanders", month, today, None
             )
             is may
         )

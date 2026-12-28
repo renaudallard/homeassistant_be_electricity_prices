@@ -318,6 +318,9 @@ class BePricesCoordinator(
         self._snapshot_registers: RegisterSource | None = None
         self._snapshot_fetched_at: datetime | None = None
         self._snapshot_read_on: str | None = None
+        # The card last filed under its month once that was over, and the month
+        # (_file_ended_card).
+        self._filed_card: tuple[str, SupplierSnapshot] | None = None
         self._snapshot_probe_key: str | None = None
         # Which schema the snapshot in hand was parsed under, and what
         # _save_persistent stamps back. Only a replayed blob ever moves it off

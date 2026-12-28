@@ -916,8 +916,8 @@ def next_card_not_out(
 
 
 # Who gave a month's row: the project's archive, the archive on a card an older
-# parser had read, or the supplier.
-ARCHIVE, OLDER, SUPPLIER = "archive", "older", "supplier"
+# parser had read, the supplier, or an entry that held it as its month ended.
+ARCHIVE, OLDER, SUPPLIER, HELD = "archive", "older", "supplier", "held"
 
 
 class RowSource(NamedTuple):

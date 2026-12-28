@@ -65,7 +65,8 @@ from .snapshot_codec import (
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_from_dict,
 )
-from .snapshot_months import ArchivedCard
+from .snapshot_month_rows import file_held_card
+from .snapshot_months import ArchivedCard, _archive_allowed
 from .snapshot_resolve import _resolve_snapshot, entry_analog_surcharge, sheet_network
 from .snapshot_stand_ins import (
     card_for_unreadable_month,
@@ -194,6 +195,7 @@ class _SnapshotMixin:
     _snapshot_registers: RegisterSource | None
     _snapshot_fetched_at: datetime | None
     _snapshot_read_on: str | None
+    _filed_card: tuple[str, SupplierSnapshot] | None
     _snapshot_probe_key: str | None
     _snapshot_schema_version: int
     _stale_snapshot: dict[str, Any] | None
@@ -498,10 +500,18 @@ class _SnapshotMixin:
         archive walks every supplier daily: its newest row stands in when it
         is a better one than the card held (``_newer_card``), whether or not
         the fetch failed.
+
+        The card in hand is filed under its month once that is over, before
+        the next one takes its place, and so is one the supplier corrects late.
         """
         self._archive_asked = False
         self._card_fetched = False
+        held = self._snapshot_raw, self._card_read_on()
+        self._file_ended_card(*held)
         await self._refresh_from_supplier()
+        # Midnight may have passed since.
+        self._file_ended_card(*held)
+        self._file_ended_card(self._snapshot_raw, self._card_read_on())
         if (
             not self._archive_asked
             and self._snapshot is not None
@@ -510,6 +520,41 @@ class _SnapshotMixin:
             await self._serve_archived_card(
                 self._last_error or "it still serves a card that has ended"
             )
+
+    def _file_ended_card(self, card: SupplierSnapshot | None, read_on: str) -> None:
+        """File ``card`` as its month's own once that month is over.
+
+        A supplier with no past cards serves it no more once the next is up,
+        and with the archive switched off a contract signed on it moved to the
+        next month's formula. With it on, the archive has the card.
+
+        The month is the one the card ends in, or for a card that names none
+        the last it was in force in. Ecopower's name the month their index
+        settled instead, and its site keeps them. Only a card the supplier gave
+        this entry, never the archive's stand-in or its reading of an image.
+        """
+        if (
+            card is None
+            or not read_on
+            or _archive_allowed(self.entry)
+            or self._shared_key() != self._supplier_tuple
+        ):
+            return
+        ends = card_valid_until(card.valid_until, card.publication_label)
+        if ends is None and iso_month(card.publication_label) is not None:
+            return
+        month = read_on[:7] if ends is None else f"{ends:%Y-%m}"
+        filed = self._filed_card
+        if month >= f"{dt_util.now():%Y-%m}" or filed == (month, card):
+            return
+        file_held_card(
+            self.hass,
+            (*self._supplier_tuple, month),
+            card,
+            read_on,
+            corrected=filed is not None and filed[0] == month,
+        )
+        self._filed_card = (month, card)
 
     async def _refresh_from_supplier(self) -> None:
         """Run a cheap probe; only refetch the full PDF when it says so.

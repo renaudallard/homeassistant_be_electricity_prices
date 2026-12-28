@@ -86,6 +86,7 @@ machinery.
 | `tests/test_dats24_transferred.py` | DATS 24's withdrawn product for the households EnergyVision took over: setup and its refused signing months, a kept entry, the signing card, the network after the last card |
 | `tests/test_dots.py` | Dots Energy extractor |
 | `tests/test_early_card.py` | A card put up before its month (`snapshot_store._not_begun`): the running month's own card from the supplier's archive stands in, else the card held until midnight, else the early card; ISO titles read, a held card of a month not begun keeps nothing back |
+| `tests/test_held_card.py` | With the card archive switched off, the card an entry held as its month ended, filed as that month's (`_SnapshotMixin._file_ended_card`, `file_held_card`): which month, what is never filed, a correction, a restart, and the answers that take its place |
 | `tests/test_ebem.py` | EBEM extractor |
 | `tests/test_energy_rate.py` | The energy_rate action (`energy_rate.py`): each register's price per month on its own card or the card in hand, a dynamic or month-indexed time-of-use month weighted on the load profile per register, each year on its own curve, the last closed month's spot or index for the hours and months still to come, which a broken card of that month does not fail, `provisional` and `stand_in_card` (the running month's until its card is out, not a price locked at signing), the months it refuses or cannot price, and a profile read without loading it into the entry |
 | `tests/test_ecofix.py` | Ecofix extractor |

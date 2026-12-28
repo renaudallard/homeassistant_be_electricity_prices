@@ -408,7 +408,7 @@ async def _cohort_legs(
         else getattr(month_snapshot.energy, "index_realised", None)
     )
     if start < this_month and _month_card_retrievable(
-        extractor, contract, region, start, now.date(), entry
+        hass, extractor, contract, region, start, now.date(), entry
     ):
         # The card of the day signed on or by, where the month had more than
         # one; the month's own otherwise.
@@ -728,11 +728,9 @@ async def signing_month_snapshot(
     between March and September 2026, so reading it off today's card credits a
     March cohort 200 EUR where its own card promised 300.
 
-    The current snapshot comes back unchanged where there is nothing to
-    retrieve: a contract that is not the entry's own, no cohort month, a
-    cohort month inside the running month, or a month no archive can hold
-    (a supplier that keeps none, before the repository's first month).
-    Identity in those cases, so a caller can use the result unconditionally.
+    The current snapshot itself comes back where there is nothing to retrieve:
+    a contract that is not the entry's own, no cohort month, one inside the
+    running month, or one no card is held for and no archive can hold.
 
     The own-contract gate is the same one :func:`_cohort_legs` opens with, and
     for a sharper reason here. The compare sweep walks the year-to-date engine
@@ -749,7 +747,9 @@ async def signing_month_snapshot(
         or start is None
         # The current card IS the signing-month card.
         or start >= today.replace(day=1)
-        or not _month_card_retrievable(extractor, contract, region, start, today, entry)
+        or not _month_card_retrievable(
+            hass, extractor, contract, region, start, today, entry
+        )
     ):
         return _signed_as(current_snapshot, entry)
     resolved = await signing_day_card(

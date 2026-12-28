@@ -444,7 +444,9 @@ def billed_signing_card(
     today = dt_util.now().date()
     if month_card_cached(
         hass, extractor.id, contract, region, start, entry
-    ) or not _month_card_retrievable(extractor, contract, region, start, today, entry):
+    ) or not _month_card_retrievable(
+        hass, extractor, contract, region, start, today, entry
+    ):
         return current
     return None
 

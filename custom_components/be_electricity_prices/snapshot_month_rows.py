@@ -34,33 +34,86 @@ spares every restart a download and a parse per elapsed month.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .providers.base import SupplierSnapshot
 from .snapshot_codec import (
+    _DEGRADED_MIN_SCHEMA_VERSION,
     _SNAPSHOT_SCHEMA_VERSION,
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
 from .snapshot_store import (
     ARCHIVE,
+    HELD,
     MONTH_ROW_RECALLED,
     OLDER,
     SUPPLIER,
     RowSource,
     _asked_while_it_ran,
+    _belgian_close,
+    _bump_tuple_generation,
     _monthly_fetched_at,
     _monthly_snapshots,
     _monthly_sources,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def file_held_card(
+    hass: HomeAssistant,
+    key: tuple[str, str, str, str],
+    card: SupplierSnapshot,
+    read_on: str,
+    *,
+    corrected: bool,
+) -> None:
+    """File the card an entry held as month ``key`` ended, as parsed, as that
+    month's, where the cache has none for it.
+
+    It is asked for daily, like any row that may still change, so the
+    supplier's or the archive's own answer takes its place. It takes nobody's:
+    only a ``corrected`` card, which the supplier put up once the month was
+    over, replaces one filed before it, along with the answer of a read still
+    under way. One last read (``read_on``) before the month's last day may have
+    been replaced since, and the supplier is asked for the month at once.
+    """
+    cache = _monthly_snapshots(hass)
+    sources = _monthly_sources(hass)
+    gave = sources.get(key, RowSource()).giver
+    if cache.get(key) is not None and not (corrected and gave == HELD):
+        return
+    cache[key] = replace(card, provisional=True)
+    if f"{date.fromisoformat(read_on) + timedelta(days=1):%Y-%m}" <= key[3]:
+        stamp = MONTH_ROW_RECALLED
+    else:
+        now = dt_util.utcnow()
+        # Home Assistant's month may turn before Belgium's.
+        stamp = _belgian_close(now, date.fromisoformat(f"{key[3]}-01")) or now
+    _monthly_fetched_at(hass)[key] = stamp
+    sources[key] = RowSource(HELD, asked=False)
+    _bump_tuple_generation(hass, key)
+
+
+def held_months(
+    hass: HomeAssistant, supplier: str, contract: str, region: str, today: date
+) -> Iterator[date]:
+    """The months of the last year whose card in the cache is one an entry
+    held (``file_held_card``). No one may serve it again, so the store keeps it
+    past the calendar year it writes otherwise."""
+    for key, source in _monthly_sources(hass).items():
+        if key[:3] == (supplier, contract, region) and source.giver == HELD:
+            month = date.fromisoformat(f"{key[3]}-01")
+            if month >= date(today.year - 1, today.month, 1):
+                yield month
 
 
 def monthly_rows_to_store(
@@ -97,9 +150,9 @@ def monthly_rows_to_store(
     publishing in arrears turns "not out yet" into a real card days later, so
     the month is asked again a day after it, as in memory.
 
-    ``months`` bounds the write to the calendar year so far plus the signing
-    month, so a blob does not accumulate every month an entry has ever
-    walked (about 5 KB per row).
+    ``months`` bounds the write to the calendar year so far, the signing month
+    and the last year's months held as they ended, so a blob does not
+    accumulate every month an entry has ever walked (about 5 KB per row).
     """
     today = dt_util.now().date()
     running = (today.year, today.month)
@@ -169,8 +222,9 @@ def restore_monthly_rows(
     dropped rather than migrated, the same healing gate the live snapshot
     uses, so a parser fix reaches these months as soon as
     ``_SNAPSHOT_SCHEMA_VERSION`` moves, and so is a marker for a month that had
-    no card, which such a fix can find. And a row for what is now the running
-    month is dropped too: the file may be older than the clock is, and the
+    no card, which such a fix can find. The card an entry held as its month ended
+    stays, since nobody else may have it, and is asked for again. And a row for
+    what is now the running month is dropped too: the file may be older than the clock is, and the
     running month's card must be re-asked whatever the disk says. A row
     written as provisional comes back provisional, with the time it was
     cached, so the month cache asks for it again on its TTL. A marker does the
@@ -217,8 +271,13 @@ def restore_monthly_rows(
                 or stamp <= held_at
             ):
                 continue
+            oldest = (
+                _DEGRADED_MIN_SCHEMA_VERSION
+                if data.get("_giver") == HELD
+                else _SNAPSHOT_SCHEMA_VERSION
+            )
             try:
-                snap = _snapshot_from_dict(data)
+                snap = _snapshot_from_dict(data, min_schema_version=oldest)
             except (KeyError, ValueError, TypeError) as err:
                 _LOGGER.debug("discarding stored archive row %s: %s", month_id, err)
                 continue
@@ -227,10 +286,12 @@ def restore_monthly_rows(
             if data.get("_provisional") is True:
                 snap = replace(snap, provisional=True)
             cache[cache_key] = snap
+            if data.get("_schema_version") != _SNAPSHOT_SCHEMA_VERSION:
+                stamp = MONTH_ROW_RECALLED
             stamped[cache_key] = stamp or dt_util.utcnow()
         giver = data.get("_giver")
         _monthly_sources(hass)[cache_key] = RowSource(
-            giver if giver in (OLDER, SUPPLIER) else ARCHIVE,
+            giver if giver in (OLDER, SUPPLIER, HELD) else ARCHIVE,
             data.get("_archive_skipped") is not True,
         )
         restored += 1

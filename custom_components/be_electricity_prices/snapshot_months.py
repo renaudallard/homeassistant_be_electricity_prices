@@ -96,6 +96,7 @@ from .snapshot_store import (
     _MONTHLY_FAILURE_TTL,
     _MONTHLY_PROVISIONAL_TTL,
     ARCHIVE,
+    HELD,
     MONTH_ROW_RECALLED,
     OLDER,
     SUPPLIER,
@@ -428,6 +429,7 @@ def _card_archive_may_hold(
 
 
 def _month_card_retrievable(
+    hass: HomeAssistant,
     extractor: SupplierExtractor,
     contract: str,
     region: str,
@@ -435,15 +437,13 @@ def _month_card_retrievable(
     today: date,
     entry: ConfigEntry | None,
 ) -> bool:
-    """Whether ``_snapshot_for_month`` may find the month's own card rather
-    than hand back the current one as its proxy: from the supplier's archive
-    where it covers the contract and the month, or from the repository's,
-    which holds every supplier's cards from ``CARD_ARCHIVE_FIRST_MONTH``
-    whether or not the supplier keeps one."""
-    return extractor.month_fetcher(
-        contract, region, year_month
-    ) is not None or _card_archive_may_hold(
-        extractor, contract, region, year_month, today, entry
+    """Whether ``_snapshot_for_month`` may find the month's own card rather than
+    hand back the current one as its proxy: in the supplier's archive or the
+    repository's, which has all from ``CARD_ARCHIVE_FIRST_MONTH``, or held already."""
+    return (
+        extractor.month_fetcher(contract, region, year_month) is not None
+        or _card_archive_may_hold(extractor, contract, region, year_month, today, entry)
+        or _month_held(hass, extractor.id, contract, region, year_month)[1] is not None
     )
 
 
@@ -877,12 +877,13 @@ async def _month_row(
         # campaign for new customers, and was downloaded again on each day
         # without it. But the supplier is asked for its own card again when the
         # refresh action wants it, or while an entry kept from the archive has
-        # it to settle. Such an entry also asks it for one an older parser
-        # read, but not where months are settled in place (``settle_month``).
-        if gave == SUPPLIER:
-            again = held_at == MONTH_ROW_RECALLED or (kept_off and waits)
-        else:
-            again = kept_off and gave == OLDER and extractor.settle_month is None
+        # it to settle. Such an entry also asks it for one an older parser read or an
+        # entry held; where months settle in place, for one held without a campaign.
+        campaign = gave == HELD and kept and kept.welcome_credit_new_customers
+        recalled = held_at == MONTH_ROW_RECALLED and gave in (SUPPLIER, HELD)
+        again = (recalled and not campaign) or (kept_off and waits and gave == SUPPLIER)
+        if gave in (OLDER, HELD) and extractor.settle_month is None:
+            again = kept_off
         unheard = (archive_failed or kept_off) and not again
         giver = gave
         if archived is not None:
@@ -923,7 +924,7 @@ async def _month_row(
                     # may settle in place below. Until it has, it is asked for
                     # again: a card can be taken down for some days.
                     taken_down = kept.provisional
-                    waiting = gave == OLDER or extractor.settle_month is None
+                    waiting = gave in (OLDER, HELD) or extractor.settle_month is None
                     snap = replace(kept, provisional=kept.provisional and waiting)
             except Exception as err:  # per-month fetch must never break the year loop
                 _LOGGER.debug(
