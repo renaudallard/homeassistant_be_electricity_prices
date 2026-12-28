@@ -77,6 +77,7 @@ machinery.
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
 | `tests/test_bolt_sheets.py` | Bolt's Online cards of January 2027, printed on sheets (`_bolt_sheets.py`): both cards' figures, the refusal in Wallonia and Brussels and of a card that does not add up or prints a price, a levy or a network figure the reader does not take, the leg each settlement bills, and Plenty Online read beside the Online card of its own day |
+| `tests/test_bolt_quarter.py` | `scripts/bolt_quarter.py`, the indices of a quarter no Bolt card prints: the third quarter of 2026 reproducing the October card's table from the published workbooks and day-ahead, a source that fails or is short, which card asks for it, and an installation taking the settled row, on Synergrid's curves by quarter-hour (`tests/fixtures/bolt_quarter_curves_2026_q3.json`) |
 | `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
 | `tests/test_cociter.py` | Cociter extractor |
 | `tests/test_custom.py` | Expert custom-formula supplier: its config flow, snapshot build and pricing |
@@ -650,7 +651,8 @@ their energy settled at for a closed month, which the archive keeps as the energ
 `index_realised`, so the newest closed month with such rows (the month just closed, or the one
 before it in the first days of a month) is averaged from energy-charts, or SMARD where energy-charts
 fails or covers under 90% of its hours, and each value has to lie within a factor 2 of that plain
-mean. The archive's 1637 values of January 2024 to October 2026 lay between 0,79 and 1,30 of it,
+mean. A row the archive job worked out from the day-ahead itself (`_worked_out`) is left out. The
+archive's 1637 values of January 2024 to October 2026 lay between 0,79 and 1,30 of it,
 forward-indexed and RLP-weighted ones included; the feed-in legs are left out, their SPP-weighted
 index falling to 0,25 of the plain mean in May 2025. Every card off says the prices are on another
 scale, one alone that its card was misread. On 15 November 2026 the 80 October rows passed, and
@@ -1370,7 +1372,8 @@ answer: it walks the same registry, fetches every (supplier, contract, region) c
 `<out>/cards/<supplier>/<contract>/<region>/<YYYY-MM>.json` (`scripts/archive_cards.py`). The
 dict is `_snapshot_to_dict`, the same codec the integration's own Store uses for a month row,
 round-tripped through Home Assistant's JSON encoder so the file holds exactly the types
-`_snapshot_from_dict` reads back, plus `_seen_on` and `_sources`. The run happens daily against
+`_snapshot_from_dict` reads back, plus `_seen_on`, `_sources` and, on a row settled on indices no card
+printed, `_worked_out`. The run happens daily against
 the `be_price_cards` repository (see `archive_cards.yml` below) and the month cache reads the result first for
 any closed month, before the supplier's own archive (`snapshot_months._archived_card_from_github`,
 see [coordinator.md](coordinator.md)).
@@ -1806,6 +1809,17 @@ asking it again every run is for nothing. TotalEnergies' archive covers each pro
 card it kept and the parser reads (`archive_covers`), so its older rows settle on the copies of the next cards. A row the supplier hands
 back as it was (Luminus on a next card naming another month) is left alone and counted
 `unchanged`, not `settled`.
+
+Bolt's cards of January 2027 print no table of the quarter's indices, so nothing on them settles
+October to December 2026. The same pass works the indices out from the day-ahead and Synergrid's
+profiles (`_WorkedOut`, `scripts/bolt_quarter.py`,
+[providers/bolt.md](providers/bolt.md#a-quarter-no-card-prints)), once a run and only for a row
+whose product already shows a card of the next quarter without a table. The row says
+`_worked_out`, which every installation ignores. A download that failed or is short prints one line
+and leaves the rows for the next run; it is no failure of Bolt's. Such a row is asked for as long as
+the next quarter runs, so a card that does print the table settles it over and drops the key, and a
+replay keeps both the figures and the key.
+
 September 2026 was the first month the archive held live
 for every supplier, and Eneco, EBEM, Mega and Trevion were billed on those rows until this. The branch thus mirrors the supplier
 archives: insurance against a supplier dropping its own, and a cheap read for
@@ -1834,8 +1848,8 @@ supplier's; it files no issues, the live check already does that.
 label, the shared-page attribution, the no-op repeat run, the digest-keyed render skip and PDF
 retention, the replay on a parser change (and only then), the rows a replay must leave alone, a
 reader that changed variant getting its kept PDF back, the retry split, the skip rules, the
-backfill's absent and provisional months, the settlement of a month held live, the retention and
-the exit code.
+backfill's absent and provisional months, the settlement of a month held live, a Bolt quarter worked
+out where its next card prints no indices, the retention and the exit code.
 
 ## GitHub workflows
 

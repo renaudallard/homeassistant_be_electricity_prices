@@ -2807,7 +2807,9 @@ three ids the integration uses, which are the directory names under
    for one mirrored from the supplier's archive, or replaced by the settled
    copy from that archive once a month-indexed card's month had closed; a
    row settled in place, at Luminus, TotalEnergies, Bolt and on the social
-   tariff, keeps the one it had)
+   tariff, keeps the one it had), `_worked_out` on a Bolt row settled on
+   indices the archive worked out because Bolt's next card prints none (the
+   quarter they are of, `Q4 2026`)
    and `_sources`: every
    page or document the parse read, each with its text file under
    `texts/` and, for a PDF, the digest of the file.
@@ -2888,8 +2890,13 @@ card after the month: the live one while that month runs, and the copy kept
 beside it after, so a month the daily run missed still settles. Bolt's variable cards are settled in place
 too, a quarter at a time: a closed quarter's months move to the indices the
 next quarter's card prints, one per meter register and Impact band. The first cards of
-January 2027 print none, so October to December 2026 keep their printed rates
-unless a day-ahead source prices them. The feed-in
+January 2027 print none, so the daily run works the indices of October to
+December 2026 out from the published day-ahead prices and load and solar
+profiles, once the quarter has closed and your product's January card is out: to
+the digit what Bolt printed for July to September 2026, while the feed-in of a
+quarter the clock changes in may come out about 0,1 c€/kWh low. With this box
+off and no day-ahead source those months stay on the rates their card prints, or
+on today's card where none was kept. The feed-in
 on the social tariff settles in place as well, Engie's by the month and
 Luminus's by the quarter. Ecofix's
 Flexy cards print the formula at an earlier month's index, one to three months

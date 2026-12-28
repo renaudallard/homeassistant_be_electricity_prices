@@ -92,7 +92,10 @@ index, and Bolt's variable cards, which no archive addresses by month)
 keeps the row it holds and has only its month-indexed rates, or Bolt's a
 quarter at a time, re-priced on the index the next card names, written
 even while one leg still waits on its index; a
-replay puts that index back on the re-parsed card (``settled_as``). So does
+replay puts that index back on the re-parsed card (``settled_as``). Where
+Bolt's next card prints no index table, the quarter's indices are worked out
+from the day-ahead (``bolt_quarter.py``) and the row says so in
+``_worked_out``, until a card that prints them settles it over. So does
 the replay of a month settled on a source apart from its own card, Elegant's
 index series, which it does not ask again (``settling_as``), keeping the
 sources the row settled on.
@@ -142,6 +145,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 # scripts/ is not a package; the line above puts it on sys.path so the card
 # month is read by the same function the live check's freshness gate uses,
 # and the render cache is the one the live check reads too.
+import bolt_quarter  # type: ignore[import-not-found]  # noqa: E402
 from card_texts import (  # type: ignore[import-not-found]  # noqa: E402
     StoredTexts,
     digest_of,
@@ -236,6 +240,9 @@ _CARD_TIMEOUT_S = 300
 # Keys the daily run rewrites; two files that differ only here hold the
 # same card and the older one is kept.
 _VOLATILE_KEYS = ("_cached_at", "_seen_on")
+# On a row settled on indices this job worked out and no card printed
+# (bolt_quarter.py), the quarter they are of.
+_WORKED_OUT = "_worked_out"
 # The digest of the parser sources the archive was last replayed with.
 _PARSER_STAMP = "parser.txt"
 # How far a replay stopped at its deadline got, for the next one to resume
@@ -1147,6 +1154,7 @@ def _write_card(
     now: datetime,
     via: str,
     seen_on: date | None = None,
+    worked_out: str | None = None,
 ) -> bool:
     """Write the card's month file; True when the file changed.
 
@@ -1157,6 +1165,8 @@ def _write_card(
     path produced it, ``live`` (today's card, filed by its label) or
     ``archive`` (the supplier's own archive, filed by the month asked for).
     A replay passes the day the row was first captured as ``seen_on``.
+    ``worked_out`` names the quarter of a row settled on indices worked out
+    rather than printed (``_WORKED_OUT``).
 
     A card read off its pixels is marked on the SOURCE that names it, by
     ``_source_entry``, not on the row: a row can read two documents and only
@@ -1174,6 +1184,8 @@ def _write_card(
     card["_seen_on"] = today.isoformat()
     card["_sources"] = sources
     card["_via"] = via
+    if worked_out is not None:
+        card[_WORKED_OUT] = worked_out
     path = out / _ROWS / supplier / contract / region / f"{month_id}.json"
     existing = _read_row(path)
     if _same_card(existing, card):
@@ -1973,6 +1985,50 @@ async def _settle_held(
     return await settle(session, contract, region, first, snap)
 
 
+@dataclass
+class _WorkedOut:
+    """What the closed quarters settled at, each worked out once a run, or
+    None where it could not be, which leaves its rows for the next run."""
+
+    session: Any
+    sleep: Callable[[float], Any]
+    held: dict[date, bolt_quarter.QuarterIndices | None] = field(default_factory=dict)
+
+    async def settled(
+        self, contract: str, region: str, month: date, snap: SupplierSnapshot
+    ) -> SupplierSnapshot | None:
+        """``snap``, a month its next card settles nothing of, on its quarter's
+        indices where that card prints none, else None."""
+        try:
+            if is_settled(snap) or not await bolt_quarter.prints_no_indices(
+                self.session, contract, region, month
+            ):
+                return None
+        except ExtractorError:
+            return None
+        start = bolt_quarter.quarter_start(month)
+        if start not in self.held:
+            self.held[start] = await self._indices(start)
+        indices = self.held[start]
+        if indices is None:
+            return None
+        settled = bolt_quarter.settled_on(snap, region, indices)
+        return replace(settled, provisional=False) if is_settled(settled) else None
+
+    async def _indices(self, start: date) -> bolt_quarter.QuarterIndices | None:
+        quarter = bolt_quarter.quarter_name(start)
+        try:
+            found = await _fetch_card(
+                functools.partial(bolt_quarter.work_out, self.session, start),
+                self.sleep,
+            )
+        except Exception as err:  # the rows keep what they hold
+            print(f"{quarter} could not be worked out: {type(err).__name__}: {err}")
+            return None
+        print(f"no card prints the indices of {quarter}, worked out at {found}")
+        return found
+
+
 def _forget_earlier_reads() -> None:
     """Forget what a provider keeps of a read made earlier in the run, so
     each card reads again, and its row names, every source it is priced on.
@@ -2462,6 +2518,7 @@ async def _replay_row(
             now,
             row.get("_via", "live"),
             seen_on,
+            row.get(_WORKED_OUT),
         ),
     )
     if changed is None:
@@ -2879,6 +2936,7 @@ async def archive(
             # What a held row is read again with before it is settled in place
             # (_reparsed): the kept cards, as the replay has them.
             reparse_session = _ReplaySession(session, pdf_dir, pdf_base_url, cards.kept)
+            quarters = _WorkedOut(session, sleep)
             for ex, contract, region in targets:
                 if ex.fetch_for_month is None and ex.settle_month is None:
                     continue
@@ -2898,14 +2956,22 @@ async def archive(
                         out / _ROWS / ex.id / contract / region / f"{month_id}.json"
                     )
                     held = _read_row(held_path)
+                    first = date(int(month_id[:4]), int(month_id[5:]), 1)
                     settle = ex.settle_month
                     # A held month whose PDF upload failed is fetched again for
                     # its bytes alone: the row went out with the run, so
                     # nothing else would ever download that card again, and
                     # the upload is only ever offered what a run downloaded.
                     reoffer = cards.missing(held)
-                    awaits = ex.settles_on_next_card and _awaits_settlement(
-                        held, in_place=settle is not None
+                    # A row settled on indices worked out is asked for as long
+                    # as a card may print them, which go over it.
+                    awaits = ex.settles_on_next_card and (
+                        _awaits_settlement(held, in_place=settle is not None)
+                        or (
+                            _WORKED_OUT in (held or {})
+                            and bolt_quarter.quarter_after(first)
+                            == bolt_quarter.quarter_start(today)
+                        )
                     )
                     # A copy filed for being seen in force (_seen_in_force) is
                     # the card before the month's, so the supplier's own
@@ -2918,7 +2984,6 @@ async def archive(
                         settle = None
                     else:
                         reoffer = []
-                    first = date(int(month_id[:4]), int(month_id[5:]), 1)
                     fetch_for_month = ex.month_fetcher(contract, region, first)
                     fetch: Callable[[], Awaitable[SupplierSnapshot | None]]
                     if copy:
@@ -2988,6 +3053,19 @@ async def archive(
                         cards.file(month_id, reoffer)
                         summary.reoffered += 1
                         continue
+                    worked_out = None
+                    if (
+                        ex.month_registers
+                        and past is not None
+                        and past.provisional
+                        and settle is not None
+                        and held is not None
+                        and bolt_quarter.quarter_after(first) <= today
+                    ):
+                        worked = await quarters.settled(contract, region, first, past)
+                        if worked is not None:
+                            past = worked
+                            worked_out = bolt_quarter.quarter_name(first)
                     if past is None or (
                         past.provisional and (settle is None or held is None)
                     ):
@@ -3008,6 +3086,7 @@ async def archive(
                         and held is not None
                         and replace(past, provisional=False)
                         == _snapshot_from_dict(held, min_schema_version=0)
+                        and (past.provisional or _WORKED_OUT not in held)
                     ):
                         # The supplier settled nothing and handed the row back
                         # as it is: TotalEnergies once its next card is no
@@ -3047,6 +3126,7 @@ async def archive(
                             now,
                             via,
                             seen,
+                            worked_out,
                         ),
                     )
                     if written is None:

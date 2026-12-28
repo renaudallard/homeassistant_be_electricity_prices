@@ -573,7 +573,9 @@ cards settle a quarter at a time for an entry with no day-ahead source: the next
 index for each meter register and Impact band, each rate is rebuilt on the
 month's formula at its own index (`settled_registers`), and the mono index is
 recorded; its variable folder addresses no card by month either, so the next
-card is the live one. Luminus ComfyFlex settles a quarter at a time on the index
+card is the live one. Where that card prints no index, as from January 2027, the
+card archive works the quarter's out and holds the month settled on them
+([providers/bolt.md](providers/bolt.md#a-quarter-no-card-prints)). Luminus ComfyFlex settles a quarter at a time on the index
 the first card of the next quarter names, every register on its own pair. The
 social tariff's price is regulated and settles nothing; its feed-in does, off the
 supplier's next social card ([providers/social.md](providers/social.md#feed-in)). A

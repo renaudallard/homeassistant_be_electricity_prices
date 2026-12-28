@@ -1131,7 +1131,8 @@ four rows of January's Online cards as known (`_KNOWN_CARD_DEFECTS`, `scripts/li
 February's are due, and files the day Bolt links a region's own card on sheets.
 
 **No table of the quarter's indices.** The cards on sheets print none, so nothing on them settles a
-closed quarter (see [Settlement](#settlement)).
+closed quarter, and the card archive works its indices out instead (see
+[A quarter no card prints](#a-quarter-no-card-prints)).
 
 ## Quarterly index
 
@@ -1265,7 +1266,9 @@ old, billed the third quarter of 2026 0,06 to 0,32 c/kWh off per register.
 The January 2027 cards print no such table, so the fourth quarter of 2026 has nothing to settle on
 while they are the only cards of that quarter. `settle_month` hands the month back as its own card
 prints it, still `provisional`: an entry with no day-ahead source is billed October to December 2026
-at the third quarter's 139,36 EUR/MWh. The indices other suppliers' cards state put October at
+at the third quarter's 139,36 EUR/MWh, until the card archive holds the month settled
+([A quarter no card prints](#a-quarter-no-card-prints)), and for good with the archive box off. The
+indices other suppliers' cards state put October at
 181,84 and November at 237,79 weighted by the load profile, 5,3 and 12,2 c€/kWh more on a single
 meter. With the keyless day-ahead box or a key every month bills on its own index instead.
 
@@ -1288,6 +1291,39 @@ with them, on a Walloon row stored before the bands were read too; where that bl
 they are dropped, so an Impact entry is credited the quarter's single figure in every band rather
 than the month held on the quarter before (`settled_spp_registers`, `_settle.py`), and a replay
 drops the bands a settled row does not hold the same way.
+
+#### A quarter no card prints
+
+The daily archive run works the table out where the card that should print it does not
+(`scripts/bolt_quarter.py`). It goes by the card: once the quarter has closed, the product's live
+card names a month of the quarter that follows and heads no index table (`prints_no_indices`). Each index is the mean of the
+day-ahead over the register's quarter-hours, on the clock of `month_registers.py`, weighted by the
+Walloon load curve for the energy and the solar profile for the feed-in, and rounded to the 0,01
+EUR/MWh Bolt prints. The day-ahead comes without a key, from energy-charts or SMARD, and the curves
+from Synergrid's workbooks of the year, by quarter-hour.
+
+All twelve figures of the third quarter of 2026 come out as the October card prints them, energy and
+feed-in, the three registers and the three bands (`tests/test_bolt_quarter.py`). By the hour they
+miss by up to 0,5 EUR/MWh, and 3,2 on the feed-in. The second quarter's come out too, but for one
+price: on 24 June 2026 at 20:45 the day-ahead was 1.038,25 EUR/MWh, and the table comes out to the
+digit with 1,03825 in its place, as if the point were a decimal one. At its real value the single
+index is 0,15 EUR/MWh higher, the day's 0,33 and Pic's 0,56, so a quarter with a price of 1.000 or
+more can come out up to 0,07 c€/kWh over the table Bolt would have printed.
+
+The clock changes in the fourth quarter and in the first, and no table on quarter-hour prices covers one
+yet: those of the fourth quarter of 2025 and the first of 2026 stand on hourly prices. Worked out on
+those, the first quarter of 2026 comes out within 0,07 EUR/MWh, energy and feed-in, and the feed-in of
+the fourth of 2025 0,8 to 0,9 EUR/MWh under the printed one. That one comes out to the digit with the
+solar profile an hour late from the clock change on, a slip the first quarter of 2026 does not have, so
+none is made here. The feed-in of October to December 2026 may then come out about 0,1 c€/kWh under what
+Bolt works out itself.
+
+The three months of the quarter are settled on them in place, as on a printed table, and each row
+says `_worked_out` with the quarter's name (`Q4 2026`). No installation reads that key. A quarter
+missing one quarter-hour of its day-ahead or of a curve is left as it is and tried the day after. A
+card that prints the table while the quarter that follows runs goes over the figures worked out, and
+the key goes with them. A card on sheets has one formula for every meter, so its own months settle at
+the single index in every register.
 
 ### Stand-in months
 

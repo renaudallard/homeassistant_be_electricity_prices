@@ -3399,13 +3399,16 @@ _SPOT_SCALE_COVERAGE = 0.9
 
 
 def _settled_indices(archive: Path, month: str) -> list[tuple[str, float]]:
-    """Every archived row of ``month`` whose energy leg names the index it
-    settled at, as (supplier/contract/region, EUR/kWh)."""
+    """Every archived row of ``month`` whose energy leg names the index its
+    card settled at, as (supplier/contract/region, EUR/kWh). Not a row settled
+    on indices the archive job worked out (``_WORKED_OUT``, archive_cards.py),
+    from the very day-ahead these are held against."""
     settled: list[tuple[str, float]] = []
     for row in sorted(archive.glob(f"cards/*/*/*/{month}.json")):
         try:
-            energy = json.loads(row.read_text(encoding="utf-8")).get("energy")
-        except (OSError, ValueError, AttributeError):
+            card = json.loads(row.read_text(encoding="utf-8"))
+            energy = None if "_worked_out" in card else card.get("energy")
+        except (OSError, ValueError, AttributeError, TypeError):
             continue
         value = energy.get("index_realised") if isinstance(energy, dict) else None
         # A bool is an int too, and no index.

@@ -1760,6 +1760,220 @@ async def test_only_last_month_settles_on_a_live_next_card(
     assert asked == (["2026-08", "2026-07"] if own_archive else ["2026-08"])
 
 
+# What the job works out for a quarter no card prints, as the test below hands
+# it over: the third quarter's, which its card does print.
+_WORKED = ac.bolt_quarter.QuarterIndices(
+    {
+        "current": 0.13936,
+        "peak": 0.14778,
+        "offpeak": 0.13212,
+        "exclusive_night": 0.13212,
+        "impact_eco": 0.10242,
+        "impact_medium": 0.15331,
+        "impact_pic": 0.18089,
+    },
+    {
+        "current": 0.07809,
+        "peak": 0.09666,
+        "offpeak": 0.03137,
+        "impact_eco": 0.05897,
+        "impact_medium": 0.10962,
+        "impact_pic": 0.12838,
+    },
+)
+
+
+class _BoltQuarter:
+    """Bolt's Online card over a new year, archived day by day: October's card
+    under each month's name, then whatever ``january`` is."""
+
+    def __init__(
+        self, out: Path, freezer: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.out, self.freezer = out, freezer
+        self.october = fixture_text("bolt_online_oct_reissue.pdf", layout=True)
+        self.january = fixture_text("bolt_online_jan_2027.pdf", layout=True)
+        self.january_from = date(2027, 1, 1)
+        self.work_out = AsyncMock(return_value=_WORKED)
+        monkeypatch.setattr(ac.bolt_quarter, "work_out", self.work_out)
+        monkeypatch.setattr(ac.bolt_quarter.bolt, "_fetch_pdf_text", self._card)
+        bolt = ac.bolt_quarter.bolt.EXTRACTOR
+        online = [c for c in bolt.contracts if c.id == "bolt_online"]
+        self.extractor = replace(bolt, contracts=tuple(online))
+
+    async def _card(self, *_asked: Any) -> tuple[str, str]:
+        today = date.today()
+        if today >= self.january_from:
+            return CARD_URL, self.january
+        month = {10: "Octobre", 11: "Novembre", 12: "Décembre"}[today.month]
+        return CARD_URL, self.october.replace("Octobre 2026", f"{month} 2026")
+
+    async def run(self, day: str, sleep: Any = _no_sleep) -> Any:
+        self.freezer.move_to(f"{day}T06:41:00+01:00")
+        return await ac.archive(
+            self.out,
+            extractors=[self.extractor],
+            backfill_months=12,
+            now=datetime.now(UTC),
+            sleep=sleep,
+        )
+
+    async def live(self) -> None:
+        for day in ("2026-10-20", "2026-11-20", "2026-12-20", "2026-12-31"):
+            await self.run(day)
+        assert self.rows() == {
+            f"{region}/2026-{month}"
+            for region in ("brussels", "flanders", "wallonia")
+            for month in (10, 11, 12)
+        }
+
+    def path(self, row: str) -> Path:
+        return self.out / f"cards/bolt/bolt_online/{row}.json"
+
+    def rows(self) -> set[str]:
+        return {
+            f"{path.parent.name}/{path.stem}"
+            for path in (self.out / "cards/bolt/bolt_online").glob("*/2026-*.json")
+        }
+
+    def held(self) -> dict[str, bytes]:
+        return {row: self.path(row).read_bytes() for row in self.rows()}
+
+    def row(self, row: str) -> dict[str, Any]:
+        held: dict[str, Any] = json.loads(self.path(row).read_text())
+        return held
+
+
+@pytest.fixture
+def bolt_quarter(
+    tmp_path: Path, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> _BoltQuarter:
+    return _BoltQuarter(tmp_path, freezer, monkeypatch)
+
+
+async def test_a_bolt_quarter_its_next_card_prints_no_indices_of_is_worked_out(
+    bolt_quarter: _BoltQuarter,
+) -> None:
+    """The January 2027 card prints no index table, so nothing settled the
+    fourth quarter of 2026 and a home with no day-ahead source was billed it
+    at the third one's. Every month of it is settled on the first run that
+    reads that card, not December alone, and each row says its figures were
+    worked out. Before, no run works anything out, and after, none again."""
+    await bolt_quarter.live()
+    before = {row: bolt_quarter.row(row) for row in bolt_quarter.rows()}
+    bolt_quarter.work_out.assert_not_called()
+
+    summary = await bolt_quarter.run("2027-01-01")
+    assert summary.settled == 9
+    assert [call.args[1] for call in bolt_quarter.work_out.await_args_list] == [
+        date(2026, 10, 1)
+    ]
+    for name, old in before.items():
+        row = bolt_quarter.row(name)
+        assert row["_worked_out"] == "Q4 2026"
+        assert row["energy"]["index_realised"] == pytest.approx(0.13936)
+        factor, base = (row["energy"][f"formula_{f}"] for f in ("factor", "base"))
+        for register, index in _WORKED.energy.items():
+            assert row["energy"][register] == pytest.approx(factor * index + base)
+        assert row["injection"]["spp_settled"] is True
+        # The rest of the row is the card as it was caught.
+        kept = {k for k in old if k not in ("_cached_at", "energy", "injection")}
+        assert {k: row[k] for k in kept} == {k: old[k] for k in kept}
+
+    settled = bolt_quarter.held()
+    for day in ("2027-01-01", "2027-01-02", "2027-03-31", "2027-04-01"):
+        assert (await bolt_quarter.run(day)).settled == 0
+    assert bolt_quarter.held() == settled
+    assert bolt_quarter.work_out.await_count == 1
+
+
+async def test_a_bolt_quarter_is_not_worked_out_while_it_runs(
+    bolt_quarter: _BoltQuarter,
+) -> None:
+    """Bolt can link January's card before the new year, and the day-ahead of
+    31 December is out the day before: October and November wait all the same,
+    for the month that closes the quarter to settle with them."""
+    await bolt_quarter.live()
+    held = bolt_quarter.held()
+    bolt_quarter.january_from = date(2026, 12, 31)
+    assert (await bolt_quarter.run("2026-12-31")).settled == 0
+    assert bolt_quarter.held() == held
+    bolt_quarter.work_out.assert_not_called()
+    assert (await bolt_quarter.run("2027-01-01")).settled == 9
+
+
+async def test_a_quarter_that_cannot_be_worked_out_leaves_its_rows(
+    bolt_quarter: _BoltQuarter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A day-ahead or a profile that failed or is short costs the run nothing
+    else, is asked once for every row of the quarter, and is asked again the
+    day after."""
+    await bolt_quarter.live()
+    held = bolt_quarter.held()
+    bolt_quarter.work_out.side_effect = ValueError("the day-ahead lacks 4")
+    summary = await bolt_quarter.run("2027-01-01")
+    assert bolt_quarter.held() == held
+    assert (summary.settled, summary.given_up) == (0, [])
+    assert not any("2026-" in line for line in summary.failed)
+    assert "Q4 2026 could not be worked out" in capsys.readouterr().out
+    assert bolt_quarter.work_out.await_count == 1
+
+    bolt_quarter.work_out.side_effect = None
+    assert (await bolt_quarter.run("2027-01-02")).settled == 9
+
+
+@pytest.mark.parametrize("single", ["139,36", "139,37"])
+async def test_indices_a_bolt_card_prints_go_over_the_ones_worked_out(
+    bolt_quarter: _BoltQuarter, single: str
+) -> None:
+    """A card with the table coming out later in the quarter settles the rows
+    on it, whether or not a figure moves, and they no longer say otherwise. A
+    quarter's card with a table is never worked out."""
+    await bolt_quarter.live()
+    await bolt_quarter.run("2027-01-01")
+    printed = bolt_quarter.october.replace("Octobre 2026", "Janvier 2027")
+    printed = printed.replace("Belpex Q3 2026", "Belpex Q4 2026")
+    bolt_quarter.january = printed.replace("139,36", single)
+    summary = await bolt_quarter.run("2027-01-20")
+    assert summary.settled == 9
+    for name in bolt_quarter.rows():
+        row = bolt_quarter.row(name)
+        assert "_worked_out" not in row
+        index = float(single.replace(",", ".")) / 1000.0
+        assert row["energy"]["index_realised"] == pytest.approx(index)
+    assert bolt_quarter.work_out.await_count == 1
+
+
+async def test_a_replay_keeps_what_a_quarter_was_worked_out_at(
+    bolt_quarter: _BoltQuarter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row is read again under a new parser before it is settled, and after:
+    neither the indices nor the mark goes with the parse."""
+    await bolt_quarter.live()
+    await bolt_quarter.run("2027-01-01")
+    settled = {row: bolt_quarter.row(row) for row in bolt_quarter.rows()}
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "another parser")
+    summary = await bolt_quarter.run("2027-01-02")
+    assert summary.unreplayable == []
+    assert summary.replayed >= 9
+    for name, old in settled.items():
+        row = bolt_quarter.row(name)
+        assert row["_worked_out"] == "Q4 2026"
+        for leg in ("energy", "injection"):
+            assert row[leg] == pytest.approx(old[leg])
+
+
+async def test_a_new_parser_and_a_new_quarter_on_one_day_settle_the_rows(
+    bolt_quarter: _BoltQuarter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await bolt_quarter.live()
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "another parser")
+    await bolt_quarter.run("2027-01-01")
+    assert {
+        bolt_quarter.row(row).get("_worked_out") for row in bolt_quarter.rows()
+    } == {"Q4 2026"}
+
+
 async def test_a_month_settled_on_one_leg_keeps_that_leg(tmp_path: Path) -> None:
     """TotalEnergies' feed-in card can lag its tariff card, and the month then
     settles its energy alone and stays provisional. Dropped as provisional,

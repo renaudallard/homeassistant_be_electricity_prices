@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -125,6 +126,27 @@ async def test_plenty_online_is_checked_beside_the_online_card_of_its_day(
             "bolt_plenty_online", cards[url], region, url, index_text=december
         )
     assert read == Counter(dict.fromkeys(cards, 1))
+
+
+def test_an_index_worked_out_from_the_day_ahead_does_not_vouch_for_it(
+    tmp_path: Path,
+) -> None:
+    """The scale check holds the day-ahead to what cards settled at. In the
+    first days of January the only December rows with an index are Bolt's,
+    worked out from that day-ahead: they are left out, so the check goes back
+    to November's cards."""
+    rows = {
+        "bolt/bolt_online/flanders": {
+            "energy": {"index_realised": 0.2},
+            "_worked_out": "Q4 2026",
+        },
+        "eneco/flex/flanders": {"energy": {"index_realised": 0.21}},
+    }
+    for name, row in rows.items():
+        path = tmp_path / "cards" / name / "2026-12.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(row), encoding="utf-8")
+    assert lc._settled_indices(tmp_path, "2026-12") == [("eneco/flex/flanders", 0.21)]
 
 
 async def test_an_index_card_that_does_not_fetch_is_no_misread(
