@@ -483,7 +483,8 @@ class BePricesCoordinator(
         self._price_history_day: date | None = None
         # The first month watched: the running one when the check first ran,
         # the next one after the supplier, contract or region changed. The
-        # months before are never written again.
+        # months before are never written again, but those a backfill wrote
+        # without their Synergrid curve.
         self._price_history_since: date | None = None
         # The last month the leg the tick prices was indexed, so a card that
         # stops being so leaves the months before it watched.

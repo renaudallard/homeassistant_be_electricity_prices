@@ -271,6 +271,8 @@ async def _backfill_price_sensors(
         StatisticMeanType,
         async_import_statistics,
     ) = _recorder_models()
+    from .price_history import watch_again  # it imports this module
+
     # Which series exist is the entry's own business: an earlier contract on
     # another regime prices its hours, it does not add or remove a sensor.
     keys = list(_PRICE_SENSOR_KEYS)
@@ -317,6 +319,8 @@ async def _backfill_price_sensors(
             snapshot_raw=seg_raw,
             spots=seg_spots,
         )
+        if seg_snap is None:
+            await watch_again(entry, coordinator, seg_hours, ctx)
         region = ctx.region
         day_start = ctx.day_start
         dso = ctx.dso

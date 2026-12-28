@@ -767,7 +767,9 @@ settles; a month whose leg is priced on a mean worked out from the day-ahead
 (`on_day_ahead`) counts as written only once the day-ahead the write fetched
 covers all but `DAY_AHEAD_SHORT` of its hours, on an entry with a day-ahead
 source; one written settled is never written over by an open state (an index
-list that did not read after a restart). A feed-in leg counts only on the
+list that did not read after a restart). One weighted on a Synergrid curve that
+failed to download, with none held (`lacks_curve`), is not written until the
+curve is in, since its rows may be right already. A feed-in leg counts only on the
 injection regime, the only one with a feed-in price, and not where a Bolt variable
 card's is credited per slot (`priced_legs`). The
 settings digest the store is kept under is the one the coordinator was built
@@ -779,7 +781,14 @@ tells), one before the present contract's first whole month (`terms_start`:
 its start date, the month of its tariff card or the day it signed on, the
 last switch recorded), one billed on today's card because no archive kept its
 own (`has_own_card`), one no price series holds a row of at either end, and none
-while the automatic backfill has a retry pending.
+while the automatic backfill has a retry pending. A month a backfill wrote
+without its curve is watched whenever the watch began (`watch_again`, kept as
+`_no_curve` in place of its figures), within the present terms, and written once
+the curve is in. One with no card of its own, as no archive holds a Bolt variable
+card from before September 2026, is written on the card in hand only while that is
+the one the backfill had, a digest of which the mark holds: on Bolt's of January
+2027, August 2026 went from 0,5 to 2,1 c/kWh off its bill. One whose own card
+could not be read that day waits for it.
 
 ## 8. Injection taxonomy and the spot-gating invariant
 

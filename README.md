@@ -2095,13 +2095,19 @@ is known then (OCTA+'s, Frank's and Energy Knights' cards never name the
 solar-weighted mean their feed-in is credited on, which the integration works
 out itself), and again once it settles; a month written settled never goes
 back to a provisional rate. A mean worked out on the day-ahead counts only
-once the month's prices are in. A feed-in counts only on the injection regime,
-the only one with a feed-in price. It never writes a
+once the month's prices are in. A month weighted on a Synergrid profile that
+cannot be downloaded waits until it is, unless last year's is still held. A
+backfill run in the meantime, a new entry's for instance, writes the plain
+average of the prices, or the feed-in the card prints, and this check then
+writes its whole months again with the profile. A feed-in counts only on the
+injection regime, the only one with a feed-in price. It never writes a
 month before it began watching (the month this version first ran in, or the
-month after any setting was edited), nor one before the first whole month of your
+month after any setting was edited) other than those of such a backfill, nor
+one before the first whole month of your
 present contract (its start date, the card it was signed on, the last supplier
 switch recorded), nor a month billed on today's card because no archive kept
-its own, nor one no price sensor holds history for at either end of the month;
+its own, other than one of such a backfill while that card is still today's, nor
+one no price sensor holds history for at either end of the month;
 each price sensor is looked at on its own, so one enabled later does not keep
 the others on their provisional rate. A month a card read failed on, or whose
 price sensors came out an hour short, is tried again the next day. History older than that, the months

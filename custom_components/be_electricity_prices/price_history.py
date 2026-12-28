@@ -62,10 +62,15 @@ setting was edited), nor before the first whole month of the contract (its
 start date, the card it was signed on, the last switch recorded). A month
 billed on today's card standing in for its own is never written: today's card
 says nothing of it.
+
+A month weighted on a Synergrid curve that failed to download is written once
+the curve is in, and so are those a backfill wrote without it meanwhile, before
+the watch began as well, and on today's card while it is the one that run used.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from collections.abc import Mapping
@@ -73,6 +78,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -81,6 +87,7 @@ from .backfill import _INJECTION_PRICE_SENSOR_KEY, _PRICE_SENSOR_KEYS, backfill_
 from .backfill_cost import _compiled
 from .backfill_window import (
     _BACKFILL_FIRST_MONTH,
+    _BackfillContext,
     _existing_stat_window,
     _stat_id,
 )
@@ -98,12 +105,19 @@ from .const import (
     SOLAR_REGIME_INJECTION,
 )
 from .contract_periods import current_period_start
+from .month_registers import on_month_registers
 from .providers import get as get_extractor
-from .providers._rates import SpotMonthlyRates
-from .providers._settle import has_unsettled_index, is_settled
+from .providers._rates import EnergyRates, InjectionRates, SpotMonthlyRates
+from .providers._settle import _leg_settled, has_unsettled_index, is_settled
 from .providers.base import SupplierSnapshot
+from .snapshot_codec import _snapshot_to_dict
+from .snapshot_months import month_card_failed
 from .snapshot_stand_ins import month_after, month_before
-from .spot_stats import spots_available
+from .spot_stats import (
+    _energy_is_rlp_indexed,
+    _spp_weighting_enabled,
+    spots_available,
+)
 
 if TYPE_CHECKING:
     from .coordinator import BePricesCoordinator
@@ -122,6 +136,10 @@ UNSETTLED_AFTER = timedelta(days=14)
 DAY_AHEAD_SHORT = 6
 # The marks a month's figures are kept under.
 _SETTLED, _OPEN = "settled ", "open "
+# Kept in their place for a month a backfill wrote without its Synergrid curve,
+# before a digest of the card in hand that day (``_no_curve``).
+_NO_CURVE = "no curve "
+_NO_STAMP = datetime.fromtimestamp(0, UTC)
 
 
 def first_whole_month(day: date) -> date:
@@ -226,6 +244,71 @@ def settlement(cards: list[SupplierSnapshot]) -> str:
     )
 
 
+def _no_curve(coordinator: BePricesCoordinator) -> str:
+    """The mark of a month a backfill writes today without its curve. It names
+    the card in hand, which stands in for a month with none of its own."""
+    card = coordinator._snapshot_raw
+    blob = "" if card is None else json.dumps(_snapshot_to_dict(card, _NO_STAMP))
+    return _NO_CURVE + hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def lacks_curve(
+    entry: ConfigEntry,
+    coordinator: BePricesCoordinator,
+    card: SupplierSnapshot,
+    ctx: _BackfillContext | None = None,
+) -> bool:
+    """Whether a month billed on ``card`` is weighted on a Synergrid curve that
+    could not be downloaded, with none held to stand in: by the coordinator, or
+    by the backfill that built ``ctx``."""
+    snapshot = coordinator._snapshot
+    if snapshot is None or not spots_available(entry.data):
+        return False
+    if ctx is None:
+        load = bool(coordinator._rlp_weights) or coordinator._rlp_failed_at is None
+        solar = bool(coordinator._spp_weights) or coordinator._spp_failed_at is None
+    else:
+        load, solar = bool(ctx.rlp_index_weights), bool(ctx.spp_weights)
+    legs: list[EnergyRates | InjectionRates] = []
+    if not load and _energy_is_rlp_indexed(card.energy):
+        legs.append(card.energy)
+    if not solar and card.injection and _spp_weighting_enabled(entry, card):
+        legs.append(card.injection)
+    # A Bolt variable month is rebuilt on its own hours, its quarter settled or
+    # not.
+    return any(
+        on_month_registers(entry, snapshot) or not _leg_settled(leg) for leg in legs
+    )
+
+
+async def watch_again(
+    entry: ConfigEntry,
+    coordinator: BePricesCoordinator,
+    hours: list[datetime],
+    ctx: _BackfillContext,
+) -> None:
+    """Leave to the daily check each closed month of a backfill's ``hours``, on
+    the present terms, that ``ctx`` prices without its curve.
+
+    One by one, whatever month the watch began with: those between may hold
+    prices from before an edit. Stored before the rows are written, so that a
+    stop leaves none on the plain mean for good."""
+    midnight, end = dt_util.start_of_local_day, hours[-1] + timedelta(hours=1)
+    terms = terms_start(entry.data)
+    marks = {
+        f"{month:%Y-%m}": _no_curve(coordinator)
+        for month in watched_months(dt_util.now().date(), terms)
+        if hours[0] <= midnight(month)
+        and midnight(month_after(month)) <= end
+        and lacks_curve(entry, coordinator, await ctx.snap_for(month), ctx)
+    }
+    if marks:
+        if coordinator._price_history_since is None:
+            schedule_price_history(coordinator)
+        coordinator._price_history |= marks
+        await coordinator._save_persistent()
+
+
 def schedule_price_history(coordinator: BePricesCoordinator) -> None:
     """Start the day's check in the background, at most once a day."""
     today = dt_util.now().date()
@@ -302,7 +385,9 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         coordinator._price_history_indexed = today.replace(day=1)
     last = coordinator._price_history_indexed
     watched = watched_months(today)
-    if last is None or not watched or last < watched[0]:
+    held = coordinator._price_history
+    unwatched = {key for key, mark in held.items() if mark.startswith(_NO_CURVE)}
+    if not unwatched and (last is None or not watched or last < watched[0]):
         return 0
     # Every price series the backfill writes, each probed on its own: one
     # enabled after a month holds none of it while the others hold its
@@ -325,9 +410,13 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         entry,
         current_raw=coordinator._snapshot_raw,
     )
-    since = max(coordinator._price_history_since or today, terms_start(entry.data))
-    months = watched_months(today, since)
-    held = coordinator._price_history
+    terms = terms_start(entry.data)
+    since = max(coordinator._price_history_since or today, terms)
+    months = [
+        month
+        for month in watched_months(today, terms)
+        if month >= since or f"{month:%Y-%m}" in unwatched
+    ]
     kept = {f"{m:%Y-%m}" for m in months}
     for key in [key for key in held if key not in kept]:
         del held[key]
@@ -349,6 +438,9 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
         legs = [priced_legs(card, feed_in) for card in cards]
         if not any(indexed(card) for card in legs):
             continue
+        # Its rows may be right already, and are no better written without.
+        if any(lacks_curve(entry, coordinator, card) for card in legs):
+            continue
         figures = settlement(legs)
         if all(settled(card) for card in legs):
             figures = _SETTLED + figures
@@ -360,7 +452,19 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
             continue
         else:
             figures = _OPEN + figures
-        if held.get(key) == figures or not await has_own_card(coordinator, month):
+        if held.get(key) == figures:
+            continue
+        # A backfill's month without its curve or a card of its own is written
+        # on the card in hand while that is the one the run billed it on.
+        if held.get(key) != _no_curve(coordinator) and not await has_own_card(
+            coordinator, month
+        ):
+            # A read that failed says nothing of whether it has one.
+            if key in unwatched and not month_card_failed(
+                hass, *coordinator._supplier_tuple, month, entry
+            ):
+                del held[key]
+                noted = True
             continue
         end = dt_util.start_of_local_day(following).astimezone(UTC)
         holding = await _holding(hass, series, month, end)
@@ -387,6 +491,9 @@ async def settle_price_history(coordinator: BePricesCoordinator, today: date) ->
             else counts.get(sid) == hours
             for series_key, sid in holding
         ):
+            continue
+        # The write asks for a curve no tick wants.
+        if any(lacks_curve(entry, coordinator, card) for card in legs):
             continue
         # A mean the integration works out stood on the day-ahead the write
         # has just fetched: short of the month's hours, it is another mean
