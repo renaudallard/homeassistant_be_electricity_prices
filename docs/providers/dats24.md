@@ -385,8 +385,9 @@ would silently align all Walloon DSOs to one row.
 #### Walloon network misprints, billed as printed
 
 A card's network figures are billed as the card prints them, as other suppliers'
-misprints are (the Mega energy fund precedent), so the 2026 Walloon cards bill
-these as printed. Held to the CWaPE sheet the card archive keeps for each month
+misprints are (the Mega energy fund precedent; AIEG's night rate on TotalEnergies'
+cards of May 2026 is the one corrected, see [totalenergies.md](totalenergies.md)),
+so the 2026 Walloon cards bill these as printed. Held to the CWaPE sheet the card archive keeps for each month
 (`network.json`, grossed by 6%), on 8 December 2026:
 
 | Card | DSO | Printed | CWaPE |

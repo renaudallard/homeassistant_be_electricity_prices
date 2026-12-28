@@ -34,6 +34,7 @@ regulator's calendar rather than the product's.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from ..const import (
     DSO_AIEG,
@@ -53,6 +54,7 @@ from ._parse import (
     parse_brussels_osp,
     to_float,
 )
+from ._validity import label_month_end
 from .base import (
     DsoOverlay,
     ExtractorError,
@@ -329,8 +331,8 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
     return out
 
 
-def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
-    """Wallonia rows (12 numbers each).
+def _extract_wallonia_dsos(text: str, label: str) -> dict[str, DsoOverlay]:
+    """Wallonia rows (12 numbers each) of the card titled ``label``.
 
     Layout:
       mono | jour | nuit | excl_nuit | PIC | MEDIUM | ECO |
@@ -338,19 +340,22 @@ def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
       cap_base | cap_supplementary
     """
     out: dict[str, DsoOverlay] = {}
-    for label, key in _WALLONIA_LABELS.items():
+    month_end = label_month_end(label)
+    for area, key in _WALLONIA_LABELS.items():
         # Twelve columns, not the ten this reads: every Walloon row ends in
         # two more the card prints and nothing here uses, measured 0,00 on
         # all five DSOs of all three Walloon fixtures. The regex this
         # replaces took the first ten and never noticed the rest, so it
         # would have matched just as happily on a row that had lost one.
-        row = numeric_row(text, label, 12)
+        row = numeric_row(text, area, 12)
         if not row:
             continue
         mono = to_float(row[0])
         peak = to_float(row[1])
         offpeak = to_float(row[2])
         excl_night = to_float(row[3])
+        if (key, month_end, offpeak) in _MISPRINTED_NIGHT:
+            offpeak = excl_night
         pic = to_float(row[4])
         medium = to_float(row[5])
         eco = to_float(row[6])
@@ -428,3 +433,12 @@ _WALLONIA_LABELS: dict[str, str] = {
     "REGIE DE WAVRE": DSO_REW,
     "RESA SA": DSO_RESA,
 }
+
+# Night rates printed by mistake, by area, month and figure: every card of May
+# 2026 prints AIEG's day rate again in the night column, household and
+# professional. The regulator's sheet has one rate for the night and the night
+# circuit there, as TotalEnergies' other cards of 2026 print it, so the row's
+# own figure for the circuit is the one billed.
+_MISPRINTED_NIGHT: frozenset[tuple[str, date, float]] = frozenset(
+    {(DSO_AIEG, date(2026, 5, 31), 12.05), (DSO_AIEG, date(2026, 5, 31), 11.37)}
+)

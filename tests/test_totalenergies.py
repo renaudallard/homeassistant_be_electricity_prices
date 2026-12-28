@@ -52,6 +52,7 @@ from custom_components.be_electricity_prices.providers import (
 from custom_components.be_electricity_prices.providers import (
     _totalenergies_formulas as formulas,
 )
+from custom_components.be_electricity_prices.providers._parse import to_float
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
@@ -65,7 +66,10 @@ from custom_components.be_electricity_prices.providers._totalenergies_cards impo
 from custom_components.be_electricity_prices.providers._totalenergies_overlays import (
     _extract_energy_fund,
 )
-from custom_components.be_electricity_prices.providers.base import ExtractorError
+from custom_components.be_electricity_prices.providers.base import (
+    DsoOverlay,
+    ExtractorError,
+)
 from custom_components.be_electricity_prices.providers.totalenergies import (
     parse_injection_card,
     parse_snapshot,
@@ -1025,6 +1029,74 @@ def test_wallonia_dso_carries_full_row() -> None:
     assert aieg.transport == pytest.approx(0.0274)
     assert aieg.data_management_per_year == pytest.approx(19.49)
     assert aieg.prosumer_eur_per_kva_year == pytest.approx(81.03)
+
+
+@pytest.mark.parametrize(
+    ("contract", "may", "month", "other", "row", "night"),
+    [
+        pytest.param(
+            "totalenergies_mycomfort",
+            "totalenergies_mycomfort_w_2026-05.pdf",
+            "mai 2026",
+            ("totalenergies_mycomfort_fixed", "totalenergies_mycomfort_fixed_w.pdf"),
+            "10,87 12,05 {} 6,66",
+            0.0666,
+            id="household",
+        ),
+        pytest.param(
+            "totalenergies_pro_procomfort",
+            "totalenergies_pro_procomfort_w_2026-05_nl.pdf",
+            "mei 2026",
+            (
+                "totalenergies_pro_procomfort_fixed",
+                "totalenergies_pro_procomfort_fixed_w_2026-06_nl.pdf",
+            ),
+            "10,25 11,37 {} 6,29",
+            0.0629,
+            id="professional, in Dutch",
+        ),
+    ],
+)
+def test_the_night_rate_of_aieg_misprinted_in_may_2026_is_put_right(
+    contract: str, may: str, month: str, other: tuple[str, str], row: str, night: float
+) -> None:
+    """Every Walloon card of May 2026 prints AIEG's day rate again as its
+    night one. The regulator set 6,28576 c/kWh excluding VAT for the night and
+    the night circuit alike, which the same row prints for the circuit, and
+    the cards of April and June print for both: the row is theirs then.
+    Another month, another figure and another area are read as they print."""
+
+    def network(contract_id: str, text: str) -> dict[str, DsoOverlay]:
+        return dict(parse_snapshot(contract_id, text, "wallonia").dsos)
+
+    text = fixture_text(may, layout=True)
+    day = row.split()[1]
+    printed = row.format(day)
+    assert f"AIEG {printed}" in text and month in text
+    read = network(contract, text)
+    assert read["aieg"].distribution_offpeak == pytest.approx(night)
+    beside = network(other[0], fixture_text(other[1], layout=True))
+    assert read["aieg"] == beside["aieg"]
+
+    ex_vat = 1.0 if contract.startswith("totalenergies_pro") else 1.06
+    assert night == pytest.approx(0.0628576 * ex_vat, abs=5e-5)
+
+    as_printed = to_float(day) / 100.0
+    for changed, rate in (
+        (text.replace(month, month.replace("2026", "2027")), as_printed),
+        (text.replace(printed, row.format("6,40")), 0.064),
+        (text.replace(printed, row.format("12,06")), 0.1206),
+    ):
+        assert changed != text
+        assert network(contract, changed)["aieg"].distribution_offpeak == (
+            pytest.approx(rate)
+        )
+    # AIESH's row under AIEG's figures.
+    swapped = text.replace("AIEG ", "XXXX ").replace("AIESH ", "AIEG ")
+    swapped = swapped.replace("XXXX ", "AIESH ")
+    assert network(contract, swapped)["aiesh"].distribution_offpeak == (
+        pytest.approx(as_printed)
+    )
 
 
 def test_flanders_dso_includes_transport_in_distribution() -> None:

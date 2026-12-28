@@ -280,6 +280,7 @@ def parse_pro_snapshot(
     that replaced the block, so ``vat_applies`` stays False as it does there
     (``totalenergies.parse_injection_card``).
     """
+    publication_label = _extract_publication_month(text)
     energy, renewables = pro_energy(text, kind)
     bands, contribution = pro_excise(text)
     if contribution is None:
@@ -294,7 +295,7 @@ def parse_pro_snapshot(
         dsos = _extract_flanders_dsos(text)
         energy_fund = pro_energy_fund(text)
     elif region == REGION_WALLONIA:
-        dsos = _extract_wallonia_dsos(text)
+        dsos = _extract_wallonia_dsos(text, publication_label)
         connection_fee = _extract_connection_fee(text)
     else:
         dsos = pro_brussels_dsos(text)
@@ -320,7 +321,7 @@ def parse_pro_snapshot(
                 vat_rate=VAT_RATE_STANDARD,
             ),
             source_url=source_url,
-            publication_label=_extract_publication_month(text),
+            publication_label=publication_label,
             valid_until=parse_valid_until(text),
             injection=_extract_injection(text, kind),
         ),

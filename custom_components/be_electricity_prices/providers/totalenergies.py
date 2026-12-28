@@ -607,7 +607,7 @@ def parse_snapshot(
         dsos = _extract_flanders_dsos(text)
     elif region == REGION_WALLONIA:
         wallonia_renewables = _extract_renewables(text)
-        dsos = _extract_wallonia_dsos(text)
+        dsos = _extract_wallonia_dsos(text, publication_label)
     else:
         brussels_renewables = _extract_renewables(text)
         dsos = _extract_brussels_dsos(text)

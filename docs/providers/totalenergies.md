@@ -835,6 +835,13 @@ Region specifics:
   the Impact PIC/MEDIUM/ECO triplet, terme fixe (as `data_management_per_year`),
   transport and prosumer. The two capacity columns (cols 10-11) are not surfaced
   (`_totalenergies_overlays.py`, `tests/test_totalenergies.py`).
+- **AIEG's night rate of May 2026** is misprinted on every Walloon card of that month, household and
+  professional, French and Dutch: the row prints the day rate again (12,05 and 11,37 c€/kWh). CWaPE's
+  sheet has 6,28576 excluding VAT for the night and for the night circuit alike, 6,66 with VAT, which
+  the same row prints for the circuit and TotalEnergies' other cards of 2026 print for both. The
+  night takes the row's circuit figure (`_MISPRINTED_NIGHT`,
+  `_totalenergies_overlays.py`), for that area, month and figure alone: any other figure is billed as
+  printed.
 - **Brussels** Sibelga has no separate capacity charge, so the metering fee and the
   `<=13kVA` "Terme de puissance mise a disposition" power term are folded together
   into `data_management_per_year` (`_totalenergies_overlays.py`). The OSP annual fee
@@ -1000,6 +1007,7 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_dynamic_b.pdf` | myDynamic, Brussels (split-line formula, Sibelga row + power term, OSP) |
 | `totalenergies_impact_w.pdf` | Impact, Wallonia (flat supplier energy, CWaPE DSO bands) |
 | `totalenergies_mycomfort_fixed_w.pdf` | myComfort Fixe, Wallonia (bi-hourly fixed rates) |
+| `totalenergies_mycomfort_w_2026-05.pdf` | myComfort, Wallonia, May 2026 (AIEG's night rate misprinted) |
 | `totalenergies_mycomfort_v.pdf` | myComfort, Flanders (realized monthly indicative vs annual estimate) |
 | `totalenergies_mycomfort_v_2026-01.pdf` | myComfort, Flanders, January 2026, the copy kept beside the live card (re-uploaded on 6 March 2026, its block at January's own index) |
 | `totalenergies_mycomfort_v_2026-02.pdf` | the same, February 2026 (formula in decimal commas, block at January's index) |
@@ -1052,6 +1060,7 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_pro_proessential_v_2026-03.pdf` | proEssential, Flanders, March 2026 (exclusive-night base `0.98`, its own feed-in block, `0.02132 * BELPEXM -0.625`) |
 | `totalenergies_pro_procomfort_v_2026-03.pdf` | proComfort, Flanders, March 2026 (the range February settles with) |
 | `totalenergies_pro_procomfort_v_2026-05_nl.pdf` | proComfort, Flanders, May 2026, Dutch (monthly block headed "Verbruik Injectie") |
+| `totalenergies_pro_procomfort_w_2026-05_nl.pdf` | proComfort, Wallonia, May 2026, Dutch (AIEG's night rate misprinted) |
 | `totalenergies_pro_procomfort_fixed_w_2026-06_nl.pdf` | proComfort Fixe, Wallonia, June 2026, Dutch (feed-in block headed "Injectie***", billed since the French card does not read) |
 | `totalenergies_injection_pro_procomfort_v_2026-11.pdf` | "Injection Variable Pro", Flanders (`0.04288 * BELPEXM -0.502`, exempt from VAT) |
 | `totalenergies_injection_pro_procomfort_v_2026-11_nl.pdf` | its Dutch edition |
