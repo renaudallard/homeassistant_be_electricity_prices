@@ -9,8 +9,11 @@ import asyncio
 import contextlib
 import dataclasses
 import itertools
+import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -1060,6 +1063,35 @@ async def test_a_switch_from_an_earlier_year_is_not_offered_for_removal(
     # The step asks the same question, so it refuses the record too.
     assert _removable_switch(after, date(2027, 2, 10)) is None
     assert _removable_switch(after, date(2026, 9, 24)) is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "words"),
+    [
+        ("strings.json", "that day was before 1 January of this year"),
+        ("translations/en.json", "that day was before 1 January of this year"),
+        ("translations/fr.json", "ce jour tombe avant le 1er janvier de cette année"),
+        ("translations/nl.json", "die dag vóór 1 januari van dit jaar"),
+        ("translations/de.json", r"(Tag|lag) vor dem 1\. Januar dieses Jahres"),
+    ],
+)
+def test_the_repairs_cards_record_a_change_of_1_january_as_a_switch(
+    freezer: Any, name: str, words: str
+) -> None:
+    """The step takes 1 January and refuses the day before it, which is what
+    Edit settings is left for. The cards sent the first of them there too."""
+    freezer.move_to("2027-01-15 12:00:00+01:00")
+    assert _validate_switch_date({}, {CONF_SWITCH_DATE: "2027-01-01"}) == {}
+    assert _validate_switch_date({}, {CONF_SWITCH_DATE: "2026-12-31"}) != {}
+    package = Path("custom_components/be_electricity_prices")
+    issues = json.loads((package / name).read_text(encoding="utf-8"))["issues"]
+    cards = {
+        key: issue["description"]
+        for key, issue in issues.items()
+        if key.startswith(("supplier_deprecated", "contract_withdrawn"))
+    }
+    assert len(cards) == 6
+    assert [key for key, text in cards.items() if not re.search(words, text)] == []
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
