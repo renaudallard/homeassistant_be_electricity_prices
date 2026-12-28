@@ -96,6 +96,7 @@ from ._bolt_cards import (
     with_table_figures,
 )
 from ._bolt_days import (
+    beside_card,
     card_days,
     card_in_force,
     card_on_day,
@@ -384,9 +385,14 @@ def _filed_suffix(
 
 
 async def _card_url(
-    session: aiohttp.ClientSession, contract: _ContractDef, region: str
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    region: str,
+    beside: str | None = None,
 ) -> str:
-    """The address of ``contract``'s card in force today in ``region``.
+    """The address of ``contract``'s card in force today in ``region``, or
+    the one of the day of the card at ``beside``, which is priced on it
+    (``_bolt_days.beside_card``).
 
     Bolt leaves every superseded card served, so an address held from one
     month to the next keeps answering 200 with a stale card: there is no
@@ -400,7 +406,8 @@ async def _card_url(
     the stale card above, and September's ``_13`` billed October at last
     quarter's prices whenever the listing failed.
     """
-    return _in_force(await fetch_text(session, _LISTING_URL), contract, region)
+    url = _in_force(await fetch_text(session, _LISTING_URL), contract, region)
+    return url if beside is None else beside_card(url, beside)
 
 
 async def probe(
@@ -425,9 +432,10 @@ async def probe(
         return None
     reference = _index_card(contract)
     keys: list[str] = []
+    url = None
     for card in (contract,) if reference is None else (contract, reference):
         try:
-            url = await _card_url(session, card, region)
+            url = await _card_url(session, card, region, url)
         except ExtractorError:
             return None
         key = await head_freshness_key(session, url)
@@ -461,10 +469,13 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
 
 
 async def _fetch_pdf_text(
-    session: aiohttp.ClientSession, contract: _ContractDef, region: str
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    region: str,
+    beside: str | None = None,
 ) -> tuple[str, str]:
-    """Fetch the text of ``contract``'s card in force today in ``region``.
-    Returns ``(url, text)``.
+    """Fetch the text of ``contract``'s card in force today in ``region``, or
+    of the day of the card at ``beside``. Returns ``(url, text)``.
 
     No card stands in for one that does not read: the address is one the
     listing links, so a failure is Bolt's or the network's, and the
@@ -479,7 +490,7 @@ async def _fetch_pdf_text(
     # fetches timed out for ~25 minutes on 2026-05-09 while the URLs
     # themselves were healthy). Use a 60 s budget so a 2-3x CDN slowdown
     # still yields a snapshot instead of UpdateFailed.
-    url = await _card_url(session, contract, region)
+    url = await _card_url(session, contract, region, beside)
     return url, await fetch_pdf_text_layout(session, url, timeout=60)
 
 
@@ -539,7 +550,7 @@ async def fetch(
     index_text = (
         None
         if reference is None
-        else (await _fetch_pdf_text(session, reference, region))[1]
+        else (await _fetch_pdf_text(session, reference, region, url))[1]
     )
     dutch_text = await _dutch_edition(session, contract, url, text)
     snap = parse_snapshot(

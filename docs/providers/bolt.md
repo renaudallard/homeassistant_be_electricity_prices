@@ -390,6 +390,14 @@ Two decisions live in this path:
   a failure is Bolt's or the network's, and the coordinator keeps the card it holds. A listing
   that cannot be read fails the fetch in the fetch helper's words, a fixed card's too.
 
+  The card another is priced on is the one exception (`beside_card`, `_bolt_days.py`): Plenty
+  Online is read beside the Online card of its own day. The Online card moves to January 2027 on
+  its own, and the December Plenty Online card paired with it would be refused as out of step until
+  Bolt puts up a January one. Where the listing links a later Online card than the Plenty Online one
+  in force, the address is moved back to that day, `2026/online_res_el_fr_vlg_20261201.pdf`. The old
+  host kept its superseded cards; whether the CDN will is not known yet, and a card gone from it
+  answers 403, on which the coordinator keeps the card it holds.
+
   Up to December 2026 a fixed card was addressed by its month on the old host, and a card that
   answered 404 on the 1st was stood in for by the previous month's, with a `_LOGGER.warning` as the
   only trace. The path was narrow on purpose: a card that downloaded fine and carried no text layer
@@ -407,10 +415,10 @@ instant Bolt's does.
 
 `probe` (`bolt.py`) resolves the card `fetch` reads in the entry's region off the listing
 (`_card_url`), and keys on its address and its own `Last-Modified` through `head_freshness_key`
-(`_pdf.py`). Plenty Online adds the Online card's, the one its formula is read off. The address
-moves with a new card; the header moves when Bolt overwrites a card in place, which it does: the
-October 2026 Online card was served from 30 September and replaced on 2 October at the same
-version. The probe used to key on the listing's `ETag`, which saw no such swap until the listing
+(`_pdf.py`). Plenty Online adds the Online card's of its own day, the one its formula is read off.
+The address moves with a new card; the header moves when Bolt overwrites a card in place, which it
+does: the October 2026 Online card was served from 30 September and replaced on 2 October at the
+same version. The probe used to key on the listing's `ETag`, which saw no such swap until the listing
 next changed. The key is `None` for an unknown contract id, when the listing cannot be read or
 links no such card, and when a card's HEAD fails or carries no header: the coordinator's
 time-based TTL takes over.

@@ -58,7 +58,7 @@ from custom_components.be_electricity_prices.providers.base import (
 from custom_components.be_electricity_prices.providers.bolt import parse_snapshot
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from custom_components.be_electricity_prices.snapshot_store import card_valid_until
-from tests import fixture_text
+from tests import FIXTURES, fixture_text
 from tests.harness import MockConfigEntry
 from tests.test_month_registers import _source, data
 
@@ -368,6 +368,60 @@ def test_the_quarter_hour_settlement_takes_the_january_formula() -> None:
     assert energy.base == pytest.approx(0.03457 * 1.06)
     assert energy.yearly_fixed_fee == pytest.approx(5.99 * 12)
     assert out.injection is not None and out.injection.slot_indexed
+
+
+_CDN = f"{bolt_mod._CDN_URL}/2026"
+
+
+def _listing_of_january() -> str:
+    """The listing of 18 December 2026 with the household Online card moved
+    to January 2027, and every other product still on December's."""
+    december = (FIXTURES / "discover" / "bolt.html").read_text(encoding="utf-8")
+    old = "2026/online_res_el_fr_vlg_20261201"
+    assert old in december
+    return december.replace(old, "2027/online_res_el_fr_vlg_20270101")
+
+
+async def test_plenty_online_is_read_beside_the_online_card_of_its_own_day(
+    freezer: Any,
+) -> None:
+    """The Online card moved to January 2027 on its own. Plenty Online, still
+    on December's card and billed on the Online card's formula, was paired
+    with January's and refused. It is read with the Online card of its own
+    day, and the probe asks for the same one."""
+    freezer.move_to("2027-01-02 12:00:00+01:00")
+    plenty = fixture_text("bolt_plenty_online_oct_reissue.pdf", layout=True)
+    online = fixture_text("bolt_online_oct_reissue.pdf", layout=True)
+    cards = {
+        f"{_CDN}/plenty_online_res_el_fr_vlg_20261201.pdf": plenty,
+        f"{_CDN}/online_res_el_fr_vlg_20261201.pdf": online,
+        f"{bolt_mod._CDN_URL}/2027/online_res_el_fr_vlg_20270101.pdf": _household(),
+    }
+
+    async def read(_session: object, url: str, **_kw: object) -> str:
+        return cards[url]
+
+    async def head(_session: object, url: str, **_kw: object) -> str:
+        assert url in cards
+        return "stamp"
+
+    with (
+        patch.object(
+            bolt_mod, "fetch_text", new=AsyncMock(return_value=_listing_of_january())
+        ),
+        patch.object(bolt_mod, "fetch_pdf_text_layout", new=read),
+        patch.object(bolt_mod, "head_freshness_key", new=head),
+    ):
+        snap = await bolt_mod.fetch(None, "bolt_plenty_online", "flanders")  # type: ignore[arg-type]
+        key = await bolt_mod.probe(None, "bolt_plenty_online", "flanders")  # type: ignore[arg-type]
+        own = await bolt_mod.fetch(None, "bolt_online", "flanders")  # type: ignore[arg-type]
+    assert snap == parse_snapshot(
+        "bolt_plenty_online", plenty, "flanders", snap.source_url, index_text=online
+    )
+    assert isinstance(snap.energy, VariableRates)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(0.99 * 12)
+    assert key is not None and "_20270101" not in key
+    assert own.publication_label == "Janvier 2027"
 
 
 def test_plenty_online_keeps_its_formula_rule_on_the_sheets() -> None:

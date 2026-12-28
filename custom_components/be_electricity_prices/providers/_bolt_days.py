@@ -62,6 +62,10 @@ _DAY_RE = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})")
 # of a card reissued within it ("202603_2" from 14 March 2026).
 _FIXED_SUFFIX_RE = re.compile(r"(\d{6})(?:_(\d+))?")
 
+# The year folder and the day of a card's address on the CDN, around its slug,
+# segment and region: ".../2026/online_res_el_fr_vlg_20261201.pdf".
+_CDN_DAY_RE = re.compile(r"([0-9]{4})/(\w+_)([0-9]{8})\.pdf$")
+
 # The days a card is for, where its title names them.
 _CARD_DAYS_RE = re.compile(
     r"(\d{2})/(\d{2})/(\d{4})\s*-\s*(\d{2})/(\d{2})/(\d{4})\s*-\s*"
@@ -102,6 +106,18 @@ def card_in_force(
         card for card in in_force if card[3].lower() == "vlg"
     ]
     return max(filed, key=lambda card: card[4]) if filed else None
+
+
+def beside_card(url: str, card_url: str) -> str:
+    """``url``, the card in force another is priced on, as it was for the one
+    at ``card_url``: the card filed under that one's own day where the listing
+    links a later one. The Online card moves to January 2027 on its own, and
+    Plenty Online's December card is priced on December's. An address on the
+    old file host names no day and is left as it is."""
+    later, own = _CDN_DAY_RE.search(url), _CDN_DAY_RE.search(card_url)
+    if later is None or own is None or later.group(3) <= own.group(3):
+        return url
+    return f"{url[: later.start()]}{own.group(1)}/{later.group(2)}{own.group(3)}.pdf"
 
 
 def fixed_suffix(
