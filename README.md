@@ -911,7 +911,8 @@ dropped rather than billed on the new card.
    `total_increasing` sensor, whose drop below 90% of the reading before
    it is a new cycle as Home Assistant's statistics count one, or a sensor
    that publishes `last_reset`. Any other fall reads as zero, so a
-   climbing reading is the safe choice. A net register that
+   climbing reading is the safe choice. A sensor in Wh or MWh is converted,
+   also on a day its unit was changed. A net register that
    counts down while you export (a `utility_meter` with `net_consumption`,
    a bidirectional meter) is not supported either: a fall reads as zero,
    so wire consumption and injection as two separate climbing sensors.

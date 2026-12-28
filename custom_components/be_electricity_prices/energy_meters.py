@@ -539,6 +539,31 @@ def _cycled_total(readings: list[float]) -> float:
     return total + prev - start
 
 
+def _readings_kwh(states: list[State]) -> list[tuple[float, datetime | None]]:
+    """``states``, a meter's today and the one it has now, as readings in kWh
+    with their ``last_reset``. Empty when the first, the one in force at
+    midnight, or the last is no energy reading; one between them is skipped.
+
+    Each is converted from the unit it was written in, as the statistics do:
+    read in the unit the meter has now, a unit changed during the day billed
+    the whole register. One that names no unit is taken in the present one.
+    """
+    out: list[tuple[float, datetime | None]] = []
+    now_unit = states[-1].attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    for state in states:
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) or now_unit
+        try:
+            kwh = float(state.state)
+            if unit != UnitOfEnergy.KILO_WATT_HOUR:
+                kwh = EnergyConverter.convert(kwh, unit, UnitOfEnergy.KILO_WATT_HOUR)
+        except (ValueError, HomeAssistantError):
+            if not out or state is states[-1]:
+                return []
+            continue
+        out.append((kwh, _last_reset(state.attributes)))
+    return out
+
+
 async def _live_today_kwh(
     hass: HomeAssistant, entity_id: str, today: date
 ) -> float | None:
@@ -588,10 +613,9 @@ async def _read_live_today_kwh(
     if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
         return None
     try:
-        current = float(state.state)
+        float(state.state)
     except (TypeError, ValueError):
         return None
-    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
     state_class = state.attributes.get(ATTR_STATE_CLASS)
 
     midnight = dt_util.start_of_local_day(today).astimezone(UTC)
@@ -604,16 +628,9 @@ async def _read_live_today_kwh(
         )
     except ImportError:
         return None
-    # A meter publishing ``last_reset`` (a utility_meter with net_consumption
-    # reports state_class TOTAL, not TOTAL_INCREASING, and still cycles) is
-    # walked on it, which takes each row's attributes. Any other meter keeps
-    # the minimal response, which leaves the rows after the first one light.
-    cycling = (
-        state_class != SensorStateClass.TOTAL_INCREASING
-        and _last_reset(state.attributes) is not None
-    )
     # The whole day, not only the midnight reading: a reset is judged against
     # the reading before it, so it can only be found by walking the states.
+    # With their attributes, for the unit and the last_reset of each.
     try:
         history = await get_instance(hass).async_add_executor_job(
             partial(
@@ -624,29 +641,20 @@ async def _read_live_today_kwh(
                 [entity_id],
                 include_start_time_state=True,
                 significant_changes_only=False,
-                minimal_response=not cycling,
-                no_attributes=not cycling,
+                minimal_response=False,
+                no_attributes=False,
             )
         )
     except Exception:  # recorder may surface anything
         _note_failed_read(entity_id)
         return None
-    rows = history.get(entity_id, [])
-    if not rows or not isinstance(rows[0], State):
+    states = [row for row in history.get(entity_id, []) if isinstance(row, State)]
+    if not states:
         return None
-    try:
-        opening = float(rows[0].state)
-    except (TypeError, ValueError):
+    # Off the event loop: a busy meter writes some ten thousand states a day.
+    readings = await hass.async_add_executor_job(_readings_kwh, [*states, state])
+    if not readings:
         return None
-    readings = [(opening, _last_reset(rows[0].attributes))]
-    for row in rows[1:]:
-        raw: Any = row.state if isinstance(row, State) else row.get("state")
-        attributes: Any = row.attributes if isinstance(row, State) else None
-        try:
-            readings.append((float(str(raw)), _last_reset(attributes)))
-        except ValueError:
-            continue
-    readings.append((current, _last_reset(state.attributes)))
     if state_class == SensorStateClass.TOTAL_INCREASING:
         # Walked state by state as the statistics walk it, so a reset that
         # climbed back to within 10% of the midnight reading, or past it, reads
@@ -661,26 +669,19 @@ async def _read_live_today_kwh(
         # it falls whenever the site exports more than it draws. Walking it for
         # falls would bill its whole lifetime total as one day.
         delta = _cycled_total([value for value, _ in readings])
-    elif cycling:
+    elif _last_reset(state.attributes) is not None:
+        # A utility_meter with net_consumption reports TOTAL and still cycles.
         # Each cycle that started today counts from zero, as the statistics
         # count it. Comparing the current reading with the midnight one read a
         # daily cycle that had passed yesterday's total as the difference, and
         # a cycle shorter than a day as its last one alone.
         delta = _cycled_by_reset(readings, midnight)
     else:
-        delta = current - opening
+        delta = readings[-1][0] - readings[0][0]
     # A day that nets below zero reads as zero, a dip included, as the past
     # days drop a negative change. A net_consumption cycle can stand below
     # zero after a day of export.
-    delta = max(delta, 0.0)
-    if unit == UnitOfEnergy.KILO_WATT_HOUR:
-        return delta
-    try:
-        return EnergyConverter.convert(delta, unit, UnitOfEnergy.KILO_WATT_HOUR)
-    except HomeAssistantError:
-        # Unknown / non-energy unit: fall back to the normalized daily
-        # statistic rather than risk a 1000x mis-bill from an assumed unit.
-        return None
+    return max(delta, 0.0)
 
 
 async def _recorder_daily_kwh(

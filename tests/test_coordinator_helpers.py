@@ -5076,19 +5076,41 @@ async def test_live_today_kwh_sums_the_cycles_of_an_hourly_meter(
     assert kwh == pytest.approx(1.3)
 
 
-async def test_live_today_kwh_reads_a_plain_meter_without_attributes(
-    hass: HomeAssistant, freezer: Any
+@pytest.mark.parametrize(
+    ("midnight", "between", "now", "kwh"),
+    [
+        # Today's states in the unit each was written in.
+        (("100000", "Wh"), ("102000", "Wh"), ("105.0", "kWh"), 5.0),
+        # A state in no energy unit is skipped, as the statistics skip it.
+        (("100.0", "kWh"), ("4", "m³"), ("105.0", "kWh"), 5.0),
+        # The two ends have to be energy: the day's statistic stands.
+        (("4", "m³"), ("102.0", "kWh"), ("105.0", "kWh"), None),
+        (("100.0", "kWh"), ("102.0", "kWh"), ("4", "m³"), None),
+    ],
+)
+async def test_live_today_kwh_reads_each_state_in_its_own_unit(
+    hass: HomeAssistant,
+    freezer: Any,
+    midnight: tuple[str, str],
+    between: tuple[str, str],
+    now: tuple[str, str],
+    kwh: float | None,
 ) -> None:
-    """A meter publishing no last_reset keeps the light read."""
+    """The unit of a sensor can be changed in its settings, or by its
+    integration, in the middle of a day."""
     freezer.move_to("2026-07-16 10:00:00+02:00")
-    hass.states.async_set("sensor.meter", "105.0", _meter_attrs("kWh"))
-    inst = _midnight_instance({"sensor.meter": [State("sensor.meter", "100.0")]})
+    hass.states.async_set("sensor.meter", now[0], _meter_attrs(now[1]))
+    history = [
+        State("sensor.meter", value, _meter_attrs(unit))
+        for value, unit in (midnight, between)
+    ]
+    inst = _midnight_instance({"sensor.meter": history})
     with patch("homeassistant.components.recorder.get_instance", return_value=inst):
-        kwh = await _live_today_kwh(hass, "sensor.meter", date(2026, 7, 16))
-    assert kwh == pytest.approx(5.0)
+        got = await _live_today_kwh(hass, "sensor.meter", date(2026, 7, 16))
+    assert got == (None if kwh is None else pytest.approx(kwh))
+    # The rows' attributes are what name the unit, so they are read.
     read = inst.async_add_executor_job.await_args.args[0]
-    assert read.keywords["no_attributes"] is True
-    assert read.keywords["minimal_response"] is True
+    assert read.keywords["no_attributes"] is False
 
 
 async def test_top_up_today_hourly_adds_the_uncompiled_remainder(
