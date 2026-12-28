@@ -2070,15 +2070,18 @@ async def _bolt_quote(
     *,
     export: float = 3000.0,
     typed: str | None = None,
-    own: bool = False,
+    own: SupplierSnapshot | None = None,
     picked: str | None = None,
+    with_year: bool = False,
     **settings: Any,
 ) -> tuple[dict[str, str], Any]:
     """Bolt's variable card on the one-off page, under the solar regime
     ``picked``, and in the ranking, on 21 December 2026, for a Walloon home
-    that sells ``export`` kWh a year, on a fixed contract or with ``own`` on
-    that card itself. The installation holds ``curves``, and a source gives
-    December's day-ahead to the 20th, after a flat October and November."""
+    that sells ``export`` kWh a year, on a fixed contract or on the card
+    ``own``, whose own row is given where that is Bolt's too. The installation
+    holds ``curves``, and a source, the entry's or the key ``typed`` on the
+    page, gives December's day-ahead to the 20th, after a flat October and
+    November."""
     from unittest.mock import AsyncMock, patch
 
     from custom_components.be_electricity_prices import (
@@ -2118,33 +2121,43 @@ async def _bolt_quote(
     }
 
     async def fetch(
-        self: Any, _start: date, _end: date, key: Any = None, *, keyless: bool = False
+        self: Any, start: date, _end: date, key: Any = None, *, keyless: bool = False
     ) -> None:
         if key or keyless:
-            self._historical_spots.update(quarter)
+            self._historical_spots.update(
+                (ts, price)
+                for ts, price in quarter.items()
+                if dt_util.as_local(ts).date() >= start
+            )
 
     async def measured(*_a: Any, side: str = "consumption", **_k: Any) -> Any:
         return MeasuredKwh(export if side == "injection" else 3500.0, 365)
 
     card = _card("wallonia")
     pick = ("bolt", "bolt_online", False)
-    if own:
-        settings |= {"supplier": pick[0], "contract": pick[1]}
+    own = own or _stub_snapshot("eneco", "power_fix", 0.18)
     entry = make_entry(
-        **{"solar_regime": "injection", "injection_kwh": "sensor.i", **settings}
+        **{
+            "supplier": own.supplier,
+            "contract": own.contract,
+            "solar_regime": "injection",
+            "consumption_kwh": "sensor.c",
+            "injection_kwh": "sensor.i",
+            **settings,
+        }
     )
     entry.add_to_hass(hass)
-    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    coord = _real_coordinator(hass, entry, own)
     entry.runtime_data = coord
-    if own:
-        # As a tick leaves it: the hours, the curves it loads, then the card.
+    if spots_available(entry.data):
+        coord._historical_spots = dict(quarter)
+    if own.supplier == "bolt":
+        # As a tick leaves it: the curves it loads, then the card.
         coord._rlp_blend, coord._rlp_weights_year = "wallonia", 2026
         coord._rlp_weights = data["rlp"] if "rlp" in curves else {}
         if entry.data["solar_regime"] == "injection" and "spp" in curves:
             coord._spp_weights, coord._spp_weights_year = data["spp"], 2026
-        if spots_available(entry.data):
-            coord._historical_spots = dict(quarter)
-        coord._set_snapshot(card)
+        coord._set_snapshot(own)
     with (
         patch.object(BePricesCoordinator, "_ensure_historical_spots", fetch),
         patch.object(compare_household, "_measured_kwh", measured),
@@ -2165,15 +2178,17 @@ async def _bolt_quote(
         )
         engine = _SweepEngine(hass, entry, {"api_key": typed} if typed else {})
         hh = await engine._resolve_household(coord, candidates=[pick])
-        if own:
+        if own.supplier == "bolt":
             return page, await engine._sweep_own_row(hh)
         _sweep_rows(hass, entry.entry_id, "wallonia")[("wallonia", *pick[:2])] = (
             card,
             False,
         )
-        row = await engine._sweep_one(
-            {"region": "wallonia", "household": hh, "listings": {}}, *pick
-        )
+        sweep = {"region": "wallonia", "household": hh, "listings": {}}
+        row = await engine._sweep_one(sweep, *pick)
+        if with_year:
+            sweep |= {"rows": [row], "labels": {row.label: pick}}
+            (row,) = await engine.fill_ytd_column(sweep, coord)
     assert row.annual is not None
     assert page["compare_annual"] == f"{row.annual:.2f}"
     return page, row
@@ -2226,7 +2241,112 @@ async def test_a_bolt_contract_quoted_on_itself_reads_no_difference(
     whatever its tick holds: the contract as configured is priced on the
     entry's own source on both sides."""
     freezer.move_to("2026-12-21 12:00:00+01:00")
-    page, own = await _bolt_quote(hass, data, curves, own=True, api_key=key)
+    page, own = await _bolt_quote(
+        hass, data, curves, own=_card("wallonia"), api_key=key
+    )
     assert page["delta_annual"] == "+0.00"
     assert page["current_annual"] == f"{own.annual:.2f}"
     assert own.profile_missing is (key is not None and len(curves) < 2)
+
+
+@pytest.mark.parametrize("export", [3000.0, 0.0])
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_key_typed_on_the_page_rebuilds_a_quoted_bolt_card(
+    hass: Any, freezer: Any, data: dict[str, Any], export: float
+) -> None:
+    """The key typed on the page is the quoted card's source: it is priced on
+    the running month's own indices, as for a home that holds the key. The page
+    fetched the month with it and the card was not told, so a home selling its
+    export was quoted the quarter printed, and one selling none the plain mean
+    of the quarter so far. Kept for the page alone: the entry holds no key."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    both = ("rlp", "spp")
+    kept, held = await _bolt_quote(hass, data, both, api_key="k", export=export)
+    page, row = await _bolt_quote(hass, data, both, typed="typed", export=export)
+    assert row.annual == pytest.approx(held.annual)
+    assert page["card_note"] == kept["card_note"]
+    (entry,) = [
+        e for e in hass.config_entries.async_entries() if "api_key" not in e.data
+    ]
+    assert not spots_available(entry.data)
+    # Short of a curve it is whole on its quarter, as for that home.
+    page, row = await _bolt_quote(hass, data, ("rlp",), typed="typed", export=export)
+    kept, held = await _bolt_quote(hass, data, ("rlp",), api_key="k", export=export)
+    assert row.annual == pytest.approx(held.annual)
+    assert row.profile_missing is held.profile_missing is (export > 0)
+    assert page["card_note"] == kept["card_note"]
+
+
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_typed_key_leaves_a_bolt_card_printed_beside_a_printed_own_side(
+    hass: Any, freezer: Any, data: dict[str, Any]
+) -> None:
+    """A home with no source on a month indexed card is billed the rate that
+    card prints, whatever key is typed, so a Bolt card beside it keeps its own,
+    and no profile is named for it."""
+    from tests.test_options_flow import _stub_snapshot
+
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    own = replace(
+        _stub_snapshot("cociter", "cociter_variable", 0.1),
+        energy=VariableRates(
+            current=0.10, formula_factor=1.0, formula_base=0.02, month_indexed=True
+        ),
+    )
+    _page, printed = await _bolt_quote(hass, data, (), own=own)
+    page, row = await _bolt_quote(hass, data, (), own=own, typed="typed")
+    assert row.annual == pytest.approx(printed.annual)
+    assert not row.profile_missing
+    assert "which this installation has not downloaded" not in page["card_note"]
+
+
+@pytest.mark.parametrize("signed", ["2026-12-01", "2026-10-05"])
+async def test_a_bolt_year_to_date_on_a_typed_key_is_the_held_one_s(
+    hass: Any, freezer: Any, data: dict[str, Any], signed: str
+) -> None:
+    """The year so far of a Bolt card on a typed key, for a home billed since
+    ``signed``, is each month's on its own indices, as for a home whose own
+    pricing holds them: the days fetched open on the quarter, none of whose
+    months has a later card to settle it. It was left out, the walk being told
+    of no source."""
+    from unittest.mock import patch
+
+    from custom_components.be_electricity_prices import energy_meters
+    from tests import hold_month_cards
+    from tests.test_compare_unread import _Recorder
+
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    both = ("rlp", "spp")
+    since: dict[str, Any] = {
+        "contract_start_date": signed,
+        "ytd_from_contract_start": True,
+    }
+    hold_month_cards(hass, "bolt", "bolt_online", _card("wallonia"), range(10, 13))
+    with patch.object(energy_meters, "_query_rows", _Recorder().rows):
+        held, row = await _bolt_quote(
+            hass, data, both, api_key="k", with_year=True, **since
+        )
+        page, ranked = await _bolt_quote(
+            hass, data, both, typed="typed", with_year=True, **since
+        )
+    assert row.ytd is not None and held["compare_ytd"] == f"{row.ytd:.2f}"
+    assert page["compare_ytd"] == held["compare_ytd"]
+    assert ranked.ytd == pytest.approx(row.ytd)
+
+
+def test_a_quote_s_proxy_says_its_source_without_the_key() -> None:
+    """A source given on the page is said by the keyless setting, and one taken
+    away takes the key and the setting: the proxy never holds a key typed."""
+    from custom_components.be_electricity_prices.compare_inputs import _quote_entry
+    from tests import make_entry
+
+    bare = make_entry(solar_regime="none")
+    assert _quote_entry(bare, "none", meter=None) is bare
+    assert _quote_entry(bare, "none", meter=None, day_ahead=False) is bare
+    given = _quote_entry(bare, "none", meter=None, day_ahead=True)
+    assert given.data["keyless_spots"] is True and "api_key" not in given.data
+    for source in ({"api_key": "k"}, {"keyless_spots": True}):
+        own = make_entry(solar_regime="none", **source)
+        assert _quote_entry(own, "none", meter=None, day_ahead=True) is own
+        taken = _quote_entry(own, "none", meter=None, day_ahead=False)
+        assert not {"api_key", "keyless_spots"} & set(taken.data)

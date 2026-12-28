@@ -246,31 +246,34 @@ class _HouseholdMixin:
         self,
         snap: SupplierSnapshot,
         window: dict[datetime, float],
+        own: SupplierSnapshot | None,
         *,
         sells: bool,
         quarter_hourly: bool,
     ) -> bool | None:
         """What ``_quote_entry`` is told of the day-ahead a quote of ``snap``
-        has: ``None``, the entry's own, for every card but one billed on its
-        month's own register indices (Bolt's variable ones), and ``False`` for
-        such a card where the month gives one of its legs an index and not the
-        other, for a home that sells its export (``sells``).
+        has, for a card billed on its month's own register indices (Bolt's
+        variable ones): the page's source, be it typed there, unless the own
+        side, ``own`` its card, stays at a printed rate
+        (:func:`_own_rate_printed`). ``None``, the entry's own, for every other.
 
-        Rebuilt on the load curve alone, its energy stood on this month's index
-        and its feed-in on the quarter before's: 256 EUR a year above the card
-        as printed, on the day-ahead to 28 December 2026, at 3.500 kWh drawn
-        and 3.000 sold."""
-        inj = snap.injection
+        ``False`` where the month gives one of the card's legs an index and not
+        the other, for a home that sells its export (``sells``). Rebuilt on the
+        load curve alone, its energy stood on this month's index and its feed-in
+        on the quarter before's: 256 EUR a year above the card as printed, on
+        the day-ahead to 28 December 2026, at 3.500 kWh drawn and 3.000 sold."""
         if (
             quarter_hourly
-            or not sells
             or not prints_a_register_quarter(snap)
-            or inj is None
-            or not settles_registers(inj)
+            or not any(self._page_day_ahead())
+            or _own_rate_printed(self.config_entry.data, own)
         ):
             return None
+        inj = snap.injection
+        if not sells or inj is None or not settles_registers(inj):
+            return True
         source = await self._quote_registers(snap, window)
-        return None if source is None or source.gives_both(source.today) else False
+        return source is not None and source.gives_both(source.today)
 
     def _page_day_ahead(self) -> tuple[str | None, bool]:
         """The key typed on the page or the entry's, and the keyless setting
@@ -398,6 +401,7 @@ class _HouseholdMixin:
             day_ahead=await self._day_ahead_for(
                 snap,
                 hh.spot_dict,
+                hh.raw_snapshot,
                 sells=_sells_export(hh),
                 quarter_hourly=quarter_hourly,
             ),

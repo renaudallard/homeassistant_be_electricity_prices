@@ -193,6 +193,7 @@ def _coordinator_spp_weights(
     snapshot: SupplierSnapshot | None,
     *,
     own_entry: ConfigEntry | None,
+    quoted_for: ConfigEntry | None = None,
 ) -> SppWeights | None:
     """The Synergrid solar profile the entry's coordinator holds, or ``None``.
 
@@ -217,15 +218,19 @@ def _coordinator_spp_weights(
     (``quoted_spp_weights``). Never downloaded from here; with neither, the walk
     keeps the printed figure as it always did. A foreign card crediting its
     feed-in at figures per register (Bolt's variable settlement) takes it too
-    where the entry has a day-ahead source: each month's figures are its own
-    solar-weighted means (``month_registers``), as on the household's row.
+    where ``quoted_for``, the proxy it is quoted for, else the entry, has a
+    day-ahead source: each month's figures are its own solar-weighted means
+    (``month_registers``), as on the household's row.
     """
     if not (
         _spp_weighting_enabled(own_entry, snapshot)
         if own_entry is not None
         else (
             _injection_is_spp_indexed(snapshot)
-            or (spots_available(entry.data) and credits_registers(snapshot))
+            or (
+                spots_available((quoted_for or entry).data)
+                and credits_registers(snapshot)
+            )
         )
     ):
         return None
@@ -402,9 +407,11 @@ def _quote_entry(
     register the page asked to replace, 838 kWh where 3.912 were typed,
     EnergyVision's fixed block covered the whole quoted year, 353 EUR too low.
 
-    ``day_ahead`` ``False`` quotes a Bolt variable card as for a home with no
-    day-ahead source, whole at the quarter it prints
-    (``compare_household._day_ahead_for``). ``None`` leaves the entry's answer.
+    ``day_ahead`` is whether a Bolt variable card is quoted as for a home with
+    a day-ahead source, on its month's own indices, or for one without, whole
+    at the quarter it prints (``compare_household._day_ahead_for``). A source
+    given on the page is said by the keyless setting alone: the key typed never
+    leaves the page's answers. ``None`` leaves the entry's answer.
     """
     overrides: dict[str, Any] = {}
     if regime != entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE):
@@ -423,6 +430,8 @@ def _quote_entry(
         entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)
     ):
         overrides[CONF_DIRECT_DEBIT] = direct_debit
+    if day_ahead and not spots_available(entry.data):
+        overrides[CONF_KEYLESS_SPOTS] = True
     sourceless = day_ahead is False and spots_available(entry.data)
     if not overrides and volumes is None and not sourceless:
         return entry

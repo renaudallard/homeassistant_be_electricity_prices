@@ -309,6 +309,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 else await self._engine._day_ahead_for(
                     fetched_snapshot,
                     hh.spot_dict,
+                    raw_snapshot,
                     sells=_sells_export(hh),
                     quarter_hourly=settlement,
                 ),

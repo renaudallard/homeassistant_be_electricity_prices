@@ -1055,6 +1055,12 @@ card stays at the quarter it prints, `_on_running_month` leaves it there, and th
 the `NO PROFILE` tag say so (`_index_gaps`, `compare_spots.py`). Rebuilt on the load curve
 alone, its energy stood on December 2026's index beside a feed-in at the third quarter's.
 The contract quoted as configured keeps the entry's own source, as its own side does.
+A key typed on the page, or its keyless box, is such a card's source like a stored one,
+on the page and in the ranking alike, unless the own side stays at a printed rate as
+above. The proxy says it by the keyless setting and never carries the key, which stays in
+the page's answers. The year to date of such a card reads its day-ahead from the first
+day of the quarter of the month before (`quoted_year`): no month of a quarter settles
+before the next quarter's card.
 
 The year to date of another contract is the walk the `current_year_cost` sensor takes, on
 that contract's own card and index of every month, or nothing (`quoted_year`,

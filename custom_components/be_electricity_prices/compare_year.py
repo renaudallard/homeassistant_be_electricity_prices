@@ -64,6 +64,7 @@ from .const import (
     SOLAR_REGIME_COMPENSATION,
 )
 from .coordinator_profiles import month_index_weights
+from .month_registers import on_month_registers
 from .pricing import MeterType
 from .providers import get as get_extractor
 from .providers._rates import DynamicRates, SpotMonthlyRates
@@ -326,14 +327,19 @@ class _YearMixin(_HouseholdMixin):
                 and (since == hh.ytd_from or _spots_cover(spots, hh.ytd_from, since))
             )
         if fetch:
-            view = await self._page_month(
-                coord, hh.spot_dict, index_window_start(since, on_index, entry.data)
-            )
+            first = index_window_start(since, on_index, entry.data)
+            if on_month_registers(entry, card):
+                # Each month on its own indices, until the quarter's next card
+                # settles them all.
+                first = quarter_start(first)
+            view = await self._page_month(coord, hh.spot_dict, first)
             spots = {**spots, **view._historical_spots}
             quarters = {**quarters, **view._historical_spot_quarters}
         # On the card the walk bills, resolved for the entry: a Bolt variable
         # card credits figures per register only once its settlement is.
-        solar = _coordinator_spp_weights(self.config_entry, card, own_entry=None)
+        solar = _coordinator_spp_weights(
+            self.config_entry, card, own_entry=None, quoted_for=entry
+        )
         # The curve of the index the contract's months settle on. Where today's
         # card names none each month's is read for it, so not before the year
         # is known to have them all.
