@@ -571,15 +571,20 @@ def sheet_paths(z: WorkbookZip) -> list[tuple[str, str]]:
 
 def sheet_rows(z: WorkbookZip, path: str, strings: list[str]) -> list[dict[str, str]]:
     """One worksheet's cells as text, one ``{column: text}`` per row, the
-    shared strings resolved and blanks left out."""
+    shared strings resolved and blanks left out.
+
+    Only an element's own children are read, here and for the strings: a
+    workbook nests no row, cell or string in another, and a search of every
+    descendant goes through a file that does once more for each level.
+    """
     sheet = ET.fromstring(z.read(path))
     rows: list[dict[str, str]] = []
-    for row in sheet.iter(_NS + "row"):
+    for row in sheet.iterfind(f"{_NS}sheetData/{_NS}row"):
         cells: dict[str, str] = {}
-        for cell in row.iter(_NS + "c"):
+        for cell in row.iterfind(_NS + "c"):
             kind = cell.get("t")
             if kind == "inlineStr":
-                text = "".join(t.text or "" for t in cell.iter(_NS + "t"))
+                text = "".join(map(_string_text, cell.iterfind(_NS + "is")))
             else:
                 value = cell.find(_NS + "v")
                 if value is None or value.text is None:
@@ -597,10 +602,16 @@ def _shared_strings(z: WorkbookZip) -> list[str]:
     except KeyError:
         return []
     root = ET.fromstring(data)
-    return [
-        "".join(t.text or "" for t in si.iter(_NS + "t"))
-        for si in root.iter(_NS + "si")
-    ]
+    return [_string_text(si) for si in root.iterfind(_NS + "si")]
+
+
+def _string_text(item: Any) -> str:
+    """A shared or an inline string's text, that of its runs joined."""
+    return "".join(
+        t.text or ""
+        for path in (_NS + "t", f"{_NS}r/{_NS}t")
+        for t in item.iterfind(path)
+    )
 
 
 def _column_of(ref: str) -> str:

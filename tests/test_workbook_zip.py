@@ -439,6 +439,38 @@ def test_an_ex_ante_sheet_past_its_shape_is_refused(
         _spp(_ex_ante(body), tmp_path)
 
 
+def _sheets(raw: bytes) -> list[list[dict[str, str]]]:
+    """Every worksheet's rows as the grid readers take them."""
+    with synergrid.WorkbookZip(raw, 64 * _MIB) as z:
+        strings = synergrid._shared_strings(z)
+        paths = [path for _name, path in synergrid.sheet_paths(z)]
+        return [synergrid.sheet_rows(z, path, strings) for path in paths]
+
+
+def test_rows_and_strings_nested_in_one_another_are_read_once() -> None:
+    """Each level went through all those below it again: a workbook of 1,1 kB
+    holding 20 000 rows in one another took 8 s."""
+    depth = 2000
+
+    def nested(tag: str, inner: str) -> str:
+        return f"<{tag}>" * depth + inner + f"</{tag}>" * depth
+
+    row = '<row r="1"><c r="A1"><v>7</v></c></row>'
+    sheets = _sheets(_xml_book(row + nested("row", row)))
+    assert sheets == [[{"A": "7"}, {}]]
+    cell = '<c r="A1" t="inlineStr"><is><t>a</t></is></c>'
+    sheets = _sheets(_xml_book(f"<row>{cell}{nested('c', cell)}</row>"))
+    assert sheets == [[{"A": "a"}]]
+    item = "<si><t>one</t></si><si><r><t>t</t></r><r><t>wo</t></r></si>"
+    strings = f"<sst {_MAIN}>{item}{nested('si', item)}</sst>"
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as z:
+        for name, part in {**_xml_parts(), "xl/sharedStrings.xml": strings}.items():
+            z.writestr(name, part)
+    with synergrid.WorkbookZip(raw.getvalue(), 64 * _MIB) as book:
+        assert synergrid._shared_strings(book) == ["one", "two", ""]
+
+
 def _xlsb(sheet: bytes) -> bytes:
     """An RLP workbook holding ``sheet``."""
     buf = io.BytesIO()

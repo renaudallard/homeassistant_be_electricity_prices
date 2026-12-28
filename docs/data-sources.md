@@ -1403,6 +1403,12 @@ place of
 the `ZipFile` its `open_workbook` makes, so its whole-member reads are held to
 the RLP budget.
 
+The Fluvius and CWaPE sheets, and every workbook's shared strings, are parsed
+whole and read one level deep: the rows of the sheet's data, a row's cells, the
+strings of the table (`sheet_rows`, `_shared_strings`). A search of every
+descendant went through what is nested again for each level, and a workbook of
+1,1 kB holding 20.000 rows in one another took 8 s.
+
 The ex-ante sheet streams, and the parse drops each element from its parent
 once read: a cleared element still hangs off its parent, and a sheet of empty
 rows inside the budget held 470 MB that way. Since the tree runs up to a chunk
