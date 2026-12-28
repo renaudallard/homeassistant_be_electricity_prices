@@ -22,6 +22,7 @@ from custom_components.be_electricity_prices.cohort_legs import (
     _cohort_energy_from_archived,
     _on_settled_quarter,
 )
+from custom_components.be_electricity_prices.compare_household import _HouseholdMixin
 from custom_components.be_electricity_prices.const import (
     CONF_KEYLESS_SPOTS,
     DOMAIN,
@@ -273,6 +274,28 @@ def test_a_january_contract_bills_one_price_in_every_register(
     assert prices == dict.fromkeys(prices, one)
     inj = month.injection
     assert inj is not None and inj.spp_settled and inj.peak is None
+
+
+async def test_a_candidate_on_a_january_card_pays_one_price_in_every_register(
+    data: dict[str, Any],
+) -> None:
+    """The comparison bills a candidate's rebuilt rates as they stand, and the
+    day and the night register of a January card stood on indices of their own,
+    where the entry on it pays one price. An older card, with one formula for
+    all, keeps a price per register."""
+    page: Any = SimpleNamespace(config_entry=SimpleNamespace(runtime_data=None))
+    hh = SimpleNamespace(today_local=date(2026, 9, 30))
+    entry = _entry(api_key="k")
+    for card, one_price in ((_january(), True), (_october(), False)):
+        with registers_from(_source(data, date(2026, 12, 21))):
+            month = resolve_month_registers(card, entry, date(2026, 9, 1))
+        quoted = (await _HouseholdMixin._on_running_month(page, hh, month)).energy
+        assert isinstance(month.energy, VariableRates)
+        assert isinstance(quoted, VariableRates)
+        for field in _ENERGY_REGISTERS:
+            read = "current" if one_price else field
+            assert getattr(quoted, field) == pytest.approx(getattr(month.energy, read))
+        assert (quoted.peak == pytest.approx(quoted.offpeak)) is one_price
 
 
 def test_an_older_contract_reads_its_register_indices_off_a_january_card(

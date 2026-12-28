@@ -113,6 +113,7 @@ from .meter_hourly import (
 )
 from .month_registers import (
     RegisterSource,
+    on_own_formulas,
     prints_a_register_quarter,
     register_stamp,
     registers_for,
@@ -305,6 +306,7 @@ class _HouseholdMixin:
         (:func:`_own_rate_printed`), and where the household is credited the
         card's own figures per register, which stay at the quarter printed
         (:meth:`_day_ahead_for`)."""
+        card = on_own_formulas(card)
         coord = getattr(self.config_entry, "runtime_data", None)
         priced = _on_running_index(card, hh.today_local)
         if (

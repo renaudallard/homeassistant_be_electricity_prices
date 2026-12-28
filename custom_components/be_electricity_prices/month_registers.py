@@ -72,6 +72,7 @@ from .providers._rates import VariableRates
 from .providers._settle import (
     _REGISTERS_AND_BANDS,
     _register_indices,
+    settled_energy,
     settled_registers,
     settled_spp_registers,
     settles_registers,
@@ -461,6 +462,24 @@ def resolve_month_registers(
             inj, feed_in, bands=entry.data.get(CONF_REGION) == REGION_WALLONIA
         ),
     )
+
+
+def on_own_formulas(card: SupplierSnapshot) -> SupplierSnapshot:
+    """``card``, rebuilt on its month's register indices, with every register
+    that prints a formula of its own at the month's single index, as an entry
+    on the card bills it (``cohort_legs._quarter_leg``): Bolt's cards on sheets
+    name one index for every meter. For a candidate alone, whose rates are
+    billed as they stand: a contract signed earlier reads its register indices
+    off this card (:func:`on_indices_of`)."""
+    energy = card.energy
+    if not isinstance(energy, VariableRates) or not energy.register_months:
+        return card
+    single = _register_indices(energy).get("current")
+    if single is None:
+        return card
+    rebuilt = settled_energy(energy, single)
+    assert isinstance(rebuilt, VariableRates)
+    return replace(card, energy=replace(rebuilt, index_realised=energy.index_realised))
 
 
 def on_indices_of(card: SupplierSnapshot, held: SupplierSnapshot) -> SupplierSnapshot:

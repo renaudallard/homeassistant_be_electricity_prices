@@ -1078,6 +1078,8 @@ What the household card prints, and where it goes:
   than left empty because a contract signed on an earlier card bills each register on its own index
   of the month, and reads those indices back off the card of the month billed (`on_indices_of`,
   `month_registers.py`): off a card without them it stayed on its signing card's quarter.
+  The comparison bills a candidate's rebuilt rates as they stand, so it puts them all on the single
+  index first (`on_own_formulas`, `month_registers.py`), as an entry on the card is billed.
 - **The index beside the formula is not a month's.** The card calls it the "moyenne arithmétique des
   cotations Belpex du mois écoulé", but the plain mean the other suppliers' cards state is 174,19
   EUR/MWh for October 2026 and 232,86 for November. 168,65 is what Bolt's December cards print
