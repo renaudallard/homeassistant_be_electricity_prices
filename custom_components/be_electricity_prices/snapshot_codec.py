@@ -558,9 +558,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # January 2026 its direct-debit share, its ceiling or a wait of thirteen
 # months, in words of their own, and two months of 2025 a settled price with a
 # slip in it.
-# v103: Luminus's Comfy, Comfy+, ComfyFlex and ComfyFlex+ cards carry what they
-# take off the energy cost of a customer they keep (loyalty_discounts), which a
-# v102 row cannot.
+# v103: Luminus's Comfy and ComfyFlex cards, Plus included, carry what they take
+# off the energy cost of a customer they keep (loyalty_discounts).
 # v104: twelve suppliers' cards carry what a customer who leaves early owes of
 # their standing charge (minimum_fee), which a v103 row bills by the day, and
 # Mega's Cosy Fixed ones since November 2026 that a contract left within the
@@ -568,7 +567,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # v105: Luminus's social card carries its feed-in formulas, Mega's pro Smart
 # Flex in Flanders its settled index, and Frank's Variabel cards of early 2025
 # that their feed-in is credited per hour (hour_indexed).
-_SNAPSHOT_SCHEMA_VERSION = 105
+# v106: Energy Knights' plain cards of October 2025 bill no green premium.
+_SNAPSHOT_SCHEMA_VERSION = 106
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
