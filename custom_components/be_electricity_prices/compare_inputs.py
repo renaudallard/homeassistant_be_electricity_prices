@@ -477,17 +477,18 @@ def _quote_entry(
     return cast(ConfigEntry, _QuoteEntry(data))
 
 
-def _own_rate_printed(data: Mapping[str, Any], own: SupplierSnapshot | None) -> bool:
-    """Whether the household's own side, ``own`` its card, bills a rate printed
-    at an index gone by, its entry having no day-ahead source.
+def _own_rate_printed(coord: Any) -> bool:
+    """Whether the household's own side, the card ``coord`` prices, bills a rate
+    printed at an index gone by, its entry having no day-ahead source.
 
     A candidate billed the same way then keeps the rate it prints, whatever
     source the page has: that one moves the candidates alone, and two rates of
     last month compare better than one of last month and one of this."""
+    own = coord._snapshot
     return (
         own is not None
         and month_index_leg(own) is not None
-        and not spots_available(data)
+        and not spots_available(coord.entry.data)
     )
 
 

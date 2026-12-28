@@ -307,11 +307,7 @@ class _PlaceholdersMixin(OptionsFlow):
                 and not overridden
                 and settlement == settlement_answer(current)
                 else await self._engine._day_ahead_for(
-                    fetched_snapshot,
-                    hh.spot_dict,
-                    raw_snapshot,
-                    sells=_sells_export(hh),
-                    quarter_hourly=settlement,
+                    fetched_snapshot, hh.spot_dict, settlement, sells=_sells_export(hh)
                 ),
             )
             other_snap = await self._engine._resolve_quoted(

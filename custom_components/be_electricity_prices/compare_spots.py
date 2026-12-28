@@ -328,9 +328,7 @@ def _household_spots(
                 )
             )
         registers = (
-            credited
-            and credits_registers(snapshot)
-            and not _own_rate_printed(current, coord._snapshot_raw)
+            credited and credits_registers(snapshot) and not _own_rate_printed(coord)
         )
         return IndexGaps(
             load=(registers or _needs_month_mean(snapshot))

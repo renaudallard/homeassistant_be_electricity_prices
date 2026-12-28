@@ -1119,7 +1119,11 @@ stood at the figures its cards print beside a year fetched for the contract quot
 contract quoted on itself did not cost what it costs. `_year_rows` reads `_quoted_day_ahead`
 once and hands it to both sides, the contracts held before a switch included, and the own
 note leaves the sensor out (`billed`). The own feed-in of the yearly bill takes the page's
-source the same way (`_credit_month_spot_for`, `compare_spots.py`). The energy does not move
+source the same way (`_credit_month_spot_for`, `compare_spots.py`). The tick loads no curve
+for a regime it does not bill, so a Bolt variable contract of the household's own is then
+resolved as a quoted card is (`_own_card`, `compare_household.py`), on the curves the
+installation holds and whole at the quarter it prints without them: on the tick's curves
+its feed-in stood at the quarter before's beside December 2026's energy. The energy does not move
 with the regime: with no source of the entry's own it stays at the rate each card prints,
 and the note says so (`reprices`, `year_gaps.py`).
 

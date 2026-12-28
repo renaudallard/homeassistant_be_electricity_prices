@@ -2350,3 +2350,37 @@ def test_a_quote_s_proxy_says_its_source_without_the_key() -> None:
         assert _quote_entry(own, "none", meter=None, day_ahead=True) is own
         taken = _quote_entry(own, "none", meter=None, day_ahead=False)
         assert not {"api_key", "keyless_spots"} & set(taken.data)
+
+
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_regime_picked_for_an_own_bolt_contract_takes_the_curves_held(
+    hass: Any, freezer: Any, data: dict[str, Any]
+) -> None:
+    """A home on compensation loads no solar curve, so with the injection
+    tariff picked on the page its own Bolt card kept its feed-in at the quarter
+    before's beside December's energy. It takes the curve the installation
+    holds, and costs what a home billed that way costs; with none held both
+    sides are whole on the quarter printed, and the note says why."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    own, both = _card("wallonia"), ("rlp", "spp")
+    netted: dict[str, Any] = {
+        "api_key": "k",
+        "solar_regime": "compensation",
+        "solar_kva": 5.0,
+    }
+    billed, _row = await _bolt_quote(
+        hass, data, both, own=own, api_key="k", solar_kva=5.0
+    )
+    page, _row = await _bolt_quote(
+        hass, data, both, own=own, picked="injection", **netted
+    )
+    assert page["current_annual"] == billed["current_annual"]
+    assert page["delta_annual"] == "+0.00"
+    assert "Synergrid" not in page["card_note"]
+    printed, _row = await _bolt_quote(hass, data, both, own=own, solar_kva=5.0)
+    page, _row = await _bolt_quote(
+        hass, data, ("rlp",), own=own, picked="injection", **netted
+    )
+    assert page["current_annual"] == printed["current_annual"]
+    assert page["delta_annual"] == "+0.00"
+    assert "solar profile" in page["card_note"]

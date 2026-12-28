@@ -207,27 +207,28 @@ class _HouseholdMixin:
         self,
         snap: SupplierSnapshot,
         window: dict[datetime, float],
-        own: SupplierSnapshot | None,
+        quarter_hourly: bool,
         *,
         sells: bool,
-        quarter_hourly: bool,
     ) -> bool | None:
         """What ``_quote_entry`` is told of the day-ahead a quote of ``snap``
         has, for a card billed on its month's own register indices (Bolt's
         variable ones): the page's source, be it typed there, unless the own
-        side, ``own`` its card, stays at a printed rate
-        (:func:`_own_rate_printed`). ``None``, the entry's own, for every other.
+        side stays at a printed rate (:func:`_own_rate_printed`). ``None``, the
+        entry's own, for every other.
 
         ``False`` where the month gives one of the card's legs an index and not
         the other, for a home that sells its export (``sells``). Rebuilt on the
         load curve alone, its energy stood on this month's index and its feed-in
         on the quarter before's: 256 EUR a year above the card as printed, on
         the day-ahead to 28 December 2026, at 3.500 kWh drawn and 3.000 sold."""
+        coord = getattr(self.config_entry, "runtime_data", None)
         if (
-            quarter_hourly
+            coord is None
+            or quarter_hourly
             or not prints_a_register_quarter(snap)
             or not any(self._page_day_ahead())
-            or _own_rate_printed(self.config_entry.data, own)
+            or _own_rate_printed(coord)
         ):
             return None
         inj = snap.injection
@@ -303,7 +304,7 @@ class _HouseholdMixin:
             coord is None
             or priced is None
             or not any(self._page_day_ahead())
-            or _own_rate_printed(self.config_entry.data, hh.raw_snapshot)
+            or _own_rate_printed(coord)
             or (credits_registers(card) and _sells_export(hh))
         ):
             return card
@@ -360,11 +361,7 @@ class _HouseholdMixin:
             quarter_hourly=quarter_hourly,
             meter=meter,
             day_ahead=await self._day_ahead_for(
-                snap,
-                hh.spot_dict,
-                hh.raw_snapshot,
-                sells=_sells_export(hh),
-                quarter_hourly=quarter_hourly,
+                snap, hh.spot_dict, quarter_hourly, sells=_sells_export(hh)
             ),
         )
         resolved = await self._resolve_quoted(target_entry, snap, hh.spot_dict)
@@ -378,8 +375,11 @@ class _HouseholdMixin:
             return None
         return float(drawn), float(exported)
 
-    def _own_card(
-        self, coord: Any, entry: ConfigEntry
+    async def _own_card(
+        self,
+        coord: Any,
+        entry: ConfigEntry,
+        window: dict[datetime, float] | None = None,
     ) -> tuple[SupplierSnapshot | None, SupplierSnapshot | None]:
         """The household's own card as parsed, and resolved for ``entry``, a
         what-if's proxy.
@@ -389,8 +389,10 @@ class _HouseholdMixin:
         block covered every kWh of a year typed at 3.500, 284 EUR too low. The
         custom supplier has no card to read again and drops its feed-in unless
         ``entry.data`` says injection, so its is rebuilt from the proxy, or a
-        what-if credits nothing whatever the user picks. A failure keeps the
-        card as configured.
+        what-if credits nothing whatever the user picks. With ``window``, the
+        page's day-ahead, under a regime picked there, whose curves the tick
+        loads none of, it is resolved as any quoted card is. A failure keeps
+        the card as configured.
         """
         from .providers.custom import build_snapshot
         from .snapshot_resolve import _resolve_snapshot
@@ -403,6 +405,8 @@ class _HouseholdMixin:
                 else coord._snapshot_raw
             )
             if card is not None:
+                if window is not None:
+                    return card, await self._resolve_quoted(entry, card, window)
                 # A Bolt month is billed on the coordinator's own registers,
                 # which the proxy has no coordinator to read.
                 with registers_from(register_stamp(coord)):
@@ -485,17 +489,9 @@ class _HouseholdMixin:
         # the household's own meters, which are facts, not hypotheses.
         stored_regime = current.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE)
         regime = _effective_regime(current, self._compare)
-        # The household's own side: its meter is a fact, not a hypothesis.
         volumes = self._typed_volumes()
-        # How it pays is one too, answered on this page where the entry does not.
+        # How it pays is a fact too, answered on this page where the entry does not.
         direct_debit = self._compare.get(CONF_DIRECT_DEBIT)
-        quote_entry = _quote_entry(
-            self.config_entry,
-            regime,
-            meter=None,
-            direct_debit=direct_debit,
-            volumes=volumes,
-        )
         overridden = regime != stored_regime
 
         now_utc = dt_util.utcnow()
@@ -747,6 +743,22 @@ class _HouseholdMixin:
         # EnergyVision's fixed block and lost every month billed on the
         # formula, 237 EUR for 1.183.
         parsed_snapshot, raw_snapshot = coord._snapshot_raw, coord._snapshot
+        # The household's own side: its meter is a fact, not a hypothesis.
+        quote_entry = _quote_entry(
+            self.config_entry,
+            regime,
+            meter=None,
+            direct_debit=direct_debit,
+            volumes=volumes,
+            day_ahead=await self._day_ahead_for(
+                parsed_snapshot,
+                spot_dict,
+                settlement_answer(current),
+                sells=regime == SOLAR_REGIME_INJECTION and rolling_inj_kwh > 0,
+            )
+            if overridden and parsed_snapshot is not None
+            else None,
+        )
         # The card the entry is actually configured on, which the baseline
         # leg prices, on the volumes the page bills and as the household pays.
         baseline_raw = raw_snapshot
@@ -758,9 +770,11 @@ class _HouseholdMixin:
             volumes=volumes,
         )
         if baseline_entry is not self.config_entry:
-            _, baseline_raw = self._own_card(coord, baseline_entry)
+            _, baseline_raw = await self._own_card(coord, baseline_entry)
         if quote_entry is not self.config_entry:
-            parsed_snapshot, raw_snapshot = self._own_card(coord, quote_entry)
+            parsed_snapshot, raw_snapshot = await self._own_card(
+                coord, quote_entry, spot_dict if overridden else None
+            )
         current_snapshot, baseline_snapshot = raw_snapshot, baseline_raw
         signing_unread = None
         if current_snapshot is not None and baseline_snapshot is not None:
