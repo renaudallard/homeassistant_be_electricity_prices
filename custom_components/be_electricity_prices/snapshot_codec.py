@@ -568,7 +568,8 @@ class _MigratingStore(Store[dict[str, Any]]):
 # Flex in Flanders its settled index, and Frank's Variabel cards of early 2025
 # that their feed-in is credited per hour (hour_indexed).
 # v106: Energy Knights' plain cards of October 2025 bill no green premium.
-_SNAPSHOT_SCHEMA_VERSION = 106
+# v107: AIEG's night rate of May 2026 at TotalEnergies, printed as the day rate.
+_SNAPSHOT_SCHEMA_VERSION = 107
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
