@@ -28,7 +28,11 @@ from custom_components.be_electricity_prices.compare_table import (
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from tests import make_entry
 from tests.harness import MockConfigEntry
-from tests.test_options_flow import _real_coordinator, _stub_snapshot
+from tests.test_options_flow import (
+    _real_coordinator,
+    _skip_key_prompt,
+    _stub_snapshot,
+)
 
 _PER_HOUR = {"sensor.c": 0.5, "sensor.i": 0.25}
 
@@ -109,9 +113,11 @@ def _home(
 
 
 async def _go(hass: HomeAssistant, result: Any, given: Any = None) -> Any:
-    """Submit ``given`` and wait out the progress steps that follow."""
+    """Submit ``given``, leave the day-ahead source empty where one is asked,
+    and wait out the progress steps that follow."""
     options = hass.config_entries.options
     result = await options.async_configure(result["flow_id"], given or {})
+    result = await _skip_key_prompt(hass, result)
     while result["type"] == data_entry_flow.FlowResultType.SHOW_PROGRESS:
         await hass.async_block_till_done()
         result = await options.async_configure(result["flow_id"])
@@ -242,8 +248,6 @@ async def test_a_home_without_a_recorder_is_still_quoted(
         result = await _quote(hass, entry)
         if result["step_id"] == "compare_solar":
             result = await _go(hass, result, {"solar_regime": regime})
-        if result["step_id"] == "compare_api_key":
-            result = await _go(hass, result)
     assert result["step_id"] == "compare_result"
     page = result["description_placeholders"]
     assert page["annual_kwh"] == "3500"

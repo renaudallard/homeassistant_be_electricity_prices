@@ -187,7 +187,12 @@ async def test_a_quote_that_could_not_fetch_quotes_the_error_escaped(
     from custom_components.be_electricity_prices.providers.base import (
         ExtractorError,
     )
-    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+    from tests.test_options_flow import (
+        _make_entry,
+        _real_coordinator,
+        _skip_key_prompt,
+        _stub_snapshot,
+    )
 
     entry = _make_entry()
     entry.add_to_hass(hass)
@@ -211,5 +216,6 @@ async def test_a_quote_that_could_not_fetch_quotes_the_error_escaped(
         )
         if result["step_id"] == "compare_meter":
             result = await opts.async_configure(result["flow_id"], {"meter": "mono"})
+        result = await _skip_key_prompt(hass, result)
     error = result["description_placeholders"]["error"]
     assert error == f"could not fetch quote: {escape_markdown(BODY)}"

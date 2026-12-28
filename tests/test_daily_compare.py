@@ -71,7 +71,11 @@ _HOME = SimpleNamespace(
 
 
 async def _past_progress(hass: Any, result: Any) -> Any:
-    """The first step after the progress steps of an options flow."""
+    """The first step after the progress steps of an options flow, its question
+    for a day-ahead source left empty."""
+    from tests.test_options_flow import _skip_key_prompt
+
+    result = await _skip_key_prompt(hass, result)
     for _ in range(400):
         if result["type"] is not FlowResultType.SHOW_PROGRESS:
             break
@@ -1131,7 +1135,12 @@ async def test_refresh_box_reprices_instead_of_serving_the_stored_rows(
     from homeassistant import data_entry_flow
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
-    from tests.test_options_flow import _make_entry, _real_coordinator, _stub_snapshot
+    from tests.test_options_flow import (
+        _make_entry,
+        _real_coordinator,
+        _skip_key_prompt,
+        _stub_snapshot,
+    )
 
     entry = _make_entry()
     entry.add_to_hass(hass)
@@ -1156,6 +1165,7 @@ async def test_refresh_box_reprices_instead_of_serving_the_stored_rows(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"refresh": True}
         )
+        result = await _skip_key_prompt(hass, result)
         # It really swept: a progress step is the proof, since the stored
         # path never reaches one.
         saw_progress = result["type"] is data_entry_flow.FlowResultType.SHOW_PROGRESS

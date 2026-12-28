@@ -1141,10 +1141,11 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   settings held fixed for an apples-to-apples comparison. **Static
   ↔ dynamic crossings are allowed**: the flow prompts for an ENTSO-E
   API key when a side needs spot data (a dynamic or monthly-indexed
-  contract, or an index-linked-injection target like the Cociter variable
-  cards or energie.be Vast on the injection regime) and your current entry carries
-  neither a key nor the keyless setting. The prompt offers the keyless box
-  too, for that quote only. It is skippable: a quote is a one-off, so leaving it blank
+  contract, a variable one that bills the month or the quarter at its own index
+  where its card prints an earlier one's, or an index-linked-injection target like
+  the Cociter variable cards or energie.be Vast on the injection regime) and your
+  current entry carries neither a key nor the keyless setting. The prompt offers
+  the keyless box too, for that quote only. It is skippable: a quote is a one-off, so leaving it blank
   still shows you every other line of the comparison rather than stopping
   you on a page you may have no token for. Static
   contracts also let you
@@ -1230,12 +1231,12 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   printed the oldest index ranks first whenever prices rise: Luminus' ComfyFlex+
   stood 220 to 313 € a year too low in December 2026. Such a row is priced on the
   month or the quarter that runs, as your own contract is, once every day of it
-  so far is held, which takes an ENTSO-E key or the keyless setting. Without one
-  every such row, yours included, stays on the rate its card prints. It is
-  marked `~` either way, since the period can still move it. A card that states
-  no formula, as Mega's pro Smart Flex in Flanders since October 2026, cannot be
-  moved and keeps its printed rate, marked only where your export is sold on it,
-  whose price does follow the month.
+  so far is held, which takes an ENTSO-E key or the keyless setting, asked for on
+  the way in where your entry has neither. Without one every such row, yours
+  included, stays on the rate its card prints. It is marked `~` either way, since
+  the period can still move it. A card that states no formula, as Mega's pro Smart
+  Flex in Flanders since October 2026, cannot be moved and keeps its printed rate,
+  marked only where your export is sold on it, whose price does follow the month.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
   do not all weight it the same way: Eneco averages the three regional

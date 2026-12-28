@@ -1280,6 +1280,16 @@ async def _pass_compare_solar(
     )
 
 
+async def _skip_key_prompt(hass: HomeAssistant, result: Any) -> Any:
+    """Leave the day-ahead source empty where the flow asks for one, for a test
+    that is not about it; every other walk passes straight through."""
+    if result["step_id"] == "compare_api_key":
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {}
+        )
+    return result
+
+
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_compare_branch_quotes_against_other_supplier(
     hass: HomeAssistant,
@@ -1326,6 +1336,7 @@ async def test_compare_branch_quotes_against_other_supplier(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
+        result = await _skip_key_prompt(hass, result)
         assert result["step_id"] == "compare_result"
         ph = result["description_placeholders"]
         assert ph is not None
@@ -1664,6 +1675,65 @@ async def test_compare_branch_spot_injection_target_prompts_for_api_key(
         )
         result = await _pass_compare_solar(hass, entry, result)
         assert result["step_id"] == "compare_api_key"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("keyless", "target", "step"),
+    [
+        (False, ("belvus", "belvus_flex_online"), "compare_api_key"),
+        (True, ("belvus", "belvus_flex_online"), "compare_result"),
+        (False, ("engie", "engie_easy_fixed"), "compare_result"),
+    ],
+)
+async def test_compare_asks_for_a_key_for_an_energy_indexed_on_the_month(
+    hass: HomeAssistant, keyless: bool, target: tuple[str, str], step: str
+) -> None:
+    """A variable card prints its rate at an index gone by and bills the
+    month's own, so a home without a source is asked for one on any solar
+    regime, as the setup asks an entry on that card. It was quoted at the rate
+    printed with nothing asked, a key at hand or not. A fixed card reads no
+    index and asks nothing."""
+    from dataclasses import replace
+
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+
+    entry = make_entry(
+        region="flanders", dso="fluvius_antwerpen", keyless_spots=keyless
+    )
+    entry.add_to_hass(hass)
+    entry.runtime_data = _real_coordinator(
+        hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)
+    )
+    supplier, contract = target
+    card = _stub_snapshot(supplier, contract, 0.17)
+    fake = replace(EXTRACTORS[supplier], fetch=AsyncMock(return_value=card), probe=None)
+
+    async def _no_history(*_a: Any, **_kw: Any) -> None:
+        return None
+
+    with (
+        patch.dict(EXTRACTORS, {supplier: fake}),
+        patch.object(type(entry.runtime_data), "_ensure_historical_spots", _no_history),
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        for answer in (
+            {"next_step_id": "compare"},
+            {"supplier": supplier},
+            {"contract": contract},
+            {"meter": "mono"},
+        ):
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], answer
+            )
+        result = await _pass_compare_solar(hass, entry, result)
+        assert result["step_id"] == step
+        if step == "compare_api_key":
+            # Skippable, as it is for a contract priced on the spot.
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {}
+            )
+            assert result["step_id"] == "compare_result"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
@@ -2405,6 +2475,7 @@ async def test_compare_result_aborts_when_coordinator_not_ready(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
+    result = await _skip_key_prompt(hass, result)
     assert result["type"] is data_entry_flow.FlowResultType.ABORT
     assert result["reason"] == "compare_all_entry_reloading"
 
@@ -4202,6 +4273,7 @@ async def test_compare_solar_step_skipped_without_solar(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"meter": "mono"}
     )
+    result = await _skip_key_prompt(hass, result)
     assert result["step_id"] == "compare_result"
 
 
@@ -7217,6 +7289,7 @@ async def test_compare_resolves_the_quote_through_the_shared_resolver(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"meter": "mono"}
         )
+        result = await _skip_key_prompt(hass, result)
         assert result["step_id"] == "compare_result"
 
     # The household's own year resolves its card too, for a month no archive
@@ -9035,6 +9108,7 @@ async def test_compare_quote_always_asks_for_a_fresh_card(
             result = await hass.config_entries.options.async_configure(
                 result["flow_id"], {"meter": "mono"}
             )
+        result = await _skip_key_prompt(hass, result)
         assert result["step_id"] == "compare_result"
         placeholders = result["description_placeholders"]
         assert placeholders is not None
@@ -9099,6 +9173,7 @@ async def test_a_failed_compare_quote_does_not_poison_the_shared_caches(
             result = await hass.config_entries.options.async_configure(
                 result["flow_id"], {"meter": "mono"}
             )
+        result = await _skip_key_prompt(hass, result)
 
     placeholders = result["description_placeholders"]
     assert placeholders is not None
@@ -9273,6 +9348,7 @@ async def test_sweep_ranks_every_alternative_in_the_cell(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         # The sweep runs as a chain of progress steps, one task per candidate.
         for _ in range(400):
             if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
@@ -9331,6 +9407,7 @@ async def test_sweep_never_starts_a_second_task_for_one_candidate(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         assert result["type"] == data_entry_flow.FlowResultType.SHOW_PROGRESS
         # Poll the SAME step repeatedly without letting the task finish.
         for _ in range(5):
@@ -9512,6 +9589,7 @@ async def test_sweep_and_one_to_one_agree_on_the_same_contract(
                 result = await hass.config_entries.options.async_configure(
                     result["flow_id"], {"next_step_id": "compare_all"}
                 )
+                result = await _skip_key_prompt(hass, result)
                 for _ in range(400):
                     if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
                         break
@@ -9703,6 +9781,7 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         for _ in range(400):
             if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
                 break
@@ -9991,6 +10070,7 @@ async def test_sweep_shows_the_table_while_it_is_still_filling(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         for _ in range(400):
             if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
                 break
@@ -10087,6 +10167,7 @@ async def test_ranking_shows_your_own_contract_and_measures_against_it(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         for _ in range(400):
             if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
                 break
@@ -12184,20 +12265,22 @@ async def test_compare_leaves_the_year_to_date_out_after_rewired_meters(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize("regime", ["injection", "none"])
 @pytest.mark.parametrize(("keyless", "step"), [(True, "sweep"), (False, "key")])
 async def test_the_sweep_asks_for_a_key_only_without_a_day_ahead_source(
-    hass: HomeAssistant, freezer: Any, keyless: bool, step: str
+    hass: HomeAssistant, freezer: Any, keyless: bool, step: str, regime: str
 ) -> None:
     """On the injection regime most of the cell credits its feed-in on the
-    day-ahead, so an entry without a key is asked for a token before the
-    ranking. One on the keyless setting fetches the day-ahead itself and goes
-    straight to the sweep."""
+    day-ahead, and on every regime part of it bills its energy on the month's
+    or the quarter's index, so an entry without a key is asked for a token
+    before the ranking. One on the keyless setting fetches the day-ahead itself
+    and goes straight to the sweep."""
     from custom_components.be_electricity_prices.compare_sweep_flow import (
         _SweepStepsMixin,
     )
 
     freezer.move_to("2026-04-29 13:00:00+02:00")
-    entry = make_entry(solar_regime="injection", solar_kva=5.0, keyless_spots=keyless)
+    entry = make_entry(solar_regime=regime, solar_kva=5.0, keyless_spots=keyless)
     entry.add_to_hass(hass)
     entry.runtime_data = _real_coordinator(
         hass, entry, _stub_snapshot("eneco", "power_fix", 0.18)

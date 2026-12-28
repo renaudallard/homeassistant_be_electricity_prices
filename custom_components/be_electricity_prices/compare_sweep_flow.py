@@ -52,7 +52,11 @@ from .const import (
     SOLAR_REGIME_INJECTION,
     SPOT_PRICED_CONTRACT_KINDS,
 )
-from .flow_contracts import _contract_has_spot_injection, _contract_kind
+from .flow_contracts import (
+    _contract_has_spot_injection,
+    _contract_is_month_indexed,
+    _contract_kind,
+)
 from .providers import get as get_extractor
 from .spot_stats import spots_available
 
@@ -157,8 +161,9 @@ class _SweepStepsMixin(_CompareStepsMixin):
         """Collect the ENTSO-E key once for the whole sweep, then begin.
 
         Once, not per row: on the injection regime about eight in ten static
-        contracts carry a spot-indexed feed-in formula, so a per-target prompt
-        would interrupt the sweep at nearly every row. The one-to-one page
+        contracts carry a spot-indexed feed-in formula, and on any regime the
+        variable ones bill the month's or the quarter's index, so a per-target
+        prompt would interrupt the sweep at nearly every row. The one-to-one page
         already owns the prompt and its live validation; this borrows both.
         """
         # A new sweep fetches through the shared cache, whose probe and TTL
@@ -171,7 +176,8 @@ class _SweepStepsMixin(_CompareStepsMixin):
             for supplier, contract, _q in candidates
         )
         needs_key = needs_key or any(
-            _contract_kind(supplier, contract, quarter_hourly=q)
+            _contract_is_month_indexed(supplier, contract)
+            or _contract_kind(supplier, contract, quarter_hourly=q)
             in SPOT_PRICED_CONTRACT_KINDS
             for supplier, contract, q in candidates
         )

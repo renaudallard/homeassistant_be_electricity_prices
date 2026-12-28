@@ -44,6 +44,7 @@ from tests.test_loyalty import REVERSING, _sunny_midday
 from tests.test_options_flow import (
     _compare_placeholders,
     _real_coordinator,
+    _skip_key_prompt,
     _stub_snapshot,
 )
 
@@ -390,6 +391,7 @@ async def test_the_sweep_tags_the_rows_it_priced_on_no_answer(
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"next_step_id": "compare_all"}
         )
+        result = await _skip_key_prompt(hass, result)
         for _ in range(400):
             if result["type"] != data_entry_flow.FlowResultType.SHOW_PROGRESS:
                 break

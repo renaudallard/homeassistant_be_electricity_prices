@@ -91,6 +91,7 @@ from .const import (
 )
 from .flow_contracts import (
     _contract_has_spot_injection,
+    _contract_is_month_indexed,
     _contract_kind,
     _contracts_for,
     _entry_is_professional,
@@ -523,11 +524,12 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
         """Hand off to compare_result, prompting for an ENTSO-E key first
         when either side needs spot data the user's current entry doesn't
         already carry: a spot-priced target (dynamic per slot, spot-monthly
-        per delivery month), or (on the injection regime) a
-        spot-indexed-injection contract on EITHER side: the target like
-        Cociter Variable, or the user's own keyless Cociter Variable entry,
-        whose feed-in credit is priced off the hourly day-ahead. Keep
-        this symmetric with the compare_spot_injection check in
+        per delivery month), one that prints a rate and bills the month or the
+        quarter on its own index, as the setup asks an entry on it, or (on the
+        injection regime) a spot-indexed-injection contract on EITHER side: the
+        target like Cociter Variable, or the user's own keyless Cociter
+        Variable entry, whose feed-in credit is priced off the hourly
+        day-ahead. Keep this symmetric with the compare_spot_injection check in
         _build_compare_placeholders, which values both sides."""
         current = self.config_entry.data
         other_kind = _contract_kind(
@@ -535,14 +537,20 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
             self._compare[CONF_CONTRACT],
             quarter_hourly=settlement_answer(self._compare),
         )
-        needs_spot = other_kind in SPOT_PRICED_CONTRACT_KINDS or (
-            _effective_regime(current, self._compare) == SOLAR_REGIME_INJECTION
-            and (
-                _contract_has_spot_injection(
-                    self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
-                )
-                or _contract_has_spot_injection(
-                    current[CONF_SUPPLIER], current[CONF_CONTRACT]
+        needs_spot = (
+            other_kind in SPOT_PRICED_CONTRACT_KINDS
+            or _contract_is_month_indexed(
+                self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
+            )
+            or (
+                _effective_regime(current, self._compare) == SOLAR_REGIME_INJECTION
+                and (
+                    _contract_has_spot_injection(
+                        self._compare[CONF_SUPPLIER], self._compare[CONF_CONTRACT]
+                    )
+                    or _contract_has_spot_injection(
+                        current[CONF_SUPPLIER], current[CONF_CONTRACT]
+                    )
                 )
             )
         )
@@ -553,8 +561,8 @@ class _CompareStepsMixin(_PlaceholdersMixin, OptionsFlow):
     async def async_step_compare_api_key(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Compare against a dynamic (or spot-indexed-injection) target
-        needs an ENTSO-E key for the spot rate. Borrow the user's existing
+        """Compare against a dynamic (or index-billed, or spot-indexed-injection)
+        target needs an ENTSO-E key for the spot rate. Borrow the user's existing
         key when their entry already has one (handled in
         _after_compare_meter); otherwise prompt and validate against the
         live endpoint before reaching the result page.

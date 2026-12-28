@@ -711,6 +711,7 @@ async def test_the_own_contract_against_itself_says_each_caveat_once(
         contract="power_flex",
         target_snapshot=card,
         meter="mono",
+        api_key=" ",
     )
     assert p["card_note"].count("computed on an earlier month's index") == 1
 
