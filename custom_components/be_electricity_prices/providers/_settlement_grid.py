@@ -34,7 +34,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from ._rates import DynamicRates, VariableRates
+from ._rates import DynamicRates, InjectionRates, VariableRates
+from ._settle import _spp_register_indices, settled_spp_registers
 from .base import SupplierSnapshot
 
 
@@ -115,7 +116,8 @@ def _spp_redistributed(snapshot: SupplierSnapshot, *, impact: bool) -> SupplierS
     variable settlement turned into those register rates: ``current`` for a
     single register, ``peak`` and ``offpeak`` read by register for a meter
     that has two (``bi_hourly``), and the figures per CWaPE band for an
-    entry on the Impact tariff, dropped for any other."""
+    entry on the Impact tariff, dropped for any other. Their formula goes to
+    ``register_factor`` and ``register_base``."""
     inj = snapshot.injection
     if inj is None or not inj.spp_redistributed or not inj.slot_indexed:
         return snapshot
@@ -128,8 +130,38 @@ def _spp_redistributed(snapshot: SupplierSnapshot, *, impact: bool) -> SupplierS
             inj,
             factor=None,
             base=None,
+            register_factor=inj.factor,
+            register_base=inj.base,
             slot_indexed=False,
             bi_hourly=inj.peak is not None and inj.offpeak is not None,
             **bands,
         ),
+    )
+
+
+def on_signed_registers(
+    signed: InjectionRates, leg: InjectionRates
+) -> InjectionRates | None:
+    """``leg``, the register figures a later card is credited at, each worked
+    out on the formula of ``signed``, the card a contract was signed on, at the
+    index it stands at. ``None`` where the two cards print one formula, or
+    ``leg`` is not credited at such figures.
+
+    The month billed decides the rest: which figures there are, and whether
+    its quarter has settled.
+    """
+    formula = (signed.register_factor, signed.register_base)
+    held = (leg.register_factor, leg.register_base)
+    if held == formula or None in held:
+        return None
+    indices = _spp_register_indices(replace(leg, factor=held[0], base=held[1]))
+    on_formula = replace(leg, factor=formula[0], base=formula[1])
+    return replace(
+        settled_spp_registers(on_formula, indices),
+        factor=None,
+        base=None,
+        register_factor=formula[0],
+        register_base=formula[1],
+        formula=signed.formula,
+        spp_settled=leg.spp_settled,
     )

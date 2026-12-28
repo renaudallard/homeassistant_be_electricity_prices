@@ -72,6 +72,7 @@ from .providers._rates import (
 )
 from .providers._resolve import card_residential_vat
 from .providers._settle import printed_injection_index, settled_injection
+from .providers._settlement_grid import on_signed_registers
 from .providers.base import SupplierSnapshot
 from .spot_stats import spots_available
 
@@ -783,6 +784,9 @@ def _cohort_injection_from_archived(
     fixed-injection card, Engie's fixed cards): then the signing card's leg stands
     whole, printed figure included. A January Mega Online Fixed signer was
     otherwise credited September's 3,56 c/kWh where the contract pays 0,98.
+
+    A leg credited at figures per register has no pair left to lay on it, and
+    its figures are worked out on the signed one (``on_signed_registers``).
     """
     old = archived.injection
     leg = delivery.injection
@@ -823,6 +827,8 @@ def _cohort_injection_from_archived(
             base_offpeak=b_night,
         )
         return None if frozen == leg else frozen
+    if old.register_factor is not None:
+        return on_signed_registers(old, leg)
     slots = _slot_coefficients(old)
     if slots is None and old.factor is None and old.base is None:
         return None

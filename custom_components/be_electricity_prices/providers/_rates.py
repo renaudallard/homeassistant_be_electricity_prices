@@ -895,6 +895,12 @@ class InjectionRates:
     # while ``bi_hourly`` is off, and ``resolve_settlement_grid`` turns it into
     # the register rates for an entry on the variable settlement.
     spp_redistributed: bool = False
+    # The formula of those register figures, set by ``resolve_settlement_grid``
+    # alone when it takes ``factor`` and ``base`` off the leg: a contract signed
+    # on the card is credited its later months on it (``cohort_legs``). Apart
+    # from that pair, so that nothing puts a spot on it.
+    register_factor: float | None = None
+    register_base: float | None = None
     # True once those register figures stand at the delivery quarter's own
     # indices, rebuilt on the next quarter's table
     # (``_settle.settled_spp_registers``), rather than at the quarter before,

@@ -653,7 +653,9 @@ BELPEXM - 0.625` on the March 2026 card to `0.04225 * BELPEXM - 0.5` in December
 and a March signer was credited December's printed 9,34 c/kWh where the signed
 formula gives 4,34 at the same index (issue #233). The printed figure stands where
 it tells no index: it sits at the card's floor, or is the figure the supplier stated
-the month settled at.
+the month settled at. A feed-in credited per register (Bolt's variable settlement) has
+each of its figures put on the signed formula the same way, with a day-ahead source
+or without (`on_signed_registers`, `_settlement_grid.py`).
 
 Where the two cards name different indices the signing card's leg stands whole, on
 every path: OCTA+ credited the plain Belpex until March 2025 and the solar-weighted one

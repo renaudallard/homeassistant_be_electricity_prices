@@ -612,6 +612,9 @@ _INJECTION_OPTIONAL_KEYS = (
     "impact_eco",
     "day_night_under_impact",
     "hour_indexed",
+    # Set by resolve_settlement_grid on a resolved leg, never by a card.
+    "register_factor",
+    "register_base",
 )
 _INJECTION_DEFAULTS = {f.name: f.default for f in fields(InjectionRates)}
 # The same rule for the tax overlay, from v73.

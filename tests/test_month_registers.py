@@ -37,6 +37,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers._settle import (
     settled_registers,
+    settled_spp_registers,
 )
 from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
 from custom_components.be_electricity_prices.providers.bolt import parse_snapshot
@@ -1117,6 +1118,87 @@ def test_a_rebuilt_signing_card_bills_a_quarter_month_on_its_quarter(
     leg = _on_settled_quarter(signed, replace(held, energy=settled)).energy
     assert isinstance(leg, VariableRates)
     assert leg.index_realised == settled.index_realised
+
+
+@pytest.mark.parametrize("api_key", ["k", None], ids=["keyed", "keyless"])
+@pytest.mark.parametrize(
+    ("household", "credited"),
+    [
+        ({}, ("current", "peak", "offpeak")),
+        (
+            {
+                "region": "wallonia",
+                "dso": "ores",
+                "meter": "mono",
+                "dso_tariff_mode": "impact",
+            },
+            ("current", "impact_pic", "impact_medium", "impact_eco"),
+        ),
+    ],
+    ids=["day and night", "Impact bands"],
+)
+async def test_a_signed_feed_in_formula_credits_every_register_and_band(
+    hass: Any,
+    freezer: Any,
+    data: dict[str, Any],
+    household: dict[str, str],
+    credited: tuple[str, ...],
+    api_key: str | None,
+) -> None:
+    """A contract signed on the October card is credited the months after it
+    on that card's formula, each figure at the index the later card's own
+    stands at. The later cards are made up, their pair and November's
+    indices: every variable card on file prints 0,94 x Belpex - 1,133 c."""
+    from unittest.mock import patch
+
+    from custom_components.be_electricity_prices import snapshot_months
+    from custom_components.be_electricity_prices.cohort import (
+        _cohort_legs,
+        _month_snapshot_cache,
+    )
+    from custom_components.be_electricity_prices.providers import get as get_extractor
+    from custom_components.be_electricity_prices.snapshot_resolve import (
+        _resolve_snapshot,
+    )
+
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    entry = _keyed_bolt(contract_start_date="2026-10-10", api_key=api_key, **household)
+    region = entry.data["region"]
+    signed = _card(region)
+    assert signed.injection is not None
+    assert (signed.injection.factor, signed.injection.base) == (0.94, -0.01133)
+    printed = {register: mwh / 1000 for register, mwh in _CARD_FEED_IN.items()}
+    closed = {register: index + 0.05 for register, index in printed.items()}
+    other = replace(signed.injection, factor=0.8, base=-0.015)
+    november = replace(signed, injection=settled_spp_registers(other, closed))
+    december = replace(
+        signed,
+        injection=replace(settled_spp_registers(other, printed), spp_settled=False),
+    )
+
+    async def row(*args: Any, **_kwargs: Any) -> SupplierSnapshot:
+        return {10: signed, 11: november}[args[5].month]
+
+    source = _source(data, date(2026, 12, 21))
+    with registers_from(source), patch.object(snapshot_months, "month_row", row):
+        current = _resolve_snapshot(entry, december)
+        where = (hass, None, get_extractor("bolt"), "bolt_online", region)
+        legs = await _cohort_legs(*where, entry, current)  # type: ignore[arg-type]
+        month_card = _month_snapshot_cache(*where, current, entry)  # type: ignore[arg-type]
+        held = (await month_card(date(2026, 11, 15))).injection
+    live = legs.splice(current).injection
+    assert live is not None and held is not None
+    running = source.indices(2026, 12, solar=True) if api_key else printed
+    assert running is not None
+    for leg, indices in ((live, running), (held, closed)):
+        for register in credited:
+            assert getattr(leg, register) == pytest.approx(
+                0.94 * indices[register] - 0.01133
+            ), register
+        # Still a leg no spot is put on.
+        assert leg.factor is None and leg.base is None and not leg.slot_indexed
+    # Settled where the month billed is, whatever the signing card says.
+    assert held.spp_settled and live.spp_settled is bool(api_key)
 
 
 def test_a_month_on_its_own_feed_in_wants_no_reference_card(

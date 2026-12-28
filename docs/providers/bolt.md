@@ -643,7 +643,13 @@ figures on the leg, `current` for a single register and `peak` / `offpeak` for t
 ones, flagged `spp_redistributed`; the per-slot formula stays beside them for the dynamic
 settlement, and the pair is not read while `bi_hourly` is off. `resolve_settlement_grid`
 (`_settlement_grid.py`) turns the leg into those register rates, with no formula, for an entry on
-the variable settlement, and leaves it per slot for one on the dynamic settlement. The day and night
+the variable settlement, and leaves it per slot for one on the dynamic settlement. The formula goes
+to `register_factor` and `register_base`, which nothing puts a spot on: a contract signed on an
+earlier card is credited each figure on the formula it signed, at the index the month's own figure
+stands at (`on_signed_registers`). Every variable card on file prints the same formula,
+0,94 x Belpex - 1,133 c/kWh, so the two agree until Bolt changes it
+(`test_a_signed_feed_in_formula_credits_every_register_and_band`,
+`tests/test_month_registers.py`). The day and night
 indices are means over the Flemish and Brussels registers' hours. Wallonia's night register also
 runs 11:00-17:00 since 2026 and holds most of a household's export, so the card's night figure is
 not its register's mean there (1,82 c/kWh against about 4,4 over those hours in the third quarter):
