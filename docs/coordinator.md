@@ -2,7 +2,7 @@
 
 This document covers the `DataUpdateCoordinator` that drives the integration, `coordinator.py` and the `coordinator_*.py` mixins it is composed from. It fetches the supplier tariff snapshot (with a cheap freshness probe, an on-disk cache, and a fallback TTL), fetches the ENTSO-E day-ahead spot curve for spot-indexed contracts, calls `pricing.compute_breakdown` to build the hour-by-hour (or quarter-hour) price table, computes the year-to-date bill from the HA recorder, and publishes a single `CoordinatorData` object that every entity reads. It also owns the Repairs issues, the shared cross-entry caches, and the persistence layer.
 
-`BePricesCoordinator` is composed from eight mixins, split out purely for file size along seams the class already had:
+`BePricesCoordinator` is composed from mixins, split out purely for file size along seams the class already had:
 
 ```
 class BePricesCoordinator(
@@ -46,10 +46,11 @@ The coordinator is instantiated once per config entry in `async_setup_entry` (`_
 ```
 coordinator = BePricesCoordinator(hass, entry, defer_meter_reads=True)  # __init__.py
 entry.runtime_data = coordinator                    # __init__.py  BEFORE the first refresh, see 1.2
+stop_listening = entry.add_update_listener(_async_options_updated)  # __init__.py  before it too, see 1.2
 await coordinator.async_load_persistent()           # __init__.py  restore cache from disk
 await coordinator.async_config_entry_first_refresh()# __init__.py  first tick, reads no meter, may raise ConfigEntryNotReady
 coordinator.async_request_reprice()                 # __init__.py  background task: the tick that reads them
-entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+entry.async_on_unload(stop_listening)               # __init__.py  a setup that failed above stops it itself
 await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 ```
 
@@ -115,18 +116,23 @@ The base class calls `_async_update_data` (`coordinator.py`) every tick. It wrap
 _update_body (coordinator_tick.py)
  ├─ _sync_deprecated_supplier_issue(), _sync_withdrawn_contract_issue()
  ├─ unless the setup tick: warm_meter_reads(), _ensure_annual_volume()
- ├─ ensure_power_term(year)              Brussels only (brugel.py)
- ├─ ensure_tariff_sheet(year)            Flanders only (fluvius.py), with an analog
- │                                       meter's surcharge
- ├─ ensure_custom_network(year)          a custom entry taking its network off its
- │                                       region's sheet, or a withdrawn product
- │                                       (snapshot_resolve.py)
- ├─ ensure_vat_rates()                   card archive on (vat_rates.py)
- ├─ ensure_law_archive()                 card archive on (law_archive.py)
- ├─ ensure_network_archive()             card archive on, an entry that may take its
- │                                       network off a sheet (network_archive.py)
- ├─ ensure_excise_law()                  every entry (excise_law.py)
- ├─ ensure_energy_fund()                 a Flemish residential entry nobody is
+ ├─ _ensure_published_rates()            on the setup tick within _SETUP_READ_BUDGET
+ │   ├─ ensure_excise_law()              every entry (excise_law.py), first: the social
+ │   │                                   tariff publishes nothing without it
+ │   ├─ _ensure_network_sheets(year)
+ │   │   ├─ ensure_power_term()          Brussels only (brugel.py)
+ │   │   ├─ ensure_tariff_sheet()        Flanders only (fluvius.py), with an analog
+ │   │   │                               meter's ensure_analog_surcharge()
+ │   │   ├─ ensure_custom_network()      a custom entry taking its network off its
+ │   │   │                               region's sheet, or a withdrawn product
+ │   │   │                               (snapshot_resolve.py)
+ │   │   └─ ensure_delivery_year_sheet() any other entry holding a card of another
+ │   │                                   year (snapshot_resolve.py)
+ │   ├─ ensure_vat_rates()               card archive on (vat_rates.py)
+ │   ├─ ensure_law_archive()             card archive on (law_archive.py)
+ │   ├─ ensure_network_archive()         card archive on, an entry that may take its
+ │   │                                   network off a sheet (network_archive.py)
+ │   └─ ensure_energy_fund()             a Flemish residential entry nobody is
  │                                       domiciled at (energy_fund.py), with
  │                                       ensure_energy_fund_archive() where the
  │                                       card archive is on
@@ -135,6 +141,7 @@ _update_body (coordinator_tick.py)
  ├─ _reresolve_snapshot()                volume, Brugel term, VREG ceiling, network
  │                                       sheet (sheet_network), VAT, excise,
  │                                       energy fund or month moved
+ ├─ _ensure_network_sheets(year + 1)     on 31 December, not on the setup tick
  ├─ _sync_excise_law_issue()             social card with no law read -> UpdateFailed
  ├─ _track_monthly_peak()                Flanders capacity peak (rolling max)
  ├─ ensure_ev_rates() + ev_rate_for()    EV home charging rate opted in (creg_ev.py)
@@ -145,13 +152,16 @@ _update_body (coordinator_tick.py)
  │    elif injection needs a spot:       fetch ENTSO-E spot (soft: failure only drops injection)
  │                                       entsoe_auth issue raised on a refused key, cleared once ENTSO-E answers
  ├─ _tick_profiles()                     SPP / RLP profiles, _ensure_historical_spots(window, today)
+ ├─ _reresolve_snapshot()                again: a Bolt variable card rebuilt on the
+ │                                       day-ahead just read, and priced again with it
  ├─ _tick_month_means()                  plain and weighted month means
  ├─ hourly = _build_hourly(...)          KeyError(DSO) -> UpdateFailed
  ├─ capacity_cost   = _compute_capacity(...)   (bills_capacity only)
  ├─ prosumer_cost   = _compute_prosumer(...)
  ├─ injection_price = _compute_injection_price(...)
- ├─ costs = _held_tick_costs() on the setup tick, else _tick_costs(), and
+ ├─ costs = _held_tick_costs() on the setup tick or with no recorder, else _tick_costs(), and
  │    _held_tick_costs() again when a meter read failed (noting_failed_reads)
+ ├─ schedule_price_history()             not on the setup tick (price_history.py)
  ├─ _save_persistent()
  ├─ _sync_stale_issue() and the other per-tick Repairs syncs
  └─ return CoordinatorData(..., resolution read off hourly's keys,

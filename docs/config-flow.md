@@ -2,7 +2,8 @@
 
 This document covers the config-flow package -- `config_flow.py` plus the
 modules split out of it (`flow_schemas.py`, `flow_contracts.py`,
-`flow_schemas_custom.py`, `flow_schemas_meters.py`, `flow_switch.py`, `flow_wizard.py`, `flow_prefill.py`, `compare_quote.py`,
+`flow_schemas_custom.py`, `flow_schemas_meters.py`, `flow_decimal.py`, `flow_switch.py`, `flow_wizard.py`,
+`flow_card_answers.py`, `flow_prefill.py`, `compare_quote.py`,
 `compare_weighting.py`, `compare_table.py`, and the compare branch: `compare_flow.py`, `compare_sweep_flow.py`,
 `compare_engine.py`, `compare_household.py`, `compare_year.py`, `compare_spots.py`,
 `compare_inputs.py` and `compare_placeholders.py`) -- the multi-step wizard that turns a user's
