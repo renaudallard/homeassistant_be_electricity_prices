@@ -1107,7 +1107,10 @@ the December card it holds, on December's formula, and the "tariff card is not a
 comes up from the 6th of the month, as for any card missing at a month's start. An entry set up
 then holds no card, and has no price until its region has one. Once Bolt links a
 Walloon or Brussels card, `card_in_force` takes it before the Flemish one. A card on sheets headed
-for another region is refused too, since none has been seen.
+for another region is refused too, since none has been seen. The refusal is an
+`OtherRegionCardError` (`providers/base.py`), so the card archive files no unreadable card under
+Wallonia and Brussels. Their January holds December's card where the daily walk saw it in force that
+month, and nothing where January's card was already linked on the 1st.
 
 **No table of the quarter's indices.** The cards on sheets print none, so nothing on them settles a
 closed quarter (see [Settlement](#settlement)).

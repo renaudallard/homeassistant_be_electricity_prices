@@ -142,6 +142,7 @@ from ._validity import (
 from ._vat_basis import vat_basis
 from .base import (
     ExtractorError,
+    OtherRegionCardError,
     SupplierExtractor,
     SupplierSnapshot,
     no_card_listed,
@@ -806,12 +807,11 @@ def parse_snapshot(
     publication_label = _extract_publication_month(text)
     sheets = card_sheets(text)
     if sheets is not None and region != REGION_FLANDERS:
-        raise no_card_listed(
-            _LISTING_URL,
+        said = (
             f"Bolt: the {publication_label} card is for Flanders alone, and the "
-            f"listing links none for {region}",
-            True,
+            f"listing links none for {region}"
         )
+        raise OtherRegionCardError(str(no_card_listed(_LISTING_URL, said, True)))
     energy = _energy(contract, text)
     if contract.index_slug is not None:
         if index_text is None:

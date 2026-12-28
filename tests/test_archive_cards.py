@@ -63,6 +63,7 @@ from custom_components.be_electricity_prices.providers._settle import (
 from custom_components.be_electricity_prices.providers.base import (
     CardNotReadableError,
     ExtractorError,
+    OtherRegionCardError,
     SupplierExtractor,
     SupplierSnapshot,
 )
@@ -3235,12 +3236,13 @@ def _titled_fetch(
 ) -> Fetch:
     """A fetch reading its card through the PDF seam, titled with what the
     card's bytes say after "%PDF ", so a replay off the kept copy reads the
-    same title; a card saying "unreadable" downloads and does not parse."""
+    same title; a card saying "unreadable" downloads and does not parse, and
+    one saying "Flandres" is refused for the other regions before that."""
 
     def render(payload: bytes) -> str:
         return payload.decode()
 
-    async def fetch(_session: Any, contract: str, _region: str) -> SupplierSnapshot:
+    async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
         replaying = isinstance(_session, ac._ReplaySession)
         reader = session if PDF_URL in session.pdfs and not replaying else _session
         text = await _pdf._pdf_text(
@@ -3250,6 +3252,8 @@ def _titled_fetch(
             timeout=5,
             render=render,
         )
+        if "Flandres" in text and region != "flanders":
+            raise OtherRegionCardError(f"HTTP 404 fetching {CARD_URL}: none for it")
         if "unreadable" in text:
             raise ExtractorError("no rates on the card")
         energy = (
@@ -3432,6 +3436,142 @@ async def test_a_month_an_unreadable_card_was_current_in_is_not_filed_on_the_one
     assert summary.failed
     assert (out / _BOLT_ROWS / "2026-06.json").exists()
     assert not (out / _BOLT_ROWS / "2026-07.json").exists()
+
+
+_REGIONS = ("brussels", "flanders", "wallonia")
+
+
+async def _bolt_run(
+    root: Path, session: _PdfSession, now: datetime, **kwargs: Any
+) -> Any:
+    """A walk over one Bolt product whose card the three regions share."""
+    ex = _bolt(kwargs.pop("fetch", _titled_fetch(session)))
+    (contract,) = ex.contracts
+    shared = replace(contract, regions=frozenset(_REGIONS))
+    return await ac.archive(
+        root / "out",
+        extractors=[replace(ex, contracts=(shared,))],
+        pdf_dir=root / "pdfs",
+        now=now,
+        sleep=_no_sleep,
+        **kwargs,
+    )
+
+
+def _held_in(root: Path, month: str) -> dict[str, str]:
+    """The title of the card each region holds for ``month``."""
+    rows = (root / "out/cards/bolt/acme_fix").glob(f"*/{month}.json")
+    return {
+        row.parent.name: json.loads(row.read_text())["publication_label"]
+        for row in rows
+    }
+
+
+def _unparsed_in(root: Path) -> dict[str, Any]:
+    path = root / "out/unparsed.json"
+    return dict(json.loads(path.read_text())) if path.exists() else {}
+
+
+NEW_YEAR = datetime(2027, 1, 1, 6, 0, tzinfo=UTC)
+DECEMBER = "%PDF décembre 2026".encode()
+
+
+@pytest.mark.parametrize("copied", [True, False], ids=["copied", "first-run"])
+async def test_a_card_for_another_region_leaves_this_one_with_none(
+    tmp_path: Path, copied: bool
+) -> None:
+    """Bolt's Online card of January 2027 is for Flanders alone, and the
+    listing links no other. Brussels, walked first, was named on the
+    unparsed sheet as holding it and lost its copy of December's card, which
+    Wallonia kept. Both hold what a product with no card this month does: a
+    copy where December's was seen in January, else nothing."""
+    session = _PdfSession({PDF_URL: DECEMBER})
+    await _bolt_run(tmp_path, session, NEW_YEAR - timedelta(days=1))
+    if copied:
+        await _bolt_run(tmp_path, session, NEW_YEAR)
+    january = b"%PDF janvier 2027, Flandres"
+    session.pdfs[PDF_URL] = january
+    for reparse in (False, True):
+        summary = await _bolt_run(
+            tmp_path, session, NEW_YEAR + timedelta(days=1), reparse=reparse
+        )
+        assert [line.partition(":")[0] for line in summary.failed] == [
+            "bolt/acme_fix/brussels",
+            "bolt/acme_fix/wallonia",
+        ]
+        assert summary.unreplayable == []
+        assert _unparsed_in(tmp_path) == {}
+        copies = dict.fromkeys(("brussels", "wallonia"), "décembre 2026")
+        assert _held_in(tmp_path, "2027-01") == {
+            "flanders": "janvier 2027, Flandres",
+            **(copies if copied else {}),
+        }
+    # Downloaded for Brussels, and kept under the month Flanders reads it as.
+    digest = hashlib.sha256(january).hexdigest()
+    assert (tmp_path / f"pdfs/electricity-2027-01/{digest}.pdf").exists()
+    sheet = (tmp_path / "out/coverage/bolt.md").read_text()
+    cell = "pdf json (copy of 2026-12)" if copied else ""
+    for region in ("brussels", "wallonia"):
+        assert f"| acme_fix | {region} | pdf json | {cell} |\n" in sheet
+
+
+@pytest.mark.parametrize(
+    ("card", "regions"),
+    [
+        (b"%PDF unreadable, Flandres", ("flanders",)),
+        (b"%PDF unreadable", _REGIONS),
+    ],
+    ids=["one-region", "shared"],
+)
+async def test_an_unreadable_card_is_named_by_every_region_it_is_for(
+    tmp_path: Path, card: bytes, regions: tuple[str, ...]
+) -> None:
+    """The walk downloads a shared card once, for the first region, which was
+    the only one to name it and drop its copy. Where that region is refused
+    the card as another's, no region would say it does not read."""
+    session = _PdfSession({PDF_URL: DECEMBER})
+    await _bolt_run(tmp_path, session, NEW_YEAR)
+    assert set(_held_in(tmp_path, "2027-01")) == set(_REGIONS)
+    session.pdfs[PDF_URL] = card
+    await _bolt_run(tmp_path, session, NEW_YEAR + timedelta(days=1))
+    named = [{"url": PDF_URL, "pdf": hashlib.sha256(card).hexdigest()}]
+    assert _unparsed_in(tmp_path) == {
+        f"bolt/acme_fix/{region}/2027-01": named for region in regions
+    }
+    assert set(_held_in(tmp_path, "2027-01")) == set(_REGIONS) - set(regions)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "HTTP 404 fetching https://acme.test/index.pdf",
+        "expected a PDF, got a web page, at https://acme.test/index.pdf",
+        f"HTTP 404 fetching {CARD_URL}: Bolt: the listing advertises no online",
+    ],
+)
+async def test_a_card_whose_second_card_is_missing_is_still_named(
+    tmp_path: Path, said: str
+) -> None:
+    """Plenty Online is priced on the Online card beside it. With that one
+    gone the error is a missing card's too, but Plenty Online's own card
+    downloaded, is the one in force and went unread."""
+    assert _pdf.is_missing_card_error(said)
+    session = _PdfSession({PDF_URL: DECEMBER})
+    read = _titled_fetch(session)
+
+    async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        snap = await read(_session, contract, region)
+        if "janvier" in snap.publication_label:
+            raise ExtractorError(said)
+        return snap
+
+    await _bolt_run(tmp_path, session, NEW_YEAR, fetch=fetch)
+    session.pdfs[PDF_URL] = b"%PDF janvier 2027"
+    await _bolt_run(tmp_path, session, NEW_YEAR + timedelta(days=1), fetch=fetch)
+    assert set(_unparsed_in(tmp_path)) == {
+        f"bolt/acme_fix/{region}/2027-01" for region in _REGIONS
+    }
+    assert _held_in(tmp_path, "2027-01") == {}
 
 
 async def test_a_failed_read_of_the_card_a_copy_holds_keeps_it(tmp_path: Path) -> None:

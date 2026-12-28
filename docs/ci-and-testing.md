@@ -1636,7 +1636,13 @@ in the archive, and `json` the row itself; a month copied from the supplier's ar
 off it". A card that downloaded and would not parse gets a cell too, `pdf` and `(not parsed)`
 with no `json`: some months a supplier publishes its card as page images that no reader can
 read, and those bytes are uploaded like any other card, so something has to say which card they
-are. A card whose row the walk or the backfill refused to write (`_stored`), a figure out of its
+are. Every contract and region that read the card names it, though the walk downloads a shared one
+once (`_cards_read`). A region refused a card as another's alone (`OtherRegionCardError`,
+`providers/base.py`: Bolt's Online cards of January 2027, for Flanders) names nothing: it has no
+card this month, like a product its supplier lists none for, so its line says `failed` each day and
+its month holds the copy filed before, else is blank. The message does not tell the two apart: Plenty
+Online whose Online card is gone fails as a missing card too, and its own card did go unread. A
+card whose row the walk or the backfill refused to write (`_stored`), a figure out of its
 unit's bounds being a misread, is named too (`_name_misread`). The walk's is named with the
 pages it was found on, whose stored texts `_retry_unparsed` reads it from beside the kept card, so
 a parser fix that reads the card from the same pages makes it a row though the supplier serves

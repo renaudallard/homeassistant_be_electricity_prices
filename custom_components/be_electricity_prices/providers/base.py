@@ -777,6 +777,16 @@ def no_card_listed(url: str, message: str, others: object) -> ExtractorError:
     return ExtractorError(f"HTTP 404 fetching {url}: {message}" if others else message)
 
 
+class OtherRegionCardError(ExtractorError):
+    """The card the listing leaves a region with is for another one alone.
+
+    Raised once the card is read, since only the card says it, with what
+    :func:`no_card_listed` says of a product with no card: this region has
+    none. The card is not an unreadable one of the region's, which the card
+    archive would name under it (``scripts/archive_cards.py``).
+    """
+
+
 class CardNotReadableError(ExtractorError):
     """The card downloaded fine but carries no text layer to read.
 

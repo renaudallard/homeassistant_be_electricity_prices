@@ -53,6 +53,7 @@ from custom_components.be_electricity_prices.providers._settlement_grid import (
 )
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
+    OtherRegionCardError,
     SupplierSnapshot,
 )
 from custom_components.be_electricity_prices.providers.bolt import parse_snapshot
@@ -172,7 +173,8 @@ def test_the_flemish_card_is_refused_for_another_region(
     billed no green certificates and no connection fee. It is told the
     supplier has no card for it, not that a layout does not read."""
     text = _professional() if "_pro_" in contract else _household()
-    with pytest.raises(ExtractorError, match=f"Janvier 2027.* none for {region}") as e:
+    said = f"Janvier 2027.* none for {region}"
+    with pytest.raises(OtherRegionCardError, match=said) as e:
         parse_snapshot(contract, text, region)
     assert is_missing_card_error(str(e.value))
 

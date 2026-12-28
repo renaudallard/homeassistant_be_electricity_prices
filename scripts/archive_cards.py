@@ -203,6 +203,7 @@ from custom_components.be_electricity_prices.providers.base import (  # noqa: E4
     CardNotReadableError,
     ExtractorError,
     MonthSettler,
+    OtherRegionCardError,
     ShortNetworkTableError,
     SupplierExtractor,
     SupplierSnapshot,
@@ -1457,15 +1458,25 @@ def _unparsed_key(supplier: str, contract: str, region: str, month: str) -> str:
     return f"{supplier}/{contract}/{region}/{month}"
 
 
-def _unparsed_sources(cards: _Cards) -> list[dict[str, str]]:
-    """The cards this target downloaded, shaped like a row's ``_sources``.
+def _cards_read(cards: _Cards, memo: _RecordingMemo) -> dict[str, str]:
+    """The digest of every card this target read, by url: downloaded for it,
+    or served from the memo, as a card two regions share is."""
+    read = {
+        url: cards.digests[url]
+        for url in (key.partition("\0")[2] for key in memo.touched)
+        if url in cards.digests
+    }
+    return {**read, **dict(cards.seen)}
+
+
+def _unparsed_sources(read: Mapping[str, str]) -> list[dict[str, str]]:
+    """The cards ``read``, digests by url, shaped like a row's ``_sources``.
 
     The url is the half that matters later: it is what lets a retry hand the
     kept bytes back to the extractor, which asks for a card by url and
     cannot be told to want a digest.
     """
-    seen: dict[str, str] = dict(cards.seen)
-    return [{"url": url, "pdf": digest} for url, digest in sorted(seen.items())]
+    return [{"url": url, "pdf": digest} for url, digest in sorted(read.items())]
 
 
 def _name_misread(
@@ -1935,12 +1946,7 @@ def _ocr_failure(cards: _Cards, memo: _RecordingMemo, err: BaseException) -> boo
         return True
     if _transient(err):
         return False
-    read = {digest for _url, digest in cards.seen}
-    for key in memo.touched:
-        digest = cards.digests.get(key.partition("\0")[2])
-        if digest is not None:
-            read.add(digest)
-    return any(digest in cards.ocr for digest in read)
+    return any(digest in cards.ocr for digest in _cards_read(cards, memo).values())
 
 
 async def _settle_held(
@@ -2780,7 +2786,14 @@ async def archive(
                     summary.failed.append(line)
                     if _ocr_failure(cards, memo, err):
                         summary.ocr_failed.append(line)
-                    read = _unparsed_sources(cards)
+                    # A card another region's is no unreadable one of this
+                    # region's: the region it is for names it, off the memo
+                    # where it was downloaded for this one.
+                    read = (
+                        []
+                        if isinstance(err, OtherRegionCardError)
+                        else _unparsed_sources(_cards_read(cards, memo))
+                    )
                     if read:
                         unreadable[key] = read
                         _drop_seen_in_force(this_month, read)
@@ -2960,7 +2973,7 @@ async def archive(
                         summary.failed.append(line)
                         if _ocr_failure(cards, memo, err):
                             summary.ocr_failed.append(line)
-                        read = _unparsed_sources(cards)
+                        read = _unparsed_sources(dict(cards.seen))
                         if read:
                             unreadable[
                                 _unparsed_key(ex.id, contract, region, month_id)
@@ -2984,7 +2997,7 @@ async def archive(
                         if held is None:
                             summary.absent += 1
                         if held is None and past is None:
-                            read = _unparsed_sources(cards)
+                            read = _unparsed_sources(dict(cards.seen))
                             if read:
                                 refused[
                                     _unparsed_key(ex.id, contract, region, month_id)
