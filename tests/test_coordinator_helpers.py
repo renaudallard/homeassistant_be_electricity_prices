@@ -3950,6 +3950,80 @@ async def test_a_healthy_pair_keeps_billing_beside_a_healthy_total(
     assert measured == meter_daily.MeasuredKwh(530.0 + 7.0, 266)
 
 
+def _away(days: list[date], gone: range, kwh: float) -> dict[date, float]:
+    """A meter of ``kwh`` a day with no rows on the days in ``gone``, whose
+    energy Home Assistant books on the first day back."""
+    out = dict.fromkeys(days, kwh)
+    for n in gone:
+        del out[days[n]]
+    out[days[gone.stop]] = kwh * (len(gone) + 1)
+    return out
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [range(4, 9), range(9, 11), range(0, 3)],
+    ids=["five-days", "back-yesterday", "from-1-january"],
+)
+async def test_a_total_that_was_away_does_not_displace_a_healthy_pair(
+    hass: HomeAssistant, freezer: Any, gone: range
+) -> None:
+    """The totals sensor of another device was away while the pair carried on.
+    Its first day back holds the days it missed, so over the days both report
+    the pair fell under 90% of it and was taken for frozen: the outage's
+    energy was billed on the one day the total came back."""
+    freezer.move_to("2026-01-13 15:00:00+01:00")
+    today = date(2026, 1, 13)
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(12)]
+    daily, hourly, measured = await _pair_and_total(
+        hass,
+        {
+            "sensor.day": dict.fromkeys(days, 1.2),
+            "sensor.night": dict.fromkeys(days, 0.8),
+            "sensor.total": _away(days, gone, 2.0),
+        },
+        today,
+    )
+    assert daily == {
+        **dict.fromkeys(days, (1.2, 0.8, 0.0, 0.0)),
+        today: (5.0, 2.0, 0.0, 0.0),
+    }
+    assert hourly is not None
+    assert hourly.sensors == ("sensor.day", "sensor.night")
+    assert measured.kwh == pytest.approx(24.0 + 7.0)
+    assert measured.days_with_data == 13
+    assert not measured.covered
+
+
+@pytest.mark.parametrize("weekly", [False, True], ids=["away", "read-weekly"])
+async def test_a_total_that_was_away_still_stands_in_for_a_frozen_half(
+    hass: HomeAssistant, freezer: Any, weekly: bool
+) -> None:
+    """The control: the night register is frozen, and the total holds its
+    energy, on the first day back where it was away and on one day a week
+    where that is all it reports."""
+    freezer.move_to("2026-01-13 15:00:00+01:00")
+    today = date(2026, 1, 13)
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(12)]
+    daily, hourly, measured = await _pair_and_total(
+        hass,
+        {
+            "sensor.day": dict.fromkeys(days, 1.2),
+            "sensor.night": dict.fromkeys(days, 0.0),
+            "sensor.total": {days[0]: 2.0, days[7]: 14.0, days[11]: 8.0}
+            if weekly
+            else _away(days, range(4, 9), 2.0),
+        },
+        today,
+    )
+    assert daily is not None
+    assert sum(r[0] + r[1] for r in daily.values()) == pytest.approx(24.0 + 7.0)
+    assert hourly is not None
+    assert hourly.sensors == ("sensor.total",)
+    assert measured.pair_fault == "sensor.day, sensor.night"
+    assert measured.covered
+
+
 def _polled_once_a_day(days: list[date], kwh: float) -> dict[datetime, float]:
     """A totals sensor a portal poller updates at local 07:00: a row every
     hour, and the whole day's kWh in one of them."""

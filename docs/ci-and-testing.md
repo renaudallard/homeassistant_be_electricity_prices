@@ -298,7 +298,8 @@ just the backfill→live `sum` seam, which is invisible to a mock, the automatic
 finding the running cost it imported (`tests/recorder/test_backfill_probe.py`), what its clear
 option leaves of a series (`tests/recorder/test_backfill_clear.py`), and how a meter
 outage compiles (`tests/recorder/test_meter_outage.py`: a short one lands on the first day back,
-a window beginning in it reads the day before it, a purged one starts the sum over), and
+a window beginning in it reads the day before it, a purged one starts the sum over, and a
+totals sensor that was away does not displace the registers wired beside it), and
 how a history imported by hand reads (`tests/recorder/test_imported_history.py`: the first
 row of a delta import sits below zero, a register imported as the sum is not billed, by the
 day, by the hour or read weeks apart, while a meter compiled from its reading keeps its first

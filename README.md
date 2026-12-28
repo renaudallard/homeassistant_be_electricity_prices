@@ -2311,7 +2311,8 @@ so look back to its start. Five messages are worth searching for:
   because it is frozen at its last reading, would bill the year short.
   The same totals sensor also takes over from a pair that reports every day
   but bills under 90% of it, which is a register frozen at its last
-  reading.
+  reading. The two are compared from the totals sensor's first day to its
+  last, since its first day back after it was away holds the days it missed.
 
   Both warnings are logged once a day, over the same window as the
   year-to-date bill (1 January, or your contract start date, to today; after

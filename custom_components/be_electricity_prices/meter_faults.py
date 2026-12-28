@@ -227,7 +227,7 @@ def _silent_sensors(
 
 
 def _total_stands_in(
-    total: Mapping[_K, float], day: Mapping[_K, float], night: Mapping[_K, float]
+    total: Mapping[_P, float], day: Mapping[_P, float], night: Mapping[_P, float]
 ) -> bool:
     """Whether a wired totals sensor bills a side instead of its register pair.
 
@@ -238,7 +238,9 @@ def _total_stands_in(
     periods but billing less than ``_SHORT_BELOW`` of it, which is a half
     frozen at its last reading: the rows keep coming with a change of zero,
     so the pair looks whole. A healthy pair beside a healthy total keeps the
-    pair.
+    pair, and so does one beside a total that was away for some periods: its
+    first one back holds their energy, so the two are compared over all the
+    periods from the total's first to its last, not on the shared ones alone.
 
     It never wins when it records less than ``_SHORT_BELOW`` of the pair over
     the periods both report: one frozen at its last reading writes a row of
@@ -254,11 +256,16 @@ def _total_stands_in(
     shared = paired & total.keys()
     pair_kwh = sum(day[k] + night[k] for k in shared)
     total_kwh = sum(total[k] for k in shared)
-    if total_kwh < _SHORT_BELOW * pair_kwh:
+    if not total or total_kwh < _SHORT_BELOW * pair_kwh:
         return False
     if day.keys() != night.keys() or total.keys() - paired:
-        return bool(total) and len(total) >= len(paired)
-    return pair_kwh < _SHORT_BELOW * total_kwh
+        return len(total) >= len(paired)
+    # The total's first period is left out where the pair starts earlier: it
+    # may hold the energy of some of those.
+    first, last = min(total), max(total)
+    span = {k for k in paired if first < k <= last or k == first == min(paired)}
+    pair_kwh = sum(day[k] + night[k] for k in span)
+    return pair_kwh < _SHORT_BELOW * sum(total[k] for k in span & total.keys())
 
 
 def _broken_registers(

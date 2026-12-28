@@ -43,7 +43,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_electricity_prices.meter_daily import _measured_total
+from custom_components.be_electricity_prices.meter_daily import (
+    _measured_total,
+    _resolve_daily_kwh,
+)
+from tests import make_entry
 from tests.harness import (
     async_wait_recording_done,
     do_adhoc_statistics,
@@ -56,6 +60,7 @@ from tests.harness import (
 pytestmark = pytest.mark.timeout(120, method="thread")
 
 METER = "sensor.grid_import"
+REGISTERS = ("sensor.day_register", "sensor.night_register")
 ATTRIBUTES = {
     "device_class": "energy",
     "state_class": "total_increasing",
@@ -67,7 +72,8 @@ async def _meter(
     hass: HomeAssistant, freezer: Any, days: int, down: range, *, purge: bool
 ) -> None:
     """24 kWh a day from 5 January, one compile an hour, unavailable on the
-    days in ``down``, the recorder purged each evening when ``purge``."""
+    days in ``down``, the recorder purged each evening when ``purge``. Half of
+    it on each of two registers of another device, which stay up."""
     await hass.config.async_set_time_zone("Europe/Brussels")
     assert await async_setup_component(hass, "sensor", {})
     start = dt_util.as_utc(dt_util.start_of_local_day(date(2026, 1, 5)))
@@ -76,6 +82,8 @@ async def _meter(
         freezer.move_to(slot + timedelta(seconds=30))
         value = "unavailable" if hour // 24 in down else str(5000.0 + hour)
         hass.states.async_set(METER, value, ATTRIBUTES)
+        for register in REGISTERS:
+            hass.states.async_set(register, str(2500.0 + hour / 2), ATTRIBUTES)
         await async_wait_recording_done(hass)
         freezer.move_to(slot + timedelta(minutes=5, seconds=10))
         do_adhoc_statistics(hass, start=slot)
@@ -134,3 +142,23 @@ async def test_an_outage_past_the_purge_stays_missing(
     measured = await _measured_total(hass, METER, date(2026, 1, 6), date(2026, 1, 22))
     assert measured.kwh == 96.0
     assert measured.days_with_data == 5
+
+
+async def test_a_pair_is_billed_beside_a_total_that_was_away(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """The total is down on 7 and 8 January and holds their energy on the
+    9th. Over the days both report, the registers fell under 90% of it, and
+    the total billed 72 kWh on the 9th and nothing on the two days before."""
+    await _meter(hass, freezer, 8, range(2, 4), purge=False)
+    entry = make_entry(
+        solar_regime="none",
+        day_consumption_kwh=REGISTERS[0],
+        night_consumption_kwh=REGISTERS[1],
+        consumption_kwh=METER,
+    )
+    first, last = date(2026, 1, 6), date(2026, 1, 12)
+    billed: dict[str, tuple[str, ...]] = {}
+    days = await _resolve_daily_kwh(hass, entry, last, start=first, billed=billed)
+    assert billed == {"consumption": REGISTERS}
+    assert days == {first + timedelta(days=n): (12.0, 12.0, 0.0, 0.0) for n in range(7)}
