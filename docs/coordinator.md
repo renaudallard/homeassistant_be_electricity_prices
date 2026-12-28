@@ -94,6 +94,7 @@ Other important instance fields set in `__init__`:
 | `_historical_spots` | UTC-hour -> EUR/kWh for past hours, replayed for YTD; kept for a trailing year and persisted |
 | `_historical_spot_quarters` | the same hours -> their individual 15-minute slots, for a floored feed-in formula only; persisted |
 | `daily_compare` | the last scheduled supplier ranking; persisted, so the potential-saving sensor keeps its figure across a restart instead of reading unknown until the next nightly sweep |
+| `priced_day` | the day the last tick that asked for the card and priced on it began, which that ranking waits for ([config-flow.md](config-flow.md#the-scheduled-ranking)); never persisted |
 | `_spot_day_retry_at` | past days the spot walk may not ask for again yet, each holding the instant it may be retried at |
 | `_peak_kw`, `_peak_month` | Flanders monthly capacity peak (rolling max) |
 | `_last_error` | last human-readable failure, surfaced in `last_error` and Repairs |

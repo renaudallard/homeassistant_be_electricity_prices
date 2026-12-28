@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import zlib
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -13,6 +14,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import (
@@ -262,14 +264,169 @@ async def test_the_slot_push_follows_a_feed_in_credited_per_quarter_hour(
     assert slot[-1]["minute"] == [0, 15, 30, 45]
 
 
+class _RankedAtMidnight:
+    """An entry whose daily ranking falls at 00:00 on 1 January 2027, as the
+    last tick of December left it. ``swept`` holds, for each sweep run, the
+    household excise the entry's own card was resolved at."""
+
+    def __init__(self, hass: HomeAssistant, ranking: Callable[[datetime], None]):
+        self._ranking = ranking
+        (self.entry,) = hass.config_entries.async_entries(DOMAIN)
+        self.coordinator: BePricesCoordinator = self.entry.runtime_data
+        # No timer is armed for the next hourly tick, which outlived the test.
+        self.coordinator.update_interval = None
+        self.listeners = len(self.coordinator._listeners)
+        self.swept: list[float | None] = []
+
+    async def tick(self, body: Callable[[], Awaitable[None]] | None = None) -> None:
+        """A tick as far as the ranking goes: the card is asked for, which is
+        ``body``, and resolved for the month it runs in."""
+
+        async def update() -> Any:
+            if body is not None:
+                await body()
+            self.coordinator._set_snapshot(make_snapshot())
+            return MagicMock(resolution="hourly", injection_resolution="hourly")
+
+        # Asked for as the midnight rebuild is, which MIN_FETCH_INTERVAL does
+        # not hold.
+        self.coordinator._tick_asked = True
+        with patch.object(self.coordinator, "_update_body", update):
+            await self.coordinator.async_refresh()
+
+    async def ranked(self) -> list[float | None]:
+        """What was swept, once the entry's tasks have had a turn."""
+        for _ in range(10):
+            await asyncio.sleep(0)
+        return self.swept
+
+    async def rank(self) -> list[float | None]:
+        self._ranking(dt_util.now())
+        return await self.ranked()
+
+    async def _sweep(self, *_a: object) -> None:
+        self.swept.append(self.coordinator._snapshot_excise[0])
+
+
+@pytest.fixture
+async def at_midnight(
+    hass: HomeAssistant, freezer: Any
+) -> AsyncIterator[_RankedAtMidnight]:
+    freezer.move_to("2026-12-31 23:59:10+01:00")
+    registered, _refresh = await _setup_capturing_time_listeners(
+        hass, daily_compare=True
+    )
+    ranking = next(fn for _spec, fn in registered if fn.__name__ == "_daily_compare")
+    midnight = _RankedAtMidnight(hass, ranking)
+    await midnight.tick()
+    freezer.move_to("2027-01-01 00:00:00+01:00")
+    with patch(
+        f"{_MODULE}.compare_sweep_flow.async_run_daily_compare", midnight._sweep
+    ):
+        yield midnight
+    await midnight.entry._async_process_on_unload(hass)
+
+
+# The household excise of December 2026 and of January 2027, EUR/kWh.
+_DECEMBER, _JANUARY = 0.0422, 0.0392
+
+
+async def test_the_daily_ranking_waits_for_the_day_s_first_tick(
+    at_midnight: _RankedAtMidnight, freezer: Any
+) -> None:
+    """The midnight rebuild comes 15 to 59 seconds into the day and the
+    ranking of one entry in 1408 before it: on 1 January it set the own row at
+    December's excise beside every other contract at January's. A tick still
+    asking for the card has not priced on it either."""
+    assert await at_midnight.rank() == []
+    freezer.move_to("2027-01-01 00:00:20+01:00")
+    answered = asyncio.Event()
+
+    async def slow() -> None:
+        await answered.wait()
+
+    tick = asyncio.ensure_future(at_midnight.tick(slow))
+    assert await at_midnight.ranked() == []
+    answered.set()
+    await tick
+    assert await at_midnight.ranked() == [_JANUARY]
+    await at_midnight.tick()
+    assert await at_midnight.ranked() == [_JANUARY]
+    assert len(at_midnight.coordinator._listeners) == at_midnight.listeners
+
+
+async def test_the_daily_ranking_waits_past_a_tick_that_failed(
+    at_midnight: _RankedAtMidnight, freezer: Any
+) -> None:
+    async def failing() -> None:
+        raise UpdateFailed("the day-ahead could not be read")
+
+    assert await at_midnight.rank() == []
+    await at_midnight.tick(failing)
+    assert await at_midnight.ranked() == []
+    freezer.move_to("2027-01-01 01:00:20+01:00")
+    await at_midnight.tick()
+    assert await at_midnight.ranked() == [_JANUARY]
+
+
+async def test_a_tick_begun_before_midnight_is_not_the_day_s(
+    at_midnight: _RankedAtMidnight, freezer: Any
+) -> None:
+    """The month's 23:59 close may end after midnight, on December's card."""
+    freezer.move_to("2026-12-31 23:59:50+01:00")
+    answered = asyncio.Event()
+
+    async def slow() -> None:
+        await answered.wait()
+
+    close = asyncio.ensure_future(at_midnight.tick(slow))
+    await at_midnight.ranked()
+    freezer.move_to("2027-01-01 00:00:00+01:00")
+    assert await at_midnight.rank() == []
+    answered.set()
+    await close
+    assert await at_midnight.ranked() == []
+
+
+async def test_the_daily_ranking_is_not_lost_to_the_wait(
+    at_midnight: _RankedAtMidnight, freezer: Any
+) -> None:
+    """Hours of ticks that all fail leave it the card in hand."""
+    assert await at_midnight.rank() == []
+    freezer.move_to("2027-01-01 02:59:00+01:00")
+    assert await at_midnight.ranked() == []
+    freezer.move_to("2027-01-01 03:00:01+01:00")
+    assert await at_midnight.ranked() == [_DECEMBER]
+    assert len(at_midnight.coordinator._listeners) == at_midnight.listeners
+
+
+async def test_the_daily_ranking_is_not_held_back_without_a_tick_to_wait_for(
+    hass: HomeAssistant, at_midnight: _RankedAtMidnight, freezer: Any
+) -> None:
+    """At any later minute the day has been priced already, and to an entry
+    Home Assistant does not poll no tick may come."""
+    freezer.move_to("2026-12-31 23:59:30+01:00")
+    assert await at_midnight.rank() == [_DECEMBER]
+    freezer.move_to("2027-01-01 00:00:00+01:00")
+    hass.config_entries.async_update_entry(at_midnight.entry, pref_disable_polling=True)
+    assert await at_midnight.rank() == [_DECEMBER, _DECEMBER]
+
+
+async def test_an_unload_ends_the_wait_for_the_day_s_first_tick(
+    hass: HomeAssistant, at_midnight: _RankedAtMidnight
+) -> None:
+    assert await at_midnight.rank() == []
+    await at_midnight.entry._async_process_on_unload(hass)
+    await at_midnight.tick()
+    assert await at_midnight.ranked() == []
+
+
 async def test_the_daily_compare_stops_with_the_entry(hass: HomeAssistant) -> None:
     """The sweep fetches a card from every supplier in the region and runs for
     minutes. Home Assistant runs a coroutine time listener as a background
     task of its own, which an unload does not cancel, so a reload during the
     sweep kept it fetching for a coordinator that was gone. It has to run as a
     task of the entry."""
-    import asyncio
-
     from homeassistant.core import is_callback
 
     from custom_components.be_electricity_prices import compare_sweep_flow
@@ -286,6 +443,7 @@ async def test_the_daily_compare_stops_with_the_entry(hass: HomeAssistant) -> No
         await asyncio.Event().wait()
 
     entry = hass.config_entries.async_entries(DOMAIN)[0]
+    entry.runtime_data.priced_day = dt_util.now().date()
     with patch.object(compare_sweep_flow, "async_run_daily_compare", _sweep):
         action(dt_util.now())
         await started.wait()

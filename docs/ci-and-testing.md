@@ -135,7 +135,7 @@ machinery.
 | `tests/test_pricing.py` | `pricing.compute_breakdown` and its helpers (energy, network, taxes, TOU/offpeak, holidays, impact bands, meter fixed fee) |
 | `tests/test_coordinator_runtime.py` | `BePricesCoordinator` force-refresh, stale-snapshot Repairs issue, shared caches |
 | `tests/test_coordinator_helpers.py` | Coordinator helper functions in isolation |
-| `tests/test_init.py` | Entry setup: the current-year-cost unique_id migration and the time listeners `async_setup_entry` registers |
+| `tests/test_init.py` | Entry setup: the current-year-cost unique_id migration and the time listeners `async_setup_entry` registers, the daily ranking's wait for a tick of its day (`_priced_since`) among them |
 | `tests/test_setup_meter_reads.py` | What setup reads from the recorder (issue #107) |
 | `tests/test_service_access.py` | Who may call the actions: the refresh and the statistics backfill are for administrators and automations |
 | `tests/test_cancelled_refresh.py` | A refresh whose caller is cancelled goes on to its end, the next one waits for it, and one whose entry is reloaded, removed or stopped ends with it (`_async_refresh`, `coordinator.py`) |

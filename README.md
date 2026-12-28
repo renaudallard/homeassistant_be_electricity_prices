@@ -1326,18 +1326,20 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   with the table saying when it ran and a box to price it again on the spot.
   Off by default because it fetches tariff cards from suppliers you have no
   relationship with, which is a decision to take rather than one an update
-  makes for you. It is cheap once running: seventeen of the twenty-one suppliers
-  publish a freshness check, including the two slowest cards, so a day on which
-  nothing was republished costs a handful of conditional requests rather than
-  the minutes of fetching a cold sweep costs, and tariff cards move about
-  monthly. With a day-ahead source it also downloads the Synergrid load profile
-  the cards' indices are weighted by, and on the injection tariff the solar one,
-  at most once a month for the whole installation. A
-  negative reading on the sensor is a real answer: nothing on the market beats
-  what you already have. Unlike the dialog the scheduled run has **no time
-  budget and skips nothing**, because the budget only exists to keep a progress
-  bar honest, and a ranking stopped early would call the cheapest row that
-  *fitted* the cheapest there is.
+  makes for you. It waits until the day's first update has priced your own
+  contract, so on the 1st of a month your row stands on the new month's card and
+  levies as the others do. It is cheap once running: seventeen of the
+  twenty-one suppliers publish a freshness check, including the two slowest
+  cards, so a day on which nothing was republished costs a handful of
+  conditional requests rather than the minutes of fetching a cold sweep costs,
+  and tariff cards move about monthly. With a day-ahead source it also
+  downloads the Synergrid load profile the cards' indices are weighted by, and
+  on the injection tariff the solar one, at most once a month for the whole
+  installation. A negative reading on the sensor is a real answer: nothing on
+  the market beats what you already have. Unlike the dialog the scheduled run
+  has **no time budget and skips nothing**, because the budget only exists to
+  keep a progress bar honest, and a ranking stopped early would call the
+  cheapest row that *fitted* the cheapest there is.
 
 ### Switching supplier during the year
 

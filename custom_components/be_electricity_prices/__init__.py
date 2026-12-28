@@ -31,7 +31,7 @@ import asyncio
 import contextlib
 import logging
 import zlib
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 import voluptuous as vol
@@ -128,6 +128,38 @@ async def _recorder_caught_up(hass: HomeAssistant) -> None:
     with contextlib.suppress(TimeoutError):
         async with asyncio.timeout(_RECORDER_COMMIT_WAIT_SECONDS):
             await future
+
+
+# How long the daily ranking waits for a tick of its day: past the midnight
+# rebuild and two hourly ticks.
+_RANKING_WAIT_SECONDS: Final = 3 * 3600
+
+
+async def _priced_since(coordinator: BePricesCoordinator, day: date) -> None:
+    """Wait for a tick begun on ``day`` that asked for the card and priced on it.
+
+    Until then the household's own card is the one of the day before, resolved
+    for that day: ranked at 00:00 on 1 January, its row carried December's
+    excise beside other contracts on January's, 11,13 EUR a year at 3.500 kWh.
+    The tick still running at that minute counts once it has priced. Bounded,
+    because a night of failed ticks is a reason to rank late, not to leave the
+    day out.
+    """
+    priced = asyncio.Event()
+
+    @callback
+    def _ticked() -> None:
+        if coordinator.priced_day >= day:
+            priced.set()
+
+    stop = coordinator.async_add_listener(_ticked)
+    try:
+        _ticked()
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(_RANKING_WAIT_SECONDS):
+                await priced.wait()
+    finally:
+        stop()
 
 
 SERVICE_REFRESH = "refresh"
@@ -648,12 +680,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
             % DAILY_COMPARE_WINDOW_MINUTES
         )
 
-        async def _run_daily_compare() -> None:
+        async def _run_daily_compare(day: date) -> None:
             # Imported here rather than at module scope: compare_flow pulls in
             # the whole options-flow branch, which setup has no other reason
             # to load.
             from .compare_sweep_flow import async_run_daily_compare
 
+            # No tick may come to an entry Home Assistant does not poll.
+            if not entry.pref_disable_polling:
+                await _priced_since(coordinator, day)
             await async_run_daily_compare(hass, entry, coordinator)
 
         # A callback that hands the sweep to the entry, because Home
@@ -661,10 +696,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BePricesConfigEntry) -> 
         # own that an unload does not cancel: a reload during the sweep left
         # it fetching cards for a coordinator that was gone.
         @callback
-        def _daily_compare(_now: datetime) -> None:
+        def _daily_compare(now: datetime) -> None:
             entry.async_create_background_task(
                 hass,
-                _run_daily_compare(),
+                _run_daily_compare(now.date()),
                 f"{DOMAIN}_daily_compare_{entry.entry_id}",
             )
 

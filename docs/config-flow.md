@@ -1215,6 +1215,16 @@ on a time correlated with its rollover second. Derived rather than randomised
 each day: an install that runs at a different time every day cannot be
 reasoned about when it fails.
 
+A minute that falls before the day's first tick has priced waits for it
+(`_priced_since`, `__init__.py`): the midnight rebuild runs 15 to 59 seconds
+into the day, and one entry in 1408 ranks at 00:00, where on 1 January its own
+row carried December's excise beside other contracts on January's, 11,13 EUR a
+year at 3500 kWh. `coordinator.priced_day` is the day the last tick that asked
+for the card and priced on it began, set once it has, so neither a tick still
+fetching nor the month's 23:59 close counts. The wait ends after three hours,
+past the rebuild and two hourly ticks, and the ranking then runs on the card in
+hand. An entry with Home Assistant's polling off does not wait at all.
+
 Cheap in the steady state. Seventeen of the twenty-one suppliers publish a
 freshness probe, including the two slowest cards, so a day on which nothing
 was republished costs a handful of conditional requests rather than the minutes
