@@ -176,7 +176,16 @@ Returns the contract ids visible on the listing:
 - `gas` / `aardgas` kinds (`_NON_ELEC_KINDS`, `ebem.py`) are dropped
   silently (electricity-only integration),
 - any other kind is returned verbatim so live_check's catalog-drift alert
-  files a tracking issue.
+  files a tracking issue,
+- the file name of a tariff card `_PDF_RE` does not read is returned whole, for
+  the same alert, unless one of its words says gas. `fetch` goes on with the last
+  card it can read, so nothing else would say that a newer one is up.
+
+EBEM announces cards split from 1 January 2027, household from business, Variabel
+from B@sic+ and consumption from feed-in, and had linked none of them on 28
+December 2026. A kind of two words, `elek-variabel` say, is reported by its file
+name and not fetched: which file prices which contract is not known before the
+cards are up, and nothing in the reader tells a business card from a household one.
 
 ## Parsing
 
@@ -569,7 +578,7 @@ could start.
 | Symptom | Function | Why it breaks |
 | --- | --- | --- |
 | Wrong / missing month, or archive proxy silently used | `_extract_validity` (`ebem.py`) | title format or a new colliding `word + year` token |
-| Every fetch 404s or picks wrong month | `_PDF_RE` (`ebem.py`) / `_find_latest` (`ebem.py`) | filename pattern, separator, or kind token changed |
+| Every fetch 404s or picks wrong month | `_PDF_RE` (`ebem.py`) / `_find_latest` (`ebem.py`) | filename pattern, separator, or kind token changed; `discover()` names the files not read |
 | Dynamic energy / injection missing | `_extract_energy` dynamic branch (`_ebem_cards.py`) / `_extract_injection` dynamic (`_ebem_cards.py`) | `alle uren` / `Belpex15'` label or spacing drift |
 | Variable rate / indicative wrong | `_indicative_from_row` (`_ebem_cards.py`) | column order / count or sign changed |
 | Variable formula row not found | row regexes (`_ebem_cards.py`) | meter-type label wording changed |

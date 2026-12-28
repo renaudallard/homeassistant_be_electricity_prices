@@ -119,6 +119,7 @@ _PDF_RE = re.compile(
     r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})(?:_web\d*)?\.pdf)"',
     re.IGNORECASE,
 )
+_HREF_RE = re.compile(r'href="([^"]*)"', re.IGNORECASE)
 
 # Non-electricity PDF kinds EBEM publishes on the same listing page;
 # this integration is electricity-only, so drop them from discover()
@@ -407,13 +408,19 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     future electricity PDF kind (e.g. ``fix`` for a fixed contract,
     the variable card explicitly notes Ebem stopped selling those
     for now) surfaces verbatim so live_check files a tracking issue.
+
+    So does the file name of a card ``_PDF_RE`` does not read, such as one
+    with two words for its kind: ``fetch`` goes on with the last card it can
+    read, so nothing else says a newer one is up.
     """
     try:
         html = await fetch_text(session, _LISTING_URL)
     except ExtractorError:
         return set()
     out: set[str] = set()
-    for _, kind, _, _ in _PDF_RE.findall(html):
+    read: set[str] = set()
+    for path, kind, _, _ in _PDF_RE.findall(html):
+        read.add(path)
         kind = kind.lower()
         if kind == "elek":
             out.add("ebem_variable")
@@ -424,6 +431,12 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
             continue
         else:
             out.add(kind)
+    for link in _HREF_RE.findall(html):
+        name = link.rsplit("/", 1)[-1].lower()
+        if link in read or "tariefkaart" not in name or ".pdf" not in name:
+            continue
+        if _NON_ELEC_KINDS.isdisjoint(re.split(r"[-_.]", name)):
+            out.add(name)
     return out
 
 

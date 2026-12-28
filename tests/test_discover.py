@@ -391,6 +391,44 @@ def test_ebem_discover_surfaces_unknown_pdf_kind() -> None:
     assert "fix" in discovered - known
 
 
+@pytest.mark.parametrize(
+    "link",
+    [
+        "/media/abc12345/ebem_tariefkaart-elek-variabel-01-2027.pdf",
+        "/media/abc12345/ebem_tariefkaart_elek_variabel_01-2027.pdf",
+        "/media/abc12345/ebem_tariefkaart-dynamic-hh-01-2027.pdf",
+        "/media/abc12345/ebem_tariefkaart-elek-januari-2027.pdf",
+        "https://www.ebem.be/media/abc12345/ebem_tariefkaart-elek-01-2027_v2.pdf",
+    ],
+)
+def test_ebem_discover_reports_a_card_name_it_does_not_read(link: str) -> None:
+    """EBEM says its cards are split from 1 January 2027 and has put none up
+    yet, so these names are made up. The last card it can read stays the one
+    billed, so a name passed over here is seen by nobody."""
+    body = _read("ebem.html") + f'<a href="{link}">Januari 2027</a>'
+    discovered = _run(ebem_mod.discover(_FakeSession(body)))
+    known = {c.contract_id for c in ebem_mod._CONTRACTS}
+    assert discovered - known == {link.rsplit("/", 1)[-1]}
+
+
+def test_ebem_discover_leaves_out_what_is_no_electricity_card() -> None:
+    """The other documents its page linked on 28 December 2026, gas cards
+    named every which way among them."""
+    names = (
+        "website-wat-verandert-er-vanaf-1-1-2027_clean.pdf",
+        "ebem_parameters_indexen-12-2026.pdf",
+        "ebem_algemene-voorwaarden_2026.pdf",
+        "ebem_tariefkaart-gas-09-20244_web.pdf",
+        "ebem_tariefkaart-gas-juni-2023_web.pdf",
+        "ebem_tariefkaart-gas-jan-2023_web_v2.pdf",
+    )
+    body = _read("ebem.html") + "".join(
+        f'<a href="/media/abc12345/{name}">x</a>' for name in names
+    )
+    discovered = _run(ebem_mod.discover(_FakeSession(body)))
+    assert discovered == {c.contract_id for c in ebem_mod._CONTRACTS}
+
+
 def test_engie_discover_returns_only_known_families_no_noise() -> None:
     # The fixture mixes legitimate product URLs (dynamic-tarief,
     # empower-vast, flow-contract, ...) with marketing slugs that share
