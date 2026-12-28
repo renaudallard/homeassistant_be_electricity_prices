@@ -303,7 +303,8 @@ how a history imported by hand reads (`tests/recorder/test_imported_history.py`:
 row of a delta import sits below zero, a register imported as the sum is not billed, by the
 day, by the hour or read weeks apart, while a meter compiled from its reading keeps its first
 day and one counting from zero loses it, readings weeks apart are shared out, from the first
-one a read finds too, and a gap or a restart is logged only inside the window, and last
+one a read finds too, a gap the window begins in is dropped whichever side of zero the sums
+are on, and a gap or a restart is logged only inside the window, and last
 year's days in a gap that a January reading closes count for the year-end cost and the
 projected volumes, but not on an hourly walk, nor a gap they begin in).
 

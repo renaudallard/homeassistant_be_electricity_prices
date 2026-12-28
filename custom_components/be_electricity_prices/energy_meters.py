@@ -305,8 +305,10 @@ async def _read_deltas(
                 total is not None
                 and change is not None
                 and abs(float(change)) > SUM_NOISE_KWH
-                and float(change) < float(total)
+                and float(change) != float(total)
             ):
+                # Counted from an earlier row, above zero or, imported as
+                # deltas, below it: from none, it is the sum to the bit.
                 if _local_day(ts) >= shown[0]:
                     _LOGGER.log(
                         drop_level(entity_id, "first", {_local_day(ts)}),

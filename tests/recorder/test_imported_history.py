@@ -53,6 +53,7 @@ from custom_components.be_electricity_prices.meter_daily import (
     _measured_total,
     _resolve_daily_kwh,
 )
+from custom_components.be_electricity_prices.meter_outages import noting_restarts
 from custom_components.be_electricity_prices.projected_volume import (
     _same_days_last_year,
 )
@@ -570,3 +571,60 @@ async def test_a_register_imported_with_readings_weeks_apart_is_not_billed(
     measured = await _measured_total(hass, METER, date(2025, 11, 1), date(2026, 2, 28))
     assert measured.kwh == pytest.approx(1070.0)
     assert measured.days_with_data == 107
+
+
+@pytest.mark.parametrize("before", [1000.0, -5000.0, -150.0, -1e-9])
+@pytest.mark.parametrize("period", ["day", "hour"])
+async def test_a_gap_before_the_window_is_dropped_whichever_side_of_zero(
+    recorder_mock: Any,
+    hass: HomeAssistant,
+    freezer: Any,
+    caplog: pytest.LogCaptureFixture,
+    period: str,
+    before: float,
+) -> None:
+    """Readings on 10 December and 5, 6 and 7 January, 10 kWh a day. The
+    reading of 5 January carries 26 days, 22 of them last year's, and is
+    dropped and logged. A history imported as deltas has its sums below zero:
+    there the change is larger than the sum, and the 260 kWh were billed to
+    January without a line."""
+    await _brussels(hass)
+    days = [date(2025, 12, 10), *(date(2026, 1, n) for n in (5, 6, 7))]
+    await _import(
+        hass,
+        [(_hour(day), before + (day - days[0]).days * 10.0) for day in days],
+        reading=12345.0,
+    )
+    freezer.move_to(_hour(date(2026, 1, 20), 12))
+    caplog.set_level(logging.WARNING)
+    with noting_restarts() as restarts:
+        deltas = await energy_meters._read_deltas(
+            hass, METER, date(2026, 1, 1), date(2026, 1, 20), period
+        )
+    assert [kwh for _when, kwh in deltas] == pytest.approx([10.0, 10.0])
+    assert restarts == ({days[1]} if period == "day" else set())
+    lines = _warnings(caplog)
+    assert len(lines) == 1
+    assert "carries 260.0 kWh accumulated before the window" in lines[0]
+
+
+async def test_a_sum_started_over_from_below_zero_is_not_billed(
+    recorder_mock: Any, hass: HomeAssistant, freezer: Any
+) -> None:
+    """The recorder started its sum over in a gap of a delta import: from
+    -5000 to 3 is no 5003 kWh of use."""
+    await _brussels(hass)
+    await _import(
+        hass,
+        [
+            (_hour(date(2025, 12, 10)), -5000.0),
+            (_hour(date(2026, 1, 5)), 3.0),
+            (_hour(date(2026, 1, 6)), 13.0),
+        ],
+        reading=12345.0,
+    )
+    freezer.move_to(_hour(date(2026, 1, 20), 12))
+    days = await energy_meters._recorder_daily_kwh(
+        hass, METER, date(2026, 1, 1), date(2026, 1, 19)
+    )
+    assert days == {date(2026, 1, 6): 10.0}
