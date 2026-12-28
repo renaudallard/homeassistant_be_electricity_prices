@@ -408,12 +408,13 @@ assert not _MISPAIRED_INDEX, (
 # the day the footnote moved ahead of it.
 _VAT_RE = re.compile(r"inclusief\s+(\d+)\s*%\s*btw", re.IGNORECASE)
 
-# "Groene stroom (c€/kWh) 0,32", present only on a green card and applying to
-# every kWh whatever the register. No formula and no footnote, so it is on the
-# same VAT-inclusive basis as the printed rate columns. Every unit bracket on
-# this card is read up to the next label with its bracket at most, which reads
-# the same unit and figure: open to the next closing bracket, a run of labels
-# without one was read to its end again from each.
+# "Groene stroom (c€/kWh) 0,32", printed on a green card, and on the plain ones
+# of October 2025 (``_green_premium``), and applying to every kWh whatever the
+# register. No formula and no footnote, so it is on the same VAT-inclusive basis
+# as the printed rate columns. Every unit bracket on this card is read up to the
+# next label with its bracket at most, which reads the same unit and figure: open
+# to the next closing bracket, a run of labels without one was read to its end
+# again from each.
 _GREEN_RE = re.compile(
     r"Groene\s+stroom\s*\(c"
     rf"(?:(?!Groene\s+stroom\s*\(c)[^)])*\)\s*{_NUM}",
@@ -738,14 +739,16 @@ def _green_premium(text: str, contract: _ContractDef) -> float:
     pinned. The row carries no formula and no footnote, which puts it on the
     same VAT-inclusive basis as the printed rate columns.
     """
+    if not contract.green:
+        # October 2025's plain cards print the row too, but sell "grijze
+        # stroom" and leave out the green card's note that it is charged for.
+        return 0.0
     m = _GREEN_RE.search(text)
     if m is None:
-        if contract.green:
-            raise ExtractorError(
-                f"Energy Knights {contract.contract_id}: "
-                "groene stroom row not found on a green card"
-            )
-        return 0.0
+        raise ExtractorError(
+            f"Energy Knights {contract.contract_id}: "
+            "groene stroom row not found on a green card"
+        )
     return to_float(m.group(1)) / 100.0
 
 

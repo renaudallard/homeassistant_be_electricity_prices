@@ -50,7 +50,7 @@ from custom_components.be_electricity_prices.providers.energyknights import (
     DISCOVER_IDS,
     parse_snapshot,
 )
-from tests import fixture_text
+from tests import FIXTURES, fixture_text
 
 _AGILIOR = "energyknights_agilior"
 _AGILIS = "energyknights_agilis"
@@ -1050,6 +1050,34 @@ def test_a_green_card_that_stops_printing_the_row_raises() -> None:
     )
     with pytest.raises(ExtractorError, match="groene stroom row not found"):
         parse_snapshot(_AGILIOR_GREEN, text, "test://")
+
+
+@pytest.mark.parametrize(
+    ("product", "name"),
+    [
+        ("agilior", "Elektriciteit Dynamisch15"),
+        ("agilis", "Elektriciteit Dynamisch"),
+        ("essentia", "Elektriciteit Variabel"),
+    ],
+)
+def test_a_grey_card_printing_the_green_row_is_billed_grey(
+    product: str, name: str
+) -> None:
+    """The three plain cards of October 2025, as the card archive holds them.
+    They print the green row, yet sell "grijze stroom" and leave out the green
+    card's note that an extra charge is billed. The months around it print no
+    row, and the same offset of 7 EUR/MWh."""
+    text = (FIXTURES / f"archive_text_energyknights_{product}_2025-10.txt").read_text(
+        encoding="utf-8"
+    )
+    assert "Groene stroom (c€/kWh) 0,42" in text
+    assert "\ngrijze stroom\n" in text
+    energy = parse_snapshot(f"energyknights_{product}", text, "test://", (name,)).energy
+    assert isinstance(energy, DynamicRates | SpotMonthlyRates)
+    assert energy.base == pytest.approx(0.007 * _VAT)
+    if isinstance(energy, SpotMonthlyRates):
+        for reg in ("base_peak", "base_offpeak", "base_exclusive_night"):
+            assert getattr(energy, reg) == pytest.approx(0.007 * _VAT), reg
 
 
 def test_a_green_card_does_not_parse_as_its_base_product() -> None:

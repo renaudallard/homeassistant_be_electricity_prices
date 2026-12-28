@@ -80,6 +80,14 @@ it on every kWh too, so putting it on the mono offset alone would under-bill the
 so a hardcoded adder would have been a quarter light those months. It is mandatory on a green
 card, since the row is what the customer is paying the premium for.
 
+**The plain cards of October 2025 print that row too**, and are billed without it.
+Agilior's, Agilis's and Essentia's contradict themselves: they carry `Groene stroom
+(c€/kWh) 0,42` and "We garanderen dat jouw stroom uit 100% duurzame Belgische bronnen
+komt", but list "grijze stroom" as what the customer chooses, and the green card's note
+that the green power is charged for ("Hiervoor wordt een extra toelage aangerekend") is
+not on them. The plain cards of the months around them print neither. So `_green_premium`
+(`energyknights.py`) adds the row on a green product alone, whatever a plain card prints.
+
 `DISCOVER_IDS` lists the six published slugs so `discover()` only flags a genuinely new
 product, and the module asserts that every slug it still sells is in that set - otherwise the
 nightly catalogue check would report our own products as new. The same check reports a
