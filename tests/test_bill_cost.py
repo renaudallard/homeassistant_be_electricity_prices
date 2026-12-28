@@ -73,8 +73,10 @@ from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     SupplierSnapshot,
 )
-from tests import make_entry, make_snapshot, make_stub_extractor
+from custom_components.be_electricity_prices.providers.eneco import parse_snapshot
+from tests import fixture_text, make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
+from tests.test_eneco import _archived_text
 
 SNAP = make_snapshot(energy=FixedRates(single=0.30))
 INDEXED = VariableRates(
@@ -610,6 +612,101 @@ async def test_a_month_on_the_current_card_is_not_covered(
     assert got["covered"] is False
     assert whole["months_on_stand_in_card"] == []
     assert got["months_on_stand_in_card"] == ["2026-03"]
+
+
+def _eneco_card(contract: str, month: str) -> SupplierSnapshot:
+    """Eneco's Walloon Fix One card of October or November 2026, or its Flex
+    card of October."""
+    text = {
+        ("power_fix_one", "2026-10"): lambda: fixture_text("eneco_fix_one.pdf"),
+        ("power_fix_one", "2026-11"): lambda: _archived_text("eneco_fix_one_2026-11"),
+        ("power_flex", "2026-10"): lambda: _archived_text("eneco_flex_2026-10"),
+    }[contract, month]()
+    return parse_snapshot(text, contract, "", "wallonia")
+
+
+@pytest.mark.parametrize(
+    ("in_hand", "found", "stand_in"),
+    [
+        ("2026-10", False, ["2026-11"]),
+        # The supplier's own archive has it before the refresh reads it.
+        ("2026-10", True, []),
+        ("2026-11", False, []),
+    ],
+)
+async def test_the_running_month_on_last_months_card_is_not_covered(
+    hass: HomeAssistant,
+    hass_admin_user: Any,
+    freezer: Any,
+    in_hand: str,
+    found: bool,
+    stand_in: list[str],
+) -> None:
+    """4 November 2026 with October's card in hand: the first days of
+    November were billed on it and the answer said to be covered, though
+    November's card prints another price and another excise. It is once that
+    card is read."""
+    freezer.move_to("2026-11-04 12:00:00+01:00")
+    got = await _priced(
+        hass,
+        hass_admin_user.id,
+        _eneco_card("power_fix_one", in_hand),
+        own=lambda month: found or month < date(2026, 11, 1),
+        window=("2026-10-20", "2026-11-03"),
+        contract="power_fix_one",
+    )
+    assert got["breakdown"]["days_priced"] == 15
+    assert got["months_on_stand_in_card"] == stand_in
+    assert got["covered"] is (not stand_in)
+
+
+@pytest.mark.parametrize(
+    ("today", "label", "until", "contract", "own"),
+    [
+        ("2026-12-02", "november 2026", None, "power_flex", False),
+        ("2026-12-02", "", date(2026, 11, 30), "power_flex", False),
+        ("2026-12-02", "december 2026", None, "power_flex", True),
+        # Next month's, put up before it begins.
+        ("2026-12-30", "januari 2027", date(2027, 1, 31), "power_flex", False),
+        # A card in force for its quarter, or its year.
+        ("2026-12-02", "Q4 2026", date(2026, 12, 31), "power_flex", True),
+        ("2026-12-02", "januari 2026", date(2026, 12, 31), "power_flex", True),
+        # OCTA+'s of March 2026, sold until the 16th.
+        ("2026-03-20", "03/2026", date(2026, 3, 16), "power_flex", True),
+        # Ecopower's names the month its index settled, and Bolt's of
+        # December 2025 none.
+        ("2026-12-02", "2026-10", None, "power_flex", True),
+        ("2026-12-02", "", None, "power_flex", True),
+        # Withdrawn on 30 October 2026: its last card bills it for good.
+        ("2026-12-02", "oktober 2026", date(2026, 10, 31), "power_fix", True),
+    ],
+)
+async def test_the_card_in_hand_is_the_running_months_once_it_begins(
+    hass: HomeAssistant,
+    freezer: Any,
+    today: str,
+    label: str,
+    until: date | None,
+    contract: str,
+    own: bool,
+) -> None:
+    """Told by the day the card is good until, or the month in its title. A
+    card that tells neither is never held against the month, which would name
+    it for good."""
+    freezer.move_to(f"{today} 12:00:00+01:00")
+    coordinator = cast(
+        BePricesCoordinator,
+        SimpleNamespace(
+            hass=hass,
+            entry=None,
+            _session=None,
+            _supplier_tuple=("eneco", contract, "wallonia"),
+            _snapshot=make_snapshot(publication_label=label, valid_until=until),
+        ),
+    )
+    running = date.fromisoformat(today).replace(day=1)
+    with patch.object(bill_check, "month_card", AsyncMock(return_value=None)):
+        assert await bill_check.has_own_card(coordinator, running) is own
 
 
 async def test_a_custom_entrys_card_is_its_own_every_month() -> None:

@@ -68,7 +68,8 @@ from .bill_cost import (
     _month_end,
     _profile,
 )
-from .cohort import _month_snapshot_cache
+from .cohort import _cohort_legs, _month_snapshot_cache
+from .cohort_legs import _typed_every_billed_rate, prices_later_months
 from .const import (
     CONF_CONTRACT,
     CONF_DSO,
@@ -91,7 +92,7 @@ from .month_registers import (
     walk_registers,
 )
 from .pricing import DsoTariffMode, MeterType, compute_breakdown
-from .providers import bands_are_fixed
+from .providers import bands_are_fixed, takes_signing_rate
 from .providers import get as get_extractor
 from .providers._pdf import shown_text
 from .providers._rates import (
@@ -257,12 +258,44 @@ def _dropped(month: date, dso: str, err: Exception) -> HomeAssistantError:
     return _not_priced(f"the {month:%Y-%m} card cannot price it: {err}")
 
 
+async def _on_signed_rates(
+    coordinator: BePricesCoordinator, snapshot: SupplierSnapshot, month: date
+) -> bool:
+    """Whether ``month``'s energy is billed at the rate the contract locked
+    when it was signed, or on its formula at an index still open, which
+    ``provisional`` says: no card of the month's own moves either."""
+    entry = coordinator.entry
+    supplier, contract, region = coordinator._supplier_tuple
+    legs = await _cohort_legs(
+        coordinator.hass,
+        coordinator._session,
+        get_extractor(supplier),
+        contract,
+        region,
+        entry,
+        snapshot,
+        year_month=month,
+    )
+    energy = legs.energy
+    if energy is None or not (
+        (legs.signed is not None and prices_later_months(legs.signed))
+        or (takes_signing_rate(entry.data) and _typed_every_billed_rate(entry, energy))
+    ):
+        return False
+    if isinstance(energy, SpotMonthlyRates):
+        return _index_open(energy, month, dt_util.now().date().replace(day=1))
+    return isinstance(energy, (FixedRates, DynamicRates)) or bands_are_fixed(
+        supplier, contract
+    )
+
+
 async def energy_rates(
     coordinator: BePricesCoordinator, start: date, end: date
 ) -> dict[str, JsonValueType]:
     """The energy price of every month from ``start``'s to ``end``'s, per
     register, in EUR per kWh, with whether it may still move, whether the
-    month was priced on the card in hand rather than its own, the years
+    month was priced on the card in hand rather than its own (last month's,
+    while the running month's is not out), the years
     whose own load profile could not be read just now, and the month the
     contract was signed in whose card could not be read just now."""
     entry = coordinator.entry
@@ -405,8 +438,9 @@ async def energy_rates(
                     and not isinstance(card.energy, FixedRates)
                     and not bands_are_fixed(card.supplier, card.contract)
                 ),
-                "stand_in_card": month < running
-                and not await has_own_card(coordinator, month),
+                "stand_in_card": month <= running
+                and not await has_own_card(coordinator, month)
+                and not await _on_signed_rates(coordinator, snapshot, month),
             }
         )
     signing = await signing_card_not_read(hass, session, extractor, entry, end)

@@ -46,12 +46,15 @@ from homeassistant.exceptions import (
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_electricity_prices import energy_rate, snapshot_months
+from custom_components.be_electricity_prices.bill_check import has_own_card
+from custom_components.be_electricity_prices.cohort import _month_snapshot_cache
 from custom_components.be_electricity_prices.const import (
     CONF_KEYLESS_SPOTS,
     CONF_PREVIOUS_CONTRACTS,
     DOMAIN,
 )
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
+from custom_components.be_electricity_prices.providers import get as get_extractor
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
@@ -66,6 +69,7 @@ from custom_components.be_electricity_prices.snapshot_store import (
 )
 from tests import make_entry, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
+from tests.test_bill_cost import _eneco_card
 
 NOW = "2026-12-18 12:00:00+01:00"
 NOVEMBER = date(2026, 11, 1)
@@ -228,7 +232,7 @@ async def test_each_month_bills_on_its_own_card(
 ) -> None:
     """A closed month on the card it was billed on, a month after this one on
     the card in hand, never asked of the supplier; one with no card of its
-    own is named."""
+    own is named, the running month included until its card is out."""
     freezer.move_to(NOW)
     card = make_snapshot(energy=FixedRates(single=0.30))
     october = make_snapshot(energy=FixedRates(single=0.28))
@@ -238,9 +242,74 @@ async def test_each_month_bills_on_its_own_card(
     months = _by_month(got)
     assert months["2026-10"]["registers"] == {"single": 0.28}
     assert months["2026-10"]["stand_in_card"] is True
-    assert months["2026-12"]["stand_in_card"] is False
+    assert months["2026-12"]["stand_in_card"] is True
+    assert months["2027-02"]["stand_in_card"] is False
     assert months["2027-02"]["registers"] == {"single": 0.30}
     assert all(day < JANUARY for day in seen["asked"])
+
+
+@pytest.mark.parametrize(
+    ("contract", "in_hand", "extra", "named"),
+    [
+        ("power_fix_one", "2026-10", {}, True),
+        ("power_fix_one", "2026-11", {}, False),
+        # Signed on October's card, whose price is locked.
+        ("power_fix_one", "2026-10", {"tariff_card_date": "2026-10-01"}, False),
+        # Signed on November's, not out yet, or at the price typed.
+        ("power_fix_one", "2026-10", {"tariff_card_date": "2026-11-01"}, True),
+        (
+            "power_fix_one",
+            "2026-10",
+            {"tariff_card_date": "2026-11-01", "manual_energy_single": 0.15},
+            False,
+        ),
+        # Without the day-ahead the month is billed at the price its card
+        # prints, and with it on the signed formula.
+        (
+            "power_flex",
+            "2026-10",
+            {"tariff_card_date": "2026-10-01", CONF_KEYLESS_SPOTS: False},
+            True,
+        ),
+        ("power_flex", "2026-10", {"tariff_card_date": "2026-10-01"}, False),
+        ("power_flex", "2026-10", {}, True),
+    ],
+)
+async def test_the_running_month_is_named_until_its_card_is_out(
+    hass: HomeAssistant,
+    freezer: Any,
+    contract: str,
+    in_hand: str,
+    extra: dict[str, Any],
+    named: bool,
+) -> None:
+    """4 November 2026, Eneco's November card not read by any archive: the
+    month is priced on October's, and said to be on its own card. A price the
+    contract locked when it was signed is not that card's to change."""
+    freezer.move_to("2026-11-04 12:00:00+01:00")
+    october = _eneco_card(contract, "2026-10")
+
+    async def row(*args: Any, **_k: Any) -> SupplierSnapshot | None:
+        return october if args[5] == date(2026, 10, 1) else None
+
+    entry = await _entry(
+        hass, _eneco_card(contract, in_hand), contract=contract, **extra
+    )
+    spots = _spots(date(2026, 10, 1), date(2026, 11, 5), 0.2, 0.1)
+    with (
+        _offline(october, spots=spots),
+        patch.object(energy_rate, "get_extractor", get_extractor),
+        patch.object(energy_rate, "_month_snapshot_cache", _month_snapshot_cache),
+        patch.object(energy_rate, "has_own_card", has_own_card),
+        patch.object(snapshot_months, "_month_row", new=row),
+    ):
+        got = await _rates(hass, entry.entry_id, "2026-10-01", "2026-12-31")
+    months = _by_month(got)
+    assert {month: row["stand_in_card"] for month, row in months.items()} == {
+        "2026-10": False,
+        "2026-11": named,
+        "2026-12": False,
+    }
 
 
 async def test_a_variable_card_ahead_may_still_change(

@@ -30,7 +30,8 @@ its lines on a last bill sensor: what was billed, over which days, at what
 unit price before VAT. Each line is priced again here for the same days, on
 the card or cohort this entry bills each of those months on, with the
 household's own settings and the card archive for a month the supplier no
-longer serves. Nothing comes from the recorder, whose history is younger than
+longer serves, and a month whose own card cannot be had, or is not out yet,
+is left out. Nothing comes from the recorder, whose history is younger than
 most bills.
 
 A line is matched on the line type the bill hides behind it where it carries
@@ -99,10 +100,12 @@ from .pricing import (
 from .providers import after_last_card
 from .providers import get as get_extractor
 from .providers._resolve import card_residential_vat
+from .providers._validity import card_valid_until
 from .providers.base import ExtractorError, SupplierSnapshot
 from .signing_card import SignedTerms, signed_terms, signing_card_not_read
 from .signing_month import _cohort_first_month
 from .snapshot_months import month_card
+from .snapshot_store import _not_begun
 
 STATUS_OK: Final = "ok"
 STATUS_OFF: Final = "off"
@@ -478,21 +481,35 @@ async def check_lines(
     return results
 
 
+def _runs_in(card: SupplierSnapshot | None, running: date) -> bool:
+    """Whether the card in hand is the running month's: not last month's,
+    which bills the month until its own is out, nor the next one's, put up
+    early. One naming no month it is good for is taken for it, as Ecopower's
+    is, which names the month its index settled."""
+    if card is None or _not_begun(card):
+        return False
+    until = card_valid_until(card.valid_until, card.publication_label)
+    return until is None or until >= running
+
+
 async def has_own_card(coordinator: BePricesCoordinator, month: date) -> bool:
     """Whether ``month`` is billed on a card of its own rather than on the
-    current card standing in for it: the running month is the current
-    card's, a closed one needs ``month_card`` to find its card. A custom
-    entry's card is the one typed, whatever the month, and a withdrawn
-    product's last card is the one every month after it is billed on, with
-    the month's own levies and network (``_proxy_for_month``)."""
+    current card standing in for it: the current card is the running
+    month's once that is out (``_runs_in``), and any other month needs
+    ``month_card`` to find its card. A custom entry's card is the one typed,
+    whatever the month, and a withdrawn product's last card is the one every
+    month after it is billed on, with the month's own levies and network
+    (``_proxy_for_month``)."""
     supplier, contract, region = coordinator._supplier_tuple
     if supplier == SUPPLIER_CUSTOM:
         return True
     if after_last_card(supplier, contract, month):
         return True
     running = dt_util.now().date().replace(day=1)
-    return month == running or (
-        month < running
+    if month == running and _runs_in(coordinator._snapshot, running):
+        return True
+    return (
+        month <= running
         and await month_card(
             coordinator.hass,
             coordinator._session,

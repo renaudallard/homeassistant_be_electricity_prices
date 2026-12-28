@@ -216,10 +216,13 @@ def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
     on its archived row and the signing card, as the month cache has them,
     or, with ``signing_read=False``, with that card's read failed just now, or,
     with ``signing_held=False``, with no archive holding it. The card of the
-    month ``without_formula`` prints none."""
+    month ``without_formula`` prints none. ``in_hand`` is the month of the
+    current card, ``newest`` that of the last one out."""
     signing_read = data.pop("signing_read", True)
     signing_held = data.pop("signing_held", True)
     without_formula = data.pop("without_formula", None)
+    in_hand = data.pop("in_hand", date(2026, 11, 1))
+    newest = data.pop("newest", date(2026, 11, 1))
     signing = _quarterly_card(
         {"012210": fixture_text("eneco_flex_oct22.pdf")}, date(2022, 10, 1)
     )
@@ -234,7 +237,7 @@ def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
     async def row(*args: Any, **_k: Any) -> Any:
         month = args[5]
         if month != date(2022, 10, 1):
-            return archived.get(month)
+            return archived.get(month) if month <= newest else None
         if not signing_held:
             return None
         if signing_read:
@@ -249,8 +252,8 @@ def _checked(lines: list[Any], **data: Any) -> list[dict[str, Any]] | None:
         hass=hass,
         entry=entry,
         _supplier_tuple=("eneco", "power_flex", "wallonia"),
-        _snapshot=archived[date(2026, 11, 1)],
-        _snapshot_raw=archived[date(2026, 11, 1)],
+        _snapshot=archived[in_hand],
+        _snapshot_raw=archived[in_hand],
         _session=None,
     )
     with (
@@ -496,6 +499,36 @@ def test_a_month_without_a_card_of_its_own_is_left_out(freezer: Any) -> None:
     old = _one("Conso. simple", _ENERGY, ("2022-12-01", "2022-12-31"))
     assert old["status"] == "not_compared"
     assert old["reason"] == "no tariff card for 2022-12"
+
+
+@pytest.mark.parametrize(
+    ("in_hand", "newest", "status", "reason"),
+    [
+        # November's card is not out: October's bills it meanwhile.
+        (10, 10, "not_compared", "no tariff card for 2026-11"),
+        # Out, and not read yet: the month's own card is.
+        (10, 11, "ok", None),
+        (11, 11, "ok", None),
+    ],
+)
+def test_the_running_month_waits_for_its_own_card(
+    freezer: Any, in_hand: int, newest: int, status: str, reason: str | None
+) -> None:
+    """The first days of November 2026 at the green energy cost its Flex card
+    prints, 3,34 c/kWh with VAT, where October's prints 3,25: held to
+    October's, a line billed right read as off."""
+    freezer.move_to("2026-11-04 12:00:00+01:00")
+    line = _one(
+        "Coûts énergie verte",
+        "GSC administratiekost",
+        ("2026-11-01", "2026-11-03"),
+        price=0.0315,
+        tariff_card_date=None,
+        in_hand=date(2026, in_hand, 1),
+        newest=date(2026, newest, 1),
+    )
+    assert line["status"] == status
+    assert line["reason"] == reason
 
 
 def test_a_line_before_the_last_supplier_switch_is_left_out(freezer: Any) -> None:

@@ -2135,9 +2135,11 @@ curve held for another year, which follows another calendar's weekdays, and
 listed in `profiles_not_read` (`load 2025`, `solar 2025`), as is a year with no
 curve held at all, the window then weighted on no profile. A month no card of its own is found for, from the supplier or the
 [card archive](#the-card-archive), is billed on the current card, as the
-year-to-date bills it, and listed in `months_on_stand_in_card` (not the
+year-to-date bills it, and listed in `months_on_stand_in_card`, this month
+included while the current card is still last month's (a card naming no month
+it is good for, as Ecopower's, is taken for this month's), but not the
 months after a withdrawn product's last card, which that card bills for
-good, with each month's own levies and network); a month of a Luminus
+good, with each month's own levies and network; a month of a Luminus
 contract signed before November 2026 whose green energy cost look-back passed
 a card that could not be read just now, billed without that cost or on the
 card held behind it until the read works, is listed in `months_not_read`;
@@ -2234,8 +2236,10 @@ of a card's index that still runs, its month or its quarter, billed at the rate
 the card prints included, for a closed month of a contract priced by the hour
 whose day-ahead is not all held, priced on the hours that are, and for
 a month after this one on a card that is not fixed) and `stand_in_card`
-(a closed month no card of its own was found for, priced on the current
-card). `signing_month_not_read` names the month the contract was signed in
+(true for a past month no card of its own was found for, and for this month
+until its card is out, priced on the current card; not for a price the
+contract locked when it was signed, which no card moves).
+`signing_month_not_read` names the month the contract was signed in
 when its card could not be read just now. The first month can be no earlier
 than 1 January two years back, nor than the last recorded change of
 contract, and the last at most 14 months after this one. A month no hour of
@@ -2433,8 +2437,9 @@ dates at more than one rate) and a `status`:
 - `not_compared`, with a `reason`: a line with no matching charge here, a
   flat amount (the prosumer tariff cap depends on the period's volumes), a
   line whose dates the entry bills at rates on both sides of the bill's, a
-  month with no card of its own (the current card would stand in for it,
-  which is not what that month cost), a day before a supplier switch
+  month with no card of its own, this month included until its card is out
+  (the current card would stand in for it, which is not what that month
+  cost), a day before a supplier switch
   recorded on this entry (billed on the earlier contract), a meter set up
   differently from the bill's registers, a network line on a bill from
   outside Wallonia, or, while the card the contract was signed on cannot be

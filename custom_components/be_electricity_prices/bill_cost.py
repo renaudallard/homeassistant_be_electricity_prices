@@ -30,7 +30,8 @@ are one window of the year-to-date bill (``_compute_current_year_cost``), so
 each month bills on its own card and a compensation net is settled over the
 whole window, as the meter readout that closes a bill settles it. A month no
 card of its own is found for bills on the current card, as the walk has it,
-and is named in the answer, which is then not covered, as is a card or a
+the running month's first days included while that is last month's, and is
+named in the answer, which is then not covered, as is a card or a
 network sheet the walk could not read just now and billed on another
 meanwhile, which the statistics backfill leaves out for a later run. So is a
 meter with no reading for one of the days: the walk bills a feed-in meter's
