@@ -667,7 +667,8 @@ dropped rather than billed on the new card.
    prices, the running bill and the comparison on a bi-hourly or digital
    meter, and changes nothing on a mono one. It belongs to the meter, so the
    contracts held before a recorded
-   [supplier switch](#switching-supplier-during-the-year) are billed on it too. Hours already written to the
+   [supplier switch](#switching-supplier-during-the-year) are billed on it too,
+   also when the switch moves you out of Flanders. Hours already written to the
    long-term statistics keep the schedule they were priced on until the
    [backfill service](#be_electricity_pricesbackfill_statistics-service)
    is run again.

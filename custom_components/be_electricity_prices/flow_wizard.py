@@ -136,6 +136,7 @@ from .flow_switch import (
     _signing_cards_placeholders,
     _validate_contract_dates,
     _without_dates,
+    held_in_flanders,
 )
 from .providers import (
     holds_signing_card,
@@ -428,10 +429,11 @@ class _WizardStepsMixin(_CardAnswersMixin):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
-            if self._data[CONF_REGION] != REGION_FLANDERS:
-                # Asked of a Flemish entry only. An answer kept from before a
-                # move to another region would be inert, and would come back
-                # into force if the entry moved back without being asked.
+            if self._data[CONF_REGION] != REGION_FLANDERS and not held_in_flanders(
+                self._data
+            ):
+                # Asked of a Flemish entry only, and inert on any other but
+                # for the Flemish contracts it left, billed on the answer.
                 self._data.pop(CONF_DAY_HOURS, None)
             stored = self._stored_data() or {}
             if not offers_analog_meter(self._data):

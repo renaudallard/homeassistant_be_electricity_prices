@@ -67,6 +67,7 @@ from .const import (
     CONF_YTD_FROM_CONTRACT_START,
     DEFAULT_DIRECT_DEBIT,
     MANUAL_PER_KWH_KEYS,
+    REGION_FLANDERS,
     SUPPLIER_CUSTOM,
 )
 from .providers import asks_direct_debit, signing_cards, takes_signing_rate
@@ -494,6 +495,18 @@ def _record_switch(data: Mapping[str, Any], until: date) -> dict[str, Any]:
     ):
         out.pop(key, None)
     return out
+
+
+def held_in_flanders(data: Mapping[str, Any]) -> bool:
+    """Whether a contract kept at a recorded switch was held in Flanders. Its
+    days are billed on the entry's day hours (``_ENTRY_FACTS``), so an entry
+    that has moved to another region holds them for it."""
+    from .contract_periods import recorded_contracts
+
+    return any(
+        settings.get(CONF_REGION) == REGION_FLANDERS
+        for _until, settings in recorded_contracts(data)
+    )
 
 
 def _removable_switch(

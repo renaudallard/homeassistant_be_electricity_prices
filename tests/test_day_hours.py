@@ -37,12 +37,14 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.be_electricity_prices import const
 from custom_components.be_electricity_prices.compare_weighting import _register_hours
 from custom_components.be_electricity_prices.const import DSO_CHOICES
 from custom_components.be_electricity_prices.contract_periods import (
     _with_household_facts,
+    previous_periods,
 )
 from custom_components.be_electricity_prices.day_night import day_start_for, is_offpeak
 from custom_components.be_electricity_prices.flow_schemas import _meter_schema
@@ -56,7 +58,8 @@ from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     TaxOverlay,
 )
-from tests import make_snapshot
+from tests import make_entry, make_snapshot
+from tests.harness import MockConfigEntry
 
 _PACKAGE = pathlib.Path(inspect.getfile(const)).parent
 
@@ -291,7 +294,7 @@ def test_every_earlier_contract_reads_the_entrys_fact(
     assert _with_household_facts(old, entry)[fact] == now
     answered = {**old, fact: then}
     assert _with_household_facts(answered, entry)[fact] == now
-    # An entry that holds no answer, after a move out of Flanders, leaves none.
+    # An entry that holds no answer leaves none.
     assert fact not in _with_household_facts(answered, {})
 
     recorded = _record_switch(answered, date(2026, 6, 1))
@@ -299,3 +302,79 @@ def test_every_earlier_contract_reads_the_entrys_fact(
     assert fact not in record["data"]
     recorded[fact] = now
     assert _remove_last_switch(recorded)[fact] == now
+
+
+@pytest.mark.usefixtures("enable_custom_integrations", "_no_setup")
+@pytest.mark.parametrize(
+    ("region", "supplier", "contract", "dso"),
+    [
+        (const.REGION_WALLONIA, "cociter", "cociter_variable", "ores"),
+        (const.REGION_BRUSSELS, "engie", "engie_easy_fixed", "sibelga"),
+        (const.REGION_FLANDERS, "engie", "engie_easy_fixed", "fluvius_west"),
+    ],
+)
+async def test_the_contracts_left_in_flanders_keep_the_answer(
+    hass: HomeAssistant,
+    freezer: Any,
+    region: str,
+    supplier: str,
+    contract: str,
+    dso: str,
+) -> None:
+    """A household moving out of Flanders with a supplier switch: the meter it
+    left counted its day from 06:00, and another region does not ask. The
+    answer is the one last given, after an earlier switch in Flanders too, and
+    removing the switch puts it back with the contract."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    flemish: dict[str, Any] = {
+        const.CONF_REGION: const.REGION_FLANDERS,
+        const.CONF_DSO: "fluvius_halle_vilvoorde",
+        const.CONF_METER: "bi",
+        const.CONF_ANALOG_REPLACED: None,
+        const.CONF_DAY_HOURS: const.DAY_HOURS_STANDARD,
+    }
+    first = dict(make_entry(**flemish).data)
+    second = {
+        **_record_switch(first, date(2026, 3, 1)),
+        const.CONF_DAY_HOURS: const.DAY_HOURS_EARLY,
+    }
+    entry = MockConfigEntry(domain=const.DOMAIN, data=second, title="Eneco")
+    entry.add_to_hass(hass)
+
+    async def _run(step: str, answers: dict[str, dict[str, Any]]) -> None:
+        options = hass.config_entries.options
+        result = await options.async_init(entry.entry_id)
+        result = await options.async_configure(
+            result["flow_id"], {"next_step_id": step}
+        )
+        for _ in range(15):
+            if result["type"] != FlowResultType.FORM:
+                break
+            given = answers.get(str(result["step_id"]), {})
+            result = await options.async_configure(result["flow_id"], given)
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+
+    meter = {const.CONF_METER: "bi"}
+    if region == const.REGION_FLANDERS:
+        meter[const.CONF_DAY_HOURS] = const.DAY_HOURS_EARLY
+    await _run(
+        "switch",
+        {
+            "switch": {const.CONF_SWITCH_DATE: "2026-07-01"},
+            "edit": {const.CONF_SUPPLIER: supplier, const.CONF_REGION: region},
+            "contract": {const.CONF_CONTRACT: contract},
+            "dso": {const.CONF_DSO: dso},
+            "meter": meter,
+            "solar": {const.CONF_SOLAR_KVA: "0", const.CONF_SOLAR_REGIME: "none"},
+        },
+    )
+    assert entry.data[const.CONF_REGION] == region
+    left = previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24))
+    assert [day_start_for(period.data) for period in left] == [6, 6]
+    # The new meter is on the hours of its own region.
+    early = 6 if region == const.REGION_FLANDERS else 7
+    assert day_start_for(entry.data) == early
+
+    await _run("remove_switch", {})
+    assert entry.data[const.CONF_REGION] == const.REGION_FLANDERS
+    assert entry.data[const.CONF_DAY_HOURS] == const.DAY_HOURS_EARLY
