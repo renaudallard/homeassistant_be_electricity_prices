@@ -1009,7 +1009,7 @@ def test_a_quoted_ytd_is_left_out_across_a_replaced_meter(
     rewired at the switch."""
     from datetime import date
 
-    from custom_components.be_electricity_prices.compare_household import (
+    from custom_components.be_electricity_prices.compare_quote import (
         _meters_rewired,
     )
 
@@ -1033,10 +1033,10 @@ def test_a_social_household_on_an_analog_meter_is_quoted_analog_cards(
     from datetime import date
 
     from custom_components.be_electricity_prices import fluvius
-    from custom_components.be_electricity_prices.compare_household import (
+    from custom_components.be_electricity_prices.compare_inputs import _quote_entry
+    from custom_components.be_electricity_prices.compare_quote import (
         _meters_rewired,
     )
-    from custom_components.be_electricity_prices.compare_inputs import _quote_entry
     from custom_components.be_electricity_prices.flow_schemas import _meter_schema
 
     freezer.move_to("2026-10-23 13:00:00+02:00")
@@ -1089,10 +1089,10 @@ def test_a_social_entry_never_asked_takes_the_kept_contracts_answer() -> None:
     from datetime import date
 
     from custom_components.be_electricity_prices import fluvius
-    from custom_components.be_electricity_prices.compare_household import (
+    from custom_components.be_electricity_prices.compare_inputs import _quote_entry
+    from custom_components.be_electricity_prices.compare_quote import (
         _meters_rewired,
     )
-    from custom_components.be_electricity_prices.compare_inputs import _quote_entry
     from custom_components.be_electricity_prices.flow_schemas import _meter_schema
 
     fluvius._analog[(2026, "fluvius_antwerpen")] = _ANTWERPEN_2026

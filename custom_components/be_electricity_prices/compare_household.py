@@ -67,6 +67,7 @@ from .compare_quote import (
     _annual_volume,
     _covers_a_year,
     _full_year_kwh,
+    _meters_rewired,
     _own_credits,
     _read_total_kwh,
 )
@@ -93,7 +94,6 @@ from .const import (
     MEASURED_FULL_YEAR_DAYS,
     METER_DYNAMIC,
     METER_MONO,
-    METER_SENSOR_KEYS,
     SMART_METER_CONTRACT_KINDS,
     SOLAR_REGIME_COMPENSATION,
     SOLAR_REGIME_INJECTION,
@@ -101,7 +101,7 @@ from .const import (
     SPOT_PRICED_CONTRACT_KINDS,
     SUPPLIER_CUSTOM,
 )
-from .contract_periods import billed_from, previous_periods
+from .contract_periods import billed_from
 from .day_night import day_start_for
 from .energy_meters import _kwh_sensor_ids, memoise_meter_reads
 from .flow_contracts import _contract_has_spot_injection, _contract_kind
@@ -126,52 +126,13 @@ from .providers._settle import credits_registers, settles_registers
 from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import (
-    analog_meter,
     ensure_custom_network,
     ensure_delivery_year_sheet,
 )
 from .spot_stats import own_day_ahead
 from .year_gaps import _spots_cover
-from .ytd_legs import _days_through
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _meters_rewired(entry: ConfigEntry, today: date) -> bool:
-    """Whether an earlier contract in this year's window read other meter
-    sensors than the entry does now, or ran on a meter of the other kind.
-
-    The own row prices each earlier contract on the sensors kept with it, and
-    a quoted contract can only be replayed on the entry's own. When those were
-    rewired at the switch they hold nothing for the earlier contract's days,
-    so the alternative billed them at its fees alone and the page printed a
-    saving of most of those days' bill. The same when the meter was analog on
-    one side of the switch and digital on the other: the own row bills the
-    earlier days on the meter they ran on (the flat capacity charge, the
-    analog kWh rate) and a quoted contract replays them on today's, 21 to 71
-    EUR apart over half a year on the same card. The year-to-date of a quoted
-    side is left out instead.
-
-    The meter's kind is asked of each side for each of the earlier contract's
-    days (``analog_meter``), the social tariff's included, so a household
-    moving between it and a commercial contract on the same analog meter
-    answers alike on both. A copy kept before a question was asked takes the
-    entry's answer (``_UNASKED_FACTS``), a social entry never asked the copy's
-    (``analog_answer``). A replacement day on the entry is no reason on its
-    own: the quote replays the days before it on the analog meter too.
-    """
-    data = entry.data
-    return any(
-        any(
-            analog_meter(period.data, day) != analog_meter(data, day)
-            for day in _days_through(period.start, period.end)
-        )
-        or any(
-            (period.data.get(key) or None) != (data.get(key) or None)
-            for key in METER_SENSOR_KEYS
-        )
-        for period in previous_periods(data, ytd_window_start(entry, today), today)
-    )
 
 
 class _HouseholdMixin:

@@ -351,7 +351,7 @@ async def test_the_day_survives_a_restart_and_a_supplier_switch(
     """The day is entry data: a restart reads it back from the stored entry,
     a switch keeps it in the copy of the contract left, and a copy kept while
     the box was still ticked is analog only until the day."""
-    from custom_components.be_electricity_prices.compare_household import (
+    from custom_components.be_electricity_prices.compare_quote import (
         _meters_rewired,
     )
     from custom_components.be_electricity_prices.contract_periods import (

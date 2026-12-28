@@ -44,7 +44,6 @@ from homeassistant.util import dt as dt_util
 
 from .cohort import _cohort_legs, signing_month_snapshot
 from .compare_engine import _SweepEngine
-from .compare_household import _meters_rewired
 from .compare_inputs import (
     _detached_spot_view,
     _kva,
@@ -57,6 +56,7 @@ from .compare_inputs import (
 from .compare_quote import (
     _annual_bill,
     _candidate_welcome_credit,
+    _meters_rewired,
     _own_credits,
 )
 from .compare_table import (

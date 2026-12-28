@@ -46,14 +46,17 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from . import energy_meters
-from .compare_household import _meters_rewired
 from .compare_inputs import (
     _candidate_label,
     _effective_regime,
     _HouseholdQuote,
     _sells_export,
 )
-from .compare_quote import _annual_bill, _candidate_welcome_credit
+from .compare_quote import (
+    _annual_bill,
+    _candidate_welcome_credit,
+    _meters_rewired,
+)
 from .compare_table import (
     YTD_METERS,
     YTD_UNREAD,
