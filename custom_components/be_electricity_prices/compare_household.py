@@ -36,7 +36,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections import ChainMap
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import Any
@@ -128,6 +128,7 @@ from .signing_card import signing_card_not_read
 from .snapshot_resolve import (
     ensure_custom_network,
     ensure_delivery_year_sheet,
+    takes_sheet_network,
 )
 from .spot_stats import own_day_ahead
 from .year_gaps import _spots_cover
@@ -162,15 +163,21 @@ class _HouseholdMixin:
         tick, which reads it for its own card alone. Unread here, a supplier
         late with its January card was quoted and ranked on the old year's
         network. So was a product whose cards may print an earlier year's
-        table, which reads the sheet whatever its card. Each reader keeps the
-        sheet per area and year, so a sweep reads it once however many of its
-        rows ask.
+        table, which reads the sheet whatever its card. That is asked of the
+        card quoted: ``entry`` keeps the household's own contract, and a home
+        on another supplier had Belvus quoted on the old year's table. A custom
+        entry taking its network off the sheet reads it for any card. Each
+        reader keeps the sheet per area and year, so a sweep reads it once
+        however many of its rows ask.
         """
         from .snapshot_resolve import _resolve_snapshot
 
         session, year = async_get_clientsession(self.hass), dt_util.now().year
-        await ensure_custom_network(session, entry.data, year)
-        await ensure_delivery_year_sheet(session, entry.data, snap, year)
+        data: Mapping[str, Any] = entry.data
+        if not takes_sheet_network(data):
+            data = {**data, CONF_SUPPLIER: snap.supplier, CONF_CONTRACT: snap.contract}
+        await ensure_custom_network(session, data, year)
+        await ensure_delivery_year_sheet(session, data, snap, year)
         if not wants_month_registers(entry, snap):
             return _resolve_snapshot(entry, snap)
         # A Bolt variable card is billed on the running month's own register

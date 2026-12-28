@@ -570,14 +570,16 @@ async def test_a_quoted_card_of_another_year_reads_the_year_s_sheet(
     assert reader.await_count == 2
 
 
+@pytest.mark.parametrize("own", ["belvus_flex_online", "power_flex", "custom"])
 @pytest.mark.usefixtures("_fluvius_held")
 async def test_a_quote_reads_the_sheet_of_a_product_printing_an_older_table(
-    hass: Any, freezer: Any
+    hass: Any, freezer: Any, own: str
 ) -> None:
     """Belvus's first cards of a year may print the last year's table, so the
     product is billed off the sheet. The page reads it for a candidate as the
     tick does for an entry on it: unread, the last year's sheet a household
-    holds stood in."""
+    holds stood in. It asks for the card quoted, whatever contract the
+    household is on, and reads the sheet once however many quotes ask."""
     from types import SimpleNamespace
 
     from custom_components.be_electricity_prices import compare_household
@@ -589,9 +591,14 @@ async def test_a_quote_reads_the_sheet_of_a_product_printing_an_older_table(
         "belvus_flex_online", text.replace("November 2026", "Januari 2027")
     )
     fluvius._area[(2026, _ZENNE_DIJLE)] = _zenne_dijle(2026)
-
-    async def read(_session: Any, year: int, area: str) -> None:
-        fluvius._area[(year, area)] = _zenne_dijle(year)
+    entry = (
+        _custom_entry("flanders", _ZENNE_DIJLE)
+        if own == "custom"
+        else _entry(
+            "eneco" if own == "power_flex" else "belvus", own, "flanders", _ZENNE_DIJLE
+        )
+    )
+    sheet = AsyncMock(return_value=_zenne_dijle(2027))
 
     with (
         patch.object(
@@ -599,15 +606,20 @@ async def test_a_quote_reads_the_sheet_of_a_product_printing_an_older_table(
             "ensure_custom_network",
             snapshot_resolve.ensure_custom_network,
         ),
-        patch.object(snapshot_resolve, "ensure_area_terms", read),
+        patch.object(
+            compare_household,
+            "ensure_delivery_year_sheet",
+            snapshot_resolve.ensure_delivery_year_sheet,
+        ),
+        patch.object(fluvius, "_fetch_area_terms", sheet),
     ):
-        quoted = await compare_household._HouseholdMixin._resolve_quoted(
-            cast(Any, SimpleNamespace(hass=hass)),
-            _entry("belvus", "belvus_flex_online", "flanders", _ZENNE_DIJLE),
-            card,
-            {},
-        )
-    assert quoted.dsos[_ZENNE_DIJLE].distribution_single == pytest.approx(0.0611 * 1.06)
+        for _ in range(2):
+            quoted = await compare_household._HouseholdMixin._resolve_quoted(
+                cast(Any, SimpleNamespace(hass=hass)), entry, card, {}
+            )
+            overlay = quoted.dsos[_ZENNE_DIJLE]
+            assert overlay.distribution_single == pytest.approx(0.0611 * 1.06)
+    sheet.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

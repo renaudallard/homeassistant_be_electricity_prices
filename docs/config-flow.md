@@ -1029,8 +1029,10 @@ this year's network sheet for a card that prices another year
 (`ensure_delivery_year_sheet`): a December card still quoted in January bills
 the new year's network once that sheet is read (`network_year.py`), and the tick
 reads it for the entry's own card alone, so a supplier late with its January
-card was quoted on the old year's grid. Each reader keeps the sheet per area and
-year, so a ranking reads it once.
+card was quoted on the old year's grid. The sheet a product reads whatever its card,
+since some of them print an earlier year's table (`ensure_custom_network`), is asked for
+the card quoted and not for the contract the entry holds. Each reader keeps the sheet per
+area and year, so a ranking reads it once.
 
 A card billed on the delivery month's or quarter's index prints a rate worked at
 an earlier one's. The own side is spliced onto the running one
