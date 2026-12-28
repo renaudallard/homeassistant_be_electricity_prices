@@ -125,6 +125,13 @@ last month's index. The leg carries the formula, the printed figure as
 card that gives a register a formula or a figure of its own is refused. The
 base was -2,000 until March 2026, -1,000 from April and -1,500 from August.
 
+With a negative base the printed figure goes under zero when last month's
+EPEXDAMSPP was low: under 17,65 EUR/MWh at -1,500, 23,5 at -2,000. No card up to
+December 2026 has printed one, but the figure is read with its sign. The cards
+state no floor on the credit, so none is set: a household then pays for what it
+injects, at the printed figure without a day-ahead source and at the formula on
+the month's own index with one.
+
 ## Units
 
 Each formula column states its unit in the heading above it, "Afname (c€/kWh)

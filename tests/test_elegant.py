@@ -316,6 +316,7 @@ async def test_a_live_network_table_that_does_not_read_is_refused(
     [
         ("Dal 0,8500 x EPEXDAMSPP", "Dal 0,8000 x EPEXDAMSPP"),
         ("Injectie(2) 7,04 7,04 7,04", "Injectie(2) 7,04 7,24 6,94"),
+        ("Injectie(2) 7,04 7,04 7,04", "Injectie(2) 7,04 -7,04 7,04"),
     ],
 )
 def test_a_feed_in_credit_per_register_is_refused(old: str, new: str) -> None:
@@ -323,6 +324,43 @@ def test_a_feed_in_credit_per_register_is_refused(old: str, new: str) -> None:
     assert old in text
     with pytest.raises(ExtractorError, match="differs per register"):
         elegant.parse_snapshot(_FLEX, text.replace(old, new))
+
+
+@pytest.mark.parametrize("minus", ["-", "\u2212"])
+@pytest.mark.parametrize(
+    ("contract", "card"),
+    [
+        (_FLEX, "elegant_flex_2026-10.pdf"),
+        (_COMFORT, "elegant_comfortflex_2026-10.pdf"),
+        (_VAST, "elegant_zeker_vast_2026-10.pdf"),
+    ],
+)
+def test_a_feed_in_below_zero_is_read_with_its_sign(
+    contract: str, card: str, minus: str
+) -> None:
+    """October 2026's cards restated at an index of 1,508 c€/kWh, where their
+    formula gives -0,2182. None on file has gone under zero yet. The cards
+    state no floor, so the credit is read as a charge."""
+    text = _card(card)
+    printed = "Injectie(2) 7,04 7,04 7,04 -"
+    assert printed in text
+    assert "10,053 c€/kWh" in text
+    negative = " ".join([f"{minus}0,22"] * 3)
+    snap = elegant.parse_snapshot(
+        contract,
+        text.replace(printed, f"Injectie(2) {negative} -").replace(
+            "10,053 c€/kWh", "1,508 c€/kWh"
+        ),
+    )
+    injection = snap.injection
+    assert injection is not None
+    assert injection.current == pytest.approx(-0.0022)
+    assert injection.factor is not None and injection.base is not None
+    assert injection.factor * 0.01508 + injection.base == pytest.approx(
+        injection.current, abs=6e-5
+    )
+    assert not injection.floor_at_zero
+    assert snap.energy == elegant.parse_snapshot(contract, text).energy
 
 
 def test_a_missing_register_formula_is_refused() -> None:

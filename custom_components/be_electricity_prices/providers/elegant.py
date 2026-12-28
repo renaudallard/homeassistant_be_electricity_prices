@@ -219,8 +219,11 @@ _PV_FORFAIT_RE = re.compile(
 # is no price anybody is billed.
 _MONTHLY_START = "Maandelijkse prijzen"
 _MONTHLY_END = "Geschatte jaarprijs"
+# The feed-in rate goes under zero in a month after a cheap sunny one, its base
+# being negative, so each figure is read with its sign.
+_SIGNED = rf"([{SIGN_CHARS}]?){_NUM}"
 _INJECTION_PRINTED_RE = re.compile(
-    rf"^Injectie(?:\(\d\))?{_H}+{_NUM}{_H}+{_NUM}{_H}+{_NUM}",
+    rf"^Injectie(?:\(\d\))?{_H}+{_SIGNED}{_H}+{_SIGNED}{_H}+{_SIGNED}",
     re.IGNORECASE | re.MULTILINE,
 )
 _TIMES = r"[x×*]"
@@ -884,7 +887,11 @@ def _injection(text: str) -> InjectionRates:
     printed = _INJECTION_PRINTED_RE.search(_monthly_block(text))
     if printed is None:
         raise ExtractorError("Elegant: printed feed-in rate not found")
-    rates = {to_float(value) for value in printed.groups()}
+    figures = printed.groups()
+    rates = {
+        parse_sign(sign) * to_float(value)
+        for sign, value in zip(figures[::2], figures[1::2], strict=True)
+    }
     if len(set(formulas)) != 1 or len(rates) != 1:
         raise ExtractorError("Elegant: the feed-in credit differs per register")
     factor, base = formulas[0]
