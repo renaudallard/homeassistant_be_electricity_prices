@@ -5140,6 +5140,46 @@ async def test_a_person_can_get_from_a_month_to_its_pdf_and_its_json(
     assert not (out / "pdfs.md").exists()
 
 
+def test_a_month_links_to_its_own_card(tmp_path: Path) -> None:
+    """A row settled on the next month's card names both, in the order of
+    their urls, and Mega's January card sorts before December's: the cell
+    links to the card the row is for, and to none while that one is not
+    uploaded yet."""
+    row = tmp_path / "cards/acme/acme_flex/wallonia/2025-12.json"
+    row.parent.mkdir(parents=True)
+    row.write_text(
+        json.dumps(
+            {
+                "source_url": "https://acme.test/122025.pdf",
+                "_sources": [
+                    {
+                        "url": "https://acme.test/012026.pdf",
+                        "variant": "plain",
+                        "text": "texts/2026-01/jan.txt",
+                        "pdf": "1" * 64,
+                    },
+                    {
+                        "url": "https://acme.test/122025.pdf",
+                        "variant": "plain",
+                        "text": "texts/2025-12/dec.txt",
+                        "pdf": "2" * 64,
+                    },
+                ],
+            }
+        )
+    )
+
+    def cell(*uploaded: str) -> str:
+        kept = {d: f"electricity-2025-12/{d}.pdf" for d in uploaded}
+        (tmp_path / "pdfs.json").write_text(json.dumps(kept))
+        ac._write_coverage(tmp_path, "https://cards.test")
+        return (tmp_path / "coverage/acme.md").read_text().splitlines()[-1]
+
+    own = f"[pdf](https://cards.test/electricity-2025-12/{'2' * 64}.pdf)"
+    assert cell("1" * 64, "2" * 64) == f"| acme_flex | wallonia | {own} json |"
+    assert cell("1" * 64) == "| acme_flex | wallonia | pdf json |"
+
+
 def test_index_only_touches_nothing_but_the_listing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

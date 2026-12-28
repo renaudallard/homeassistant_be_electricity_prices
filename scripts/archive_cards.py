@@ -1378,8 +1378,8 @@ def _kept_rows(
     out: Path,
 ) -> tuple[dict[str, dict[tuple[str, str], dict[str, _Held]]], dict[str, str]]:
     """Every row on disk, by supplier, contract and region, then month: how
-    it was captured, the digests of the PDFs it read, the first page it read
-    and its own path; and the manifest."""
+    it was captured, the digests of the PDFs it read, its own card first, the
+    first page it read and its own path; and the manifest."""
     held: dict[str, dict[tuple[str, str], dict[str, _Held]]] = {}
     for path in sorted(out.glob(f"{_ROWS}/*/*/*/????-??.json")):
         supplier, contract, region = path.parts[-4], path.parts[-3], path.parts[-2]
@@ -1389,10 +1389,14 @@ def _kept_rows(
             continue
         sources = row.get("_sources", [])
         pages = [s["text"] for s in sources if s.get("variant") == "text"]
+        # The next month's card a row settled on, or its feed-in sheet, can
+        # sort before the card the row is for.
+        own = row.get("source_url")
+        cards = sorted(sources, key=lambda s: s.get("url") != own)
         held.setdefault(supplier, {}).setdefault((contract, region), {})[path.stem] = (
             _Held(
                 row.get("_via", "live"),
-                [digest_of(s["pdf"]) for s in sources if "pdf" in s],
+                [digest_of(s["pdf"]) for s in cards if "pdf" in s],
                 pages[0] if pages else None,
                 path.relative_to(out).as_posix(),
                 _named_month(row) if copied_row(row, path.stem) else None,
@@ -1431,15 +1435,9 @@ def _cell(
     parse produced; a mirrored month says so."""
     if held is None:
         return ""
-    links = [
-        link
-        for link in (_pdf_link(d, kept, pdf_base_url) for d in held.digests)
-        if link
-    ]
-    if links:
-        parts = [f"[pdf]({links[0]})"]
-    elif held.digests:
-        parts = ["pdf"]
+    if held.digests:
+        link = _pdf_link(held.digests[0], kept, pdf_base_url)
+        parts = [f"[pdf]({link})" if link else "pdf"]
     elif held.page is not None:
         parts = [_link("page", archive_base_url, held.page)]
     else:

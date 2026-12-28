@@ -1619,7 +1619,8 @@ that changed nothing rewrites it to the same bytes. `_write_coverage`
 row per contract and region and a column per month the archive holds, and `coverage.md`, the index
 naming the sheets; a sheet whose supplier has no rows left is removed. Each cell links what the month was parsed from and what
 came out of it: `pdf` is the card in the cards repository's releases, once the manifest says
-where it landed (until then the bare word), `page` the text of the page a page-parsed row read,
+where it landed (until then the bare word), and of the several a row can name (the next month's,
+which it settled on, a feed-in sheet) the one its `source_url` gives, `page` the text of the page a page-parsed row read,
 in the archive, and `json` the row itself; a month copied from the supplier's archive carries
 `(mirror)`. That is the answer to "is my month covered, where is the card, and what did we read
 off it". A card that downloaded and would not parse gets a cell too, `pdf` and `(not parsed)`
