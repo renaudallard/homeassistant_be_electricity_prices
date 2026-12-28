@@ -201,9 +201,9 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     ``sitemap.xml`` is now 709 bytes naming five children. Against a flat
     sitemap that check is false and nothing changes; against the index it is
     the difference between eleven product slugs and none. Discovery returning
-    nothing is only a warning in the catalog check, so this went unnoticed:
-    measured on the released 0.27.2 as well, it has been blind for as long as
-    the split has been live.
+    nothing was only a warning in the catalog check then, so this went
+    unnoticed: measured on the released 0.27.2 as well, it had been blind for
+    as long as the split had been live. The check fails on it since.
     """
     try:
         xml = await fetch_text(session, _SITEMAP_URL)
