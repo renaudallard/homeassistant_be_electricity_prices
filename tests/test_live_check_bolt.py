@@ -99,11 +99,13 @@ def _unread(contract: str) -> dict[str, bool]:
     }
 
 
+@pytest.mark.parametrize("codes", [(), ("wal", "bru")], ids=["flanders", "each"])
 async def test_plenty_online_is_checked_beside_the_online_card_of_its_day(
-    monkeypatch: pytest.MonkeyPatch, bolt: ModuleType
+    monkeypatch: pytest.MonkeyPatch, bolt: ModuleType, codes: tuple[str, ...]
 ) -> None:
     """Plenty Online, still on December's card, was read beside the January
-    Online card the listing had moved to, and refused in all three regions."""
+    Online card the listing had moved to, and refused in all three regions.
+    It is read beside December's too where January's is linked per region."""
     seen: dict[str, Any] = {}
     monkeypatch.setattr(
         lc,
@@ -111,7 +113,10 @@ async def test_plenty_online_is_checked_beside_the_online_card_of_its_day(
         lambda prefix, _cid, snap, **_kw: seen.setdefault(prefix, snap),
     )
     cards = _cards()
-    read = await _walk(monkeypatch, bolt, cards)
+    regional = [_JANUARY.replace("_vlg_", f"_{code}_") for code in codes]
+    # What a card of the region's own says is another test's.
+    cards.update(dict.fromkeys(regional, cards[_JANUARY]))
+    read = await _walk(monkeypatch, bolt, cards, *regional)
     assert _unread("bolt_plenty_online") == {}
     december = cards[f"{_CDN}/2026/online_res_el_fr_vlg_20261201.pdf"]
     for region, code in (("flanders", "vlg"), ("wallonia", "wal"), ("brussels", "bru")):

@@ -62,9 +62,14 @@ _DAY_RE = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})")
 # of a card reissued within it ("202603_2" from 14 March 2026).
 _FIXED_SUFFIX_RE = re.compile(r"(\d{6})(?:_(\d+))?")
 
-# The year folder and the day of a card's address on the CDN, around its slug,
-# segment and region: ".../2026/online_res_el_fr_vlg_20261201.pdf".
-_CDN_DAY_RE = re.compile(r"([0-9]{4})/(\w+_)([0-9]{8})\.pdf$")
+# The year folder, region and day of a card's address on the CDN, around its
+# slug and segment: ".../2026/online_res_el_fr_vlg_20261201.pdf".
+_CDN_DAY_RE = re.compile(r"([0-9]{4})/(\w+_)([A-Za-z]+)_([0-9]{8})\.pdf$")
+# The region the listing links a card under that is for all three.
+_FLANDERS = "vlg"
+# The first day a card of Bolt's own is for one region: each one before is a
+# single text for the three.
+_PER_REGION_FROM = "20270101"
 
 # The days a card is for, where its title names them.
 _CARD_DAYS_RE = re.compile(
@@ -90,8 +95,8 @@ def card_in_force(
 ) -> Listed | None:
     """The card of ``slug`` and ``segment`` in force on ``today`` among those
     the listing links: the latest to apply from ``today`` or before, filed
-    under ``region`` where the listing links one there, else under Flanders
-    ("vlg"), the only region it links Bolt's own products under. None where
+    under ``region`` where the listing links one there, else under Flanders,
+    the only region it links Bolt's own products under. None where
     it links neither. A card linked before its first day is not in force
     yet: the card before it still bills."""
     in_force = [
@@ -103,7 +108,7 @@ def card_in_force(
         and first <= today
     ]
     filed = [card for card in in_force if card[3].lower() == region] or [
-        card for card in in_force if card[3].lower() == "vlg"
+        card for card in in_force if card[3].lower() == _FLANDERS
     ]
     return max(filed, key=lambda card: card[4]) if filed else None
 
@@ -112,12 +117,16 @@ def beside_card(url: str, card_url: str) -> str:
     """``url``, the card in force another is priced on, as it was for the one
     at ``card_url``: the card filed under that one's own day where the listing
     links a later one. The Online card moves to January 2027 on its own, and
-    Plenty Online's December card is priced on December's. An address on the
-    old file host names no day and is left as it is."""
+    Plenty Online's December card is priced on December's. That one is filed
+    under Flanders whichever region the later card is for: Bolt linked no
+    Online card under another up to then. An address on the old file host
+    names no day and is left as it is."""
     later, own = _CDN_DAY_RE.search(url), _CDN_DAY_RE.search(card_url)
-    if later is None or own is None or later.group(3) <= own.group(3):
+    if later is None or own is None or later.group(4) <= own.group(4):
         return url
-    return f"{url[: later.start()]}{own.group(1)}/{later.group(2)}{own.group(3)}.pdf"
+    year, day = own.group(1), own.group(4)
+    region = later.group(3) if day >= _PER_REGION_FROM else _FLANDERS
+    return f"{url[: later.start()]}{year}/{later.group(2)}{region}_{day}.pdf"
 
 
 def fixed_suffix(

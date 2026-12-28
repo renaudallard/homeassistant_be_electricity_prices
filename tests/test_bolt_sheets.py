@@ -398,30 +398,40 @@ def test_the_quarter_hour_settlement_takes_the_january_formula() -> None:
 _CDN = f"{bolt_mod._CDN_URL}/2026"
 
 
-def _listing_of_january() -> str:
+def _listing_of_january(*codes: str) -> str:
     """The listing of 18 December 2026 with the household Online card moved
-    to January 2027, and every other product still on December's."""
+    to January 2027, linked for the regions of ``codes`` too, and every other
+    product still on December's."""
     december = (FIXTURES / "discover" / "bolt.html").read_text(encoding="utf-8")
     old = "2026/online_res_el_fr_vlg_20261201"
     assert old in december
-    return december.replace(old, "2027/online_res_el_fr_vlg_20270101")
+    january = "2027/online_res_el_fr_{}_20270101"
+    added = (f'<a href="{bolt_mod._CDN_URL}/{january}.pdf">'.format(c) for c in codes)
+    return december.replace(old, january.format("vlg")) + "".join(added)
 
 
+@pytest.mark.parametrize("codes", [(), ("wal", "bru")], ids=["flanders", "each"])
+@pytest.mark.parametrize("region", ["flanders", "wallonia", "brussels"])
 async def test_plenty_online_is_read_beside_the_online_card_of_its_own_day(
-    freezer: Any,
+    freezer: Any, region: str, codes: tuple[str, ...]
 ) -> None:
     """The Online card moved to January 2027 on its own. Plenty Online, still
     on December's card and billed on the Online card's formula, was paired
     with January's and refused. It is read with the Online card of its own
-    day, and the probe asks for the same one."""
+    day, and the probe asks for the same one. December's Online card is filed
+    under Flanders alone, for the three regions: once Bolt links January's
+    for Wallonia, Plenty Online is not looked for beside a Walloon card of
+    December's that never was."""
     freezer.move_to("2027-01-02 12:00:00+01:00")
+    code = bolt_mod._REGION_CODES[region]
     plenty = fixture_text("bolt_plenty_online_oct_reissue.pdf", layout=True)
     online = fixture_text("bolt_online_oct_reissue.pdf", layout=True)
-    cards = {
-        f"{_CDN}/plenty_online_res_el_fr_vlg_20261201.pdf": plenty,
+    pair = {
+        f"{_CDN}/plenty_online_res_el_fr_{code}_20261201.pdf": plenty,
         f"{_CDN}/online_res_el_fr_vlg_20261201.pdf": online,
-        f"{bolt_mod._CDN_URL}/2027/online_res_el_fr_vlg_20270101.pdf": _household(),
     }
+    january = f"{bolt_mod._CDN_URL}/2027/online_res_el_fr_vlg_20270101.pdf"
+    cards = {**pair, january: _household()}
 
     async def read(_session: object, url: str, **_kw: object) -> str:
         return cards[url]
@@ -432,21 +442,42 @@ async def test_plenty_online_is_read_beside_the_online_card_of_its_own_day(
 
     with (
         patch.object(
-            bolt_mod, "fetch_text", new=AsyncMock(return_value=_listing_of_january())
+            bolt_mod,
+            "fetch_text",
+            new=AsyncMock(return_value=_listing_of_january(*codes)),
         ),
         patch.object(bolt_mod, "fetch_pdf_text_layout", new=read),
         patch.object(bolt_mod, "head_freshness_key", new=head),
     ):
-        snap = await bolt_mod.fetch(None, "bolt_plenty_online", "flanders")  # type: ignore[arg-type]
-        key = await bolt_mod.probe(None, "bolt_plenty_online", "flanders")  # type: ignore[arg-type]
+        snap = await bolt_mod.fetch(None, "bolt_plenty_online", region)  # type: ignore[arg-type]
+        key = await bolt_mod.probe(None, "bolt_plenty_online", region)  # type: ignore[arg-type]
         own = await bolt_mod.fetch(None, "bolt_online", "flanders")  # type: ignore[arg-type]
     assert snap == parse_snapshot(
-        "bolt_plenty_online", plenty, "flanders", snap.source_url, index_text=online
+        "bolt_plenty_online", plenty, region, snap.source_url, index_text=online
     )
     assert isinstance(snap.energy, VariableRates)
     assert snap.energy.yearly_fixed_fee == pytest.approx(0.99 * 12)
-    assert key is not None and "_20270101" not in key
+    assert key == " ".join(f"{url} stamp" for url in pair)
     assert own.publication_label == "Janvier 2027"
+
+
+@pytest.mark.parametrize(
+    ("listed", "beside", "taken"),
+    [
+        ("2027/{}_wal_20270201", "2027/plenty_{}_wal_20270101", "2027/{}_wal_20270101"),
+        ("2027/{}_wal_20270101", "2026/plenty_{}_wal_20261201", "2026/{}_vlg_20261201"),
+        ("2026/{}_vlg_20261201", "2027/plenty_{}_wal_20270101", "2026/{}_vlg_20261201"),
+    ],
+    ids=["regional", "before-regions", "listed-is-older"],
+)
+def test_the_card_beside_another_is_filed_as_it_was_on_that_day(
+    listed: str, beside: str, taken: str
+) -> None:
+    urls = [
+        f"{bolt_mod._CDN_URL}/{path.format('online_res_el_fr')}.pdf"
+        for path in (listed, beside, taken)
+    ]
+    assert bolt_mod.beside_card(urls[0], urls[1]) == urls[2]
 
 
 def test_plenty_online_keeps_its_formula_rule_on_the_sheets() -> None:

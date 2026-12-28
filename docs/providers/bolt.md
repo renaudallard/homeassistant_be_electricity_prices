@@ -396,9 +396,13 @@ Two decisions live in this path:
   Online is read beside the Online card of its own day. The Online card moves to January 2027 on
   its own, and the December Plenty Online card paired with it would be refused as out of step until
   Bolt puts up a January one. Where the listing links a later Online card than the Plenty Online one
-  in force, the address is moved back to that day, `2026/online_res_el_fr_vlg_20261201.pdf`. The old
-  host kept its superseded cards; whether the CDN will is not known yet, and a card gone from it
-  answers 403, on which the coordinator keeps the card it holds.
+  in force, the address is moved back to that day, `2026/online_res_el_fr_vlg_20261201.pdf`. A day
+  before 2027 is always under `vlg`, whichever region the later card is linked for: Bolt linked its
+  own products under Flanders alone up to then, one text for the three regions, so there is no
+  `online_res_el_fr_wal_20261201.pdf` to ask for. From January 2027 a card is for one region, and
+  the region of the later card is kept. The old host kept its superseded cards; whether the CDN will
+  is not known yet, and a card gone from it answers 403, on which the coordinator keeps the card it
+  holds.
 
   Up to December 2026 a fixed card was addressed by its month on the old host, and a card that
   answered 404 on the 1st was stood in for by the previous month's, with a `_LOGGER.warning` as the
