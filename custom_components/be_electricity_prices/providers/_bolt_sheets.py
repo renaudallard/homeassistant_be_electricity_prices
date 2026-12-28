@@ -259,10 +259,11 @@ def _row(table: str, label: str) -> float | None:
 def _shifted_excise(table: str) -> float | None:
     """The household excise off the energy fund's row, or ``None`` where the
     figure there is the fund's own, or can be: an excise is no higher than
-    the highest rate its footnote prints, where the fund's 10,07 is."""
-    figure = _row(table, _FUND)
+    the highest rate its footnote prints, where the fund's 10,07 is, and not
+    the 0,00 of a fund a household does not owe."""
+    figure = _row(table, _FUND) or 0.0
     rates = map(to_float, _TIER_RATE_RE.findall(table))
-    return figure if figure is not None and figure <= max(rates, default=0.0) else None
+    return figure if 0.0 < figure <= max(rates, default=0.0) else None
 
 
 def sheet_taxes(sheets: Sheets, *, professional: bool = False) -> TaxOverlay:

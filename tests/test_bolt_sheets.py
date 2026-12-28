@@ -249,6 +249,7 @@ def _without_line(text: str, start: str) -> str:
             "not one formula",
         ),
         ("bolt_online", lambda t: t.replace("5 4,155", "5 10,07"), "accise"),
+        ("bolt_online", lambda t: t.replace("5 4,155", "5 0,00"), "accise"),
         ("bolt_online", lambda t: re.sub(r"kWh : \d,\d+", "kWh :", t), "accise"),
         ("bolt_pro_online", lambda t: t.replace("4 1,110", "4 1,110 1,343"), "accise"),
         (
@@ -274,6 +275,7 @@ def _without_line(text: str, start: str) -> str:
         "day-feed-in",
         "second-formula",
         "fund-of-its-own",
+        "fund-at-zero",
         "no-excise-rate",
         "excise-twice",
         "levy-unknown",

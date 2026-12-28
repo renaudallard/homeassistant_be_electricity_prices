@@ -1103,10 +1103,10 @@ What the household card prints, and where it goes:
   excise. A household does not owe that contribution, so on a household card a figure there under a
   blank excise is the excise, and the fund is 0. It is taken for one only up to the highest rate of
   the excise footnote, 5,0329 c€/kWh in January (`_shifted_excise`): the fund's own 10,07 in its
-  place is refused, and so is any figure there on a card without the footnote. The professional card
-  prints both rows straight, 1,11 c€/kWh with its bands and 10,07 EUR a month, and is refused when
-  either does not read. A row of two figures does not read, and a levy in c€/kWh other than the
-  excise and the two certificates is refused.
+  place is refused, a 0,00 as well, and so is any figure there on a card without the footnote. The
+  professional card prints both rows straight, 1,11 c€/kWh with its bands and 10,07 EUR a month, and
+  is refused when either does not read. A row of two figures does not read, and a levy in c€/kWh
+  other than the excise and the two certificates is refused.
 - **The certificates are billed once.** The household card says its price includes them and prints
   no row; the professional card prints `Certificats verts 1,10` and `WKK 0,36` beside its price. A
   card that neither says it nor prints both rows is refused, and so is one that does both.
