@@ -378,7 +378,9 @@ gets no credit and the `feed_in_uncredited` notice. Bolt has no `tou` /
 `_fetch_pdf_text` to get `(url, text)` of the region's card, then hands off to `parse_snapshot`.
 `live_check.py` reads the listing once, resolves each (contract, region) with `_in_force`, and
 downloads each distinct card once: Bolt's own products share one card across the three regions,
-the Plenty ones read a card per region.
+the Plenty ones read a card per region. The Online card Plenty Online is priced on is the one
+`fetch` pairs with it (`beside_card`), so December's is read beside December's while January's is
+the one listed.
 
 Two decisions live in this path:
 
@@ -1110,7 +1112,9 @@ Walloon or Brussels card, `card_in_force` takes it before the Flemish one. A car
 for another region is refused too, since none has been seen. The refusal is an
 `OtherRegionCardError` (`providers/base.py`), so the card archive files no unreadable card under
 Wallonia and Brussels. Their January holds December's card where the daily walk saw it in force that
-month, and nothing where January's card was already linked on the 1st.
+month, and nothing where January's card was already linked on the 1st. The live check reports the
+four rows of January's Online cards as known (`_KNOWN_CARD_DEFECTS`, `scripts/live_check.py`) until
+February's are due, and files the day Bolt links a region's own card on sheets.
 
 **No table of the quarter's indices.** The cards on sheets print none, so nothing on them settles a
 closed quarter (see [Settlement](#settlement)).

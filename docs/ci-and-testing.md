@@ -36,7 +36,8 @@ past a minute, so a parser regression that loops forever fails its test instead 
 job until its own 15-minute limit. The tests that lay out real cards with no text cached take
 longer and carry their own `pytest.mark.timeout`, sized at about twice what each took on a loaded
 Raspberry Pi 4 with the fixture text cache empty: `tests/test_bolt.py` and
-`tests/test_bolt_sheets.py` (up to 254 s),
+`tests/test_bolt_sheets.py` (up to 254 s), `tests/test_live_check_bolt.py`, which lays out four
+of the same cards,
 `tests/test_frank.py` (55 s), two tests in `tests/test_pdf_helpers.py` that read every
 fixture card (382 s and 108 s), one in `tests/test_coordinator_runtime.py` that lays out two
 Bolt cards, `tests/test_card_vat.py`, `tests/test_vat_rates.py`,
@@ -194,6 +195,7 @@ machinery.
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
 | `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair, and a card naming another year's network left out of the network figures while one still printing last year's fails |
+| `tests/test_live_check_bolt.py` | The live check's Bolt rows with January 2027's Online cards linked beside December's others (`_check_bolt`): Plenty Online read beside the Online card of its own day, the regions Bolt lists no Online card for reported as known until February's is due, and a misread Flemish card or a card of the region's own still filed |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
 | `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse, a row that is no card skipped |
@@ -798,7 +800,9 @@ A card its supplier published broken gets a marker of its own, `KnownCardDefect`
 `_KNOWN_CARD_DEFECTS`: the URL serves another document, the card leaves out a figure or a
 formula, or it prints a price its own formula does not give at the index it names (the
 Variabel card energie.be's contracts API named on 17 December 2026, issue #211, replaced by
-one that agrees with itself by the 19th). Each
+one that agrees with itself by the 19th), or it is for another region while the supplier lists
+none for this one (Bolt's Online cards of January 2027, printed for Flanders alone: their rows in
+Wallonia and Brussels fail as `fetch`, a missing card, not as `parse`). Each
 entry is keyed on the exact check label and failure detail, so another failure on the same card
 still files, and expires on the day the supplier's next card is due, when a card still broken is
 news again. It lapses with the month the card the check read is for

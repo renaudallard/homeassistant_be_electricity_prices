@@ -955,10 +955,11 @@ def _expect_vat_stated(
 
 
 # A card the supplier published broken, already looked at: another document
-# served at the card's URL, or a figure or formula the card leaves out. Nothing
-# here can make the supplier reprint. Keyed on the exact check label and
-# failure detail, so another failure on the same card still files, and each
-# entry expires on the day the supplier's next card is due: a card still broken
+# served at the card's URL, a figure or formula the card leaves out, or a
+# region it is not for while the supplier lists none that is. Nothing here can
+# make the supplier reprint. Keyed on the exact check label and failure
+# detail, so another failure on the same card still files, and each entry
+# expires on the day the supplier's next card is due: a card still broken
 # then is news again. It lapses with the month the card is for (_held_month),
 # not the run's day: a card is still served, and accepted as fresh, in the
 # first days of the month after it.
@@ -1029,6 +1030,20 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         "card and the Dutch ones of Flanders and Brussels say the first year; the "
         "French card is billed",
     ),
+    **{
+        (
+            f"bolt/{contract}/{region}: fetch",
+            "OtherRegionCardError: HTTP 404 fetching "
+            "https://www.boltenergie.be/fr/listes-des-prix: Bolt: the Janvier 2027 "
+            "card is for Flanders alone, and the listing links none for "
+            f"{region}",
+        ): (
+            date(2027, 2, 1),
+            "Bolt lists no January 2027 Online card for this region",
+        )
+        for contract in ("bolt_online", "bolt_pro_online")
+        for region in ("wallonia", "brussels")
+    },
 }
 
 
@@ -1124,8 +1139,9 @@ _EXPECTED_SECTIONS: tuple[tuple[str, str, str, str], ...] = (
         "known card defects",
         "## Known card defects (expected, not a regression)",
         "These cards were published broken and each has been looked at: "
-        "the URL serves another document, or the card leaves out a figure "
-        "or a formula. Nothing in this repository can make the supplier "
+        "the URL serves another document, the card leaves out a figure or "
+        "a formula, or it is not for the region and the supplier lists none "
+        "that is. Nothing in this repository can make the supplier "
         "reprint. Affected entries keep pricing on their last good card, "
         "or on what the card prints when it still parses. Each allowance "
         "is keyed on the exact failure, so another failure on the same "
@@ -2333,7 +2349,24 @@ async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) ->
                 )
             except Exception as err:
                 urls[contract.contract_id, region_key] = err
-    cards = sorted({url for url in urls.values() if isinstance(url, str)})
+    # The card another is priced on, paired as fetch() pairs it: the one of
+    # that card's own day where the listing has moved on to a later one.
+    index_urls: dict[tuple[str, str], str | BaseException] = {}
+    for contract in bolt._CONTRACTS:
+        reference = bolt._index_card(contract)
+        if reference is None:
+            continue
+        for region_key in regions:
+            own = urls[contract.contract_id, region_key]
+            listed = urls[reference.contract_id, region_key]
+            index_urls[contract.contract_id, region_key] = (
+                bolt.beside_card(listed, own)
+                if isinstance(own, str) and isinstance(listed, str)
+                else listed
+            )
+    cards = sorted(
+        {url for url in (*urls.values(), *index_urls.values()) if isinstance(url, str)}
+    )
     fetch_results = await asyncio.gather(
         *(
             _fetch_with_retry(
@@ -2345,8 +2378,7 @@ async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) ->
     )
     texts = dict(zip(cards, fetch_results, strict=True))
 
-    def fetched(cid: str, region_key: str) -> tuple[str, str] | BaseException:
-        url = urls[cid, region_key]
+    def fetched(url: str | BaseException) -> tuple[str, str] | BaseException:
         if isinstance(url, BaseException):
             return url
         text = texts[url]
@@ -2357,22 +2389,20 @@ async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) ->
         cid = contract.contract_id
         for region_key in regions:
             prefix = f"bolt/{cid}/{region_key}"
-            result = fetched(cid, region_key)
-            if isinstance(result, BaseException):
-                _record(f"{prefix}: fetch", False, f"{type(result).__name__}: {result}")
+            result = fetched(urls[cid, region_key])
+            index = (
+                fetched(index_urls[cid, region_key])
+                if (cid, region_key) in index_urls
+                else None
+            )
+            # Without either card fetch() raises its error, and no other row
+            # reads an index card the listing has moved on from.
+            if isinstance(result, BaseException) or isinstance(index, BaseException):
+                unread = result if isinstance(result, BaseException) else index
+                _record(f"{prefix}: fetch", False, f"{type(unread).__name__}: {unread}")
                 continue
             url, text = result
-            # The card whose formula a contract is billed on is one of the
-            # cards fetched above, so read it from there as fetch() would.
-            reference = bolt._index_card(contract)
-            held = (
-                None
-                if reference is None
-                else fetched(reference.contract_id, region_key)
-            )
-            index_text = (
-                None if held is None or isinstance(held, BaseException) else held[1]
-            )
+            index_text = None if index is None else index[1]
             # And the Dutch edition a professional card's offer is read off,
             # as fetch() reads it, once per card.
             if url not in dutch:
@@ -2398,7 +2428,11 @@ async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) ->
                     dutch_text=dutch_text,
                 )
             except Exception as err:
-                _record(f"{prefix}: parse", False, f"{type(err).__name__}: {err}")
+                # A card for another region leaves this one with none, as a
+                # product the listing does not link: no misread.
+                missing = isinstance(err, bolt.OtherRegionCardError)
+                row = "fetch" if missing else "parse"
+                _record(f"{prefix}: {row}", False, f"{type(err).__name__}: {err}")
                 continue
             _expect_professional_basis(prefix, contract, snap)
             _expect_excise_bands(prefix, snap.taxes)
