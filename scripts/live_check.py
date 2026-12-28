@@ -72,7 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # imported by dotted path; mypy cannot follow that.
 import card_finder  # type: ignore[import-not-found]
 import month_jump  # type: ignore[import-not-found]
-from card_texts import StoredTexts  # type: ignore[import-not-found]
+from card_texts import StoredTexts, read_text  # type: ignore[import-not-found]
 
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "custom_components" / "be_electricity_prices"
@@ -3554,7 +3554,7 @@ def _check_vreg_ceiling_consensus(
         for path in reversed(texts):
             if not path.exists():
                 continue
-            value = _parse_vreg_ceiling(path.read_text(encoding="utf-8"))
+            value = _parse_vreg_ceiling(read_text(path))
             if value is not None:
                 printed[row.parts[-4]] = value
             break

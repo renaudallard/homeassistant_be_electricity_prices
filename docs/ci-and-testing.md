@@ -191,6 +191,7 @@ machinery.
 | `tests/test_manifest.py` | The Home Assistant floor `hacs.json` declares, and the README and `docs/architecture.md` repeat, is the release `requirements-dev.txt` pins for the suite |
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
+| `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
 | `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse, a row that is no card skipped |
@@ -1399,7 +1400,8 @@ Three design points:
   re-read against a later parser or checked by hand. Bytes are not kept: a month of PDFs is
   tens of megabytes. The texts are written and read back with `surrogatepass`: pypdf reads a
   glyph whose font map names half a surrogate pair as just that, which strict UTF-8 refuses,
-  and one such card stopped the whole walk. A row is read as UTF-8 by every installation, so a
+  and one such card stopped the whole walk. The live check's ceiling check reads them the same
+  way (`read_text`, `scripts/card_texts.py`). A row is read as UTF-8 by every installation, so a
   row quoting one is not written and its card fails alone (`_stored`), the row held before
   left whole; a failure quoting one is printed and listed as an escape.
 - **A quiet day writes nothing.** A month file is rewritten only when the parse differs from
