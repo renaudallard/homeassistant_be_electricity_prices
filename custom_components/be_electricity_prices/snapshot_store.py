@@ -185,8 +185,8 @@ class SharedFetch:
     source: str
     probe_key: str | None
     # A probe match said the card is current, not merely that the TTL has not
-    # expired. Only this is proof the supplier is reachable, which is why the
-    # local arm clears a stale error on it and not on a TTL hit.
+    # expired. Only this is proof the supplier is reachable, which is why it
+    # ends a failed fetch's error and a TTL hit does not (``failure_since``).
     probe_confirmed: bool
     error: BaseException | None = None
     error_message: str = ""

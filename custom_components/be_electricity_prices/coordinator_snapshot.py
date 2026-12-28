@@ -595,6 +595,19 @@ class _SnapshotMixin:
             force=self._force_refresh,
         )
 
+        # A TTL match says the row has not expired, not that the supplier is
+        # reachable, so a fetch that failed since the row was read still
+        # stands: clearing it took its Repairs card down while it held. Any
+        # other message is one a failed tick left, a key ENTSO-E refused for
+        # one, and the step that raised it says so again if it still fails.
+        failure = None
+        if (
+            result.row is not None
+            and result.source != "fetch"
+            and not result.probe_confirmed
+        ):
+            failure = failure_since(self.hass, self._shared_key(), result.row)
+
         if result.source == "local" and result.row is not None:
             # Our own row stood. Nothing to re-resolve: the snapshot already IS
             # this entry's, and putting it back through _set_snapshot would
@@ -603,16 +616,9 @@ class _SnapshotMixin:
             # a TTL match would push the expiry out every tick and the supplier
             # would never be re-fetched at all.
             self._snapshot_fetched_at = result.row.fetched_at
-            # Clearing a stale error here is gated on the probe for the same
-            # reason: a TTL match says our row has not expired, not that the
-            # supplier is reachable, and a failed or absent probe is not proof
-            # of recovery. Without this a single-entry install would keep a
-            # "could not reach the supplier" card until the published card
-            # changed; with it relaxed, one would clear while the supplier was
-            # still down.
+            self._last_error = failure or ""
             if result.probe_confirmed:
                 self._snapshot_read_on = None
-                self._last_error = ""
                 _shared_failed_fetches(self.hass).pop(self._shared_key(), None)
             return
 
@@ -627,13 +633,6 @@ class _SnapshotMixin:
                 self._set_snapshot(result.row.snapshot)
                 self._snapshot_fetched_at = result.row.fetched_at
                 self._snapshot_probe_key = result.row.probe_key
-            # A TTL match on a row older than the last failed fetch is no
-            # recovery, as on the local arm: in steady state the row is the
-            # entry's own and a failed probe takes the TTL, so clearing the
-            # failure took its Repairs card down while it still held.
-            failure = None
-            if result.source == "shared" and not result.probe_confirmed:
-                failure = failure_since(self.hass, self._shared_key(), result.row)
             self._last_error = failure or ""
             # A card with a text layer came in, ours or a sibling's, so the
             # notice that the prices were read off a picture of the card no

@@ -2639,15 +2639,36 @@ async def test_a_probe_match_after_a_failed_fetch_still_clears_its_card(
 
 
 @pytest.mark.parametrize("expected_lingering_timers", [True])
-@pytest.mark.freeze_time("2026-12-08 11:30:00+01:00")
-async def test_a_ttl_match_still_clears_a_failed_tick_on_a_card_never_refused(
+@pytest.mark.freeze_time("2026-12-08 09:00:00+01:00")
+async def test_a_refused_refresh_is_kept_while_the_entry_s_own_card_stands(
     hass: HomeAssistant, freezer: Any
+) -> None:
+    """A forced refresh drops the shared row, so the tick after one that
+    failed stands on the entry's own card, on its age where no probe answers.
+    That says nothing of the supplier, whose failure stays."""
+    coordinator, tick = await _probe_ticks(
+        hass, freezer, ExtractorError("Test: no energy row on the card")
+    )
+    coordinator._ask_for_fetch(clear_history=False)
+    assert await tick(None, True) == ["extractor_failed"]
+    assert not _shared_snapshots(hass)
+    assert await tick(None, True) == ["extractor_failed"]
+    assert coordinator._last_error == "Test: no energy row on the card"
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+@pytest.mark.parametrize("early", [False, True], ids=["one card", "next month's out"])
+@pytest.mark.freeze_time("2026-12-30 10:30:00+01:00")
+async def test_a_ttl_match_still_clears_a_failed_tick_on_a_card_never_refused(
+    hass: HomeAssistant, freezer: Any, early: bool
 ) -> None:
     """The message a failed tick leaves in _last_error, a key ENTSO-E refused
     once here, is the card path's to clear on the next tick when no fetch of
     the card has failed: a supplier with no probe has nothing else to clear
-    it with until its card's TTL runs out. Tomorrow's curve is not out until
-    the recovery, so every tick asks ENTSO-E."""
+    it with until its card's TTL runs out. On the last day of the month the
+    next one's card can be in the shared cache already, and the entry stands
+    on its own. Tomorrow's curve is not out until the recovery, so every tick
+    asks ENTSO-E."""
     state = {"reject": False, "tomorrow": False}
 
     async def _day_ahead(
@@ -2663,11 +2684,15 @@ async def test_a_ttl_match_still_clears_a_failed_tick_on_a_card_never_refused(
             hour += timedelta(hours=1)
         return prices, "entsoe"
 
-    fetch = AsyncMock(
-        return_value=make_snapshot(
-            energy=DynamicRates(factor=1.0, base=0.01), valid_until=date(2026, 12, 31)
-        )
+    december = make_snapshot(
+        energy=DynamicRates(factor=1.0, base=0.01),
+        publication_label="12/2026",
+        valid_until=date(2026, 12, 31),
     )
+    january = replace(
+        december, publication_label="01/2027", valid_until=date(2027, 1, 31)
+    )
+    fetch = AsyncMock(side_effect=[december, january if early else december])
     entry = make_entry(contract="power_fix_one", api_key="k")
     entry.add_to_hass(hass)
     with (
@@ -2686,13 +2711,21 @@ async def test_a_ttl_match_still_clears_a_failed_tick_on_a_card_never_refused(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
+        # A day later the supplier is asked again, on 31 December.
+        freezer.tick(timedelta(days=1))
+        let_the_fetch_interval_pass(coordinator)
+        await coordinator.async_refresh()
         for reject in (True, False):
             state["reject"], state["tomorrow"] = reject, not reject
             freezer.tick(timedelta(hours=1))
             let_the_fetch_interval_pass(coordinator)
             await coordinator.async_refresh()
             assert coordinator.last_update_success is not reject
-    assert fetch.await_count == 1
+            assert ("rejected the API key" in coordinator._last_error) is reject
+    assert fetch.await_count == 2
+    (shared,) = _shared_snapshots(hass).values()
+    assert shared.snapshot.publication_label == ("01/2027" if early else "12/2026")
+    assert coordinator.data.snapshot_publication == "12/2026"
     assert coordinator.data.last_error == ""
 
 
