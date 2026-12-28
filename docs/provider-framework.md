@@ -892,8 +892,10 @@ Internals worth knowing:
   4879 cards the archive held the most is 22,3 MB, pdfminer reading Frank's
   variable card for Flanders of April 2025, so the bound leaves about half
   as much again. LZW, run
-  length and CCITT fax are refused while a card is read, and JBIG2, which
-  pypdf hands to an outside program, under pypdf: no reader decodes an image
+  length and CCITT fax are refused while a card is read, and under pypdf
+  JBIG2, which it hands to an outside program, and Brotli, which hid what
+  it decodes to behind a second filter (973 bytes took 28 s): no reader
+  decodes an image
   to read text, pdfminer decodes the first three in pure Python with no
   limit (400 bytes of CCITT took 3,4 s), and no card carries one. An
   ASCII85 stream over `_MAX_ASCII85_BYTES` (1 MiB) is refused on both,

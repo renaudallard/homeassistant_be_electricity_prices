@@ -563,6 +563,9 @@ def _hold_pypdf_to_the_bound() -> None:
         (pypdf_filters.RunLengthDecode, "run-length"),
         (pypdf_filters.CCITTFaxDecode, "CCITT fax"),
         (pypdf_filters.JBIG2Decode, "JBIG2"),
+        # A filter behind it hides from the count what it decodes to, and past
+        # pypdf's own limit it raises at each draw, counted by nothing.
+        (pypdf_filters.BrotliDecode, "Brotli"),
     ):
         decoder.decode = staticmethod(  # type: ignore[method-assign]
             _refused_while_reading(label, decoder.decode)
@@ -637,8 +640,9 @@ def bounded_pypdf() -> Iterator[None]:
     counts :data:`_TABLE_ENTRY_BYTES` before pypdf reads it, from 6.21.2;
     and a font load counts
     :data:`_FONT_LOAD_BYTES`, pypdf loading the same dictionary to the same
-    font once a read. LZW, run length, CCITT fax and JBIG2 are refused,
-    since pypdf never decodes an image to read text, and ASCII85 past
+    font once a read. LZW, run length, CCITT fax, JBIG2 and Brotli are
+    refused, since pypdf never decodes an image to read text and no card
+    carries one elsewhere, and ASCII85 past
     :data:`_MAX_ASCII85_BYTES`. pypdf parses no more than
     :data:`_MAX_PARSED` operands, operators and elements of arrays and
     dictionaries, a content stream's each time it is interpreted, those of

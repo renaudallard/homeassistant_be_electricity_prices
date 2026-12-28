@@ -2026,6 +2026,27 @@ def test_a_refusal_ends_the_read_where_it_is_made(
     assert not [r for r in caplog.records if "XFormObject" in r.getMessage()]
 
 
+def test_a_brotli_stream_is_refused() -> None:
+    """No card carries one, and behind a second filter what it decodes to
+    counted nothing: a card of 973 bytes took 28 s to read, its text whole."""
+    content = b"BT /F1 12 Tf 72 720 Td (Hello world) Tj ET /X0 Do\n"
+    payload = _pdf_from(
+        (
+            b"<</Type/Catalog/Pages 2 0 R>>",
+            b"<</Type/Pages/Kids[5 0 R]/Count 1>>",
+            b"<</Length %d>>\nstream\n%s\nendstream" % (len(content), content),
+            b"<</Type/XObject/Subtype/Form/BBox[0 0 612 792]"
+            b"/Filter[/BrotliDecode/ASCIIHexDecode]"
+            b"%s/Length 1>>\nstream\n\x06\nendstream" % _FONT_RESOURCES,
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 3 0 R"
+            b"/Resources<</XObject<</X0 4 0 R>>/Font<</F1<</Type/Font"
+            b"/Subtype/Type1/BaseFont/Helvetica>>>>>>>>",
+        )
+    )
+    with pytest.raises(ExtractorError, match=r"^PDF carries a Brotli stream"):
+        extract_pdf_text(payload)
+
+
 def _glyphs_pdf(pages: int, glyphs: int, *, draws: int = 0) -> bytes:
     """``pages`` pages sharing one content stream that shows ``glyphs``
     glyphs, each where no other is, and draws an empty form ``draws``
