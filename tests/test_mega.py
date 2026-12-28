@@ -3858,7 +3858,7 @@ def test_zen_fixed_credits_its_feed_in_bonus_for_the_whole_contract() -> None:
     exported."""
     from datetime import timedelta
 
-    from custom_components.be_electricity_prices.coordinator_costs import (
+    from custom_components.be_electricity_prices.month_credit import (
         credit_accrued_before,
     )
     from custom_components.be_electricity_prices.welcome_credit import (

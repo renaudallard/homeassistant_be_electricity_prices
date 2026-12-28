@@ -604,10 +604,12 @@ Off the compensation regime, the welcome credit is the one part of the month
 not priced on the month's own window. Capped on what the month charged, a month
 whose charges fell under its share took less than the year does over the same
 days, and a percentage credit was valued on the month's own energy rate, so the
-months and the year parted by up to about a euro. The tick takes the year's
+months and the year parted by up to about a euro. The month takes the year's
 credit to date less the year's to the day before the month instead
-(`credit_before_month`, `coordinator_costs.py`). Those earlier days are not
-walked again: the year's walk and the month's both leave sums over their own
+(`month_bill` and `credit_before_month`, `month_credit.py`), and so does the
+share of a contract left in the month (`price_previous_periods`,
+`contract_periods.py`), whose year is the days it was held. Those earlier days
+are not walked again: the year's walk and the month's both leave sums over their own
 days, so the year's figures less the month's are the earlier days', and the
 credit is priced on them (`window_welcome_credit`, `ytd_cost.py`), on the first
 contract year's volume the year's walk read (`first_year_volume`). A lump paid

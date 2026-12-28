@@ -33,6 +33,7 @@ from custom_components.be_electricity_prices import (
     cohort,
     contract_periods,
     energy_meters,
+    month_credit,
     period_cards,
     snapshot_months,
     ytd_cost,
@@ -1801,24 +1802,28 @@ async def _priced_until_september(
     own: Any,
     published: Any = None,
     before: tuple[dict[str, Any], ...] = (),
+    until: str = "2026-09-01",
+    in_september: float = 10.0,
 ) -> PricedPeriod:
-    """``held``'s contract from 1 January to 31 August 2026 at 10 kWh a day.
+    """``held``'s contract from 1 January 2026 to the day before ``until`` at
+    10 kWh a day, ``in_september`` in that month.
     ``published`` is the card its supplier has today, None where none is left
     anywhere and the entry's ``own`` stands in, and ``before`` the switches
     recorded before the one that ended it."""
     entry = make_entry(
         consumption_kwh="sensor.cons",
-        contract_start_date="2026-09-01",
+        contract_start_date=until,
         previous_contracts=[
             *before,
-            {"until": "2026-09-01", "data": {**held, "consumption_kwh": "sensor.cons"}},
+            {"until": until, "data": {**held, "consumption_kwh": "sensor.cons"}},
         ],
     )
 
     async def _daily(_h: Any, eid: str, start: date, end: date) -> dict[date, float]:
         if eid != "sensor.cons":
             return {}
-        return {start + timedelta(days=i): 10.0 for i in range((end - start).days + 1)}
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        return {day: in_september if day.month == 9 else 10.0 for day in days}
 
     async def _in_hand(*args: Any, **_kwargs: Any) -> Any:
         """No card of the signing month is kept: the one in hand."""
@@ -1846,6 +1851,7 @@ async def _priced_until_september(
             AsyncMock(return_value=(None, False)),
         ),
         patch.object(ytd_cost, "signing_month_snapshot", new=_in_hand),
+        patch.object(month_credit, "signing_month_snapshot", new=_in_hand),
     ):
         rows = await contract_periods.price_previous_periods(
             hass,
@@ -1934,6 +1940,47 @@ async def test_a_stand_in_card_grants_the_old_contract_no_credit(
     ):
         own = dataclasses.replace(plain, **offer)
         assert await _cost_until_september(hass, held, own=own) == without
+
+
+@pytest.mark.parametrize(
+    ("regime", "credited"),
+    [
+        # The year's 250 EUR by the day.
+        ("none", 250.0 * 20 / 365),
+        # What September charged for its energy and the standing charge.
+        ("compensation", 20 * 2.0 * 0.10 + 20.0 * 20 / 365),
+    ],
+)
+async def test_the_month_of_a_switch_takes_its_share_of_the_old_credit(
+    hass: HomeAssistant, freezer: Any, regime: str, credited: float
+) -> None:
+    """A contract left on 21 September whose card holds its credit to what it
+    charged. The month took the credit capped on those twenty days, 5,10 EUR,
+    where the year had credited 13,70 over them, so the month of a switch read
+    8,60 EUR more than the year rose by. Under compensation the month keeps
+    the credit of its own netted window, as the entry's own contract does."""
+    freezer.move_to("2026-09-24 12:00:00+02:00")
+    held = _held(
+        "eneco", "power_fix", solar_regime=regime, contract_start_date="2026-07-10"
+    )
+    plain = make_snapshot(energy=FixedRates(single=0.10, yearly_fixed_fee=20.0))
+    card = dataclasses.replace(
+        plain, welcome_credit_eur=250.0, welcome_credit_lump_capped=True
+    )
+    until_september, _ = await _cost_until_september(
+        hass, held, own=None, published=card
+    )
+    left, bare = [
+        await _priced_until_september(
+            hass, held, own=None, published=each, until="2026-09-21", in_september=2.0
+        )
+        for each in (card, plain)
+    ]
+    assert left.cost is not None and left.month_cost is not None
+    assert bare.month_cost is not None
+    assert bare.month_cost - left.month_cost == pytest.approx(credited)
+    if regime == "none":
+        assert left.month_cost == pytest.approx(left.cost - until_september)
 
 
 @pytest.mark.parametrize("renewed", [True, False])

@@ -6720,7 +6720,7 @@ async def _tick_with_credits(
         ),
         # The signing month's card, which no archive holds here.
         patch(
-            "custom_components.be_electricity_prices.coordinator_costs."
+            "custom_components.be_electricity_prices.month_credit."
             "signing_month_snapshot",
             AsyncMock(return_value=coord._snapshot),
         ),
@@ -6799,7 +6799,7 @@ def test_a_credit_reaches_the_days_before_the_month_as_its_kind_says() -> None:
     from custom_components.be_electricity_prices.const import (
         WELCOME_CREDIT_ANNIVERSARY,
     )
-    from custom_components.be_electricity_prices.coordinator_costs import (
+    from custom_components.be_electricity_prices.month_credit import (
         credit_accrued_before,
     )
 

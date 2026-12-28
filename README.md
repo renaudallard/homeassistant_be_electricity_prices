@@ -1400,8 +1400,10 @@ one, starting from what you have now. From then on:
   November 2026 do, and what was left of the ristourne is credited on your
   last day there.
 - `current_month_cost` includes the old contract's days in the month of the
-  switch, the comparison pages price *your contract* the same way, and the
-  statistics backfill prices each hour on the contract that supplied it.
+  switch, with the part of its welcome credit the year gave those days (under
+  compensation, the credit those days earn on their own net). The comparison
+  pages price *your contract* the same way, and the statistics backfill prices
+  each hour on the contract that supplied it.
 - A supplier that publishes its card as page images (Ecofix since August
   2026) has its days priced on the card archive's reading of that card, as
   your own contract would be, and the row says so (`card_read_by_ocr`). When

@@ -46,6 +46,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import partial
 from typing import Any, cast
 
 import aiohttp
@@ -96,6 +97,7 @@ from .fluvius import ensure_analog_surcharge
 from .meter_daily import _measured_kwh
 from .meter_faults import _without_today
 from .meter_hourly import _metered_sides
+from .month_credit import month_bill
 from .period_cards import period_card
 from .providers import effective_kind, settlement_answer
 from .providers.base import (
@@ -870,18 +872,18 @@ async def price_previous_periods(
                     # A month no archive holds bills its own levies on it.
                     "snapshot_raw": raw,
                 }
-                walked: dict[str, float] = {}
-                cost = await _compute_current_year_cost(
+                bill = partial(
+                    _compute_current_year_cost,
                     hass,
                     session,
                     extractor,
                     card,
                     proxy,
-                    window_start_override=period.start,
                     window_end=period.end,
-                    breakdown=walked,
                     **inputs,
                 )
+                walked: dict[str, float] = {}
+                cost = await bill(breakdown=walked, window_start_override=period.start)
                 index_curve = inputs["rlp_index_weights"]
                 gap, short = await billed_gap(
                     hass,
@@ -900,15 +902,16 @@ async def price_previous_periods(
                     card_raw=card if raw is None else raw,
                 )
                 if period.end >= month_start:
-                    month_cost = await _compute_current_year_cost(
+                    month_cost, *_walk = await month_bill(
                         hass,
                         session,
                         extractor,
                         card,
                         proxy,
-                        window_start_override=max(period.start, month_start),
-                        window_end=period.end,
-                        **inputs,
+                        bill,
+                        walked,
+                        period.start,
+                        max(period.start, month_start),
                     )
                 # Each month bills off the card the contract was signed on, or
                 # off another while that read fails: priced again then, as a

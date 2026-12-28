@@ -15637,7 +15637,7 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
 
     from custom_components.be_electricity_prices import (
         backfill_cost,
-        coordinator_costs,
+        month_credit,
         welcome_credit,
         ytd_cost,
     )
@@ -15656,7 +15656,7 @@ def test_every_windowed_caller_credits_on_a_year_not_its_window() -> None:
         )
     for func in (
         ytd_cost._compute_current_year_cost,
-        coordinator_costs.credit_before_month,
+        month_credit.credit_before_month,
     ):
         assert "window_welcome_credit(" in inspect.getsource(func)
 
@@ -15681,7 +15681,7 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         backfill_cost,
         backfill_window,
         compare_quote,
-        coordinator_costs,
+        month_credit,
         projected_cost,
         welcome_credit,
         ytd_cost,
@@ -15698,7 +15698,7 @@ def test_every_caller_credits_a_closed_first_year_on_what_it_metered() -> None:
         assert hands_on in inspect.getsource(forwarder), forwarder.__name__
     readers: tuple[Any, ...] = (
         ytd_cost._compute_current_year_cost,
-        coordinator_costs._CostsMixin._tick_costs,
+        month_credit.month_bill,
         backfill_window._build_context,
         compare_quote._own_credits,
     )
@@ -15725,9 +15725,9 @@ def test_every_caller_counts_a_credit_from_the_same_day() -> None:
     from custom_components.be_electricity_prices import (
         backfill_cost,
         compare_quote,
-        coordinator_costs,
         coordinator_issues,
         first_year,
+        month_credit,
         ytd_cost,
         ytd_energy,
     )
@@ -15735,9 +15735,9 @@ def test_every_caller_counts_a_credit_from_the_same_day() -> None:
     for module in (
         backfill_cost,
         compare_quote,
-        coordinator_costs,
         coordinator_issues,
         first_year,
+        month_credit,
         ytd_cost,
         ytd_energy,
     ):
@@ -17233,7 +17233,7 @@ def test_the_months_share_rides_the_same_first_year_as_the_year() -> None:
     the month. Priced on the metered first year on one side and on the
     trailing estimate on the other, a pro-rata credit whose year had closed
     in November showed December a credit of its own."""
-    from custom_components.be_electricity_prices.coordinator_costs import (
+    from custom_components.be_electricity_prices.month_credit import (
         credit_before_month,
     )
     from custom_components.be_electricity_prices.welcome_credit import (
@@ -17580,7 +17580,7 @@ async def test_the_credit_before_the_month_is_the_two_walks_difference(
     price those days exactly as a walk over them does, a cap that binds and a
     percentage valued on the first-year days' own rate included."""
     from custom_components.be_electricity_prices import cohort
-    from custom_components.be_electricity_prices.coordinator_costs import (
+    from custom_components.be_electricity_prices.month_credit import (
         credit_before_month,
     )
 

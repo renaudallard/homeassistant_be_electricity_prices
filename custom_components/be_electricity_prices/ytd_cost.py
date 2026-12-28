@@ -155,7 +155,7 @@ def window_welcome_credit(
     own volume, once that year has closed (``first_year.first_year_volume``).
 
     The one place the leaf's arguments are read off a walk, for the bill and
-    for the month's share of the year's credit (``coordinator_costs``).
+    for the month's share of the year's credit (``month_credit``).
     """
     consumed = stats.get("consumption_ytd_kwh", 0.0)
     credited_kwh = stats.get("credit_consumption_kwh", 0.0)
@@ -576,7 +576,7 @@ async def _compute_current_year_cost(
             )
             # And kept, for the cap a lump paid at the anniversary is held to
             # (first_year_charges) and the month's share of the year's credit
-            # (coordinator_costs.credit_before_month).
+            # (month_credit.credit_before_month).
             stats["welcome_credit_eligible_eur"] = eligible
             credit = window_welcome_credit(
                 signing_snapshot, entry, window_start, end, eligible, stats, metered

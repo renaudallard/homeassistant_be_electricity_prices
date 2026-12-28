@@ -564,7 +564,9 @@ and recording or removing that switch moves neither the bill nor its reset. The
 tick prices its own contract from that day (`window_start_override`) and adds
 the earlier contracts' share (`previous_costs`); `current_month_cost` does the
 same for the running month, which only an earlier contract that ended in it
-reaches into.
+reaches into. Its days there are a second walk through the function the tick
+prices its own month with (`month_bill`, `month_credit.py`), so both months take
+their welcome credit off the year's.
 
 Each `ContractPeriod` carries the settings recorded with the contract,
 with three household facts filled from the entry where the copy left them

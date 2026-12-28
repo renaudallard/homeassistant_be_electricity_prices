@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -63,7 +62,6 @@ from .const import (
     DOMAIN,
     SOLAR_REGIME_COMPENSATION,
     SOLAR_REGIME_INJECTION,
-    WELCOME_CREDIT_ANNIVERSARY,
 )
 from .contract_periods import (
     ContractPeriod,
@@ -89,7 +87,7 @@ from .fees import (
     billed_peak_for,
     bills_capacity,
 )
-from .first_year import first_year_volume
+from .month_credit import month_bill
 from .period_cards import period_card
 from .projected_cost import _compute_projected_year_cost
 from .projected_volume import _compute_projected_year_kwh, _compute_rolling_year_kwh
@@ -100,19 +98,13 @@ from .providers import (
 from .providers import (
     get as get_extractor,
 )
-from .signing_month import credited_from
 from .snapshot_months import archived_months_present
 from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
 from .spot_stats import index_window_start, own_day_ahead, quarter_start
 from .synergrid import RlpWeights, SppWeights
-from .welcome_credit import (
-    FirstYearVolume,
-    grants_a_welcome_credit,
-    last_credited_day,
-)
 from .year_end_cost import _compute_year_end_cost
-from .ytd_cost import _compute_current_year_cost, window_welcome_credit
+from .ytd_cost import _compute_current_year_cost
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -157,75 +149,6 @@ class TickCosts:
     rolling_breakdown: dict[str, dict[str, Any]]
     year_end_cost: float | None
     year_end_breakdown: dict[str, Any]
-
-
-def credit_accrued_before(
-    signing: SupplierSnapshot, start: date | None, year_from: date, month_from: date
-) -> bool:
-    """Whether a welcome credit can have reached the year's days before the
-    month, which is when the month's share has to be told from the year's.
-
-    A lump is credited on one day, so it counts only where that day fell
-    among them; a pro-rata credit accrues on every first-year day that did.
-    """
-    if start is None or month_from <= max(start, year_from):
-        return False
-    if not grants_a_welcome_credit(signing):
-        return False
-    last = last_credited_day(signing, start)
-    if signing.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:
-        return year_from <= last < month_from
-    return last >= year_from
-
-
-# What both walks leave as sums over their days, so the year's less the
-# month's are the year's to the day before the month.
-_SUMMED = (
-    "welcome_credit_eligible_eur",
-    "consumption_ytd_kwh",
-    "injection_ytd_kwh",
-    "energy_component_ytd_eur",
-    "credit_energy_component_eur",
-    "credit_consumption_kwh",
-)
-
-
-def credit_before_month(
-    signing: SupplierSnapshot,
-    entry: ConfigEntry,
-    year_from: date,
-    month_from: date,
-    year: Mapping[str, float],
-    month: Mapping[str, float],
-    metered: FirstYearVolume | None = None,
-) -> float:
-    """The welcome credit the year to date had reached by the day before the
-    month, off the two windows the tick has walked, and on the first contract
-    year's own volume once it has closed, as the year's walk priced it.
-
-    Nothing where the credit cannot have reached those days. A lump paid in
-    them is the year's own, which keeps one value once paid. A pro-rata credit
-    is priced on the year's figures less the month's: each walk leaves sums
-    over its own days, so what is left is the year to the day before the month,
-    which then needs no walk of its own. A third one over those days cost a
-    year's walk on every tick: 0,26 s on a per-day walk and 0,81 s on a
-    per-hour one, on a Raspberry Pi.
-    """
-    start = credited_from(entry)
-    if not credit_accrued_before(signing, start, year_from, month_from):
-        return 0.0
-    if signing.welcome_credit_kind == WELCOME_CREDIT_ANNIVERSARY:
-        return year.get("welcome_credit_eur", 0.0)
-    earlier = {key: year.get(key, 0.0) - month.get(key, 0.0) for key in _SUMMED}
-    return window_welcome_credit(
-        signing,
-        entry,
-        year_from,
-        month_from - timedelta(days=1),
-        earlier["welcome_credit_eligible_eur"],
-        earlier,
-        metered,
-    )
 
 
 def held_costs_blob(
@@ -387,50 +310,18 @@ class _CostsMixin:
         # loop over ~30 days.
         month_start = month_window_start(self.entry, window_now.date())
         month_from = max(month_start, own_start)
-        month_breakdown: dict[str, float] = {}
-        month_cost = await bill(
-            breakdown=month_breakdown, window_start_override=month_from
-        )
-        # The card the welcome credit is read off, the same row the
-        # year-to-date walk just resolved, so a cache hit.
-        signing = await signing_month_snapshot(
+        month_cost, month_breakdown, signing = await month_bill(
             self.hass,
             self._session,
             get_extractor(self.entry.data[CONF_SUPPLIER]),
-            self.entry.data[CONF_CONTRACT],
-            self.entry.data.get(CONF_REGION, ""),
-            self.entry,
             self._snapshot,
+            self.entry,
+            bill,
+            ytd_breakdown,
+            own_start,
+            month_from,
             cached_only=cached_months_only,
         )
-        # Except the welcome credit, which is the year's to date less the
-        # year's to the day before the month. Capped on its own window, a
-        # month whose charges fell under its share of the credit took less of
-        # it than the year does over the same days, so the months stopped
-        # adding up to the year: 0,77 EUR over July to September on a 2.500
-        # kWh GS1800V contract signed on 10 July. Not under compensation,
-        # where the month nets its own window and a per-kWh credit is valued
-        # on that window's net share: a summer of export pulls the year's
-        # share below what came before, which showed July and August a
-        # negative credit, and such months do not add up to the year anyway.
-        if (
-            month_cost is not None
-            and current_year_cost is not None
-            and self.entry.data.get(CONF_SOLAR_REGIME) != SOLAR_REGIME_COMPENSATION
-        ):
-            credit = ytd_breakdown.get("welcome_credit_eur", 0.0) - credit_before_month(
-                signing,
-                self.entry,
-                own_start,
-                month_from,
-                ytd_breakdown,
-                month_breakdown,
-                await first_year_volume(self.hass, self.entry, signing, own_start),
-            )
-            month_cost += month_breakdown.get("welcome_credit_eur", 0.0) - credit
-            # The credit the published figure carries, not the one the month's
-            # own window capped.
-            month_breakdown["welcome_credit_eur"] = credit
         if periods:
             self._schedule_previous_pricing(periods, window_now.date())
         # Unknown rather than short while the earlier contracts are not priced
