@@ -487,7 +487,7 @@ async def test_setup_goes_on_without_a_publisher_that_hangs(
         order.append("vat")
         while hangs:
             assert dt_util.utcnow() - started < timedelta(minutes=5)
-            freezer.tick(timedelta(seconds=5))
+            freezer.tick(timedelta(seconds=1))
             await asyncio.sleep(0)
 
     monkeypatch.setattr(coordinator_tick, "ensure_excise_law", _law)
