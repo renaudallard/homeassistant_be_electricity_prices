@@ -90,10 +90,19 @@ _FORMULA_RE = re.compile(
     rf"(?<![\d,-])(-?{_NUMBER})\s*c€/kWh\s+({_NUMBER})\s*×\s*Belpex\s*"
     rf"([{SIGN_CHARS}])\s*({_NUMBER})\s*c€/kWh"
 )
+# "1,179 × Belpex", which only a formula prints a figure before.
+_FACTOR_RE = re.compile(rf"(?<!\d){_NUMBER}\s*[x×*]\s*Belpex")
+_DECIMAL_RE = re.compile(r"(?<!\d)\d+,\d+")
+# What follows the price on a sheet: the network table, or "Informations sur
+# les éléments et la formule tarifaire d'injection".
+_PRICES_END_RE = re.compile(r"^(?:Fluvius|Informations) ", re.MULTILINE)
 _EXCISE = r"Droit d['’]accise spécial \(c€/kWh\)"
 _FUND = r"Cotisation Fonds de l['’]énergie, non-résidentiel \(€/mois\)"
 _CERTIFICATES = r"Certificats verts \(c€/kWh\)"
 _COGENERATION = r"WKK \(c€/kWh\)"
+_LEVY_PER_KWH_RE = re.compile(r"^.*\(c€/kWh\)", re.MULTILINE)
+# The rates of the excise footnote, "0 - 3 000 kWh : 5,0329 c€/kWh".
+_TIER_RATE_RE = re.compile(rf"kWh\s*:\s*({_NUMBER})\s*c€/kWh")
 # "comprend le coût de l'énergie, les coûts des certi ficats verts et les
 # coûts des certificats de cogénération", cut after "ficats" by the column
 # beside it.
@@ -125,13 +134,25 @@ def card_sheets(text: str) -> Sheets | None:
     return Sheets(*parts[1::2])
 
 
+def _require_one_price(sheet: str, read: str) -> None:
+    """Refuse a sheet that prints a price beside those of ``read``, the row
+    its one price is taken from: a day and a night price, say, which that one
+    would be billed in place of."""
+    prices = _PRICES_END_RE.split(sheet, maxsplit=1)[0]
+    beside = set(_DECIMAL_RE.findall(prices)) - set(_DECIMAL_RE.findall(read))
+    if beside:
+        raise ExtractorError(
+            f"Bolt: the card prints {' and '.join(sorted(beside))} beside its one price"
+        )
+
+
 def _formula(sheet: str) -> tuple[float, float, float, str]:
     """The index, factor and base of the one formula ``sheet`` prints, in
     EUR/kWh, and the formula as printed."""
-    found = set(_FORMULA_RE.findall(sheet))
-    if len(found) != 1:
-        raise ExtractorError(f"Bolt: {len(found)} formulas on one sheet of the card")
-    index, factor, sign, base = found.pop()
+    found = _FORMULA_RE.findall(sheet)
+    if len(set(found)) != 1 or len(found) != len(_FACTOR_RE.findall(sheet)):
+        raise ExtractorError("Bolt: a sheet of the card prints not one formula")
+    index, factor, sign, base = found[0]
     return (
         to_float(index) / 100.0,
         to_float(factor),
@@ -165,6 +186,7 @@ def sheet_energy(sheets: Sheets, *, professional: bool = False) -> VariableRates
     basis = "HTVA" if professional else "TTC"
     if found is None or found.group(1) != basis:
         raise ExtractorError(f"Bolt: no consumption price {basis} on the card")
+    _require_one_price(sheet, found.group())
     price = to_float(found.group(2)) / 100.0
     vat = (
         1.0
@@ -217,6 +239,7 @@ def sheet_injection(sheets: Sheets) -> InjectionRates:
     found = _FEED_IN_PRICE_RE.search(sheets.injection)
     if found is None:
         raise ExtractorError("Bolt: no feed-in price on the card")
+    _require_one_price(sheets.injection, found.group())
     price = to_float(found.group(1)) / 100.0
     index, factor, base, printed = _formula(sheets.injection)
     _require_formula_price(price, factor * index + base)
@@ -227,10 +250,19 @@ def sheet_injection(sheets: Sheets) -> InjectionRates:
 
 def _row(table: str, label: str) -> float | None:
     """The figure printed against ``label``, past the number of its footnote,
-    or ``None`` where its cell is blank. Every figure prints decimals, which
-    a footnote's number does not."""
-    row = re.search(rf"^{label}(?:\s+\d)?\s+(\d+,\d+)", table, re.MULTILINE)
+    or ``None`` where its cell is blank or its row holds a second one. Every
+    figure prints decimals, which a footnote's number does not."""
+    row = re.search(rf"^{label}(?:\s+\d)?\s+(\d+,\d++)(?!.*,\d)", table, re.MULTILINE)
     return None if row is None else to_float(row.group(1))
+
+
+def _shifted_excise(table: str) -> float | None:
+    """The household excise off the energy fund's row, or ``None`` where the
+    figure there is the fund's own, or can be: an excise is no higher than
+    the highest rate its footnote prints, where the fund's 10,07 is."""
+    figure = _row(table, _FUND)
+    rates = map(to_float, _TIER_RATE_RE.findall(table))
+    return figure if figure is not None and figure <= max(rates, default=0.0) else None
 
 
 def sheet_taxes(sheets: Sheets, *, professional: bool = False) -> TaxOverlay:
@@ -241,7 +273,8 @@ def sheet_taxes(sheets: Sheets, *, professional: bool = False) -> TaxOverlay:
     connection that is not residential, which a household does not owe. The
     Dutch card prints it against the excise. It prints no row for the green
     and cogeneration certificates, which it says its price includes; the
-    professional card prints both beside its price.
+    professional card prints both beside its price. Any other levy per kWh is
+    refused, not left out.
     """
     basis = "HTVA" if professional else "TTC"
     head = re.search(
@@ -250,9 +283,13 @@ def sheet_taxes(sheets: Sheets, *, professional: bool = False) -> TaxOverlay:
     if head is None:
         raise ExtractorError(f"Bolt: no taxes {basis} on the card")
     table = sheets.consumption[head.end() :]
+    for label in _LEVY_PER_KWH_RE.findall(table):
+        if not re.fullmatch(f"{_EXCISE}|{_CERTIFICATES}|{_COGENERATION}", label):
+            raise ExtractorError(f"Bolt: the levy '{label}' is not read")
     excise, fund = _row(table, _EXCISE), _row(table, _FUND)
     if not professional:
-        excise, fund = fund if excise is None else excise, 0.0
+        excise = _shifted_excise(table) if excise is None else excise
+        fund = 0.0
     if excise is None:
         raise ExtractorError("Bolt: 'Droit d'accise spécial' row not found")
     if fund is None:

@@ -7,6 +7,7 @@ professional, the only January cards out that day.
 from __future__ import annotations
 
 import contextlib
+import re
 import time
 from collections.abc import Callable
 from datetime import date, datetime
@@ -180,6 +181,10 @@ def test_the_flemish_card_is_refused_for_another_region(
     assert is_missing_card_error(str(e.value))
 
 
+_PRICE = "24,74 c€/kWh1"
+_SHARING = "Partage d’énergie Fluvius (€/MWh)"
+
+
 def _without_line(text: str, start: str) -> str:
     lines = text.split("\n")
     kept = [line for line in lines if not line.startswith(start)]
@@ -212,6 +217,45 @@ def _without_line(text: str, start: str) -> str:
         ("bolt_pro_online", lambda t: t.replace("10,07", ""), "Fonds"),
         ("bolt_pro_online", lambda t: _without_line(t, "WKK"), "certificate"),
         ("bolt_pro_online", lambda t: t.replace("1,169 ×", "1,179 ×"), "prints 21.51"),
+        (
+            "bolt_online",
+            lambda t: t.replace(
+                _PRICE, f"{_PRICE}\njour 26,31 c€/kWh nuit 22,10 c€/kWh"
+            ),
+            "prints 22,10 and 26,31 beside",
+        ),
+        (
+            "bolt_online",
+            lambda t: t.replace(_PRICE, f"{_PRICE} 26,31 22,10"),
+            "prints 22,10 and 26,31 beside",
+        ),
+        (
+            "bolt_pro_online",
+            lambda t: t.replace(
+                "\nHTVA\nFrais", "\nJour 23,00 Nuit 19,00\nHTVA\nFrais"
+            ),
+            "prints 19,00 and 23,00 beside",
+        ),
+        (
+            "bolt_online",
+            lambda t: t.replace("7,02 c€/kWh", "7,02 c€/kWh\njour 7,50 c€/kWh"),
+            "prints 7,50 beside",
+        ),
+        (
+            "bolt_online",
+            lambda t: t.replace(
+                "1,179 ×", "1,250 × Belpex + 3,9\n16,865 c€/kWh 1,179 ×"
+            ),
+            "not one formula",
+        ),
+        ("bolt_online", lambda t: t.replace("5 4,155", "5 10,07"), "accise"),
+        ("bolt_online", lambda t: re.sub(r"kWh : \d,\d+", "kWh :", t), "accise"),
+        ("bolt_pro_online", lambda t: t.replace("4 1,110", "4 1,110 1,343"), "accise"),
+        (
+            "bolt_online",
+            lambda t: t.replace(_SHARING, f"Cotisation X (c€/kWh) 0,20\n{_SHARING}"),
+            r"levy 'Cotisation X \(c€/kWh\)' is not read",
+        ),
     ],
     ids=[
         "region",
@@ -224,6 +268,15 @@ def _without_line(text: str, start: str) -> str:
         "no-fund",
         "no-cogeneration",
         "other-formula",
+        "day-night-under",
+        "day-night-beside",
+        "day-night-above",
+        "day-feed-in",
+        "second-formula",
+        "fund-of-its-own",
+        "no-excise-rate",
+        "excise-twice",
+        "levy-unknown",
     ],
 )
 def test_a_january_card_that_does_not_add_up_is_refused(
@@ -237,6 +290,23 @@ def test_a_january_card_that_does_not_add_up_is_refused(
         parse_snapshot(contract, change(text), "flanders")
     assert not is_transient_fetch_error(str(caught.value))
     assert not is_missing_card_error(str(caught.value))
+
+
+@pytest.mark.parametrize("at", range(8))
+def test_a_network_row_of_nine_figures_is_not_read(at: int) -> None:
+    """A figure more in an area's row put each one after it a column off, so
+    the capacity was billed as the rate per kWh. The area is left out, which
+    `fetch` refuses a card for (`require_every_area`)."""
+    row = "Fluvius Zenne-Dijle 19,59 62,39 6,20 5,90 155,98 9,60 9,30 64,88"
+    text = _household()
+    assert row in text
+    figures = row.split()[2:]
+    figures.insert(at, figures[at])
+    wider = text.replace(row, " ".join(["Fluvius Zenne-Dijle", *figures]))
+    snap = parse_snapshot("bolt_online", wider, "flanders")
+    assert set(_january().dsos) - set(snap.dsos) == {"fluvius_zenne_dijle"}
+    kept = {key: area for key, area in _january().dsos.items() if key in snap.dsos}
+    assert snap.dsos == kept
 
 
 def test_an_excise_printed_on_its_own_row_reads_the_same() -> None:

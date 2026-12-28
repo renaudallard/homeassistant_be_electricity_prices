@@ -399,14 +399,16 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
 
     pdfplumber sometimes splits the row vertically (one number per line);
     ``\\s+`` matches any whitespace incl newlines, so a single regex
-    handles both layouts.
+    handles both layouts. A row of nine numbers is not read: the columns
+    after the one added would each be taken for the next.
     """
     out: dict[str, DsoOverlay] = {}
     for label, key in _FLANDERS_LABELS.items():
         match = re.search(
             rf"{re.escape(label)}\s+"
             + r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+"
-            + r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)",
+            + r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)"
+            + r"(?!\s*[\d.,])",
             text,
         )
         if not match:

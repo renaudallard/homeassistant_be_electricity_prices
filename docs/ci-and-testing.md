@@ -76,7 +76,7 @@ machinery.
 | `tests/test_aspiravi.py` | Aspiravi Energy extractor |
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
-| `tests/test_bolt_sheets.py` | Bolt's Online cards of January 2027, printed on sheets (`_bolt_sheets.py`): both cards' figures, the refusal in Wallonia and Brussels and of a card that does not add up, the leg each settlement bills, and Plenty Online read beside the Online card of its own day |
+| `tests/test_bolt_sheets.py` | Bolt's Online cards of January 2027, printed on sheets (`_bolt_sheets.py`): both cards' figures, the refusal in Wallonia and Brussels and of a card that does not add up or prints a price, a levy or a network figure the reader does not take, the leg each settlement bills, and Plenty Online read beside the Online card of its own day |
 | `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
 | `tests/test_cociter.py` | Cociter extractor |
 | `tests/test_custom.py` | Expert custom-formula supplier: its config flow, snapshot build and pricing |

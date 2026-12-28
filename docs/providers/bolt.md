@@ -790,7 +790,8 @@ regexes use `\s+` (which matches newlines) between values to handle both layouts
 (`_bolt_overlays.py`). Note the label-to-key mapping is not one-to-one by name: `Fluvius Kempen` maps to
 `DSO_FLUVIUS_IVEKA` and `Fluvius Midden-Vl` to `DSO_FLUVIUS_INTERGEM`. Each row has 8 numbers; the
 extractor bills the digital (SMR3) block (columns 1-4 plus the prosumer column 8) and ignores the
-trailing classic columns. Group 4 is the dedicated exclusive-night meter rate, lower than normal
+trailing classic columns. A row of nine is not read, since each number after the one added would be
+billed as the column beside its own; `fetch` refuses a card that lacks an area. Group 4 is the dedicated exclusive-night meter rate, lower than normal
 digital distribution, so a night circuit is billed at it. `transport` is `0.0` (Flanders folds
 transport into distribution). Flanders digital meters carry no prosumer tariff on the DSO side in
 the general case, but Bolt still exposes a prosumer column, which is read into
@@ -1084,6 +1085,9 @@ What the household card prints, and where it goes:
   `month_registers.py`): off a card without them it stayed on its signing card's quarter.
   The comparison bills a candidate's rebuilt rates as they stand, so it puts them all on the single
   index first (`on_own_formulas`, `month_registers.py`), as an entry on the card is billed.
+  A sheet that prints another figure where its price is, a day and a night price under it or beside
+  it, or a second formula, is refused (`_require_one_price`, `_formula`): the single price would be
+  billed in its place. The fine print is not searched, since the offers are worded there.
 - **The index beside the formula is not a month's.** The card calls it the "moyenne arithmétique des
   cotations Belpex du mois écoulé", but the plain mean the other suppliers' cards state is 174,19
   EUR/MWh for October 2026 and 232,86 for November. 168,65 is what Bolt's December cards print
@@ -1097,8 +1101,12 @@ What the household card prints, and where it goes:
 - **The French excise is one row low.** Its cell is blank and 4,155 stands against `Cotisation Fonds
   de l'énergie, non-résidentiel (€/mois)`; the Dutch edition of the same card prints it against the
   excise. A household does not owe that contribution, so on a household card a figure there under a
-  blank excise is the excise, and the fund is 0. The professional card prints both rows straight,
-  1,11 c€/kWh with its bands and 10,07 EUR a month, and is refused when either does not read.
+  blank excise is the excise, and the fund is 0. It is taken for one only up to the highest rate of
+  the excise footnote, 5,0329 c€/kWh in January (`_shifted_excise`): the fund's own 10,07 in its
+  place is refused, and so is any figure there on a card without the footnote. The professional card
+  prints both rows straight, 1,11 c€/kWh with its bands and 10,07 EUR a month, and is refused when
+  either does not read. A row of two figures does not read, and a levy in c€/kWh other than the
+  excise and the two certificates is refused.
 - **The certificates are billed once.** The household card says its price includes them and prints
   no row; the professional card prints `Certificats verts 1,10` and `WKK 0,36` beside its price. A
   card that neither says it nor prints both rows is refused, and so is one that does both.
