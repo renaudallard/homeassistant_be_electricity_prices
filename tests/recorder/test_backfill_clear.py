@@ -419,6 +419,7 @@ async def test_a_clear_keeps_the_hours_of_the_contract_before(
     )
     sid = await _priced_at_nine(recorder_mock, hass, entry, range(-48, 36))
     card = entry.runtime_data._snapshot
+    entry.runtime_data._ensure_previous_spots = AsyncMock()
 
     async def earlier(*args: Any) -> Any:
         proxy = SimpleNamespace(data=dict(args[3].data))

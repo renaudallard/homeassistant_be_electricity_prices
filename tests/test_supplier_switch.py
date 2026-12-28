@@ -10,6 +10,7 @@ import contextlib
 import dataclasses
 import itertools
 import json
+import logging
 import re
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -114,6 +115,8 @@ from tests.test_options_flow import _shown_values
 
 _TICK = "custom_components.be_electricity_prices.coordinator_tick"
 _COSTS = "custom_components.be_electricity_prices.coordinator_costs"
+_SPOTS = "custom_components.be_electricity_prices.coordinator_spots"
+_API = "custom_components.be_electricity_prices.api"
 
 
 def _held(supplier: str, contract: str, **extra: Any) -> dict[str, Any]:
@@ -2399,6 +2402,7 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
         _historical_spots={},
         _historical_spot_quarters={},
         _ensure_historical_spots=AsyncMock(),
+        _ensure_previous_spots=AsyncMock(),
         _billed_peak_kw=lambda: 0.0,
         _spot_prune_holds=0,
     )
@@ -2470,6 +2474,127 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
         assert "stand_in" not in result
 
 
+@pytest.mark.parametrize(
+    "kept", [{"api_key": "OLDKEY"}, {"keyless_spots": True}], ids=["key", "keyless"]
+)
+async def test_the_backfill_fetches_the_day_ahead_on_the_source_an_old_contract_kept(
+    hass: HomeAssistant, freezer: Any, caplog: Any, kept: dict[str, Any]
+) -> None:
+    """A household left a dynamic contract for a fixed one and typed no key on
+    it. The day's pricing of the old contract fetched the day-ahead with the
+    key kept with it, and a restart drops that from the cache for an entry with
+    no source of its own: a backfill then imported the old contract's days
+    without their energy. The rows are those of an entry holding the source
+    itself, and a window after the switch asks for nothing."""
+    freezer.move_to("2026-05-02 12:00:00+02:00")
+    caplog.set_level(logging.DEBUG)
+    zone = dt_util.get_default_time_zone()
+    held = _held("engie", "engie_dynamic", meter="dynamic", solar_regime="none", **kept)
+    own = make_snapshot(energy=FixedRates(single=0.25))
+    old_card = make_snapshot(energy=DynamicRates(factor=1.1, base=0.02))
+    asked: list[tuple[str, date, date]] = []
+
+    def answers(source: str) -> Any:
+        async def _fetch(
+            client: Any, start: datetime, end: datetime, **_k: Any
+        ) -> dict[datetime, float]:
+            asked.append(
+                (
+                    source or client._api_key,
+                    dt_util.as_local(start).date(),
+                    dt_util.as_local(end).date(),
+                )
+            )
+            hours = (end - start) // timedelta(hours=1)
+            slots = [start + timedelta(hours=n) for n in range(hours)]
+            return {slot: 0.05 + slot.day / 1e3 + slot.hour / 1e4 for slot in slots}
+
+        return _fetch
+
+    async def drawn(
+        _h: Any, entity_id: str, first: date, last: date
+    ) -> dict[datetime, float]:
+        if entity_id != "sensor.cons_total":
+            return {}
+        start = dt_util.start_of_local_day(first).astimezone(UTC)
+        hours = ((last - first).days + 1) * 24
+        return {start + timedelta(hours=n): 0.4 for n in range(hours)}
+
+    async def rows_of(first: date, **source: Any) -> dict[str, list[Any]]:
+        entry = make_entry(
+            solar_regime="none",
+            consumption_kwh="sensor.cons_total",
+            previous_contracts=[
+                {
+                    "until": "2026-05-01",
+                    "data": {**held, "consumption_kwh": "sensor.cons_total"},
+                }
+            ],
+            **source,
+        )
+        entry.add_to_hass(hass)
+        registry = er.async_get(hass)
+        ids = {
+            registry.async_get_or_create(
+                "sensor", DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+            ).entity_id: key
+            for key in ("current_price", "current_year_cost")
+        }
+        coord = BePricesCoordinator(hass, entry)
+        coord._snapshot = own
+        entry.runtime_data = coord
+        proxy = _QuoteEntry(
+            data=dict(previous_periods(entry.data, date(2026, 1, 1), first)[0].data),
+            runtime_data=coord,
+        )
+        captured: dict[str, list[Any]] = {}
+
+        def fake_import(_h: Any, metadata: Any, stats: Any) -> None:
+            captured[ids[metadata["statistic_id"]]] = [
+                (r["start"], r.get("mean", r.get("sum"))) for r in stats
+            ]
+
+        found = (proxy, make_stub_extractor(), old_card, False, False, False, None)
+        with (
+            patch.object(energy_meters, "_recorder_hourly_kwh", new=drawn),
+            patch.object(backfill_window, "period_card", AsyncMock(return_value=found)),
+            patch.object(
+                backfill_window, "get_extractor", lambda _s: make_stub_extractor()
+            ),
+            patch(f"{_SPOTS}.EntsoeClient.fetch_day_ahead", new=answers("")),
+            patch(f"{_API}.EnergyChartsClient.fetch_day_ahead", new=answers("keyless")),
+            patch(
+                "homeassistant.components.recorder.statistics.async_import_statistics",
+                new=fake_import,
+            ),
+            patch(
+                "homeassistant.components.recorder.get_instance",
+                return_value=make_recorder(),
+            ),
+        ):
+            await bf.backfill_range(
+                hass,
+                entry,
+                datetime.combine(first, datetime.min.time(), zone),
+                datetime(2026, 5, 2, tzinfo=zone),
+                prices_only=first == date(2026, 5, 1),
+            )
+        return captured
+
+    on_its_own = await rows_of(date(2026, 1, 1), api_key="NEWKEY")
+    assert {source for source, *_days in asked} == {"NEWKEY"}
+    asked.clear()
+    assert await rows_of(date(2026, 1, 1)) == on_its_own
+    assert {source for source, *_days in asked} == {kept.get("api_key", "keyless")}
+    assert min(first for _source, first, _last in asked) == date(2026, 1, 1)
+    # Each hour the old contract supplied is priced at its own spot.
+    assert len(on_its_own["current_price"]) == (31 + 28 + 31 + 30 + 1) * 24 - 1
+    asked.clear()
+    assert await rows_of(date(2026, 5, 1))
+    assert not asked
+    assert "OLDKEY" not in caplog.text
+
+
 async def test_the_automatic_backfill_imports_the_year_once(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -2504,6 +2629,7 @@ async def test_the_automatic_backfill_imports_the_year_once(
         _historical_spots={},
         _historical_spot_quarters={},
         _ensure_historical_spots=AsyncMock(),
+        _ensure_previous_spots=AsyncMock(),
         _billed_peak_kw=lambda: 0.0,
         _spot_prune_holds=0,
         _backfill_retry_from=None,

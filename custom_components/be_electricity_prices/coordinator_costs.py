@@ -861,6 +861,46 @@ class _CostsMixin:
         )
         return index_window_start(start, cohort.splice(card), proxy.data)
 
+    async def _ensure_previous_spots(
+        self, periods: list[ContractPeriod], first: date, last: date
+    ) -> None:
+        """Fetch the day-ahead the earlier contracts with days in
+        ``[first, last]`` settle on, for their daily pricing and for the
+        statistics backfill."""
+        periods = [p for p in periods if p.start <= last and first <= p.end]
+        if not periods_need_spots(periods):
+            return
+        # The entry's own key first. A household that left a dynamic contract
+        # for a fixed one may hold none any more, and the settings kept with
+        # the contract it left still carry the one it used: the day-ahead is
+        # the same for every supplier, and the walk refuses to fetch at all
+        # without one.
+        api_key = self.entry.data.get(CONF_API_KEY) or next(
+            (p.data[CONF_API_KEY] for p in periods if p.data.get(CONF_API_KEY)),
+            None,
+        )
+        # The keyless setting likewise, from the entry or a contract left.
+        keyless = any(
+            d.get(CONF_KEYLESS_SPOTS)
+            for d in (self.entry.data, *(p.data for p in periods))
+        )
+        # To the end of the quarter the last one was left in, or today: a
+        # month or a quarter index is the mean of the whole of it, not of the
+        # days up to the switch. An hourly contract reads its own days.
+        following = quarter_start(periods[-1].end) + timedelta(days=95)
+        try:
+            await self._ensure_historical_spots(
+                await self._previous_spots_from(periods[0]),
+                min(quarter_start(following) - timedelta(days=1), dt_util.now().date()),
+                api_key,
+                keyless=keyless,
+            )
+        except Exception as err:  # priced on what is cached
+            # An hour with no spot still bills its network and tax legs, as it
+            # does for the entry's own contract, so price on what the cache
+            # holds rather than not at all.
+            _LOGGER.debug("Day-ahead history for earlier contracts: %s", err)
+
     async def _price_previous(self, periods: list[ContractPeriod], today: date) -> None:
         """Price the earlier contracts, keep the result and ask for a refresh.
 
@@ -881,37 +921,7 @@ class _CostsMixin:
         until the next day. The pricing before it is served meanwhile, and
         the next tick asks again once ``_PREVIOUS_RETRY`` has passed.
         """
-        if periods_need_spots(periods):
-            # The entry's own key first. A household that left a dynamic
-            # contract for a fixed one may hold none any more, and the settings
-            # kept with the contract it left still carry the one it used: the
-            # day-ahead is the same for every supplier, and the walk refuses to
-            # fetch at all without one.
-            api_key = self.entry.data.get(CONF_API_KEY) or next(
-                (p.data[CONF_API_KEY] for p in periods if p.data.get(CONF_API_KEY)),
-                None,
-            )
-            # The keyless setting likewise, from the entry or a contract left.
-            keyless = any(
-                d.get(CONF_KEYLESS_SPOTS)
-                for d in (self.entry.data, *(p.data for p in periods))
-            )
-            # To the end of the quarter the last one was left in, or today: a
-            # month or a quarter index is the mean of the whole of it, not of
-            # the days up to the switch. An hourly contract reads its own days.
-            following = quarter_start(periods[-1].end) + timedelta(days=95)
-            try:
-                await self._ensure_historical_spots(
-                    await self._previous_spots_from(periods[0]),
-                    min(quarter_start(following) - timedelta(days=1), today),
-                    api_key,
-                    keyless=keyless,
-                )
-            except Exception as err:  # priced on what is cached
-                # An hour with no spot still bills its network and tax legs, as
-                # it does for the entry's own contract, so price on what the
-                # cache holds rather than not at all.
-                _LOGGER.debug("Day-ahead history for earlier contracts: %s", err)
+        await self._ensure_previous_spots(periods, periods[0].start, today)
         if periods_need_rlp(periods):
             # The profile too, which the first tick after a switch fills in the
             # background and could still be fetching. In the entry's own blend:

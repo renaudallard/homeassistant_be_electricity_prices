@@ -1378,7 +1378,7 @@ one, starting from what you have now. From then on:
   meter is billed the flat 2,5 kW charge and the analog kWh rate instead, up
   to the day Fluvius replaced the meter where you entered one, and
   one on an exclusive-night circuit no capacity charge, as each was. An earlier contract that settled on the day-ahead
-  is priced on it with the key it was set up with, while your current contract
+  is priced on it with the key it was set up with, by the statistics backfill as well, while your current contract
   without a key or the keyless setting stays at the index its card was printed at, as it
   would had it never had one. After you record a switch,
   `current_year_cost` reads unknown until that pricing lands, usually within

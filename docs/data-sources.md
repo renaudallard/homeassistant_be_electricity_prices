@@ -763,6 +763,13 @@ that date. It prices that one contract, so it fetches no more than its index
 reads, where the live tick fetches the window's whole quarter for the
 comparison pages too.
 
+That fetch asks on the entry's own source, so on an entry holding none it does
+nothing. `_backfill_range` then has the coordinator fetch what the earlier
+contracts in its window settle on (`_ensure_previous_spots`,
+`coordinator_costs.py`), on the key or the keyless setting one of them kept, as
+their daily pricing does. The `bill_cost` and `energy_rate` actions price the
+entry's own contract alone and do not ask for it.
+
 ### The `current_year_cost` cumulative-sum invariant
 
 `current_year_cost` is a cumulative `TOTAL` sensor that resets on Jan 1. The

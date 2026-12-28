@@ -643,13 +643,10 @@ async def _backfill_range(
     # is written through the newest compiled hour, which is where a run with
     # no ``end`` stops.
     cost_end_utc = end_utc if skip_cost else compiled_utc
+    first_day = dt_util.as_local(first_utc).date()
+    last_day = dt_util.as_local(cost_end_utc - timedelta(hours=1)).date()
     spans = await _stand_in_spans(
-        hass,
-        entry,
-        coordinator,
-        dt_util.as_local(first_utc).date(),
-        dt_util.as_local(cost_end_utc - timedelta(hours=1)).date(),
-        give_up=retry_later,
+        hass, entry, coordinator, first_day, last_day, give_up=retry_later
     )
     retry = [span for span in spans if span[3]]
     retry_from = min((first for first, _last, _why, _failed in retry), default=None)
@@ -693,6 +690,10 @@ async def _backfill_range(
     spots, quarters = await _ensure_dynamic_spots(
         coordinator, entry, first_utc, cost_end_utc
     )
+    # Into that same cache, on the source an earlier contract kept where the
+    # entry holds none any more.
+    if earlier := _earlier_periods(entry, first_day, last_day):
+        await coordinator._ensure_previous_spots(earlier, first_day, last_day)
     window = list(_hour_iter(start_utc, end_utc))
     hours = [
         hour
