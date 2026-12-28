@@ -1527,11 +1527,11 @@ def test_pre_redesign_archive_card_carries_its_overlays_too() -> None:
     # "Cotisation Fond énergie (€/mois) (*)" then a separate
     # "Non-résidentiel 10,07 - -" row, where the current card puts both on one
     # labelled line. The professional editions walk this archive too.
-    assert bolt_mod._extract_energy_fund(text, professional=True) == pytest.approx(
-        10.07
-    )
+    assert _bolt_overlays._extract_energy_fund(
+        text, professional=True
+    ) == pytest.approx(10.07)
     # The residential row on the same card is "-", so residential stays 0.
-    assert bolt_mod._extract_energy_fund(text) == pytest.approx(0.0)
+    assert _bolt_overlays._extract_energy_fund(text) == pytest.approx(0.0)
 
     # "SIBELGA 9,96 9,96 7,53 7,53 2,27 14,73 -": the month must be priceable.
     brussels = parse_snapshot("bolt_fix", text, "brussels", "test://")
@@ -1844,7 +1844,7 @@ def test_dashed_contribution_row_reads_as_zero() -> None:
     excise beside it absorbed the levy. Reading three dashes as "no values"
     raised, and every Bolt contract in all three regions stopped pricing
     (issue #78)."""
-    excise, contribution, _connection = bolt_mod._extract_taxes(
+    excise, contribution, _connection = _bolt_overlays._extract_taxes(
         _DASHED_CONTRIBUTION, "wallonia"
     )
     assert contribution == 0.0
@@ -1859,7 +1859,7 @@ def test_a_contribution_row_that_vanished_still_raises() -> None:
         "Contribution sur l’énergie (c€/kWh)\n -\n -\n -\n\n", ""
     )
     with pytest.raises(ExtractorError, match="Contribution sur l'énergie"):
-        bolt_mod._extract_taxes(without, "wallonia")
+        _bolt_overlays._extract_taxes(without, "wallonia")
 
 
 def test_a_dashed_excise_row_still_raises() -> None:
@@ -1872,7 +1872,7 @@ def test_a_dashed_excise_row_still_raises() -> None:
         "Redevance de raccordement (c€/kWh) 6 7 - 0,075 -\n"
     )
     with pytest.raises(ExtractorError, match="Droit d'accise"):
-        bolt_mod._extract_taxes(dashed_excise, "wallonia")
+        _bolt_overlays._extract_taxes(dashed_excise, "wallonia")
 
 
 # The professional cards of October to December 2025, verbatim: the text layer
@@ -1899,7 +1899,7 @@ def test_a_decimal_the_text_layer_split_is_read_whole(
     """Taking the last three numbers of "0,19 26 0,1926 0,1926" made the tail
     the Flemish column, a 0,26 EUR/kWh contribution, and "- 0,0 75 -" billed
     Wallonia no connection fee and Brussels one of 0,75 EUR/kWh."""
-    excise, got_contribution, got_connection = bolt_mod._extract_taxes(
+    excise, got_contribution, got_connection = _bolt_overlays._extract_taxes(
         _SPLIT_DECIMALS, region
     )
     assert excise == pytest.approx(0.01421)
@@ -1913,7 +1913,7 @@ def test_federal_columns_printed_to_other_precisions_agree() -> None:
     text = _SPLIT_DECIMALS.replace(
         "0,19 26\n 0,1926\n 0,1926", "0,1926\n 0,19261\n 0,19261"
     )
-    assert bolt_mod._extract_taxes(text, "flanders")[1] == pytest.approx(0.001926)
+    assert _bolt_overlays._extract_taxes(text, "flanders")[1] == pytest.approx(0.001926)
 
 
 @pytest.mark.parametrize(
@@ -1933,7 +1933,7 @@ def test_a_tax_row_whose_columns_cannot_be_right_raises(
     text = _SPLIT_DECIMALS.replace(printed, misread)
     assert text != _SPLIT_DECIMALS
     with pytest.raises(ExtractorError, match=r"not print one rate|outside Wallonia"):
-        bolt_mod._extract_taxes(text, "wallonia")
+        _bolt_overlays._extract_taxes(text, "wallonia")
 
 
 def test_every_variable_card_offers_the_settlement_choice() -> None:

@@ -46,9 +46,10 @@ last day. Bolt leaves superseded cards served, so a card address held
 from one month to the next reads a stale card that still answers 200
 and still parses: a pinned ``_11`` kept billing June's formula for ten
 weeks after ``_13`` shipped.
-Each PDF covers all three regions in one document - same convention as
-Eneco, and the copies filed per region were the same file on
-18 December 2026.
+Each PDF up to December 2026 covers all three regions in one document -
+same convention as Eneco, and the copies filed per region were the same
+file on 18 December 2026. The first cards of January 2027 are for Flanders
+alone, on another layout (``_bolt_sheets``).
 
 Bolt's PDFs are visually rich (5 MB each) with rotated columns and a
 column-major text layout that pypdf can't read. The extractor goes
@@ -105,12 +106,16 @@ from ._bolt_overlays import (
     _FLANDERS_LABELS,
     _WALLONIA_LABELS,
     _extract_brussels_dsos,
-    _extract_energy_fund,
-    _extract_excise_bands,
     _extract_flanders_dsos,
-    _extract_renewables,
-    _extract_taxes,
     _extract_wallonia_dsos,
+    card_taxes,
+)
+from ._bolt_sheets import (
+    card_sheets,
+    check_sheet_price,
+    sheet_energy,
+    sheet_injection,
+    sheet_taxes,
 )
 from ._minimum_fee import minimum_fee
 from ._parse import (
@@ -127,7 +132,7 @@ from ._pdf import (
     is_transient_fetch_error,
     printed_vat_rate,
 )
-from ._rates import Contract, TariffKind, VariableRates
+from ._rates import Contract, EnergyRates, TariffKind, VariableRates
 from ._settle import settled_registers, settled_spp_registers, settles_registers
 from ._validity import (
     archive_validity_check,
@@ -138,7 +143,6 @@ from .base import (
     ExtractorError,
     SupplierExtractor,
     SupplierSnapshot,
-    TaxOverlay,
     no_card_listed,
 )
 
@@ -755,6 +759,14 @@ def stand_in_reference(
     return ("bolt_pro_fix" if contract.professional else "bolt_fix"), latest
 
 
+def _energy(contract: _ContractDef, text: str) -> EnergyRates:
+    """The energy leg ``text`` prints for ``contract``."""
+    sheets = card_sheets(text) if contract.kind == "variable" else None
+    if sheets is not None:
+        return sheet_energy(sheets, professional=contract.professional)
+    return _extract_energy(text, contract.kind, professional=contract.professional)
+
+
 def parse_snapshot(
     contract_id: str,
     text: str,
@@ -780,7 +792,16 @@ def parse_snapshot(
     text = text.replace(" ", "\n")
 
     professional = contract.professional
-    energy = _extract_energy(text, contract.kind, professional=professional)
+    publication_label = _extract_publication_month(text)
+    sheets = card_sheets(text)
+    if sheets is not None and region != REGION_FLANDERS:
+        raise no_card_listed(
+            _LISTING_URL,
+            f"Bolt: the {publication_label} card is for Flanders alone, and the "
+            f"listing links none for {region}",
+            True,
+        )
+    energy = _energy(contract, text)
     if contract.index_slug is not None:
         if index_text is None:
             raise ExtractorError(
@@ -796,7 +817,7 @@ def parse_snapshot(
         # usually the next month. A header that cannot be read is a layout
         # change rather than a pair out of step, so it is not reported as a
         # failure the next fetch heals.
-        month = _extract_publication_month(text).casefold()
+        month = publication_label.casefold()
         index_month = _extract_publication_month(index_text).casefold()
         for label, card in ((month, contract_id), (index_month, contract.index_slug)):
             if not label:
@@ -809,15 +830,13 @@ def parse_snapshot(
                 f"{contract.index_slug} card it is priced on are not the same "
                 "month's"
             )
-        energy = _with_index_card_formula(
-            energy,
-            _extract_energy(index_text, contract.kind, professional=professional),
-        )
+        energy = _with_index_card_formula(energy, _energy(contract, index_text))
     # The table that matters is the one behind the formula billed, which is
     # the index card's for a card printing another product's prices.
     table_text = index_text if contract.index_slug is not None and index_text else text
     check_quarter_table(table_text, energy, _extract_publication_month(table_text))
-    injection = _extract_injection(text)
+    check_sheet_price(table_text, energy)
+    injection = _extract_injection(text) if sheets is None else sheet_injection(sheets)
     if contract.settlement and injection is not None:
         injection = with_spp_registers(
             injection,
@@ -829,24 +848,11 @@ def parse_snapshot(
         injection = with_table_figures(injection, text)
     if professional and injection is not None:
         injection = replace(injection, vat_applies=True)
-    publication_label = _extract_publication_month(text)
-    federal_excise, energy_contribution, region_connection_fee = _extract_taxes(
-        text, region
+    taxes = (
+        card_taxes(text, region, professional=professional)
+        if sheets is None
+        else sheet_taxes(sheets, professional=professional)
     )
-    energy_fund = (
-        _extract_energy_fund(text, professional=professional)
-        if region == REGION_FLANDERS
-        else 0.0
-    )
-    flanders_renewables, wallonia_renewables, brussels_renewables = _extract_renewables(
-        text
-    )
-    if region != REGION_FLANDERS:
-        flanders_renewables = 0.0
-    if region != REGION_WALLONIA:
-        wallonia_renewables = 0.0
-    if region != REGION_BRUSSELS:
-        brussels_renewables = 0.0
 
     if region == REGION_FLANDERS:
         dsos = _extract_flanders_dsos(text)
@@ -869,15 +875,8 @@ def parse_snapshot(
         contract=contract_id,
         energy=energy,
         dsos=dsos,
-        taxes=TaxOverlay(
-            federal_excise=federal_excise,
-            federal_excise_bands=_extract_excise_bands(text, federal_excise),
-            energy_contribution=energy_contribution,
-            flanders_renewables=flanders_renewables,
-            wallonia_renewables=wallonia_renewables,
-            brussels_renewables=brussels_renewables,
-            region_connection_fee=region_connection_fee,
-            energy_fund_eur_per_month=energy_fund,
+        taxes=replace(
+            taxes,
             # The professional card prices excluding VAT throughout - its
             # distribution block is still headed TTC, but the numbers match
             # the other suppliers' ex-VAT tables to the cent, so the label
@@ -910,7 +909,9 @@ def parse_snapshot(
 
 
 def _extract_publication_month(text: str) -> str:
-    """The card's "<Month> <Year>" header, verbatim.
+    """The card's "<Month> <Year>" header, verbatim, or the subscription month
+    the sheets of a January 2027 card name: "Mois de souscription : Janvier 2027
+    Origine de l'électricité : Durable".
 
     The accented-letter classes span the whole Latin-1 range rather than
     the handful of accents French month names actually use. Bolt's August
@@ -922,7 +923,12 @@ def _extract_publication_month(text: str) -> str:
     the quarter an index table should be (``check_quarter_table``), so a
     blank label can refuse a card a misspelt one reads.
     """
-    match = re.search(r"^([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+\s+\d{4})\s*/", text, re.MULTILINE)
+    match = re.search(
+        r"^(?:Mois de souscription\s*:\s*)?([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+\s+\d{4})"
+        r"\s*(?:/|Origine\b)",
+        text,
+        re.MULTILINE,
+    )
     return match.group(1) if match else ""
 
 

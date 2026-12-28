@@ -35,7 +35,8 @@ inside `tests/`: `tmp/` holds scratch worktrees and one-off scripts, and pytest 
 past a minute, so a parser regression that loops forever fails its test instead of hanging the
 job until its own 15-minute limit. The tests that lay out real cards with no text cached take
 longer and carry their own `pytest.mark.timeout`, sized at about twice what each took on a loaded
-Raspberry Pi 4 with the fixture text cache empty: `tests/test_bolt.py` (up to 254 s),
+Raspberry Pi 4 with the fixture text cache empty: `tests/test_bolt.py` and
+`tests/test_bolt_sheets.py` (up to 254 s),
 `tests/test_frank.py` (55 s), two tests in `tests/test_pdf_helpers.py` that read every
 fixture card (382 s and 108 s), one in `tests/test_coordinator_runtime.py` that lays out two
 Bolt cards, `tests/test_card_vat.py`, `tests/test_vat_rates.py`,
@@ -74,6 +75,7 @@ machinery.
 | `tests/test_aspiravi.py` | Aspiravi Energy extractor |
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
+| `tests/test_bolt_sheets.py` | Bolt's Online cards of January 2027, printed on sheets (`_bolt_sheets.py`): both cards' figures, the refusal in Wallonia and Brussels and of a card that does not add up, and the leg each settlement bills |
 | `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
 | `tests/test_cociter.py` | Cociter extractor |
 | `tests/test_custom.py` | Expert custom-formula supplier: its config flow, snapshot build and pricing |

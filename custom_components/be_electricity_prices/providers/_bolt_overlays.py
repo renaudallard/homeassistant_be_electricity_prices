@@ -60,6 +60,7 @@ from ._parse import LINE_BREAK, excise_tier_bands, parse_brussels_osp, to_float
 from .base import (
     DsoOverlay,
     ExtractorError,
+    TaxOverlay,
     brussels_sibelga_overlay,
     walloon_dso_overlay,
 )
@@ -364,6 +365,26 @@ def _extract_renewables(text: str) -> tuple[float, float, float]:
     if wkk is not None:
         fl_cents += to_float(wkk.group(1))
     return fl_cents / 100.0, wal_cents / 100.0, bx_cents / 100.0
+
+
+def card_taxes(text: str, region: str, *, professional: bool = False) -> TaxOverlay:
+    """The levies ``region`` owes off a card of all three, on the card's own
+    VAT basis."""
+    excise, contribution, connection_fee = _extract_taxes(text, region)
+    flanders, wallonia, brussels = _extract_renewables(text)
+    flemish = region == REGION_FLANDERS
+    return TaxOverlay(
+        federal_excise=excise,
+        federal_excise_bands=_extract_excise_bands(text, excise),
+        energy_contribution=contribution,
+        flanders_renewables=flanders if flemish else 0.0,
+        wallonia_renewables=wallonia if region == REGION_WALLONIA else 0.0,
+        brussels_renewables=brussels if region == REGION_BRUSSELS else 0.0,
+        region_connection_fee=connection_fee,
+        energy_fund_eur_per_month=(
+            _extract_energy_fund(text, professional=professional) if flemish else 0.0
+        ),
+    )
 
 
 def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:

@@ -29,9 +29,10 @@ Related reading:
 
 Bolt's PDFs are the reason this extractor exists in its current form. They are around 5 MB each,
 with rotated columns and a column-major text layout that `pypdf` cannot read, so the module fetches
-through `pdfplumber` (`bolt.py`). Each PDF covers all three regions in one document (same
-convention as Eneco), so `fetch` downloads once and `parse_snapshot` slices out the region the
-caller asked for.
+through `pdfplumber` (`bolt.py`). Each PDF up to December 2026 covers all three regions in one
+document (same convention as Eneco), so `fetch` downloads once and `parse_snapshot` slices out the
+region the caller asked for. The first cards of January 2027 are for Flanders alone and laid out
+otherwise (see [The cards on sheets](#the-cards-on-sheets-january-2027)).
 
 ### Source URL pattern
 
@@ -120,8 +121,8 @@ last quarter's 14,18 c/kWh where October's card prints 19,05.
 The card is resolved **per (slug, segment)**, not once for the whole family. The slugs and both
 segments happened to move together, but nothing enforces that, and a global maximum would build a
 URL that does not exist for any slug whose card lagged - trading a stale card for a missing one on
-that product. The `_fr_` token means the French-language card; all three regions still live inside
-that one French document.
+that product. The `_fr_` token means the French-language card; up to December 2026 all three
+regions live inside that one French document.
 
 ## Contracts
 
@@ -514,6 +515,9 @@ January 2026.
 
 ## Parsing
 
+This section is the layout of the cards up to December 2026, which the archive replays. The cards
+on sheets have [their own reader](#the-cards-on-sheets-january-2027).
+
 `parse_snapshot(contract_id, text, region, source_url)` (`bolt.py`) is the pure parser exposed
 for unit tests. First it normalizes U+2028 LINE SEPARATOR characters that Bolt sprinkles where a
 newline is expected, replacing them with `\n` so one set of regexes covers every block
@@ -523,9 +527,9 @@ newline is expected, replacing them with `\n` so one set of regexes covers every
 
 | Snapshot field | Extractor | Notes |
 | --- | --- | --- |
-| `energy` | `_extract_energy` (`_bolt_cards.py`) | `FixedRates` or `VariableRates` |
+| `energy` | `_extract_energy` (`_bolt_cards.py`), `sheet_energy` (`_bolt_sheets.py`) | `FixedRates` or `VariableRates` |
 | `injection` | `_extract_injection`, `with_spp_registers`, `with_table_figures` (`_bolt_cards.py`) | printed figure PLUS the quarter-hourly `factor`/`base`, flagged `slot_indexed`, on every card; a variable card adds the SPP-weighted figures per register its variable settlement credits, flagged `spp_redistributed`, and a fixed card the same figures off its own table, which nothing credits to it |
-| `publication_label` | `_extract_publication_month` (`bolt.py`) | `<Month> <Year>` header. The accent classes span the whole Latin-1 range rather than the accents French month names actually use: Bolt's August 2026 fixed card prints "Aôut 2026" (circumflex on the wrong vowel) and an exact class blanked the label on that typo. Besides the display label, it checks that a card and the index card it is priced on are the same month's and names the quarter its index table should be (`check_quarter_table`), so a blank label can refuse a card a misspelt one reads; a misspelling is kept verbatim and its accents folded where the month is needed. |
+| `publication_label` | `_extract_publication_month` (`bolt.py`) | `<Month> <Year>` header, or the `Mois de souscription` of a card on sheets. The accent classes span the whole Latin-1 range rather than the accents French month names actually use: Bolt's August 2026 fixed card prints "Aôut 2026" (circumflex on the wrong vowel) and an exact class blanked the label on that typo. Besides the display label, it checks that a card and the index card it is priced on are the same month's and names the quarter its index table should be (`check_quarter_table`), so a blank label can refuse a card a misspelt one reads; a misspelling is kept verbatim and its accents folded where the month is needed. |
 | `taxes.federal_excise`, `energy_contribution`, `region_connection_fee` | `_extract_taxes` (`_bolt_overlays.py`) | 3-column FL/WAL/BX rows, sliced by region |
 | `taxes.energy_fund_eur_per_month` | `_extract_energy_fund` (`_bolt_overlays.py`) | Flanders only. The card prints both categories: a domiciled residential connection pays the `résidentiel` row, which is `-` (0); a **professional** contract pays the `non-résidentiel` row (10,07 EUR/month on the August 2026 card). The two rows need separate patterns, since the residential value sits after a U+2028 and the non-residential values are inline on the label line |
 | `taxes.{flanders,wallonia,brussels}_renewables` | `_extract_renewables` (`_bolt_overlays.py`) | certificats verts + Flanders WKK; zeroed outside the active region |
@@ -933,7 +937,8 @@ case-insensitive helper handles. A missing Sibelga row returns an empty dict (pe
 
 ## Test fixtures
 
-Under `tests/fixtures/` (2,5 to 5 MB each, French-language, all three regions):
+Under `tests/fixtures/` (2,5 to 5 MB each, French-language, all three regions but the January 2027
+ones, which are for Flanders):
 
 | Fixture | Card variant | Exercised by |
 | --- | --- | --- |
@@ -945,6 +950,8 @@ Under `tests/fixtures/` (2,5 to 5 MB each, French-language, all three regions):
 | `bolt_online_oct_reissue.pdf` | Bolt Online October 2026, as replaced on 2 October | the card Plenty Online's formula and Impact bands are read off, the quarterly re-price |
 | `bolt_online_oct.pdf` | Bolt Online October 2026, as first published | a card whose index table is the quarter before its prices', refused |
 | `bolt_fix_2026-03.pdf` | Bolt Fixe March 2026, first card ("01/03/2026-13/03/2026") | the card of a day up to the 13th, 12,98 c€/kWh |
+| `bolt_online_jan_2027.pdf` | Bolt Online January 2027, as served on 28 December 2026 | the layout on sheets, `tests/test_bolt_sheets.py` |
+| `bolt_pro_online_jan_2027.pdf` | Bolt Online January 2027, professional | the same excluding VAT, its certificate rows and energy fund |
 | `bolt_fix_2026-03_2.pdf` | Bolt Fixe March 2026, reissue ("14/03/2026 - 31/03/2026") | the card of a day from the 14th, 15,61 c€/kWh |
 
 Fixtures are loaded via `fixture_text("bolt_fix.pdf", layout=True)` (`tests/test_bolt.py`), which
@@ -977,6 +984,8 @@ Ordered by likelihood of breaking when Bolt re-renders or restructures a card:
    rename -- which `_CARD_URL_RE` (`bolt.py`) would stop matching, as the move to the CDN did on
    18 December 2026 (issue #210); `discover` (`bolt.py`) plus the live-check coverage diff flag
    that case.
+8. **The titles of the sheets** (`_TITLE_RE` and `_REGION_RE`, `_bolt_sheets.py`). A card on sheets
+   whose titles change is read as the older layout, which refuses it for want of its rows.
 
 
 ### Wallonia Tarif Impact
@@ -1032,6 +1041,68 @@ formula in every band (on the September 2026 card Eco hours 4,3 c/kWh high, Pic 
 and a bi-hourly meter the same rate on both registers. A variable card whose Impact bands carry
 no formula and that prints no quarterly index table is still left un-re-priced, and the entry
 keeps the current card, as one without a start date does.
+
+## The cards on sheets (January 2027)
+
+Bolt put up its first January 2027 cards on 21 December 2026: Online, household and professional,
+for Flanders, in French and Dutch. On 28 December neither edition of the listing linked them, and
+no January card of another product or region answered at the address it would have. They are laid
+out anew and read by `providers/_bolt_sheets.py`; `card_sheets` knows them by the titles `Carte
+tarifaire de consommation` and `Carte tarifaire d'injection`, and `None` from it is a card of the
+layout above, which nothing here touches.
+
+What the household card prints, and where it goes:
+
+| Printed | Field |
+| --- | --- |
+| `€ 5,99/ mois 24,74 c€/kWh`, headed `TTC` | `yearly_fixed_fee`, and the one price of every meter register and Impact band |
+| `16,865 c€/kWh 1,179 × Belpex + 3,457 c€/kWh` | the formula, excluding VAT, in c€/kWh, grossed like the cards before |
+| feed-in `7,02 c€/kWh`, `8,677 c€/kWh 0,94 × Belpex - 1,133 c€/kWh` | `injection`, one figure for every register |
+| `Le prix indiqué pour l'énergie fournie comprend [...] les coûts des certificats verts et [...] de cogénération` | `renewables_in_energy`, with no renewables row to add |
+| excise `4,155`, one row low | `federal_excise` |
+
+- **One price.** The card prints one price, one index and one formula, where the cards before print a
+  rate and an index per register. Each register carries the formula as its own pair, so a contract
+  signed on it bills the single index in all of them. The feed-in sheet still says that "le facteur
+  du mesure dépend du type de compteur", and prints one factor. The registers are filled in rather
+  than left empty because a contract signed on an earlier card bills each register on its own index
+  of the month, and reads those indices back off the card of the month billed (`on_indices_of`,
+  `month_registers.py`): off a card without them it stayed on its signing card's quarter.
+- **The index beside the formula is not a month's.** The card calls it the "moyenne arithmétique des
+  cotations Belpex du mois écoulé", but the plain mean the other suppliers' cards state is 174,19
+  EUR/MWh for October 2026 and 232,86 for November. 168,65 is what Bolt's December cards print
+  their yearly estimate at (`1,168 × 168,65 + 16,90` is their 22,67 c€/kWh, and their feed-in
+  estimate the same 7,02). `check_sheet_price` refuses a card whose formula at that index is more
+  than 0,01 c€/kWh from its price, as `check_quarter_table` does on the cards before.
+- **The bill is as before**, on "la cotation Belpex réelle" weighted by the load profile over the
+  period billed, the feed-in by the solar one, or per quarter-hour on the dynamic settlement. The
+  leg stays `quarter_indexed`, so an entry with a day-ahead source bills each month on its own
+  index (see [Quarterly index](#quarterly-index)) and one without bills the printed price.
+- **The French excise is one row low.** Its cell is blank and 4,155 stands against `Cotisation Fonds
+  de l'énergie, non-résidentiel (€/mois)`; the Dutch edition of the same card prints it against the
+  excise. A household does not owe that contribution, so on a household card a figure there under a
+  blank excise is the excise, and the fund is 0. The professional card prints both rows straight,
+  1,11 c€/kWh with its bands and 10,07 EUR a month, and is refused when either does not read.
+- **The certificates are billed once.** The household card says its price includes them and prints
+  no row; the professional card prints `Certificats verts 1,10` and `WKK 0,36` beside its price. A
+  card that neither says it nor prints both rows is refused, and so is one that does both.
+  A contract signed on an earlier card, whose formula leaves the certificates out, pays beside it the
+  figure of the newest card that still printed them (`cohort_green.py`), as at Luminus.
+- **The professional card is `HTVA` throughout**, as before, and a card whose basis is not the
+  contract's is refused.
+
+**Flanders alone.** Each sheet is headed `Flandres Électricité`, and the tax table has one column.
+Read for Wallonia or Brussels it would bill no green certificates and no connection fee. The listing
+links the Online card under Flanders for all three regions, so a Walloon or Brussels entry is
+refused it with the message of a card its supplier does not publish (`no_card_listed`): it keeps
+the December card it holds, on December's formula, and the "tariff card is not available" repair
+comes up from the 6th of the month, as for any card missing at a month's start. An entry set up
+then holds no card, and has no price until its region has one. Once Bolt links a
+Walloon or Brussels card, `card_in_force` takes it before the Flemish one. A card on sheets headed
+for another region is refused too, since none has been seen.
+
+**No table of the quarter's indices.** The cards on sheets print none, so nothing on them settles a
+closed quarter (see [Settlement](#settlement)).
 
 ## Quarterly index
 
@@ -1157,6 +1228,13 @@ billed on, for every register and band: `_on_settled_quarter` (`cohort_legs.py`)
 signing card's rates on them before the leg is built, the month's own where the month was rebuilt
 on them, its settled quarter's otherwise, where the signing card's spreads, a quarter or more
 old, billed the third quarter of 2026 0,06 to 0,32 c/kWh off per register.
+
+The January 2027 cards print no such table, so the fourth quarter of 2026 has nothing to settle on
+while they are the only cards of that quarter. `settle_month` hands the month back as its own card
+prints it, still `provisional`: an entry with no day-ahead source is billed October to December 2026
+at the third quarter's 139,36 EUR/MWh. The indices other suppliers' cards state put October at
+181,84 and November at 237,79 weighted by the load profile, 5,3 and 12,2 c€/kWh more on a single
+meter. With the keyless day-ahead box or a key every month bills on its own index instead.
 
 It is in place, as at TotalEnergies: the variable folder addresses no card by month, so the next
 quarter's card is only ever the live one, fetched off the listing. Until the quarter has closed,
