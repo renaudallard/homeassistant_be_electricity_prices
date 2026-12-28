@@ -561,7 +561,9 @@ def _ranking_table(
             "this month's card was printed at. The daily ranking downloads the "
             "profiles for an entry with an ENTSO-E key or the keyless setting. A "
             "Bolt variable card needs both profiles to credit your feed-in, and is "
-            "priced whole at the quarter it prints without one of them."
+            "priced whole at the quarter it prints without one of them, unless you "
+            "are on such a card yourself: your sensors keep its energy on this "
+            "month, and the others are priced the same way."
         )
     if any(row.day_ahead_missing for row in priced):
         note = _no_day_ahead(

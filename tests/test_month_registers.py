@@ -2078,7 +2078,7 @@ async def _bolt_quote(
     """Bolt's variable card on the one-off page, under the solar regime
     ``picked``, and in the ranking, on 21 December 2026, for a Walloon home
     that sells ``export`` kWh a year, on a fixed contract or on the card
-    ``own``, whose own row is given where that is Bolt's too. The installation
+    ``own``, whose own row is given where that is the card quoted. The installation
     holds ``curves``, and a source, the entry's or the key ``typed`` on the
     page, gives December's day-ahead to the 20th, after a flat October and
     November."""
@@ -2178,7 +2178,7 @@ async def _bolt_quote(
         )
         engine = _SweepEngine(hass, entry, {"api_key": typed} if typed else {})
         hh = await engine._resolve_household(coord, candidates=[pick])
-        if own.supplier == "bolt":
+        if own.contract == pick[1]:
             return page, await engine._sweep_own_row(hh)
         _sweep_rows(hass, entry.entry_id, "wallonia")[("wallonia", *pick[:2])] = (
             card,
@@ -2247,6 +2247,32 @@ async def test_a_bolt_contract_quoted_on_itself_reads_no_difference(
     assert page["delta_annual"] == "+0.00"
     assert page["current_annual"] == f"{own.annual:.2f}"
     assert own.profile_missing is (key is not None and len(curves) < 2)
+
+
+@pytest.mark.parametrize("curves", [("rlp", "spp"), ("rlp",), ("spp",), ()])
+@pytest.mark.parametrize("export", [3000.0, 0.0])
+@pytest.mark.parametrize("key", ["k", None])
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_bolt_card_is_quoted_as_the_own_bolt_contract_is_billed(
+    hass: Any,
+    freezer: Any,
+    data: dict[str, Any],
+    curves: tuple[str, ...],
+    export: float,
+    key: str | None,
+) -> None:
+    """The formula a home already pays, on another Bolt contract's card, costs
+    it the same. Short of a curve its sensors keep December's energy beside a
+    feed-in at the third quarter's index, and the other card was quoted whole
+    on that quarter, hundreds of euros a year cheaper."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    own = replace(_card("wallonia"), contract="bolt_variable")
+    page, row = await _bolt_quote(
+        hass, data, curves, own=own, api_key=key, export=export
+    )
+    assert page["delta_annual"] == "+0.00"
+    needed = {"rlp", "spp"} if export else {"rlp"}
+    assert row.profile_missing is (key is not None and not needed <= {*curves})
 
 
 @pytest.mark.parametrize("export", [3000.0, 0.0])

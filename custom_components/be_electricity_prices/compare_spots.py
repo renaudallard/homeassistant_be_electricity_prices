@@ -293,7 +293,7 @@ def _household_spots(
         whose curve is not held is priced without it: the plain mean for
         the energy, the card's own index for the feed-in. A card crediting
         figures per register (Bolt's variable ones) takes both curves or
-        neither (``compare_household._day_ahead_for``), so either is its
+        neither (``compare_household._quoted_whole``), so either is its
         cause, unless it stays as printed beside an own side that does
         (``_own_rate_printed``). A feed-in only
         counts where it is credited at a price on export the household

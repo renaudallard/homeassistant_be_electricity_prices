@@ -217,7 +217,7 @@ class _HouseholdMixin:
         window: dict[datetime, float],
         quarter_hourly: bool,
         *,
-        sells: bool,
+        whole: bool,
     ) -> bool | None:
         """What ``_quote_entry`` is told of the day-ahead a quote of ``snap``
         has, for a card billed on its month's own register indices (Bolt's
@@ -226,10 +226,9 @@ class _HouseholdMixin:
         entry's own, for every other.
 
         ``False`` where the month gives one of the card's legs an index and not
-        the other, for a home that sells its export (``sells``). Rebuilt on the
-        load curve alone, its energy stood on this month's index and its feed-in
-        on the quarter before's: 256 EUR a year above the card as printed, on
-        the day-ahead to 28 December 2026, at 3.500 kWh drawn and 3.000 sold."""
+        the other, for a quote on one period (``whole``, :meth:`_quoted_whole`).
+        Rebuilt on the load curve alone, its energy stood on this month's index
+        and its feed-in on the quarter before's."""
         coord = getattr(self.config_entry, "runtime_data", None)
         if (
             coord is None
@@ -240,10 +239,23 @@ class _HouseholdMixin:
         ):
             return None
         inj = snap.injection
-        if not sells or inj is None or not settles_registers(inj):
+        if not whole or inj is None or not settles_registers(inj):
             return True
         source = await self._quote_registers(snap, window)
         return source is not None and source.gives_both(source.today)
+
+    def _quoted_whole(self, hh: Any) -> bool:
+        """Whether a card crediting figures per register (Bolt's variable ones)
+        is quoted on one period, whole at the quarter it prints where a curve is
+        missing: for a home that sells its export.
+
+        Not beside an own contract on such a card, which its sensors keep on the
+        month for its energy: the candidates follow the own side, as beside a
+        printed rate (:func:`_own_rate_printed`). The formula the home pays
+        read hundreds of euros a year cheaper on another contract's row."""
+        return _sells_export(hh) and (
+            hh.overridden or not credits_registers(hh.raw_snapshot)
+        )
 
     def _page_day_ahead(self) -> tuple[str | None, bool]:
         """The key typed on the page or the entry's, and the keyless setting
@@ -305,7 +317,7 @@ class _HouseholdMixin:
         far, where the own side bills a rate printed the same way
         (:func:`_own_rate_printed`), and where the household is credited the
         card's own figures per register, which stay at the quarter printed
-        (:meth:`_day_ahead_for`)."""
+        (:meth:`_quoted_whole`)."""
         card = on_own_formulas(card)
         coord = getattr(self.config_entry, "runtime_data", None)
         priced = _on_running_index(card, hh.today_local)
@@ -314,7 +326,7 @@ class _HouseholdMixin:
             or priced is None
             or not any(self._page_day_ahead())
             or _own_rate_printed(coord)
-            or (credits_registers(card) and _sells_export(hh))
+            or (credits_registers(card) and self._quoted_whole(hh))
         ):
             return card
         moved, first = priced
@@ -370,7 +382,7 @@ class _HouseholdMixin:
             quarter_hourly=quarter_hourly,
             meter=meter,
             day_ahead=await self._day_ahead_for(
-                snap, hh.spot_dict, quarter_hourly, sells=_sells_export(hh)
+                snap, hh.spot_dict, quarter_hourly, whole=self._quoted_whole(hh)
             ),
         )
         resolved = await self._resolve_quoted(target_entry, snap, hh.spot_dict)
@@ -763,7 +775,7 @@ class _HouseholdMixin:
                 parsed_snapshot,
                 spot_dict,
                 settlement_answer(current),
-                sells=regime == SOLAR_REGIME_INJECTION and rolling_inj_kwh > 0,
+                whole=regime == SOLAR_REGIME_INJECTION and rolling_inj_kwh > 0,
             )
             if overridden and parsed_snapshot is not None
             else None,

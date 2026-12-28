@@ -1253,7 +1253,8 @@ quote's note names the card and the ranking tags its row `NO PROFILE`
 (`profile_missing`). Its year to date is left out where a month of it is still
 to settle on that curve (`_on_load_curve`, `year_gaps.py`). A Bolt variable card whose
 feed-in is credited stays whole at the quarter it prints instead, for want of that curve
-or of the solar one (`_day_ahead_for`, `compare_household.py`). The dialog never downloads; the nightly
+or of the solar one (`_day_ahead_for`, `compare_household.py`), but beside an own contract on
+such a card (`_quoted_whole`). The dialog never downloads; the nightly
 ranking fetches every blend, one download for all of them, before it prices,
 and never twice inside the refresh window. It does so only for an entry with a day-ahead source:
 without one no month index is resolved whatever curve is held, so a row is never

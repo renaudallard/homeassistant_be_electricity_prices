@@ -1194,7 +1194,8 @@ the same (`walk_registers`, `resolving_on`). A quote: the page's month with the 
 on the installation's curves where the household holds none (`_quote_registers`), as the
 comparison's month mean is taken. For a home that sells its export it takes both curves or
 neither: the whole card stays at the quarter it prints where one of them gives the month no index
-(`_day_ahead_for`, `compare_household.py`). A key typed on the page counts as the source. A Bolt
+(`_day_ahead_for`, `compare_household.py`), unless the home is itself on such a card, which its
+sensors keep on the month for its energy and the other Bolt cards then follow (`_quoted_whole`). A key typed on the page counts as the source. A Bolt
 row's year column is handed the solar curve for its figures per register
 (`_coordinator_spp_weights`). A month
 no archive holds takes its own indices too (`_proxy_for_month`, `on_indices_of`), as does a signing

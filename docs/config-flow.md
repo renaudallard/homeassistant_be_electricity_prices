@@ -1056,7 +1056,10 @@ not held its proxy is given no day-ahead source (`day_ahead`, `_quote_entry`), s
 card stays at the quarter it prints, `_on_running_month` leaves it there, and the note and
 the `NO PROFILE` tag say so (`_index_gaps`, `compare_spots.py`). Rebuilt on the load curve
 alone, its energy stood on December 2026's index beside a feed-in at the third quarter's.
-The contract quoted as configured keeps the entry's own source, as its own side does.
+Beside an own contract on such a card, as configured, the candidates follow the own side
+instead (`_quoted_whole`): its sensors keep the month's energy beside the feed-in printed,
+and so do the other Bolt cards. The contract quoted as configured keeps the entry's own
+source, as its own side does.
 A key typed on the page, or its keyless box, is such a card's source like a stored one,
 on the page and in the ranking alike, unless the own side stays at a printed rate as
 above. The proxy says it by the keyless setting and never carries the key, which stays in

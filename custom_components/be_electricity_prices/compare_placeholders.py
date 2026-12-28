@@ -50,7 +50,6 @@ from .compare_inputs import (
     _label_for_contract,
     _label_for_supplier,
     _quote_entry,
-    _sells_export,
     _target_dso_mode,
 )
 from .compare_quote import (
@@ -307,7 +306,10 @@ class _PlaceholdersMixin(OptionsFlow):
                 and not overridden
                 and settlement == settlement_answer(current)
                 else await self._engine._day_ahead_for(
-                    fetched_snapshot, hh.spot_dict, settlement, sells=_sells_export(hh)
+                    fetched_snapshot,
+                    hh.spot_dict,
+                    settlement,
+                    whole=self._engine._quoted_whole(hh),
                 ),
             )
             other_snap = await self._engine._resolve_quoted(

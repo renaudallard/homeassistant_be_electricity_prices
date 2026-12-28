@@ -1258,8 +1258,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   profile for its energy and the solar one for the feed-in it credits you, so
   short of one it is priced whole at the quarter it prints, never its energy on
   this month and its feed-in on last quarter, and so is a Bolt contract of your
-  own under a solar regime you pick on the page. Without either source no profile
-  would help, since there is no day-ahead to weigh: every feed-in that settles
+  own under a solar regime you pick on the page. As configured, yours is priced
+  as your sensors price it, and the other Bolt cards beside it the same way.
+  Without either source no profile would help, since there is no day-ahead to
+  weigh: every feed-in that settles
   on a month of the day-ahead price is credited at the index this month's card
   was printed at, your own contract's too when its feed-in is one of them, as your sensors
   credit it, and the note and the ranking say so once. Your own contract reads
