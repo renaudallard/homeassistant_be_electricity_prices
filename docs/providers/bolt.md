@@ -1178,8 +1178,11 @@ on and its solar curve (`walk_registers`, around `_compute_current_year_cost` by
 (`energy_rate.py`), and the backfill
 the same (`walk_registers`, `resolving_on`). A quote: the page's month with the page's day-ahead,
 on the installation's curves where the household holds none (`_quote_registers`), as the
-comparison's month mean is taken; a Bolt row's year column is handed the solar curve for its
-figures per register (`_coordinator_spp_weights`). A month
+comparison's month mean is taken. For a home that sells its export it takes both curves or
+neither: the whole card stays at the quarter it prints where one of them gives the month no index
+(`_day_ahead_for`, `compare_household.py`). A key typed on the page counts as the source. A Bolt
+row's year column is handed the solar curve for its figures per register
+(`_coordinator_spp_weights`). A month
 no archive holds takes its own indices too (`_proxy_for_month`, `on_indices_of`), as does a signing
 cohort's card (`_on_settled_quarter`). A register the running month has no hour of yet (the day
 register over a month's first weekend) stands at the month's single index so far, and so does a
