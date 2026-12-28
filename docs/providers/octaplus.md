@@ -178,9 +178,10 @@ archive; the archive page had one all along.
 
 CI-only. It GETs `_LISTING_URL` and regex-scrapes every
 `E_OCTA_<SLUG>_RE_(VL|WL)_FR.pdf` link, returning the set of slugs.
-`live_check` diffs this against `{c.slug for c in _CONTRACTS}` to catch OCTA+
-adding, renaming, or retiring a product. It swallows `ExtractorError` and
-returns an empty set on fetch failure.
+`live_check` diffs this against the slugs of the products still sold
+(`_CATALOG_BASELINES`, `scripts/live_check.py`) to catch OCTA+ adding, renaming, or
+retiring a product. A withdrawn one is left out, so its slug coming back reads as new.
+It swallows `ExtractorError` and returns an empty set on fetch failure.
 
 ## Parsing
 

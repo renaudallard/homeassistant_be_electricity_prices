@@ -265,8 +265,9 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     """Return every residential electricity slug from OCTA+'s tarifs page.
 
     The listing links each card directly with the URL pattern
-    ``E_OCTA_<SLUG>_RE_(VL|WL)_FR.pdf``. live_check diffs against
-    ``{c.slug for c in _CONTRACTS}``.
+    ``E_OCTA_<SLUG>_RE_(VL|WL)_FR.pdf``. live_check diffs against the slugs
+    still sold: a withdrawn product is left out, so its slug coming back reads
+    as new.
     """
     try:
         html = await fetch_text(session, _LISTING_URL)
