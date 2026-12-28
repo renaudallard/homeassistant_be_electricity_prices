@@ -4536,8 +4536,10 @@ def _network_votes(
     figure including VAT, at the rate it states or else the month's
     (:func:`_residential_vat`), and a professional one the regulator's ex-VAT
     figure. The social tariff's rows, those of a card printing no network
-    table (``_SHEET_NETWORK_SUPPLIERS``) and the figures a card's structure
-    sets apart (``_NETWORK_STRUCTURAL``) do not vote.
+    table (``_SHEET_NETWORK_SUPPLIERS``), those of a card named as printing
+    another year's (``network_year``), which the month is not billed on once
+    its own sheet is read, and the figures a card's structure sets apart
+    (``_NETWORK_STRUCTURAL``) do not vote.
     """
     rows = [
         row
@@ -4555,6 +4557,8 @@ def _network_votes(
         supplier, contract, region = row.parts[-4:-1]
         try:
             snap = json.loads(row.read_text(encoding="utf-8"))
+            if snap.get("network_year") not in (None, int(month[:4])):
+                continue
             vat = float(snap["taxes"].get("vat_rate") or 0.0)
             stated = float(
                 snap["taxes"].get("card_vat_rate") or _residential_vat(month)

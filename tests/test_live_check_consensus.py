@@ -22,9 +22,25 @@ import archive_cards  # type: ignore[import-not-found]
 import live_check as lc  # type: ignore[import-not-found]
 
 _CONTRACTS = {
+    "belvus": "belvus_flex_online",
     "bolt": "bolt_fix",
+    "elegant": "elegant_flex",
     "frank": "frank_dynamic",
     "luminus": "luminus_comfy",
+}
+# Fluvius Antwerpen on the cards of January 2026: Elegant's, Frank's and
+# Luminus's, and Belvus's, which print the table of 2025.
+_ANTWERPEN = {
+    "distribution_single": 0.0535,
+    "distribution_exclusive_night": 0.0481,
+    "capacity_eur_per_kw_year": 52.37,
+    "data_management_per_year": 18.92,
+}
+_ANTWERPEN_2025 = {
+    "distribution_single": 0.0599,
+    "distribution_exclusive_night": 0.0498,
+    "capacity_eur_per_kw_year": 53.26,
+    "data_management_per_year": 18.56,
 }
 
 
@@ -64,3 +80,47 @@ def test_the_ceiling_is_read_off_a_text_with_half_a_surrogate_pair(
         _row(tmp_path, supplier, "2026-12", {"_sources": [{"text": stored}]})
     lc._check_vreg_ceiling_consensus(tmp_path, FLUVIUS_CEILINGS, date(2026, 12, 28))
     assert [c.label for c in lc.CHECKS] == ["bolt/VREG ceiling disagrees for 2026-12"]
+
+
+def _january(archive: Path, belvus_year: int | None, **figures: float) -> list[str]:
+    """What the check reports on 28 January 2026 with Belvus's card naming
+    ``belvus_year`` as its network's and Luminus's printing ``figures``."""
+
+    def card(printed: dict[str, float], year: int | None = None) -> dict[str, Any]:
+        return {
+            "taxes": {"vat_rate": 0.0},
+            "dsos": {"fluvius_antwerpen": printed},
+            "network_year": year,
+        }
+
+    for supplier in ("elegant", "frank"):
+        _row(archive, supplier, "2026-01", card(_ANTWERPEN))
+    _row(archive, "luminus", "2026-01", card(_ANTWERPEN | figures))
+    _row(archive, "belvus", "2026-01", card(_ANTWERPEN_2025, belvus_year))
+    lc._check_network_consensus(archive, date(2026, 1, 28))
+    return [c.label for c in lc.CHECKS]
+
+
+def test_a_card_naming_another_year_s_network_does_not_fail(tmp_path: Path) -> None:
+    """Belvus's cards of January to April are billed their network off
+    Fluvius's sheet of the year, and every figure of the table they print
+    failed the check."""
+    assert _january(tmp_path, 2025) == []
+
+
+def test_a_card_naming_another_year_s_network_does_not_vote(tmp_path: Path) -> None:
+    """Another supplier's card with a rate of that table is billed it as
+    printed. Belvus's vote made it a tie, which the check does not report."""
+    assert _january(tmp_path, 2025, distribution_single=0.0599) == [
+        "luminus/fluvius_antwerpen distribution_single 0.0599 disagrees for 2026-01"
+    ]
+
+
+@pytest.mark.parametrize("named", [None, 2026])
+def test_a_card_on_its_own_year_s_network_is_held_to_the_fleet(
+    tmp_path: Path, named: int | None
+) -> None:
+    assert _january(tmp_path, named) == [
+        f"belvus/fluvius_antwerpen {field} {printed} disagrees for 2026-01"
+        for field, printed in sorted(_ANTWERPEN_2025.items())
+    ]

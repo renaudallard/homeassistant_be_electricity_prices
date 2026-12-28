@@ -191,7 +191,7 @@ machinery.
 | `tests/test_manifest.py` | The Home Assistant floor `hacs.json` declares, and the README and `docs/architecture.md` repeat, is the release `requirements-dev.txt` pins for the suite |
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
-| `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair |
+| `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair, and a card naming another year's network left out of the network figures while one still printing last year's fails |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
 | `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse, a row that is no card skipped |
@@ -546,7 +546,11 @@ so a reader that falls back to zero for a column it could not read is outvoted, 
 transport, zero on every card, agrees with itself. The social tariff's rows are left
 out of this, the federal and the VREG ceiling consensus (`_OFF_MARKET_SUPPLIERS`): they carry the
 protected customer's excise and the CREG's flat network component in place of each operator's
-tariffs, which are right and agree with no market card.
+tariffs, which are right and agree with no market card. So are the rows of a card naming another
+year's network than its month's (`SupplierSnapshot.network_year`), out of this check alone:
+Belvus's of January to April, which in 2026 printed 2025's table and are billed off Fluvius's
+sheet, all but the prosumer rate, which the sheet does not give. Nothing on such a card says which
+table it prints, so it is not held to the year it names either.
 
 Unlike a tax block, a network figure is billed as printed, so a disagreeing card bills its
 households the card's figure. That is what nothing reported before the check existed: Bolt's
