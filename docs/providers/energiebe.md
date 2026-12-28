@@ -319,11 +319,14 @@ edge and 60 below it (`price_row_by_position`). The heads stand 103 points or mo
 a value at most 9 off its head's edge. Read so, the fixed card is the one it replaced, figure
 for figure.
 
-The variable and dynamic cards do not agree with themselves: they print the cards' earlier
-prices, 20,87 and 18,59, worked out at an index of 16,86, but name 15,09 after the formula,
-and the dynamic one a base of 0,49 where the card the document key serves prints 0,34. The
-printed-price check refuses both (`_require_printed_price`), so they keep their last card. The
-dynamic contract still reads the document key, which serves the earlier December card.
+The variable and dynamic cards did not agree with themselves as first put up: they printed
+the cards' earlier prices, 20,87 and 18,59, worked out at an index of 16,86, but named 15,09
+after the formula, and the dynamic one a base of 0,49 where the card the document key serves
+prints 0,34. The printed-price check refused both (`_require_printed_price`), so they kept
+their last card. energie.be put them right under the same file names, the variable card on 18
+December (issue #211) and the dynamic one on the 22nd: both name 16,86 again, the dynamic one
+a base of 0,34, and read. The fixtures are the cards as first put up. The dynamic contract
+still reads the document key, which serves the earlier December card, the same formulas and fee.
 
 A card of the older template parses as before: replaying the archive's 33 energie.be rows
 through the new code gave identical snapshots, and replaying its 36 rows, the three
