@@ -53,8 +53,10 @@ from .cohort_legs import month_index_leg
 from .compare_table import _row_label
 from .const import (
     CONF_ANNUAL_CONSUMPTION_KWH,
+    CONF_API_KEY,
     CONF_DIRECT_DEBIT,
     CONF_DSO_TARIFF_MODE,
+    CONF_KEYLESS_SPOTS,
     CONF_METER,
     CONF_QUARTER_HOURLY,
     CONF_SOLAR_KVA,
@@ -345,6 +347,7 @@ def _quote_entry(
     meter: str | None,
     direct_debit: bool | None = None,
     volumes: tuple[float, float] | None = None,
+    day_ahead: bool | None = None,
 ) -> ConfigEntry:
     """``entry`` itself when the what-if matches it, else a proxy holding
     the overridden regime, DSO tariff mode and settlement.
@@ -398,6 +401,10 @@ def _quote_entry(
     the page bills: the card is resolved against them too. Split over the
     register the page asked to replace, 838 kWh where 3.912 were typed,
     EnergyVision's fixed block covered the whole quoted year, 353 EUR too low.
+
+    ``day_ahead`` ``False`` quotes a Bolt variable card as for a home with no
+    day-ahead source, whole at the quarter it prints
+    (``compare_household._day_ahead_for``). ``None`` leaves the entry's answer.
     """
     overrides: dict[str, Any] = {}
     if regime != entry.data.get(CONF_SOLAR_REGIME, SOLAR_REGIME_NONE):
@@ -416,7 +423,8 @@ def _quote_entry(
         entry.data.get(CONF_DIRECT_DEBIT, DEFAULT_DIRECT_DEBIT)
     ):
         overrides[CONF_DIRECT_DEBIT] = direct_debit
-    if not overrides and volumes is None:
+    sourceless = day_ahead is False and spots_available(entry.data)
+    if not overrides and volumes is None and not sourceless:
         return entry
     # The yearly volume is the one site fact that does NOT live in entry.data:
     # entry_annual_kwh prefers the coordinator's measured figure, and a proxy
@@ -450,7 +458,28 @@ def _quote_entry(
     # Only entry.data is ever read through this (audited across the quote,
     # fee, injection and year-to-date helpers), so the mapping is a
     # complete stand-in; the cast is what tells mypy that.
-    return cast(ConfigEntry, _QuoteEntry({**entry.data, **overrides}))
+    data = {**entry.data, **overrides}
+    if sourceless:
+        data = {
+            key: value
+            for key, value in data.items()
+            if key not in (CONF_API_KEY, CONF_KEYLESS_SPOTS)
+        }
+    return cast(ConfigEntry, _QuoteEntry(data))
+
+
+def _own_rate_printed(data: Mapping[str, Any], own: SupplierSnapshot | None) -> bool:
+    """Whether the household's own side, ``own`` its card, bills a rate printed
+    at an index gone by, its entry having no day-ahead source.
+
+    A candidate billed the same way then keeps the rate it prints, whatever
+    source the page has: that one moves the candidates alone, and two rates of
+    last month compare better than one of last month and one of this."""
+    return (
+        own is not None
+        and month_index_leg(own) is not None
+        and not spots_available(data)
+    )
 
 
 def _on_running_index(

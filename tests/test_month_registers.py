@@ -51,6 +51,7 @@ from custom_components.be_electricity_prices.spot_stats import (
     _rlp_month_mean,
     _SpotMonthBucket,
     _spp_month_mean,
+    spots_available,
 )
 from custom_components.be_electricity_prices.synergrid import spp_hour_weight
 from tests import fixture_text
@@ -2060,3 +2061,172 @@ async def test_a_month_ahead_takes_the_last_closed_month_s_spreads(
         # Rebuilt, not on the card's printed rates.
         assert september[-1] != printed.energy
     assert september[0] == september[1] == september[2]
+
+
+async def _bolt_quote(
+    hass: Any,
+    data: dict[str, Any],
+    curves: tuple[str, ...],
+    *,
+    export: float = 3000.0,
+    typed: str | None = None,
+    own: bool = False,
+    picked: str | None = None,
+    **settings: Any,
+) -> tuple[dict[str, str], Any]:
+    """Bolt's variable card on the one-off page, under the solar regime
+    ``picked``, and in the ranking, on 21 December 2026, for a Walloon home
+    that sells ``export`` kWh a year, on a fixed contract or with ``own`` on
+    that card itself. The installation holds ``curves``, and a source gives
+    December's day-ahead to the 20th, after a flat October and November."""
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.be_electricity_prices import (
+        api,
+        compare_flow,
+        compare_household,
+    )
+    from custom_components.be_electricity_prices.compare_engine import (
+        _sweep_rows,
+        _SweepEngine,
+    )
+    from custom_components.be_electricity_prices.coordinator import (
+        BePricesCoordinator,
+    )
+    from custom_components.be_electricity_prices.coordinator_profiles import (
+        _profile_cache,
+    )
+    from custom_components.be_electricity_prices.meter_daily import MeasuredKwh
+    from tests import make_entry
+    from tests.test_options_flow import (
+        _compare_placeholders,
+        _real_coordinator,
+        _stub_snapshot,
+    )
+
+    held = _profile_cache(hass)
+    held.clear()
+    for curve, blend in (("rlp", "wallonia"), ("spp", "")):
+        if curve in curves:
+            held[(curve, 2026, blend)] = (data[curve], dt_util.utcnow())
+    start = dt_util.start_of_local_day(date(2026, 10, 1)).astimezone(UTC)
+    quarter = {start + timedelta(hours=h): 0.1 for h in range(61 * 24 + 1)}
+    quarter |= {
+        ts: price
+        for ts, price in data["spots"].items()
+        if (local := dt_util.as_local(ts)).year == 2026 and local.month == 12
+    }
+
+    async def fetch(
+        self: Any, _start: date, _end: date, key: Any = None, *, keyless: bool = False
+    ) -> None:
+        if key or keyless:
+            self._historical_spots.update(quarter)
+
+    async def measured(*_a: Any, side: str = "consumption", **_k: Any) -> Any:
+        return MeasuredKwh(export if side == "injection" else 3500.0, 365)
+
+    card = _card("wallonia")
+    pick = ("bolt", "bolt_online", False)
+    if own:
+        settings |= {"supplier": pick[0], "contract": pick[1]}
+    entry = make_entry(
+        **{"solar_regime": "injection", "injection_kwh": "sensor.i", **settings}
+    )
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    if own:
+        # As a tick leaves it: the hours, the curves it loads, then the card.
+        coord._rlp_blend, coord._rlp_weights_year = "wallonia", 2026
+        coord._rlp_weights = data["rlp"] if "rlp" in curves else {}
+        if entry.data["solar_regime"] == "injection" and "spp" in curves:
+            coord._spp_weights, coord._spp_weights_year = data["spp"], 2026
+        if spots_available(entry.data):
+            coord._historical_spots = dict(quarter)
+        coord._set_snapshot(card)
+    with (
+        patch.object(BePricesCoordinator, "_ensure_historical_spots", fetch),
+        patch.object(compare_household, "_measured_kwh", measured),
+        patch.object(compare_flow, "_validate_entsoe_key", AsyncMock()) as validate,
+        patch.object(
+            api, "fetch_day_ahead_or_fallback", AsyncMock(return_value=({}, ""))
+        ),
+    ):
+        validate.return_value = None
+        page = await _compare_placeholders(
+            hass,
+            entry,
+            supplier="bolt",
+            contract="bolt_online",
+            target_snapshot=card,
+            api_key=typed or " ",
+            solar_regime=picked,
+        )
+        engine = _SweepEngine(hass, entry, {"api_key": typed} if typed else {})
+        hh = await engine._resolve_household(coord, candidates=[pick])
+        if own:
+            return page, await engine._sweep_own_row(hh)
+        _sweep_rows(hass, entry.entry_id, "wallonia")[("wallonia", *pick[:2])] = (
+            card,
+            False,
+        )
+        row = await engine._sweep_one(
+            {"region": "wallonia", "household": hh, "listings": {}}, *pick
+        )
+    assert row.annual is not None
+    assert page["compare_annual"] == f"{row.annual:.2f}"
+    return page, row
+
+
+@pytest.mark.parametrize("curves", [("rlp",), ("spp",), ()])
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_bolt_quote_short_of_a_curve_stays_whole_on_its_quarter(
+    hass: Any, freezer: Any, data: dict[str, Any], curves: tuple[str, ...]
+) -> None:
+    """Without the solar curve a Bolt card's registers cannot be credited on
+    the running month, and without the load curve its energy cannot be billed
+    on it: a home selling its export was quoted December's energy beside a
+    feed-in at the third quarter's index. The card then stays whole at the
+    quarter it prints, as for a home with no day-ahead source, and the page and
+    the ranking say so."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    _page, printed = await _bolt_quote(hass, data, ("rlp", "spp"))
+    page, row = await _bolt_quote(hass, data, curves, api_key="k")
+    assert row.annual == pytest.approx(printed.annual)
+    assert row.profile_missing
+    note = page["card_note"]
+    assert ("solar profile" in note) is ("spp" not in curves)
+    assert ("load profile" in note) is ("rlp" not in curves)
+    assert "computed on last quarter's index" in note
+    assert "plain monthly mean" not in note
+    # Both held: the running month on both legs, and nothing to say.
+    page, whole = await _bolt_quote(hass, data, ("rlp", "spp"), api_key="k")
+    assert whole.annual != pytest.approx(printed.annual, abs=50)
+    assert not whole.profile_missing and "profile" not in page["card_note"]
+    # With no export to sell the energy alone makes the bill: on the running
+    # month, or on the quarter's plain mean where its curve is not held.
+    _page, alone = await _bolt_quote(hass, data, curves, api_key="k", export=0.0)
+    _page, still = await _bolt_quote(hass, data, (), export=0.0)
+    assert alone.annual != pytest.approx(still.annual, abs=20)
+    assert alone.profile_missing is ("rlp" not in curves)
+
+
+@pytest.mark.parametrize("curves", [("rlp", "spp"), ("rlp",), ("spp",), ()])
+@pytest.mark.parametrize("key", ["k", None])
+@pytest.mark.usefixtures("quiet_recorder")
+async def test_a_bolt_contract_quoted_on_itself_reads_no_difference(
+    hass: Any,
+    freezer: Any,
+    data: dict[str, Any],
+    curves: tuple[str, ...],
+    key: str | None,
+) -> None:
+    """A quote that changes nothing costs what the home's own side does,
+    whatever its tick holds: the contract as configured is priced on the
+    entry's own source on both sides."""
+    freezer.move_to("2026-12-21 12:00:00+01:00")
+    page, own = await _bolt_quote(hass, data, curves, own=True, api_key=key)
+    assert page["delta_annual"] == "+0.00"
+    assert page["current_annual"] == f"{own.annual:.2f}"
+    assert own.profile_missing is (key is not None and len(curves) < 2)

@@ -1046,6 +1046,16 @@ the page: moved alone, a candidate on the very same card read a year dearer. The
 is still read off the card before the move (`raw_snapshot`), since Cociter credits it
 per hour beside a monthly energy.
 
+A Bolt variable card is billed on the month's own register indices instead
+(`month_registers.py`), its energy off the load curve and its feed-in off the solar one,
+as the page holds them (`_quote_registers`). For a home that sells its export a quote
+takes both or neither (`_day_ahead_for`, `compare_household.py`): where one of the two is
+not held its proxy is given no day-ahead source (`day_ahead`, `_quote_entry`), so the whole
+card stays at the quarter it prints, `_on_running_month` leaves it there, and the note and
+the `NO PROFILE` tag say so (`_index_gaps`, `compare_spots.py`). Rebuilt on the load curve
+alone, its energy stood on December 2026's index beside a feed-in at the third quarter's.
+The contract quoted as configured keeps the entry's own source, as its own side does.
+
 The year to date of another contract is the walk the `current_year_cost` sensor takes, on
 that contract's own card and index of every month, or nothing (`quoted_year`,
 `compare_year.py`). A closed month is billed on its archived card at the value a later card

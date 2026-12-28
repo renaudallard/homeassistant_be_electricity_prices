@@ -42,7 +42,7 @@ from typing import Any, NamedTuple
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
-from .compare_inputs import _credit_index_for, _needs_month_mean
+from .compare_inputs import _credit_index_for, _needs_month_mean, _own_rate_printed
 from .compare_table import IndexGaps
 from .compare_weighting import _consumption_weighted_spot, _tou_weighted_per_kwh
 from .const import (
@@ -51,6 +51,7 @@ from .const import (
     SOLAR_REGIME_INJECTION,
     SOLAR_REGIME_NONE,
 )
+from .providers._settle import credits_registers
 from .providers.base import SupplierSnapshot
 from .spot_stats import (
     _energy_is_rlp_indexed,
@@ -290,7 +291,11 @@ def _household_spots(
         prints at, and an energy leg on one is not priced at all, so the cause
         is the source and never the profile. With one, a weighted index
         whose curve is not held is priced without it: the plain mean for
-        the energy, the card's own index for the feed-in. A feed-in only
+        the energy, the card's own index for the feed-in. A card crediting
+        figures per register (Bolt's variable ones) takes both curves or
+        neither (``compare_household._day_ahead_for``), so either is its
+        cause, unless it stays as printed beside an own side that does
+        (``_own_rate_printed``). A feed-in only
         counts where it is credited at a price on export the household
         measured, and where the card prints a figure to fall back on;
         without one the credit is left out, which ``feed_in_uncredited``
@@ -322,12 +327,16 @@ def _household_spots(
                     or _injection_is_spp_indexed(snapshot)
                 )
             )
+        registers = (
+            credited
+            and credits_registers(snapshot)
+            and not _own_rate_printed(current, coord._snapshot_raw)
+        )
         return IndexGaps(
-            load=_needs_month_mean(snapshot)
+            load=(registers or _needs_month_mean(snapshot))
             and _energy_is_rlp_indexed(energy)
             and not coord.quoted_rlp_weights(_rlp_blend_for(energy)),
-            solar=credited
-            and _injection_is_spp_indexed(snapshot)
+            solar=(registers or (credited and _injection_is_spp_indexed(snapshot)))
             and not coord.quoted_spp_weights(),
         )
 

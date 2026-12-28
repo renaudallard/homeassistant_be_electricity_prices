@@ -1253,7 +1253,10 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   so: an energy index is then priced on the plain monthly mean (its year to
   date is left out where a month of it has not settled) and a feed-in
   one at the index this month's card was printed at, the one-off quote's note names it, and
-  the ranking tags the row `NO PROFILE`. Without either source no profile
+  the ranking tags the row `NO PROFILE`. A Bolt variable card needs the load
+  profile for its energy and the solar one for the feed-in it credits you, so
+  short of one it is priced whole at the quarter it prints, never its energy on
+  this month and its feed-in on last quarter. Without either source no profile
   would help, since there is no day-ahead to weigh: every feed-in that settles
   on a month of the day-ahead price is credited at the index this month's card
   was printed at, your own contract's too when its feed-in is one of them, as your sensors

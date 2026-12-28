@@ -47,7 +47,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .cohort import signing_month_snapshot, ytd_window_start
-from .cohort_legs import month_index_leg
 from .compare_inputs import (
     _credit_year,
     _detached_spot_view,
@@ -58,7 +57,9 @@ from .compare_inputs import (
     _label_for_contract,
     _label_for_supplier,
     _on_running_index,
+    _own_rate_printed,
     _quote_entry,
+    _sells_export,
     _spots_cover_a_year,
     _target_dso_mode,
 )
@@ -112,6 +113,7 @@ from .meter_hourly import (
 )
 from .month_registers import (
     RegisterSource,
+    prints_a_register_quarter,
     register_stamp,
     registers_for,
     registers_from,
@@ -120,6 +122,7 @@ from .month_registers import (
 from .pricing import MeterType
 from .providers import get as get_extractor
 from .providers import settlement_answer
+from .providers._settle import credits_registers, settles_registers
 from .providers.base import SupplierSnapshot
 from .signing_card import signing_card_not_read
 from .snapshot_resolve import (
@@ -127,7 +130,7 @@ from .snapshot_resolve import (
     ensure_custom_network,
     ensure_delivery_year_sheet,
 )
-from .spot_stats import own_day_ahead, spots_available
+from .spot_stats import own_day_ahead
 from .year_gaps import _spots_cover
 from .ytd_legs import _days_through
 
@@ -239,6 +242,36 @@ class _HouseholdMixin:
             blend,
         )
 
+    async def _day_ahead_for(
+        self,
+        snap: SupplierSnapshot,
+        window: dict[datetime, float],
+        *,
+        sells: bool,
+        quarter_hourly: bool,
+    ) -> bool | None:
+        """What ``_quote_entry`` is told of the day-ahead a quote of ``snap``
+        has: ``None``, the entry's own, for every card but one billed on its
+        month's own register indices (Bolt's variable ones), and ``False`` for
+        such a card where the month gives one of its legs an index and not the
+        other, for a home that sells its export (``sells``).
+
+        Rebuilt on the load curve alone, its energy stood on this month's index
+        and its feed-in on the quarter before's: 256 EUR a year above the card
+        as printed, on the day-ahead to 28 December 2026, at 3.500 kWh drawn
+        and 3.000 sold."""
+        inj = snap.injection
+        if (
+            quarter_hourly
+            or not sells
+            or not prints_a_register_quarter(snap)
+            or inj is None
+            or not settles_registers(inj)
+        ):
+            return None
+        source = await self._quote_registers(snap, window)
+        return None if source is None or source.gives_both(source.today) else False
+
     def _page_day_ahead(self) -> tuple[str | None, bool]:
         """The key typed on the page or the entry's, and the keyless setting
         ticked on either: every day-ahead read of the page goes through
@@ -296,19 +329,18 @@ class _HouseholdMixin:
         (:func:`_on_running_index`).
 
         As printed where the page does not hold every day of that index so
-        far, and where the own side bills a rate printed the same way, its
-        entry having no day-ahead source: a key typed on the page moves the
-        candidates alone, and two rates of last month compare better than one
-        of last month and one of this."""
+        far, where the own side bills a rate printed the same way
+        (:func:`_own_rate_printed`), and where the household is credited the
+        card's own figures per register, which stay at the quarter printed
+        (:meth:`_day_ahead_for`)."""
         coord = getattr(self.config_entry, "runtime_data", None)
         priced = _on_running_index(card, hh.today_local)
-        if coord is None or priced is None or not any(self._page_day_ahead()):
-            return card
-        own = hh.raw_snapshot
         if (
-            own is not None
-            and month_index_leg(own) is not None
-            and not spots_available(self.config_entry.data)
+            coord is None
+            or priced is None
+            or not any(self._page_day_ahead())
+            or _own_rate_printed(self.config_entry.data, hh.raw_snapshot)
+            or (credits_registers(card) and _sells_export(hh))
         ):
             return card
         moved, first = priced
@@ -363,6 +395,12 @@ class _HouseholdMixin:
             dso_mode,
             quarter_hourly=quarter_hourly,
             meter=meter,
+            day_ahead=await self._day_ahead_for(
+                snap,
+                hh.spot_dict,
+                sells=_sells_export(hh),
+                quarter_hourly=quarter_hourly,
+            ),
         )
         resolved = await self._resolve_quoted(target_entry, snap, hh.spot_dict)
         return meter, dso_mode, target_entry, resolved

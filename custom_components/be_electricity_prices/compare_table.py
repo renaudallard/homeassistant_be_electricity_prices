@@ -121,7 +121,8 @@ class IndexGaps:
     """The index a side's card names that its quote could not resolve, by cause.
 
     ``load``: an energy index weighted by the Synergrid load profile, priced on
-    the plain monthly mean because no load profile is held. ``solar``: a
+    the plain monthly mean because no load profile is held, or at the rate the
+    card prints where its feed-in has to follow it. ``solar``: a
     feed-in index weighted by the solar profile, credited at the index the
     card was printed at because no solar profile is held. ``day_ahead``: a
     feed-in that settles on a month of the day-ahead price, credited the same
@@ -558,7 +559,9 @@ def _ranking_table(
             "this installation has not downloaded: an energy index is then "
             "priced on the plain monthly mean, a feed-in one credited at the index "
             "this month's card was printed at. The daily ranking downloads the "
-            "profiles for an entry with an ENTSO-E key or the keyless setting."
+            "profiles for an entry with an ENTSO-E key or the keyless setting. A "
+            "Bolt variable card needs both profiles to credit your feed-in, and is "
+            "priced whole at the quarter it prints without one of them."
         )
     if any(row.day_ahead_missing for row in priced):
         note = _no_day_ahead(
@@ -806,12 +809,20 @@ def _card_caveats(
             f"{label} publishes its card as page images, so this quote is "
             "priced off the archive's OCR reading of it"
         )
+    from .providers._rates import VariableRates
+
+    energy = getattr(snapshot, "energy", None)
     gaps = gaps or IndexGaps()
     if gaps.load:
+        stood_in = (
+            "at the rate its card prints"
+            if isinstance(energy, VariableRates)
+            else "on the plain monthly mean"
+        )
         out.append(
             f"{label}'s energy index is weighted by the Synergrid load profile, "
-            "which this installation has not downloaded, so it is quoted on the "
-            "plain monthly mean"
+            "which this installation has not downloaded, so it is quoted "
+            f"{stood_in}"
         )
     if gaps.solar:
         out.append(
@@ -833,9 +844,6 @@ def _card_caveats(
     # Bolt card rebuilt on the running month (``register_months``) carries
     # month_indexed, but its rates are that month's own so far, not a printed
     # earlier one, so it takes no caveat.
-    from .providers._rates import VariableRates
-
-    energy = getattr(snapshot, "energy", None)
     if getattr(energy, "month_indexed", False) and not getattr(
         energy, "register_months", False
     ):

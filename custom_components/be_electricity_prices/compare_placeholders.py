@@ -51,6 +51,7 @@ from .compare_inputs import (
     _label_for_contract,
     _label_for_supplier,
     _quote_entry,
+    _sells_export,
     _target_dso_mode,
 )
 from .compare_quote import (
@@ -133,13 +134,14 @@ class _PlaceholdersMixin(OptionsFlow):
             return None
 
         meter = self._compare.get(CONF_METER, current.get(CONF_METER, METER_MONO))
+        settlement = settlement_answer(self._compare)
         hh = await self._engine.read_household(
             coord,
             candidates=[
                 (
                     self._compare[CONF_SUPPLIER],
                     self._compare[CONF_CONTRACT],
-                    settlement_answer(self._compare),
+                    settlement,
                 )
             ],
             year_basis=True,
@@ -179,23 +181,11 @@ class _PlaceholdersMixin(OptionsFlow):
         other_kind = _contract_kind(
             self._compare[CONF_SUPPLIER],
             self._compare[CONF_CONTRACT],
-            quarter_hourly=settlement_answer(self._compare),
+            quarter_hourly=settlement,
         )
         other_dso_mode = _target_dso_mode(other_kind, dso_mode)
-        # On the settlement asked for the target, as the ranking's
-        # _target_side builds it. The year-to-date engine resolves every
-        # archived month against this entry, and the household's own answer
-        # turned a Bolt card quoted on monthly settlement back into a dynamic
-        # one there, which the static walk then dropped month by month.
-        target_entry = _quote_entry(
-            self.config_entry,
-            regime,
-            other_dso_mode,
-            quarter_hourly=settlement_answer(self._compare),
-            meter=meter,
-            direct_debit=self._compare.get(CONF_DIRECT_DEBIT),
-            volumes=self._engine._typed_volumes(),
-        )
+        # The quote's proxy, built once its card is in hand.
+        target_entry = self.config_entry
         other_export_per_kwh: float | None = None
 
         # Other supplier: fetch + compute.
@@ -297,6 +287,32 @@ class _PlaceholdersMixin(OptionsFlow):
                 other_read_by_ocr = False
                 fetched_snapshot = fetched.row.snapshot
             other_raw = fetched_snapshot
+            # On the settlement asked for the target, as the ranking's
+            # _target_side builds it. The year-to-date engine resolves every
+            # archived month against this entry, and the household's own answer
+            # turned a Bolt card quoted on monthly settlement back into a dynamic
+            # one there, which the static walk then dropped month by month.
+            target_entry = _quote_entry(
+                self.config_entry,
+                regime,
+                other_dso_mode,
+                quarter_hourly=settlement,
+                meter=meter,
+                direct_debit=self._compare.get(CONF_DIRECT_DEBIT),
+                volumes=self._engine._typed_volumes(),
+                # The contract as configured keeps the entry's own source, as
+                # the own side does, so it is quoted at no difference.
+                day_ahead=None
+                if own_contract
+                and not overridden
+                and settlement == settlement_answer(current)
+                else await self._engine._day_ahead_for(
+                    fetched_snapshot,
+                    hh.spot_dict,
+                    sells=_sells_export(hh),
+                    quarter_hourly=settlement,
+                ),
+            )
             other_snap = await self._engine._resolve_quoted(
                 target_entry, fetched_snapshot, hh.spot_dict
             )
