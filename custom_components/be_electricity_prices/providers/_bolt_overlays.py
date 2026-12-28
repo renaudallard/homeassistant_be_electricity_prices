@@ -400,7 +400,9 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
     pdfplumber sometimes splits the row vertically (one number per line);
     ``\\s+`` matches any whitespace incl newlines, so a single regex
     handles both layouts. A row of nine numbers is not read: the columns
-    after the one added would each be taken for the next.
+    after the one added would each be taken for the next. On a line below,
+    one counts only with its decimals, which every figure of the table
+    prints and a page's or a footnote's number does not.
     """
     out: dict[str, DsoOverlay] = {}
     for label, key in _FLANDERS_LABELS.items():
@@ -408,7 +410,7 @@ def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:
             rf"{re.escape(label)}\s+"
             + r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+"
             + r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)"
-            + r"(?!\s*[\d.,])",
+            + r"(?![^\S\n]*[\d.,]|\s*\d+,\d)",
             text,
         )
         if not match:

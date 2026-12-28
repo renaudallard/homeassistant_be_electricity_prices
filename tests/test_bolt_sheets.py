@@ -307,6 +307,25 @@ def test_a_network_row_of_nine_figures_is_not_read(at: int) -> None:
     assert set(_january().dsos) - set(snap.dsos) == {"fluvius_zenne_dijle"}
     kept = {key: area for key, area in _january().dsos.items() if key in snap.dsos}
     assert snap.dsos == kept
+    stacked = parse_snapshot(
+        "bolt_online",
+        text.replace(row, "\n".join(["Fluvius Zenne-Dijle", *figures])),
+        "flanders",
+    )
+    assert stacked.dsos == kept
+
+
+@pytest.mark.parametrize("below", ["2", "2/6", "1 Hors TVA", ". "])
+def test_a_line_below_the_last_network_row_is_no_ninth_figure(below: str) -> None:
+    """A page number or a footnote under the table took the last area off the
+    card, which `fetch` then refused."""
+    end = "9,30 64,88\n"
+    text = _household().replace("\u2028", "\n")
+    assert text.count(end) == 1
+    snap = parse_snapshot(
+        "bolt_online", text.replace(end, f"{end}{below}\n"), "flanders"
+    )
+    assert snap.dsos == _january().dsos
 
 
 def test_an_excise_printed_on_its_own_row_reads_the_same() -> None:
