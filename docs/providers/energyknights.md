@@ -277,7 +277,7 @@ is left behind is entirely plausible.
 **Nothing of the printed c€/kWh column is stored**, and that is the whole reason this
 product is `spot_monthly` rather than `variable`. The figure is computed from the VREG
 weighted average annual price, not the Belpex-RLP-M the contract settles on, and Energy
-Knights publishes both series at `https://www.energyknights.be/priceparameters`. Over the
+Knights publishes both series at `https://www.energyknights.be/par/priceparameters`. Over the
 26 months that table covers, for Fluvius Antwerpen:
 
 | | offtake (RLP) | injection (SPP) |

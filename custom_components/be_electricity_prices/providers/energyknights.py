@@ -87,7 +87,7 @@ The coefficients drift monthly and none of them may be pinned. Agilior ran
 
 The printed c€/kWh figures are indicatives computed from the VREG weighted
 average annual price, not the rate that gets billed, and Energy Knights
-publishes both series at /priceparameters. Over the 26 months that table
+publishes both series at /par/priceparameters. Over the 26 months that table
 covers the two sit at least 10% apart in 19 of them, ranging -24,7% to +56,2%,
 because the VREG series barely moves while the settled index swings by half.
 Nothing here stores one for offtake: every contract modelled settles against
@@ -275,7 +275,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     # ENTSO-E key is mandatory, and this contract cannot be priced without
     # one: the c-EUR/kWh figures beside the formula are computed from the VREG
     # weighted average ANNUAL price, not the Belpex-RLP-M the contract
-    # settles on, and Energy Knights publishes both series at /priceparameters
+    # settles on, and Energy Knights publishes both series at /par/priceparameters
     # so the gap is measurable rather than arguable. Over the 26 months that
     # table covers, the printed offtake figure sits at least 10% from the
     # settled index in 19 of them (-24,7% to +56,2%) and the printed credit in
