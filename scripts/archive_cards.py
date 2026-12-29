@@ -2141,18 +2141,19 @@ def _backfill_depth(
     return min(months, keep_months)
 
 
-# Card addresses a supplier has moved, as (old prefix, new prefix). A row
+# Card addresses a supplier has moved, as (old address, new address). A row
 # names the address it was read under, and its replay asks for the new one:
 # Energy Knights put every card under "par" in October 2026, which left all
-# 72 of its rows unreplayable although each held the card's text.
+# 72 of its rows unreplayable although each held the card's text, and under
+# "offtake" on 29 December 2026.
 _URL_MOVES = (
     (
-        "https://www.energyknights.be/website/getCurrentTariffchart/",
-        "https://www.energyknights.be/website/getCurrentTariffchart/par/",
-    ),
-    (
-        "https://www.energyknights.be/website/getHistoricalTariffchart/",
-        "https://www.energyknights.be/website/getHistoricalTariffchart/par/",
+        re.compile(
+            r"(https://www\.energyknights\.be/website/"
+            r"get(?:Current|Historical)Tariffchart)/(?:par/)?"
+            r"((?:\d{4}-\d{2}/)?[a-z0-9]+)/nl"
+        ),
+        r"\1/par/\2/offtake/nl",
     ),
 )
 
@@ -2161,8 +2162,8 @@ def _moved_url(url: str) -> str | None:
     """Where a card read at ``url`` is asked for since its supplier moved it,
     or None if it has not moved."""
     for old, new in _URL_MOVES:
-        if url.startswith(old) and not url.startswith(new):
-            return new + url[len(old) :]
+        if (found := old.fullmatch(url)) is not None:
+            return found.expand(new)
     return None
 
 

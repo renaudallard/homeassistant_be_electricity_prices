@@ -100,15 +100,23 @@ Every card is served from a stable, product-keyed URL, so there is no listing to
 and no versioned blob to chase:
 
 ```
-https://www.energyknights.be/website/getCurrentTariffchart/par/<slug>/nl
+https://www.energyknights.be/website/getCurrentTariffchart/par/<slug>/offtake/nl
 ```
 
 The `/website/` prefix is part of the path. Without it the site answers 404. So is the
 `par` segment, which the site added on 1 October 2026 beside a `prof` one for its
-professional cards: since then every URL without it, current, archive and listing alike,
-answers 404, which stopped all six contracts at once. Slugs are `agilioronline`,
+professional cards, and so is `offtake`, added on 29 December 2026 beside an `injection`
+one for the feed-in. Each time every URL without the new segment, current and archive
+alike, answered 404 at once, which stopped all six contracts. Slugs are `agilioronline`,
 `agilisonline`, `essentiaonline` and `optimaonline`, and the same four with `green`
 appended.
+
+On 29 December 2026 `offtake` and `injection` still gave the same file, byte for byte, for
+the current month and for the past ones, so `_read_card` reads the first alone. From January
+2027 the law wants the feed-in on a card of its own: where the `offtake` card prints no
+`optie "solar"` row, the feed-in is read off the `injection` one, which has to name the same
+product, month and last day. January's cards were not up yet that day, so their layout is
+still to be seen.
 
 A withdrawn product never asks its current address (`_last_card`). That answers with the
 homepage, except on a session that has already read an archived month: the site keeps
@@ -121,13 +129,14 @@ to be read as the current one. `fetch` reads the archived card of the month befo
 config (contract_id) -> fetch(): GET the product's card URL
                                     |
                                     v
-                             fetch_pdf_text_layout() -> layout text
+                             _read_card(): fetch_pdf_text_layout() -> layout text,
+                             and the feed-in card's where this one prints none
                                     |
                                     v
-                             parse_snapshot(contract_id, text, url)
+                             parse_snapshot(contract_id, text, url, products, beside)
 ```
 
-`probe` HEADs the same URL. Energy Knights sets a `Last-Modified` stamped at the moment
+`probe` HEADs the same URL and the feed-in card's, and its key names both. Energy Knights sets a `Last-Modified` stamped at the moment
 it generated the month's card (09:00 on the last day of the preceding month for the
 August 2026 set), so the freshness key flips exactly when the rates do and the
 coordinator does not need the 24 h TTL fallback.
@@ -484,7 +493,7 @@ never referenced from any row on pages 1 or 2, and page 3 says of the reminder f
 
 ## The archive
 
-`fetch_for_month` reads `getHistoricalTariffchart/par/<YYYY-MM>/<slug>/nl`, so a past month
+`fetch_for_month` reads `getHistoricalTariffchart/par/<YYYY-MM>/<slug>/offtake/nl`, so a past month
 bills at the card Energy Knights actually published for it rather than at today's. Three
 things make that work, and each of them is a way to get it wrong.
 

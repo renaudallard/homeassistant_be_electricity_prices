@@ -920,23 +920,150 @@ def test_fetch_for_month_is_registered() -> None:
     assert EXTRACTORS["energyknights"].fetch_for_month is not None
 
 
-def test_every_card_url_carries_the_par_segment() -> None:
-    """Energy Knights moved its cards under ``par`` on 1 October 2026. Every
-    URL without the segment answers 404, current, archive and listing."""
+def test_every_card_url_carries_the_par_and_offtake_segments() -> None:
+    """Energy Knights moved its cards under ``par`` on 1 October 2026, and
+    under ``offtake`` on 29 December. Every URL without them answers 404,
+    current and archive, and so does a listing without ``par``."""
     from custom_components.be_electricity_prices.providers import energyknights
 
     contract = energyknights._CONTRACTS_BY_ID[_AGILIOR]
     assert energyknights._card_url(contract) == (
         "https://www.energyknights.be/website/getCurrentTariffchart/par/"
-        "agilioronline/nl"
+        "agilioronline/offtake/nl"
     )
     assert energyknights._ARCHIVE_URL.format(
         month="2026-08", slug="agilioronline", lang="nl"
     ) == (
         "https://www.energyknights.be/website/getHistoricalTariffchart/par/"
-        "2026-08/agilioronline/nl"
+        "2026-08/agilioronline/offtake/nl"
     )
     assert energyknights._LISTING_URL == "https://www.energyknights.be/par/tariffcharts"
+
+
+_AUGUST = "energyknights_essentia_aug.pdf"
+_SITE = "https://www.energyknights.be/website"
+
+
+def _without_feed_in(text: str) -> str:
+    """The card's text less its feed-in row, as a card for the offtake alone
+    would be. No such card was published by 29 December 2026."""
+    lines = text.splitlines(keepends=True)
+    kept = [line for line in lines if not line.lstrip().startswith('optie "solar"')]
+    assert len(kept) == len(lines) - 1
+    return "".join(kept)
+
+
+def _serve(
+    monkeypatch: pytest.MonkeyPatch, offtake: str, injection: str | None
+) -> list[str]:
+    """Serve ``offtake`` and ``injection`` at their addresses, and return the
+    addresses asked."""
+    from custom_components.be_electricity_prices.providers import energyknights
+
+    asked: list[str] = []
+
+    async def read(_session: Any, url: str) -> str:
+        asked.append(url.removeprefix(_SITE))
+        text = injection if "/injection/" in url else offtake
+        if text is None:
+            raise ExtractorError(f"HTTP 404 fetching {url}")
+        return text
+
+    monkeypatch.setattr(energyknights, "fetch_pdf_text_layout", read)
+    return asked
+
+
+@pytest.mark.parametrize("split", [False, True], ids=["one card", "two cards"])
+@pytest.mark.parametrize("month", [None, date(2026, 8, 1)], ids=["current", "past"])
+async def test_the_feed_in_comes_off_its_own_card_where_the_other_prints_none(
+    monkeypatch: pytest.MonkeyPatch, month: date | None, split: bool
+) -> None:
+    """Both addresses gave the same card on 29 December 2026, so one is read.
+    The law wants the feed-in on a card of its own from January 2027."""
+    from custom_components.be_electricity_prices.providers import energyknights
+
+    text = fixture_text(_AUGUST, layout=True)
+    asked = _serve(monkeypatch, _without_feed_in(text) if split else text, text)
+    if month is None:
+        path = "/getCurrentTariffchart/par/essentiaonline/{}/nl"
+        snap = await energyknights.fetch(None, _ESSENTIA, "flanders")  # type: ignore[arg-type]
+    else:
+        path = "/getHistoricalTariffchart/par/2026-08/essentiaonline/{}/nl"
+        found = await energyknights.fetch_for_month(
+            None,  # type: ignore[arg-type]
+            _ESSENTIA,
+            "flanders",
+            month,
+        )
+        assert found is not None
+        snap = found
+    offtake = path.format("offtake")
+    assert asked == [offtake, path.format("injection")][: 1 + split]
+    assert snap == parse_snapshot(_ESSENTIA, text, f"{_SITE}{offtake}")
+
+
+@pytest.mark.parametrize(
+    ("beside", "refusal"),
+    [
+        # One card is up for the new month, the other not yet.
+        ("energyknights_essentia_jan.pdf", "its feed-in card for '2026-01'"),
+        ("energyknights_agilis_aug.pdf", "card is for 'Agilis Online'"),
+        (None, "HTTP 404"),
+    ],
+)
+async def test_a_feed_in_card_of_another_month_or_product_is_refused(
+    monkeypatch: pytest.MonkeyPatch, beside: str | None, refusal: str
+) -> None:
+    from custom_components.be_electricity_prices.providers import energyknights
+
+    _serve(
+        monkeypatch,
+        _without_feed_in(fixture_text(_AUGUST, layout=True)),
+        beside and fixture_text(beside, layout=True),
+    )
+    with pytest.raises(ExtractorError, match=refusal):
+        await energyknights.fetch(None, _ESSENTIA, "flanders")  # type: ignore[arg-type]
+
+
+async def test_a_feed_in_card_for_another_last_day_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The last day counts beside the month the card names."""
+    from custom_components.be_electricity_prices.providers import energyknights
+
+    text = fixture_text(_AUGUST, layout=True)
+    assert text.count("31/08/2026") == 1
+    _serve(
+        monkeypatch, _without_feed_in(text), text.replace("31/08/2026", "15/08/2026")
+    )
+    with pytest.raises(ExtractorError, match="'2026-08' until 2026-08-15"):
+        await energyknights.fetch(None, _ESSENTIA, "flanders")  # type: ignore[arg-type]
+
+
+async def test_the_freshness_key_moves_with_either_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.be_electricity_prices.providers import energyknights
+
+    held: dict[str, str | None] = {"offtake": "Sunday", "injection": "Sunday"}
+
+    async def head(_session: Any, url: str, *, prefer: tuple[str, ...]) -> str | None:
+        return held[url.split("/")[-2]]
+
+    monkeypatch.setattr(energyknights, "head_freshness_key", head)
+
+    async def key(offtake: str | None, injection: str | None) -> str | None:
+        held.update(offtake=offtake, injection=injection)
+        return await energyknights.probe(None, _ESSENTIA, "flanders")  # type: ignore[arg-type]
+
+    keys = [
+        await key("Sunday", "Sunday"),
+        await key("Monday", "Sunday"),
+        await key("Sunday", "Monday"),
+    ]
+    assert len(set(keys)) == 3 and None not in keys
+    assert await key("Sunday", None) == "Sunday"
+    assert await key(None, "Sunday") is None
 
 
 @pytest.mark.parametrize(
@@ -1261,7 +1388,7 @@ async def test_a_withdrawn_product_reads_its_last_card_from_the_archive(
     assert snap.publication_label == "2026-09"
     assert asked == [
         "https://www.energyknights.be/website/getHistoricalTariffchart/par/"
-        "2026-09/optimaonlinegreen/nl"
+        "2026-09/optimaonlinegreen/offtake/nl"
     ]
     key = await energyknights.probe(None, _OPTIMA_GREEN, "flanders")  # type: ignore[arg-type]
     assert key == "withdrawn 2026-10-01"

@@ -30,12 +30,16 @@ one tariff card per product per month as a text-layer PDF. Every card is
 served from a stable, product-keyed URL, so there is no listing to resolve
 and no versioned blob to chase:
 
-    /website/getCurrentTariffchart/par/<slug>/nl
+    /website/getCurrentTariffchart/par/<slug>/offtake/nl
 
 The ``/website/`` prefix is part of the path; without it the site answers 404.
 So is the ``par`` segment, which the site added on 1 October 2026 beside a
-``prof`` one for its professional cards: every URL without it, current,
-archive and listing alike, has answered 404 since.
+``prof`` one for its professional cards, and so is ``offtake``, added on 29
+December 2026 beside an ``injection`` one for the feed-in: every URL without
+them, current and archive alike, has answered 404 since. Both addresses still
+gave one and the same card that day, back to the oldest month. From January
+2027 the law wants the feed-in on a card of its own, so where the ``offtake``
+card prints none it is read off the ``injection`` one.
 An unknown slug redirects to the marketing homepage with HTTP 302, which
 aiohttp follows, so a typo yields 480 KB of HTML rather than an error status.
 _fetch_validated_pdf_bytes catches that on the magic bytes and raises, which
@@ -152,9 +156,9 @@ from .base import (
 )
 
 _SITE_BASE = "https://www.energyknights.be"
-_CARD_URL = _SITE_BASE + "/website/getCurrentTariffchart/par/{slug}/{lang}"
+_CARD_URL = _SITE_BASE + "/website/getCurrentTariffchart/par/{slug}/offtake/{lang}"
 _ARCHIVE_URL = (
-    _SITE_BASE + "/website/getHistoricalTariffchart/par/{month}/{slug}/{lang}"
+    _SITE_BASE + "/website/getHistoricalTariffchart/par/{month}/{slug}/offtake/{lang}"
 )
 _LISTING_URL = f"{_SITE_BASE}/par/tariffcharts"
 _FLANDERS_ONLY = frozenset({REGION_FLANDERS})
@@ -459,12 +463,27 @@ async def fetch(
         raise ExtractorError("Energy Knights only operates in Flanders")
     if contract.withdrawn is not None:
         return await _last_card(session, contract, region, contract.withdrawn)
-    url = _card_url(contract)
-    text = await fetch_pdf_text_layout(session, url)
-    snap = parse_snapshot(contract_id, text, url)
+    snap, _text = await _read_card(
+        session, contract, _card_url(contract), (contract.product,)
+    )
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("Energy Knights", snap, FLUVIUS_KEYS)
     return snap
+
+
+async def _read_card(
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    url: str,
+    products: tuple[str, ...],
+) -> tuple[SupplierSnapshot, str]:
+    """The card at ``url``, with its text, its feed-in off the card beside it
+    where it prints none."""
+    text = await fetch_pdf_text_layout(session, url)
+    beside = None
+    if _INJECTION_RE.search(text) is None:
+        beside = await fetch_pdf_text_layout(session, _feed_in_url(url))
+    return parse_snapshot(contract.contract_id, text, url, products, beside), text
 
 
 async def _last_card(
@@ -496,7 +515,7 @@ async def probe(
     contract_id: str,
     region: str,  # the card is published for Flanders only.
 ) -> str | None:
-    """Cheap freshness key: HEAD the product's own card.
+    """Cheap freshness key: HEAD the product's own card and its feed-in card.
 
     Energy Knights serves a Last-Modified stamped at the moment it generated
     the month's card (09:00 on the last day of the preceding month for the
@@ -508,9 +527,13 @@ async def probe(
         return None
     if contract.withdrawn is not None:
         return f"withdrawn {contract.withdrawn.isoformat()}"
-    return await head_freshness_key(
-        session, _card_url(contract), prefer=("Last-Modified", "ETag")
-    )
+    url = _card_url(contract)
+    prefer = ("Last-Modified", "ETag")
+    card = await head_freshness_key(session, url, prefer=prefer)
+    if card is None:
+        return None
+    feed_in = await head_freshness_key(session, _feed_in_url(url), prefer=prefer)
+    return card if feed_in is None else f"{card} {feed_in}"
 
 
 async def fetch_for_month(
@@ -536,9 +559,10 @@ async def fetch_for_month(
     except below.
 
     An error status is therefore never the site saying a month is absent, and
-    it is raised rather than read as one. The one seen so far was every URL
-    answering 404 when the site moved its cards under ``par``, and reading that
-    as absent emptied the archive walk without a word.
+    it is raised rather than read as one. The ones seen so far were every URL
+    answering 404 when the site moved its cards, under ``par`` and then under
+    ``offtake``, and reading that as absent emptied the archive walk without a
+    word.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
@@ -552,8 +576,9 @@ async def fetch_for_month(
         lang=_LANG,
     )
     try:
-        text = await fetch_pdf_text_layout(session, url)
-        snap = parse_snapshot(contract_id, text, url, contract.products_for(first))
+        snap, text = await _read_card(
+            session, contract, url, contract.products_for(first)
+        )
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent. Nor
@@ -584,6 +609,11 @@ def _card_url(contract: _ContractDef) -> str:
     return _CARD_URL.format(slug=contract.slug, lang=_LANG)
 
 
+def _feed_in_url(url: str) -> str:
+    """The address of the feed-in card beside the card at ``url``."""
+    return url.replace("/offtake/", "/injection/")
+
+
 # ---- snapshot parser ---------------------------------------------------------
 
 
@@ -592,14 +622,27 @@ def parse_snapshot(
     text: str,
     source_url: str,
     products: tuple[str, ...] | None = None,
+    beside: str | None = None,
 ) -> SupplierSnapshot:
     """Parse one card. ``products`` overrides the names the intro line may
     carry, which an archived month needs: these products were called something
-    else before 2026."""
+    else before 2026. ``beside`` is the text of the feed-in card, for a card
+    that prints no feed-in."""
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
         raise ExtractorError(f"unknown Energy Knights contract {contract_id!r}")
     _require_product(text, contract, products or (contract.product,))
+    if beside is not None:
+        _require_product(beside, contract, products or (contract.product,))
+        card, feed_in = (
+            f"{_publication_label(page)!r} until {parse_valid_until(page)}"
+            for page in (text, beside)
+        )
+        if card != feed_in:
+            raise ExtractorError(
+                f"Energy Knights {contract_id}: the card is for {card}, its "
+                f"feed-in card for {feed_in}"
+            )
     vat = vat_multiplier(text, _VAT_RE)
     rows = _extract_rows(text, contract)
     fee = _yearly_fee(text)
@@ -619,7 +662,7 @@ def parse_snapshot(
             source_url=source_url,
             publication_label=_publication_label(text),
             valid_until=parse_valid_until(text),
-            injection=_extract_injection(text, contract),
+            injection=_extract_injection(beside or text, contract),
             minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),

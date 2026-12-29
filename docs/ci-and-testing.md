@@ -1496,8 +1496,8 @@ which settles on the index the next Walloon card states. A card whose supplier
 has moved its address since is seeded under the new address as well (`_URL_MOVES`), since the
 row names the old one and the replayed parse asks for the new: Energy Knights put every card
 under `par` in October 2026, which left all 72 of its rows unreplayable although each held its
-card's text. A follower or sibling card the row's own listing links under another address with
-the same file name is seeded under that address too (`_relisted`): Cociter files a card under the
+card's text, and under `offtake` that December. A follower or sibling card the row's own listing
+links under another address with the same file name is seeded under that address too (`_relisted`): Cociter files a card under the
 folder of the month it uploaded it, so the listing the August 2026 row read links September's card
 under `uploads/2026/09/` while the September row holds the later upload under `uploads/`, and the
 two months it hit never settled. A row names only what its parse read, so a provider's own cache

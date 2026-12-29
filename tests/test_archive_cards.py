@@ -5950,16 +5950,27 @@ async def test_a_row_priced_on_a_sibling_card_replays_from_the_siblings_text(
     assert session.hits == hits_before + 2  # the live walk, one read a card
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Current{}/agilisonline/nl", "Current{}/par/agilisonline/offtake/nl"),
+        ("Current{}/par/agilisonline/nl", "Current{}/par/agilisonline/offtake/nl"),
+        (
+            "Historical{}/par/2025-10/dynamic15/nl",
+            "Historical{}/par/2025-10/dynamic15/offtake/nl",
+        ),
+    ],
+)
 async def test_a_card_whose_address_moved_replays_from_the_row_that_read_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, after: str
 ) -> None:
-    """Energy Knights put every card under "par" in October 2026. Its rows
-    name the old address, the replayed parse asks for the new one, and the
-    offline session refused it: all 72 rows became unreplayable although
-    each held its card's text."""
-    old = "https://www.energyknights.be/website/getCurrentTariffchart/agilisonline/nl"
-    new = (
-        "https://www.energyknights.be/website/getCurrentTariffchart/par/agilisonline/nl"
+    """Energy Knights put every card under "par" in October 2026, and under
+    "offtake" in December. Its rows name the old address, the replayed parse
+    asks for the new one, and the offline session refused it: in October all
+    72 rows became unreplayable although each held its card's text."""
+    old, new = (
+        "https://www.energyknights.be/website/get" + path.format("Tariffchart")
+        for path in (before, after)
     )
     session = _Session({old: "price=0.2 month=augustus 2026"})
     where = {"url": old}
