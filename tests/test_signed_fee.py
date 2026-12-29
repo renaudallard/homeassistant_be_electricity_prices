@@ -234,8 +234,9 @@ async def test_an_edit_does_not_offer_a_fee_left_with_another_contract_s_rates(
     assert result["step_id"] == "signed_rate"
     schema = result["data_schema"]
     assert schema is not None
-    [fee] = schema.schema
+    fee, discount = schema.schema
     assert fee == "manual_yearly_fee" and fee.description is None
+    assert discount == "manual_welcome_discount" and discount.description is None
 
 
 @pytest.mark.parametrize(("deducts", "fee"), [(True, 100.0), (False, 121.0)])

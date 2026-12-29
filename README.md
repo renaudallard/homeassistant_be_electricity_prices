@@ -574,9 +574,24 @@ Belgian cards print them.
 The signing-rate step appears on a fixed, dynamic or monthly-indexed contract
 (a Bolt variable card billed per quarter-hour counts as dynamic) when you set a
 contract start date or a tariff card month. On a variable, time-of-use or Tarif
-Impact contract it asks for the yearly fee alone, 0 for one you do not pay, and
-the prices stay the card's. It is not asked for the social tariff nor for Wase
-Wind, whose card of the month applies to every customer whenever they signed. It is only for a contract whose figures differ from the
+Impact contract it asks for no rate, and the prices stay the card's. On every
+contract it asks for the yearly fee, 0 for one you do not pay. It is not asked
+for the social tariff nor for Wase Wind, whose card of the month applies to
+every customer whenever they signed.
+
+With a contract start date set, the step also asks for the **welcome discount**
+your contract states: a percentage off the energy price during its first 12
+months, 43 for 43 %. Fill it in only where the contract grants another discount
+than the card. It takes the place of the card's own welcome discount, be that a
+percentage, an amount or free kWh, and 0 means your contract grants none; a
+bonus the card grants on the feed-in stays. The 12 months count as the card's
+own do: from the start date, or from the month of a later tariff card where the
+supplier grants its discount again on a renewal. With a start date before the
+product was sold nothing is taken off until you fill in the month of the tariff
+card you moved to it on, a card of the product's first year or one that grants
+the discount again on a renewal.
+
+The step is only for a contract whose figures differ from the
 supplier's published card. Many offers, promotions sold through comparison
 sites among them, have a card of their own, which is already read: leave the
 step empty then. A spot factor multiplies the market price in EUR/kWh and a

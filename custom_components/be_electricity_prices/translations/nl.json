@@ -32,7 +32,7 @@
       },
       "signed_rate": {
         "title": "Tarief bij ondertekening (optioneel)",
-        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw. Bij een variabel contract, een contract met tijdsblokken of Tarif Impact kan alleen het jaarlijkse vaste bedrag worden ingevuld; de prijzen blijven die van de kaart. Vul 0 in voor een bedrag dat je niet betaalt.",
+        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw. Bij een variabel contract, een contract met tijdsblokken of Tarif Impact kunnen alleen het jaarlijkse vaste bedrag en de welkomstkorting worden ingevuld; de prijzen blijven die van de kaart. Vul 0 in voor een bedrag dat je niet betaalt. De welkomstkorting is een percentage op de energieprijs tijdens de eerste 12 maanden van het contract, en wordt pas gevraagd als er een startdatum is ingevuld: vul 43 in voor 43 %. Ze vervangt de welkomstkorting van de kaart, of dat nu een percentage, een bedrag of gratis kWh is, en 0 betekent dat je contract er geen geeft.",
         "data": {
           "manual_energy_single": "Vastgelegd energietarief (EUR/kWh)",
           "manual_energy_peak": "Vastgelegd piektarief (EUR/kWh)",
@@ -40,7 +40,8 @@
           "manual_energy_exclusive_night": "Vastgelegd exclusief-nachttarief (EUR/kWh)",
           "manual_energy_factor": "Vastgelegde spotfactor",
           "manual_energy_base": "Vastgelegde spotbasis (EUR/kWh)",
-          "manual_yearly_fee": "Vastgelegd jaarlijks vast bedrag (EUR, incl. btw)"
+          "manual_yearly_fee": "Vastgelegd jaarlijks vast bedrag (EUR, incl. btw)",
+          "manual_welcome_discount": "Vastgelegde welkomstkorting (% op de energieprijs)"
         }
       },
       "dso": {
@@ -461,7 +462,7 @@
       },
       "signed_rate": {
         "title": "Tarief bij ondertekening (optioneel)",
-        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw. Bij een variabel contract, een contract met tijdsblokken of Tarif Impact kan alleen het jaarlijkse vaste bedrag worden ingevuld; de prijzen blijven die van de kaart. Vul 0 in voor een bedrag dat je niet betaalt.",
+        "description": "Laat deze stap leeg, tenzij je contractbevestiging andere cijfers vermeldt dan de gepubliceerde tariefkaart van je leverancier. Veel aanbiedingen, ook promoties via vergelijkingssites, hebben een eigen tariefkaart, die de integratie al leest. Vul alleen een cijfer in dat je contract vermeldt: het vervangt de waarde van de kaart, en een leeg veld behoudt die. Houdt je leverancier een archief van oude tariefkaarten bij, dan vult de kaart van je ondertekeningsmaand de lege velden aan; anders doet de huidige kaart dat. De spotfactor vermenigvuldigt de marktprijs in EUR/kWh en de spotbasis is in EUR/kWh, dus een formule in c€/kWh op een Belpex in EUR/MWh moet worden omgerekend: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh is een factor van 1,13208 en een basis van 0,0159. Waarden per kWh zijn inclusief btw bij een residentieel contract, en exclusief btw bij een professioneel contract en op de kaarten van Ecopower; het jaarlijkse vaste bedrag is inclusief btw. Bij een variabel contract, een contract met tijdsblokken of Tarif Impact kunnen alleen het jaarlijkse vaste bedrag en de welkomstkorting worden ingevuld; de prijzen blijven die van de kaart. Vul 0 in voor een bedrag dat je niet betaalt. De welkomstkorting is een percentage op de energieprijs tijdens de eerste 12 maanden van het contract, en wordt pas gevraagd als er een startdatum is ingevuld: vul 43 in voor 43 %. Ze vervangt de welkomstkorting van de kaart, of dat nu een percentage, een bedrag of gratis kWh is, en 0 betekent dat je contract er geen geeft.",
         "data": {
           "manual_energy_single": "Vastgelegd energietarief (EUR/kWh)",
           "manual_energy_peak": "Vastgelegd piektarief (EUR/kWh)",
@@ -469,7 +470,8 @@
           "manual_energy_exclusive_night": "Vastgelegd exclusief-nachttarief (EUR/kWh)",
           "manual_energy_factor": "Vastgelegde spotfactor",
           "manual_energy_base": "Vastgelegde spotbasis (EUR/kWh)",
-          "manual_yearly_fee": "Vastgelegd jaarlijks vast bedrag (EUR, incl. btw)"
+          "manual_yearly_fee": "Vastgelegd jaarlijks vast bedrag (EUR, incl. btw)",
+          "manual_welcome_discount": "Vastgelegde welkomstkorting (% op de energieprijs)"
         },
         "data_description": {
           "manual_energy_single": "Op de huidige kaart ({card_month}): {card_single}",
@@ -478,7 +480,8 @@
           "manual_energy_exclusive_night": "Op de huidige kaart ({card_month}): {card_exclusive_night}",
           "manual_energy_factor": "Op de huidige kaart ({card_month}): {card_factor}",
           "manual_energy_base": "Op de huidige kaart ({card_month}): {card_base}",
-          "manual_yearly_fee": "Op de huidige kaart ({card_month}): {card_fee}"
+          "manual_yearly_fee": "Op de huidige kaart ({card_month}): {card_fee}",
+          "manual_welcome_discount": "Op de huidige kaart ({card_month}): {card_welcome_offer}"
         }
       },
       "dso": {

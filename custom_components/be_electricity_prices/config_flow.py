@@ -188,7 +188,9 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
     """
     from .coordinator import BePricesCoordinator
 
-    figures = dict.fromkeys((*_CARD_FIGURES, "card_fee", "card_month"), "-")
+    figures = dict.fromkeys(
+        (*_CARD_FIGURES, "card_fee", "card_welcome_offer", "card_month"), "-"
+    )
     coord = getattr(entry, "runtime_data", None)
     if not isinstance(coord, BePricesCoordinator):
         return figures
@@ -244,6 +246,18 @@ def _card_figures(entry: ConfigEntry, data: Mapping[str, Any]) -> dict[str, str]
     if not taxes.vat_rate and taxes.published_vat_rate:
         fee *= 1.0 + taxes.published_vat_rate
     figures["card_fee"] = f"{round(fee, 2):g} EUR"
+    # In whatever shape, since a typed discount takes its place.
+    if offer := [
+        f"{round(figure, 6):g} {unit}"
+        for figure, unit in (
+            ((snapshot.welcome_credit_pct_of_energy or 0.0) * 100.0, "%"),
+            (snapshot.welcome_credit_eur, "EUR"),
+            (snapshot.welcome_credit_eur_per_kwh, "EUR/kWh"),
+            (snapshot.welcome_credit_kwh, "kWh"),
+        )
+        if figure
+    ]:
+        figures["card_welcome_offer"] = " + ".join(offer)
     figures["card_month"] = snapshot.publication_label or "-"
     return figures
 

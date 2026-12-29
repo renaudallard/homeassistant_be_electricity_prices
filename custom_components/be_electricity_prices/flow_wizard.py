@@ -352,8 +352,8 @@ class _WizardStepsMixin(_CardAnswersMixin):
     def _needs_manual_rate(self) -> bool:
         """Offer the signing-rate override for a start date or a tariff card
         month on a contract of a real supplier: its rates and yearly fee on a
-        fixed, dynamic or spot-monthly one (``takes_signing_rate``), the fee
-        alone on any other (``_signed_rate_schema``). The social tariff and
+        fixed, dynamic or spot-monthly one (``takes_signing_rate``), no rate
+        on any other (``_signed_rate_schema``). The social tariff and
         Wase Wind bill everybody the month's card, and a custom entry types
         its own figures (``holds_signing_card``).
 

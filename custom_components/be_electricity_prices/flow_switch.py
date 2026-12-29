@@ -55,6 +55,7 @@ from .const import (
     CONF_CUSTOM_SUPPLIER,
     CONF_DIRECT_DEBIT,
     CONF_LEFT_ON,
+    CONF_MANUAL_WELCOME_DISCOUNT,
     CONF_MANUAL_YEARLY_FEE,
     CONF_PREVIOUS_CONTRACTS,
     CONF_QUARTER_HOURLY,
@@ -247,7 +248,11 @@ def _signing_cards_placeholders(data: Mapping[str, Any]) -> dict[str, str] | Non
     return {"first_card": f"{window[0]:%m/%Y}", "last_card": f"{window[1]:%m/%Y}"}
 
 
-_MANUAL_RATE_KEYS: tuple[str, ...] = (*MANUAL_PER_KWH_KEYS, CONF_MANUAL_YEARLY_FEE)
+_MANUAL_RATE_KEYS: tuple[str, ...] = (
+    *MANUAL_PER_KWH_KEYS,
+    CONF_MANUAL_YEARLY_FEE,
+    CONF_MANUAL_WELCOME_DISCOUNT,
+)
 
 
 def _another_contract(stored: Mapping[str, Any], data: Mapping[str, Any]) -> bool:
@@ -264,8 +269,8 @@ def _left_signing_rate(
     stored: Mapping[str, Any] | None, data: Mapping[str, Any]
 ) -> bool:
     """Whether the signing figures in ``data`` are of a contract the entry has
-    left: it moved off the ``stored`` one, or it is asked for the yearly fee
-    alone and holds per-kWh figures. Offered there, the fee beside them would
+    left: it moved off the ``stored`` one, or it is asked for no per-kWh
+    figure and holds some. Offered there, the fee beside them would
     be saved without them and pass for this contract's own."""
     return (stored is not None and _another_contract(stored, data)) or (
         not takes_signing_rate(data) and any(key in data for key in MANUAL_PER_KWH_KEYS)

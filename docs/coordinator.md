@@ -345,7 +345,7 @@ typed that card's figures anyway had them override it, which is why the step
 now says to leave it empty unless the contract states other figures. It used to lose, which made the signing-rate step a no-op on
 exactly the seven suppliers that keep an archive (issue #54).
 
-A variable, time-of-use or Tarif Impact contract takes the yearly fee alone
+A variable, time-of-use or Tarif Impact contract takes no rate but the yearly fee
 (#224): `_with_yearly_fee` lays it onto whichever leg bills the month, the
 card's own where nothing is re-priced, and the prices, the feed-in, the VAT
 basis and the `signing_card` label stay as they were. The months before the

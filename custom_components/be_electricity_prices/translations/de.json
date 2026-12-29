@@ -32,7 +32,7 @@
       },
       "signed_rate": {
         "title": "Vertragstarif bei Abschluss (optional)",
-        "description": "Lassen Sie diesen Schritt leer, es sei denn, Ihre Vertragsbestätigung nennt andere Zahlen als die veröffentlichte Tarifkarte Ihres Anbieters. Viele Angebote, auch Aktionen über Vergleichsportale, haben eine eigene Tarifkarte, die die Integration bereits liest. Tragen Sie nur Zahlen ein, die Ihr Vertrag nennt: Sie ersetzen den Wert der Tarifkarte, ein leeres Feld behält ihn. Führt Ihr Anbieter ein Archiv alter Tarifkarten, füllt die Karte Ihres Abschlussmonats die leeren Felder; sonst die aktuelle. Der Spot-Faktor multipliziert den Marktpreis in EUR/kWh und die Spot-Basis ist in EUR/kWh, eine Formel in c€/kWh auf einen Belpex in EUR/MWh muss also umgerechnet werden: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh ergibt einen Faktor von 1,13208 und eine Basis von 0,0159. Werte pro kWh sind bei einem Privatvertrag inklusive MwSt., bei einem Geschäftsvertrag und auf den Tarifkarten von Ecopower exklusive MwSt.; die Jahresgebühr ist inklusive MwSt. Bei einem variablen Vertrag, einem Vertrag mit Zeitfenstern oder Tarif Impact kann nur die Jahresgebühr eingetragen werden; die Preise bleiben die der Tarifkarte. Tragen Sie 0 für eine Gebühr ein, die Sie nicht zahlen.",
+        "description": "Lassen Sie diesen Schritt leer, es sei denn, Ihre Vertragsbestätigung nennt andere Zahlen als die veröffentlichte Tarifkarte Ihres Anbieters. Viele Angebote, auch Aktionen über Vergleichsportale, haben eine eigene Tarifkarte, die die Integration bereits liest. Tragen Sie nur Zahlen ein, die Ihr Vertrag nennt: Sie ersetzen den Wert der Tarifkarte, ein leeres Feld behält ihn. Führt Ihr Anbieter ein Archiv alter Tarifkarten, füllt die Karte Ihres Abschlussmonats die leeren Felder; sonst die aktuelle. Der Spot-Faktor multipliziert den Marktpreis in EUR/kWh und die Spot-Basis ist in EUR/kWh, eine Formel in c€/kWh auf einen Belpex in EUR/MWh muss also umgerechnet werden: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh ergibt einen Faktor von 1,13208 und eine Basis von 0,0159. Werte pro kWh sind bei einem Privatvertrag inklusive MwSt., bei einem Geschäftsvertrag und auf den Tarifkarten von Ecopower exklusive MwSt.; die Jahresgebühr ist inklusive MwSt. Bei einem variablen Vertrag, einem Vertrag mit Zeitfenstern oder Tarif Impact können nur die Jahresgebühr und der Willkommensrabatt eingetragen werden; die Preise bleiben die der Tarifkarte. Tragen Sie 0 für eine Gebühr ein, die Sie nicht zahlen. Der Willkommensrabatt ist ein Prozentsatz auf den Energiepreis in den ersten 12 Monaten des Vertrags und wird erst abgefragt, wenn der Vertragsbeginn eingetragen ist: Für 43 % tragen Sie 43 ein. Er ersetzt den Willkommensrabatt der Tarifkarte, ob Prozentsatz, Betrag oder kostenlose kWh, und 0 bedeutet, dass Ihr Vertrag keinen gewährt.",
         "data": {
           "manual_energy_single": "Festgelegter Energietarif (EUR/kWh)",
           "manual_energy_peak": "Festgelegter Hochtarif (EUR/kWh)",
@@ -40,7 +40,8 @@
           "manual_energy_exclusive_night": "Festgelegter Exklusiv-Nachttarif (EUR/kWh)",
           "manual_energy_factor": "Festgelegter Spot-Faktor",
           "manual_energy_base": "Festgelegte Spot-Basis (EUR/kWh)",
-          "manual_yearly_fee": "Festgelegte Jahresgebühr (EUR, inkl. MwSt.)"
+          "manual_yearly_fee": "Festgelegte Jahresgebühr (EUR, inkl. MwSt.)",
+          "manual_welcome_discount": "Festgelegter Willkommensrabatt (% auf den Energiepreis)"
         }
       },
       "dso": {
@@ -461,7 +462,7 @@
       },
       "signed_rate": {
         "title": "Vertragstarif bei Abschluss (optional)",
-        "description": "Lassen Sie diesen Schritt leer, es sei denn, Ihre Vertragsbestätigung nennt andere Zahlen als die veröffentlichte Tarifkarte Ihres Anbieters. Viele Angebote, auch Aktionen über Vergleichsportale, haben eine eigene Tarifkarte, die die Integration bereits liest. Tragen Sie nur Zahlen ein, die Ihr Vertrag nennt: Sie ersetzen den Wert der Tarifkarte, ein leeres Feld behält ihn. Führt Ihr Anbieter ein Archiv alter Tarifkarten, füllt die Karte Ihres Abschlussmonats die leeren Felder; sonst die aktuelle. Der Spot-Faktor multipliziert den Marktpreis in EUR/kWh und die Spot-Basis ist in EUR/kWh, eine Formel in c€/kWh auf einen Belpex in EUR/MWh muss also umgerechnet werden: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh ergibt einen Faktor von 1,13208 und eine Basis von 0,0159. Werte pro kWh sind bei einem Privatvertrag inklusive MwSt., bei einem Geschäftsvertrag und auf den Tarifkarten von Ecopower exklusive MwSt.; die Jahresgebühr ist inklusive MwSt. Bei einem variablen Vertrag, einem Vertrag mit Zeitfenstern oder Tarif Impact kann nur die Jahresgebühr eingetragen werden; die Preise bleiben die der Tarifkarte. Tragen Sie 0 für eine Gebühr ein, die Sie nicht zahlen.",
+        "description": "Lassen Sie diesen Schritt leer, es sei denn, Ihre Vertragsbestätigung nennt andere Zahlen als die veröffentlichte Tarifkarte Ihres Anbieters. Viele Angebote, auch Aktionen über Vergleichsportale, haben eine eigene Tarifkarte, die die Integration bereits liest. Tragen Sie nur Zahlen ein, die Ihr Vertrag nennt: Sie ersetzen den Wert der Tarifkarte, ein leeres Feld behält ihn. Führt Ihr Anbieter ein Archiv alter Tarifkarten, füllt die Karte Ihres Abschlussmonats die leeren Felder; sonst die aktuelle. Der Spot-Faktor multipliziert den Marktpreis in EUR/kWh und die Spot-Basis ist in EUR/kWh, eine Formel in c€/kWh auf einen Belpex in EUR/MWh muss also umgerechnet werden: (0,1068 × Belpex + 1,5) × 1,06 c€/kWh ergibt einen Faktor von 1,13208 und eine Basis von 0,0159. Werte pro kWh sind bei einem Privatvertrag inklusive MwSt., bei einem Geschäftsvertrag und auf den Tarifkarten von Ecopower exklusive MwSt.; die Jahresgebühr ist inklusive MwSt. Bei einem variablen Vertrag, einem Vertrag mit Zeitfenstern oder Tarif Impact können nur die Jahresgebühr und der Willkommensrabatt eingetragen werden; die Preise bleiben die der Tarifkarte. Tragen Sie 0 für eine Gebühr ein, die Sie nicht zahlen. Der Willkommensrabatt ist ein Prozentsatz auf den Energiepreis in den ersten 12 Monaten des Vertrags und wird erst abgefragt, wenn der Vertragsbeginn eingetragen ist: Für 43 % tragen Sie 43 ein. Er ersetzt den Willkommensrabatt der Tarifkarte, ob Prozentsatz, Betrag oder kostenlose kWh, und 0 bedeutet, dass Ihr Vertrag keinen gewährt.",
         "data": {
           "manual_energy_single": "Festgelegter Energietarif (EUR/kWh)",
           "manual_energy_peak": "Festgelegter Hochtarif (EUR/kWh)",
@@ -469,7 +470,8 @@
           "manual_energy_exclusive_night": "Festgelegter Exklusiv-Nachttarif (EUR/kWh)",
           "manual_energy_factor": "Festgelegter Spot-Faktor",
           "manual_energy_base": "Festgelegte Spot-Basis (EUR/kWh)",
-          "manual_yearly_fee": "Festgelegte Jahresgebühr (EUR, inkl. MwSt.)"
+          "manual_yearly_fee": "Festgelegte Jahresgebühr (EUR, inkl. MwSt.)",
+          "manual_welcome_discount": "Festgelegter Willkommensrabatt (% auf den Energiepreis)"
         },
         "data_description": {
           "manual_energy_single": "Auf der aktuellen Tarifkarte ({card_month}): {card_single}",
@@ -478,7 +480,8 @@
           "manual_energy_exclusive_night": "Auf der aktuellen Tarifkarte ({card_month}): {card_exclusive_night}",
           "manual_energy_factor": "Auf der aktuellen Tarifkarte ({card_month}): {card_factor}",
           "manual_energy_base": "Auf der aktuellen Tarifkarte ({card_month}): {card_base}",
-          "manual_yearly_fee": "Auf der aktuellen Tarifkarte ({card_month}): {card_fee}"
+          "manual_yearly_fee": "Auf der aktuellen Tarifkarte ({card_month}): {card_fee}",
+          "manual_welcome_discount": "Auf der aktuellen Tarifkarte ({card_month}): {card_welcome_offer}"
         }
       },
       "dso": {

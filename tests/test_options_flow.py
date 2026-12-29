@@ -5807,7 +5807,7 @@ def test_validate_contract_dates_helper() -> None:
 @pytest.mark.usefixtures("enable_custom_integrations")
 async def test_options_flow_contract_dates_round_trip(hass: HomeAssistant) -> None:
     """Start/end dates entered at the contract step persist on the entry, and
-    so does a yearly fee of 0, all a variable contract is asked to sign (#224)."""
+    so does a yearly fee of 0, asked of a variable contract without a rate (#224)."""
     entry = _make_entry()
     entry.add_to_hass(hass)
 
@@ -5827,7 +5827,10 @@ async def test_options_flow_contract_dates_round_trip(hass: HomeAssistant) -> No
     assert result["step_id"] == "signed_rate"
     schema = result["data_schema"]
     assert schema is not None
-    assert [str(key) for key in schema.schema] == ["manual_yearly_fee"]
+    assert [str(key) for key in schema.schema] == [
+        "manual_yearly_fee",
+        "manual_welcome_discount",
+    ]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"manual_yearly_fee": "0"}
     )
@@ -5889,8 +5892,9 @@ async def test_a_signing_rate_is_dropped_when_the_new_contract_is_variable(
     assert result["step_id"] == "signed_rate"
     schema = result["data_schema"]
     assert schema is not None
-    [fee] = schema.schema
+    fee, discount = schema.schema
     assert fee == "manual_yearly_fee" and fee.description is None
+    assert discount == "manual_welcome_discount" and discount.description is None
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "dso"
     result = await hass.config_entries.options.async_configure(

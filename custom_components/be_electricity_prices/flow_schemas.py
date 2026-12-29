@@ -68,6 +68,7 @@ from .const import (
     CONF_API_KEY,
     CONF_CONNECTION_KVA_TIER,
     CONF_CONTRACT,
+    CONF_CONTRACT_START_DATE,
     CONF_CUSTOM_DSO_DISTRIBUTION_ECO,
     CONF_CUSTOM_DSO_DISTRIBUTION_EXCLUSIVE_NIGHT,
     CONF_CUSTOM_DSO_DISTRIBUTION_MEDIUM,
@@ -110,6 +111,7 @@ from .const import (
     CONF_MANUAL_ENERGY_OFFPEAK,
     CONF_MANUAL_ENERGY_PEAK,
     CONF_MANUAL_ENERGY_SINGLE,
+    CONF_MANUAL_WELCOME_DISCOUNT,
     CONF_MANUAL_YEARLY_FEE,
     CONF_METER,
     CONF_QUARTER_HOURLY,
@@ -317,11 +319,13 @@ def _signed_rate_schema(defaults: dict[str, Any]) -> vol.Schema:
 
     Dynamic contracts collect factor / base (which a Belgian formula can drive
     negative); fixed contracts collect single, peak, off-peak and the
-    exclusive-night circuit's own rate; any other kind only the yearly fee,
+    exclusive-night circuit's own rate; any other kind no rate,
     since its prices follow an index or a schedule no single figure states
-    (``takes_signing_rate``, the rule the runtime bills by). Every field is
-    optional and overrides only itself: leave one blank to keep the retrieved card's value for it, or
-    the whole step blank to price entirely off the card. The meter step comes
+    (``takes_signing_rate``, the rule the runtime bills by). Every kind collects
+    the yearly fee, and with a contract start date, which the first year counts
+    from, the welcome discount. Every field is optional and overrides only
+    itself: leave one blank to keep the retrieved card's value for it, or the
+    whole step blank to price entirely off the card. The meter step comes
     later in the wizard, so the rate boxes for every meter shape are offered
     here regardless of which one the user will pick.
     """
@@ -342,6 +346,8 @@ def _signed_rate_schema(defaults: dict[str, Any]) -> vol.Schema:
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_OFFPEAK)
         _add_manual_num(fields, defaults, CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT)
     _add_manual_num(fields, defaults, CONF_MANUAL_YEARLY_FEE)
+    if defaults.get(CONF_CONTRACT_START_DATE):
+        _add_manual_num(fields, defaults, CONF_MANUAL_WELCOME_DISCOUNT)
     return vol.Schema(fields)
 
 
@@ -688,6 +694,8 @@ _PER_KWH_BOUND: dict[str, float] = {
     CONF_CUSTOM_ENERGY_BASE_EXCLUSIVE_NIGHT: 0.5,
     CONF_CUSTOM_INJECTION_BASE: 0.5,
     CONF_MANUAL_ENERGY_BASE: 0.5,
+    # A share of the energy price, in percent.
+    CONF_MANUAL_WELCOME_DISCOUNT: 100.0,
     CONF_CUSTOM_INJECTION_CURRENT: 1.0,
     CONF_CUSTOM_DSO_DISTRIBUTION_SINGLE: 0.5,
     CONF_CUSTOM_DSO_DISTRIBUTION_PEAK: 0.5,

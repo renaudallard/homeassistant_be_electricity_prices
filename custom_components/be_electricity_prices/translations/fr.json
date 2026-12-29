@@ -32,7 +32,7 @@
       },
       "signed_rate": {
         "title": "Tarif de signature (facultatif)",
-        "description": "Laissez cette étape vide, sauf si la confirmation de votre contrat indique d'autres chiffres que la carte tarifaire publiée par votre fournisseur. Beaucoup d'offres, y compris les promotions vendues via des sites de comparaison, ont leur propre carte, que l'intégration lit déjà. Ne saisissez qu'un chiffre que votre contrat indique : il remplace la valeur de la carte, et un champ laissé vide la conserve. Si votre fournisseur archive ses anciennes cartes tarifaires, celle de votre mois de signature complète les champs vides ; sinon c'est la carte actuelle. Le facteur spot multiplie le prix du marché en EUR/kWh et la base est en EUR/kWh, donc une formule imprimée en c€/kWh sur un Belpex en EUR/MWh doit être convertie : (0,1068 × Belpex + 1,5) × 1,06 c€/kWh donne un facteur de 1,13208 et une base de 0,0159. Les valeurs au kWh sont TVA comprise sur un contrat résidentiel, et hors TVA sur un contrat professionnel et sur les cartes d'Ecopower ; le forfait annuel est TVA comprise. Sur un contrat variable, à plages horaires ou Tarif Impact, seul le forfait annuel peut être saisi ; les prix restent ceux de la carte. Saisissez 0 pour un forfait que vous ne payez pas.",
+        "description": "Laissez cette étape vide, sauf si la confirmation de votre contrat indique d'autres chiffres que la carte tarifaire publiée par votre fournisseur. Beaucoup d'offres, y compris les promotions vendues via des sites de comparaison, ont leur propre carte, que l'intégration lit déjà. Ne saisissez qu'un chiffre que votre contrat indique : il remplace la valeur de la carte, et un champ laissé vide la conserve. Si votre fournisseur archive ses anciennes cartes tarifaires, celle de votre mois de signature complète les champs vides ; sinon c'est la carte actuelle. Le facteur spot multiplie le prix du marché en EUR/kWh et la base est en EUR/kWh, donc une formule imprimée en c€/kWh sur un Belpex en EUR/MWh doit être convertie : (0,1068 × Belpex + 1,5) × 1,06 c€/kWh donne un facteur de 1,13208 et une base de 0,0159. Les valeurs au kWh sont TVA comprise sur un contrat résidentiel, et hors TVA sur un contrat professionnel et sur les cartes d'Ecopower ; le forfait annuel est TVA comprise. Sur un contrat variable, à plages horaires ou Tarif Impact, seuls le forfait annuel et la remise de bienvenue peuvent être saisis ; les prix restent ceux de la carte. Saisissez 0 pour un forfait que vous ne payez pas. La remise de bienvenue est un pourcentage sur le prix de l'énergie pendant les 12 premiers mois du contrat, et n'est demandée qu'une fois la date de début du contrat indiquée : saisissez 43 pour 43 %. Elle remplace la remise de bienvenue de la carte, qu'il s'agisse d'un pourcentage, d'un montant ou de kWh gratuits, et 0 signifie que votre contrat n'en accorde pas.",
         "data": {
           "manual_energy_single": "Tarif énergie signé (EUR/kWh)",
           "manual_energy_peak": "Tarif jour signé (EUR/kWh)",
@@ -40,7 +40,8 @@
           "manual_energy_exclusive_night": "Tarif circuit exclusif nuit signé (EUR/kWh)",
           "manual_energy_factor": "Facteur spot signé",
           "manual_energy_base": "Base spot signée (EUR/kWh)",
-          "manual_yearly_fee": "Forfait annuel signé (EUR, TVA comprise)"
+          "manual_yearly_fee": "Forfait annuel signé (EUR, TVA comprise)",
+          "manual_welcome_discount": "Remise de bienvenue signée (% sur le prix de l'énergie)"
         }
       },
       "dso": {
@@ -461,7 +462,7 @@
       },
       "signed_rate": {
         "title": "Tarif de signature (facultatif)",
-        "description": "Laissez cette étape vide, sauf si la confirmation de votre contrat indique d'autres chiffres que la carte tarifaire publiée par votre fournisseur. Beaucoup d'offres, y compris les promotions vendues via des sites de comparaison, ont leur propre carte, que l'intégration lit déjà. Ne saisissez qu'un chiffre que votre contrat indique : il remplace la valeur de la carte, et un champ laissé vide la conserve. Si votre fournisseur archive ses anciennes cartes tarifaires, celle de votre mois de signature complète les champs vides ; sinon c'est la carte actuelle. Le facteur spot multiplie le prix du marché en EUR/kWh et la base est en EUR/kWh, donc une formule imprimée en c€/kWh sur un Belpex en EUR/MWh doit être convertie : (0,1068 × Belpex + 1,5) × 1,06 c€/kWh donne un facteur de 1,13208 et une base de 0,0159. Les valeurs au kWh sont TVA comprise sur un contrat résidentiel, et hors TVA sur un contrat professionnel et sur les cartes d'Ecopower ; le forfait annuel est TVA comprise. Sur un contrat variable, à plages horaires ou Tarif Impact, seul le forfait annuel peut être saisi ; les prix restent ceux de la carte. Saisissez 0 pour un forfait que vous ne payez pas.",
+        "description": "Laissez cette étape vide, sauf si la confirmation de votre contrat indique d'autres chiffres que la carte tarifaire publiée par votre fournisseur. Beaucoup d'offres, y compris les promotions vendues via des sites de comparaison, ont leur propre carte, que l'intégration lit déjà. Ne saisissez qu'un chiffre que votre contrat indique : il remplace la valeur de la carte, et un champ laissé vide la conserve. Si votre fournisseur archive ses anciennes cartes tarifaires, celle de votre mois de signature complète les champs vides ; sinon c'est la carte actuelle. Le facteur spot multiplie le prix du marché en EUR/kWh et la base est en EUR/kWh, donc une formule imprimée en c€/kWh sur un Belpex en EUR/MWh doit être convertie : (0,1068 × Belpex + 1,5) × 1,06 c€/kWh donne un facteur de 1,13208 et une base de 0,0159. Les valeurs au kWh sont TVA comprise sur un contrat résidentiel, et hors TVA sur un contrat professionnel et sur les cartes d'Ecopower ; le forfait annuel est TVA comprise. Sur un contrat variable, à plages horaires ou Tarif Impact, seuls le forfait annuel et la remise de bienvenue peuvent être saisis ; les prix restent ceux de la carte. Saisissez 0 pour un forfait que vous ne payez pas. La remise de bienvenue est un pourcentage sur le prix de l'énergie pendant les 12 premiers mois du contrat, et n'est demandée qu'une fois la date de début du contrat indiquée : saisissez 43 pour 43 %. Elle remplace la remise de bienvenue de la carte, qu'il s'agisse d'un pourcentage, d'un montant ou de kWh gratuits, et 0 signifie que votre contrat n'en accorde pas.",
         "data": {
           "manual_energy_single": "Tarif énergie signé (EUR/kWh)",
           "manual_energy_peak": "Tarif jour signé (EUR/kWh)",
@@ -469,7 +470,8 @@
           "manual_energy_exclusive_night": "Tarif circuit exclusif nuit signé (EUR/kWh)",
           "manual_energy_factor": "Facteur spot signé",
           "manual_energy_base": "Base spot signée (EUR/kWh)",
-          "manual_yearly_fee": "Forfait annuel signé (EUR, TVA comprise)"
+          "manual_yearly_fee": "Forfait annuel signé (EUR, TVA comprise)",
+          "manual_welcome_discount": "Remise de bienvenue signée (% sur le prix de l'énergie)"
         },
         "data_description": {
           "manual_energy_single": "Sur la carte actuelle ({card_month}) : {card_single}",
@@ -478,7 +480,8 @@
           "manual_energy_exclusive_night": "Sur la carte actuelle ({card_month}) : {card_exclusive_night}",
           "manual_energy_factor": "Sur la carte actuelle ({card_month}) : {card_factor}",
           "manual_energy_base": "Sur la carte actuelle ({card_month}) : {card_base}",
-          "manual_yearly_fee": "Sur la carte actuelle ({card_month}) : {card_fee}"
+          "manual_yearly_fee": "Sur la carte actuelle ({card_month}) : {card_fee}",
+          "manual_welcome_discount": "Sur la carte actuelle ({card_month}) : {card_welcome_offer}"
         }
       },
       "dso": {

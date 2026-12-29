@@ -3517,7 +3517,14 @@ async def test_backfill_if_missing_skips_when_there_is_no_snapshot(
 )
 @pytest.mark.parametrize(
     "credit",
-    ["pro_rata", "feed_in_bonus", "percentage", "capped_lump", "metered_year"],
+    [
+        "pro_rata",
+        "feed_in_bonus",
+        "percentage",
+        "typed_percentage",
+        "capped_lump",
+        "metered_year",
+    ],
 )
 async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
     hass: HomeAssistant, energy: Any, credit: str
@@ -3534,6 +3541,9 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
 
     And a percentage of the energy cost, valued at the rate of the contract's
     own first-year hours, on cards that change price at the start date.
+
+    And one the household typed over it (#234), which the real reader of the
+    signing card lays on it for both.
 
     And a lump capped at what the first contract year charged, held to that
     year's own charges on both sides rather than to a stretch of the window.
@@ -3554,7 +3564,8 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
     )
 
     bonus = credit == "feed_in_bonus"
-    percentage = credit == "percentage"
+    typed = credit == "typed_percentage"
+    percentage = typed or credit == "percentage"
     lump = credit == "capped_lump"
     metered = credit == "metered_year"
     snap = (
@@ -3570,7 +3581,12 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
             welcome_credit_kind=WELCOME_CREDIT_ANNIVERSARY,
         )
         if bonus
-        else make_snapshot(energy=energy, welcome_credit_pct_of_energy=0.33)
+        else make_snapshot(
+            supplier="eneco",
+            contract="power_fix",
+            energy=energy,
+            welcome_credit_pct_of_energy=0.33,
+        )
         if percentage
         # A lump no first year's charges come near, so the cap is what bills.
         else replace(
@@ -3597,6 +3613,7 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
         month = next(a for a in args if isinstance(a, date))
         return march if percentage and month.month == 3 else snap
 
+    own: dict[str, Any] = {"manual_welcome_discount": 43.0} if typed else {}
     entry = make_entry(
         api_key="k",
         region="wallonia",
@@ -3614,6 +3631,7 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
             if percentage
             else "2026-01-01"
         ),
+        **own,
     )
     entry.add_to_hass(hass)
     _register_sensors(hass, entry, ["current_year_cost"])
@@ -3675,6 +3693,10 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
     def fake_import(_h: Any, _meta: Any, stats: Any) -> None:
         captured.append(list(stats))
 
+    # The signing month is the running one, so the reader needs no other card.
+    signing: Any = (
+        cohort.signing_month_snapshot if typed else AsyncMock(return_value=snap)
+    )
     instance = make_recorder()
     with (
         patch.object(energy_meters, "_recorder_hourly_kwh", new=fake_hourly),
@@ -3687,10 +3709,8 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
         ),
         # The signing month's card is the current one here; what is under test
         # is that the backfill reads the same card the live walk does.
-        patch.object(
-            backfill_window, "signing_month_snapshot", AsyncMock(return_value=snap)
-        ),
-        patch.object(ytd_cost, "signing_month_snapshot", AsyncMock(return_value=snap)),
+        patch.object(backfill_window, "signing_month_snapshot", signing),
+        patch.object(ytd_cost, "signing_month_snapshot", signing),
         patch.object(bf, "BePricesCoordinator", SimpleNamespace),
         patch(
             "homeassistant.components.recorder.statistics.async_import_statistics",
@@ -3728,7 +3748,12 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
     assert live is not None
     # The live side really carries the credit, 90 of the first year's 365
     # days of it or the whole bonus, or agreeing with it would prove nothing.
-    if percentage:
+    if typed:
+        # 0,4 kWh in each hour of the 22 days, one short on 29 March, at the
+        # 0,30 of March's card or 0,06 on the exchange and its 0,12.
+        rate = 0.30 if isinstance(energy, FixedRates) else 0.18
+        assert stats["welcome_credit_eur"] == pytest.approx(0.43 * 527 * 0.4 * rate)
+    elif percentage:
         assert stats["welcome_credit_eur"] > 0.0
     elif lump:
         assert 0.0 < stats["welcome_credit_eur"] < 5000.0

@@ -403,8 +403,8 @@ def takes_signing_rate(data: Mapping[str, Any]) -> bool:
 
     A fixed card's price and a dynamic or spot-monthly card's coefficient pair
     are what the signing-rate step asks for, so those are the only kinds it
-    asks one on and the only ones it may bill; any other is asked for its
-    yearly fee alone, which follows no index
+    asks one on and the only ones it may bill; any other is asked for no
+    price, only for its yearly fee, which follows no index
     (``cohort_legs._signed_fee_alone``). One rule for both, because they
     drifted: the step was gated on the registry kind while the rate was
     laid onto whatever shape the card took, and a month-indexed variable card

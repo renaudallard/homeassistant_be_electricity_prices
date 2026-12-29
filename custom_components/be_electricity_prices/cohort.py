@@ -94,6 +94,7 @@ from .signing_month import (
     _parse_iso_date,
     _signed_as,
     _tariff_card_month,
+    with_typed_discount,
 )
 from .snapshot_months import (
     _month_card_retrievable,
@@ -755,7 +756,7 @@ async def signing_month_snapshot(
             hass, extractor, contract, region, start, today, entry
         )
     ):
-        return _signed_as(current_snapshot, entry)
+        return with_typed_discount(_signed_as(current_snapshot, entry), entry, contract)
     resolved = await signing_day_card(
         hass,
         session,
@@ -803,9 +804,13 @@ async def signing_month_snapshot(
         # is still the signing month's own, the supplier not reached since it
         # turned. The setup path withholds it too for a signing day whose card
         # is read right after it (``signing_card``) and may be another version
-        # than the month's, which stands in only where that read fails.
-        return without_welcome_credit(current_snapshot)
-    return _signed_as(current_snapshot if resolved is None else resolved, entry)
+        # than the month's, which stands in only where that read fails. A
+        # discount the household typed needs no card.
+        return with_typed_discount(
+            without_welcome_credit(current_snapshot), entry, contract
+        )
+    signed = _signed_as(current_snapshot if resolved is None else resolved, entry)
+    return with_typed_discount(signed, entry, contract)
 
 
 async def _effective_snapshot_for_month(

@@ -1159,6 +1159,21 @@ Two rules the cards make necessary:
   them from September 2025, the customers it has as well, as do EnergyVision's, OCTA+'s and
   Frank's; so did Bolt's up to September 2026, which ask only for a new contract since.
 
+A household offered another discount than its card prints types it on the signing-rate step
+(`CONF_MANUAL_WELCOME_DISCOUNT`, in percent; #234: a Comfy contract at 43 % in the month its
+card said 30). `with_typed_discount` (`signing_month.py`) lays it on the signing card last,
+after every rule that withholds the card's own credit: the signing month, the new
+customer's, the night meter's and the cold tick, none of which speaks of the household's own
+contract. It replaces the card's discount, a lump or a volume included, by a percentage pro
+rata of what the first year's kWh were billed, and 0 grants none. A bonus on the feed-in is
+another offer of the card's and stays, as it does for a household that pays without direct
+debit; one the card pays after a year accrues over that year instead, a card having one
+`welcome_credit_kind`. That year is the card's own (`credited_from`), so a start date before the product
+was sold still places none. It is laid on the entry's own contract alone, so a candidate on
+the comparison page keeps its card's offer, and a contract kept by a recorded switch keeps the
+discount typed for it, on another supplier's card standing in for its own as well. A blank
+box leaves the card's credit as it is.
+
 What a past month can be credited is bounded by what was CAPTURED. Luminus's own archive
 endpoint serves a month's tariff without its campaign, so a signing before the project's
 archive began capturing live texts cannot be recovered: the promo exists only on the live

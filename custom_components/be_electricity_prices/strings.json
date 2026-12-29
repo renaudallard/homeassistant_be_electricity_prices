@@ -32,7 +32,7 @@
       },
       "signed_rate": {
         "title": "Signing rate (optional)",
-        "description": "Leave this step empty unless your contract confirmation states figures that differ from your supplier's published tariff card. Many offers, promotions sold through comparison sites among them, have a card of their own, which the integration already reads. Fill in only a figure your contract states: it replaces the card's value, and a box left empty keeps it. When your supplier archives past tariff cards, the card for your signing month fills the empty boxes; otherwise the current card does. The spot factor multiplies the market price in EUR/kWh and the base is in EUR/kWh, so a formula printed in c€/kWh on a Belpex in EUR/MWh has to be converted: (0.1068 × Belpex + 1.5) × 1.06 c€/kWh is a factor of 1.13208 and a base of 0.0159. Per-kWh values include VAT on a residential contract and exclude it on a professional contract and on Ecopower's cards; the yearly fee includes VAT. On a variable, time-of-use or Tarif Impact contract only the yearly fee can be entered; the prices stay those of the card. Enter 0 for a fee you do not pay.",
+        "description": "Leave this step empty unless your contract confirmation states figures that differ from your supplier's published tariff card. Many offers, promotions sold through comparison sites among them, have a card of their own, which the integration already reads. Fill in only a figure your contract states: it replaces the card's value, and a box left empty keeps it. When your supplier archives past tariff cards, the card for your signing month fills the empty boxes; otherwise the current card does. The spot factor multiplies the market price in EUR/kWh and the base is in EUR/kWh, so a formula printed in c€/kWh on a Belpex in EUR/MWh has to be converted: (0.1068 × Belpex + 1.5) × 1.06 c€/kWh is a factor of 1.13208 and a base of 0.0159. Per-kWh values include VAT on a residential contract and exclude it on a professional contract and on Ecopower's cards; the yearly fee includes VAT. On a variable, time-of-use or Tarif Impact contract only the yearly fee and the welcome discount can be entered; the prices stay those of the card. Enter 0 for a fee you do not pay. The welcome discount is a percentage off the energy price during the first 12 months of the contract, and is asked only once a contract start date is set: for 43 %, enter 43. It takes the place of the welcome discount on the card, whether a percentage, an amount or free kWh, and 0 means your contract grants none.",
         "data": {
           "manual_energy_single": "Signed energy rate (EUR/kWh)",
           "manual_energy_peak": "Signed peak rate (EUR/kWh)",
@@ -40,7 +40,8 @@
           "manual_energy_exclusive_night": "Signed exclusive-night rate (EUR/kWh)",
           "manual_energy_factor": "Signed spot factor",
           "manual_energy_base": "Signed spot base (EUR/kWh)",
-          "manual_yearly_fee": "Signed yearly fee (EUR, incl. VAT)"
+          "manual_yearly_fee": "Signed yearly fee (EUR, incl. VAT)",
+          "manual_welcome_discount": "Signed welcome discount (% off the energy price)"
         }
       },
       "dso": {
@@ -469,7 +470,8 @@
           "manual_energy_exclusive_night": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_energy_exclusive_night%]",
           "manual_energy_factor": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_energy_factor%]",
           "manual_energy_base": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_energy_base%]",
-          "manual_yearly_fee": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_yearly_fee%]"
+          "manual_yearly_fee": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_yearly_fee%]",
+          "manual_welcome_discount": "[%key:component::be_electricity_prices::config::step::signed_rate::data::manual_welcome_discount%]"
         },
         "data_description": {
           "manual_energy_single": "On the current card ({card_month}): {card_single}",
@@ -478,7 +480,8 @@
           "manual_energy_exclusive_night": "On the current card ({card_month}): {card_exclusive_night}",
           "manual_energy_factor": "On the current card ({card_month}): {card_factor}",
           "manual_energy_base": "On the current card ({card_month}): {card_base}",
-          "manual_yearly_fee": "On the current card ({card_month}): {card_fee}"
+          "manual_yearly_fee": "On the current card ({card_month}): {card_fee}",
+          "manual_welcome_discount": "On the current card ({card_month}): {card_welcome_offer}"
         }
       },
       "dso": {

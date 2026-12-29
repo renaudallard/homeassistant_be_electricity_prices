@@ -247,7 +247,7 @@ CONF_LEFT_FOR: Final = "left_for"
 # Optional manual signing-rate override, offered on the config flow when a
 # start date or a tariff card month is set. A fixed, dynamic or spot-monthly
 # contract (``takes_signing_rate``) is asked for all of it, any other for the
-# yearly fee alone. Each box filled in replaces that field of
+# yearly fee and the welcome discount. Each box filled in replaces that field of
 # the cohort energy leg, on the archived signing-month card where an archive
 # holds it and on the current card otherwise: an archive only knows the
 # published card, and only the user knows what they locked in
@@ -264,9 +264,9 @@ CONF_MANUAL_ENERGY_OFFPEAK: Final = "manual_energy_offpeak"
 CONF_MANUAL_ENERGY_EXCLUSIVE_NIGHT: Final = "manual_energy_exclusive_night"
 CONF_MANUAL_ENERGY_FACTOR: Final = "manual_energy_factor"
 CONF_MANUAL_ENERGY_BASE: Final = "manual_energy_base"
-# The per-kWh boxes, every one but the yearly fee. A contract asked for the
-# fee alone holds none of its own, so a fee stored beside one is the fee of
-# the contract the entry left.
+# The per-kWh boxes, every one but the yearly fee and the welcome discount. A
+# contract asked for no rate holds none of its own, so a fee stored beside one
+# is the fee of the contract the entry left.
 MANUAL_PER_KWH_KEYS: Final = (
     CONF_MANUAL_ENERGY_SINGLE,
     CONF_MANUAL_ENERGY_PEAK,
@@ -276,6 +276,10 @@ MANUAL_PER_KWH_KEYS: Final = (
     CONF_MANUAL_ENERGY_BASE,
 )
 CONF_MANUAL_YEARLY_FEE: Final = "manual_yearly_fee"
+# The welcome discount the contract itself states, in percent of the energy
+# price over its first year, for a household offered another one than the card
+# prints (``signing_month.with_typed_discount``). 0 is a contract granting none.
+CONF_MANUAL_WELCOME_DISCOUNT: Final = "manual_welcome_discount"
 
 CONF_METER: Final = "meter"
 
