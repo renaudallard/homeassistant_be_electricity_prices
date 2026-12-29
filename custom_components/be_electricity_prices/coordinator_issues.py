@@ -48,7 +48,7 @@ from .brugel import (
     cached_power_term,
     power_term_is_indicative,
 )
-from .cohort import _signed_as, ytd_window_start
+from .cohort import ytd_window_start
 from .const import (
     BELGIAN_TIME,
     CONF_CONTRACT,
@@ -78,7 +78,7 @@ from .providers._rates import Contract
 from .providers._resolve import omits_brussels_power_term
 from .providers._validity import card_valid_until
 from .providers.base import ExtractorError, SupplierExtractor, SupplierSnapshot
-from .signing_month import credited_from
+from .signing_month import _signed_as, credited_from
 from .snapshot_store import (
     SNAPSHOT_STALE_DAYS,
 )

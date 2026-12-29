@@ -539,7 +539,7 @@ The credit belongs to the card signed: the walks read it off the signing card
 anniversary, as every welcome credit does. It is the offer of the month the card is valid
 for, which `welcome_credit_signing_month` carries (the first of the month `valid_until`
 falls in), so a card standing in for another signing month grants nothing
-(`_signed_in`, `cohort.py`), as Luminus's campaign month does. That is the July 2026 card
+(`_signed_in`, `signing_month.py`), as Luminus's campaign month does. That is the July 2026 card
 standing in for a month after it, the 1 September 2026 takeover day typed as the start
 date among them, or for a month whose own card did not answer. The conditions the card attaches (a new
 customer or new contract, renewals excluded from September 2025, invoices paid on time up

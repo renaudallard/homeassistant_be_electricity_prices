@@ -201,7 +201,7 @@ class Contract:
     feed_in_floor_from: date | None = None
     # The month of its first card by region, where that is known. A contract
     # signed before it has no card of its own here, so it is granted no
-    # welcome credit of a later one (``cohort._signed_as``), and one supplied
+    # welcome credit of a later one (``signing_month._signed_as``), and one supplied
     # since before it is granted that of a card typed in the product's first
     # year, or from ``renewal_credit_from`` on (``signing_month.credited_from``).
     first_cards: tuple[tuple[str, date], ...] = ()

@@ -248,9 +248,10 @@ def parse_snapshot(text: str, source_url: str, region: str) -> SupplierSnapshot:
         # The korting is the offer of the month the card is valid for ("GELDIG
         # VAN 1 JULI 2026 T.E.M 31 JULI 2026"), and it "geldt niet op aankopen
         # gedaan vóór het begin van deze actie", so a card standing in for
-        # another signing month grants it to nobody (``cohort._signed_in``):
-        # the last card for a month after it, or for one whose card did not
-        # answer. Luminus's campaign is held to its card's month the same way.
+        # another signing month grants it to nobody
+        # (``signing_month._signed_in``): the last card for a month after it, or
+        # for one whose card did not answer. Luminus's campaign is held to its
+        # card's month the same way.
         welcome_credit_signing_month=(
             valid_until.replace(day=1)
             if welcome is not None and valid_until is not None

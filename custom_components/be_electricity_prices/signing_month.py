@@ -57,9 +57,11 @@ from .providers import (
     after_last_card,
     feed_in_floor_from,
     first_card,
+    first_card_read,
     renewal_credit_from,
     supplies_social,
 )
+from .providers._resolve import without_welcome_credit
 from .providers.base import SupplierSnapshot
 
 
@@ -178,6 +180,40 @@ def credited_from(entry: ConfigEntry) -> date | None:
     if signed is not None and signed >= renewal_credit_from(*own):
         return signed
     return _product_since(entry)
+
+
+def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
+    """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
+    less its welcome credit where that was before the product had a card
+    (``Contract.first_cards``). A business on Mega's Zen Fixed, first sold in
+    February 2026, that kept the date its supply began, November 2025, was
+    credited December's 756 EUR. With a card of the product's first year typed,
+    the credit counts from that month (:func:`credited_from`)."""
+    signed = _tariff_card_month(entry)
+    if signed is None:  # No start date either, and the credit needs one.
+        return snapshot
+    region = entry.data.get(CONF_REGION, "")
+    if signed < first_card_read(snapshot.supplier, snapshot.contract, region):
+        return without_welcome_credit(snapshot)
+    return _signed_in(snapshot, signed)
+
+
+def _signed_in(snapshot: SupplierSnapshot, card_month: date) -> SupplierSnapshot:
+    """``snapshot``, less a welcome credit its card ties to another month.
+
+    A card that names the month a contract must be signed in grants nothing
+    to one signed in any other, whichever card ends up standing in for it.
+    That stand-in is the current card wherever the signing month's own cannot
+    be had: a Bolt variable card is addressed by version rather than by month,
+    so a Plenty Online contract signed in March read October's "reduction de
+    9,0 c€/kWh ... au cours du mois d'octobre 2026", about 315 EUR it was never
+    offered. A candidate on the compare page is credited as if signed when the
+    household signed its own, so the same rule holds for it (:func:`_signed_as`).
+    """
+    month = snapshot.welcome_credit_signing_month
+    if month is None or month == card_month:
+        return snapshot
+    return without_welcome_credit(snapshot)
 
 
 def loyal_since(entry: ConfigEntry) -> date | None:

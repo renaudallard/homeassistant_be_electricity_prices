@@ -2308,7 +2308,7 @@ def test_a_campaign_is_tied_to_the_month_it_is_signed_in(
     credited October's 675 kWh to a candidate as if the household had signed
     it on its own start date, 149 to 174 EUR off a 3500 kWh year-to-date. A
     contract signed in another month is now credited nothing, as on Bolt."""
-    from custom_components.be_electricity_prices.cohort import _signed_in
+    from custom_components.be_electricity_prices.signing_month import _signed_in
 
     text = fixture_text(fixture)
     snap = parse_snapshot(contract, text, "wallonia")

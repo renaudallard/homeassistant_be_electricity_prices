@@ -43,7 +43,6 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.be_electricity_prices.cohort import _signed_as
 from custom_components.be_electricity_prices.cohort_legs import _manual_energy_leg
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS
 from custom_components.be_electricity_prices.pricing import energy_eur_per_kwh
@@ -64,7 +63,10 @@ from custom_components.be_electricity_prices.providers.octaplus import (
     _meter_value,
     parse_snapshot,
 )
-from custom_components.be_electricity_prices.signing_month import credited_from
+from custom_components.be_electricity_prices.signing_month import (
+    _signed_as,
+    credited_from,
+)
 from custom_components.be_electricity_prices.snapshot_codec import _energy_to_dict
 from custom_components.be_electricity_prices.welcome_credit import (
     grants_a_welcome_credit,

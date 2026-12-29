@@ -247,7 +247,7 @@ October is given a discount the card listed then did not have. The live check fa
 listing goes back to the other edition, since that rule then needs a second date
 (`_check_mega_sme_edition`, `scripts/live_check.py`). Nothing is asked for from before
 September (`first_card`, `_mega_contracts.py`), and a contract signed earlier is granted
-no discount (`Contract.first_cards`, `_signed_as` in `cohort.py`): there was no card of
+no discount (`Contract.first_cards`, `_signed_as` in `signing_month.py`): there was no card of
 the pair then, and the current one stands in for its prices alone. One that kept the date
 its supply began and typed the card it moved to, one of the product's first year, is granted
 that card's, counted from that card's month (`credited_from`, `signing_month.py`): from the

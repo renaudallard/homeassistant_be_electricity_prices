@@ -71,7 +71,10 @@ from custom_components.be_electricity_prices.providers.mega import (
     parse_snapshot,
 )
 from custom_components.be_electricity_prices.providers.mega import fetch as mega_fetch
-from custom_components.be_electricity_prices.signing_month import credited_from
+from custom_components.be_electricity_prices.signing_month import (
+    _signed_as,
+    credited_from,
+)
 from custom_components.be_electricity_prices.welcome_credit import (
     grants_a_welcome_credit,
 )
@@ -3157,7 +3160,7 @@ def test_a_contract_older_than_its_product_is_credited_from_the_card_it_moved_to
         contract_start_date=start,
         **dates,
     )
-    granted = grants_a_welcome_credit(cohort._signed_as(card, entry))
+    granted = grants_a_welcome_credit(_signed_as(card, entry))
     credited = credited_from(entry) if granted else None
     assert credited == (None if since is None else date.fromisoformat(since))
 

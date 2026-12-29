@@ -46,7 +46,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .cohort import _signed_in, ytd_window_start
+from .cohort import ytd_window_start
 from .compare_weighting import (
     _netting_rates,
     _register_network_rates,
@@ -90,7 +90,7 @@ from .meter_daily import (
     _measured_kwh,
 )
 from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
-from .signing_month import credited_from, loyal_since
+from .signing_month import _signed_in, credited_from, loyal_since
 from .snapshot_resolve import analog_meter
 from .welcome_credit import (
     FirstYearVolume,
@@ -565,7 +565,7 @@ def _candidate_welcome_credit(
     year, by :func:`_annual_welcome_credit`.
 
     The card is read as signed today, so it grants nothing where it names
-    another signing month (:func:`cohort._signed_in`): Bolt keeps serving the
+    another signing month (:func:`signing_month._signed_in`): Bolt keeps serving the
     previous month's card while the new one is unpublished, and a November
     quote was credited October's 315 EUR.
     """

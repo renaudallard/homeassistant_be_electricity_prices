@@ -67,13 +67,12 @@ from .cohort_legs import (
 from .const import (
     CONF_CONTRACT,
     CONF_CONTRACT_START_DATE,
-    CONF_REGION,
     CONF_SUPPLIER,
     CONF_YTD_FROM_CONTRACT_START,
     SUPPLIER_CUSTOM,
 )
 from .pricing import renewables_eur_per_kwh
-from .providers import first_card_read, holds_signing_card, takes_signing_rate
+from .providers import holds_signing_card, takes_signing_rate
 from .providers._rates import (
     DynamicRates,
     EnergyRates,
@@ -90,7 +89,12 @@ from .providers.base import (
 )
 from .quarter_indices import on_published_quarters, published_quarter_index
 from .signing_card import signing_card_cached, signing_day_card
-from .signing_month import _cohort_first_month, _parse_iso_date, _tariff_card_month
+from .signing_month import (
+    _cohort_first_month,
+    _parse_iso_date,
+    _signed_as,
+    _tariff_card_month,
+)
 from .snapshot_months import (
     _month_card_retrievable,
     _snapshot_for_month,
@@ -802,40 +806,6 @@ async def signing_month_snapshot(
         # than the month's, which stands in only where that read fails.
         return without_welcome_credit(current_snapshot)
     return _signed_as(current_snapshot if resolved is None else resolved, entry)
-
-
-def _signed_as(snapshot: SupplierSnapshot, entry: ConfigEntry) -> SupplierSnapshot:
-    """``snapshot`` as signed when ``entry``'s contract was (:func:`_signed_in`),
-    less its welcome credit where that was before the product had a card
-    (``Contract.first_cards``). A business on Mega's Zen Fixed, first sold in
-    February 2026, that kept the date its supply began, November 2025, was
-    credited December's 756 EUR. With a card of the product's first year typed,
-    the credit counts from that month (``signing_month.credited_from``)."""
-    signed = _tariff_card_month(entry)
-    if signed is None:  # No start date either, and the credit needs one.
-        return snapshot
-    region = entry.data.get(CONF_REGION, "")
-    if signed < first_card_read(snapshot.supplier, snapshot.contract, region):
-        return without_welcome_credit(snapshot)
-    return _signed_in(snapshot, signed)
-
-
-def _signed_in(snapshot: SupplierSnapshot, card_month: date) -> SupplierSnapshot:
-    """``snapshot``, less a welcome credit its card ties to another month.
-
-    A card that names the month a contract must be signed in grants nothing
-    to one signed in any other, whichever card ends up standing in for it.
-    That stand-in is the current card wherever the signing month's own cannot
-    be had: a Bolt variable card is addressed by version rather than by month,
-    so a Plenty Online contract signed in March read October's "reduction de
-    9,0 c€/kWh ... au cours du mois d'octobre 2026", about 315 EUR it was never
-    offered. A candidate on the compare page is credited as if signed when the
-    household signed its own, so the same rule holds for it (:func:`_signed_as`).
-    """
-    month = snapshot.welcome_credit_signing_month
-    if month is None or month == card_month:
-        return snapshot
-    return without_welcome_credit(snapshot)
 
 
 async def _effective_snapshot_for_month(
