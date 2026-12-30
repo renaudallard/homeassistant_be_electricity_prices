@@ -246,7 +246,10 @@ def parse_snapshot(
         text, contract.kind
     )
     energy = _extract_energy(
-        text, contract.kind, yearly_fee, vat_multiplier(text, _VAT_RE)
+        text,
+        contract.kind,
+        yearly_fee + _digi_per_year(text),
+        vat_multiplier(text, _VAT_RE),
     )
     injection = _extract_injection(text, contract.kind)
     _require_block_units(text)
@@ -437,6 +440,36 @@ def _extract_fee_and_flanders_renewables(
     fee = max(parsed)
     renewable_cents = min(parsed)
     return fee, renewable_cents / 100.0
+
+
+# The box under the prices that sells the app, "Ecofix Digi (€/maand)" on Motion
+# and Flexy, which their amount follows on a line of its own at the foot of the
+# box, some 430 characters on. The Online cards say in a sentence that they give
+# no right to it, with neither unit nor amount wherever its lines break.
+_DIGI_BOX_RE = re.compile(r"^Ecofix\s+Digi\b[^\n]*", re.MULTILINE)
+_DIGI_AMOUNT_RE = re.compile(r"^\s*(\d+,\d+)\s*$", re.MULTILINE)
+_DIGI_BOX_CHARS = 800
+
+
+def _digi_per_year(text: str) -> float:
+    """What Ecofix Digi costs a year, in EUR including VAT, 0.0 on a card that
+    charges nothing for it.
+
+    It is no option: Ecofix states it is contained in every Motion and Flexy
+    contract ("standaard vervat in onze Flexy- en Motion-contracten"), on top
+    of the yearly fee. A box naming the unit without an amount, or an amount
+    without the unit, is refused, since either would bill nothing.
+    """
+    box = _DIGI_BOX_RE.search(text)
+    if box is None:
+        return 0.0
+    charged = "(€/maand)" in "".join(box.group().split())
+    amount = _DIGI_AMOUNT_RE.search(text, box.end(), box.end() + _DIGI_BOX_CHARS)
+    if charged != (amount is not None):
+        raise ExtractorError(
+            "Ecofix: the Ecofix Digi box states an amount or its unit, not both"
+        )
+    return to_float(amount.group(1)) * 12 if amount else 0.0
 
 
 # ---- publication / validity --------------------------------------------------

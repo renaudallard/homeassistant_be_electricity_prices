@@ -291,7 +291,8 @@ def test_motion_energy_formula() -> None:
     snap = parse_snapshot("ecofix_motion", _layout(_MOTION), "flanders", "test://m")
     assert isinstance(snap.energy, DynamicRates)
     assert snap.energy.quarter_hourly is True
-    assert snap.energy.yearly_fixed_fee == pytest.approx(60.0)
+    # 60,00 a year and Ecofix Digi's 5,99 a month.
+    assert snap.energy.yearly_fixed_fee == pytest.approx(131.88)
     # PDF: (0.1000 x Belpex 15M) + 1.1020  c€/kWh ex-VAT.
     # factor = 0.1000 * 1.06 * 10 = 1.0600
     # base   = 1.1020 * 1.06 / 100 = 0.0116812
@@ -328,8 +329,64 @@ def test_flexy_is_variable_with_indicative_monthly_rate() -> None:
     assert snap.energy.peak == pytest.approx(0.1181)
     assert snap.energy.offpeak == pytest.approx(0.1181)
     assert snap.energy.exclusive_night == pytest.approx(0.1181)
-    assert snap.energy.yearly_fixed_fee == pytest.approx(60.0)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(131.88)
     assert snap.energy.formula is not None and "BELPEX-RLP-M" in snap.energy.formula
+
+
+# ---- Ecofix Digi (a monthly charge beside the yearly fee) --------------------
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture", "fee"),
+    [("ecofix_motion", _MOTION, 60.0), ("ecofix_flexy", _FLEXY, 60.0)],
+)
+def test_the_digi_charge_is_billed_beside_the_yearly_fee(
+    contract: str, fixture: str, fee: float
+) -> None:
+    """Ecofix puts its app in every Motion and Flexy contract at 5,99 EUR a
+    month, and the reader billed the yearly fee alone, 71,88 EUR a year
+    short. A card whose box names no price, as Be Motion+'s, charges none."""
+    text = _layout(fixture)
+    billed = parse_snapshot(contract, text, "wallonia").energy
+    assert billed.yearly_fixed_fee == pytest.approx(fee + 12 * 5.99)
+    dearer = text.replace("\n5,99\n", "\n7,50\n")
+    assert dearer != text
+    raised = parse_snapshot(contract, dearer, "wallonia").energy
+    assert raised.yearly_fixed_fee == pytest.approx(fee + 90.0)
+    free = text.replace("\n5,99\n", "\n").replace("Digi (€/maand)", "Digi")
+    unpriced = parse_snapshot(contract, free, "wallonia").energy
+    assert unpriced.yearly_fixed_fee == pytest.approx(fee)
+
+
+@pytest.mark.parametrize(
+    ("printed", "restated"),
+    [
+        # A line the archive's reading was not sure of is left out of it.
+        ("\n5,99\n", "\n"),
+        ("Ecofix Digi (€/maand)", "Ecofix Digi"),
+        ("Ecofix Digi (€/maand)", "Ecofix Digi (€/jaar)"),
+    ],
+)
+def test_a_digi_box_half_read_is_refused(printed: str, restated: str) -> None:
+    text = _layout(_MOTION)
+    assert text.count(printed) == 1
+    with pytest.raises(ExtractorError, match="Ecofix Digi box"):
+        parse_snapshot("ecofix_motion", text.replace(printed, restated), "flanders")
+
+
+def test_an_online_card_naming_digi_charges_nothing_for_it() -> None:
+    """The Online cards say they give no right to Ecofix Digi, in a sentence
+    whose lines may break anywhere."""
+    text = _layout(_MOTION_ONLINE)
+    named = "Geen toegang tot Ecofix Digi & Ecofix"
+    assert named in text
+    for shown in (
+        text,
+        text.replace(named, "Geen toegang tot\nEcofix Digi & Ecofix"),
+        text.replace("voordelen van Ecofix Digi", "voordelen van\nEcofix Digi"),
+    ):
+        energy = parse_snapshot("ecofix_motion_online", shown, "flanders").energy
+        assert energy.yearly_fixed_fee == pytest.approx(10.0)
 
 
 def test_flexy_energy_resolves_the_delivery_month_on_its_formulas() -> None:
@@ -995,6 +1052,20 @@ def _quietly(read: Callable[[], object]) -> Callable[[], None]:
                 )
             ),
             id="flexy unit",
+        ),
+        pytest.param(
+            _quietly(
+                lambda: ecofix._digi_per_year(
+                    "Ecofix" + " " * 50_000 + "\nEcofix\n" * 7
+                )
+            ),
+            id="digi name",
+        ),
+        pytest.param(
+            _quietly(
+                lambda: ecofix._digi_per_year("Ecofix Digi\n" + " \n" * 50_000 + "1")
+            ),
+            id="digi amount",
         ),
     ],
 )

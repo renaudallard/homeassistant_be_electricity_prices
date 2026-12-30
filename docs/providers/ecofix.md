@@ -47,6 +47,8 @@ Related reading:
 > The two Online editions carry their own energy coefficient and a 10,00 EUR
 > standing charge against 60,00, so they are separate products rather than the
 > standard cards renamed. The injection formula is the one thing all four share.
+> Motion and Flexy also charge [Ecofix Digi](#ecofix-digi), 5,99 EUR a month,
+> whose amount is in the image.
 >
 > **September 2026 changed nothing.** All four NL cards were republished on 31
 > August 2026 at 11:19 GMT and came back as page images again, so the shape has
@@ -224,6 +226,22 @@ Notes:
   EUR/jaar fee with 0,6000 EUR/kWh of renewables, +1.985,60 EUR a year at 3.500
   kWh. The dynamic branch never needed the guard, taking max/min of one slice.
 
+### Ecofix Digi
+
+Motion and Flexy charge a second standing cost, in a box of its own under the
+prices: `Ecofix Digi (€/maand)`, with `5,99` on a line of its own at its foot, on
+every card held (May and August to December 2026). It is no option. Ecofix's site
+says it is "standaard vervat in onze Flexy- en Motion-contracten", and its price
+table sets 5,99 against "Gratis" for the Online twins, whose cards say the product
+gives no right to it. `_digi_per_year` (`ecofix.py`) adds twelve of it to the yearly
+fee, 131,88 EUR a year where the fee alone is 60,00. It is billed in the fee, so it
+follows the fee wherever that goes: prorated by the day, and off the signing card.
+
+The heading and the amount are read together. A box with a unit and no amount (a
+line the archive's reading was not sure of), or an amount under another unit, is
+refused rather than billed at nothing; a box with neither charges nothing. Rows
+stored under schema 107 and before carry the yearly fee alone.
+
 ## Fetch strategy
 
 ### fetch()
@@ -302,6 +320,7 @@ of narrowly-anchored helpers. The fields it pulls out:
 | Field | Helper | Source |
 | --- | --- | --- |
 | Yearly fixed fee + Flanders renewables | `_extract_fee_and_flanders_renewables` | `ecofix.py` |
+| Ecofix Digi, a year of it in the fee | `_digi_per_year` | `ecofix.py` |
 | Energy formula / rates | `_extract_energy` | `_ecofix_formulas.py` |
 | Injection | `_extract_injection` | `_ecofix_formulas.py` |
 | Publication label + `valid_until` | `_extract_publication` | `ecofix.py` |
@@ -377,7 +396,7 @@ Belpex 15M formula and returns a `DynamicRates`:
 ```
 factor = factor_pdf * vat * 10.0
 base   = base_pdf_cents * vat / 100.0
-yearly_fixed_fee = <parsed yearly fee>
+yearly_fixed_fee = <parsed yearly fee> + 12 * <Ecofix Digi>
 quarter_hourly = True
 ```
 

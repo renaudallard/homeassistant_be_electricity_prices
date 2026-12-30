@@ -193,8 +193,12 @@ leaving the excise out or billing the household rate would both be wrong.
 > only your own contract is priced, on the month before's. A price you might
 > act on should never hide that it was read off a picture.
 >
+> **Ecofix Digi is billed on Motion and Flexy.** Their cards charge 5,99 € a
+> month for it beside the yearly fee, 71,88 € a year, and Ecofix puts it in every
+> such contract. The Online contracts do without it.
+>
 > **Check the taxes against your own card.** The energy formula and the
-> standing charge survive as live text and are read exactly, and the DSO tables
+> yearly fee survive as live text and are read exactly, and the DSO tables
 > read off the image are right: those tariffs are set for the calendar year, so
 > a picture taken in July still prints September's. The tax block is the one
 > that has moved. Ecofix's September 2026 card still carries the federal scheme

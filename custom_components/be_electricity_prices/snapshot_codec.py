@@ -564,12 +564,12 @@ class _MigratingStore(Store[dict[str, Any]]):
 # their standing charge (minimum_fee), which a v103 row bills by the day, and
 # Mega's Cosy Fixed ones since November 2026 that a contract left within the
 # year is granted the rest of its ristourne (welcome_credit_rest_on_leaving).
-# v105: Luminus's social card carries its feed-in formulas, Mega's pro Smart
-# Flex in Flanders its settled index, and Frank's Variabel cards of early 2025
-# that their feed-in is credited per hour (hour_indexed).
+# v105: Luminus's social feed-in formulas, the settled index of Mega's pro Smart
+# Flex in Flanders, and Frank's early 2025 feed-in credited by hour (hour_indexed).
 # v106: Energy Knights' plain cards of October 2025 bill no green premium.
 # v107: AIEG's night rate of May 2026 at TotalEnergies, printed as the day rate.
-_SNAPSHOT_SCHEMA_VERSION = 107
+# v108: Ecofix Digi, charged by the month beside Motion's and Flexy's yearly fee.
+_SNAPSHOT_SCHEMA_VERSION = 108
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
