@@ -77,6 +77,7 @@ from .coordinator_tick import _TickMixin
 from .energy_meters import memoise_meter_reads
 from .meter_warm import KeptRows
 from .month_registers import RegisterSource
+from .period_cards import KeptCards
 from .providers import (
     ExtractorError,
     SupplierSnapshot,
@@ -236,6 +237,8 @@ class BePricesCoordinator(
         # it fetches the old supplier's cards, and kept with the periods it was
         # priced for. Persisted, so a restart the same day serves it.
         self._previous_priced: PricedPeriods | None = None
+        # The card of the month each of them ended in (period_cards.py).
+        self._previous_cards: KeptCards = {}
         self._previous_pricing: asyncio.Task[None] | None = None
         # Which periods the last pricing was started for, and when, so one
         # that could not price them waits for the next hourly tick.

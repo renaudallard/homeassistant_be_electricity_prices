@@ -71,6 +71,7 @@ from .law_archive import held_table as held_law_table
 from .law_archive import restore as restore_law_table
 from .network_archive import held_table as held_network_table
 from .network_archive import restore as restore_network_table
+from .period_cards import KeptCards, kept_cards_from_store, kept_cards_to_store
 from .providers.base import SupplierSnapshot
 from .signing_card import restore_signing_rows, signing_rows_to_store
 from .signing_month import _tariff_card_month
@@ -147,6 +148,7 @@ class _PersistMixin:
     _peak_kw: float
     _peak_month: date | None
     _previous_priced: PricedPeriods | None
+    _previous_cards: KeptCards
     _quarter_grid_days: set[date]
     _register_pair_covered: bool
     _register_pair_fault: str
@@ -477,6 +479,7 @@ class _PersistMixin:
         stored_previous = stored.get("previous_contracts")
         if isinstance(stored_previous, dict):
             self._previous_priced = priced_from_dict(stored_previous)
+        self._previous_cards = kept_cards_from_store(stored.get("previous_cards"))
         # The automatic backfill's pending retry, outside the tuple gate too:
         # it names days missing from the recorder, whatever card they are
         # then priced on.
@@ -735,6 +738,8 @@ class _PersistMixin:
             payload["daily_compare"] = _daily_compare_to_dict(self.daily_compare)
         if self._previous_priced is not None:
             payload["previous_contracts"] = priced_to_dict(self._previous_priced)
+        if self._previous_cards:
+            payload["previous_cards"] = kept_cards_to_store(self._previous_cards)
         if self._backfill_retry_from is not None:
             payload["backfill_retry_from"] = self._backfill_retry_from.isoformat()
         if self._price_history_day is not None:

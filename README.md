@@ -1446,12 +1446,19 @@ one, starting from what you have now. From then on:
   2026) has its days priced on the card archive's reading of that card, as
   your own contract would be, and the row says so (`card_read_by_ocr`). When
   the old supplier's card cannot be had for the day, the last pricing on its
-  own cards is kept. Where none can be had for its days, as for a contract
-  you left in January whose supplier has no January card, they are priced on
-  its newest archived card from before them, December's here: the contract's
-  row in `previous_contracts` names that month (`priced_on_card_of`). With no
-  such card either they are priced on your current card, without the welcome
-  credit or loyalty discount of that card, and the row says so
+  own cards is kept. The card of the month you left in is kept too, if it
+  could still be read when those days were priced: a month whose card neither
+  the archive nor the supplier has to give is billed on it, and not on the
+  newer ones the supplier shows since. Where the energy price follows an index
+  of the month or the quarter, as with Bolt's variable contracts, it is priced
+  on the card the supplier shows now, since a later card states what it came
+  to. Where the feed-in alone does, the feed-in alone is.
+  Where no card can be had for its days, as for a contract you left in January
+  whose supplier has no January card, they are priced on its newest archived
+  card from before them, December's here: the contract's row in
+  `previous_contracts` names that month (`priced_on_card_of`). With no such
+  card either they are priced on your current card, without the welcome credit
+  or loyalty discount of that card, and the row says so
   (`priced_on_current_card`). The statistics backfill imports those days the
   same way and says so. A card of those days is looked for again every hour
   while the old supplier's site or the card archive does not answer, and once

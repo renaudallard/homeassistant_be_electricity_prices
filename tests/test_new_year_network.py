@@ -46,6 +46,7 @@ from custom_components.be_electricity_prices.providers._pdf_render import (
     extract_pdf_text,
 )
 from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
+from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from custom_components.be_electricity_prices.snapshot_resolve import (
     _proxy_for_month,
     _resolve_snapshot,
@@ -421,7 +422,9 @@ async def test_an_earlier_contract_reads_the_sheet_of_a_year_its_card_does_not_p
     read = AsyncMock()
     with (
         patch.object(
-            period_cards, "_current_card", AsyncMock(return_value=(raw, False, False))
+            period_cards,
+            "_current_card",
+            AsyncMock(return_value=(ArchivedCard(raw, False), False)),
         ),
         patch.object(
             period_cards,

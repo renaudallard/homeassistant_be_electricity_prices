@@ -1755,7 +1755,7 @@ async def test_pricing_closes_each_window_on_the_day_before_the_switch(
         patch.object(
             period_cards,
             "_current_card",
-            AsyncMock(return_value=(None, False, False)),
+            AsyncMock(return_value=(None, False)),
         ),
         patch.object(
             period_cards,
@@ -1843,7 +1843,9 @@ async def _priced_until_september(
         patch.object(
             period_cards,
             "_current_card",
-            AsyncMock(return_value=(published, False, False)),
+            AsyncMock(
+                return_value=(published and ArchivedCard(published, False), False)
+            ),
         ),
         patch.object(
             period_cards,
@@ -4133,7 +4135,7 @@ async def test_an_earlier_mono_contract_stays_mono_after_the_entry_moves_to_bi(
             patch.object(
                 period_cards,
                 "_current_card",
-                AsyncMock(return_value=(card, False, False)),
+                AsyncMock(return_value=(card and ArchivedCard(card, False), False)),
             ),
             patch.object(
                 period_cards, "get_extractor", lambda _s: make_stub_extractor()
