@@ -835,12 +835,11 @@ async def _backfill_range(
     stand_ins = [span for span in spans if not span[3]]
     if stand_ins:
         result["stand_in"] = [
-            f"{first}..{last}: {why}, billed on today's card"
-            for first, last, why, _failed in stand_ins
+            f"{first}..{last}: {why}" for first, last, why, _failed in stand_ins
         ]
         # Said once, by the run a person or setup started.
         (_LOGGER.info if prices_only else _LOGGER.warning)(
-            "backfill for %s billed on today's card the days no archive kept a"
+            "backfill for %s billed on another card the days no archive kept a"
             " card of their own for: %s",
             entry.entry_id,
             "; ".join(result["stand_in"]),

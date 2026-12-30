@@ -778,18 +778,18 @@ async def _stand_in_spans(
     """The days in ``[first, last]`` the backfill prices on a stand-in rather
     than on their own cards, as ``(first day, last day, why, read failed)``.
 
-    Two ways. An earlier contract whose supplier's cards could not be had
-    (``period_card`` hands back the entry's current card in their place), and
-    a closed month whose own card could not be read just now
-    (``_months_not_read``), which the walk bills on the current card. The live
-    sensor bills both on that card too, except that it keeps an earlier
+    Two ways. An earlier contract whose cards of those days could not be had
+    (``period_card`` hands back an older one of its own in their place, or the
+    entry's current card), and a closed month whose own card could not be read
+    just now (``_months_not_read``), which the walk bills on the current card.
+    The live sensor bills both the same way, except that it keeps an earlier
     contract's last pricing on its own cards through a failed read
-    (``keep_settled``). The last element says a read failed just
-    now and may work an hour later, so the price series leaves those days out
-    for a later run to write; otherwise no archive kept the cards and nothing
-    will change. Asking here also fills the month cache both passes then
-    read. ``give_up`` is for a run that fills in what was never written, the
-    automatic backfill's (``_months_not_read``).
+    (``keep_settled``). The last element says a read failed just now and may
+    work an hour later, so the price series leaves those days out for a later
+    run to write; otherwise no archive kept the cards and nothing will change.
+    Asking here also fills the month cache both passes then read. ``give_up``
+    is for a run that fills in what was never written, the automatic
+    backfill's (``_months_not_read``).
     """
     spans: list[tuple[date, date, str, bool]] = []
     periods = _earlier_periods(entry, first, last)
@@ -809,15 +809,14 @@ async def _stand_in_spans(
             continue
         found = await period_card(hass, coordinator._session, coordinator, period)
         if found.stand_in or found.card is None:
-            spans.append(
-                (
-                    period.start,
-                    period.end,
-                    f"no card of the {period.data.get(CONF_SUPPLIER)} contract"
-                    " held then could be read",
-                    found.read_failed,
-                )
+            why = (
+                f"no card of the {period.data.get(CONF_SUPPLIER)} contract"
+                " held then could be read"
             )
+            if not found.read_failed:
+                on = f"its {found.older:%Y-%m} card" if found.older else "today's card"
+                why = f"{why}, billed on {on}"
+            spans.append((period.start, period.end, why, found.read_failed))
             continue
         spans += await _months_not_read(
             hass,

@@ -614,17 +614,26 @@ supplier publishes today, through `fetch_shared`; each month still bills on
 its own archived card through the walk. A card that downloads with no text
 layer (`CardNotReadableError`, Ecofix's every day) is the archive's OCR row for
 the running month (`card_for_unreadable_month`), as for the live tick and the
-compare page, and the row carries `read_by_ocr`. A supplier that no longer
+compare page, and the row carries `read_by_ocr`. The same row prices a contract
+left this month whose supplier has no card to give, since `month_row` asks the
+archive for closed months only. A supplier that no longer
 publishes one falls back to the newest card an archive kept inside the period,
 found by asking `month_row` for each month and stopping at the first that
 answers one (the row as parsed), or for a withdrawn product to its last card
-(`card_of_last_month_sold`), as the entry's own contract does, and one with
-neither to the entry's current card, flagged `stand_in`. A stand-in carries no welcome credit
+(`card_of_last_month_sold`), as the entry's own contract does. One with
+neither takes the newest card the archive holds from before the period
+(`_card_before`, `newest_archived_card`): a contract left in January has that
+month's card alone inside its days, and a supplier that is down, that brings
+the card out late or that stopped selling the product with the year left the
+days on another supplier's card. It is flagged `stand_in` with its month in
+`older` (`priced_on_card_of` in the row), so a pricing on a card of those days
+is kept over it. The last resort is the entry's current card, flagged
+`stand_in` alone. That one carries no welcome credit
 (`without_welcome_credit`) and no loyalty discount of another contract
 (`resolve_loyalty`): it is walked with the old contract's start date,
 so the ristourne or first-year bonus the current card offers a new customer
 was credited to a contract that never signed it. `period_card` also hands back
-the card as parsed (the entry's `_snapshot_raw` for a stand-in), which the
+the card as parsed (the entry's `_snapshot_raw` where its card stands in), which the
 walk takes as `snapshot_raw`: a month no archive holds bills on the card with that
 month's federal levies (`_proxy_for_month`), and a withdrawn product's on that month's network, as the entry's own contract does.
 
@@ -670,8 +679,9 @@ meanwhile, or on the signing month's where only the day's read failed; a
 stand-in for cards nobody kept is settled for the
 day, since they will not turn up within the hour. A row that did not price on
 its own cards (a stand-in, or none at all) gives way to the last pricing's row
-for the same periods that did (`keep_settled`), and a failed read to a settled
-stand-in, so one timeout on the old supplier's site neither replaces its own
+for the same periods that did (`keep_settled`), a pricing on the entry's
+current card to one on the contract's own from before its days, and a failed
+read to a settled pricing on the same kind of card, so one timeout on the old supplier's site neither replaces its own
 figure with another supplier's for the day nor writes that over it in the
 store. A pricing during which the recorder did not answer a meter read is not
 kept at all (`noting_failed_reads`, `energy_meters.py`): a busy or locked
@@ -722,9 +732,9 @@ handing each the card its own was resolved from so a month no archive holds
 takes that month's levies as on the live sensor, and accrues the cost series across them as one running total
 (`_accrue_cost`, `backfill_cost.py`), leaving out of the cost series the days
 no contract supplied (`billed_only`) as the sensor does. An earlier
-contract none of whose cards any archive kept bills on the stand-in the live
+contract no archive kept a card of its days for bills on the stand-in the live
 sensor bills it on: `_stand_in_spans` names those days before either pass
-runs, and the response lists them under `stand_in`. Days whose read failed
+runs, with the card used, and the response lists them under `stand_in`. Days whose read failed
 just now are left out of the price series on every run, under `retry`, since
 the live sensor keeps an earlier contract's last pricing on its own cards
 meanwhile (`keep_settled`) and prices the rest on theirs once read;

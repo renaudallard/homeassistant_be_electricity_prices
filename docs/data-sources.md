@@ -838,7 +838,7 @@ cost. Two rules enforce this:
   bill_cost action asks too; a month of an earlier year is not one, since a
   regulator may never have published that year's sheet: with none, a
   custom entry's is billed on the running year's). An
-  earlier contract no archive kept is priced on the stand-in the live walk
+  earlier contract no archive kept a card of its days for is priced on the stand-in the live walk
   uses, imported at once so the anchor probe finds its
   row on the next restart; the response lists it under `stand_in` and a
   warning names it. A read that failed just now is a retry, not a stand-in:

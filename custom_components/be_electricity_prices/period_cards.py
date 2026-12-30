@@ -25,8 +25,9 @@
 
 """The card an earlier contract of the year is priced on: the one its
 supplier publishes today, the archive's reading of one published as page
-images, the newest one an archive kept inside the contract's days, a
-withdrawn product's last card, or the entry's own as the last resort.
+images or not to be had this month, the newest one an archive kept inside the
+contract's days, a withdrawn product's last card, the newest one from before
+those days, or the entry's own as the last resort.
 """
 
 from __future__ import annotations
@@ -51,12 +52,14 @@ from .providers._pdf import is_transient_fetch_error
 from .providers._resolve import without_welcome_credit
 from .providers.base import CardNotReadableError, SupplierExtractor, SupplierSnapshot
 from .providers.custom import build_snapshot as build_custom_snapshot
-from .snapshot_months import month_card_failed, month_row
+from .snapshot_months import ArchivedCard, month_card_failed, month_row
 from .snapshot_resolve import _resolve_snapshot, ensure_delivery_year_sheet
 from .snapshot_stand_ins import (
     _unsettled,
     card_for_unreadable_month,
     card_of_last_month_sold,
+    month_before,
+    newest_archived_card,
 )
 from .snapshot_store import fetch_shared
 
@@ -70,8 +73,10 @@ class PeriodCard(NamedTuple):
     """The card an earlier contract is priced on (:func:`period_card`), with
     the stand-in entry and the extractor it is walked with.
 
-    ``stand_in`` says it is the entry's own, ``read_failed`` that it or an
-    archived card stands in for the supplier's own because a read failed just
+    ``stand_in`` says no card of the contract's own days could be had: it is
+    the contract's last one before them, of the month ``older`` names, or the
+    entry's own where ``older`` is None. ``read_failed`` says that, or an
+    archived card, stands in for the supplier's own because a read failed just
     now (``PricedPeriod.read_failed``), so the period is priced again, and
     ``read_by_ocr`` that it was read off the archive's OCR reading.
 
@@ -88,6 +93,7 @@ class PeriodCard(NamedTuple):
     read_failed: bool = False
     read_by_ocr: bool = False
     raw: SupplierSnapshot | None = None
+    older: date | None = None
 
 
 async def _current_card(
@@ -95,63 +101,63 @@ async def _current_card(
     session: aiohttp.ClientSession,
     extractor: SupplierExtractor,
     proxy: ConfigEntry,
+    period: ContractPeriod,
 ) -> tuple[SupplierSnapshot | None, bool, bool]:
-    """The old contract's card as its supplier publishes it today, as parsed,
-    or ``None`` when the supplier cannot be reached, whether it was read off
-    the archive's OCR reading, and whether a ``None`` is a read that failed
-    just now (a timeout, a 5xx) rather than a card that is gone.
+    """The old contract's card of this month as parsed, or ``None`` where
+    neither its supplier nor the archive has it, whether it was read off the
+    archive's OCR reading, and whether a read of either failed just now (a
+    timeout, a 5xx), rather than there being no card.
 
     A card published as page images downloads fine and no parser here can read
     it: Ecofix's, every day since August 2026. The repository's archive reads
     those off their pixels, and the live tick and the compare page price such
     a card on that row (``card_for_unreadable_month``), so an earlier contract
-    on one is priced on it too rather than on another supplier's card."""
+    on one is priced on it too rather than on another supplier's card.
+
+    So is a contract left this month whose supplier has no card to give: the
+    archive is asked for the months behind only (``_card_archive_may_hold``),
+    so its row of the month the contract ended in was never looked at."""
     data = proxy.data
     region = data.get(CONF_REGION, "")
     contract = data.get(CONF_CONTRACT, "")
-    read_by_ocr = False
-    read_failed = False
     if extractor.id == SUPPLIER_CUSTOM:
-        raw: SupplierSnapshot | None = build_custom_snapshot(
-            data, region, data.get(CONF_DSO, "")
+        return (
+            build_custom_snapshot(data, region, data.get(CONF_DSO, "")),
+            False,
+            False,
         )
-    else:
-        fetched = await fetch_shared(
-            hass,
-            session,
-            extractor,
-            contract,
-            region,
-            supplier=extractor.id,
-            record_failure=False,
-        )
-        raw = fetched.row.snapshot if fetched.row is not None else None
-        # Classified as the coordinator classifies its own card's fetch.
-        read_failed = isinstance(
-            fetched.error, TimeoutError
-        ) or is_transient_fetch_error(fetched.error_message)
-        if raw is None and isinstance(fetched.error, CardNotReadableError):
-            try:
-                archived = await card_for_unreadable_month(
-                    session, extractor.id, contract, region, dt_util.now().date(), proxy
-                )
-            except (
-                Exception
-            ) as err:  # a blip on the archive is not this period's problem
-                _LOGGER.debug(
-                    "card archive read failed for %s/%s: %s",
-                    extractor.id,
-                    contract,
-                    err,
-                )
-                archived = None
-                read_failed = True
-            if archived is not None:
-                raw = archived.snapshot
-                read_by_ocr = archived.read_by_ocr
-    if raw is None:
+    fetched = await fetch_shared(
+        hass,
+        session,
+        extractor,
+        contract,
+        region,
+        supplier=extractor.id,
+        record_failure=False,
+    )
+    if fetched.row is not None:
+        return fetched.row.snapshot, False, False
+    # Classified as the coordinator classifies its own card's fetch.
+    read_failed = isinstance(fetched.error, TimeoutError) or is_transient_fetch_error(
+        fetched.error_message
+    )
+    today = dt_util.now().date()
+    if not isinstance(
+        fetched.error, CardNotReadableError
+    ) and period.end < today.replace(day=1):
         return None, False, read_failed
-    return raw, read_by_ocr, False
+    try:
+        archived = await card_for_unreadable_month(
+            session, extractor.id, contract, region, today, proxy
+        )
+    except Exception as err:  # a blip on the archive is not this period's problem
+        _LOGGER.debug(
+            "card archive read failed for %s/%s: %s", extractor.id, contract, err
+        )
+        return None, False, True
+    if archived is None:
+        return None, False, read_failed
+    return archived.snapshot, archived.read_by_ocr, read_failed
 
 
 async def _latest_archived_card(
@@ -214,6 +220,35 @@ async def _latest_archived_card(
     return archived.snapshot, False
 
 
+async def _card_before(
+    session: aiohttp.ClientSession,
+    extractor: SupplierExtractor,
+    proxy: ConfigEntry,
+    period: ContractPeriod,
+) -> tuple[tuple[date, ArchivedCard] | None, bool]:
+    """The old contract's newest archived card from before ``period``, with
+    its month, and whether that read failed just now.
+
+    A contract left in January has only that month's card inside its days. A
+    supplier that is down, that brings January's card out late, or that
+    stopped selling the product with the year left nothing there, and the days
+    were billed on another supplier's card while the archive held the
+    contract's own of December.
+    """
+    try:
+        return await newest_archived_card(
+            session,
+            extractor.id,
+            proxy.data.get(CONF_CONTRACT, ""),
+            proxy.data.get(CONF_REGION, ""),
+            month_before(period.start),
+            proxy,
+        ), False
+    except Exception as err:  # a blip on the archive is not this period's problem
+        _LOGGER.debug("card archive read failed for %s: %s", extractor.id, err)
+        return None, True
+
+
 async def _delivery_year_sheets(
     session: aiohttp.ClientSession,
     proxy: ConfigEntry,
@@ -240,18 +275,18 @@ async def period_card(
 ) -> PeriodCard:
     """The card an earlier contract is priced on (:class:`PeriodCard`).
 
-    It is the one its supplier publishes today, resolved for this
-    household, and each month still bills on its own archived card through the
-    walk: this one only stands in for a month no archive holds, exactly as the
-    entry's current card does for its own contract. A card published as page
-    images is the archive's reading of it (``_current_card``). A supplier that
-    no longer publishes one falls back to the newest card an archive kept
-    inside the period, or a withdrawn product's last card
-    (``_latest_archived_card``), and one with neither to the entry's current
-    card, the last resort. ``None`` only when the entry has no card of its own
-    either.
+    It is the one its supplier publishes today, or the archive's row of this
+    month where it cannot (``_current_card``), resolved for this household, and
+    each month still bills on its own archived card through the walk: this one
+    only stands in for a month no archive holds, exactly as the entry's current
+    card does for its own contract. A supplier that no longer publishes one
+    falls back to the newest card an archive kept inside the period, or a
+    withdrawn product's last card (``_latest_archived_card``), then to the
+    newest one from before the period (``_card_before``), and one with none to
+    the entry's current card, the last resort. ``None`` only when the entry has
+    no card of its own either.
 
-    A stand-in prices the days and nothing the card offers a new customer or
+    The entry's card prices the days and nothing it offers a new customer or
     one it keeps: it is walked with the old contract's start date, so a welcome
     credit left on it was credited to a contract that never signed that card,
     259 EUR of Mega ristourne on a DATS 24 year.
@@ -266,12 +301,23 @@ async def period_card(
     )
     extractor = get_extractor(str(period.data.get(CONF_SUPPLIER, "")))
     fallback = getattr(coordinator, "_snapshot", None)
-    raw, read_by_ocr, read_failed = await _current_card(hass, session, extractor, proxy)
+    older: date | None = None
+    raw, read_by_ocr, read_failed = await _current_card(
+        hass, session, extractor, proxy, period
+    )
     if raw is None and fallback is not None:
         raw, archive_failed = await _latest_archived_card(
             hass, session, extractor, proxy, period
         )
         read_failed = read_failed or archive_failed
+        if raw is None:
+            before, archive_failed = await _card_before(
+                session, extractor, proxy, period
+            )
+            read_failed = read_failed or archive_failed
+            if before is not None:
+                older, archived = before
+                raw, read_by_ocr = archived.snapshot, archived.read_by_ocr
     await _delivery_year_sheets(session, proxy, raw, period)
     card = (
         None
@@ -298,7 +344,9 @@ async def period_card(
         proxy,
         extractor,
         card,
+        stand_in=older is not None,
         read_failed=read_failed,
         read_by_ocr=read_by_ocr,
         raw=raw,
+        older=older,
     )

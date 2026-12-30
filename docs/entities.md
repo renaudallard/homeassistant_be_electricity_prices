@@ -541,8 +541,9 @@ contracts is tried again at the next hourly tick, not sooner (the pricing asks
 for a refresh when it lands, and that refresh would otherwise ask for it again
 within seconds), so a contract that can never be priced, a supplier the
 registry no longer knows or a card that does not cover the DSO, keeps the year
-unknown and logs a warning naming it each hour. A contract priced on the
-entry's current card because no archive kept its cards is settled for the day;
+unknown and logs a warning naming it each hour. A contract priced on its last
+card from before its days, or on the entry's current card, because no archive
+kept one of those days is settled for the day;
 only one priced so because a read failed just now is asked again the next
 hour, as is one whose signing card could not be read just now, each month
 billed on its own card meanwhile, or on the signing month's last one where only
@@ -880,7 +881,8 @@ of `"<first day>..<last day>: <why>"` strings, present only when not empty,
 name days no card of their own priced: `retry`, the days left out of the price
 series because a card read failed just now (a service call is to be repeated
 once the card can be read), and `stand_in`, the days of an earlier contract no
-archive kept a card for, imported on today's card (`backfill.py`). A third list,
+archive kept a card for, imported on the card each names: the contract's newest
+one from before them, or today's (`backfill.py`). A third list,
 `not_cleared`, names each price series a `clear` did not delete, because some of
 its hours could not be priced, with how many; those that could are overwritten.
 

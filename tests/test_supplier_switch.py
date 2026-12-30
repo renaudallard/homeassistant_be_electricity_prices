@@ -2462,7 +2462,9 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
 
     instance = make_recorder()
 
-    async def run(read_failed: bool, retry_later: bool) -> dict[str, Any]:
+    async def run(
+        read_failed: bool, retry_later: bool, older: date | None = None
+    ) -> dict[str, Any]:
         captured.clear()
         with (
             patch.object(bf, "BePricesCoordinator", SimpleNamespace),
@@ -2476,6 +2478,7 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
                         card,
                         stand_in=True,
                         read_failed=read_failed,
+                        older=older,
                     )
                 ),
             ),
@@ -2505,9 +2508,15 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
         result = await run(False, retry_later)
         assert days() == {date(2026, 4, 30), date(2026, 5, 1)}
         assert captured[ids["current_year_cost"]]
-        assert "totalenergies" in result["stand_in"][0]
+        assert result["stand_in"] == [
+            "2026-01-01..2026-04-30: no card of the totalenergies contract held"
+            " then could be read, billed on today's card"
+        ]
         assert "retry" not in result
         assert "skipped" not in result
+    result = await run(False, False, date(2025, 12, 1))
+    assert days() == {date(2026, 4, 30), date(2026, 5, 1)}
+    assert result["stand_in"][0].endswith("billed on its 2025-12 card")
     # A read that failed just now waits for a later run on either path, and a
     # service call is told to call again.
     for retry_later in (False, True):
@@ -2516,6 +2525,7 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
         assert captured[ids["current_year_cost"]]
         assert "totalenergies" in result["retry"][0]
         assert ("call the service again" in result["retry"][0]) is not retry_later
+        assert "billed on" not in result["retry"][0]
         assert "stand_in" not in result
 
 
@@ -2908,6 +2918,260 @@ async def test_an_earlier_contract_on_a_withdrawn_product_bills_its_last_card(
     assert (got.card.supplier, got.card.publication_label) == ("mega", "octobre 2026")
     assert got.raw.publication_label == "octobre 2026"
     assert not got.stand_in and not got.read_failed
+
+
+@pytest.mark.parametrize(
+    ("live", "archive_down", "months", "want"),
+    [
+        # Its January card is late, or the product went with the year.
+        ("HTTP 404 fetching the card", None, [12, 11], (True, False, 12)),
+        # The supplier does not answer: the same card, and asked again.
+        ("network error fetching the card", None, [12, 11], (True, True, 12)),
+        # December was never captured: the newest there is.
+        ("HTTP 404 fetching the card", None, [10], (True, False, 10)),
+        # Nothing held: the household's own card, as before.
+        ("HTTP 404 fetching the card", None, [], (True, False, None)),
+        # The archive does not answer about December: nothing is settled.
+        ("HTTP 404 fetching the card", 12, [11], (True, True, None)),
+        # A card inside the days is no stand-in.
+        ("HTTP 404 fetching the card", None, [1, 12], (False, False, None)),
+    ],
+)
+async def test_an_earlier_contract_with_no_card_of_its_days_bills_its_last_one(
+    hass: HomeAssistant,
+    freezer: Any,
+    live: str,
+    archive_down: int | None,
+    months: list[int],
+    want: tuple[bool, bool, int | None],
+) -> None:
+    """A contract left on 15 January has that month's card alone inside its
+    days. With none to be had they billed on the household's current card,
+    another supplier's, though the archive held the contract's December one."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    async def fails(*_a: Any, **_k: Any) -> Any:
+        raise ExtractorError(live)
+
+    asked: list[date] = []
+
+    async def archive(
+        _session: Any, _s: str, _c: str, _r: str, month: date
+    ) -> ArchivedCard | None:
+        asked.append(month)
+        if month.month == archive_down:
+            raise ExtractorError("network error fetching the row")
+        if month.month not in months:
+            return None
+        card = make_snapshot(
+            supplier="mega",
+            contract="mega_smart_flex",
+            energy=VariableRates(current=0.2, index_realised=0.1),
+            publication_label=f"{month:%Y-%m}",
+        )
+        return ArchivedCard(snapshot=card, read_by_ocr=month.month == 10)
+
+    async def no_month(*_a: Any, **_k: Any) -> Any:
+        return None
+
+    mega = dataclasses.replace(
+        EXTRACTORS["mega"], fetch=fails, fetch_for_month=no_month, probe=None
+    )
+    own = make_snapshot(
+        supplier="engie", contract="engie_easy_fixed", publication_label="own"
+    )
+    coordinator = SimpleNamespace(_snapshot=own, _snapshot_raw=own, entry=make_entry())
+    sheets = AsyncMock()
+    freezer.move_to("2027-02-03 12:00:00+01:00")
+    period = ContractPeriod(
+        date(2027, 1, 1), date(2027, 1, 15), _held("mega", "mega_smart_flex")
+    )
+    with (
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+        patch.object(period_cards, "get_extractor", lambda _id: mega),
+        patch.object(period_cards, "ensure_delivery_year_sheet", sheets),
+    ):
+        got = await period_cards.period_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            period,
+        )
+    # Each month once, back from the period's own.
+    assert asked[:2] == [date(2027, 1, 1), date(2026, 12, 1)][: len(asked)]
+    stand_in, read_failed, older = want
+    assert (got.stand_in, got.read_failed) == (stand_in, read_failed)
+    assert got.older == (None if older is None else date(2026, older, 1))
+    assert got.card is not None and got.raw is not None
+    if stand_in and older is None:
+        assert got.card.publication_label == "own"
+        return
+    label = "2027-01" if older is None else f"2026-{older:02}"
+    assert (got.card.supplier, got.raw.publication_label) == ("mega", label)
+    assert got.read_by_ocr == (older == 10)
+    # The index December settled at is not January's, and January bills the
+    # network of its own year.
+    assert isinstance(got.raw.energy, VariableRates)
+    assert got.raw.energy.index_realised is None
+    assert [call.args[3] for call in sheets.await_args_list] == [2027]
+
+
+@pytest.mark.parametrize(
+    ("live", "today", "held", "want"),
+    [
+        # The supplier took its card down, the archive had read it.
+        ("HTTP 404 fetching the card", "2027-01-20", [1, 12], ("2027-01", False)),
+        # It does not answer: the same card, and asked again.
+        ("network error fetching the card", "2027-01-20", [1, 12], ("2027-01", True)),
+        # January's row is not in yet.
+        ("HTTP 404 fetching the card", "2027-01-20", [12], ("2026-12", False)),
+        # The archive does not answer about it: December's, and asked again.
+        ("HTTP 404 fetching the card", "2027-01-20", [-1, 12], ("2026-12", True)),
+        # A closed month's row, and never the one of the month that runs.
+        ("HTTP 404 fetching the card", "2027-02-03", [2, 1, 12], ("2027-01", False)),
+    ],
+)
+async def test_an_earlier_contract_left_this_month_bills_the_archive_s_card_of_it(
+    hass: HomeAssistant,
+    freezer: Any,
+    live: str,
+    today: str,
+    held: list[int],
+    want: tuple[str, bool],
+) -> None:
+    """All January the archive was asked for the months behind only, so a
+    contract left on the 15th billed its December card with January's there."""
+    from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
+
+    asked: list[date] = []
+
+    async def archive(
+        _session: Any, _s: str, _c: str, _r: str, month: date
+    ) -> ArchivedCard | None:
+        asked.append(month)
+        if -month.month in held:
+            raise ExtractorError("network error fetching the row")
+        if month.month not in held:
+            return None
+        card = make_snapshot(
+            supplier="mega",
+            contract="mega_smart_flex",
+            energy=VariableRates(current=0.2),
+            publication_label=f"{month:%Y-%m}",
+        )
+        return ArchivedCard(snapshot=card, read_by_ocr=False)
+
+    mega = dataclasses.replace(
+        EXTRACTORS["mega"],
+        fetch=AsyncMock(side_effect=ExtractorError(live)),
+        fetch_for_month=AsyncMock(return_value=None),
+        probe=None,
+    )
+    own = make_snapshot(supplier="engie", contract="engie_easy_fixed")
+    coordinator = SimpleNamespace(_snapshot=own, _snapshot_raw=own, entry=make_entry())
+    freezer.move_to(f"{today} 12:00:00+01:00")
+    with (
+        patch.object(snapshot_months, "_archived_card_from_github", archive),
+        patch.object(period_cards, "get_extractor", lambda _id: mega),
+        patch.object(period_cards, "ensure_delivery_year_sheet", AsyncMock()),
+    ):
+        got = await period_cards.period_card(
+            hass,
+            None,  # type: ignore[arg-type]
+            coordinator,
+            ContractPeriod(
+                date(2027, 1, 1), date(2027, 1, 15), _held("mega", "mega_smart_flex")
+            ),
+        )
+    label, read_failed = want
+    assert got.raw is not None and got.raw.publication_label == label
+    assert got.read_failed == read_failed
+    assert got.stand_in == (label == "2026-12")
+    assert got.older == (date(2026, 12, 1) if got.stand_in else None)
+    # Each month asked once, and the running one only for a contract left in it.
+    assert len(asked) == len(set(asked)) and date(2027, 2, 1) not in asked
+
+
+async def test_an_earlier_contract_on_an_older_card_says_which(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The row names the month of the card its days were billed on, through a
+    restart too, and gives way to a pricing on a card of those days."""
+    freezer.move_to("2027-02-03 12:00:00+01:00")
+    period = ContractPeriod(
+        date(2027, 1, 1), date(2027, 1, 15), _held("mega", "mega_smart_flex")
+    )
+    card = make_snapshot(energy=FixedRates(single=0.2))
+    coordinator = SimpleNamespace(
+        _snapshot=card, entry=make_entry(), _billed_peak_kw=lambda: 0.0
+    )
+
+    async def price(older: date | None, stand_in: bool) -> PricedPeriod:
+        found = period_cards.PeriodCard(
+            cast(Any, _QuoteEntry(data=dict(period.data), runtime_data=coordinator)),
+            make_stub_extractor(),
+            card,
+            stand_in=stand_in,
+            older=older,
+        )
+        with (
+            patch.object(
+                contract_periods, "period_card", AsyncMock(return_value=found)
+            ),
+            patch.object(
+                contract_periods,
+                "_compute_current_year_cost",
+                AsyncMock(return_value=30.0),
+            ),
+        ):
+            [row] = await contract_periods.price_previous_periods(
+                hass,
+                None,  # type: ignore[arg-type]
+                coordinator,
+                [period],
+                month_start=date(2027, 2, 1),
+            )
+        return row
+
+    def said(row: PricedPeriod) -> tuple[Any, Any]:
+        priced = _priced([period], row, month=date(2027, 2, 1))
+        stored = priced_from_dict(json.loads(json.dumps(priced_to_dict(priced))))
+        assert stored == priced
+        [shown] = previous_rows(stored, [period])
+        return shown["priced_on_card_of"], shown["priced_on_current_card"]
+
+    december = await price(date(2026, 12, 1), True)
+    current = await price(None, True)
+    january = await price(None, False)
+    assert said(december) == ("2026-12", False)
+    assert said(current) == (None, True)
+    assert said(january) == (None, False)
+    # A pricing on the days' own card stands, and one on the contract's
+    # December card takes the place of one on another supplier's, the
+    # supplier not answering included: a store from before knew no December.
+    key = periods_key([period])
+    down = dataclasses.replace(december, read_failed=True)
+    own_down = dataclasses.replace(january, read_failed=True)
+    current_down = dataclasses.replace(current, read_failed=True)
+    unpriced = dataclasses.replace(december, cost=None)
+    for old, new, kept in (
+        (january, december, january),
+        (december, january, january),
+        (current, december, december),
+        (current, down, down),
+        (current, own_down, own_down),
+        (december, down, december),
+        (december, current, december),
+        (current, unpriced, current),
+        # Nor does a second failure bring another supplier's card back.
+        (own_down, current_down, own_down),
+        (own_down, unpriced, own_down),
+        (down, current_down, down),
+        (down, current, down),
+        (current_down, current, current),
+    ):
+        held = _priced([period], old, month=date(2027, 2, 1))
+        assert keep_settled(held, key, [new]) == (kept,)
 
 
 async def test_an_earlier_contract_s_months_after_its_archived_card_bill_their_levies(

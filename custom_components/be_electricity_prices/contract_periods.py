@@ -44,7 +44,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from functools import partial
 from typing import Any, cast
@@ -132,9 +132,9 @@ class PricedPeriod:
 
     ``month_cost`` is the part inside the month that was asked about, for a
     contract that ended in it, and ``None`` for one that ended before. ``stand_in``
-    says the supplier could not be reached and no archive held any of its cards,
-    so the period was priced on the entry's current card instead, which is what
-    the whole year was priced on before switches could be recorded.
+    says no card of the contract's own days could be had, so the period was
+    priced on its card of the month before them that ``older_card`` names, or
+    on the entry's current card where that is empty (``PeriodCard``).
     ``read_failed`` says that stand-in, or an archived card standing in for the
     supplier's own, is there because a read failed just now, the old supplier's
     site or an archive not answering, rather than because no archive kept its
@@ -159,6 +159,7 @@ class PricedPeriod:
     read_by_ocr: bool = False
     gap: str = ""
     short: bool = False
+    older_card: str = ""
 
     @property
     def settled(self) -> bool:
@@ -197,17 +198,9 @@ def priced_to_dict(priced: PricedPeriods) -> dict[str, Any]:
         "monthly_peaks": dict(priced.monthly_peaks),
         "rows": [
             {
+                **asdict(row),
                 "start": row.start.isoformat(),
                 "end": row.end.isoformat(),
-                "supplier": row.supplier,
-                "contract": row.contract,
-                "cost": row.cost,
-                "month_cost": row.month_cost,
-                "stand_in": row.stand_in,
-                "read_failed": row.read_failed,
-                "read_by_ocr": row.read_by_ocr,
-                "gap": row.gap,
-                "short": row.short,
             }
             for row in priced.rows
         ],
@@ -232,6 +225,7 @@ def priced_from_dict(blob: Mapping[str, Any]) -> PricedPeriods | None:
                 read_by_ocr=bool(row.get("read_by_ocr", False)),
                 gap=str(row.get("gap", "")),
                 short=bool(row.get("short", False)),
+                older_card=str(row.get("older_card", "")),
             )
             for row in blob["rows"]
         )
@@ -550,9 +544,11 @@ def previous_rows(
             "from": row.start.isoformat(),
             "to": row.end.isoformat(),
             "cost_eur": None if row.cost is None else round(row.cost, 2),
-            # Priced on the entry's current card: the old supplier could not be
-            # reached and no archive held any of its cards for those days.
-            "priced_on_current_card": row.stand_in,
+            # No card of its own days could be had: priced on the contract's
+            # last one before them, or on the entry's current card where no
+            # archive held any.
+            "priced_on_card_of": row.older_card or None,
+            "priced_on_current_card": row.stand_in and not row.older_card,
             # Priced on the archive's OCR reading of a card published as
             # page images, which no parser here can read.
             "card_read_by_ocr": row.read_by_ocr,
@@ -569,15 +565,22 @@ def keep_settled(
 
     A timeout on the old supplier's site priced the period on another
     supplier's card, and that replaced the pricing on its own cards for the
-    day and in the store. The window is closed, so the last pricing on its
-    own cards is the better figure whatever its age, and a settled stand-in
-    beats a read that failed.
+    day and in the store. The window is closed, so the pricing on the nearer
+    card is the better figure whatever its age, settled or not: the contract's
+    own of its days, then its own of before them, then another supplier's. On as
+    near a card a settled pricing beats a read that failed.
     """
     if previous is None or previous.key != key or len(previous.rows) != len(rows):
         return tuple(rows)
+
+    def card(row: PricedPeriod) -> int:
+        """How near the card priced on is to the contract's own of its days."""
+        return 2 if not row.stand_in else 1 if row.older_card else 0
+
     return tuple(
         old
-        if old.settled and (not new.settled or (new.stand_in and not old.stand_in))
+        if old.cost is not None
+        and (new.cost is None or (card(old), old.settled) > (card(new), new.settled))
         else new
         for old, new in zip(previous.rows, rows, strict=True)
     )
@@ -810,12 +813,13 @@ async def price_previous_periods(
         stand_in = False
         read_failed = False
         read_by_ocr = False
-        gap, short = "", False
+        gap, short, older_card = "", False, ""
         try:
             found = await period_card(hass, session, coordinator, period, overrides)
             proxy, extractor, card = found.proxy, found.extractor, found.card
             stand_in, read_failed = found.stand_in, found.read_failed
             read_by_ocr, raw = found.read_by_ocr, found.raw
+            older_card = "" if found.older is None else f"{found.older:%Y-%m}"
             if card is not None:
                 regime = proxy.data.get(CONF_SOLAR_REGIME, "none")
                 allocating = regime == SOLAR_REGIME_COMPENSATION
@@ -910,8 +914,8 @@ async def price_previous_periods(
                     )
                 # Each month bills off the card the contract was signed on, or
                 # off another while that read fails: priced again then, as a
-                # card standing in for a failed read is, and never put in the
-                # place of a pricing on the card itself (``keep_settled``).
+                # card standing in for a failed read is, and not put in the place
+                # of a settled pricing on as near a card (``keep_settled``).
                 if await signing_card_not_read(
                     hass, session, extractor, proxy, period.end
                 ):
@@ -942,6 +946,7 @@ async def price_previous_periods(
                 read_by_ocr=read_by_ocr,
                 gap=gap,
                 short=short,
+                older_card=older_card,
             )
         )
     return out

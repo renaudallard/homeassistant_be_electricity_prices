@@ -1433,13 +1433,16 @@ one, starting from what you have now. From then on:
   2026) has its days priced on the card archive's reading of that card, as
   your own contract would be, and the row says so (`card_read_by_ocr`). When
   the old supplier's card cannot be had for the day, the last pricing on its
-  own cards is kept. A supplier that can no longer be reached, and whose cards
-  no archive kept, has its days priced on your current card, without the
-  welcome credit or loyalty discount of that card: the contract's row in
-  `previous_contracts` says so (`priced_on_current_card`), and the statistics
-  backfill imports those days the same way and says so. It is tried again
-  every hour while the old supplier's site or the card archive does not
-  answer, and once a day when no archive kept its cards.
+  own cards is kept. Where none can be had for its days, as for a contract
+  you left in January whose supplier has no January card, they are priced on
+  its newest archived card from before them, December's here: the contract's
+  row in `previous_contracts` names that month (`priced_on_card_of`). With no
+  such card either they are priced on your current card, without the welcome
+  credit or loyalty discount of that card, and the row says so
+  (`priced_on_current_card`). The statistics backfill imports those days the
+  same way and says so. A card of those days is looked for again every hour
+  while the old supplier's site or the card archive does not answer, and once
+  a day otherwise.
 
 Record a switch as soon as you can. Until then the new contract's days are
 priced as the old contract's, and recording it later corrects the figure,
@@ -2056,9 +2059,10 @@ the live sensor, the imported rows keep that gap until you run the
 backfill again once the prices are cached.
 
 The backfill ends up with what the live sensor shows. The days of an earlier
-contract (after a recorded supplier switch) whose cards no archive kept are
-billed on today's card, as the live sensor bills them; the response lists them
-under `stand_in` and the log names them in a warning. A card read that failed
+contract (after a recorded supplier switch) that no archive kept a card of are
+billed on that contract's newest card from before them, or on today's card
+where there is none, as the live sensor bills them; the response lists them
+under `stand_in` with the card used and the log names them in a warning. A card read that failed
 just then (a timeout, or GitHub briefly down) is different: the live sensor
 bills those days on their own card again as soon as it can be read, so the
 backfill leaves them out of the price sensors rather than write a stand-in,

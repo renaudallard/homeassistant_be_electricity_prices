@@ -146,15 +146,16 @@ async def card_for_unreadable_month(
     """The archive's row for the RUNNING month, for a card nobody can read.
 
     The last resort, and reached only on a card that downloaded fine and
-    carries no text layer. A supplier publishing page images leaves a parser
-    nothing to work with, but the repository's daily walk reads those with an
-    OCR engine and files what it gets, so the row is the one place a price
-    for this month exists at all.
+    carries no text layer, or on one an earlier contract that ended this month
+    cannot have of its supplier (``period_cards._current_card``). A supplier
+    publishing page images leaves a parser nothing to work with, but the
+    repository's daily walk reads those with an OCR engine and files what it
+    gets, so the row is the one place a price for this month exists at all.
 
     Asking for the running month is exactly what ``_card_archive_may_hold``
     refuses, and rightly: while a card can be read the live parse is the
     better answer and the archive's copy is a day behind at best. That
-    reasoning runs out when the card cannot be read, which is the only door
+    reasoning runs out when the card cannot be had, which is the only door
     into this function.
 
     Honours the entry's card-archive box, which exists so a household can
