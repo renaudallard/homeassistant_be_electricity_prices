@@ -209,8 +209,9 @@ async def test_a_past_bill_names_the_peak_it_was_billed_on(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """#240: every period asked for answered today's mean as its peak, though
-    the capacity charge beside it was billed on the month's own. A month older
-    than the last eleven closed is billed on today's mean, and says that."""
+    the capacity charge beside it was billed on the month's own. A month
+    whose twelve peaks are not all held is billed on today's mean, and says
+    that."""
     freezer.move_to("2026-02-10 12:00:00+01:00")
     entry = await _entry(
         hass,
@@ -229,11 +230,11 @@ async def test_a_past_bill_names_the_peak_it_was_billed_on(
     )
     coordinator = entry.runtime_data
     coordinator._set_snapshot(snap)
-    # 3 kW from April 2024, 9 kW since 2025.
+    # 3 kW all through 2024, 9 kW since.
     coordinator._peak_history = {
         f"{year}-{month:02d}-01": kw
         for year, kw in ((2024, 3.0), (2025, 9.0))
-        for month in range(4 if year == 2024 else 1, 13)
+        for month in range(1, 13)
     } | {"2026-01-01": 9.0}
     coordinator._peak_month = date(2026, 2, 1)
     coordinator._peak_kw = 9.0
@@ -243,11 +244,12 @@ async def test_a_past_bill_names_the_peak_it_was_billed_on(
         patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
     ):
         for start, end, kw in (
-            ("2025-03-01", "2025-03-31", 4.5),
-            ("2025-04-01", "2025-04-30", 5.0),
-            ("2025-03-01", "2025-04-30", (31 * 4.5 + 30 * 5.0) / 61),
+            ("2024-12-01", "2024-12-31", 3.0),
+            ("2025-01-01", "2025-01-31", (11 * 3.0 + 9.0) / 12),
+            ("2024-12-01", "2025-01-31", (3.0 + (11 * 3.0 + 9.0) / 12) / 2),
             ("2026-01-01", "2026-01-31", 9.0),
-            ("2024-12-01", "2024-12-31", 9.0),
+            # January to November 2024 held, and not December 2023.
+            ("2024-11-01", "2024-11-30", 9.0),
         ):
             got = await _cost(hass, entry.entry_id, start, end)
             said = got["breakdown"]

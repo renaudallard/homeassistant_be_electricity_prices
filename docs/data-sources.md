@@ -919,7 +919,7 @@ seam. The Walloon prosumer fee (compensation regime, gated to Wallonia at
 `backfill_cost.py`) is prorated the same way against `days_in_full_month`. The
 Flemish capacity tariff is spread like the static fees, its year's charge over
 `days_in_year` on the peak the live coordinator bills (`_billed_peak_kw`,
-`_capped_capacity_year_eur`), so it meets the live `_ytd_capacity` at the seam. Under compensation the energy term
+`_billed_peaks_by_month`, `_capped_capacity_year_eur`), so it meets the live `_ytd_capacity` at the seam. Under compensation the energy term
 is netted per meter register, as on the live walk: `_NetAllocation`
 (`spot_stats.py`) nets each register's injection against its consumption,
 prices the net at its slices' rates, weighted by the RLP profile when it is

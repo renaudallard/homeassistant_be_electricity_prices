@@ -387,7 +387,7 @@
       },
       "load_monthly_peaks": {
         "title": "Eerdere maandpieken laden",
-        "description": "De maandpiek-sensor van je meter registreerde deze pieken voor maanden waarvoor nog geen piek bewaard is:\n\n{peaks}\n\nBevestig om ze te bewaren, zodat de capaciteitskost erop wordt aangerekend alsof de invoer ze zelf had gemeten. De maanden die al bewaard zijn blijven zoals ze zijn."
+        "description": "De maandpiek-sensor van je meter registreerde deze pieken voor maanden waarvoor nog geen piek bewaard is:\n\n{peaks}\n\nBevestig om ze te bewaren, zodat de capaciteitskost erop wordt aangerekend alsof de invoer ze zelf had gemeten. De maanden die al bewaard zijn blijven zoals ze zijn. Pieken van meer dan 22 maanden geleden tellen alleen mee voor eerdere facturen."
       },
       "edit": {
         "title": "Belgische elektriciteitsprijzen",

@@ -387,7 +387,7 @@
       },
       "load_monthly_peaks": {
         "title": "Load past monthly peaks",
-        "description": "Your meter's monthly peak sensor recorded these peaks for months that have none banked yet:\n\n{peaks}\n\nSubmit to bank them, so the capacity cost is billed on them as if the entry had measured them. The months banked already are kept as they are."
+        "description": "Your meter's monthly peak sensor recorded these peaks for months that have none banked yet:\n\n{peaks}\n\nSubmit to bank them, so the capacity cost is billed on them as if the entry had measured them. The months banked already are kept as they are. Peaks from more than 22 months ago only count for past bills."
       },
       "edit": {
         "title": "Belgian Electricity Prices",

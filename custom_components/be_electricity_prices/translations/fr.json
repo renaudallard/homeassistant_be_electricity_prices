@@ -387,7 +387,7 @@
       },
       "load_monthly_peaks": {
         "title": "Charger les pics mensuels passés",
-        "description": "Le capteur de pic mensuel de votre compteur a enregistré ces pics pour des mois qui n'en ont encore aucun de conservé :\n\n{peaks}\n\nValidez pour les conserver, afin que le coût capacitaire soit facturé sur eux comme si l'entrée les avait mesurés. Les mois déjà conservés restent tels quels."
+        "description": "Le capteur de pic mensuel de votre compteur a enregistré ces pics pour des mois qui n'en ont encore aucun de conservé :\n\n{peaks}\n\nValidez pour les conserver, afin que le coût capacitaire soit facturé sur eux comme si l'entrée les avait mesurés. Les mois déjà conservés restent tels quels. Les pics datant de plus de 22 mois ne comptent que pour les factures antérieures."
       },
       "edit": {
         "title": "Prix de l'électricité en Belgique",

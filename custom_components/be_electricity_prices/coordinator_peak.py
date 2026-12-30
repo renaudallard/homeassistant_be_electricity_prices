@@ -63,10 +63,15 @@ from .snapshot_resolve import analog_meter, analog_replaced_on
 _LOGGER = logging.getLogger(__name__)
 
 # The months one mean takes, the running one included. Each of the eleven
-# closed months inside it needs a mean of its own (#203), so the store keeps
-# twice as many less one.
+# closed months inside it needs a mean of its own (#203), whose windows open 22
+# months back.
 _BILLED_MONTHS: Final = 12
-_KEPT_MONTHS: Final = 2 * _BILLED_MONTHS - 1
+_RECENT_MONTHS: Final = 2 * (_BILLED_MONTHS - 1)
+# How far back an older month is billed on its own mean, as far as the card
+# archive keeps a card (#240). The store keeps the months the oldest of those
+# takes, and the running one.
+_OWN_MEAN_MONTHS: Final = 36
+_KEPT_MONTHS: Final = _OWN_MEAN_MONTHS + _BILLED_MONTHS
 
 
 def _months_before(month: date, months: int) -> date:
@@ -206,9 +211,8 @@ class _PeakMixin:
             if self._peak_month is not None and self._peak_kw > 0.0:
                 self._peak_history[self._peak_month.isoformat()] = self._peak_kw
                 banked = True
-            # Twenty-two completed months plus the running one, the eleven the
-            # running mean takes and the eleven the oldest of those needs for
-            # its own, pruned by DATE rather than by key count. A month that
+            # The completed months _KEPT_MONTHS counts, the eleven the running
+            # mean takes among them, pruned by DATE rather than by key count. A month that
             # banked nothing leaves no key, so counting keys keeps a peak from
             # outside the window alive. The means read their months by date
             # too (``_window_terms``), so a peak kept for an older month's
@@ -357,25 +361,29 @@ class _PeakMixin:
         }
 
     def _billed_peaks_by_month(self) -> dict[str, float]:
-        """The kW each of the eleven closed months before the running one was
-        billed on, keyed by its first day, as Fluvius billed it: the mean at
-        that month's end (#203). Only those have their whole window kept: an
-        older month's reaches into months the store has pruned. The older
-        months and the running one bill on ``_billed_peak_kw``, and so does
-        every month where no mean is taken (fixed mode, an analog meter, a
-        connection billed none): empty there.
+        """The kW the closed months before the running one were billed on, keyed
+        by each one's first day, as Fluvius billed it: the mean at that month's
+        end (#203). A month not in it bills on ``_billed_peak_kw`` with the
+        running one, and so does every month where no mean is taken (fixed
+        mode, an analog meter, a connection billed none): empty there.
 
-        A window that opens before the first month banked holds months Fluvius
-        measured and this entry did not, the year before it was set up or the
-        months before this release kept them. Each counts at today's mean,
-        the best figure held for a month not seen, so a January banked alone
-        is not billed on its own winter peak. A month missing inside the
-        history is left out instead, as Fluvius leaves out a month it could not
-        read; one missing at the oldest month kept cannot be told from one never
-        seen, and counts at today's mean.
+        For the last eleven, a window that opens before the first month banked
+        holds months Fluvius measured and this entry did not, the year before
+        it was set up. Each counts at today's mean, the best figure held for a
+        month not seen, so a January banked alone is not billed on its own
+        winter peak. A month missing inside the history is left out instead, as
+        Fluvius leaves out a month it could not read; one missing at the oldest
+        month their windows take cannot be told from one never seen, and counts
+        at today's mean. A peak older than that is not looked at: it would turn
+        the months never seen after it into a gap, and this year's bill with it.
+
+        An older month, up to ``_OWN_MEAN_MONTHS`` back, takes its own mean only
+        where all twelve of its peaks are held, which is what it was billed on:
+        nothing is estimated for it (#240).
         """
         if not self._measures_peak():
             return {}
+        current = self._running_month()
         # The store's keys are read back unchecked: one that is not a date
         # starts no month.
         banked: list[date] = []
@@ -388,24 +396,27 @@ class _PeakMixin:
         if replaced is not None:
             # The digital meter's months only, which is where its window opens.
             banked = [day for day in banked if day >= replaced.replace(day=1)]
-        if not banked:
-            return {}
-        oldest = min(banked).replace(day=1)
+        recent = _months_before(current, _RECENT_MONTHS)
+        oldest = min((day for day in banked if day >= recent), default=current)
         today_kw = self._household_peak_kw()
-        current = self._running_month()
-        month = max(oldest, _months_before(current, _BILLED_MONTHS - 1))
         peaks: dict[str, float] = {}
-        while month < current:
+        for back in range(_OWN_MEAN_MONTHS, 0, -1):
+            month = _months_before(current, back)
             floor = capacity_floor_kw(month.year)
             terms = [max(kw, floor) for kw in self._window_terms(month)]
-            if terms:
+            unseen = 0
+            if back >= _BILLED_MONTHS:
+                if len(terms) < _BILLED_MONTHS:
+                    continue
+            elif not terms:
+                continue
+            else:
                 first = _months_before(month, _BILLED_MONTHS - 1)
                 if replaced is not None:
                     first = max(first, replaced.replace(day=1))
                 unseen = max(_months_between(first, oldest), 0)
-                mean = (sum(terms) + unseen * today_kw) / (len(terms) + unseen)
-                peaks[month.isoformat()] = billed_peak_for(self.entry.data, mean)
-            month = _months_before(month, -1)
+            mean = (sum(terms) + unseen * today_kw) / (len(terms) + unseen)
+            peaks[month.isoformat()] = billed_peak_for(self.entry.data, mean)
         return peaks
 
     def _billed_peak_kw(self) -> float:

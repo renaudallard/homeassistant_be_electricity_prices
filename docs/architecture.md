@@ -85,7 +85,7 @@ relative to that package directory.
 | `coordinator_issues.py` | `_IssuesMixin`: the Repairs handlers and the shared `_sync_issue` helper they all raise and clear through. A pure reader of coordinator state. |
 | `coordinator_spots.py` | `_SpotsMixin`: ENTSO-E fetching. The live day-ahead curve, the historical spot cache and its week-sized backfill. |
 | `coordinator_profiles.py` | `_ProfilesMixin`: the Synergrid load and production profiles, shared across entries and persisted, and the weighted monthly means they buy, for the entry's own pricing and for the cards a comparison quotes. |
-| `coordinator_peak.py` | `_PeakMixin`: the Flemish capacity peak (`_track_monthly_peak`) and its 12-month history. |
+| `coordinator_peak.py` | `_PeakMixin`: the Flemish capacity peak (`_track_monthly_peak`) and the past months' peaks it keeps. |
 | `peak_statistics.py` | The monthly peaks a DSMR meter recorded before the entry banked any (`recorded_monthly_peaks`), read out of the recorder's statistics where the peak sensor is the meter's own monthly maximum (`is_dsmr_monthly_peak`). |
 | `snapshot_store.py` | The shared cross-entry snapshot cache with its lock, negative-fetch cache and eviction, and the tuple generation counter both caches are gated on. |
 | `snapshot_codec.py` | Snapshot serialization to and from `.storage`, `_SNAPSHOT_SCHEMA_VERSION` and the schema-version gate, and the Store that drops a blob written under an older storage version. |

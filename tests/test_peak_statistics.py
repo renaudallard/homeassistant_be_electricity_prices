@@ -267,14 +267,14 @@ async def test_the_months_with_none_banked_are_banked_once_confirmed(
         await hass.async_block_till_done()
         coord = entry.runtime_data
         running = coord._running_month()
-        month = {n: _months_before(running, n).isoformat() for n in range(1, 24)}
+        month = {n: _months_before(running, n).isoformat() for n in range(1, 49)}
         coord._peak_history = {month[1]: 9.0, month[2]: 7.0}
         recorded = {
             month[1]: 12.0,
             month[2]: 3.0,
             month[3]: 5.5,
             month[4]: 6.25,
-            month[22]: 4.0,
+            month[47]: 4.0,
         }
         with patch(
             "custom_components.be_electricity_prices.coordinator_peak."
@@ -284,13 +284,13 @@ async def test_the_months_with_none_banked_are_banked_once_confirmed(
             result = await _open(hass, entry)
         assert read.await_args is not None
         first, last = read.await_args.args[2:]
-        assert (first.isoformat(), last.isoformat()) == (month[22], month[1])
+        assert (first.isoformat(), last.isoformat()) == (month[47], month[1])
         assert result["type"] == data_entry_flow.FlowResultType.FORM
         assert result["step_id"] == "load_monthly_peaks"
         assert result["description_placeholders"] == {
             "peaks": "\n".join(
                 (
-                    f"- {month[22][:7]}: 4.00 kW",
+                    f"- {month[47][:7]}: 4.00 kW",
                     f"- {month[4][:7]}: 6.25 kW",
                     f"- {month[3][:7]}: 5.50 kW",
                 )
@@ -308,7 +308,7 @@ async def test_the_months_with_none_banked_are_banked_once_confirmed(
         assert result["description_placeholders"] == {"months": "2"}
         await hass.async_block_till_done()
         expected = {
-            month[22]: 4.0,
+            month[47]: 4.0,
             month[4]: 8.0,
             month[3]: 5.5,
             month[2]: 7.0,
@@ -319,8 +319,8 @@ async def test_the_months_with_none_banked_are_banked_once_confirmed(
         stored = hass_storage[f"{DOMAIN}_cache_{entry.entry_id}"]["data"]["peak"]
         assert stored["history"] == expected
 
-        assert await coord.bank_recorded_peaks({month[23]: 3.0}) == 0
-        assert month[23] not in coord._peak_history
+        assert await coord.bank_recorded_peaks({month[48]: 3.0}) == 0
+        assert month[48] not in coord._peak_history
 
         # Every month shown banked since: nothing was added, and it says so.
         with patch(

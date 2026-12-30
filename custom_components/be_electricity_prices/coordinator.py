@@ -511,9 +511,9 @@ class BePricesCoordinator(
         self._quarter_grid_days: set[date] = set()
         self._peak_kw: float = 0.0
         self._peak_month: date | None = None
-        # Completed months' peaks, keyed by their ISO first-of-month, capped at
-        # the 11 most recent. Together with the running _peak_kw they form the
-        # rolling twelve Fluvius averages to bill the capacity tariff.
+        # Completed months' peaks, keyed by their ISO first-of-month, as far
+        # back as coordinator_peak keeps them. The eleven most recent and the
+        # running _peak_kw are the twelve Fluvius averages to bill this month.
         self._peak_history: dict[str, float] = {}
         self._last_error: str = ""
         # Set by async_unload_entry. A slow in-flight tick can resume after

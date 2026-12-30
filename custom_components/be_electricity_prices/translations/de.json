@@ -387,7 +387,7 @@
       },
       "load_monthly_peaks": {
         "title": "Frühere Monatsspitzen laden",
-        "description": "Der Monatsspitzen-Sensor Ihres Zählers hat diese Spitzen für Monate aufgezeichnet, für die noch keine Spitze gespeichert ist:\n\n{peaks}\n\nBestätigen Sie, um sie zu speichern, damit die Kapazitätskosten auf ihnen berechnet werden, als hätte der Eintrag sie selbst gemessen. Die bereits gespeicherten Monate bleiben unverändert."
+        "description": "Der Monatsspitzen-Sensor Ihres Zählers hat diese Spitzen für Monate aufgezeichnet, für die noch keine Spitze gespeichert ist:\n\n{peaks}\n\nBestätigen Sie, um sie zu speichern, damit die Kapazitätskosten auf ihnen berechnet werden, als hätte der Eintrag sie selbst gemessen. Die bereits gespeicherten Monate bleiben unverändert. Spitzen, die älter als 22 Monate sind, zählen nur für frühere Rechnungen."
       },
       "edit": {
         "title": "Belgische Strompreise",

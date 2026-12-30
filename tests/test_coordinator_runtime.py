@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -6994,13 +6994,17 @@ async def test_the_peak_window_is_pruned_by_date_not_by_count(
     counting and dating drop the same key, so putting the count back left
     every test green. A May 2026 rollover with February missing keeps March
     2025 out of a window that starts in June 2025. The store keeps it, for
-    the means of the months before (#203), and drops June 2024, older than
-    any of them takes."""
+    the means of the months before (#203), and June 2022, the first month the
+    oldest of those takes (#240), and drops May 2022."""
     entity_id = "sensor.dsmr_maximum_demand_current_month"
     entry = _flanders_sensor_entry(entity_id)
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    coord._peak_history = {"2024-06-01": 9.0, "2025-03-01": 9.0} | {
+    coord._peak_history = {
+        "2022-05-01": 9.0,
+        "2022-06-01": 9.0,
+        "2025-03-01": 9.0,
+    } | {
         month: 5.0
         for month in (
             "2025-06-01",
@@ -7021,8 +7025,8 @@ async def test_the_peak_window_is_pruned_by_date_not_by_count(
     await coord._track_monthly_peak()
 
     assert "2026-04-01" in coord._peak_history
-    assert "2024-06-01" not in coord._peak_history
-    assert min(coord._peak_history) == "2025-03-01"
+    assert min(coord._peak_history) == "2022-06-01"
+    assert "2025-03-01" in coord._peak_history
     # The ten months banked from June 2025 to April 2026, none at 9 kW.
     assert coord._peak_terms() == [5.0] * 9 + [4.0]
 
@@ -7576,10 +7580,9 @@ async def test_each_closed_month_is_billed_on_its_own_mean(
 ) -> None:
     """#203: Fluvius billed November 2026 on the mean of December 2025 to
     November 2026, each month floored first, not on December's running mean.
-    Only the eleven months before the running one take a mean of their own:
-    an older month's window reaches into months the store has pruned, so it
-    stays on _billed_peak_kw with the running month. A window opening before
-    the first month banked counts each month not seen at today's mean. A key
+    A window opening before the first month banked counts each month not seen
+    at today's mean, for the eleven months before the running one: December
+    2025 is older, and stays on _billed_peak_kw with the running month. A key
     that is not a date starts nothing."""
     freezer.move_to("2026-12-14 12:00:00+01:00")
     entry = _flanders_sensor_entry("sensor.house_power")
@@ -7600,6 +7603,92 @@ async def test_each_closed_month_is_billed_on_its_own_mean(
     assert billed["2026-10-01"] == pytest.approx((sum(floored[:11]) + today_kw) / 12)
     # December's running mean leaves December 2025 out and takes its own peak.
     assert coord._billed_peak_kw() == pytest.approx((sum(floored[1:]) + 4.0) / 12)
+
+
+async def test_a_bill_of_more_than_a_year_ago_has_its_months_own_means(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """#240: the bill_cost action prices bills from years back, and the months
+    before the last eleven were billed on today's mean, the peaks they were
+    billed on pruned. As far back as the card archive keeps a card each has its
+    own where all twelve of its peaks are held, and nothing is estimated where
+    one is not: it stays on today's mean."""
+    freezer.move_to("2026-12-14 12:00:00+01:00")
+    coord = BePricesCoordinator(hass, _flanders_sensor_entry("sensor.house_power"))
+    # 2 kW until 2024, billed the minimum, 5 kW in 2025, 9 kW this year.
+    coord._peak_history = {
+        f"{year}-{month:02d}-01": kw
+        for year, kw in ((2022, 2.0), (2023, 2.0), (2024, 2.0), (2025, 5.0))
+        for month in range(1, 13)
+    } | {f"2026-{month:02d}-01": 9.0 for month in range(1, 12)}
+    coord._peak_month = date(2026, 12, 1)
+    coord._peak_kw = 9.0
+
+    billed = coord._billed_peaks_by_month()
+
+    assert (min(billed), max(billed), len(billed)) == ("2023-12-01", "2026-11-01", 36)
+    assert billed["2024-06-01"] == 2.5
+    assert billed["2025-06-01"] == pytest.approx((6 * 2.5 + 6 * 5.0) / 12)
+    assert billed["2025-12-01"] == 5.0
+    # The oldest window of the last eleven opens 22 months back.
+    assert billed["2026-01-01"] == pytest.approx((11 * 5.0 + 9.0) / 12)
+    assert billed["2026-11-01"] == pytest.approx((5.0 + 11 * 9.0) / 12)
+    # What the store keeps holds the whole window of the oldest of them.
+    coord._peak_month = date(2026, 11, 1)
+    await coord._track_monthly_peak()
+    assert min(coord._peak_history) == "2023-01-01"
+    assert coord._billed_peaks_by_month() == billed
+
+    # One peak missing: the twelve months whose window takes it.
+    del coord._peak_history["2024-06-01"]
+    held = coord._billed_peaks_by_month()
+    gone = {f"2024-{m:02d}-01" for m in range(6, 13)}
+    gone |= {f"2025-{m:02d}-01" for m in range(1, 6)}
+    assert billed.keys() - held.keys() == gone
+    assert held.items() <= billed.items()
+
+
+@pytest.mark.parametrize(
+    ("older", "own"),
+    [
+        # Two months of an earlier try, then none until the entry was set up.
+        (("2024-01", "2024-02"), range(1, 12)),
+        # Eleven months without a peak, and twelve.
+        (("2024-11", "2024-12", "2025-01"), range(1, 12)),
+        (("2024-11", "2024-12"), range(1, 12)),
+        # The first peak the last eleven months look at missing.
+        (("2024-12", "2025-01"), range(3, 12)),
+        # None banked since.
+        (("2024-11", "2024-12", "2025-01"), ()),
+    ],
+)
+async def test_a_peak_of_years_ago_does_not_move_this_years_bill(
+    hass: HomeAssistant, freezer: Any, older: tuple[str, ...], own: Iterable[int]
+) -> None:
+    """The store kept 22 closed months, and an older peak loaded from the
+    meter's statistics turned the months never seen after it into a gap, which
+    a mean leaves out: January was billed on its own winter peak, and the year
+    43 EUR more."""
+    freezer.move_to("2026-12-14 12:00:00+01:00")
+    kws = (8.0, 7.0, 5.0, 3.5, 3.0, 3.0, 3.0, 3.0, 3.5, 4.0, 4.5)
+    measured = {f"2026-{m:02d}-01": kws[m - 1] for m in own}
+
+    def billed(history: dict[str, float]) -> dict[str, float]:
+        coord = BePricesCoordinator(hass, _flanders_sensor_entry("sensor.house_power"))
+        coord._peak_history = history
+        coord._peak_month = date(2026, 12, 1)
+        # Below the mean of the others, which it stays out of until it closes.
+        coord._peak_kw = 3.0
+        return coord._billed_peaks_by_month()
+
+    alone = billed(measured)
+    assert billed({f"{month}-01": 6.0 for month in older} | measured) == alone
+    if measured:
+        today_kw = sum(measured.values()) / len(measured)
+        first = min(measured)
+        assert alone[first] == pytest.approx((measured[first] + 11 * today_kw) / 12)
+    # One peak, 22 months back: only January 2026's window of this year holds it.
+    assert billed({"2025-02-01": 6.0}) == {"2026-01-01": 6.0}
 
 
 async def test_the_tick_bills_each_closed_month_on_its_own_peak(

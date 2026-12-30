@@ -2081,11 +2081,12 @@ billed_peak_kw = mean(max(monthly_peak, VREG_CAPACITY_FLOOR_KW) for the last 12)
 ```
 
 `_track_monthly_peak` keeps the running month in `_peak_kw` and banks it into
-`_peak_history` when the local 1st rolls over, keeping the twenty-two most
-recent completed months: the running mean takes the eleven newest, and the
-running one once its peak so far reaches their mean (`_peak_window`), and each of
-those eleven closed months is billed on the mean of its own twelve
-(`_billed_peaks_by_month`, #203). A month whose peak is still
+`_peak_history` when the local 1st rolls over, keeping the 47 most recent
+completed months: the running mean takes the eleven newest, and the running one
+once its peak so far reaches their mean (`_peak_window`), and each of those eleven
+closed months is billed on the mean of its own twelve
+(`_billed_peaks_by_month`, #203), an older one, up to 36 back, where all twelve of
+its peaks are held (#240). A month whose peak is still
 `0.0` is not banked: that means no reading was ever collected (fresh entry, or
 HA down throughout), which is not a measured zero and must not drag the mean
 down. The history is persisted alongside the peak and is absent on blobs written
@@ -2115,8 +2116,9 @@ no outer clamp is needed; the customer-facing FAQ describes that consequence
 (`een minimumbijdrage ... die overeenkomt met een gemiddelde maandpiek 2,5 kW`)
 rather than the mechanism.
 
-A month the integration never measured is simply left out of the mean rather
-than banked as a zero. That matches the regulator: Fluvius estimates a missing
+A month the integration never measured is left out of the running mean rather than
+banked as a zero (a closed month's own mean counts one from before the history
+began at today's mean, `_billed_peaks_by_month`). That matches the regulator: Fluvius estimates a missing
 month as the mean of the validated ones, and inserting a set's own mean into it
 leaves the mean unchanged.
 

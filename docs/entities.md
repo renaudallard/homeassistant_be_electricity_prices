@@ -587,7 +587,8 @@ On every other regime they do add up as long as nothing the year prices again
 on every tick has moved: the year bills each closed month's Flemish capacity
 charge of the last eleven on the mean at that month's end
 (`_billed_peaks_by_month`), a month its window holds and the history never
-banked counted at today's mean, but an older month on today's mean
+banked counted at today's mean, but an older month whose twelve peaks are
+not all held on today's mean
 (`_ytd_capacity`); it reads a volume tier off today's yearly
 volume, and prices a month no card was kept for on the card in hand.
 
@@ -723,7 +724,7 @@ the meter's quarter-hour peak for it; an instantaneous power sensor gives a
 spike there, which overstates the peak, so it is not offered.
 
 `recorded_peaks` (`coordinator_peak.py`) reads the hourly maxima in kW of the
-22 closed months `_peak_history` keeps, none before the month the analog meter
+47 closed months `_peak_history` keeps, none before the month the analog meter
 was replaced in, through `recorded_monthly_peaks` (`peak_statistics.py`), and
 keeps the months with no banked peak. Each month takes its last hour, not its
 highest: the recorder starts each period on the last state it holds and,
