@@ -390,9 +390,9 @@ async def test_a_listed_years_sheet_that_does_not_read_is_warned_of(
     }
 
     def warned() -> list[str]:
-        messages = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        own = [r for r in caplog.records if r.name == fluvius.__name__]
         caplog.clear()
-        return messages
+        return [r.getMessage() for r in own if r.levelname == "WARNING"]
 
     assert await fluvius.ensure_tariff_sheet(session, 2027) is None
     assert 2027 in fluvius._failed_at

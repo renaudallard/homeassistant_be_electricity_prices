@@ -445,9 +445,8 @@ async def test_a_listing_that_names_no_document_is_logged(
     for _ in range(2):
         await cwape.ensure_network(session, 2026, DSO_ORES)
     assert session.asked == [cwape._LISTING_URL]
-    assert [record.getMessage() for record in caplog.records] == [
-        "CWaPE document listing could not be read: it lists no document"
-    ]
+    own = [r.getMessage() for r in caplog.records if r.name == cwape.__name__]
+    assert own == ["CWaPE document listing could not be read: it lists no document"]
     # The live check and the card archive are told too, rather than handed a
     # listing with nothing in it.
     with pytest.raises(ValueError, match="it lists no document"):
@@ -508,10 +507,10 @@ async def test_a_listing_whose_grids_are_named_another_way_is_warned_of(
 
     async def lines(year: int = 2027) -> list[str]:
         """What a tick says of the listing, not of the files this session
-        does not hold."""
+        does not hold, nor what asyncio says of the clock moved."""
         caplog.clear()
         await cwape.ensure_network(session, year, DSO_ORES)
-        said = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        said = [r.getMessage() for r in caplog.records if r.name == cwape.__name__]
         return [message for message in said if "could not be read" not in message]
 
     first = await lines()
@@ -538,7 +537,7 @@ async def test_a_grid_held_and_listed_no_more_is_not_warned_of(
     caplog.clear()
     await cwape.ensure_network(session, 2026, DSO_ORES)
     assert session.asked == [cwape._LISTING_URL]
-    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    assert not [r for r in caplog.records if r.name == cwape.__name__]
 
 
 def test_the_listing_is_parsed_off_the_event_loop() -> None:
