@@ -6044,14 +6044,14 @@ def test_a_product_found_without_the_listing_is_not_reported_gone() -> None:
     lc.CHECKS.clear()
 
 
-def test_the_be_motion_pair_ecofix_never_linked_is_not_reported_gone() -> None:
-    """Its tariff-card page links four cards of the six it publishes. One of
-    the four leaving it still is news, and one of the pair turning up is not a
-    new product."""
+def test_the_products_ecofix_never_linked_are_not_reported_gone() -> None:
+    """Its tariff-card page links four cards of the eight it publishes. One of
+    the four leaving it still is news, and one of the others turning up is not
+    a new product."""
     from custom_components.be_electricity_prices.providers import ecofix
 
     listed = {c.contract_id for c in ecofix._CONTRACTS if c.listed}
-    assert len(listed) == 4 and len(ecofix._CONTRACTS) == 6
+    assert len(listed) == 4 and len(ecofix._CONTRACTS) == 8
 
     def _rows(found: set[str]) -> list[tuple[bool, str]]:
         async def _discover(_session: Any) -> set[str]:

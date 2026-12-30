@@ -8543,8 +8543,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # myDrive, withdrawn on 1 December 2026, comes out of each region's
         # static cell, and Impact, withdrawn the same day, out of Wallonia's.
         # Engie Empty House, sold where nobody is domiciled, comes out of each
-        # region's residential static cell for a household that is.
-        ("flanders", "static", False): 60,
+        # region's residential static cell for a household that is. Ecofix's
+        # Be Flexy and Be Flexy+ add two in Flanders and Wallonia, beside Flexy.
+        ("flanders", "static", False): 62,
         ("flanders", "static", True): 26,
         # 26 before EnergyVision's tiered range: GS1800V, GSVI3 and GSLP all
         # settle on a monthly index once their tranche is spent, so they land
@@ -8578,7 +8579,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # region's residential slot cell, at the 12,8 s its cards already cost.
         ("flanders", "slot", False): 4,
         ("flanders", "slot", True): 1,
-        ("wallonia", "static", False): 48,
+        ("wallonia", "static", False): 50,
         ("wallonia", "static", True): 26,
         # 13 before EnergyVision's 1.800 kWh contract gained Wallonia, on
         # the French publication of the same card. Monthly-indexed, so the

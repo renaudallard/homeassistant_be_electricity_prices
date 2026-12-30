@@ -29,7 +29,7 @@ Ecofix publishes residential electricity tariff cards at stable URLs:
 
     https://portal.ecofixgp.be/docs/prices/current/EL_Ecofix_<PRODUCT>_NL.pdf
 
-Six products are sold today:
+Eight products are sold today:
 
   - Motion         : dynamic, 15-min Belpex-indexed, phone customer service.
   - Motion Online  : dynamic, 15-min Belpex-indexed, online-only.
@@ -37,6 +37,8 @@ Six products are sold today:
   - Flexy Online   : variable, online-only, with its own coefficients and fee.
   - Be Motion      : Motion on a three-year contract, dearer.
   - Be Motion+     : Be Motion at a higher price, none printed for Ecofix Digi.
+  - Be Flexy       : Flexy on a three-year contract, dearer.
+  - Be Flexy+      : Be Flexy at a higher price, none printed for Ecofix Digi.
 
 Cards cover Flanders + Wallonia in one PDF (no Brussels rows). The same DSO
 and tax overlay is repeated across the monthly cards; only the energy
@@ -144,6 +146,16 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Ecofix Be Motion+",
         "dynamic",
         "Be_Motion+",
+        listed=False,
+    ),
+    _ContractDef(
+        "ecofix_be_flexy", "Ecofix Be Flexy", "variable", "Be_Flexy", listed=False
+    ),
+    _ContractDef(
+        "ecofix_be_flexy_plus",
+        "Ecofix Be Flexy+",
+        "variable",
+        "Be_Flexy+",
         listed=False,
     ),
 )
@@ -476,9 +488,10 @@ def _digi_per_year(text: str) -> float:
 
     It is no option: Ecofix states it is contained in every Motion and Flexy
     contract ("standaard vervat in onze Flexy- en Motion-contracten"), on top
-    of the yearly fee. Be Motion+'s box names neither a unit nor an amount,
-    and nothing is billed for it. A box naming the unit without an amount, or an amount
-    without the unit, is refused, since either would bill nothing.
+    of the yearly fee. The box of Be Motion+ and Be Flexy+ names neither a
+    unit nor an amount, and nothing is billed for it. A box naming the unit
+    without an amount, or an amount without the unit, is refused, since either
+    would bill nothing.
     """
     box = _DIGI_BOX_RE.search(text)
     if box is None:

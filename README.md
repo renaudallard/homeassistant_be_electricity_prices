@@ -109,7 +109,7 @@ Each of these has a section of its own further down; this is the scan.
 | **DATS 24** | *withdrawn on 2026-08-01, marked † in the picker for the households EnergyVision took over on 2026-09-01 on the same contract and tariff:* Elektriciteit Groen Variabel *(BE_spotRLP-indexed monthly, the feed-in on BE_spotSPP in Flanders; priced on the formulas of the card the household signed, set as the tariff card month (DATS 24's order confirmation names it as Versie MM/YYYY), from April 2023 to July 2026, or with no signing month on the last card, July 2026's, each re-indexed on the month billed with an ENTSO-E key or the keyless setting, while without either every month after July 2026 bills the July card's printed rate and every earlier one its own card's, an index a month behind; a contract start date is the day DATS 24 began supplying, not 2026-09-01, the day EnergyVision took over, which would bill every month before September 2026 on its own card instead (in 2026 their feed-in factors run from 0,0665 to 0,0766 against the 0,068 of a December 2025 card); EnergyVision publishes no card for these contracts, so a change it made to the formula would not be seen; the one-off 50 EUR korting the cards of August 2024 to June 2025 and September 2025 to July 2026 print is taken off the bill at the first anniversary of the contract start date, off the card signed and never off the last card standing in for a month with no card of its own, and from a September 2025 signing on that anniversary falls after the transfer, where EnergyVision settles it on the same contract)* | Flanders + Wallonia · [`dats24.py`](./custom_components/be_electricity_prices/providers/dats24.py) · [notes](./docs/providers/dats24.md)
 | **Dots Energy** | Dots Dynamic *(quarter-hourly EPEX SPOT BE)* · Dots Dynamic Insights *(the same index, with a P1 dongle and an app; its balancing contribution is billed at the bound the card prints, folded into both the energy and the feed-in formula)* · both for a digital meter read per quarter hour; the Dynamic Green option is billed to a household that took it (setup step 7), the dongle and the Energiedelen fee are not modelled | Flanders only · [`dots.py`](./custom_components/be_electricity_prices/providers/dots.py) · [notes](./docs/providers/dots.md)
 | **EBEM** | Groen Variabel (BelpexRLP0 monthly, mono / bi / excl. night) · Groen B@sic+ (BelpexRLP0 monthly, single rate, online-only) · Groen Dyn@mic (Belpex 15-min, SMR3) | Flanders only · [`ebem.py`](./custom_components/be_electricity_prices/providers/ebem.py) · [notes](./docs/providers/ebem.md)
-| **Ecofix** ⚠️ *(cards are page images since August 2026, read in CI)* | Motion (quarter-hourly Belpex 15M) · Motion Online (same index, own coefficients and a 10 €/yr standing charge, online-only) · Flexy (BELPEX-RLP-M monthly variable) · Flexy Online (same index, own coefficients and the same 10 €/yr charge, online-only) · Be Motion and Be Motion+ (quarter-hourly Belpex 15M, three-year contract) | Flanders + Wallonia · [`ecofix.py`](./custom_components/be_electricity_prices/providers/ecofix.py) · [notes](./docs/providers/ecofix.md) · **see the note below the table**
+| **Ecofix** ⚠️ *(cards are page images since August 2026, read in CI)* | Motion (quarter-hourly Belpex 15M) · Motion Online (same index, own coefficients and a 10 €/yr standing charge, online-only) · Flexy (BELPEX-RLP-M monthly variable) · Flexy Online (same index, own coefficients and the same 10 €/yr charge, online-only) · Be Motion and Be Motion+ (quarter-hourly Belpex 15M, three-year contract) · Be Flexy and Be Flexy+ (BELPEX-RLP-M monthly variable, three-year contract) | Flanders + Wallonia · [`ecofix.py`](./custom_components/be_electricity_prices/providers/ecofix.py) · [notes](./docs/providers/ecofix.md) · **see the note below the table**
 | **Ecopower** | Groene Burgerstroom (50% fixed + 50% Belpex DA, indexed monthly) · Dynamische Burgerstroom *(quarter-hourly EPEX DA)* | Flanders cooperative, Flanders only · [`ecopower.py`](./custom_components/be_electricity_prices/providers/ecopower.py) · [notes](./docs/providers/ecopower.md)
 | **Elegant** | Flex *(open-ended)* · ComfortFlex *(one year)*, both indexed monthly on EPEXDAMREK, the plain Belpex mean, mono / bi / excl. night · Zeker & Vast *(fixed for a year)* · the feed-in credit of all three is indexed monthly on EPEXDAMSPP, the SPP-weighted Belpex mean · a closed month settles on the indices Elegant publishes for it at elegant.be/indexatie, energy and feed-in, back to November 2025 | Flanders only · [`elegant.py`](./custom_components/be_electricity_prices/providers/elegant.py) · [notes](./docs/providers/elegant.md)
 | **Eneco** | Zon & Wind Fix One · Zon & Wind Flex · Zon & Wind Flex One · Zon & Wind Dynamisch · *withdrawn on 2026-10-30, marked † in the picker for households still on it:* Zon & Wind Vast | Flanders + Wallonia (Dynamisch since its October 2026 card) · [`eneco.py`](./custom_components/be_electricity_prices/providers/eneco.py) · [notes](./docs/providers/eneco.md)
@@ -193,10 +193,10 @@ leaving the excise out or billing the household rate would both be wrong.
 > only your own contract is priced, on the month before's. A price you might
 > act on should never hide that it was read off a picture.
 >
-> **Ecofix Digi is billed on Motion, Flexy and Be Motion.** Their cards charge
-> 5,99 € a month for it beside the yearly fee, 71,88 € a year, and Ecofix puts it
-> in every such contract. The Online contracts do without it, and Be Motion+'s
-> card prints no price for it.
+> **Ecofix Digi is billed on Motion, Flexy, Be Motion and Be Flexy.** Their
+> cards charge 5,99 € a month for it beside the yearly fee, 71,88 € a year, and
+> Ecofix puts it in every such contract. The Online contracts do without it, and
+> the cards of Be Motion+ and Be Flexy+ print no price for it.
 >
 > **Check the taxes against your own card.** The energy formula and the
 > yearly fee survive as live text and are read exactly, and the DSO tables
@@ -824,7 +824,7 @@ dropped rather than billed on the new card.
    contract whose energy is indexed on the delivery month's mean and whose
    card prints an earlier month's figure, on any solar regime — Aspiravi Eco Plus
    Flex, Belvus Flex Online and Smart Plus, Cociter Variable and Trihoraire,
-   Ecofix Flexy and Flexy Online, Ecopower Groene Burgerstroom,
+   Ecofix Flexy, Flexy Online, Be Flexy and Be Flexy+, Ecopower Groene Burgerstroom,
    Elegant Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex,
    OCTA+ Smart Variable, Boost Flex, Eco Boost Flex, Basic Online and the
    withdrawn Flux and Eco Flux, Eneco Flex and Flex One, EBEM
@@ -1021,11 +1021,11 @@ It is optional everywhere else, but two features use it when present: an
 injection tariff that is itself index-linked — the hourly-spot shape
 (Cociter Variable and Variable Trihoraire, every Bolt fixed card, and a Bolt
 variable card billed per quarter-hour) and the monthly-mean shape (energie.be Vast on Belpex_SPP, and most
-other static cards), 92 contracts across 18 suppliers between them, and the
+other static cards), 94 contracts across 18 suppliers between them, and the
 re-price of a month-indexed contract on the delivery month's own mean, cohort
 or not, for which the flow offers the key on every solar regime (Aspiravi
 Eco Plus Flex, Belvus Flex Online and Smart Plus, Cociter Variable and
-Trihoraire, Ecofix Flexy and Flexy Online, Ecopower Groene Burgerstroom,
+Trihoraire, Ecofix Flexy, Flexy Online, Be Flexy and Be Flexy+, Ecopower Groene Burgerstroom,
 Elegant Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex, OCTA+ Smart Variable, Boost Flex, Eco Boost
 Flex, Basic Online and the withdrawn Flux and Eco Flux, Eneco Flex and Flex
 One, EBEM Groen Variabel and B@sic+, the withdrawn DATS 24 Groen Variabel,

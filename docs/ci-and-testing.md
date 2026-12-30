@@ -1206,7 +1206,7 @@ listing left out Zen Fixed, Dynamic and the SME pair on 1 November 2026 while th
 published, and the row reported all four. Such a name stays registered, so the
 listing showing it again is not new either
 (`test_a_product_found_without_the_listing_is_not_reported_gone`). Ecofix's page never linked
-Be Motion and Be Motion+, whose cards its portal serves.
+the Be Motion and Be Flexy pairs, whose cards its portal serves.
 
 ### Exit codes and the two report side-channels
 

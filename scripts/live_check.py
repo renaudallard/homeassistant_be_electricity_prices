@@ -2840,7 +2840,7 @@ _CATALOG_OFF_LISTING: dict[str, Callable[[types.ModuleType], set[str]]] = {
             if c.withdrawn is None and not c.professional and not c.last_card
         }
     ),
-    # Be Motion and Be Motion+, which its tariff-card page never linked.
+    # The Be Motion and Be Flexy pairs, which its tariff-card page never linked.
     "ecofix": lambda m: {c.contract_id for c in m._CONTRACTS if not c.listed},
 }
 
@@ -5527,9 +5527,11 @@ _INJECTION_SHAPE: dict[str, str] = {
     # Flexy Online prints the same injection formula and the same indicative
     # as Flexy, so it is pinned beside it: left to the default its flag would
     # go unchecked, since spot_indexed_injection alone derives the weaker
-    # "spot" shape.
+    # "spot" shape. So do Be Flexy and Be Flexy+.
     "ecofix_flexy": "spp",
     "ecofix_flexy_online": "spp",
+    "ecofix_be_flexy": "spp",
+    "ecofix_be_flexy_plus": "spp",
     # Every Bolt card prints the quarter-hourly Belpex formula beside its
     # illustrative figure and says the billing multiplies each quarter by that
     # quarter's own index, whichever settlement the consumption side is on.
@@ -7392,8 +7394,8 @@ BYTES_WARN_THRESHOLD = 5_000_000
 #     December 2026. Allow 50 MB.
 #   * engie: ~5.4 MB (sitemap discovery + ~24 region PDFs). Allow 8 MB
 #     so we don't fire on a slow day.
-#   * ecofix: 20.3 MB (6 contracts x 2 regions, no per-PDF cache), measured
-#     2026-12-30 at the 1.46-1.89 MB the rasterized cards weigh. Allow 25 MB.
+#   * ecofix: 27.9 MB (8 contracts x 2 regions, no per-PDF cache), measured
+#     2026-12-30 at the 1.46-1.89 MB the rasterized cards weigh. Allow 35 MB.
 #     Latency stays on the 90 s default deliberately: the same pass takes
 #     about a second from a residential line, and Ecofix has never been one
 #     of the runner-slow hosts, so there is no measurement that would justify
@@ -7432,7 +7434,7 @@ _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     "bolt": 100_000_000,
     "totalenergies": 50_000_000,
     "engie": 16_000_000,
-    "ecofix": 25_000_000,
+    "ecofix": 35_000_000,
     "mega": 14_000_000,
     "octaplus": 40_000_000,
     "frank": 30_000_000,

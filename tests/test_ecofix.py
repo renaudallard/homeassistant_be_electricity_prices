@@ -101,6 +101,8 @@ def test_ecofix_is_registered() -> None:
         "ecofix_flexy_online",
         "ecofix_be_motion",
         "ecofix_be_motion_plus",
+        "ecofix_be_flexy",
+        "ecofix_be_flexy_plus",
     }
     # Brussels is not on any current Ecofix card; the registry must
     # advertise Flanders + Wallonia only so config-flow doesn't offer
@@ -374,10 +376,52 @@ def test_be_motion_plus_prints_no_price_for_digi_in_its_own_text() -> None:
     assert snap.publication_label == "2026-05"
 
 
-async def test_a_plus_in_the_name_reaches_the_portal_as_it_is_filed(
-    socket_enabled: None, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("region", ["flanders", "wallonia"])
+@pytest.mark.parametrize(
+    ("contract", "fee", "factor", "current"),
+    [
+        # 65,00 a year and Ecofix Digi, (BELPEX-RLP-M * 0,1150) + 3,5000.
+        ("ecofix_be_flexy", 136.88, 1.219, 0.3268),
+        # No price for Digi, (BELPEX-RLP-M * 0,1300) + 3,5000.
+        ("ecofix_be_flexy_plus", 65.0, 1.378, 0.3646),
+    ],
+)
+def test_be_flexy_reads_off_the_archive_s_reading_of_its_card(
+    contract: str, fee: float, factor: float, current: float, region: str
 ) -> None:
-    """The card is filed under a name with a plus in it, which a form or a
+    text = (FIXTURES / f"archive_text_{contract}_2026-12.txt").read_text("utf-8")
+    snap = parse_snapshot(contract, text, region)
+    assert isinstance(snap.energy, VariableRates)
+    assert snap.energy.yearly_fixed_fee == pytest.approx(fee)
+    assert snap.energy.current == pytest.approx(current)
+    assert snap.energy.formula_factor == pytest.approx(factor)
+    assert snap.energy.formula_base == pytest.approx(0.0371)
+    assert snap.injection is not None
+    assert snap.injection.current == pytest.approx(0.1989)
+    assert snap.injection.factor == pytest.approx(0.884)
+    assert snap.injection.base == pytest.approx(-0.005)
+    assert snap.injection.spp_indexed
+    assert snap.publication_label == "2026-12"
+    assert set(snap.dsos) == set(ecofix._areas(region))
+    renewables = (snap.taxes.flanders_renewables, snap.taxes.wallonia_renewables)
+    assert renewables == pytest.approx(
+        (0.016, 0.0) if region == "flanders" else (0.0, 0.0305)
+    )
+
+
+@pytest.mark.parametrize(
+    ("contract", "name"),
+    [
+        ("ecofix_be_motion", "Be_Motion"),
+        ("ecofix_be_motion_plus", "Be_Motion+"),
+        ("ecofix_be_flexy", "Be_Flexy"),
+        ("ecofix_be_flexy_plus", "Be_Flexy+"),
+    ],
+)
+async def test_a_plus_in_the_name_reaches_the_portal_as_it_is_filed(
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch, contract: str, name: str
+) -> None:
+    """Two cards are filed under a name with a plus in it, which a form or a
     query string would have read as a space."""
     # The local test server speaks plain http, on the loopback.
     monkeypatch.setattr(_pdf, "_refusal", lambda _url, _hosts=None: None)
@@ -391,9 +435,9 @@ async def test_a_plus_in_the_name_reaches_the_portal_as_it_is_filed(
     app.router.add_get("/{name:.*}", answer)
     async with TestServer(app) as server, ClientSession() as session:
         monkeypatch.setattr(ecofix, "_BASE_URL", str(server.make_url("/current")))
-        key = await ecofix.probe(session, "ecofix_be_motion_plus", "flanders")
+        key = await ecofix.probe(session, contract, "flanders")
     assert key is not None and "december" in key
-    assert asked == ["/current/EL_Ecofix_Be_Motion+_NL.pdf"]
+    assert asked == [f"/current/EL_Ecofix_{name}_NL.pdf"]
 
 
 # ---- Flexy (variable, RLP-M monthly) ----------------------------------------
