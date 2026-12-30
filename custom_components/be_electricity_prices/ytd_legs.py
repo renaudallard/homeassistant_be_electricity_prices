@@ -312,6 +312,7 @@ async def _ytd_capacity(
     cached_only: bool = False,
     snapshot_raw: SupplierSnapshot | None = None,
     monthly_peaks: Mapping[str, float] | None = None,
+    breakdown: dict[str, float] | None = None,
 ) -> float:
     """Sum the Flemish capacity charge across YTD, reading each month's
     archived DSO overlay so a VREG indexation landing mid-year is honoured
@@ -342,6 +343,9 @@ async def _ytd_capacity(
     The days before a recorded replacement of an analog meter are billed the
     minimum instead (``billed_peak_on``), and ``billed_peak_kw`` is then the
     new meter's mean, counted from the day the box was unticked.
+
+    ``breakdown`` is given the kW the days were billed on, their mean, as
+    ``billed_peak_kw``: a past month's own (#240), not the current one.
     """
     if entry.data.get(CONF_REGION) != REGION_FLANDERS:
         return 0.0
@@ -349,7 +353,8 @@ async def _ytd_capacity(
     if dso is None:
         return 0.0
 
-    total = 0.0
+    total = kw_days = 0.0
+    days = 0
     async for snap_m, first, _, days_in_ytd in _walk_ytd_months(
         hass,
         session,
@@ -365,13 +370,18 @@ async def _ytd_capacity(
         peak = billed_peak_kw
         if monthly_peaks:
             peak = monthly_peaks.get(first.replace(day=1).isoformat(), peak)
+        peak = billed_peak_on(entry.data, peak, first)
         annual = _capped_capacity_year_eur(
             snap_m.dsos.get(dso),
             entry,
-            billed_peak_on(entry.data, peak, first),
+            peak,
             meter,
             snap_m.taxes.vat_rate,
             first.year,
         )
         total += annual * days_in_ytd / days_in_year(first.year)
+        kw_days += peak * days_in_ytd
+        days += days_in_ytd
+    if breakdown is not None and days:
+        breakdown["billed_peak_kw"] = kw_days / days
     return total

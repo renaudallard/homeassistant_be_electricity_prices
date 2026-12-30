@@ -484,6 +484,14 @@ async def _compute_current_year_cost(
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
     )
+    # The breakdown when the caller asked for one, a throwaway otherwise. Every
+    # figure written into it is a sum already computed, so filling one nobody
+    # reads costs nothing, and it means the credit's cap can read the window's
+    # consumption on every path instead of only on the ones being diagnosed.
+    stats: dict[str, float] = breakdown if breakdown is not None else {}
+    # What a window with no day of the charge reports, a night circuit's 0.0
+    # among them: the leg puts the mean its days were billed on over it.
+    stats["billed_peak_kw"] = billed_peak_kw
     capacity_ytd = await _ytd_capacity(
         hass,
         session,
@@ -498,13 +506,9 @@ async def _compute_current_year_cost(
         cached_only=cached_only,
         snapshot_raw=snapshot_raw,
         monthly_peaks=monthly_peaks,
+        breakdown=stats,
     )
     fees = static_fees.total + prosumer_ytd + capacity_ytd
-    # The breakdown when the caller asked for one, a throwaway otherwise. Every
-    # figure written into it is a sum already computed, so filling one nobody
-    # reads costs nothing, and it means the credit's cap can read the window's
-    # consumption on every path instead of only on the ones being diagnosed.
-    stats: dict[str, float] = breakdown if breakdown is not None else {}
     # Reported on every contract kind, not just the static path: the fees
     # floor is what a low bill rests on whichever way energy is priced.
     stats["fees_ytd_eur"] = fees
@@ -519,7 +523,6 @@ async def _compute_current_year_cost(
     stats["capacity_ytd_eur"] = capacity_ytd
     stats["prosumer_ytd_eur"] = prosumer_ytd
     stats["standing_charges_ytd_eur"] = static_fees.total
-    stats["billed_peak_kw"] = billed_peak_kw
 
     def _bill(energy: float) -> float:
         """The window's bill: energy plus fees, less any welcome credit.

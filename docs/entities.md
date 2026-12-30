@@ -352,8 +352,9 @@ the diagnostic fields behind `current_year_cost`, every attribute the
 projections publish, and `capacity_cost`'s `monthly_peaks_kw`. All of them are re-emitted on each tick and none is
 queried as history, so keeping them out of state-attribute storage stops
 long-term-database bloat. The one diagnostic key left recorded is
-`billed_peak_kw`, which the capacity sensor publishes as history and which
-moves only when a peak does. Add new attribute names here as they are added to
+`billed_peak_kw`, which the capacity sensor publishes as history: it moves when
+a peak does, and once a day on `current_year_cost`, where it is the mean of what
+the running contract's days of the year were billed on. Add new attribute names here as they are added to
 a sensor: the set is the only thing preventing them being recorded, and
 `test_the_diagnostic_breakdowns_are_not_recorded` reads the breakdown keys off
 the source, so one added to the year-to-date walk or the projection without an

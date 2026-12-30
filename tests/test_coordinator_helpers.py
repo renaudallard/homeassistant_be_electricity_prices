@@ -13692,6 +13692,7 @@ async def test_ytd_capacity_bills_each_month_on_its_own_peak(
     from custom_components.be_electricity_prices.ytd_legs import _ytd_capacity
 
     snap = _capacity_snapshot()
+    said: dict[str, float] = {}
 
     async def _fake_walk(*_a: Any, **_k: Any):
         yield snap, date(2026, 11, 1), 30, 30
@@ -13713,8 +13714,11 @@ async def test_ytd_capacity_bills_each_month_on_its_own_peak(
             4.0,
             window_start=date(2026, 11, 1),
             monthly_peaks={"2026-10-01": 9.0, "2026-11-01": 3.2},
+            breakdown=said,
         )
     assert total == pytest.approx(52.37 * (3.2 * 30 + 4.0 * 14) / 365)
+    # And says what they were billed on, not the current mean alone (#240).
+    assert said == {"billed_peak_kw": pytest.approx((3.2 * 30 + 4.0 * 14) / 44)}
 
 
 def test_manual_signing_rate_blank_fields_keep_the_current_card() -> None:

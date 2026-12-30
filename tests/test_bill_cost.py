@@ -205,6 +205,66 @@ async def test_a_flemish_bill_takes_each_months_own_peak(
     assert seen == [peaks if flemish else None]
 
 
+async def test_a_past_bill_names_the_peak_it_was_billed_on(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """#240: every period asked for answered today's mean as its peak, though
+    the capacity charge beside it was billed on the month's own. A month older
+    than the last eleven closed is billed on today's mean, and says that."""
+    freezer.move_to("2026-02-10 12:00:00+01:00")
+    entry = await _entry(
+        hass,
+        region="flanders",
+        dso="fluvius_antwerpen",
+        solar_regime="none",
+        capacity_mode="sensor",
+    )
+    snap = make_snapshot(
+        energy=FixedRates(single=0.30),
+        dsos={
+            "fluvius_antwerpen": DsoOverlay(
+                distribution_single=0.05, transport=0.0, capacity_eur_per_kw_year=52.0
+            )
+        },
+    )
+    coordinator = entry.runtime_data
+    coordinator._set_snapshot(snap)
+    # 3 kW from April 2024, 9 kW since 2025.
+    coordinator._peak_history = {
+        f"{year}-{month:02d}-01": kw
+        for year, kw in ((2024, 3.0), (2025, 9.0))
+        for month in range(4 if year == 2024 else 1, 13)
+    } | {"2026-01-01": 9.0}
+    coordinator._peak_month = date(2026, 2, 1)
+    coordinator._peak_kw = 9.0
+    assert coordinator._billed_peak_kw() == 9.0
+    with (
+        _offline({}),
+        patch.object(bill_check, "month_card", AsyncMock(return_value=snap)),
+    ):
+        for start, end, kw in (
+            ("2025-03-01", "2025-03-31", 4.5),
+            ("2025-04-01", "2025-04-30", 5.0),
+            ("2025-03-01", "2025-04-30", (31 * 4.5 + 30 * 5.0) / 61),
+            ("2026-01-01", "2026-01-31", 9.0),
+            ("2024-12-01", "2024-12-31", 9.0),
+        ):
+            got = await _cost(hass, entry.entry_id, start, end)
+            said = got["breakdown"]
+            assert said["billed_peak_kw"] == pytest.approx(kw, abs=1e-4), start
+            assert said["capacity_ytd_eur"] == pytest.approx(
+                52.0
+                * sum(
+                    kw / (366 if day.year == 2024 else 365)
+                    for day in (
+                        date.fromisoformat(start) + timedelta(days=n)
+                        for n in range(got["days"])
+                    )
+                ),
+                abs=0.02,
+            ), start
+
+
 async def test_a_bill_across_new_year_nets_once(
     hass: HomeAssistant, hass_admin_user: Any, freezer: Any
 ) -> None:

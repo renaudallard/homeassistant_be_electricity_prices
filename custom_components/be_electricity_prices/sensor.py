@@ -508,8 +508,8 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
     # The current_year_cost and current_month_cost breakdown (kWh, raw energy,
     # fees, the components, the credit, the coverage counts) climbs every tick
     # as well, so keep it out of the recorder too; only the billed peak stays,
-    # because the capacity sensor publishes it as history and it moves only
-    # when a peak does.
+    # because the capacity sensor publishes it as history. It moves when a peak
+    # does, and once a day on current_year_cost, whose days it is the mean of.
     _unrecorded_attributes = frozenset(
         {
             "today",
