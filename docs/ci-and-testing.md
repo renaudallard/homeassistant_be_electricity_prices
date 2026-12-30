@@ -1205,7 +1205,8 @@ card's name, and asks for a residential product with a `last_card` under that na
 listing left out Zen Fixed, Dynamic and the SME pair on 1 November 2026 while their cards were
 published, and the row reported all four. Such a name stays registered, so the
 listing showing it again is not new either
-(`test_a_product_found_without_the_listing_is_not_reported_gone`).
+(`test_a_product_found_without_the_listing_is_not_reported_gone`). Ecofix's page never linked
+Be Motion and Be Motion+, whose cards its portal serves.
 
 ### Exit codes and the two report side-channels
 

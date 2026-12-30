@@ -547,7 +547,7 @@ class _SweepEngine(_YearMixin):
             # work with, and the live tick answers that by serving the
             # archive's OCR reading. This page has to do the same or the
             # supplier shows up as an error on the one screen that says
-            # whether to switch to it: Ecofix's four contracts read
+            # whether to switch to it: Ecofix's contracts read
             # "card has no text layer" where every rival showed a price.
             archived = await self._ocr_fallback(supplier, contract, region, fetched)
             if archived is None:

@@ -166,24 +166,25 @@ https://portal.ecofixgp.be/docs/prices/current/EL_Ecofix_<SLUG>_NL.pdf
 
 built by `_document_url` from `_BASE_URL` (`ecofix.py`). A
 single PDF carries both the Flanders and the Wallonia overlays; `fetch()` narrows
-the parsed snapshot to the requested `region` (`ecofix.py`). The three
+the parsed snapshot to the requested `region` (`ecofix.py`). The
 products share the same monthly DSO and tax overlay; only the energy formula and
-the yearly fixed fee differ between them (`ecofix.py`, pinned by
+what is charged a year differ between them (`ecofix.py`, pinned by
 `test_motion_publication_and_renewables_match_motion_online` at
 `tests/test_ecofix.py`).
 
 `/docs/prices/` is a 404 and the public `/tarieven` page links only Flexy and
 Motion, which is what the module's own docstring was describing when it concluded
 no listing existed. `/tarieven/tariefkaarten` is the real one: server-rendered,
-one anchor per card, and it carries all four electricity cards beside the two gas
-cards. `discover()` reads it (`ecofix.py`), falling back to the old HEAD probe
+one anchor per card, and it carries four electricity cards beside the two gas
+cards. It does not link Be Motion and Be Motion+ (read on 30 December 2026), whose
+cards the portal serves at the same kind of address (issue #239). `discover()` reads it (`ecofix.py`), falling back to the old HEAD probe
 when the page is unreachable.
 
 ## Contracts
 
 Declared in `_CONTRACTS` (`ecofix.py`) and mapped into `Contract` objects in
-the registry (`ecofix.py`). All three carry `regions = {flanders, wallonia}`
-The dynamic pair leave `spot_indexed_injection` at its default `False`, collecting
+the registry (`ecofix.py`). All carry `regions = {flanders, wallonia}`.
+The dynamic products leave `spot_indexed_injection` at its default `False`, collecting
 the ENTSO-E key via their energy formula; **Flexy sets it**, because its injection
 indexes on the monthly `BELPEX-SPP-M` and its variable energy leg fetches no spots.
 Flexy and Flexy Online also set `month_indexed_energy`, since their energy is indexed
@@ -196,17 +197,22 @@ solar regime.
 | `ecofix_motion_online` | Ecofix Motion Online | `dynamic` | `Motion_Online` | `True` | 15-min Belpex-indexed, online-only, low yearly fee (illustrative 10,00 EUR in the fixture) |
 | `ecofix_flexy` | Ecofix Flexy | `variable` | `Flexy` | n/a | Monthly RLP-weighted Belpex average, indexation `BELPEX-RLP-M` |
 | `ecofix_flexy_online` | Ecofix Flexy Online | `variable` | `Flexy_Online` | n/a | The online-only variable product: its own coefficients and fee on a card laid out like Flexy's, so it parses on Flexy's branch |
+| `ecofix_be_motion` | Ecofix Be Motion | `dynamic` | `Be_Motion` | `True` | Motion's index on a three-year contract, `(0,1050 x Belpex 15M) + 2,2000` and 65,00 EUR a year on the December 2026 card, Ecofix Digi beside it |
+| `ecofix_be_motion_plus` | Ecofix Be Motion+ | `dynamic` | `Be_Motion+` | `True` | The same at `(0,1300 x Belpex 15M) + 3,5000`, with no price printed for Ecofix Digi; the same formula and fee in May 2026 |
 
 Notes:
 
-- Both dynamic products set `quarter_hourly=True` (`_ecofix_formulas.py`): the cards bill
+- The dynamic products set `quarter_hourly=True` (`_ecofix_formulas.py`): the cards bill
   on the 15-minute Belpex spot ("Belpex 15M"), so the integration keeps the native
   quarter-hour slots rather than the hourly mean, like Engie and OCTA+ (see the
   `DynamicRates.quarter_hourly` docstring at `providers/_rates.py`). YTD billing
   is still hourly because HA only retains hourly long-term statistics.
-- Motion vs Motion Online differ only in the energy formula and the yearly fixed
-  fee; the yearly fee is the sole reason two dynamic products exist. Motion Online
-  is the online-only cheaper-fee variant.
+- Motion vs Motion Online differ only in the energy formula, the yearly fixed
+  fee and Ecofix Digi. Motion Online is the online-only cheaper-fee variant.
+- Be Motion and Be Motion+ are marked `listed=False` (`_ContractDef`), so the
+  catalogue check does not report them gone from a listing that never named them
+  (`_CATALOG_OFF_LISTING`, `scripts/live_check.py`). Should the listing link them,
+  `discover()` gives them their own ids, the plus of the filename plain or escaped.
 - No product is region-limited within Belgium's two selling regions and none is
   currently retired. A retirement drops out of the listing `discover()` reads
   (`ecofix.py`), and so does a NEW product appear there: the old HEAD probe
@@ -291,7 +297,7 @@ and no dated path answers beside it (checked `prices/<YYYY-MM>/`,
 `prices/archive/` and a month suffix on the filename, all 404). A Flexy Online
 entry pricing May or August 2026 therefore falls through to the current card,
 and the blank cells on the coverage sheet are correct rather than a capture
-that failed. If Ecofix ever exposes a dated archive, add an
+that failed. The same goes for Be Motion and Be Motion+ before December 2026. If Ecofix ever exposes a dated archive, add an
 `ArchivedSnapshotFetcher` (see `providers/base.py`).
 
 ### discover()
@@ -388,7 +394,7 @@ Notable parsing hurdles:
 
 ## Energy formula per TariffKind
 
-### Dynamic (Motion, Motion Online)
+### Dynamic (Motion, Motion Online, Be Motion, Be Motion+)
 
 `_extract_energy` with `kind == "dynamic"` (`_ecofix_formulas.py`) reads the `Afname`
 Belpex 15M formula and returns a `DynamicRates`:
@@ -702,7 +708,7 @@ test in the source.
 
 ## Test fixtures
 
-The tests read three PDF fixtures under `tests/fixtures/` via `fixture_text(name,
+The tests read four PDF fixtures under `tests/fixtures/` via `fixture_text(name,
 layout=True)` (mirroring `fetch_pdf_text_layout`):
 
 | Fixture | Constant | Card variant |
@@ -710,8 +716,12 @@ layout=True)` (mirroring `fetch_pdf_text_layout`):
 | `ecofix_motion.pdf` | `_MOTION` | Motion dynamic card (full yearly fee, Ecofix Digi) |
 | `ecofix_motion_online.pdf` | `_MOTION_ONLINE` | Motion Online dynamic card (low yearly fee) |
 | `ecofix_flexy.pdf` | `_FLEXY` | Flexy variable card (RLP-M monthly indicative) |
+| `ecofix_be_motion_plus.pdf` | `_BE_MOTION_PLUS` | Be Motion+ dynamic card (no price for Ecofix Digi), from issue #239 |
 
-All three are the May 2026 edition (`tests/test_ecofix.py`). Several tests
+All four are the May 2026 edition (`tests/test_ecofix.py`). What the archive's
+engine made of the December 2026 page images of Be Motion and Be Motion+ is held
+as well (`tests/fixtures/archive_text_ecofix_be_motion_2026-12.txt`,
+`tests/fixtures/archive_text_ecofix_be_motion_plus_2026-12.txt`). Several tests
 synthesize edge-case text inline rather than from a fixture (the July 2026 reflow,
 the diverging data-management columns, the ORES drift, the version-token collision),
 so those layouts are exercised without needing a separate fixture file.

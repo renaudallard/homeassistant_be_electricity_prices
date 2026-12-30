@@ -29,16 +29,18 @@ Ecofix publishes residential electricity tariff cards at stable URLs:
 
     https://portal.ecofixgp.be/docs/prices/current/EL_Ecofix_<PRODUCT>_NL.pdf
 
-Four products are sold today:
+Six products are sold today:
 
   - Motion         : dynamic, 15-min Belpex-indexed, phone customer service.
   - Motion Online  : dynamic, 15-min Belpex-indexed, online-only.
   - Flexy          : variable, monthly RLP-weighted Belpex average.
   - Flexy Online   : variable, online-only, with its own coefficients and fee.
+  - Be Motion      : Motion on a three-year contract, dearer.
+  - Be Motion+     : Be Motion at a higher price, none printed for Ecofix Digi.
 
 Cards cover Flanders + Wallonia in one PDF (no Brussels rows). The same DSO
-and tax overlay is repeated across the three monthly cards; only the
-energy formula and yearly fixed fee differ between them.
+and tax overlay is repeated across the monthly cards; only the energy
+formula and what is charged a year differ between them.
 
 The PDF text layout requires pdfplumber's row reconstruction
 (``fetch_pdf_text_layout``); pypdf returns the Wallonia DSO block in
@@ -55,6 +57,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import unquote
 
 import aiohttp
 
@@ -119,6 +122,9 @@ class _ContractDef:
     label: str
     kind: TariffKind
     slug: str  # filename stem after EL_Ecofix_
+    # False for a card the tariff-card page does not link, which the portal
+    # serves at its address all the same.
+    listed: bool = True
 
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
@@ -129,6 +135,16 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef("ecofix_flexy", "Ecofix Flexy", "variable", "Flexy"),
     _ContractDef(
         "ecofix_flexy_online", "Ecofix Flexy Online", "variable", "Flexy_Online"
+    ),
+    _ContractDef(
+        "ecofix_be_motion", "Ecofix Be Motion", "dynamic", "Be_Motion", listed=False
+    ),
+    _ContractDef(
+        "ecofix_be_motion_plus",
+        "Ecofix Be Motion+",
+        "dynamic",
+        "Be_Motion+",
+        listed=False,
     ),
 )
 
@@ -144,8 +160,9 @@ def _document_url(contract: _ContractDef) -> str:
 # keeps the match on a path rather than on prose. Digits and hyphens are in the
 # class deliberately: with a letters-only stem an Ecofix product named for its
 # term (EL_Ecofix_Flexy_24_NL.pdf) matches nothing and the catalogue check goes
-# green on it, which is the exact failure this replaces.
-_CARD_URL_RE = re.compile(r"/EL_Ecofix_([A-Za-z0-9_-]+)_NL\.pdf")
+# green on it, which is the exact failure this replaces. So are the plus of Be
+# Motion+ and the percent it is escaped with.
+_CARD_URL_RE = re.compile(r"/EL_Ecofix_([A-Za-z0-9_+%-]+)_NL\.pdf")
 
 
 _DUTCH_MONTHS: dict[str, int] = {name: i for i, name in enumerate(NL_MONTHS, 1)}
@@ -217,7 +234,9 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     except ExtractorError as err:
         _LOGGER.warning("Ecofix discover: %s unreachable: %s", _LISTING_URL, err)
         return await _head_probe_ids(session)
-    return {f"ecofix_{slug.lower()}" for slug in _CARD_URL_RE.findall(listing)}
+    known = {c.slug: c.contract_id for c in _CONTRACTS}
+    slugs = {unquote(slug) for slug in _CARD_URL_RE.findall(listing)}
+    return {known.get(slug, f"ecofix_{slug.lower()}") for slug in slugs}
 
 
 async def _head_probe_ids(session: aiohttp.ClientSession) -> set[str]:
@@ -457,7 +476,8 @@ def _digi_per_year(text: str) -> float:
 
     It is no option: Ecofix states it is contained in every Motion and Flexy
     contract ("standaard vervat in onze Flexy- en Motion-contracten"), on top
-    of the yearly fee. A box naming the unit without an amount, or an amount
+    of the yearly fee. Be Motion+'s box names neither a unit nor an amount,
+    and nothing is billed for it. A box naming the unit without an amount, or an amount
     without the unit, is refused, since either would bill nothing.
     """
     box = _DIGI_BOX_RE.search(text)

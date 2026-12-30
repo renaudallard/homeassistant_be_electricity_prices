@@ -8570,8 +8570,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # energiedelen adds one more, two cards read in about 3,6 s, so the
         # supplier's reservation moved from 0,9 s to 4,0. EnergyVision's
         # Goedkope groene stroom comes out again, supplied to its existing
-        # customers alone.
-        ("flanders", "spot", False): 48,
+        # customers alone. Ecofix's Be Motion and Be Motion+ add two in
+        # Flanders and Wallonia, at the 10,1 s its cards already cost.
+        ("flanders", "spot", False): 50,
         ("flanders", "spot", True): 6,
         # TotalEnergies' myComfort Smart and Smart Fixe add two to each
         # region's residential slot cell, at the 12,8 s its cards already cost.
@@ -8584,7 +8585,7 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # spot cell. 14 before Eneco Zon & Wind Dynamisch was sold in
         # Wallonia from its October 2026 card, read in the same listing fetch
         # as Eneco's other Walloon cards.
-        ("wallonia", "spot", False): 15,
+        ("wallonia", "spot", False): 17,
         ("wallonia", "spot", True): 6,
         # Two more for the Impact twins of OCTA+'s Boost Fix and Eco Boost Fix,
         # one fewer for the Fixed Impact they replaced.

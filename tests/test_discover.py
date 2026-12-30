@@ -272,7 +272,7 @@ def test_ecofix_discover_matches_registry() -> None:
     """
     session = _FakeSession(_read("ecofix.html"))
     discovered = _run(ecofix_mod.discover(session))
-    assert discovered == {c.contract_id for c in ecofix_mod._CONTRACTS}
+    assert discovered == {c.contract_id for c in ecofix_mod._CONTRACTS if c.listed}
     assert not [cid for cid in discovered if "gas" in cid]
     # Comparing against the registry is vacuous on its own: the HEAD-probe
     # fallback returns exactly the registry too, so it passes either way.
@@ -299,6 +299,18 @@ def test_ecofix_discover_sees_a_product_named_for_its_term() -> None:
     assert "ecofix_flexy_24" in discovered - {
         c.contract_id for c in ecofix_mod._CONTRACTS
     }
+
+
+@pytest.mark.parametrize("slug", ["Be_Motion+", "Be_Motion%2B"])
+def test_ecofix_discover_knows_a_card_with_a_plus_in_its_name(slug: str) -> None:
+    """Be Motion+ is not on the listing. The day it is, it is the registry's
+    own product, not a new one, and no other is missed for the plus."""
+    body = _read("ecofix.html").replace(
+        "EL_Ecofix_Flexy_Online_NL.pdf", f"EL_Ecofix_{slug}_NL.pdf"
+    )
+    discovered = _run(ecofix_mod.discover(_FakeSession(body)))
+    assert "ecofix_be_motion_plus" in discovered
+    assert discovered <= {c.contract_id for c in ecofix_mod._CONTRACTS}
 
 
 def test_eneco_discover_matches_registry() -> None:
