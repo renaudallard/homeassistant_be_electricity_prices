@@ -35,7 +35,7 @@ the household's own after it (:func:`billed_gap`).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -55,10 +55,11 @@ from .const import (
 )
 from .injection import _injection_is_spot_formula
 from .month_registers import registers_from, walk_registers
+from .providers import after_last_card
 from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._settle import _leg_settled, credits_registers
 from .providers.base import SupplierExtractor, SupplierSnapshot
-from .snapshot_months import archived_months_present
+from .snapshot_store import _monthly_snapshots
 from .spot_stats import _injection_on_month_mean, quarter_start, spots_available
 from .synergrid import RlpWeights, SppWeights
 
@@ -70,6 +71,43 @@ YTD_NO_INDEX = "index"
 # Hours billed without their price that leave a year out. The exchange can
 # miss one or two, and those are cents of a year.
 _HOURS_LEFT_OFF = 24
+
+
+def archived_months_present(
+    hass: HomeAssistant,
+    supplier: str,
+    contract: str,
+    region: str,
+    months: Sequence[date],
+) -> set[tuple[int, int]]:
+    """Which of ``months`` this contract has a REAL archived card for.
+
+    Read-only over the cache ``_snapshot_for_month`` already fills, so it costs
+    nothing beyond the walk that has happened anyway.
+
+    The distinction matters because ``fetch_for_month is not None`` is a
+    property of the SUPPLIER, not of the contract or the month, and seventeen
+    candidate contracts pass it and then have no month-addressable card:
+    Bolt's whole variable folder returns None before any I/O because its cards
+    carry a version suffix rather than a date, and the year-to-date path
+    silently substitutes the current card for every past month. That reads as
+    a real figure and is 8,5% to 23,3% out - against a row-to-row gap of about
+    16 EUR, enough to move a row several places in a column the user can sort,
+    with nothing on screen to tell the two kinds of row apart.
+
+    A month is present only when the cache holds an actual snapshot for it.
+    A cached ``None`` is the proxy case and is deliberately not counted,
+    except after a withdrawn product's last card (``after_last_card``), which
+    bills every later month for good: no card is ever held for one, and
+    counting it out took the year-to-date figure off every candidate the
+    comparison holds to that contract's months."""
+    cache = _monthly_snapshots(hass)
+    out: set[tuple[int, int]] = set()
+    for month in months:
+        key = (supplier, contract, region, f"{month.year:04d}-{month.month:02d}")
+        if cache.get(key) is not None or after_last_card(supplier, contract, month):
+            out.add((month.year, month.month))
+    return out
 
 
 def _spots_cover(spots: Mapping[datetime, float], start: date, today: date) -> bool:

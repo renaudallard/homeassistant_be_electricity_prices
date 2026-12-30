@@ -98,12 +98,12 @@ from .providers import (
 from .providers import (
     get as get_extractor,
 )
-from .snapshot_months import archived_months_present
 from .snapshot_resolve import analog_meter
 from .snapshot_store import _monthly_snapshots
 from .spot_stats import index_window_start, own_day_ahead, quarter_start
 from .synergrid import RlpWeights, SppWeights
 from .year_end_cost import _compute_year_end_cost
+from .year_gaps import archived_months_present
 from .ytd_cost import _compute_current_year_cost
 
 _LOGGER = logging.getLogger(__name__)

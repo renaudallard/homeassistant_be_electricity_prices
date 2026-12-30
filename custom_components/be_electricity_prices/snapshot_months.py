@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from functools import partial
@@ -64,7 +63,7 @@ from .const import (
     SOLAR_REGIME_COMPENSATION,
     SUPPLIER_CUSTOM,
 )
-from .providers import after_last_card, withdrawn_on
+from .providers import withdrawn_on
 from .providers._pdf import fetch_text, is_transient_fetch_error
 from .providers._settle import (
     has_unsettled_index,
@@ -117,43 +116,6 @@ from .snapshot_store import (
 from .spot_stats import _injection_on_month_mean
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def archived_months_present(
-    hass: HomeAssistant,
-    supplier: str,
-    contract: str,
-    region: str,
-    months: Sequence[date],
-) -> set[tuple[int, int]]:
-    """Which of ``months`` this contract has a REAL archived card for.
-
-    Read-only over the cache ``_snapshot_for_month`` already fills, so it costs
-    nothing beyond the walk that has happened anyway.
-
-    The distinction matters because ``fetch_for_month is not None`` is a
-    property of the SUPPLIER, not of the contract or the month, and seventeen
-    candidate contracts pass it and then have no month-addressable card:
-    Bolt's whole variable folder returns None before any I/O because its cards
-    carry a version suffix rather than a date, and the year-to-date path
-    silently substitutes the current card for every past month. That reads as
-    a real figure and is 8,5% to 23,3% out - against a row-to-row gap of about
-    16 EUR, enough to move a row several places in a column the user can sort,
-    with nothing on screen to tell the two kinds of row apart.
-
-    A month is present only when the cache holds an actual snapshot for it.
-    A cached ``None`` is the proxy case and is deliberately not counted,
-    except after a withdrawn product's last card (``after_last_card``), which
-    bills every later month for good: no card is ever held for one, and
-    counting it out took the year-to-date figure off every candidate the
-    comparison holds to that contract's months."""
-    cache = _monthly_snapshots(hass)
-    out: set[tuple[int, int]] = set()
-    for month in months:
-        key = (supplier, contract, region, f"{month.year:04d}-{month.month:02d}")
-        if cache.get(key) is not None or after_last_card(supplier, contract, month):
-            out.add((month.year, month.month))
-    return out
 
 
 def _row_read_by_ocr(row: dict[str, Any]) -> bool:

@@ -9501,11 +9501,11 @@ def test_archived_months_present_ignores_a_proxied_month() -> None:
     A cached None IS that case, so it must not count as coverage."""
     from datetime import date as _date
 
-    from custom_components.be_electricity_prices.snapshot_months import (
-        archived_months_present,
-    )
     from custom_components.be_electricity_prices.snapshot_store import (
         _monthly_snapshots,
+    )
+    from custom_components.be_electricity_prices.year_gaps import (
+        archived_months_present,
     )
 
     hass_stub = SimpleNamespace(data={})
@@ -9763,11 +9763,6 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
     with (
         patch.dict(EXTRACTORS, patched),
         patch(
-            "custom_components.be_electricity_prices.snapshot_months"
-            ".archived_months_present",
-            _cov,
-        ),
-        patch(
             "custom_components.be_electricity_prices.year_gaps.archived_months_present",
             _cov,
         ),
@@ -9821,7 +9816,7 @@ async def test_ytd_pass_walks_before_it_judges_coverage(
 
 def compare_flow_module_coverage() -> Any:
     """The real archived_months_present, captured before patching."""
-    from custom_components.be_electricity_prices.snapshot_months import (
+    from custom_components.be_electricity_prices.year_gaps import (
         archived_months_present,
     )
 
