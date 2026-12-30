@@ -47,8 +47,9 @@ from homeassistant.util import dt as dt_util
 
 from . import snapshot_months
 from .const import CONF_DSO
+from .providers._pdf import is_transient_fetch_error
 from .providers._rates import last_card_month
-from .providers.base import SupplierSnapshot
+from .providers.base import ExtractorError, SupplierSnapshot
 from .snapshot_months import ArchivedCard, _archive_allowed
 
 
@@ -203,23 +204,37 @@ async def newest_archived_card(
     region: str,
     today: date,
     entry: ConfigEntry | None,
-) -> tuple[date, ArchivedCard] | None:
-    """The newest row the archive holds for this card, and its month.
+) -> tuple[date, ArchivedCard, bool] | None:
+    """The newest row the archive holds for this card, its month, and whether
+    the walk to it passed a month whose answer was no row, which may hold one.
 
     The row of ``today``'s month first, then back a month at a time, stopping
     at the first one that holds a card printing the entry's network area. For
     an entry whose supplier's card cannot be had or has gone stale: the archive
     walks every supplier daily, and its row may well be newer than what the
-    supplier answered this entry. A transient failure propagates, since a month
-    it could not read may still hold one. Honours the card-archive box like the
-    reader above.
+    supplier answered this entry. An archive that does not answer ends the walk
+    there, since a month it could not read may still hold one. An answer that
+    is no row says nothing of the month before's: the walk goes on past it, and
+    raises it only where no month holds a card. Honours the card-archive box
+    like the reader above.
     """
     if not _archive_allowed(entry):
         return None
     month = today.replace(day=1)
+    no_row: ExtractorError | None = None
     for _ in range(_ARCHIVE_MONTHS_BACK):
-        archived = await _stand_in(session, supplier, contract, region, month, entry)
-        if archived is not None:
-            return month, archived
+        try:
+            archived = await _stand_in(
+                session, supplier, contract, region, month, entry
+            )
+        except ExtractorError as err:
+            if is_transient_fetch_error(str(err)):
+                raise
+            no_row = no_row or err
+        else:
+            if archived is not None:
+                return month, archived, no_row is not None
         month = month_before(month)
+    if no_row is not None:
+        raise no_row
     return None

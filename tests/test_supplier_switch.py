@@ -2921,7 +2921,7 @@ async def test_an_earlier_contract_on_a_withdrawn_product_bills_its_last_card(
 
 
 @pytest.mark.parametrize(
-    ("live", "archive_down", "months", "want"),
+    ("live", "december", "months", "want"),
     [
         # Its January card is late, or the product went with the year.
         ("HTTP 404 fetching the card", None, [12, 11], (True, False, 12)),
@@ -2932,7 +2932,15 @@ async def test_an_earlier_contract_on_a_withdrawn_product_bills_its_last_card(
         # Nothing held: the household's own card, as before.
         ("HTTP 404 fetching the card", None, [], (True, False, None)),
         # The archive does not answer about December: nothing is settled.
-        ("HTTP 404 fetching the card", 12, [11], (True, True, None)),
+        (
+            "HTTP 404 fetching the card",
+            "network error fetching",
+            [11],
+            (True, True, None),
+        ),
+        # It answers with no row: November's, and December is asked again.
+        ("HTTP 404 fetching the card", "no card archive row", [11], (True, True, 11)),
+        ("HTTP 404 fetching the card", "no card archive row", [], (True, True, None)),
         # A card inside the days is no stand-in.
         ("HTTP 404 fetching the card", None, [1, 12], (False, False, None)),
     ],
@@ -2941,7 +2949,7 @@ async def test_an_earlier_contract_with_no_card_of_its_days_bills_its_last_one(
     hass: HomeAssistant,
     freezer: Any,
     live: str,
-    archive_down: int | None,
+    december: str | None,
     months: list[int],
     want: tuple[bool, bool, int | None],
 ) -> None:
@@ -2959,8 +2967,8 @@ async def test_an_earlier_contract_with_no_card_of_its_days_bills_its_last_one(
         _session: Any, _s: str, _c: str, _r: str, month: date
     ) -> ArchivedCard | None:
         asked.append(month)
-        if month.month == archive_down:
-            raise ExtractorError("network error fetching the row")
+        if month.month == 12 and december is not None:
+            raise ExtractorError(f"{december} x")
         if month.month not in months:
             return None
         card = make_snapshot(

@@ -236,17 +236,21 @@ async def _card_before(
     contract's own of December.
     """
     try:
-        return await newest_archived_card(
+        found = await newest_archived_card(
             session,
             extractor.id,
             proxy.data.get(CONF_CONTRACT, ""),
             proxy.data.get(CONF_REGION, ""),
             month_before(period.start),
             proxy,
-        ), False
+        )
     except Exception as err:  # a blip on the archive is not this period's problem
         _LOGGER.debug("card archive read failed for %s: %s", extractor.id, err)
         return None, True
+    if found is None:
+        return None, False
+    month, archived, passed_unread = found
+    return (month, archived), passed_unread
 
 
 async def _delivery_year_sheets(

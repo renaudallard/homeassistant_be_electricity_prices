@@ -67,7 +67,7 @@ def _stale_entry(hass: HomeAssistant) -> BePricesCoordinator:
 
 @contextmanager
 def _supplier(
-    answer: object, archived: tuple[date, ArchivedCard] | None = None
+    answer: object, archived: tuple[date, ArchivedCard, bool] | None = None
 ) -> Iterator[None]:
     """The supplier answers the card fetch with ``answer``, a card or an
     error, and the card archive with ``archived``."""
@@ -261,7 +261,7 @@ async def test_an_archived_card_after_a_failed_fetch_is_not_a_late_supplier(
         raise UpdateFailed("the rest of the tick")
 
     with (
-        _supplier(error, (month, archived)),
+        _supplier(error, (month, archived, False)),
         patch.object(coord, "_update_body", side_effect=_body),
     ):
         done = await manager.async_configure(form["flow_id"], {})

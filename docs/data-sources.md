@@ -640,7 +640,9 @@ for a withdrawn product the network of that month's year (`past_last_card`).
 Only a 404 or a 410 is a month the archive does not hold. Any other failure, and an answer that
 is no row (empty, cut short, a proxy's or a login page), is a failed read: the month is asked for
 again on the next tick past `_MONTHLY_FAILURE_TTL`, and the first such answer is logged as a
-warning (`_no_row`, `snapshot_months.py`).
+warning (`_no_row`, `snapshot_months.py`). The walk back for a card to stand in
+(`newest_archived_card`, `snapshot_stand_ins.py`) goes on past such an answer to the month before
+and ends only where the archive does not answer, which leaves open what that month holds.
 A live row whose card names another month than the one asked counts as a row the archive does
 not hold (`names_other_month`, `providers/_validity.py`): the archive files a live card under
 the month its title names, so such a row was written over, as the replay of 3 November 2026

@@ -7029,7 +7029,53 @@ async def test_a_stand_in_row_carries_no_settlement_of_its_month(
         own = await snapshot_stand_ins.card_for_unreadable_month(*args)
         newest = await snapshot_stand_ins.newest_archived_card(*args)
     assert own is not None and own.snapshot is card
-    assert newest is not None and newest == (october, own)
+    assert newest == (october, own, False)
+
+
+@pytest.mark.parametrize(
+    ("october", "rows", "want"),
+    [
+        # An answer that is no row says nothing of September's.
+        ("no card archive row at x: it holds none", {9, 8}, 9),
+        ("refusing x: more than 65536 bytes", {8}, 8),
+        # Nor is it a month without a card where no other has one.
+        ("no card archive row at x: it holds none", set(), "no card archive row"),
+        # An archive that does not answer may still hold October's.
+        ("network error fetching x: TimeoutError", {9}, "network error"),
+        ("HTTP 503 fetching x", {9}, "HTTP 503"),
+    ],
+)
+async def test_the_walk_back_over_the_archive_goes_past_an_answer_that_is_no_row(
+    october: str, rows: set[int], want: int | str
+) -> None:
+    from custom_components.be_electricity_prices import snapshot_stand_ins
+
+    asked: list[int] = []
+
+    async def archive(
+        _s: object, _sup: str, _con: str, _reg: str, month: date
+    ) -> snapshot_months.ArchivedCard | None:
+        asked.append(month.month)
+        if month.month == 10:
+            raise ExtractorError(october)
+        if month.year < 2026 or month.month not in rows:
+            return None
+        return snapshot_months.ArchivedCard(make_snapshot(), read_by_ocr=False)
+
+    day = date(2026, 10, 20)
+    args = (MagicMock(), "trevion", "lifepowr", "wallonia", day, None)
+    with patch.object(snapshot_months, "_archived_card_from_github", archive):
+        if isinstance(want, str):
+            with pytest.raises(ExtractorError, match=want):
+                await snapshot_stand_ins.newest_archived_card(*args)
+            # Every month was looked at, or the first one alone.
+            assert len(asked) == (1 if rows else 12)
+            return
+        newest = await snapshot_stand_ins.newest_archived_card(*args)
+    assert newest is not None and newest[0] == date(2026, want, 1)
+    # The month passed over may hold a nearer card: whoever asked is told.
+    assert newest[2]
+    assert asked == list(range(10, want - 1, -1))
 
 
 @pytest.mark.parametrize("kind", ["static", "dynamic"])

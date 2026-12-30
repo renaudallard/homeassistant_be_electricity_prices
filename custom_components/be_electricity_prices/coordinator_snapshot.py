@@ -937,7 +937,7 @@ class _SnapshotMixin:
             return
         if found is None:
             return
-        month, archived = found
+        month, archived, _ = found
         held = self._snapshot_raw
         if held is not None and not _newer_card(
             archived, held, self._snapshot_schema_version, self._card_read_on()
