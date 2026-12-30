@@ -493,6 +493,20 @@ def _count_pypdf_failures() -> None:
     pypdf_filters.decode_stream_data = counted
 
 
+def _refuse_pypdf_brotli() -> None:
+    """Have pypdf refuse Brotli while a card is read, as it does the other
+    filters no card uses (:func:`_hold_pypdf_to_the_bound`): a filter behind
+    it hides from the count what it decodes to. Done once whatever the copy
+    of this module, over the other wrappers too where a release of either
+    integration from before put them in place without this one."""
+    brotli = pypdf_filters.BrotliDecode
+    if hasattr(brotli.decode, _MARK):
+        return
+    refused = _refused_while_reading("Brotli", brotli.decode)
+    setattr(refused, _MARK, True)
+    brotli.decode = staticmethod(refused)  # type: ignore[method-assign]
+
+
 def _hold_pypdf_to_the_bound() -> None:
     """Have pypdf held to the bound while a card is read, and left as it is
     otherwise. Every stream it reads goes through ``get_data``, every one it
@@ -518,6 +532,7 @@ def _hold_pypdf_to_the_bound() -> None:
     _count_pypdf_content()
     _count_pypdf_references()
     _count_pypdf_failures()
+    _refuse_pypdf_brotli()
     if hasattr(EncodedStreamObject.get_data, _MARK):
         return
     decompress = pypdf_filters.decompress
@@ -598,9 +613,6 @@ def _hold_pypdf_to_the_bound() -> None:
         (pypdf_filters.RunLengthDecode, "run-length"),
         (pypdf_filters.CCITTFaxDecode, "CCITT fax"),
         (pypdf_filters.JBIG2Decode, "JBIG2"),
-        # A filter behind it hides from the count what it decodes to, and past
-        # pypdf's own limit it raises at each draw, counted by nothing.
-        (pypdf_filters.BrotliDecode, "Brotli"),
     ):
         decoder.decode = staticmethod(  # type: ignore[method-assign]
             _refused_while_reading(label, decoder.decode)
