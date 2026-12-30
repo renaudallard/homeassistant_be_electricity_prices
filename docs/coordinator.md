@@ -680,7 +680,8 @@ stand-in for cards nobody kept is settled for the
 day, since they will not turn up within the hour. A row that did not price on
 its own cards (a stand-in, or none at all) gives way to the last pricing's row
 for the same periods that did (`keep_settled`), a pricing on the entry's
-current card to one on the contract's own from before its days, and a failed
+current card to one on the contract's own from before its days, one of those to
+the newer of them, and a failed
 read to a settled pricing on the same kind of card, so one timeout on the old supplier's site neither replaces its own
 figure with another supplier's for the day nor writes that over it in the
 store. A pricing during which the recorder did not answer a meter read is not

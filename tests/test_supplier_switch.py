@@ -3162,6 +3162,8 @@ async def test_an_earlier_contract_on_an_older_card_says_which(
     own_down = dataclasses.replace(january, read_failed=True)
     current_down = dataclasses.replace(current, read_failed=True)
     unpriced = dataclasses.replace(december, cost=None)
+    # The archive's December row unreadable for a day, and the walk past it.
+    november = dataclasses.replace(december, older_card="2026-11")
     for old, new, kept in (
         (january, december, january),
         (december, january, january),
@@ -3177,6 +3179,10 @@ async def test_an_earlier_contract_on_an_older_card_says_which(
         (down, current_down, down),
         (down, current, down),
         (current_down, current, current),
+        (december, november, december),
+        (november, december, december),
+        (november, current, november),
+        (january, november, january),
     ):
         held = _priced([period], old, month=date(2027, 2, 1))
         assert keep_settled(held, key, [new]) == (kept,)

@@ -567,15 +567,15 @@ def keep_settled(
     supplier's card, and that replaced the pricing on its own cards for the
     day and in the store. The window is closed, so the pricing on the nearer
     card is the better figure whatever its age, settled or not: the contract's
-    own of its days, then its own of before them, then another supplier's. On as
+    own of its days, then its newest from before them, then another supplier's. On as
     near a card a settled pricing beats a read that failed.
     """
     if previous is None or previous.key != key or len(previous.rows) != len(rows):
         return tuple(rows)
 
-    def card(row: PricedPeriod) -> int:
+    def card(row: PricedPeriod) -> tuple[bool, str]:
         """How near the card priced on is to the contract's own of its days."""
-        return 2 if not row.stand_in else 1 if row.older_card else 0
+        return not row.stand_in, row.older_card
 
     return tuple(
         old
