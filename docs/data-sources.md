@@ -637,6 +637,10 @@ hold or holds only as the estimate a month-indexed card printed while it ran (se
 [provider-framework.md](provider-framework.md)), and falls back to the current live snapshot only
 when neither holds the month, with the federal levies that month owes (`_proxy_for_month`), and
 for a withdrawn product the network of that month's year (`past_last_card`).
+Only a 404 or a 410 is a month the archive does not hold. Any other failure, and an answer that
+is no row (empty, cut short, a proxy's or a login page), is a failed read: the month is asked for
+again on the next tick past `_MONTHLY_FAILURE_TTL`, and the first such answer is logged as a
+warning (`_no_row`, `snapshot_months.py`).
 A live row whose card names another month than the one asked counts as a row the archive does
 not hold (`names_other_month`, `providers/_validity.py`): the archive files a live card under
 the month its title names, so such a row was written over, as the replay of 3 November 2026

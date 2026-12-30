@@ -64,7 +64,7 @@ from .const import (
     SUPPLIER_CUSTOM,
 )
 from .providers import withdrawn_on
-from .providers._pdf import fetch_text, is_transient_fetch_error
+from .providers._pdf import fetch_text, is_missing_card_error
 from .providers._settle import (
     has_unsettled_index,
     indexed_energy,
@@ -270,6 +270,21 @@ async def _settled_in_place(
     return replace(settled, provisional=settled.provisional or held.provisional)
 
 
+# Whether an archive answer that was no row has been told: a proxy's page can
+# stand in the place of every row, each asked for again at every tick.
+_no_row_told = False
+
+
+def _no_row(url: str, reason: object) -> ExtractorError:
+    """The error for an answer in a row's place that is none, logged once
+    until a row is read."""
+    global _no_row_told
+    log = _LOGGER.debug if _no_row_told else _LOGGER.warning
+    log("card archive answered %s with something else than a card: %s", url, reason)
+    _no_row_told = True
+    return ExtractorError(f"no card archive row at {url}: {reason}")
+
+
 async def _archived_card_from_github(
     session: aiohttp.ClientSession,
     supplier: str,
@@ -293,10 +308,13 @@ async def _archived_card_from_github(
     None on a 404, which is a month the archive predates, a contract it does
     not cover or a row never written, on a row that no longer decodes or
     holds a figure that is not a finite number of its unit's size, and on a
-    live row whose card names another month. A transient failure propagates
-    so the caller's negative cache treats it like a supplier archive blip and
-    asks again later.
+    live row whose card names another month. Any other failure propagates, so
+    the caller's negative cache treats it like a supplier archive blip and
+    asks again later, and so does an answer that is no row at all: empty, cut
+    short, or a login page. Read as a month without a card, it left that
+    month on the current card for a day.
     """
+    global _no_row_told
     url = (
         f"{CARD_ARCHIVE_URL}/{supplier}/{contract}/{region}/"
         f"{year_month.year:04d}-{year_month.month:02d}.json"
@@ -304,16 +322,21 @@ async def _archived_card_from_github(
     try:
         body = await fetch_text(session, url, limit=CARD_ARCHIVE_MAX_ROW_BYTES)
     except ExtractorError as err:
-        if is_transient_fetch_error(str(err)):
-            raise
-        return None
+        if is_missing_card_error(str(err)):
+            return None
+        raise
     try:
         row = json.loads(body)
+    except (ValueError, RecursionError) as err:
+        # RecursionError: nested deeper than the JSON decoder's stack.
+        raise _no_row(url, err) from err
+    if not isinstance(row, dict) or "_schema_version" not in row:
+        raise _no_row(url, "it holds none")
+    _no_row_told = False
+    try:
         snapshot = _archived_snapshot_from_dict(row)
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as err:
-        # RecursionError: a row nested deeper than the JSON decoder's stack,
-        # which is no ValueError and stopped the walk back to an older row. Nor
-        # is OverflowError, an endless wait in months.
+        # OverflowError: an endless wait in months, which is no ValueError.
         _LOGGER.debug("card archive row %s does not decode: %s", url, err)
         return None
     # A live row is filed under the month its card names, so one naming

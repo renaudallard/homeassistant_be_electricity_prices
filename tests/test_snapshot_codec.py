@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -26,6 +27,7 @@ from custom_components.be_electricity_prices.providers._rates import (
 )
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
+    ExtractorError,
     LoyaltyDiscount,
     MinimumFee,
     SupplierSnapshot,
@@ -551,25 +553,57 @@ async def test_an_archive_row_naming_its_network_year_still_reads() -> None:
     assert _figure_bound("network_year") > 2025
 
 
-async def test_a_row_nested_past_the_decoder_s_stack_does_not_decode() -> None:
-    """json.loads raises RecursionError on it, which is no ValueError: it
-    stopped the walk back to an older row where a row that does not decode
-    is a month the archive does not hold."""
+@pytest.mark.parametrize(
+    ("body", "says"),
+    [
+        ("", "Expecting value"),
+        ("<!DOCTYPE html><title>Log in</title>", "Expecting value"),
+        (json.dumps(_ARCHIVED_ROW)[:900], "line 1 column"),
+        ("[]", "it holds none"),
+        ("null", "it holds none"),
+        ("7", "it holds none"),
+        ('{"message": "Not now"}', "it holds none"),
+        # json.loads raises RecursionError on it, which is no ValueError.
+        ("[" * 100_000, "while decoding a JSON"),
+    ],
+    ids=["empty", "page", "cut", "list", "null", "number", "other", "nested"],
+)
+async def test_an_archive_answer_that_is_no_row_is_a_failed_read(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    body: str,
+    says: str,
+) -> None:
+    """The archive's rows are written whole, so an answer that is none comes
+    from something between. It read as a month without a card, which left the
+    month on the current card for a day, in silence. Asked for again at every
+    tick, it is told once, and again only after a row has been read."""
+    monkeypatch.setattr(snapshot_months, "_no_row_told", False)
+    answers = [body, body, json.dumps(_ARCHIVED_ROW), body]
 
-    async def _body(*_args: object, **_kw: object) -> str:
-        return "[" * 100_000
-
-    with patch.object(snapshot_months, "fetch_text", _body):
-        assert (
-            await _archived_card_from_github(
+    async def _read() -> ArchivedCard | None:
+        fetch = AsyncMock(return_value=answers.pop(0))
+        with patch.object(snapshot_months, "fetch_text", fetch):
+            return await _archived_card_from_github(
                 MagicMock(),
                 "trevion",
                 "groene_stroom_flex",
                 "flanders",
                 date(2026, 9, 1),
             )
-            is None
-        )
+
+    caplog.set_level(logging.WARNING)
+    for told in (1, 1):
+        with pytest.raises(ExtractorError, match="no card archive row at") as raised:
+            await _read()
+        assert says in str(raised.value)
+        assert "[[[" not in str(raised.value)
+        assert len(caplog.records) == told
+    assert "2026-09.json" in caplog.records[0].getMessage()
+    assert await _read() is not None
+    with pytest.raises(ExtractorError):
+        await _read()
+    assert len(caplog.records) == 2
 
 
 _BANDS = "federal_excise_bands"
@@ -579,9 +613,6 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
 @pytest.mark.parametrize(
     "row",
     [
-        [],
-        None,
-        7,
         {**_ARCHIVED_ROW, "energy": []},
         {**_ARCHIVED_ROW, "dsos": []},
         {**_ARCHIVED_ROW, "dsos": {"fluvius_antwerpen": []}},
@@ -595,9 +626,6 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         ),
     ],
     ids=[
-        "list",
-        "null",
-        "number",
         "energy",
         "dsos",
         "overlay",
@@ -610,17 +638,17 @@ _BAD_BANDS: tuple[object, ...] = ([[0.1]], [[]], "ab")
         "text bands",
     ],
 )
-async def test_an_archive_row_that_is_not_an_object_does_not_decode(
-    row: object,
+async def test_an_archive_row_whose_part_is_not_an_object_does_not_decode(
+    row: dict[str, Any],
 ) -> None:
-    """Valid JSON that is not an object where one belongs raised
+    """A row's part that is not an object where one belongs raised
     AttributeError, which the month cache read as a failed read and retried
     every half hour, billing the month on the current card meanwhile, and
     which stopped the walk back to an older row. It is a row that does not
     decode, and the store's readers refuse it as such."""
-    assert await _served(row) is None  # type: ignore[arg-type]
+    assert await _served(row) is None
     with pytest.raises(TypeError):
-        _snapshot_from_dict(row, min_schema_version=0)  # type: ignore[arg-type]
+        _snapshot_from_dict(row, min_schema_version=0)
 
 
 async def test_a_real_archive_row_still_reads() -> None:

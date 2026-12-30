@@ -902,10 +902,14 @@ async def test_an_archive_row_past_its_cap_is_not_parsed(
             date(2026, 10, 1),
         )
 
-    assert await row("x" * (CARD_ARCHIVE_MAX_ROW_BYTES + 1)) is None
+    # Refused as a read that failed: no row is that long, so it is no answer
+    # about the month either.
+    with pytest.raises(ExtractorError, match="refusing"):
+        await row("x" * (CARD_ARCHIVE_MAX_ROW_BYTES + 1))
     assert parsed == []
-    # A row under the cap is parsed: this one does not decode, so it is None.
-    assert await row("{}") is None
+    # An answer under the cap is parsed: this one holds no row.
+    with pytest.raises(ExtractorError, match="no card archive row"):
+        await row("{}")
     assert parsed == ["{}"]
 
 

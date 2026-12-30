@@ -6300,6 +6300,45 @@ async def test_a_no_card_answer_stands_while_it_is_asked_again(
         assert _state(closed) == (True, False)
 
 
+async def test_a_page_in_an_archive_row_s_place_is_a_failed_read(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """It counted as a month without a card, not asked for again for a day
+    while the month was billed on the current card. It is asked for again on
+    the failure marker, as where the archive is down."""
+    freezer.move_to("2026-12-15 12:00:00+01:00")
+    november = date(2026, 11, 1)
+    extractor = SupplierExtractor(id="test", label="Test", contracts=(), fetch=ANY)
+    fetch = AsyncMock(return_value="<!DOCTYPE html><title>Log in</title>")
+
+    async def _ask() -> SupplierSnapshot | None:
+        return await snapshot_months.month_card(
+            hass, MagicMock(), extractor, "test", "flanders", november
+        )
+
+    with (
+        patch.object(
+            snapshot_months, "_archived_card_from_github", _archived_card_from_github
+        ),
+        patch.object(snapshot_months, "fetch_text", fetch),
+    ):
+        assert await _ask() is None
+        assert snapshot_months.month_card_failed(
+            hass, "test", "test", "flanders", november
+        )
+        assert not snapshot_months.month_card_cached(
+            hass, "test", "test", "flanders", november
+        )
+        fetch.return_value = json_dumps(
+            _snapshot_to_dict(_archive_snapshot("2026-11"), dt_util.utcnow())
+        )
+        freezer.tick(timedelta(minutes=31))
+        card = await _ask()
+    assert card is not None
+    assert card.publication_label == "2026-11"
+    assert fetch.await_count == 2
+
+
 async def test_a_row_asked_while_its_month_ran_is_asked_again_once_it_closed(
     hass: HomeAssistant, freezer: Any
 ) -> None:
@@ -6801,6 +6840,11 @@ async def test_custom_supplier_asks_no_archive(hass: HomeAssistant) -> None:
     ("error", "raises"),
     [
         pytest.param("HTTP 404 fetching u", False, id="absent"),
+        pytest.param("HTTP 410 fetching u", False, id="gone"),
+        pytest.param("HTTP 451 fetching u", True, id="blocked"),
+        pytest.param(
+            "refusing u: its redirect is not a public address", True, id="portal"
+        ),
         pytest.param("HTTP 503 fetching u", True, id="server-error"),
         pytest.param("network error fetching u: reset", True, id="network"),
     ],
@@ -6808,9 +6852,10 @@ async def test_custom_supplier_asks_no_archive(hass: HomeAssistant) -> None:
 async def test_archived_card_from_github_tells_absent_from_transient(
     error: str, raises: bool
 ) -> None:
-    """A 404 is a month the archive does not hold and answers None; a
-    transient failure propagates so the caller's negative cache retries
-    it, the same split the supplier archives get."""
+    """A 404 is a month the archive does not hold and answers None; any
+    other failure says nothing of the month and propagates so the caller's
+    negative cache retries it: a network that sends the request on to its
+    login page read as a month without a card."""
 
     fetch = AsyncMock(side_effect=ExtractorError(error))
     with patch.object(snapshot_months, "fetch_text", fetch):
@@ -6859,7 +6904,6 @@ async def test_archived_card_from_github_reads_down_to_the_degraded_schema() -> 
         _snapshot_to_dict(snap, when, schema_version=_DEGRADED_MIN_SCHEMA_VERSION - 1)
     )
     assert await _read(below) is None
-    assert await _read("<html>not json</html>") is None
     assert await _read(json_dumps({"_schema_version": 99, "supplier": "acme"})) is None
 
 
