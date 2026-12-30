@@ -81,7 +81,7 @@ from .flow_contracts import (
 )
 from .providers import get as get_extractor
 from .providers import settlement_answer
-from .providers._pdf import memoise_text_fetches
+from .providers._pdf import error_text, memoise_text_fetches
 from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import prices_direct_debit
 from .providers._settle import has_unsettled_index
@@ -353,7 +353,7 @@ class _SweepEngine(_YearMixin):
                         RankedRow(
                             label=_candidate_label(supplier, contract, quarter_hourly),
                             annual=None,
-                            status=f"could not be priced: {err}",
+                            status=f"could not be priced: {error_text(err)}",
                         )
                     )
         if failed:

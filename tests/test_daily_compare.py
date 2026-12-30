@@ -1396,6 +1396,43 @@ async def test_a_ranking_hands_the_event_loop_a_turn_per_row(
     task.cancel()
 
 
+async def test_a_row_that_raised_says_why_in_a_message_that_can_be_sent(
+    hass: HomeAssistant,
+) -> None:
+    """The reason is an attribute of the comparison sensor. It was kept as
+    long as the error made it, and with half a surrogate pair in it Home
+    Assistant left the sensor out of every answer to the frontend."""
+    from homeassistant.helpers.json import json_bytes
+
+    from custom_components.be_electricity_prices.compare_engine import _SweepEngine
+    from custom_components.be_electricity_prices.markdown_text import escape_markdown
+    from tests.test_options_flow import (
+        _make_entry,
+        _real_coordinator,
+        _stub_snapshot,
+    )
+
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    coord = _real_coordinator(hass, entry, _stub_snapshot("eneco", "power_fix", 0.18))
+    entry.runtime_data = coord
+    unread = AsyncMock(side_effect=ValueError(f"\ud83d {'x' * 5000}"))
+    shown = f"could not be priced: ? {'x' * 498}..."
+    with patch.object(_SweepEngine, "_sweep_one", unread):
+        ranking = await _SweepEngine(hass, entry, {}).run_full_sweep(coord)
+        assert isinstance(ranking, DailyCompare)
+        assert {row.status for row in ranking.rows if not row.is_own} == {shown}
+        assert json_bytes([row.status for row in ranking.rows])
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "compare_all"}
+        )
+        result = await _past_progress(hass, result)
+    placeholders = result["description_placeholders"]
+    assert escape_markdown(shown) in placeholders["ranking"]
+    assert json_bytes(dict(placeholders))
+
+
 async def test_the_year_to_date_pass_reads_again_a_card_dropped_since(
     hass: HomeAssistant, freezer: Any
 ) -> None:

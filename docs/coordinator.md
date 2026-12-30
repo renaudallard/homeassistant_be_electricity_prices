@@ -855,7 +855,9 @@ autolink, emphasis or a tag, and it reads as given. The gas and water
 integrations escape their Repairs text the same way. The compare page's `error` and the ranking's row
 statuses (`compare_placeholders.py`, `compare_table.py`) go through it too.
 The same text stays as it was in the `last_error` and ranking attributes,
-which are plain text.
+which are plain text, but cut to 500 characters and with half a surrogate pair
+as "?" (`shown_text`, `providers/_pdf.py`): Home Assistant cannot write one as
+JSON, and left the sensor out of what it sends the frontend.
 
 | Issue | Raised by | When |
 |-------|-----------|------|

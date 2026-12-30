@@ -58,6 +58,7 @@ from .flow_contracts import (
     _contract_kind,
 )
 from .providers import get as get_extractor
+from .providers._pdf import error_text
 from .spot_stats import spots_available
 
 _LOGGER = logging.getLogger(__name__)
@@ -273,7 +274,7 @@ class _SweepStepsMixin(_CompareStepsMixin):
                     RankedRow(
                         label=_candidate_label(supplier, contract, quarter_hourly),
                         annual=None,
-                        status=f"could not be priced: {err}",
+                        status=f"could not be priced: {error_text(err)}",
                     )
                 )
             sweep["index"] += 1

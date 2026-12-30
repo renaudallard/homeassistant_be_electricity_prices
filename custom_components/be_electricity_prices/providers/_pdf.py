@@ -184,8 +184,13 @@ _SHOWN = 500
 
 
 def shown_text(text: str) -> str:
-    """``text`` cut to :data:`_SHOWN` characters, for a message."""
-    return text if len(text) <= _SHOWN else f"{text[:_SHOWN]}..."
+    """``text`` cut to :data:`_SHOWN` characters, for a message.
+
+    Half a surrogate pair, which a broken font map or a JSON escape gives,
+    comes out as "?": UTF-8 has no form for it, and a sensor whose attribute
+    held one was left out of every answer Home Assistant gives the frontend."""
+    shown = text if len(text) <= _SHOWN else f"{text[:_SHOWN]}..."
+    return shown.encode("utf-8", "replace").decode("utf-8")
 
 
 # 64 MiB: ~12x the largest real tariff card (Bolt's ~5 MiB PDFs), so it

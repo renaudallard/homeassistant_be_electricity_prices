@@ -27,7 +27,8 @@
 
 A parser's message can quote what it read, as long as the card or the
 answer makes it, and last_error reaches every user's attributes, the
-diagnostics, the warning of each failed tick and the Repairs cards.
+diagnostics, the warning of each failed tick and the Repairs cards. Nor does
+it keep half a surrogate pair, which none of those can be written out with.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.json import json_bytes
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.be_electricity_prices import snapshot_store
@@ -49,7 +51,9 @@ from custom_components.be_electricity_prices.coordinator import BePricesCoordina
 from custom_components.be_electricity_prices.providers import elegant
 from custom_components.be_electricity_prices.providers._pdf import (
     _fetch_validated_pdf_bytes,
+    error_text,
     is_missing_card_error,
+    shown_text,
 )
 from custom_components.be_electricity_prices.providers._rates import DynamicRates
 from tests import FakeBody, make_snapshot, make_stub_extractor
@@ -199,3 +203,49 @@ async def test_an_entsoe_outage_s_message_is_cut_in_last_error(
     assert len(str(raised.value)) == _CUT
     assert len(coord._last_error) == _CUT
     assert max(len(record.getMessage()) for record in caplog.records) < 2 * _CUT
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a heading \ud83d", "a heading ?"),
+        ("\udcff heading", "? heading"),
+        # A pair read as its two halves is not one character either.
+        ("\ud83d\ude00", "??"),
+        # What a card prints is left as it is.
+        ("c€/kWh, é, \U0001f600", "c€/kWh, é, \U0001f600"),
+        ("x" * 499 + "\ud83d" + "y", "x" * 499 + "?..."),
+        ("", ""),
+    ],
+)
+def test_half_a_surrogate_pair_is_not_kept_in_a_message(text: str, shown: str) -> None:
+    assert shown_text(text) == shown
+    assert error_text(ValueError(text)) == (shown or "ValueError")
+    # What Home Assistant writes the states, the store and the issues with.
+    assert json_bytes(shown_text(text))
+
+
+async def test_a_parser_message_with_half_a_pair_can_be_sent_to_the_frontend(
+    hass: HomeAssistant,
+) -> None:
+    """last_error is an attribute of the current price, and Home Assistant
+    leaves a state it cannot write as JSON out of every answer."""
+    contract = elegant._CONTRACTS[0].contract_id
+
+    async def fetch(*_args: Any, **_kwargs: Any) -> None:
+        elegant.parse_snapshot(
+            contract,
+            "Tariefkaart Elektriciteit\nZon \ud83d\nVersie oktober 2026 Particulier\n",
+        )
+
+    got = await snapshot_store.fetch_shared(
+        hass,
+        None,  # type: ignore[arg-type]
+        make_stub_extractor(extractor_id="elegant", fetch=fetch),
+        contract,
+        "flanders",
+        supplier="elegant",
+    )
+    assert "\ud83d" in str(got.error)
+    assert got.error_message.startswith("Elegant: card is for Zon ?")
+    assert json_bytes({"last_error": got.error_message})
