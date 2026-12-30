@@ -1059,7 +1059,7 @@ async def test_an_outage_of_every_source_names_each_cause() -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param("[" * 100_000, id="nested past the decoder's stack"),
+        pytest.param("[" * 1_000_000, id="nested past the decoder's stack"),
         pytest.param('{"price": [' + "9" * 5000 + "]}", id="5000-digit integer"),
     ],
 )

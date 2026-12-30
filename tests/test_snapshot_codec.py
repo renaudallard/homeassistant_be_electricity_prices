@@ -563,8 +563,10 @@ async def test_an_archive_row_naming_its_network_year_still_reads() -> None:
         ("null", "it holds none"),
         ("7", "it holds none"),
         ('{"message": "Not now"}', "it holds none"),
-        # json.loads raises RecursionError on it, which is no ValueError.
-        ("[" * 100_000, "while decoding a JSON"),
+        # json.loads raises RecursionError on it, which is no ValueError. How
+        # deep it goes first depends on the stack and the Python build: 100,000
+        # levels fit on the one CI runs.
+        ("[" * 1_000_000, "while decoding a JSON"),
     ],
     ids=["empty", "page", "cut", "list", "null", "number", "other", "nested"],
 )
