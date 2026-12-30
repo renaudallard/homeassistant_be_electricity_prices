@@ -127,16 +127,26 @@ class _ContractDef:
     # False for a card the tariff-card page does not link, which the portal
     # serves at its address all the same.
     listed: bool = True
+    # False for an Online card, the only one without a box for Ecofix Digi.
+    digi_box: bool = True
 
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef("ecofix_motion", "Ecofix Motion", "dynamic", "Motion"),
     _ContractDef(
-        "ecofix_motion_online", "Ecofix Motion Online", "dynamic", "Motion_Online"
+        "ecofix_motion_online",
+        "Ecofix Motion Online",
+        "dynamic",
+        "Motion_Online",
+        digi_box=False,
     ),
     _ContractDef("ecofix_flexy", "Ecofix Flexy", "variable", "Flexy"),
     _ContractDef(
-        "ecofix_flexy_online", "Ecofix Flexy Online", "variable", "Flexy_Online"
+        "ecofix_flexy_online",
+        "Ecofix Flexy Online",
+        "variable",
+        "Flexy_Online",
+        digi_box=False,
     ),
     _ContractDef(
         "ecofix_be_motion", "Ecofix Be Motion", "dynamic", "Be_Motion", listed=False
@@ -279,7 +289,7 @@ def parse_snapshot(
     energy = _extract_energy(
         text,
         contract.kind,
-        yearly_fee + _digi_per_year(text),
+        yearly_fee + _digi_per_year(text, boxed=contract.digi_box),
         vat_multiplier(text, _VAT_RE),
     )
     injection = _extract_injection(text, contract.kind)
@@ -475,14 +485,14 @@ def _extract_fee_and_flanders_renewables(
 
 # The box under the prices that sells the app, "Ecofix Digi (€/maand)" on Motion
 # and Flexy, which their amount follows on a line of its own at the foot of the
-# box, some 430 characters on. The Online cards say in a sentence that they give
+# box, some 330 characters on. The Online cards say in a sentence that they give
 # no right to it, with neither unit nor amount wherever its lines break.
 _DIGI_BOX_RE = re.compile(r"^Ecofix\s+Digi\b[^\n]*", re.MULTILINE)
 _DIGI_AMOUNT_RE = re.compile(r"^\s*(\d+,\d+)\s*$", re.MULTILINE)
 _DIGI_BOX_CHARS = 800
 
 
-def _digi_per_year(text: str) -> float:
+def _digi_per_year(text: str, *, boxed: bool) -> float:
     """What Ecofix Digi costs a year, in EUR including VAT, 0.0 on a card that
     charges nothing for it.
 
@@ -491,10 +501,13 @@ def _digi_per_year(text: str) -> float:
     of the yearly fee. The box of Be Motion+ and Be Flexy+ names neither a
     unit nor an amount, and nothing is billed for it. A box naming the unit
     without an amount, or an amount without the unit, is refused, since either
-    would bill nothing.
+    would bill nothing, and so is a ``boxed`` card whose box is not found: a
+    line the archive's reading left out took 71,88 EUR a year off the fee.
     """
     box = _DIGI_BOX_RE.search(text)
     if box is None:
+        if boxed:
+            raise ExtractorError("Ecofix: the Ecofix Digi box is not on the card")
         return 0.0
     charged = "(€/maand)" in "".join(box.group().split())
     amount = _DIGI_AMOUNT_RE.search(text, box.end(), box.end() + _DIGI_BOX_CHARS)

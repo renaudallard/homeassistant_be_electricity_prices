@@ -196,7 +196,8 @@ leaving the excise out or billing the household rate would both be wrong.
 > **Ecofix Digi is billed on Motion, Flexy, Be Motion and Be Flexy.** Their
 > cards charge 5,99 € a month for it beside the yearly fee, 71,88 € a year, and
 > Ecofix puts it in every such contract. The Online contracts do without it, and
-> the cards of Be Motion+ and Be Flexy+ print no price for it.
+> the cards of Be Motion+ and Be Flexy+ print no price for it. If you type the
+> yearly fee you signed yourself, add it there: 131,88 € for a fee of 60 €.
 >
 > **Check the taxes against your own card.** The energy formula and the
 > yearly fee survive as live text and are read exactly, and the DSO tables

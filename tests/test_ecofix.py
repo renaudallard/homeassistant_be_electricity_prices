@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import time
 from collections.abc import Callable
 from datetime import date, datetime
@@ -495,6 +496,37 @@ def test_a_digi_box_half_read_is_refused(printed: str, restated: str) -> None:
     assert text.count(printed) == 1
     with pytest.raises(ExtractorError, match="Ecofix Digi box"):
         parse_snapshot("ecofix_motion", text.replace(printed, restated), "flanders")
+
+
+@pytest.mark.parametrize(
+    "contract",
+    [
+        "ecofix_motion",
+        "ecofix_flexy",
+        "ecofix_be_motion",
+        "ecofix_be_motion_plus",
+        "ecofix_be_flexy",
+        "ecofix_be_flexy_plus",
+    ],
+)
+def test_a_card_whose_digi_box_is_not_found_is_refused(contract: str) -> None:
+    """Every card but the Online ones has the box. With its heading left out of
+    the archive's reading, or run into another line, the yearly fee was billed
+    alone, 71,88 EUR a year short."""
+    if contract.startswith("ecofix_be_"):
+        text = (FIXTURES / f"archive_text_{contract}_2026-12.txt").read_text("utf-8")
+    else:
+        text = _layout(_MOTION if contract == "ecofix_motion" else _FLEXY)
+    parse_snapshot(contract, text, "flanders")
+    [heading] = re.findall(r"^Ecofix Digi[^\n]*\n", text, re.MULTILINE)
+    for restated in (
+        text.replace(heading, ""),
+        text.replace(heading, heading.replace("Ecofix ", "")),
+        text.replace("\n" + heading, " " + heading),
+    ):
+        assert restated != text
+        with pytest.raises(ExtractorError, match="Ecofix Digi box is not on the card"):
+            parse_snapshot(contract, restated, "flanders")
 
 
 def test_an_online_card_naming_digi_charges_nothing_for_it() -> None:
@@ -1179,14 +1211,16 @@ def _quietly(read: Callable[[], object]) -> Callable[[], None]:
         pytest.param(
             _quietly(
                 lambda: ecofix._digi_per_year(
-                    "Ecofix" + " " * 50_000 + "\nEcofix\n" * 7
+                    "Ecofix" + " " * 50_000 + "\nEcofix\n" * 7, boxed=True
                 )
             ),
             id="digi name",
         ),
         pytest.param(
             _quietly(
-                lambda: ecofix._digi_per_year("Ecofix Digi\n" + " \n" * 50_000 + "1")
+                lambda: ecofix._digi_per_year(
+                    "Ecofix Digi\n" + " \n" * 50_000 + "1", boxed=True
+                )
             ),
             id="digi amount",
         ),

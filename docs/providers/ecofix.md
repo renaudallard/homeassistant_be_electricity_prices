@@ -247,7 +247,10 @@ follows the fee wherever that goes: prorated by the day, and off the signing car
 
 The heading and the amount are read together. A box with a unit and no amount (a
 line the archive's reading was not sure of), or an amount under another unit, is
-refused rather than billed at nothing; a box with neither charges nothing. Rows
+refused rather than billed at nothing; a box with neither charges nothing. Every
+card but the Online ones has the box, so one where its heading is not found is
+refused too (`_ContractDef.digi_box`). A signed yearly fee typed in the options
+stands for the whole fee, Ecofix Digi included. Rows
 stored under schema 107 and before carry the yearly fee alone.
 
 ## Fetch strategy
