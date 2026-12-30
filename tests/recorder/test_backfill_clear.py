@@ -56,7 +56,8 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_electricity_prices import backfill as bf
 from custom_components.be_electricity_prices import backfill_window
 from custom_components.be_electricity_prices.backfill_window import _clear_all
-from tests import make_entry
+from custom_components.be_electricity_prices.period_cards import PeriodCard
+from tests import make_entry, make_stub_extractor
 from tests.harness import async_fire_time_changed
 from tests.test_backfill import BRUSSELS, _entry, _make_coordinator, _register_sensors
 
@@ -422,8 +423,14 @@ async def test_a_clear_keeps_the_hours_of_the_contract_before(
     entry.runtime_data._ensure_previous_spots = AsyncMock()
 
     async def earlier(*args: Any) -> Any:
-        proxy = SimpleNamespace(data=dict(args[3].data))
-        return proxy, None, card, not readable, not readable, False, None
+        proxy: Any = SimpleNamespace(data=dict(args[3].data))
+        return PeriodCard(
+            proxy,
+            make_stub_extractor(),
+            card,
+            stand_in=not readable,
+            read_failed=not readable,
+        )
 
     with (
         patch.object(bf, "BePricesCoordinator", SimpleNamespace),

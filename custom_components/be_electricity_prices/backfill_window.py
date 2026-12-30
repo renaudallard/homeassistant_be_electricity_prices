@@ -762,10 +762,8 @@ async def _segment_for(
     # Before the card is resolved, which a month no archive holds takes the
     # analog kWh rate from (_build_context reads it after).
     await ensure_period_analog_rates(coordinator._session, [periods[index]])
-    proxy, _extractor, card, _stand_in, _failed, _ocr, raw = await period_card(
-        hass, coordinator._session, coordinator, periods[index]
-    )
-    return proxy, card, raw, hours
+    found = await period_card(hass, coordinator._session, coordinator, periods[index])
+    return found.proxy, found.card, found.raw, hours
 
 
 async def _stand_in_spans(
@@ -809,25 +807,23 @@ async def _stand_in_spans(
         ]
         if period.end < first or period.start > last:
             continue
-        proxy, _extractor, card, stand_in, failed, _ocr, _raw = await period_card(
-            hass, coordinator._session, coordinator, period
-        )
-        if stand_in or card is None:
+        found = await period_card(hass, coordinator._session, coordinator, period)
+        if found.stand_in or found.card is None:
             spans.append(
                 (
                     period.start,
                     period.end,
                     f"no card of the {period.data.get(CONF_SUPPLIER)} contract"
                     " held then could be read",
-                    failed,
+                    found.read_failed,
                 )
             )
             continue
         spans += await _months_not_read(
             hass,
             coordinator._session,
-            proxy,
-            card,
+            found.proxy,
+            found.card,
             max(first, period.start),
             min(last, period.end),
             give_up=give_up,

@@ -812,15 +812,10 @@ async def price_previous_periods(
         read_by_ocr = False
         gap, short = "", False
         try:
-            (
-                proxy,
-                extractor,
-                card,
-                stand_in,
-                read_failed,
-                read_by_ocr,
-                raw,
-            ) = await period_card(hass, session, coordinator, period, overrides)
+            found = await period_card(hass, session, coordinator, period, overrides)
+            proxy, extractor, card = found.proxy, found.extractor, found.card
+            stand_in, read_failed = found.stand_in, found.read_failed
+            read_by_ocr, raw = found.read_by_ocr, found.raw
             if card is not None:
                 regime = proxy.data.get(CONF_SOLAR_REGIME, "none")
                 allocating = regime == SOLAR_REGIME_COMPENSATION

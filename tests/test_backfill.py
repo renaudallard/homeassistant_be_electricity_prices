@@ -68,6 +68,7 @@ from custom_components.be_electricity_prices.coordinator_profiles import (
 from custom_components.be_electricity_prices.energy_meters import (
     recorder_loaded as _real_recorder_loaded,
 )
+from custom_components.be_electricity_prices.period_cards import PeriodCard
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import get as get_extractor
 from custom_components.be_electricity_prices.providers._rates import (
@@ -5369,11 +5370,13 @@ async def test_a_backfill_into_last_year_keeps_that_year_s_switch(
         datetime(2026, 11, 15, 10, tzinfo=UTC),
         datetime(2027, 1, 2, 10, tzinfo=UTC),
     ]
-    old = SimpleNamespace(data=held)
+    old: Any = SimpleNamespace(data=held)
 
     async def card(*args: Any) -> Any:
         assert args[3].data["supplier"] == "engie"
-        return old, None, make_snapshot(), True, True, False, None
+        return PeriodCard(
+            old, make_stub_extractor(), make_snapshot(), stand_in=True, read_failed=True
+        )
 
     freezer.move_to("2027-01-05 10:00:00+01:00")
     with (

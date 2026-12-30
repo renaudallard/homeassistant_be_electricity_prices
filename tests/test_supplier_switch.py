@@ -1550,8 +1550,8 @@ async def test_an_old_contract_billed_from_its_start_fetches_the_month_it_reads(
     async def _card(
         hass_: Any, session: Any, coordinator: Any, period: Any, overrides: Any = None
     ) -> Any:
-        proxy = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
-        return proxy, make_stub_extractor(), card, False, False, False, None
+        proxy: Any = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
+        return period_cards.PeriodCard(proxy, make_stub_extractor(), card)
 
     periods = previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24))
     assert periods[0].start == date(2026, 5, 12)
@@ -1643,8 +1643,8 @@ async def test_an_old_feed_in_settled_on_the_solar_profile_loads_it_before_prici
     async def _card(
         hass_: Any, session: Any, coordinator: Any, period: Any, overrides: Any = None
     ) -> Any:
-        proxy = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
-        return proxy, make_stub_extractor(), card, False, False, False, None
+        proxy: Any = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
+        return period_cards.PeriodCard(proxy, make_stub_extractor(), card)
 
     periods = previous_periods(entry.data, date(2026, 1, 1), date(2026, 9, 24))
     with (
@@ -1697,10 +1697,10 @@ async def test_compensation_picked_on_the_page_reaches_the_contracts_before(
     async def _card(
         hass_: Any, session: Any, coordinator: Any, period: Any, overrides: Any = None
     ) -> Any:
-        proxy = _QuoteEntry(
+        proxy: Any = _QuoteEntry(
             data={**period.data, **(overrides or {})}, runtime_data=coordinator
         )
-        return proxy, make_stub_extractor(), card, False, False, False, None
+        return period_cards.PeriodCard(proxy, make_stub_extractor(), card)
 
     with (
         patch.object(contract_periods, "period_card", new=_card),
@@ -2454,7 +2454,7 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
         _spot_prune_holds=0,
     )
     entry.runtime_data = coordinator
-    proxy = _QuoteEntry(data=held, runtime_data=coordinator)
+    proxy: Any = _QuoteEntry(data=held, runtime_data=coordinator)
     captured: dict[str, list[Any]] = {}
 
     def fake_import(_h: Any, metadata: Any, stats: Any) -> None:
@@ -2470,14 +2470,12 @@ async def test_the_backfill_bills_a_stand_in_as_the_live_sensor_does(
                 backfill_window,
                 "period_card",
                 AsyncMock(
-                    return_value=(
+                    return_value=period_cards.PeriodCard(
                         proxy,
                         make_stub_extractor(),
                         card,
-                        True,
-                        read_failed,
-                        False,
-                        None,
+                        stand_in=True,
+                        read_failed=read_failed,
                     )
                 ),
             ),
@@ -2590,7 +2588,7 @@ async def test_the_backfill_fetches_the_day_ahead_on_the_source_an_old_contract_
         coord = BePricesCoordinator(hass, entry)
         coord._snapshot = own
         entry.runtime_data = coord
-        proxy = _QuoteEntry(
+        proxy: Any = _QuoteEntry(
             data=dict(previous_periods(entry.data, date(2026, 1, 1), first)[0].data),
             runtime_data=coord,
         )
@@ -2601,7 +2599,7 @@ async def test_the_backfill_fetches_the_day_ahead_on_the_source_an_old_contract_
                 (r["start"], r.get("mean", r.get("sum"))) for r in stats
             ]
 
-        found = (proxy, make_stub_extractor(), old_card, False, False, False, None)
+        found = period_cards.PeriodCard(proxy, make_stub_extractor(), old_card)
         with (
             patch.object(energy_meters, "_recorder_hourly_kwh", new=drawn),
             patch.object(backfill_window, "period_card", AsyncMock(return_value=found)),
@@ -2780,7 +2778,7 @@ async def test_a_stand_in_says_whether_a_read_failed_or_the_cards_are_gone(
                 coordinator,
                 period,
             )
-        return got[3], got[4]
+        return got.stand_in, got.read_failed
 
     assert await answer("network error fetching the card: timeout") == (True, True)
     assert await answer("HTTP 404 fetching the card") == (True, False)
@@ -2828,8 +2826,8 @@ async def test_an_earlier_contract_whose_signing_card_was_not_read_is_asked_agai
     async def period_card(
         _hass: Any, _session: Any, coordinator: Any, period: Any, _o: Any = None
     ) -> Any:
-        proxy = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
-        return proxy, extractor, card, False, False, False, card
+        proxy: Any = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
+        return period_cards.PeriodCard(proxy, extractor, card, raw=card)
 
     async def daily(_h: Any, _eid: str, start: date, end: date) -> dict[date, float]:
         return {start + timedelta(days=n): 10.0 for n in range((end - start).days + 1)}
@@ -2906,11 +2904,10 @@ async def test_an_earlier_contract_on_a_withdrawn_product_bills_its_last_card(
             coordinator,
             period,
         )
-    _proxy, _ex, card, stand_in, read_failed, _ocr, raw = got
-    assert card is not None and raw is not None
-    assert (card.supplier, card.publication_label) == ("mega", "octobre 2026")
-    assert raw.publication_label == "octobre 2026"
-    assert not stand_in and not read_failed
+    assert got.card is not None and got.raw is not None
+    assert (got.card.supplier, got.card.publication_label) == ("mega", "octobre 2026")
+    assert got.raw.publication_label == "octobre 2026"
+    assert not got.stand_in and not got.read_failed
 
 
 async def test_an_earlier_contract_s_months_after_its_archived_card_bill_their_levies(
@@ -2941,8 +2938,8 @@ async def test_an_earlier_contract_s_months_after_its_archived_card_bill_their_l
             coordinator,
             period,
         )
-        proxy, _ex, card, stand_in, _failed, _ocr, raw = got
-        assert card is not None and raw is not None and not stand_in
+        proxy, card, raw = got.proxy, got.card, got.raw
+        assert card is not None and raw is not None and not got.stand_in
         billed = await snapshot_months._snapshot_for_month(
             hass,
             None,  # type: ignore[arg-type]
@@ -3017,9 +3014,9 @@ async def test_an_archived_card_standing_in_for_later_months_carries_no_settled_
             coordinator,
             period,
         )
-        proxy, _ex, card, stand_in, read_failed, _ocr, raw = got
+        proxy, card, raw = got.proxy, got.card, got.raw
         assert card is not None and raw is not None
-        assert not stand_in and read_failed
+        assert not got.stand_in and got.read_failed
         walked = {
             month: await snapshot_months._snapshot_for_month(
                 hass,
@@ -3287,14 +3284,8 @@ async def test_the_backfilled_year_ends_on_what_the_two_contracts_cost_live(
             backfill_window,
             "period_card",
             AsyncMock(
-                return_value=(
-                    old_entry,
-                    make_stub_extractor(),
-                    old_card,
-                    False,
-                    False,
-                    False,
-                    None,
+                return_value=period_cards.PeriodCard(
+                    old_entry, make_stub_extractor(), old_card
                 )
             ),
         ),
@@ -3643,15 +3634,7 @@ async def test_an_earlier_card_on_another_blend_nets_on_the_entrys_profile(
         captured.extend(stats)
 
     old = AsyncMock(
-        return_value=(
-            old_entry,
-            make_stub_extractor(),
-            old_card,
-            False,
-            False,
-            False,
-            None,
-        )
+        return_value=period_cards.PeriodCard(old_entry, make_stub_extractor(), old_card)
     )
     instance = make_recorder()
     with (
@@ -3730,7 +3713,9 @@ async def test_the_backfilled_cost_leaves_out_days_no_contract_supplied(
     with patch.object(
         backfill_window,
         "period_card",
-        AsyncMock(return_value=(stand_in, None, card, False, False, False, None)),
+        AsyncMock(
+            return_value=period_cards.PeriodCard(stand_in, make_stub_extractor(), card)
+        ),
     ):
         billed = await backfill_window._contract_segments(
             hass,

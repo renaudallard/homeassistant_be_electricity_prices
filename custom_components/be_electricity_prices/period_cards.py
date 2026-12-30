@@ -34,7 +34,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -64,6 +64,30 @@ if TYPE_CHECKING:
     from .contract_periods import ContractPeriod
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class PeriodCard(NamedTuple):
+    """The card an earlier contract is priced on (:func:`period_card`), with
+    the stand-in entry and the extractor it is walked with.
+
+    ``stand_in`` says it is the entry's own, ``read_failed`` that it or an
+    archived card stands in for the supplier's own because a read failed just
+    now (``PricedPeriod.read_failed``), so the period is priced again, and
+    ``read_by_ocr`` that it was read off the archive's OCR reading.
+
+    ``raw`` is the card it was resolved from, which is what the walk resolves
+    for a month no archive holds, owing that month's federal levies rather
+    than today's (``_snapshot_for_month``): the card as parsed, or the entry's
+    own (``_snapshot_raw``) where that stands in.
+    """
+
+    proxy: ConfigEntry
+    extractor: SupplierExtractor
+    card: SupplierSnapshot | None
+    stand_in: bool = False
+    read_failed: bool = False
+    read_by_ocr: bool = False
+    raw: SupplierSnapshot | None = None
 
 
 async def _current_card(
@@ -213,28 +237,10 @@ async def period_card(
     coordinator: Any,
     period: ContractPeriod,
     overrides: Mapping[str, Any] | None = None,
-) -> tuple[
-    ConfigEntry,
-    SupplierExtractor,
-    SupplierSnapshot | None,
-    bool,
-    bool,
-    bool,
-    SupplierSnapshot | None,
-]:
-    """The stand-in entry, extractor and card an earlier contract is priced on,
-    whether that card is the entry's own standing in, whether it or an
-    archived card stands in for the supplier's own because a read failed just
-    now (``PricedPeriod.read_failed``), so the period is priced again, whether
-    it was read off the archive's OCR reading, and the card it was resolved
-    from.
+) -> PeriodCard:
+    """The card an earlier contract is priced on (:class:`PeriodCard`).
 
-    The last is what the walk resolves for a month no archive holds, which
-    owes that month's federal levies rather than today's
-    (``_snapshot_for_month``): the card as parsed, or the entry's own
-    (``_snapshot_raw``) where that stands in.
-
-    The card is the one its supplier publishes today, resolved for this
+    It is the one its supplier publishes today, resolved for this
     household, and each month still bills on its own archived card through the
     walk: this one only stands in for a month no archive holds, exactly as the
     entry's current card does for its own contract. A card published as page
@@ -280,5 +286,19 @@ async def period_card(
         )
         own_raw = getattr(coordinator, "_snapshot_raw", None)
         await _delivery_year_sheets(session, proxy, own_raw, period)
-        return proxy, extractor, stand_in, True, read_failed, False, own_raw
-    return proxy, extractor, card, False, read_failed, read_by_ocr, raw
+        return PeriodCard(
+            proxy,
+            extractor,
+            stand_in,
+            stand_in=True,
+            read_failed=read_failed,
+            raw=own_raw,
+        )
+    return PeriodCard(
+        proxy,
+        extractor,
+        card,
+        read_failed=read_failed,
+        read_by_ocr=read_by_ocr,
+        raw=raw,
+    )

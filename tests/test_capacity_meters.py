@@ -47,6 +47,7 @@ from custom_components.be_electricity_prices.fees import (
     _compute_capacity,
     bills_capacity,
 )
+from custom_components.be_electricity_prices.period_cards import PeriodCard
 from custom_components.be_electricity_prices.providers.base import (
     DsoOverlay,
     TaxOverlay,
@@ -58,7 +59,7 @@ from custom_components.be_electricity_prices.snapshot_resolve import (
     _resolve_snapshot,
     analog_meter,
 )
-from tests import make_entry, make_recorder, make_snapshot
+from tests import make_entry, make_recorder, make_snapshot, make_stub_extractor
 from tests.harness import MockConfigEntry
 from tests.test_config_flow_energy_defaults import _add_dsmr_monthly_peak, _shown
 
@@ -580,7 +581,6 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
 
     from custom_components.be_electricity_prices import contract_periods
     from custom_components.be_electricity_prices.compare_inputs import _QuoteEntry
-    from tests import make_stub_extractor
 
     freezer.move_to("2026-10-23 13:00:00+02:00")
     card = _card()
@@ -595,8 +595,8 @@ async def test_an_earlier_contract_is_billed_its_own_meters_peak(
     async def _period_card(
         _hass: Any, _session: Any, coordinator: Any, period: Any, _overrides: Any = None
     ) -> Any:
-        proxy = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
-        return proxy, make_stub_extractor(), card, False, False, False, None
+        proxy: Any = _QuoteEntry(data=dict(period.data), runtime_data=coordinator)
+        return PeriodCard(proxy, make_stub_extractor(), card)
 
     for held, peak in (
         ({}, 5.2),
@@ -660,7 +660,6 @@ async def test_the_backfill_bills_a_contract_on_its_own_meters_peak(
     from custom_components.be_electricity_prices.cohort import _CohortLegs
     from custom_components.be_electricity_prices.const import DOMAIN
     from custom_components.be_electricity_prices.providers._rates import FixedRates
-    from tests import make_stub_extractor
 
     snap = make_snapshot(
         energy=FixedRates(single=0.20, yearly_fixed_fee=60.0),
@@ -968,7 +967,7 @@ async def test_the_backfill_reads_the_rate_before_the_contracts_card(
 
     async def _card(*_args: Any, **_kwargs: Any) -> Any:
         seen.append(fluvius.cached_analog_surcharge(2026, "fluvius_antwerpen"))
-        return entry, None, None, False, False, False, None
+        return PeriodCard(entry, make_stub_extractor(), None)
 
     coordinator = SimpleNamespace(_session=None)
     with (

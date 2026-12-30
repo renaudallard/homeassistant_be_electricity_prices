@@ -18,6 +18,7 @@ from custom_components.be_electricity_prices.const import (
     CONF_TARIFF_CARD_DATE,
     DOMAIN,
 )
+from custom_components.be_electricity_prices.period_cards import PeriodCard
 from custom_components.be_electricity_prices.providers._rates import FixedRates
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from custom_components.be_electricity_prices.signing_card import (
@@ -438,13 +439,13 @@ async def test_the_automatic_backfill_gives_up_an_earlier_contract_s_day_too(
     entry = make_entry(previous_contracts=[{"until": "2026-07-01", "data": held}])
     card = make_snapshot()
     coord: Any = SimpleNamespace(_session=None, _snapshot=card)
-    earlier = SimpleNamespace(data=held)
+    earlier: Any = SimpleNamespace(data=held)
     asked = AsyncMock(return_value=[])
     with (
         patch.object(
             backfill_window,
             "period_card",
-            AsyncMock(return_value=(earlier, None, card, False, False, False, None)),
+            AsyncMock(return_value=PeriodCard(earlier, make_stub_extractor(), card)),
         ),
         patch.object(backfill_window, "_months_not_read", asked),
     ):
