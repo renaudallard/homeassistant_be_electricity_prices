@@ -456,7 +456,10 @@ async def read_listing(session: aiohttp.ClientSession) -> list[_Document]:
 def parse_listing(text: str) -> list[_Document]:
     """The listing's documents that apply to one year, each with its type,
     operator, year, address and the day it was published. Raises ValueError
-    for a listing past ``_MAX_LISTING_CHARS``, before it is parsed."""
+    for a listing past ``_MAX_LISTING_CHARS``, before it is parsed, and for
+    one that names none: an error answered as JSON read as the CWaPE
+    publishing nothing, and left a custom entry on its typed figures for six
+    hours without a word."""
     if len(text) > _MAX_LISTING_CHARS:
         raise ValueError(f"CWaPE listing runs {len(text)} characters")
     payload: Any = json.loads(text)
@@ -487,6 +490,8 @@ def parse_listing(text: str) -> list[_Document]:
                 _published(item.get("rendered_entity")),
             )
         )
+    if not documents:
+        raise ValueError("it lists no document")
     return documents
 
 

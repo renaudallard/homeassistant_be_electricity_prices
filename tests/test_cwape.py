@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
@@ -426,6 +427,31 @@ async def test_a_listing_that_does_not_answer_never_raises() -> None:
     session.asked.clear()
     await cwape.ensure_network(session, 2026, DSO_ORES)
     assert session.asked == [], "a listing that failed was asked again at once"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"message": "Service unavailable"}, None, [], [{"field_document_type": "202"}]],
+    ids=["an error", "null", "empty", "unreadable"],
+)
+async def test_a_listing_that_names_no_document_is_logged(
+    caplog: pytest.LogCaptureFixture, answer: object
+) -> None:
+    """It read as the CWaPE publishing nothing, and left the entry on the
+    figures typed into it for six hours without a word."""
+    session: Any = _Session()
+    session.pages[cwape._LISTING_URL] = json.dumps(answer).encode()
+    caplog.set_level(logging.WARNING)
+    for _ in range(2):
+        await cwape.ensure_network(session, 2026, DSO_ORES)
+    assert session.asked == [cwape._LISTING_URL]
+    assert [record.getMessage() for record in caplog.records] == [
+        "CWaPE document listing could not be read: it lists no document"
+    ]
+    # The live check and the card archive are told too, rather than handed a
+    # listing with nothing in it.
+    with pytest.raises(ValueError, match="it lists no document"):
+        await cwape.read_listing(session)
 
 
 def test_the_listing_is_parsed_off_the_event_loop() -> None:
