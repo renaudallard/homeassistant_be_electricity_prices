@@ -833,7 +833,9 @@ Internals worth knowing:
   every step of a stream inflated more than once, and is held to what is left
   of the bound before it is held, the cross-reference and object streams the
   readers inflate opening the file included; a stream counts what its
-  decoding hands back past its last inflate; and a search pypdf makes of
+  decoding hands back past its last inflate, and its length each time that
+  fails, pypdf decoding a form that fails again at each draw (one of 95 kB
+  ran past 60 s with nothing counted); and a search pypdf makes of
   the whole file, which it copies and searches for each reference to an
   object its table lacks or misplaces, counts the file's length (2000
   references to an object not defined took 60 s in a file of 2 MB, each

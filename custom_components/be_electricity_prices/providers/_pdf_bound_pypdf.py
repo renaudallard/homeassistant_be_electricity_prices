@@ -44,6 +44,7 @@ from pypdf import _cmap as pypdf_cmap
 from pypdf import _reader as pypdf_reader
 from pypdf import filters as pypdf_filters
 from pypdf.generic import (
+    ArrayObject,
     DecodedStreamObject,
     EncodedStreamObject,
     IndirectObject,
@@ -460,6 +461,38 @@ def _count_pypdf_references() -> None:
         IndirectObject.get_object = _followed(IndirectObject.get_object)  # type: ignore[method-assign]
 
 
+def _count_pypdf_failures() -> None:
+    """Have pypdf count the length of a stream it fails to decode, each time
+    it does while a card is read: it keeps nothing of one, so it decodes a
+    form that fails again at each draw. A 95 kB file drawing one 3200 times
+    ran past 60 s with nothing counted. The filters ahead of the one that fails
+    have run too, on the stream or on what the inflate counted here made of it,
+    so both lengths count once per filter. Done once whatever the copy of this
+    module, over the other wrappers too where a release of either
+    integration from before put them in place without this one."""
+    decode = pypdf_filters.decode_stream_data
+    if hasattr(decode, _MARK):
+        return
+
+    def counted(stream: StreamObject) -> bytes:
+        reading = _READING.get()
+        left = 0 if reading is None else reading.left
+        try:
+            return decode(stream)
+        except Exception:
+            if reading is not None:
+                filters = stream.get("/Filter")
+                if isinstance(filters, IndirectObject):
+                    filters = filters.get_object()
+                steps = len(filters) if isinstance(filters, ArrayObject) else 1
+                inflated = left - reading.left
+                reading.charge((len(stream._data) + inflated) * steps)
+            raise
+
+    setattr(counted, _MARK, True)
+    pypdf_filters.decode_stream_data = counted
+
+
 def _hold_pypdf_to_the_bound() -> None:
     """Have pypdf held to the bound while a card is read, and left as it is
     otherwise. Every stream it reads goes through ``get_data``, every one it
@@ -473,6 +506,7 @@ def _hold_pypdf_to_the_bound() -> None:
     map it builds through ``_parse_to_unicode`` and every loop building a
     font through its font modules' ``range``, every character of text it
     makes as :func:`_count_pypdf_text` and :func:`_count_pypdf_codes` say,
+    every stream it fails to decode as :func:`_count_pypdf_failures` says,
     and what its reader module reads as :func:`_count_pypdf_reader`,
     :func:`_count_pypdf_rebuilds` and :func:`_count_pypdf_tables` say.
     Done once whatever the copy of this module."""
@@ -483,6 +517,7 @@ def _hold_pypdf_to_the_bound() -> None:
     _count_pypdf_tables()
     _count_pypdf_content()
     _count_pypdf_references()
+    _count_pypdf_failures()
     if hasattr(EncodedStreamObject.get_data, _MARK):
         return
     decompress = pypdf_filters.decompress
@@ -631,7 +666,8 @@ def bounded_pypdf() -> Iterator[None]:
     pypdf inflates opening the file included; a damaged FlateDecode
     stream, which pypdf recovers a byte at a time to its end, counts again
     as pdfminer's does, its length too; a stream counts what its decoding
-    hands back past its last inflate; a search of the whole file, which
+    hands back past its last inflate, and its length each time that fails;
+    a search of the whole file, which
     pypdf makes for each reference to an object its table lacks or
     misplaces up to 7.2.0, counts the file's length, and so does the copy
     it makes of the file for each, once a read from 7.3.0, for a line of a
