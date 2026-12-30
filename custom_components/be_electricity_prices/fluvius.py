@@ -158,6 +158,11 @@ _CEILING_LABEL: Final = "Maximumtarief"
 # "Laagspanningsklanten met piekmeting betalen een minimale bijdrage van 140,31
 # euro/jaar", in the remarks under the table.
 _MINIMUM_RE: Final = re.compile(r"minimale bijdrage van (\d+(?:,\d+)?) euro/jaar")
+# What a year whose first sheet cannot be had is billed on, for its warnings.
+_WITHOUT_SHEET: Final = (
+    "the latest earlier sheet held stands in for its ceiling and minimum peak, "
+    f"else the ceiling each card prints and {VREG_CAPACITY_FLOOR_KW} kW"
+)
 # The analog meter's first row, whose figure sits in the analog column first
 # and the reversing prosumer meter's after it, both "Vaste term" in EUR a year.
 _ANALOG_LABEL: Final = "Vaste term"
@@ -548,7 +553,9 @@ async def _fetch_sheet(session: aiohttp.ClientSession, year: int) -> SheetTerms 
     publication = _publication_re(year)
     payload = await _fetch_workbook(session, listing, publication)
     if payload is None and re.search(publication, listing) is None:
-        _LOGGER.debug("Fluvius gives no %d tariff sheet yet", year)
+        _log_unlisted(year, held=tariff_sheet_held(year))(
+            "Fluvius gives no %d tariff sheet: %s", year, _WITHOUT_SHEET
+        )
         return None
     # Off the event loop, as every sheet is: a sheet is XML read whole and
     # walked in Python, and one crafted inside the budget took seconds.
@@ -559,11 +566,7 @@ async def _fetch_sheet(session: aiohttp.ClientSession, year: int) -> SheetTerms 
         # The sheet is listed and no longer reads: a reader to fix, whatever
         # stands in meanwhile.
         _LOGGER.warning(
-            "Fluvius %d tariff sheet gives no maximumtarief: the latest earlier "
-            "sheet held stands in for its ceiling and minimum peak, else the "
-            "ceiling each card prints and %s kW",
-            year,
-            VREG_CAPACITY_FLOOR_KW,
+            "Fluvius %d tariff sheet gives no maximumtarief: %s", year, _WITHOUT_SHEET
         )
         return None
     _LOGGER.debug(
@@ -587,9 +590,11 @@ async def _fetch_analog_surcharge(
         surcharge = await read_analog_surcharge(session, year, area)
         if surcharge is not None:
             return surcharge
-    stand_in = None
     if re.search(_publication_re(year - 1, area), listing):
-        stand_in = await ensure_analog_surcharge(session, year - 1, dso)
+        await ensure_analog_surcharge(session, year - 1, dso)
+    # The year of the sheet billed on: held from before a restart, it can be
+    # this one's own, or an earlier one's the listing no longer has either.
+    stand_in = max((y for y, a in _analog_rates() if a == dso and y <= year), default=0)
     if listed:
         # The sheet is there and no longer reads: a reader to fix, whatever
         # stands in meanwhile.
@@ -598,14 +603,14 @@ async def _fetch_analog_surcharge(
             "meter there is billed %s",
             year,
             area,
-            "the peak-metered one" if stand_in is None else f"the {year - 1} one",
+            f"the {stand_in} one" if stand_in else "the peak-metered one",
         )
-    elif stand_in is not None:
-        _LOGGER.debug(
-            "Fluvius gives no %d tariff sheet for %s yet: its %d one stands in",
+    elif stand_in:
+        _log_unlisted(year, held=stand_in == year)(
+            "Fluvius gives no %d tariff sheet for %s: its %d one stands in",
             year,
             area,
-            year - 1,
+            stand_in,
         )
     elif year < dt_util.now().year:
         # A closed year whose sheet is not coming: nothing heals, so a
@@ -643,13 +648,25 @@ async def _fetch_area_terms(
         return terms
     if re.search(_publication_re(year - 1, area), listing):
         await ensure_area_terms(session, year - 1, dso)
-        _LOGGER.debug(
-            "Fluvius gives no %d tariff sheet for %s yet: its %d one stands in",
-            year,
-            area,
-            year - 1,
-        )
+    _log_unlisted(year, held=(year, dso) in _area_terms())(
+        "Fluvius gives no %d tariff sheet for %s: the latest earlier one held "
+        "stands in for its network rates, else the entry's own or its card's",
+        year,
+        area,
+    )
     return None
+
+
+def _log_unlisted(year: int, *, held: bool) -> Callable[..., None]:
+    """How a ``year`` the listing has no sheet for is logged: a warning for the
+    running year. Fluvius had 2026's and 2027's up before those years began, so
+    one missing by then has its page named another way, as 2027's was, and the
+    entry bills older figures, unless the year's own are ``held`` from before a
+    restart. The next year's is still to be published, and a closed year's is
+    not coming: a backfill reaching it is not warned of."""
+    if year == dt_util.now().year and not held:
+        return _LOGGER.warning
+    return _LOGGER.debug
 
 
 async def read_analog_surcharge(

@@ -454,6 +454,93 @@ async def test_a_listing_that_names_no_document_is_logged(
         await cwape.read_listing(session)
 
 
+def _listing_of(*documents: tuple[str, int, str]) -> str:
+    """The listing of ``documents``, each its type, year and file name."""
+    return json.dumps(
+        [
+            {
+                "field_document_type": kind,
+                "field_grd": cwape._OPERATORS[DSO_ORES][0],
+                "field_date_application": f"{year} - {year}",
+                "field_file": f"/sites/default/files/{name}",
+            }
+            for kind, year, name in documents
+        ]
+    )
+
+
+_GRID, _TRANSPORT = cwape._GRID_TYPE, cwape._TRANSPORT_TYPE
+_LACKS_GRID = "CWaPE lists no 2027 network grid of ORES"
+_LACKS_TRANSPORT = "CWaPE lists no 2027 transport grid"
+
+
+@pytest.mark.parametrize(
+    ("documents", "lacks"),
+    [
+        # A file named another way, both of another kind, a type renumbered.
+        (
+            [(_GRID, 2027, "Tarifs ORES.xlsx"), (_TRANSPORT, 2027, "t.xlsx")],
+            [_LACKS_GRID],
+        ),
+        (
+            [(_GRID, 2027, "ORES.ods"), (_TRANSPORT, 2027, "t.ods")],
+            [_LACKS_GRID, _LACKS_TRANSPORT],
+        ),
+        ([(_GRID, 2027, "ORES.xlsx"), ("999", 2027, "t.xlsx")], [_LACKS_TRANSPORT]),
+        # The year before's still there, as in February 2024.
+        (
+            [(_GRID, 2027, "ORES.xlsx"), (_TRANSPORT, 2026, "t.xlsx")],
+            [_LACKS_TRANSPORT],
+        ),
+        ([(_GRID, 2027, "ORES.xlsx"), (_TRANSPORT, 2027, "t.xlsx")], []),
+    ],
+)
+async def test_a_listing_whose_grids_are_named_another_way_is_warned_of(
+    caplog: pytest.LogCaptureFixture,
+    freezer: Any,
+    documents: list[tuple[str, int, str]],
+    lacks: list[str],
+) -> None:
+    """It left the entry on older figures, or those typed into it, without a
+    word."""
+    freezer.move_to("2027-01-05 12:00:00+01:00")
+    session: Any = _Session(_listing_of(*documents))
+
+    async def lines(year: int = 2027) -> list[str]:
+        """What a tick says of the listing, not of the files this session
+        does not hold."""
+        caplog.clear()
+        await cwape.ensure_network(session, year, DSO_ORES)
+        said = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        return [message for message in said if "could not be read" not in message]
+
+    first = await lines()
+    assert [message.split(":")[0] for message in first] == lacks
+    # Every tick asks, and one in six hours reads the listing again.
+    assert await lines() == []
+    freezer.tick(timedelta(seconds=cwape._FAILURE_RETRY_S + 1))
+    assert await lines() == first
+    # The next year's are still to be published, and a closed year's are not
+    # coming.
+    assert await lines(2028) == await lines(2026) == []
+
+
+async def test_a_grid_held_and_listed_no_more_is_not_warned_of(
+    caplog: pytest.LogCaptureFixture, freezer: Any
+) -> None:
+    """What is held covers the year, whatever the listing names by now."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    session: Any = _Session()
+    await cwape.ensure_network(session, 2026, DSO_ORES)
+    freezer.tick(timedelta(days=2))
+    session.pages[cwape._LISTING_URL] = _listing_of((_GRID, 2026, "x.ods")).encode()
+    session.asked.clear()
+    caplog.clear()
+    await cwape.ensure_network(session, 2026, DSO_ORES)
+    assert session.asked == [cwape._LISTING_URL]
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
 def test_the_listing_is_parsed_off_the_event_loop() -> None:
     """Close to 2 MB of JSON: the HA family rule for big bodies."""
     import inspect

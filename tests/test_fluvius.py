@@ -360,12 +360,13 @@ async def test_the_2027_sheets_are_read_off_their_new_pages() -> None:
 
 
 async def test_a_listed_years_sheet_that_does_not_read_is_warned_of(
-    caplog: Any,
+    caplog: Any, freezer: Any
 ) -> None:
     """The year's sheet listed and not reading is a reader to fix, while an
     earlier year's ceiling and minimum peak stand in: warned of, as an area's
     sheet is, where it left no log line at all. A sheet that reads, and a
     year Fluvius has not listed yet, which heals by itself, are not."""
+    freezer.move_to("2026-12-08 12:00:00+01:00")
     workbook = (
         "/sites/fluvius/files/2026-12/distributienettarieven-elektriciteit-afname-"
         "fluvius-antwerpen-01012027-31122027.xlsx"
@@ -632,6 +633,97 @@ async def test_a_closed_year_without_a_sheet_is_not_warned_of(
         )
     warned = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert len(warned) == 1 and "2026" in warned[0], warned
+
+
+@pytest.mark.parametrize(
+    ("listed", "year", "warned"),
+    [
+        # The year has begun and its page is named another way, with the year
+        # before's still there, as in 2027, or none that is known.
+        (2025, 2026, True),
+        (None, 2026, True),
+        # The next year's is still to be published, a closed one's not coming.
+        (2026, 2027, False),
+        (None, 2027, False),
+        (None, 2025, False),
+    ],
+)
+@pytest.mark.parametrize("what", ["sheet", "area", "analog"])
+async def test_a_running_year_the_listing_has_no_sheet_for_is_warned_of(
+    caplog: Any, freezer: Any, what: str, listed: int | None, year: int, warned: bool
+) -> None:
+    """Fluvius worded its 2027 pages another way than those before: every
+    ceiling, minimum peak and area rate would have gone on at 2026's all year
+    with no line in the log."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    session: Any = _Session()
+    page = _PUBLICATION.replace("2026", str(listed)) if listed else "/nl/tarieven"
+    session.pages = {fluvius._LISTING_URL: f'<a href="{page}">x</a>'.encode()}
+    if what == "analog" and listed:
+        fluvius._analog[(year - 1, "fluvius_zenne_dijle")] = 0.03
+
+    async def read() -> None:
+        area = "fluvius_zenne_dijle"
+        if what == "sheet":
+            assert await fluvius.ensure_tariff_sheet(session, year) is None
+        elif what == "area":
+            assert await fluvius.ensure_area_terms(session, year, area) is None
+        else:
+            assert await fluvius.ensure_analog_surcharge(session, year, area) is None
+
+    def lines() -> list[str]:
+        """The warnings of a listing that lacks it, not those of a page of the
+        year before that this session does not hold."""
+        said = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        caplog.clear()
+        return [message for message in said if "could not be read" not in message]
+
+    # The year's own figures kept from before a restart are what is billed.
+    kept = (
+        fluvius.parse_sheet(_SHEET_2026, 2026),
+        fluvius.parse_area_terms(_SHEET_2026, 2026),
+    )
+    assert kept[0] is not None and kept[1] is not None
+    if warned:
+        fluvius._stored[year] = kept[0]
+        fluvius._stored_area[(year, "fluvius_zenne_dijle")] = kept[1]
+        fluvius._stored_analog[(year, "fluvius_zenne_dijle")] = 0.03
+        await read()
+        assert lines() == []
+        for held in (fluvius._stored, fluvius._stored_area, fluvius._stored_analog):
+            held.clear()  # type: ignore[attr-defined]
+        for failed in (
+            fluvius._failed_at,
+            fluvius._area_failed_at,
+            fluvius._analog_failed_at,
+        ):
+            failed.clear()  # type: ignore[attr-defined]
+    await read()
+    first = lines()
+    assert len(first) == (warned or (what, listed, year) == ("analog", None, 2027))
+    assert all(f"gives no {year} tariff sheet" in message for message in first)
+    # Every tick asks, and one in six hours reads the listing again.
+    await read()
+    assert lines() == []
+    freezer.tick(fluvius._FAILURE_RETRY_S + 1)
+    await read()
+    assert lines() == first
+
+
+async def test_an_analog_rate_held_is_the_one_the_warning_names(
+    caplog: Any, freezer: Any
+) -> None:
+    """With the pages of both years named another way, the rate kept from
+    before a restart is billed, not the peak-metered one."""
+    freezer.move_to("2026-10-24 12:00:00+02:00")
+    session: Any = _Session()
+    session.pages = {fluvius._LISTING_URL: b"/nl/tarieven"}
+    area = "fluvius_zenne_dijle"
+    fluvius._stored_analog[(2025, area)] = 0.03
+    assert await fluvius.ensure_analog_surcharge(session, 2026, area) is None
+    assert fluvius.cached_analog_surcharge(2026, area) == 0.03
+    [said] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert said.endswith("its 2025 one stands in")
 
 
 @pytest.mark.parametrize(

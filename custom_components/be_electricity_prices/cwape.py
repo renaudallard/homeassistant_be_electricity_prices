@@ -318,6 +318,7 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
         return
     async with _lock():
         documents = await _listed(session)
+        _warn_of_unlisted(documents, year, dso)
         _checked[(dso, year)] = dt_util.utcnow()
         for wanted in (year, year - 1):
             # Every document of the year not held yet, and of the year
@@ -335,6 +336,33 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
                     return
                 if not _held_or_backing_off(doc.url):
                     await _read(session, doc, dso)
+
+
+def _warn_of_unlisted(documents: Sequence[_Document], year: int, dso: str) -> None:
+    """Warn, once a listing, of a grid the running year has neither held nor
+    listed: published late, or named or filed another way, and the entry bills
+    older figures. The next year's is still to be published, a closed year's is
+    not coming, and a listing that did not read has been warned of."""
+    checked = _checked.get((dso, year))
+    seen = checked is not None and _listing is not None and checked >= _listing[0]
+    if seen or not documents or year != dt_util.now().year:
+        return
+    operator = _OPERATORS[dso]
+    grid_held, transport_held = _covered(dso, year)
+    for what, found in (
+        (
+            f"network grid of {operator[1]}",
+            grid_held or [*_grid_documents(documents, year, operator, ())],
+        ),
+        ("transport grid", transport_held or _transport_documents(documents, year)),
+    ):
+        if not found:
+            _LOGGER.warning(
+                "CWaPE lists no %d %s: the latest earlier one read stands in, "
+                "else the entry's own figures or its card's",
+                year,
+                what,
+            )
 
 
 def _covered(dso: str, year: int) -> tuple[bool, bool]:

@@ -291,7 +291,9 @@ Until the entry has read that year's sheet, what the card archive kept of
 the month's sheet stands in (see [The card archive](#the-card-archive)), then
 the latest earlier sheet held, and the figures typed only until one of them
 is read. A month no sheet covers, as those of 2025 in Brussels and Wallonia,
-is billed on this year's sheet once the entry has read it. Brugel's sheet does not print the Brugel
+is billed on this year's sheet once the entry has read it. The log warns once
+the year has begun and Fluvius or the CWaPE lists no sheet for it, since the bill then goes on at
+an earlier one's rates. Brugel's sheet does not print the Brugel
 OSP fee, which stays as typed. In Wallonia the operator's approved grid
 gives the rates, Impact bands, fixed term and prosumer rate, and the CWaPE's
 transport grid the transport, each standing on its own, from 2026, the first

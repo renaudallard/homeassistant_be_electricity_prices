@@ -640,7 +640,8 @@ for a withdrawn product the network of that month's year (`past_last_card`).
 Only a 404 or a 410 is a month the archive does not hold. Any other failure, and an answer that
 is no row (empty, cut short, a proxy's or a login page), is a failed read: the month is asked for
 again on the next tick past `_MONTHLY_FAILURE_TTL`, and the first such answer is logged as a
-warning (`_no_row`, `snapshot_months.py`). The walk back for a card to stand in
+warning (`_no_row`, `snapshot_months.py`), but for a login page it was redirected to, which is a debug
+line like an error status. The walk back for a card to stand in
 (`newest_archived_card`, `snapshot_stand_ins.py`) goes on past such an answer to the month before
 and ends only where the archive does not answer, which leaves open what that month holds.
 A live row whose card names another month than the one asked counts as a row the archive does
@@ -1797,8 +1798,11 @@ one timeout, after which nothing more is asked, the year before included. A
 sheet read is held for the life of the process; a failure is held for six
 hours. A year's sheet the listing links that does not read, or whose page no
 longer links a workbook, is logged as a warning, as an area's is: a reader to
-fix. A year not listed yet is a debug line, since it heals once Fluvius
-publishes it. What was read is also kept in each entry's store (the `fluvius_sheets`
+fix. A next year not listed yet is a debug line, since it heals once Fluvius
+publishes it, and so is a closed year. The running year's missing from the
+listing is a warning too (`_log_unlisted`): 2026's and 2027's were up before
+those years began, so by then its page is named another way, as 2027's was,
+and the bill goes on at the year before's figures. What was read is also kept in each entry's store (the `fluvius_sheets`
 key, `held_table`) and restored before the stored card is resolved, beneath
 what the process reads again (`restore`), so a restart while fluvius.be does
 not answer bills the figures last read rather than none. An analog meter whose
@@ -2031,7 +2035,10 @@ site, and they are asked before it is again),
 its warning showing the document's address as the listing gives it escaped and
 cut to 500 characters, and the error cut too; and
 where a year's documents do not cover every month of it, it reads the year
-before's of the kind that is missing. A grid valid for part of the year is
+before's of the kind that is missing. Once a year has begun, a kind neither
+listed nor held for it is logged as a warning, once per listing read
+(`_warn_of_unlisted`): the CWaPE is late, as with 2024's transport grid of
+20 February 2024, or names or files it another way. A grid valid for part of the year is
 billed every month after it as the latest begun, and the year counts as not
 covered, so the listing is asked again every six hours for a grid that would
 take over: RESA's 2027 workbook of July 2025 said its low-voltage sheet was
