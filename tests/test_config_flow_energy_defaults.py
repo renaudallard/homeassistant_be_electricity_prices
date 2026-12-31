@@ -160,6 +160,34 @@ async def test_unified_import_and_export_may_sit_on_separate_connections(
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
+async def test_electricity_meter_source_pre_fills_cumulative_sensors(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant 2027.1 keeps the sources under ``sources`` and stores a
+    grid connection as an electricity meter; a gas meter is not a grid."""
+    defaults: dict[str, Any] = {}
+    prefs = {
+        "sources": [
+            {
+                "resource": "gas",
+                "type": "meter",
+                "stat_energy_from": "sensor.gas_meter_total",
+            },
+            {
+                "resource": "electricity",
+                "type": "meter",
+                "stat_energy_from": "sensor.electricity_meter_total",
+                "stat_energy_to": "sensor.electricity_returned_total",
+            },
+        ]
+    }
+    with _patch_manager(prefs):
+        await _apply_energy_manager_defaults(hass, defaults)
+    assert defaults["consumption_kwh"] == "sensor.electricity_meter_total"
+    assert defaults["injection_kwh"] == "sensor.electricity_returned_total"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_two_tariff_registers_are_not_offered_as_the_total(
     hass: HomeAssistant,
 ) -> None:
