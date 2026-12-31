@@ -125,8 +125,9 @@ _update_body (coordinator_tick.py)
  │   │   ├─ ensure_tariff_sheet()        Flanders only (fluvius.py), with an analog
  │   │   │                               meter's ensure_analog_surcharge()
  │   │   ├─ ensure_custom_network()      a custom entry taking its network off its
- │   │   │                               region's sheet, or a withdrawn product
- │   │   │                               (snapshot_resolve.py)
+ │   │   │                               region's sheet, a withdrawn product, or one
+ │   │   │                               whose cards may print an earlier year's
+ │   │   │                               network (snapshot_resolve.py)
  │   │   └─ ensure_delivery_year_sheet() any other entry holding a card of another
  │   │                                   year (snapshot_resolve.py)
  │   ├─ ensure_vat_rates()               card archive on (vat_rates.py)

@@ -339,7 +339,8 @@ class _TickMixin:
                     self._session, year, str(self.entry.data.get(CONF_DSO, ""))
                 )
         # An entry taking its network off its region's sheet: a custom one
-        # that asks for it, and a withdrawn product past its card's year.
+        # that asks for it, a withdrawn product past its card's year, and one
+        # whose cards may print an earlier year's table.
         await ensure_custom_network(self._session, self.entry.data, year)
         # And any other entry holding a card of another year, which bills the
         # year's months off the year's own sheet once it is out.

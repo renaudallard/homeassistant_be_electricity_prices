@@ -303,8 +303,9 @@ async def ensure_network(session: aiohttp.ClientSession, year: int, dso: str) ->
     published again.
 
     Only for a custom Walloon entry that takes its network from its operator's
-    grid, and a withdrawn product past its last card's year. Nothing for
-    another operator or a year before :data:`FIRST_YEAR`.
+    grid, a withdrawn product past its last card's year and one whose cards
+    may print an earlier year's network. Nothing for another operator or a
+    year before :data:`FIRST_YEAR`.
     """
     operator = _OPERATORS.get(dso)
     if operator is None or year < FIRST_YEAR:

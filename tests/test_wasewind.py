@@ -116,7 +116,7 @@ def test_wase_wind_sells_five_flemish_contracts() -> None:
     assert not by_id[_ENERGIEDELEN].month_indexed_energy
     for contract in by_id.values():
         assert contract.regions == frozenset({REGION_FLANDERS})
-        assert contract.earlier_network_cards
+        assert contract.earlier_network_cards == {"flanders"}
     assert extractor.fetch_for_month is not None
     assert extractor.probe is not None
 

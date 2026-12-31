@@ -75,7 +75,6 @@ import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
-    DSO_SIBELGA,
     REGION_BRUSSELS,
     REGION_FLANDERS,
     REGION_WALLONIA,
@@ -107,12 +106,13 @@ from ._bolt_days import (
     publication_month,
 )
 from ._bolt_overlays import (
-    _FLANDERS_LABELS,
-    _WALLONIA_LABELS,
+    LATE_NETWORK_REGIONS,
     _extract_brussels_dsos,
     _extract_flanders_dsos,
     _extract_wallonia_dsos,
     card_taxes,
+    network_areas,
+    network_year,
 )
 from ._bolt_sheets import (
     card_sheets,
@@ -595,17 +595,8 @@ async def fetch(
         contract_id, text, region, url, index_text=index_text, dutch_text=dutch_text
     )
     # Here and not in the reader: a past month's card keeps a short table.
-    require_every_area("Bolt", snap, _areas(region))
+    require_every_area("Bolt", snap, network_areas(region))
     return snap
-
-
-def _areas(region: str) -> tuple[str, ...]:
-    """The network areas a card prints a row for in ``region``."""
-    if region == REGION_FLANDERS:
-        return tuple(_FLANDERS_LABELS.values())
-    if region == REGION_WALLONIA:
-        return tuple(_WALLONIA_LABELS.values())
-    return (DSO_SIBELGA,)
 
 
 async def fetch_for_month(
@@ -687,7 +678,7 @@ async def _fixed_month_card(
         )
     except ExtractorError:
         return None
-    if running_month_short_of_an_area(snap.dsos, _areas(region), year_month):
+    if running_month_short_of_an_area(snap.dsos, network_areas(region), year_month):
         return None
     # The month is URL-keyed, but guard against the CDN ever serving a
     # current card under a historical URL: Bolt cards carry no parseable
@@ -957,6 +948,7 @@ def parse_snapshot(
         ),
         welcome_credit_signing_month=promotion.month if promotion else None,
         minimum_fee=minimum_fee(text),
+        network_year=network_year(region, publication_label, text),
     )
 
 
@@ -983,6 +975,7 @@ EXTRACTOR = SupplierExtractor(
             # "un nouveau contrat [...] (tant pour les clients Bolt existants
             # que pour les nouveaux clients)"
             renewal_credit_from=date.min,
+            earlier_network_cards=LATE_NETWORK_REGIONS,
         )
         for c in _CONTRACTS
     ),

@@ -54,7 +54,9 @@ instead of typing it (``cached_network_terms``): each register's kWh rate with
 the per-kWh charges printed below the table, transport, and the metering term
 with the power term of each band. It is read from the text already fetched for
 the power term, so it costs no request of its own, and a year whose final sheet
-is not out yet stands on the latest earlier one held.
+is not out yet stands on the latest earlier one held. A Bolt card from January
+2027 on, which may print the year before's network, is billed off it too, and
+off its own table until the year's final sheet is read.
 
 Never raises, and that is load-bearing: the fetch runs inside the coordinator
 tick, whose only handler is for ``UpdateFailed``, so anything escaping here

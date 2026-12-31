@@ -512,12 +512,13 @@ def _sheet_region(data: Mapping[str, Any]) -> str | None:
     if takes_cwape_network(data):
         return REGION_WALLONIA
     supplier, contract = data.get(CONF_SUPPLIER), data.get(CONF_CONTRACT)
-    if withdrawn_on(supplier, contract) is None and not prints_earlier_network(
-        supplier, contract
+    region = data.get(CONF_REGION)
+    if not isinstance(region, str) or (
+        withdrawn_on(supplier, contract) is None
+        and not prints_earlier_network(supplier, contract, region)
     ):
         return None
-    region = data.get(CONF_REGION)
-    return region if isinstance(region, str) else None
+    return region
 
 
 def reads_network_sheet(data: Mapping[str, Any]) -> bool:

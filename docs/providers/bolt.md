@@ -876,7 +876,7 @@ rings HA's notification bell at most once per boot. Three outcomes (`_bolt_overl
 
 **A table short of an area.** Each region's reader leaves an area whose row does not read out of
 the card. `fetch` refuses a live card short of one of its region's areas, the eight Fluvius ones,
-the five Walloon ones or Sibelga (`require_every_area`, `_areas` in `bolt.py`), so the card held
+the five Walloon ones or Sibelga (`require_every_area`, `network_areas`), so the card held
 before keeps serving, and `fetch_for_month` answers None for the running month's card short of one
 (`running_month_short_of_an_area`). A past month keeps its own card, and the month cache bills the
 missing area on the nearest card of the same calendar year that prints it (`_with_nearest_area`,
@@ -896,7 +896,8 @@ four places. Each is billed as printed: `providers/base.py` forbids EUR values i
 source, and filling a Bolt row from another supplier's card would import a figure Bolt's own card
 contradicts. `_check_network_consensus` (`scripts/live_check.py`) reports each one, and each is
 allowed on its exact figure in `_KNOWN_NETWORK_FIGURES` until 2027-01-01, so a Bolt card that
-changes the figure is reported again.
+changes the figure is reported again. The cards from January 2027 on are not billed as printed
+there: see *The network rows* under [The cards on sheets](#the-cards-on-sheets-january-2027).
 
 - **Professional cards, Medium = Pic.** All six professional contracts print the Pic rate in the
   Medium column for ORES (15,18), RESA, REW and AIESH, every month held; AIEG is right. An entry on
@@ -950,8 +951,9 @@ case-insensitive helper handles. A missing Sibelga row returns an empty dict (pe
   (`_bolt_cards.py`).
 - **Vertical `pdfplumber` rows.** Every DSO regex uses `\s+` to span one-number-per-line renders
   (`_bolt_overlays.py`).
-- **Walloon network rows that disagree with the fleet.** Billed as printed and watched by the live
-  check; see the DSO overlays section.
+- **Walloon network rows that disagree with the fleet.** Billed as printed up to December 2026 and
+  watched by the live check; see the DSO overlays section. From January 2027 the regulator's sheet
+  bills them.
 - **Exclusive-night everywhere.** `Prix mensuel` group 2 and Fluvius group 4 and the Sibelga column
   are all dedicated night-circuit rates, not day/peak rates (`_bolt_cards.py`,
   `_bolt_overlays.py`).
@@ -1152,7 +1154,18 @@ What the Walloon household card of Bolt Online prints, and where it goes:
   (`sheet_promotion`).
 - **The network rows** are the cards' before, ten figures in Wallonia, metering included. Flanders
   prints the tariffs of 2027. Wallonia prints them for ORES alone: the rows of AIEG, AIESH, RESA and
-  REW, and Sibelga's in Brussels, still hold the prices of 2026, and are billed as printed.
+  REW, and Sibelga's in Brussels, still hold the prices of 2026. The card's own small print bills
+  the tariffs the regulator approved (*"Les tarifs d'utilisation des réseaux mentionnés correspondent
+  aux coûts approuvés par le régulateur compétent"*) and passes any change on in full, back in time
+  too. So the Walloon and Brussels cards name the year before as their network table's
+  (`network_year`, `_bolt_overlays.py`), the contracts carry `Contract.earlier_network_cards` for the
+  two regions, and an entry there is billed its area off the CWaPE's grid or Brugel's sheet of the
+  year (`past_last_card`, `snapshot_resolve.py`), the card's row standing until that is read. At
+  3.500 kWh on a single meter the rows printed are 77 EUR a year low for RESA, 61 for AIESH, 44 for
+  AIEG, 26 for REW and about 20 in Brussels. Every month from January 2027 on does so, since nothing
+  on a card says its rows were brought up to date, and the professional card kept January 2026's
+  ORES and AIEG rows all that year. A row printed right gives the same bill: ORES's agrees with
+  the CWaPE's grid to the cent.
 - **The professional card is `HTVA` throughout**, as before, and a card whose basis is not the
   contract's is refused.
 

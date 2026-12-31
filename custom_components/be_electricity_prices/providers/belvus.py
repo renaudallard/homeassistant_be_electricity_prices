@@ -665,7 +665,7 @@ EXTRACTOR = SupplierExtractor(
             spot_indexed_injection=p.kind == "variable",
             month_indexed_energy=p.kind == "variable",
             # The cards of January to April (_belvus_older.network_year).
-            earlier_network_cards=True,
+            earlier_network_cards=frozenset({REGION_FLANDERS}),
         )
         for p in _PRODUCTS
     ),

@@ -1741,9 +1741,11 @@ A card whose reader found it printing an earlier year's network table says
 which year (`SupplierSnapshot.network_year`), and a month of a later year on
 it takes the same overlay: Belvus's cards of January to April 2026 print
 Fluvius's 2025 table, where every other supplier's card of those months has
-2026's, so its cards of those months name the year before in any year. The
-product carries `Contract.earlier_network_cards`, so an entry on
-it reads its area's sheet like a withdrawn product's. The backfill's hold
+2026's, so its cards of those months name the year before in any year. Bolt's
+Walloon and Brussels cards of January 2027 print 2026's rows for every area but
+ORES, so its cards of those regions name the year before in every month from
+then on. The product carries `Contract.earlier_network_cards` for the regions
+concerned, so an entry on it there reads its area's sheet like a withdrawn product's. The backfill's hold
 does not wait for that sheet: until it is read, the card's table bills.
 
 Any other card billed in a year other than its own takes the same overlay

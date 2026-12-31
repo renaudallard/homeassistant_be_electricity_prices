@@ -105,7 +105,7 @@ def test_belvus_sells_three_flemish_contracts() -> None:
         assert contract.regions == frozenset({REGION_FLANDERS})
         assert not contract.quarter_hourly_option
         # The cards of January to April 2026 print Fluvius's 2025 table.
-        assert contract.earlier_network_cards
+        assert contract.earlier_network_cards == {"flanders"}
     assert extractor.fetch_for_month is not None
     assert extractor.probe is not None
     assert extractor.settles_on_next_card

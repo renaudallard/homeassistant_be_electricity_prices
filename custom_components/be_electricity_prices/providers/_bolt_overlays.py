@@ -56,7 +56,9 @@ from ..const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
+from ._bolt_days import card_days
 from ._parse import LINE_BREAK, excise_tier_bands, parse_brussels_osp, to_float
+from ._validity import label_month_end
 from .base import (
     DsoOverlay,
     ExtractorError,
@@ -385,6 +387,35 @@ def card_taxes(text: str, region: str, *, professional: bool = False) -> TaxOver
             _extract_energy_fund(text, professional=professional) if flemish else 0.0
         ),
     )
+
+
+# The regions whose cards of January 2027 print network tariffs of 2026.
+LATE_NETWORK_REGIONS = frozenset({REGION_WALLONIA, REGION_BRUSSELS})
+
+
+def network_areas(region: str) -> tuple[str, ...]:
+    """The network areas a card prints a row for in ``region``."""
+    if region == REGION_FLANDERS:
+        return tuple(_FLANDERS_LABELS.values())
+    if region == REGION_WALLONIA:
+        return tuple(_WALLONIA_LABELS.values())
+    return (DSO_SIBELGA,)
+
+
+def network_year(region: str, label: str, text: str) -> int | None:
+    """The year of the network table a card prints, where it may not be its
+    own: a card of the month ``label`` names, or else of the days its
+    ``text`` does, as March 2026's fixed cards. The Walloon and Brussels cards of
+    January 2027 print the rows of 2026, all but ORES's, and nothing on them
+    says so. A row that was out of date in January 2026 stayed so for months.
+    The cards' small print bills the tariffs the regulator approved, so every
+    card from 2027 on is billed off its sheet, which a right row agrees with."""
+    end = label_month_end(label)
+    if end is None and (days := card_days(text)) is not None:
+        end = days[1]
+    if region not in LATE_NETWORK_REGIONS or end is None or end.year < 2027:
+        return None
+    return end.year - 1
 
 
 def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:

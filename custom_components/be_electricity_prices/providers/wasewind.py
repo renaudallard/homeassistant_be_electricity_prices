@@ -800,7 +800,7 @@ EXTRACTOR = SupplierExtractor(
             kind=product.kind,
             regions=frozenset({REGION_FLANDERS}),
             month_indexed_energy=product.kind == "variable",
-            earlier_network_cards=True,
+            earlier_network_cards=frozenset({REGION_FLANDERS}),
         )
         for product in _PRODUCTS
     ),
