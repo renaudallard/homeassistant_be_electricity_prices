@@ -105,8 +105,8 @@ def _extract_consumption_renewables(text: str) -> float:
 
 # The head of the green option column, its footnote's number after it:
 # "Option énergie verte(4)", on the Dynamic and pro Direct Online cards, also
-# printed on the pro Easy and Flow cards up to September 2025, the line broken
-# inside it on the cards up to 2025, and read "énergieverte" by pypdf 6.20,
+# printed on the pro Easy and Flow and the residential Direct cards up to
+# September 2025, the line broken inside it on the cards up to 2025, and read "énergieverte" by pypdf 6.20,
 # which joins the words as it joins "Typed'usage".
 _GREEN_OPTION_HEAD_RE = re.compile(r"Option\s*[ée]nergie\s*verte\(\d+\)")
 

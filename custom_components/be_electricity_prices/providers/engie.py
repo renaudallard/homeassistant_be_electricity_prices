@@ -152,6 +152,9 @@ class _ContractDef:
     # A colour Engie changed: the first month under the colour above, and
     # the colour the cards carried before it, filed the same way.
     recoloured: tuple[date, str] | None = None
+    # A product Engie renamed: the first month under the family above, and
+    # the family the cards carried before it, filed the same way.
+    renamed: tuple[date, str] | None = None
     # The card prices the green option ("Option énergie verte"), which the
     # household takes or not.
     green_option: bool = False
@@ -178,11 +181,17 @@ _PRO_FLOW_ONE_YEAR = (date(2025, 1, 1), {_V: "12", _W: "12", _B: "12"})
 # The pro Easy Variable and Flow were grey products with a green option up
 # to September 2025 and went green in October 2025. GREY serves every card
 # before that, from December 2023; GREEN serves 2024 too, the same text, but
-# nothing for January to September 2025.
-_PRO_GREY_BEFORE_OCTOBER_2025 = (date(2025, 10, 1), "GREY")
+# nothing for January to September 2025. The residential Direct followed the
+# same dates. GREEN serves it from February 2024, on the same formulas, but
+# its April 2024 card names February's EPEXDAM again and settles nothing.
+_GREY_BEFORE_OCTOBER_2025 = (date(2025, 10, 1), "GREY")
 # The pro Easy Fixed is served under GREEN from January 2024 and under GREY
 # alone before it: November and December 2023 answered 404 under GREEN.
 _PRO_FIXED_GREY_BEFORE_2024 = (date(2024, 1, 1), "GREY")
+# Basic Online and Direct Online were called Basic and Direct up to
+# November 2025, the pro Direct too. No month is served under both names.
+_BASIC_BEFORE_DECEMBER_2025 = (date(2025, 12, 1), "BASIC")
+_DIRECT_BEFORE_DECEMBER_2025 = (date(2025, 12, 1), "DIRECT")
 
 # Catalogue of every electricity contract Engie publishes on the public
 # pricing page. Each entry maps to one of Engie's document slugs; the
@@ -216,6 +225,8 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         color="GREEN",
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "36"},
+        recoloured=_GREY_BEFORE_OCTOBER_2025,
+        renamed=_DIRECT_BEFORE_DECEMBER_2025,
     ),
     _ContractDef(
         contract_id="engie_basic_online",
@@ -225,6 +236,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         color="GREY",
         rate="I",
         months_per_region={_V: "24", _W: "24"},
+        renamed=_BASIC_BEFORE_DECEMBER_2025,
     ),
     _ContractDef(
         contract_id="engie_dynamic",
@@ -316,11 +328,10 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         rate="I",
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
-        recoloured=_PRO_GREY_BEFORE_OCTOBER_2025,
+        recoloured=_GREY_BEFORE_OCTOBER_2025,
     ),
     _ContractDef(
-        # GREY, where the residential card is GREEN. The first card is
-        # December 2025's.
+        # GREY, where the residential card is GREEN.
         contract_id="engie_pro_direct_online",
         label="Engie Direct Online (pro)",
         kind="variable",
@@ -330,6 +341,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         months_per_region={_V: "12", _W: "12", _B: "12"},
         segment="P",
         green_option=True,
+        renamed=_DIRECT_BEFORE_DECEMBER_2025,
     ),
     _ContractDef(
         contract_id="engie_pro_dynamic",
@@ -382,7 +394,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         months_per_region={_V: "24", _W: "24", _B: "24"},
         segment="P",
         renumbered=_PRO_FLOW_ONE_YEAR,
-        recoloured=_PRO_GREY_BEFORE_OCTOBER_2025,
+        recoloured=_GREY_BEFORE_OCTOBER_2025,
     ),
     _ContractDef(
         contract_id="engie_pro_empty_house",
@@ -408,7 +420,10 @@ def _slug(c: _ContractDef, region_code: str, month: date) -> str:
     color = c.color
     if c.recoloured is not None and month < c.recoloured[0]:
         color = c.recoloured[1]
-    return f"E_{c.family}_{c.segment}_{color}_C_{c.rate}_{months}_{region_code}_F"
+    family = c.family
+    if c.renamed is not None and month < c.renamed[0]:
+        family = c.renamed[1]
+    return f"E_{family}_{c.segment}_{color}_C_{c.rate}_{months}_{region_code}_F"
 
 
 def _document_url(
@@ -420,8 +435,8 @@ def _document_url(
     it the distance from today's month to ``month``: 0 is the card ``fetch``
     reads, 1 the previous month's, and so on. The API keeps them well past
     two years, so this is also the archive (see :func:`fetch_for_month`).
-    The month also picks the document code, since a renumbered term or a
-    changed colour moves it.
+    The month also picks the document code, since a renumbered term, a
+    changed colour or a new product name moves it.
     """
     return (
         f"{_API_URL}?document={_slug(c, region_code, month)}"

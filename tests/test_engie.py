@@ -1678,8 +1678,7 @@ def test_pro_direct_online_card() -> None:
     )
     assert set(snap.dsos) == {"aieg", "aiesh", "ores", "resa", "rew"}
 
-    # The first card, December 2025's, headed "Direct Online pro Variable 1
-    # an": "Normal = 1,7972 + (0,1197 x EPEXDAM)" at 86,19 is 12,114.
+    # December 2025's, the first headed "Direct Online pro Variable 1 an": "Normal = 1,7972 + (0,1197 x EPEXDAM)" at 86,19 is 12,114.
     first = parse_snapshot(
         "engie_pro_direct_online",
         {REGION_WALLONIA: fixture_text("engie_pro_direct_online_w_2025-12.pdf")},
@@ -1719,6 +1718,81 @@ def test_a_renumbered_term_keeps_its_old_code_for_the_months_before() -> None:
         assert "document=E_EASY_R_GREEN_C_I_12_V_F&" in _document_url(
             easy, "V", month, 0
         )
+
+
+def test_a_renamed_product_keeps_its_old_name_for_the_months_before() -> None:
+    """Basic Online and Direct Online were Basic and Direct up to November
+    2025, and each month is filed under the name of its own time (issue #242).
+    The settlement of November 2025 asks December's card, so it reads the new
+    name while the month itself is asked under the old one."""
+    from custom_components.be_electricity_prices.providers.engie import (
+        _CONTRACTS_BY_ID,
+        _document_url,
+    )
+
+    def code(contract_id: str, region: str, month: date) -> str:
+        url = _document_url(_CONTRACTS_BY_ID[contract_id], region, month, 0)
+        return url.split("document=")[1].split("&")[0]
+
+    november, december = date(2025, 11, 30), date(2025, 12, 1)
+    for contract_id, old, new, regions in (
+        (
+            "engie_basic_online",
+            "E_BASIC_R_GREY_C_I",
+            "E_BASIC_ONLINE_R_GREY_C_I",
+            {"V": "24", "W": "24"},
+        ),
+        (
+            "engie_direct_online",
+            "E_DIRECT_R_GREEN_C_I",
+            "E_DIRECT_ONLINE_R_GREEN_C_I",
+            {"V": "12", "W": "12", "B": "36"},
+        ),
+        (
+            "engie_pro_direct_online",
+            "E_DIRECT_P_GREY_C_I",
+            "E_DIRECT_ONLINE_P_GREY_C_I",
+            {"V": "12", "W": "12", "B": "12"},
+        ),
+    ):
+        assert set(_CONTRACTS_BY_ID[contract_id].months_per_region) == set(regions)
+        for region, months in regions.items():
+            assert code(contract_id, region, november) == f"{old}_{months}_{region}_F"
+            assert code(contract_id, region, december) == f"{new}_{months}_{region}_F"
+
+    # The residential Direct went from GREY to GREEN in October 2025.
+    direct = "engie_direct_online"
+    assert code(direct, "V", date(2025, 9, 30)) == "E_DIRECT_R_GREY_C_I_12_V_F"
+    assert code(direct, "V", date(2025, 10, 1)) == "E_DIRECT_R_GREEN_C_I_12_V_F"
+
+
+def test_the_basic_card_a_contract_of_april_2025_was_signed_on() -> None:
+    """Issue #242's signing card, "BASIC Variable 2 ans": the formulas the
+    reporter pays on, "2,0316 + (0,1294 x EPEXDAM)" by day before 6% VAT and
+    "-1,9049 + (0,0586 x EPEXDAM)" for the feed-in, printed at March's 91,10."""
+    snap = parse_snapshot(
+        "engie_basic_online",
+        {REGION_FLANDERS: fixture_text("engie_basic_v_2025-04.pdf")},
+    )
+    assert snap.publication_label == "Avril 2025"
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed
+    assert energy.formula_base == pytest.approx(0.020316 * 1.06)
+    assert energy.formula_factor == pytest.approx(1.169 * 1.06)
+    assert energy.formula_factor_peak == pytest.approx(1.294 * 1.06)
+    assert energy.formula_factor_offpeak == pytest.approx(0.928 * 1.06)
+    assert energy.formula_factor_exclusive_night == pytest.approx(0.928 * 1.06)
+    assert energy.current == pytest.approx(0.13442)
+    assert energy.peak == pytest.approx(0.14649)
+    assert energy.offpeak == pytest.approx(0.11115)
+    assert energy.yearly_fixed_fee == pytest.approx(20.0)
+    assert snap.injection is not None
+    assert snap.injection.month_indexed
+    assert snap.injection.current == pytest.approx(0.03434)
+    assert snap.injection.base == pytest.approx(-0.019049)
+    assert snap.injection.factor == pytest.approx(0.586)
+    assert "fluvius_limburg" in snap.dsos
 
 
 def test_pro_card_is_parsed_ex_vat_with_the_excise_schedule() -> None:

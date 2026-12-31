@@ -788,8 +788,9 @@ dropped rather than billed on the new card.
    feed-in price does not change. Unticked, the card's price without the
    option is billed, as before the question existed. Like the direct debit
    answer, it is hidden on every other contract and dropped when you switch
-   to one. Engie's pro Easy and Flow cards up to September 2025 print the
-   same option, and a contract signed on one is billed without it.
+   to one. Engie's pro Easy and Flow cards and its residential
+   Direct Online ones up to September 2025 print the same option, and a
+   contract signed on one is billed without it.
 8. **Domicile** *(Flemish residential contracts only)* — whether someone is
    domiciled at the address. Flanders charges an energy fund contribution per
    connection every month: nothing for a household domiciled there, which is

@@ -240,9 +240,9 @@ def _extract_energy(
     prices = nums[:-1] if len(nums) >= 2 and row_unit is None else nums
     start = consumption.start()
     if _GREEN_OPTION_HEAD_RE.search(text, max(0, start - _HEADER_REACH), start):
-        # The pro Direct Online cards, and the pro Easy and Flow ones up to
-        # September 2025, head a green option column, "Option énergie
-        # verte(4)", before the renewables one. The household takes it or
+        # The pro Direct Online cards, and the pro Easy and Flow and the
+        # residential Direct ones up to September 2025, head a green option
+        # column, "Option énergie verte(4)", before the renewables one. The household takes it or
         # not, so the rates are read without it and resolve_green_option adds
         # it where the registry asks.
         prices = prices[:-1]

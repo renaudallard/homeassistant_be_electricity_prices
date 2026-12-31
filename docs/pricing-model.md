@@ -771,8 +771,8 @@ whose card prices it and nowhere else.
 Engie's Dynamic cards, residential and pro, print an optional supply of 100% Belgian green
 electricity per kWh beside the consumption formula ("Option énergie verte": 0,530 c€/kWh with
 VAT in December 2023, 1,060 since January 2024, 1,000 without VAT on the pro card), and the
-pro Direct Online card prints it beside its rates (1,000 without VAT since its first card,
-December 2025). The reader keeps it as `SupplierSnapshot.green_option_eur_per_kwh`, the
+pro Direct Online card prints it beside its rates (1,000 without VAT since January 2024). The
+reader keeps it as `SupplierSnapshot.green_option_eur_per_kwh`, the
 config flow asks the household whether it took it (`CONF_GREEN_OPTION`, unticked by
 default), and `resolve_green_option` (`providers/_green_option.py`) adds it to the dynamic
 leg's base, or on a variable leg to every printed rate and every formula base, so the

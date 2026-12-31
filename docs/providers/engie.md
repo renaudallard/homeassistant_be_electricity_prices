@@ -80,8 +80,8 @@ them, matching the framework note at `_rates.py`.
 | --- | --- | --- | --- | --- |
 | `engie_easy_fixed` | Engie Easy Fixed | fixed | V, W, B | GREEN, F. Standard 12-month (V/W), 36-month (B). |
 | `engie_easy_variable` | Engie Easy Variable | variable | V, W, B | GREEN, I. Indexed monthly on ENDEX101, printed in advance. |
-| `engie_direct_online` | Engie Direct Online | variable | V, W, B | GREEN, I. Online-only variable. |
-| `engie_basic_online` | Engie Basic Online | variable | V, W | GREY, I. No Brussels document (`months_per_region` has no `_B`). |
+| `engie_direct_online` | Engie Direct Online | variable | V, W, B | GREEN, I. Online-only variable. Called Direct up to November 2025, GREY before October 2025 (see `renamed` and `recoloured` below). |
+| `engie_basic_online` | Engie Basic Online | variable | V, W | GREY, I. No Brussels document (`months_per_region` has no `_B`). Called Basic up to November 2025, first card January 2025 (see `renamed` below). |
 | `engie_dynamic` | Engie Dynamic | dynamic | V, W, B | GREY, I. `quarter_hourly` from the index the card names (see below). |
 | `engie_empower_fixed` | Engie Empower Fixed | fixed | V, W, B | GREEN, F. Duration slug `00`. |
 | `engie_empower_variable` | Engie Empower Variable | variable | V, W, B | GREEN, I. 7-price Consommation row (bi-horaire + Flextime triplet + excl. night). |
@@ -90,7 +90,7 @@ them, matching the framework note at `_rates.py`.
 | `engie_empty_house` | Engie Empty House | variable | V, W, B | GREY, I. Mono-only card for vacant homes; bills the `sans domicile` energy fund. Duration slug `36` since November 2026, `00` before (see `renumbered` below). |
 | `engie_pro_easy_fixed` | Engie Easy Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. 12-month in every region, including Brussels. |
 | `engie_pro_easy_variable` | Engie Easy Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. GREY before October 2025 (see `recoloured` below). |
-| `engie_pro_direct_online` | Engie Direct Online (pro) | variable | V, W, B | GREY, I, `segment=P`, where the residential card is GREEN. 12-month in every region. First card December 2025. Prices the green option (`green_option`). |
+| `engie_pro_direct_online` | Engie Direct Online (pro) | variable | V, W, B | GREY, I, `segment=P`, where the residential card is GREEN. 12-month in every region. Called Direct up to November 2025 (see `renamed` below). Prices the green option (`green_option`). |
 | `engie_pro_dynamic` | Engie Dynamic (pro) | dynamic | V, W, B | GREY, I, `segment=P`. Formula not grossed at parse time (the card is ex-VAT throughout). |
 | `engie_pro_empower_fixed` | Engie Empower Fixed (pro) | fixed | V, W, B | GREEN, F, `segment=P`. |
 | `engie_pro_empower_variable` | Engie Empower Variable (pro) | variable | V, W, B | GREEN, I, `segment=P`. |
@@ -251,10 +251,27 @@ under GREY: December 2024 of pro Flow settles on January's card under GREY `24`,
 September 2025 on October's under GREEN `24`. The pro Easy Fixed is GREEN from January
 2024 and GREY before it, where GREEN answered 404 for November and December 2023 (checked
 9 December 2026); the pro Dynamic,
-GREY throughout, answers before October 2025 in Flanders only. `fetch` takes Home
-Assistant's date for the same reason the archive does: the card archive replays
-a row with the clock on the day it was read, and a card read before the change
-is found again at the address it was read from.
+GREY throughout, answers before October 2025 in Flanders only.
+
+The name moves too. Basic Online and Direct Online were "BASIC Variable 2 ans" and
+"DIRECT Variable 1 an" ("3 ans" in Brussels) up to November 2025, the pro Direct Online
+as well, and their family in the code was `BASIC` and `DIRECT`. On 31 December 2026 `BASIC` answered January
+to November 2025 (offsets 23 to 13) in Flanders and Wallonia and 404 before that, and
+`DIRECT` answered back to November 2023 (offset 37, the oldest asked) in every region.
+Both gave 404 for December 2025, where the names with "Online" start. The three carry
+`renamed`, the first month under their family and the family before it, so November 2025
+is asked under the old name and settles on December's card under the new one (issue
+#242). The residential Direct carries `recoloured` too, on the dates of the pro cards
+above: GREY answers up to September 2025, November in Brussels, and GREEN from February
+2024, on the same formulas in every month both serve. The GREEN card of April 2024 names
+February's EPEXDAM where the GREY one names March's, which left March 2024 unsettled.
+Engie's Basic cards of January to May 2025 leave the "Cotisation sur l'énergie" blank
+where its other cards of those months print 0,20417 c€/kWh, so those five months are
+billed that much too low.
+
+`fetch` takes Home Assistant's date for the same reason the archive does: the card
+archive replays a row with the clock on the day it was read, and a card read before the
+change is found again at the address it was read from.
 
 ### `discover(session)` (`engie.py`)
 
@@ -351,8 +368,9 @@ The pro Easy (fixed and variable) and Flow cards up to September 2025 print one 
 column before the renewables one, headed `Option énergie verte(4)`: an optional 100%
 Belgian green supply, 1,000 c€/kWh ex VAT from January 2024, 0,500 in December 2023. Those
 products were grey then, "Optez pour une électricité 100 % verte et belge", and became
-green in October 2025, when the column went. The pro Direct Online, grey since its first
-card in December 2025, prints the same column at 1,000. Where that head is printed over the row
+green in October 2025, when the column went. The residential Direct Online did the same,
+with the column at 1,060 with VAT, 0,530 in December 2023. The pro Direct Online, grey
+throughout, prints it to this day at 1,000. Where that head is printed over the row
 (`_GREEN_OPTION_HEAD_RE`, 186 characters ahead at the farthest, within `_HEADER_REACH`),
 the column is dropped before counting, so the four tariffs read as on any other card.
 Only the pro Direct Online asks the household for it (`resolve_green_option`), so the
@@ -825,6 +843,7 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_empower_variable_v.pdf` | Empower Variable, Flanders (7-price row, Flextime columns skipped). |
 | `engie_empower_variable_v_2025-06.pdf` | Empower Variable, Flanders, **June 2025**, the first card with Flextime prices, on a layout of its own. |
 | `engie_pro_empower_variable_v_2025-06.pdf` | The same card, pro. |
+| `engie_basic_v_2025-04.pdf` | Basic Online, Flanders, **April 2025**, under its earlier name ("BASIC Variable 2 ans"), printed at March's EPEXDAM (91,10): the signing card of issue #242. |
 | `engie_empty_house_v.pdf` | Empty House, Flanders (mono-only, `sans domicile` energy fund). |
 | `engie_empty_house_v_2024-01.pdf` | Empty House, Flanders, **January 2024**, the one card that spells the index "EPEX DAM" (`test_the_january_2024_card_spells_the_index_epex_dam`). |
 | `engie_empty_house_w_2026-10.pdf` | Empty House, Wallonia, **October 2026**, the last card under the `00` slug, printed at September's EPEXDAM (156,41). |
@@ -839,7 +858,7 @@ re-index monthly, so they are frozen snapshots, not forever-facts.
 | `engie_pro_easy_fixed_w_2026-11.pdf` | Easy Fixed pro, Wallonia, **November 2026**. |
 | `engie_pro_easy_fixed_b_2025-01.pdf` | Easy Fixed pro, Brussels, **January 2025**, with the `Option énergie verte(4)` column the pro Easy and Flow cards print up to September 2025. |
 | `engie_pro_easy_variable_w_2024-12.pdf` | Easy Variable pro, Wallonia, **December 2024**, the same column, ENDEX101 at 99,61. |
-| `engie_pro_direct_online_w_2025-12.pdf` | Direct Online pro, Wallonia, **December 2025**, the first card ("Direct Online pro Variable 1 an"), printed at November's EPEXDAM (86,19). |
+| `engie_pro_direct_online_w_2025-12.pdf` | Direct Online pro, Wallonia, **December 2025**, the first under this name ("Direct Online pro Variable 1 an"), printed at November's EPEXDAM (86,19). |
 | `engie_pro_direct_online_w_2026-12.pdf` | Direct Online pro, Wallonia, **December 2026**, printed at November's EPEXDAM (232,86), with the `Option énergie verte(4)` column. |
 | `engie_pro_flow_w_2024-11.pdf` | Flow pro, Wallonia, **November 2024**, under `12` ("FLOW pro Variable 1 an"), printed at October's EPEXDAM (77,89). |
 | `engie_pro_flow_w_2024-12.pdf` | Flow pro, Wallonia, **December 2024**, under `12`, naming November's EPEXDAM (108,94). |
