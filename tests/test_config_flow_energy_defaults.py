@@ -57,7 +57,7 @@ def _grid_prefs(
 
 
 def _unified_grid_prefs(*connections: tuple[str | None, str | None]) -> dict[str, Any]:
-    """Grid prefs in the shape Home Assistant 2026.3 and later store.
+    """Grid prefs in the shape Home Assistant 2026.3 to 2026.12 store.
 
     One grid source per connection with ``stat_energy_from`` and
     ``stat_energy_to`` at the top level, either None on an export-only or
@@ -185,6 +185,37 @@ async def test_electricity_meter_source_pre_fills_cumulative_sensors(
         await _apply_energy_manager_defaults(hass, defaults)
     assert defaults["consumption_kwh"] == "sensor.electricity_meter_total"
     assert defaults["injection_kwh"] == "sensor.electricity_returned_total"
+
+
+@pytest.mark.parametrize("unified", [False, True])
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_a_stored_file_is_read_as_the_energy_component_hands_it_out(
+    hass: HomeAssistant, hass_storage: dict[str, Any], unified: bool
+) -> None:
+    """The tests above write the preferences by hand and stay green when Home
+    Assistant changes their shape. Here its own store loads the file and hands
+    it out as the installed release does."""
+    ids = ("sensor.electricity_meter_total", "sensor.electricity_returned_total")
+    grid = _unified_grid_prefs(ids) if unified else _grid_prefs(*ids)
+    others = [
+        {"type": kind, "stat_energy_from": f"sensor.{kind}_total"}
+        for kind in ("solar", "gas", "water")
+    ]
+    hass_storage["energy"] = {
+        "version": 1,
+        "minor_version": 3 if unified else 2,
+        "key": "energy",
+        "data": {
+            "energy_sources": others + grid["energy_sources"],
+            "device_consumption": [],
+        },
+    }
+    defaults: dict[str, Any] = {}
+    await _apply_energy_manager_defaults(hass, defaults)
+    assert defaults == {
+        "consumption_kwh": "sensor.electricity_meter_total",
+        "injection_kwh": "sensor.electricity_returned_total",
+    }
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
