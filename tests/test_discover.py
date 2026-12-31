@@ -599,10 +599,13 @@ _FRANK_SOLD = {
 def test_frank_discover_matches_registry() -> None:
     # Frank's terms page links the card of each tier it sells, dynamic and
     # variable, and a withdrawn tier leaves it: on 5 November 2026 the five
-    # of each sold, VT gone from both.
+    # of each sold, VT gone from both. On 31 December it linked the tier of
+    # solar homes without a digital meter too.
     session = _FakeSession(_read("frank.html"))
+    assert _run(frank_mod.discover(session)) == _FRANK_SOLD
+    session = _FakeSession(_read("frank_2026-12.html"))
     discovered = _run(frank_mod.discover(session))
-    assert discovered == _FRANK_SOLD
+    assert discovered == _FRANK_SOLD | {"frank_variable_analoog_injectie"}
     assert discovered == {
         t[0]
         for t in (*frank_mod._TIERS, *frank_mod._VARIABLE_TIERS)

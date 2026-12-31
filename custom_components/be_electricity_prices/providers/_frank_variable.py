@@ -163,6 +163,20 @@ def variable_energy(text: str, yearly_fee: float) -> SpotMonthlyRates:
     )
 
 
+# The tier Frank moves a solar home without a digital meter to since January
+# 2027. That meter runs backwards, so its card prices no feed-in.
+ANALOG_FEED_IN = "frank_variable_analoog_injectie"
+
+
+def prints_no_feed_in(contract_id: str, text: str) -> bool:
+    """Whether this is the analog meter's card and it names no feed-in price.
+    One that names it is read as any other card, or refused."""
+    return (
+        contract_id == ANALOG_FEED_IN
+        and re.search("terugleveringsvergoeding", text, re.IGNORECASE) is None
+    )
+
+
 def variable_injection(text: str) -> InjectionRates | None:
     """The feed-in of a variable card on the month's solar index, or None on
     a card that credits it per hour. VAT-exempt, so the printed figures

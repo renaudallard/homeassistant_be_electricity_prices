@@ -3,7 +3,7 @@
 This document is the maintenance reference for the Frank Energie Belgium extractor
 (`providers/frank.py`). It explains how the extractor discovers Frank's monthly PDF
 tariff cards through a Sanity CMS API, how it maps each of the six dynamic tiers and the
-six variable ones to a contract id, how the energy / injection / tax / DSO fields are parsed out of one shared
+seven variable ones to a contract id, how the energy / injection / tax / DSO fields are parsed out of one shared
 PDF layout, and the land mines a future maintainer must know when Frank changes its card.
 The test module `tests/test_frank.py` is treated as ground truth throughout: it pins the
 expected parse output against real fixtures, so the illustrative numbers below all come
@@ -211,7 +211,8 @@ the page dropped VT's link on 4 November. A tier word no contract has reads as
 `frank_dynamic_<words>`, so the catalog-drift detector flags a genuinely new tier, as it
 did for Plus in October 2026, and the live check's baseline leaves VT out, so its link
 coming back reads as new. `tests/test_discover.py` reads the pages of 29 September (VT
-linked, no Plus yet) and 5 November 2026 (the five tiers sold). The page links the five
+linked, no Plus yet), 5 November 2026 (the five tiers sold) and 31 December 2026 (the
+variable tier of solar homes without a digital meter as well). The page links the
 "Stroom Variabel" tiers too, read the same way into the contracts of the next section.
 
 ## Variable tiers
@@ -229,6 +230,7 @@ Variabel is), Flanders only, with no settlement choice:
 | `frank_variable_jn` | Frank Energie Variabel JN | `JN` | its cards from November 2026 waive the subscription for a contract's first 12 months, after which "de tariefkaart Variabel - JN - Oktober 2026" applies; `_with_waived_fee` bills and credits it as on the dynamic card (2,33 a month). A waiver naming the other product's card fails the fetch |
 | `frank_variable_slim` | Frank Energie Variabel Slim | `SL` (or `Slim`) | requires smart devices |
 | `frank_variable_plus` | Frank Energie Variabel Plus | `Plus` | since October 2026; its formula prints a stray bracket, "(0,10100] x Belpex RLP_BE + 0,485)" |
+| `frank_variable_analoog_injectie` | Frank Energie Variabel Analoog Injectie | `Analoog` | since January 2027, for a home with solar panels and no digital meter: the variable cards say Frank moves it there by itself. The standard tier's formula, 36,67 EUR a month instead of 4,17, and no feed-in price (`prints_no_feed_in`); its terms page calls it "Variabel Analoog Injectie", its file "Variabel Analoog" |
 
 The cards share the dynamic cards' title line, subscription row, levies, network table
 and waiver wording, which `frank.py` reads for both products. `parse_snapshot` picks the
@@ -262,10 +264,10 @@ Verwacht volgens methode VNR voor november 2026 (EURct/kWh)  8,2277
   months' subscription when a contract ends in its first six months (`minimum_fee`, [the
   pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). A
   subscription waived for the first year is not owed either.
-- **Not modelled.** The November 2026 cards charge "Forfait zonnepanelen voor
-  aansluitingen met analoge meter: 6,50 EUR/kVA/maand", which applies to a Flemish
-  connection with a meter that runs backwards; the integration bills a supplier's solar
-  forfait on the Walloon compensation regime only, so it is not read.
+- **Not modelled.** The analog meter's prosumer tariff, which the cards print per
+  area: a Flemish entry has no compensation regime to bill it under. Up to December 2026
+  the cards charge such a home "Forfait zonnepanelen voor aansluitingen met analoge
+  meter: 6,50 EUR/kVA/maand", which is not read for the same reason.
 - **File names.** The "Elektriciteit" token is missing from many names (every one of
   September 2026) and misspelt "Elektricteit" once (VT, February 2026); re-uploads carry
   "(2)" or "v2". The
@@ -311,8 +313,8 @@ beside the older wording:
   (`_require_profile`, `providers/_frank_variable.py`). The quarter prices are weighted
   where the cards before weighted "uurprijzen"; the integration weights the hour's mean
   for both.
-- **The expected prices check the unit.** All ten cards sit on one index, 141,27 EUR/MWh
-  for the energy and 79,66 for the feed-in.
+- **The expected prices check the unit.** All eleven cards sit on one index, 141,27 EUR/MWh
+  for the energy, and the ten that print a feed-in on 79,66 for it.
 - **No minimum fee.** The six months' subscription owed for leaving early is gone.
 - **A file without its year.** The standard dynamic card is `Dynamisch Januari.pdf`, which
   no lookup took for a card: the tier stayed on December's. `_upload_month` gives such a
@@ -321,7 +323,8 @@ beside the older wording:
   December 2026 (`_UNDATED`).
 - **Analog meters.** A household with solar panels and no digital meter is moved to a card
   of its own, "Frank Energie Variabel Analoog Injectie", with no feed-in and 36,67 EUR a
-  month, which no tier here is.
+  month: `frank_variable_analoog_injectie`. The household ticks **Analog meter** with it,
+  which bills the classic meter's network prices off Fluvius's sheet.
 
 ## Fetch strategy
 
@@ -691,6 +694,7 @@ Fixtures live under `tests/fixtures/`. Each is a real Frank PDF for one tier and
 | `frank_dynamic_2027-01.pdf` | `frank_dynamic` | standard tier, January 2027; the green costs in the formula, the file named without its year |
 | `frank_dynamic_jn_2027-01.pdf` | `frank_dynamic_jn` | JN tier, January 2027; the same under three footnote marks, the waiver one of them |
 | `frank_variable_jn_2027-01.pdf` | `frank_variable_jn` | variable JN, January 2027; the index named without its profile |
+| `frank_variable_analoog_injectie_2027-01.pdf` | `frank_variable_analoog_injectie` | variable, solar homes without a digital meter, January 2027, its first card; no feed-in price |
 
 The tiers share one PDF layout, but only the default tier had a fixture originally;
 `test_non_default_tiers_extract_energy_and_injection` (`tests/test_frank.py`) was added

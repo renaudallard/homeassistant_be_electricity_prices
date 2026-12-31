@@ -597,7 +597,7 @@ async def test_a_past_month_reads_its_own_variable_card(
 
 
 def test_the_variable_tiers_are_registered_as_month_indexed() -> None:
-    """Six tiers, kind spot_monthly so the config flow collects the key the
+    """Seven tiers, kind spot_monthly so the config flow collects the key the
     index needs, Flanders only, and VT withdrawn with its dynamic twin on 1
     November 2026: no November card, no link on the terms page."""
     contracts = {c.id: c for c in EXTRACTORS["frank"].contracts}

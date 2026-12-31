@@ -5322,7 +5322,7 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
     hourly spot) fails loud instead of shipping green:
 
       * ``"none"``    - the region/contract pays no feed-in (DATS 24 in
-        Wallonia); injection must be absent.
+        Wallonia, Frank Variabel Analoog Injectie); injection must be absent.
       * ``"monthly"`` - a realized monthly indicative; ``current`` set and
         ``factor``/``base`` must be None.
       * ``"spot"``    - a per-hour spot formula; ``factor``/``base`` set.
@@ -5531,6 +5531,8 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
 # Anything not listed is derived from contract metadata by
 # _expected_injection_shape, so a new card is covered without editing this map.
 _INJECTION_SHAPE: dict[str, str] = {
+    # For solar homes whose meter runs backwards: the card prints no feed-in.
+    "frank_variable_analoog_injectie": "none",
     # Eneco Power Fix and Flex index their credit on Belpex-injectie, the
     # plain arithmetic monthly mean, and print the LAST KNOWN value of it as
     # an estimate. Both the coefficients and the flag have to survive: the
@@ -6611,7 +6613,11 @@ _NO_STANDING_CHARGE: frozenset[str] = frozenset(
 # 50-EUR cards it exists for. Same shape as _NO_STANDING_CHARGE above and for
 # the same reason: this is the product's structure, not its current price, so
 # it does not drift the way a re-pricing would.
-_BUNDLED_STANDING_CHARGE: frozenset[str] = frozenset({"energyvision_laadpunt"})
+# Frank's tier for solar homes without a digital meter prints 440,04 EUR/yr where
+# the standard tier charges 50,04.
+_BUNDLED_STANDING_CHARGE: frozenset[str] = frozenset(
+    {"energyvision_laadpunt", "frank_variable_analoog_injectie"}
+)
 
 
 def _expect_registers(prefix: str, energy: object) -> None:

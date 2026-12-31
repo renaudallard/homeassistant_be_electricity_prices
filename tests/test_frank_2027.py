@@ -251,6 +251,78 @@ async def test_an_older_month_is_asked_for_by_the_same_query(
     ]
 
 
+def test_the_analog_meter_s_card_prices_no_feed_in() -> None:
+    """ "Heb je zonnepanelen en geen digitale meter? Dan word je door ons
+    automatisch overgezet op de tariefkaart Frank Energie Variabel Analoog
+    Injectie": the standard tier's formula at 36,67 EUR a month."""
+    snap = _snap("frank_variable_analoog_injectie")
+    energy = snap.energy
+    assert isinstance(energy, SpotMonthlyRates)
+    assert energy.yearly_fixed_fee == pytest.approx(36.67 * 12)
+    assert energy.factor == pytest.approx(0.1068 * 1.06 * 10.0)
+    assert energy.base + snap.taxes.flanders_renewables == pytest.approx(
+        2.950 * 1.06 / 100
+    )
+    assert energy.rlp_indexed and energy.rlp_blend == "columns"
+    assert snap.injection is None
+    assert snap.taxes == _snap("frank_variable_jn").taxes
+    assert snap.dsos == _snap("frank_variable_jn").dsos
+    assert snap.valid_until == date(2027, 1, 31)
+
+
+def test_only_the_analog_meter_s_card_may_leave_the_feed_in_out() -> None:
+    """A card of another tier without the row has changed its layout, and the
+    analog one naming a price it is not read at would credit nothing."""
+    text = _text("frank_variable_analoog_injectie")
+    with pytest.raises(ExtractorError, match="injection formula row not found"):
+        parse_snapshot(text, "test://", "frank_variable")
+    with pytest.raises(ExtractorError, match="injection formula row not found"):
+        parse_snapshot(
+            f"{text}\nTerugleveringsvergoeding: 5,00 EURct/kWh",
+            "test://",
+            "frank_variable_analoog_injectie",
+        )
+
+
+@pytest.mark.parametrize("named", ["Analoog", "Analoog Injectie"])
+async def test_the_analog_card_is_told_from_the_standard_one(
+    monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    """ "Variabel Analoog Januari 2027" went up a minute after "Variabel
+    Januari 2027". Its title and the terms page say "Analoog Injectie", which
+    a later file may too."""
+
+    async def query(_session: object, _groq: str) -> list[dict[str, str]]:
+        return [
+            {
+                "_createdAt": f"2026-12-30T13:4{minute}:00Z",
+                "originalFilename": f"Frank Energie Tariefkaart Elektriciteit {name}.pdf",
+                "url": f"https://cdn.sanity.io/files/{minute}.pdf",
+            }
+            for minute, name in (
+                (3, f"Variabel {named} Januari 2027"),
+                (2, "Variabel Januari 2027"),
+            )
+        ]
+
+    monkeypatch.setattr(frank, "_sanity_query", query)
+    for contract, minute in (
+        ("frank_variable", 2),
+        ("frank_variable_analoog_injectie", 3),
+    ):
+        for month in (None, date(2027, 1, 1)):
+            assert await frank._resolve_pdf_url(
+                None,  # type: ignore[arg-type]
+                contract,
+                target_month=month,
+            ) == (f"https://cdn.sanity.io/files/{minute}.pdf", "januari 2027")
+
+
+def test_the_business_analog_card_is_not_the_household_s() -> None:
+    for name in ("Analoog Pro Januari 2027", "Analoog Injectie Pro Januari 2027"):
+        assert not frank._matches_suffix(f"Variabel {name}.pdf", "Analoog", "Variabel")
+
+
 _PATTERNS = {
     "green rows": (_frank_green._GSC_RE, "GSC (EURct/kWh"),
     "green sentence": (_frank_green._GREEN_INCLUDED_RE, "kosten zijn al meegerekend "),

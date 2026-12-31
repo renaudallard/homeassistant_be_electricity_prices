@@ -5562,7 +5562,7 @@ def test_every_frank_tier_is_checked_and_gets_its_own_freshness_row(
             "_createdAt": "2026-10-01T00:00:00Z",
         }
         for product in ("Dynamisch", "Variabel")
-        for i, s in enumerate(["", "HV ", "VT ", "JN ", "SL ", "Premium "])
+        for i, s in enumerate(["", "HV ", "VT ", "JN ", "SL ", "Premium ", "Analoog "])
     ]
     fetched: list[str] = []
 
@@ -5627,7 +5627,7 @@ def test_a_frank_tier_on_the_running_month_s_card_is_current(
             ("Oktober", "2026-09-30T14:00:00Z"),
             ("November", "2026-10-30T14:00:00Z"),
         )
-        for i, s in enumerate(["", "HV ", "VT ", "JN ", "SL ", "Plus "])
+        for i, s in enumerate(["", "HV ", "VT ", "JN ", "SL ", "Plus ", "Analoog "])
         if not (month == "November" and s == "VT ")
     ]
 
@@ -5652,7 +5652,7 @@ def test_a_frank_tier_on_the_running_month_s_card_is_current(
     asyncio.run(lc._check_card_freshness(None, {"frank": frank}))
     fresh = {c.label: c for c in _rows("frank/freshness")}
     assert not set(vts) & set(fresh)
-    assert len(fresh) == 10
+    assert len(fresh) == 11
     assert all(c.ok for c in fresh.values())
 
     hv = "frank/freshness: newest advertised frank_dynamic_hv card"
@@ -6215,9 +6215,10 @@ def test_a_withdrawn_product_is_not_in_the_catalog_baseline() -> None:
         (
             "frank_2026-09.html",
             "frank_dynamic_korting, frank_variable_vt",
-            "frank_dynamic_plus, frank_variable_plus",
+            "frank_dynamic_plus, frank_variable_analoog_injectie, frank_variable_plus",
         ),
-        ("frank.html", "", ""),
+        ("frank.html", "", "frank_variable_analoog_injectie"),
+        ("frank_2026-12.html", "", ""),
     ],
 )
 def test_frank_s_terms_page_is_held_against_the_tiers_sold(
@@ -6226,7 +6227,7 @@ def test_frank_s_terms_page_is_held_against_the_tiers_sold(
     """On 29 September 2026 the page still linked VT and had no Plus yet, in
     both products, which the registry now says otherwise; VT, withdrawn, is
     out of the baseline. On 5 November it links the five tiers sold of
-    each."""
+    each, and on 31 December the analog meter's variable tier too."""
     from custom_components.be_electricity_prices.providers import frank
 
     body = (Path(__file__).parent / "fixtures" / "discover" / page).read_text(

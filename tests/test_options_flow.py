@@ -8572,8 +8572,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # supplier's reservation moved from 0,9 s to 4,0. EnergyVision's
         # Goedkope groene stroom comes out again, supplied to its existing
         # customers alone. Ecofix's Be Motion and Be Motion+ add two in
-        # Flanders and Wallonia, at the 10,1 s its cards already cost.
-        ("flanders", "spot", False): 50,
+        # Flanders and Wallonia, at the 10,1 s its cards already cost. Frank's
+        # Variabel Analoog Injectie adds one more at its 28,4 s.
+        ("flanders", "spot", False): 51,
         ("flanders", "spot", True): 6,
         # TotalEnergies' myComfort Smart and Smart Fixe add two to each
         # region's residential slot cell, at the 12,8 s its cards already cost.

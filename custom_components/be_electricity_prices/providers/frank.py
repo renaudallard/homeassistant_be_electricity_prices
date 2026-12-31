@@ -108,7 +108,13 @@ from ..const import (
     WELCOME_CREDIT_PRO_RATA,
 )
 from ._frank_green import green_cost
-from ._frank_variable import require_formula_unit, variable_energy, variable_injection
+from ._frank_variable import (
+    ANALOG_FEED_IN,
+    prints_no_feed_in,
+    require_formula_unit,
+    variable_energy,
+    variable_injection,
+)
 from ._links import on_hosts
 from ._minimum_fee import minimum_fee
 from ._parse import (
@@ -207,6 +213,7 @@ _VARIABLE_TIERS: tuple[tuple[str, str, str | None], ...] = (
     ("frank_variable_jn", "Frank Energie Variabel JN", "JN"),
     ("frank_variable_slim", "Frank Energie Variabel Slim", "SL"),
     ("frank_variable_plus", "Frank Energie Variabel Plus", "Plus"),
+    (ANALOG_FEED_IN, "Frank Energie Variabel Analoog Injectie", "Analoog"),
 )
 # The first day Frank no longer sold a tier (``Contract.withdrawn``). VT had
 # no November 2026 card while the five others had theirs on 30 October, and
@@ -291,8 +298,10 @@ def _matches_suffix(
     as "Dynamisch VT Slim" did VT entries in December 2024 and March 2025.
     "Variabel JN Pro" came out beside the household card the same way. The
     standard card of January 2027 is named without its year, "Dynamisch
-    Januari.pdf", so a word ends at the extension too.
+    Januari.pdf", so a word ends at the extension too. The analog tier's
+    first file leaves out the "Injectie" its title has.
     """
+    filename = re.sub(r"\bAnaloog\s+Injectie\b", "Analoog", filename)
     m = re.search(rf"{product}\s+([^\s.]+)(?:\s+([A-Za-z]+))?", filename)
     if not m:
         return False
@@ -655,12 +664,13 @@ def parse_snapshot(
     publication_label: str = "",
 ) -> SupplierSnapshot:
     energy: DynamicRates | SpotMonthlyRates
+    injection: InjectionRates | None
     if _PRODUCT.get(contract_id) == "Variabel":
         energy = variable_energy(text, _yearly_fee(text))
         # Credited per hour up to February 2025, in the dynamic cards' words.
-        injection = variable_injection(text) or replace(
-            _extract_injection(text), hour_indexed=True
-        )
+        injection = variable_injection(text)
+        if injection is None and not prints_no_feed_in(contract_id, text):
+            injection = replace(_extract_injection(text), hour_indexed=True)
     else:
         energy = _extract_dynamic(text)
         injection = _extract_injection(text)

@@ -497,6 +497,7 @@ def test_frank_is_registered() -> None:
         "frank_variable_jn",
         "frank_variable_slim",
         "frank_variable_plus",
+        "frank_variable_analoog_injectie",
     }
 
 
