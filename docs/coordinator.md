@@ -71,7 +71,7 @@ The update listener is registered before that refresh too, and dropped where the
 The attribute is still absent in three windows: before that line, after a first refresh that raised `ConfigEntryNotReady` on anything but an unreadable card (setup deletes it again, the way HA drops it on unload), and after an unload or mid-reload. Every reader therefore keeps its guard:
 
 - `_save_persistent` reads `runtime_data` defensively (`coordinator_persist.py`) and only skips the write when it has been explicitly assigned to a *different* `BePricesCoordinator`.
-- `async_unload_entry` (`__init__.py`) reads `runtime_data` with `getattr(..., None)` and an `isinstance` check, because a setup that raised leaves the attribute absent, and reading it would raise `AttributeError` and mask the real setup failure.
+- `async_unload_entry` (`__init__.py`) reads `runtime_data` with `getattr(..., None)` and an `isinstance` check, because a setup that raised leaves the attribute absent, and reading it would raise `AttributeError` and mask the real setup failure. It ends by waiting for a write already on its way (`_MigratingStore.async_wait_written`), which would otherwise put the file back after `async_remove_entry` deleted it.
 
 Never read `entry.runtime_data` as "this coordinator" without the type check.
 

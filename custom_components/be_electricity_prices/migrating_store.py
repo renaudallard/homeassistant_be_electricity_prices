@@ -77,6 +77,13 @@ class _MigratingStore(Store[dict[str, Any]]):
             _LOGGER.error("Error writing %s: %s", self.key, err)
             return {}
 
+    async def async_wait_written(self) -> None:
+        """Return once a write already on its way has ended. For a caller that
+        comes before the writing task is cancelled: that frees the lock while
+        the executor goes on writing."""
+        async with self._write_lock:
+            pass
+
     # Whether the last async_save_checked failed to reach the disk.
     _write_failed: bool
 

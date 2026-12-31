@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -7092,6 +7093,74 @@ async def test_an_entry_removed_while_it_saves_leaves_no_store(
     assert coord._unloaded
     assert coord._saved_payload is None
     assert not hass_storage
+
+
+@pytest.mark.parametrize("remove", [True, False])
+@pytest.mark.parametrize("writing", ["costs", "cache", "profiles"])
+async def test_a_write_under_way_ends_before_the_entry_is_unloaded(
+    hass: HomeAssistant, writing: str, remove: bool
+) -> None:
+    """A tick caught in the middle of a write put the file back after the
+    removal had deleted it, and nothing deletes it again. HA cancels the tick
+    once the entry is unloaded, which leaves the executor writing. A reload
+    waits the same way and deletes nothing."""
+    from custom_components.be_electricity_prices.coordinator_profiles import (
+        _save_profile_cache,
+    )
+
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    async def _textless_fetch(*args: Any, **kwargs: Any) -> None:
+        raise CardNotReadableError("card has no text layer")
+
+    with patch(
+        "custom_components.be_electricity_prices.coordinator_snapshot.get_extractor",
+        return_value=make_stub_extractor(fetch=_textless_fetch),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id) is True
+        await hass.async_block_till_done()
+    coord = entry.runtime_data
+    coord._held_costs = {"inputs": "x"}
+    coord._saved_costs = coord._saved_payload = None
+    shared = writing == "profiles"
+    key = f"{DOMAIN}_{writing}" + ("" if shared else f"_{entry.entry_id}")
+    disk: set[str] = set()
+    started, release = asyncio.Event(), threading.Event()
+
+    def to_disk(name: str) -> None:
+        if name == key:
+            release.wait(10)
+        disk.add(name)
+
+    async def write(store: Any, _data: Any) -> None:
+        if store.key == key:
+            started.set()
+        await hass.async_add_executor_job(to_disk, store.key)
+
+    async def delete(store: Any) -> None:
+        disk.discard(store.key)
+
+    with (
+        patch("homeassistant.helpers.storage.Store._async_write_data", write),
+        patch("homeassistant.helpers.storage.Store.async_remove", delete),
+    ):
+        entry.async_create_background_task(
+            hass, _save_profile_cache(hass) if shared else coord._save_persistent(), "s"
+        )
+        await started.wait()
+        ending: asyncio.Task[Any] = hass.async_create_task(
+            hass.config_entries.async_remove(entry.entry_id)
+            if remove
+            else hass.config_entries.async_unload(entry.entry_id)  # type: ignore[arg-type]
+        )
+        await asyncio.wait([ending], timeout=0.2)
+        early = ending.done()
+        release.set()
+        await ending
+        await hass.async_block_till_done()
+    assert not early
+    assert (key in disk) is not remove
 
 
 async def test_capacity_peak_keeps_kilowatts_unscaled(

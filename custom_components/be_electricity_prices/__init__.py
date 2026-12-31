@@ -81,7 +81,7 @@ from .const import (
 )
 from .coordinator import BePricesCoordinator
 from .coordinator_issues import clear_issues
-from .coordinator_profiles import async_remove_profile_store
+from .coordinator_profiles import _profile_store, async_remove_profile_store
 from .creg_ev import async_remove_store as async_remove_creg_store
 from .services import (
     _async_backfill_service,
@@ -780,6 +780,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: BePricesConfigEntry) ->
             ]
             if not siblings:
                 evict_shared_caches(hass, cached_key, cached_key[0])
+        if coordinator is not None:
+            # A tick caught in the middle of a write would put the file back
+            # after async_remove_entry deleted it, and HA cancels the tick
+            # after this returns, which does not stop the write. The costs are
+            # written first, and no cache once the coordinator is flagged.
+            for store in (
+                coordinator._costs_store,
+                coordinator._store,
+                _profile_store(hass),
+            ):
+                await store.async_wait_written()
     # Services live for the integration's lifetime (registered in
     # async_setup), so they're not torn down here. The previous
     # per-entry registration window briefly returned "service not
