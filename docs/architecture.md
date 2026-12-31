@@ -227,6 +227,7 @@ prints. Luminus also keeps its signing campaign
 in `_luminus_promo.py` and the cut of a card into its consumption and feed-in
 sheets in `_luminus_sheets.py`, Bolt its reader of the cards printed on sheets, from
 January 2027, in `_bolt_sheets.py`, Frank its variable cards in `_frank_variable.py` and
+the green costs its cards print in `_frank_green.py`, and
 TotalEnergies its professional cards in `_totalenergies_pro.py`. Cociter has
 `_cociter_settle.py`, which reads the BELIX its next card prints for a closed
 month (`_settle.py` settles the month on it), and `_cociter_rows.py`, the

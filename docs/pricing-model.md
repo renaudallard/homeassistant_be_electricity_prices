@@ -1290,7 +1290,7 @@ leaves early pay more of it than its days (`SupplierSnapshot.minimum_fee`, read 
 | Owed | On |
 |---|---|
 | Six months of the contract | the variable and dynamic cards of Mega and OCTA+, Elegant's Flex and ComfortFlex, Energy Knights, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
-| A new customer's six months | the variable and dynamic cards of Luminus, TotalEnergies, Eneco and energie.be, Frank's HV, JN, Plus, VT and, since September 2026, Dynamisch Korting, and the older cards of Belvus and Mega |
+| A new customer's six months | the variable and dynamic cards of Luminus, TotalEnergies, Eneco and energie.be, Frank's HV, JN, Plus and VT up to December 2026 and Dynamisch Korting since September 2026, and the older cards of Belvus and Mega |
 | The contract's first year | Elegant's Zeker & Vast |
 | A new customer's first year | the fixed cards of Luminus, TotalEnergies, Eneco, energie.be and Bolt |
 | Every contract year begun | Mega's fixed and professional cards and OCTA+'s fixed ones |

@@ -41,6 +41,14 @@ every column of Synergrid's sheet, the "columns" blend energie.be uses: within
 0,09 EUR/MWh in each month of 2026 up to October, where the Fluvius curve alone
 misses by up to 1,09.
 
+Since January 2027 the cards name both indices "M EPEX Spot Belgium" and say
+further on what they are: the day-ahead prices "in EUR/MWh", the use spread
+"volgens het verbruiksprofiel RLP_BE", "het rekenkundige gemiddelde van de
+verbruiksprofielen van alle Belgische distributienetbeheerders", and "Voor
+injectie gebruiken we het productieprofiel SPP_BE". The same two indices, read
+only while the card names the profile. It prices each quarter where the cards
+before weighted "Belpex uurprijzen"; both are read by the hour here.
+
 The feed-in is indexed on the month's SPP-weighted mean, the same index Frank
 publishes as M BELPEX SPP_BE, and the card prints its value at VNR's estimate
 of that index (VREG's until 2025), which is credited while the profile is not
@@ -64,18 +72,22 @@ from .base import ExtractorError
 
 _NUM = NUM_NO_THOUSANDS
 
+# The name of both indices since January 2027, which leaves the profile to the
+# card's own explanation.
+_MONTH_INDEX = r"(M\s*EPEX\s*Spot\s*Belgium)"
+
 # The HV card of September 2026 writes "BELPEX RLP_BE", and the Plus cards of
 # October and November 2026 print a stray bracket after the factor
 # ("(0,10100] x Belpex RLP_BE + 0,485) x 1,06"). The bracket and the blanks
 # after it are one optional piece: as runs of blanks either side of an
 # optional bracket, a run of blanks was split between the two in every way.
 _ENERGY_RE = re.compile(
-    rf"Formule\s+Stroomprijs:\s*\(\s*{_NUM}\s*(?:\]\s*)?x\s*Belpex\s*RLP_BE\s*"
-    rf"([{SIGN_CHARS}])\s*{_NUM}\s*\)\s*x\s*{_NUM}",
+    rf"Formule\s+Stroomprijs:\s*\(\s*{_NUM}\s*(?:\]\s*)?x\s*(?:Belpex\s*RLP_BE|{_MONTH_INDEX})\s*"
+    rf"([{SIGN_CHARS}])\s*{_NUM}\*{{0,3}}\s*\)\s*x\s*{_NUM}",
     re.IGNORECASE,
 )
 _INJECTION_RE = re.compile(
-    rf"Formule\s+Terugleveringsvergoeding:\s*\(\s*{_NUM}\s*x\s*M\s*BELPEX\s*SPP_BE\s*"
+    rf"Formule\s+Terugleveringsvergoeding:\s*\(\s*{_NUM}\s*x\s*(?:M\s*BELPEX\s*SPP_BE|{_MONTH_INDEX})\s*"
     rf"([{SIGN_CHARS}])\s*{_NUM}\s*\)",
     re.IGNORECASE,
 )
@@ -119,6 +131,14 @@ def require_formula_unit(text: str, formula: re.Match[str], what: str) -> None:
         )
 
 
+def _require_profile(text: str, name: str | None, profile: str) -> None:
+    """Refuse an index the card names "M EPEX Spot Belgium" (``name``) unless
+    it says it is weighted by ``profile``: the name alone would fit a plain
+    mean of the month as well."""
+    if name is not None and re.search(rf"profiel\s+{profile}\b", text) is None:
+        raise ExtractorError(f"Frank Energie: the card names no {profile} profile")
+
+
 def variable_energy(text: str, yearly_fee: float) -> SpotMonthlyRates:
     """The energy leg of a variable card, VAT included by the multiplier its
     formula prints. The card's expected price is not read: it sits on VNR's
@@ -127,9 +147,10 @@ def variable_energy(text: str, yearly_fee: float) -> SpotMonthlyRates:
     if m is None:
         raise ExtractorError("could not parse Frank Energie variable energy formula")
     require_formula_unit(text, m, "variable energy")
+    _require_profile(text, m.group(2), "RLP_BE")
     factor_pdf = to_float(m.group(1))
-    base_cents = parse_sign(m.group(2)) * to_float(m.group(3))
-    vat_mult = to_float(m.group(4))
+    base_cents = parse_sign(m.group(3)) * to_float(m.group(4))
+    vat_mult = to_float(m.group(5))
     # (factor_pdf x index in EUR/MWh + base in c/kWh) x VAT, as the dynamic
     # formula: the index in EUR/kWh is a thousandth of it, the price in EUR/kWh
     # a hundredth, so the factor takes ten and the base a hundredth.
@@ -151,6 +172,7 @@ def variable_injection(text: str) -> InjectionRates | None:
     if m is None:
         return None
     require_formula_unit(text, m, "variable feed-in")
+    _require_profile(text, m.group(2), "SPP_BE")
     estimate = _ESTIMATE_RE.search(text, m.end(), m.end() + _ESTIMATE_REACH)
     if estimate is None:
         # Every card prints one; without it a month whose profile is not
@@ -160,7 +182,7 @@ def variable_injection(text: str) -> InjectionRates | None:
     return InjectionRates(
         current=indicative / 100.0,
         factor=to_float(m.group(1)) * 10.0,
-        base=parse_sign(m.group(2)) * to_float(m.group(3)) / 100.0,
+        base=parse_sign(m.group(3)) * to_float(m.group(4)) / 100.0,
         formula=m.group(0),
         spp_indexed=True,
     )

@@ -257,7 +257,8 @@ Verwacht volgens methode VNR voor november 2026 (EURct/kWh)  8,2277
   per hour, "(0,1 x BELPEX per uur -1,150)", the dynamic wording, which
   `_extract_injection` reads as the hourly shape, marked `hour_indexed`: the energy beside
   it settles on the month's mean, which a formula without the mark would read too.
-- **Left early.** HV, JN, Plus and VT, and Dynamisch Korting from September 2026, bill six
+- **Left early.** Up to December 2026 HV, JN, Plus and VT, and Dynamisch Korting from
+  September 2026, bill six
   months' subscription when a contract ends in its first six months (`minimum_fee`, [the
   pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). A
   subscription waived for the first year is not owed either.
@@ -279,6 +280,48 @@ Verwacht volgens methode VNR voor november 2026 (EURct/kWh)  8,2277
 - **Live check.** Each variable tier gets its card rows and its freshness row (scanned on
   "Variabel", gas's files left out), and the catalog holds the page's "Stroom Variabel"
   links against the variable tiers sold.
+
+## The cards from January 2027
+
+Uploaded on 30 December 2026, a card per tier of both products. What moved, each read
+beside the older wording:
+
+- **The green costs are in the formula.** `Formule Stroomprijs: (0,1068 x EPEX Spot
+  Belgium* + 2,950**) x 1,06`, where December printed 1,500, and the footnote `**` says of
+  the GSC and WKK rows: "Deze kosten zijn al meegerekend in de formule voor de
+  stroomprijs". The rows now print them without VAT, `GSC (EURct/kWh, excl. btw) 1,100`
+  and `WKK (EURct/kWh, excl. btw) 0,350`, December's 1,166 and 0,371. `green_cost`
+  (`providers/_frank_green.py`) grosses them by the VAT the formula multiplies by, and
+  `parse_snapshot` takes them back out of the formula's base, so the rate and
+  `flanders_renewables` add up to the formula as printed and `renewables_signed` is set,
+  as on TotalEnergies' cards. A contract signed before pays the newest card's figure
+  beside its own formula, and one signed on such a card the figure in its price. The card
+  lets the costs follow the law from one quarter to the next, which a signed contract here
+  does not: every card from January 2025 to January 2027 prints the same two. A formula
+  whose last figure bears a mark while that sentence is not found is refused, since the
+  costs would be billed twice.
+- **The index has another name.** The dynamic cards write `EPEX Spot Belgium*` for `BELPEX
+  per uur*`; the footnote gives it as "uurprijzen (EPEX Spot Belgium / Belpex)" and keeps
+  the choice of quarter-hour prices. The variable cards write `M EPEX Spot Belgium` in both
+  formulas and explain it further on: the day-ahead prices "in EUR/MWh", per calendar
+  month, the use spread over the quarters "volgens het verbruiksprofiel RLP_BE", "het
+  rekenkundige gemiddelde van de verbruiksprofielen van alle Belgische
+  distributienetbeheerders", and "Voor injectie gebruiken we het productieprofiel
+  SPP_BE". A card using that name without naming the profile is refused
+  (`_require_profile`, `providers/_frank_variable.py`). The quarter prices are weighted
+  where the cards before weighted "uurprijzen"; the integration weights the hour's mean
+  for both.
+- **The expected prices check the unit.** All ten cards sit on one index, 141,27 EUR/MWh
+  for the energy and 79,66 for the feed-in.
+- **No minimum fee.** The six months' subscription owed for leaving early is gone.
+- **A file without its year.** The standard dynamic card is `Dynamisch Januari.pdf`, which
+  no lookup took for a card: the tier stayed on December's. `_upload_month` gives such a
+  file the month of its name nearest its upload. Every card of 2024 is named so as well and
+  stays unread, so the month lookup takes a name without a year only from an upload since
+  December 2026 (`_UNDATED`).
+- **Analog meters.** A household with solar panels and no digital meter is moved to a card
+  of its own, "Frank Energie Variabel Analoog Injectie", with no feed-in and 36,67 EUR a
+  month, which no tier here is.
 
 ## Fetch strategy
 
@@ -347,8 +390,10 @@ rather than asking for the newest upload's `_createdAt`; keep the branch, or a f
 Frank has a real, queryable archive: past months' PDFs remain in the Sanity CMS.
 `fetch_for_month` (`providers/frank.py`) passes `target_month=year_month` into
 `_resolve_pdf_url`, which switches to the month-scoped GROQ query that adds
-`originalFilename match "*<MonthName>*"` and `"*<year>*"` filters
-(`providers/frank.py`). The Dutch month title comes from `_NL_MONTHS_TITLE`
+`originalFilename match "*<MonthName>*"` and `"*<year>*"` filters, a file named without a
+year standing for the year only from January 2027 (`_UNDATED_FROM`) and when uploaded since
+December 2026 (`_UNDATED`, `providers/frank.py`): an older month keeps the query its archived
+row names, or its replay finds no answer. The Dutch month title comes from `_NL_MONTHS_TITLE`
 (`providers/frank.py`) indexed by `target_month.month - 1`.
 
 After parsing, the result is passed through `archive_validity_check(snap, text,
@@ -393,6 +438,8 @@ and its dot-replaced twin parse identically.
 ```
 (<factor_pdf> x BELPEX per uur* <sign> <base_cents>) x <vat_mult>
 ```
+
+or `EPEX Spot Belgium*` for the index, from January 2027.
 
 The stored `DynamicRates` feeds `energy_eur_per_kwh = factor * spot + base` in the
 integration's canonical EUR/kWh, where the spot is ENTSO-E BE day-ahead in EUR/kWh
@@ -480,7 +527,7 @@ All card values are VAT-inclusive (6% BTW), so `vat_rate=0.0` is set explicitly
 | --- | --- | --- | --- |
 | `federal_excise` | Bijzondere accijns op Energie (EURct/kWh) | `_EXCISE_RE` | yes; its footnote said "Degressiviteit van toepassing voor verbruik > 20.000 kWh" until July 2026 without printing the other rates, so no bands are read |
 | `energy_contribution` | Bijdrage op Energie (EURct/kWh) | `_ENERGY_CONTRIB_RE` | no (0.0 default, abolished 2026-08-01) |
-| `flanders_renewables` | GSC + WKK (EURct/kWh) | `_GSC_RE`, `_WKK_RE` | yes (both) |
+| `flanders_renewables` | GSC + WKK (EURct/kWh), or (EURct/kWh, excl. btw) from January 2027 | `_GSC_RE`, `_WKK_RE` (`providers/_frank_green.py`) | yes (both) |
 | `energy_fund_eur_per_month` | Bijdrage Energiefonds Residentieel (EUR/maand) | `_FUND_RE` | no (0.0 default) |
 
 `flanders_renewables` is the sum of the GSC (green-certificate) and WKK
@@ -641,6 +688,9 @@ Fixtures live under `tests/fixtures/`. Each is a real Frank PDF for one tier and
 | `frank_variable_jn_oct.pdf` | `frank_variable_jn` | variable JN, October 2026; the subscription the waiver ends on |
 | `frank_variable_plus_nov.pdf` | `frank_variable_plus` | variable Plus, November 2026; the stray bracket in its formula |
 | `frank_variable_feb25.pdf` | `frank_variable` | standard variable tier, February 2025; the feed-in credited per hour |
+| `frank_dynamic_2027-01.pdf` | `frank_dynamic` | standard tier, January 2027; the green costs in the formula, the file named without its year |
+| `frank_dynamic_jn_2027-01.pdf` | `frank_dynamic_jn` | JN tier, January 2027; the same under three footnote marks, the waiver one of them |
+| `frank_variable_jn_2027-01.pdf` | `frank_variable_jn` | variable JN, January 2027; the index named without its profile |
 
 The tiers share one PDF layout, but only the default tier had a fixture originally;
 `test_non_default_tiers_extract_energy_and_injection` (`tests/test_frank.py`) was added
@@ -654,7 +704,9 @@ with its first card. Tests load fixtures through `fixture_text(name, layout=True
 | --- | --- | --- |
 | Every tier serves last month's card | `_card_select` (`providers/frank.py`) | Frank renamed the filenames and the GROQ predicate no longer matches the new ones, as when "Elektriciteit" was dropped in September 2026. The probe shares the selector, so it goes blind at the same moment and nothing forces a re-fetch |
 | A tier stops fetching, or a new tier is ignored | `_TIERS`, `_TIER_SUFFIX`, `_SUFFIX_ALIASES`, `_matches_suffix` (`providers/frank.py`-139) | filename token renamed or a new suffix appears; `discover` will surface `frank_dynamic_<suffix>` |
-| "could not parse Frank Energie energy formula" | `_FORMULA_RE` | BELPEX wording, sign chars, or the `x 1,06` multiplier changed on the card |
+| "the price formula bears a footnote not read" | `_GREEN_INCLUDED_RE` (`providers/_frank_green.py`) | the footnote saying the green costs are in the formula was reworded |
+| "the card names no RLP_BE profile" | `_require_profile` (`providers/_frank_variable.py`) | the card explains its monthly index in other words, or uses another one |
+| "could not parse Frank Energie energy formula" | `_FORMULA_RE` | the index's name, sign chars, or the `x 1,06` multiplier changed on the card |
 | "formula stated in ..., expected EURct/kWh" | `require_formula_unit` (`providers/_frank_variable.py`) | the card restated a formula's unit, or reworded the "in EURct/kWh" after it; see [Stated unit](#stated-unit) |
 | Wrong per-kWh price after a card update | the EURct->EUR conversion in `_extract_dynamic` | Frank quoted BELPEX in another unit, which no card states, or dropped the VAT multiplier |
 | "monthly fixed fee row not found" | `_MONTHLY_FEE_RE` | "Abonnementskost (EUR/maand)" label reworded |

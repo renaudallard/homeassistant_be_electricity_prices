@@ -120,6 +120,7 @@ machinery.
 | `tests/test_card_vat.py` | The VAT basis each card records: the rate it states, or the one its parser grossed a formula by |
 | `tests/test_frank.py` | Frank Energie extractor |
 | `tests/test_frank_variable.py` | Frank Energie's variable tiers, on their real cards |
+| `tests/test_frank_2027.py` | Frank Energie's January 2027 cards: the green costs in the formula billed once, the index's new name, a file named without its year |
 | `tests/test_luminus.py` | Luminus extractor |
 | `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of four cards, and a sheet not filled in refused |
 | `tests/test_mega.py` | Mega extractor |
