@@ -49,6 +49,7 @@ from custom_components.be_electricity_prices.providers._rates import DynamicRate
 from custom_components.be_electricity_prices.providers.base import ExtractorError
 from custom_components.be_electricity_prices.snapshot_months import ArchivedCard
 from tests import make_entry, make_snapshot, make_stub_extractor
+from tests.harness import open_repair
 
 _SNAPSHOT = "custom_components.be_electricity_prices.coordinator_snapshot"
 
@@ -101,8 +102,7 @@ async def test_fetching_again_closes_the_card_only_when_it_is_cleared(
     assert issue.is_fixable
     assert issue.data == {"entry_id": coord.entry.entry_id}
 
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     assert form["type"] is FlowResultType.FORM
     # The card's own wording, placeholders filled.
     assert form["description_placeholders"] is not None
@@ -144,8 +144,7 @@ async def test_a_card_the_supplier_has_not_replaced_says_the_supplier_is_late(
         make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
     )
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
 
     late = make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
 
@@ -173,8 +172,7 @@ async def test_a_spot_outage_after_the_fetch_still_says_the_supplier_is_late(
     coord = _stale_entry(hass)
     coord._set_snapshot(make_snapshot(valid_until=late))
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     dynamic = make_snapshot(
         energy=DynamicRates(factor=1.0, base=0.01), valid_until=late
     )
@@ -214,8 +212,7 @@ async def test_a_tick_refused_after_the_fetch_still_says_the_supplier_is_late(
         make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
     )
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
 
     late = make_snapshot(valid_until=dt_util.now().date() - timedelta(days=20))
 
@@ -247,8 +244,7 @@ async def test_an_archived_card_after_a_failed_fetch_is_not_a_late_supplier(
     coord = _stale_entry(hass)
     coord._set_snapshot(make_snapshot(valid_until=today - timedelta(days=45)))
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
     archived = ArchivedCard(
         snapshot=make_snapshot(valid_until=today - timedelta(days=15)),
@@ -284,8 +280,7 @@ async def test_an_entry_that_is_not_loaded_keeps_its_card(
     assert await async_setup_component(hass, DOMAIN, {})
     coord = _stale_entry(hass)
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     del coord.entry.runtime_data
 
     done = await manager.async_configure(form["flow_id"], {})
@@ -302,8 +297,7 @@ async def test_the_fix_flow_runs_the_real_refresh(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, DOMAIN, {})
     coord = _stale_entry(hass)
     issue_id = f"snapshot_stale_{coord.entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     update = AsyncMock(return_value=None)
     with patch.object(coord, "_async_update_data", update):
         done = await manager.async_configure(form["flow_id"], {})

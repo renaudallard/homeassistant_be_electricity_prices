@@ -52,6 +52,7 @@ from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.markdown_text import escape_markdown
 from tests import make_entry, make_snapshot
+from tests.harness import open_repair
 
 # The two payloads that reached Repairs: the first bytes of a body that was
 # not a PDF, and an object store's error code.
@@ -158,8 +159,7 @@ async def test_the_stale_card_and_its_fix_flow_quote_the_error_escaped(
     coord._last_error = BODY
     coord._sync_stale_issue(coord._snapshot_overdue())
     issue_id = f"snapshot_stale_{entry.entry_id}"
-    manager = hass.data["repairs"]["flow_manager"]
-    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    manager, form = await open_repair(hass, issue_id)
     assert form["description_placeholders"]["last_error"] == escape_markdown(BODY)
     with patch.object(coord, "async_force_refresh", AsyncMock()):
         done = await manager.async_configure(form["flow_id"], {})

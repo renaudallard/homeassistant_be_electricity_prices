@@ -1918,6 +1918,7 @@ of it gets them: pdfplumber 0.11.11 and Pillow 13. Home Assistant publishes its 
 `pytest-homeassistant`, with each release under the same version, while
 `pytest-homeassistant-custom-component`, which the other two use, stops at 2026.10, so the tests
 take the harness's helpers from `tests/harness.py`, which imports them from whichever is installed.
+Its `open_repair` starts the fix flow of a Repairs card, which releases do in different ways.
 That job runs no type check: 2026.11 types its schemas with probatio, which the integration is not
 written against yet.
 
