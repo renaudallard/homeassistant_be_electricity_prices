@@ -88,7 +88,8 @@ relative to that package directory.
 | `coordinator_peak.py` | `_PeakMixin`: the Flemish capacity peak (`_track_monthly_peak`) and the past months' peaks it keeps. |
 | `peak_statistics.py` | The monthly peaks a DSMR meter recorded before the entry banked any (`recorded_monthly_peaks`), read out of the recorder's statistics where the peak sensor is the meter's own monthly maximum (`is_dsmr_monthly_peak`). |
 | `snapshot_store.py` | The shared cross-entry snapshot cache with its lock, negative-fetch cache and eviction, and the tuple generation counter both caches are gated on. |
-| `snapshot_codec.py` | Snapshot serialization to and from `.storage`, `_SNAPSHOT_SCHEMA_VERSION` and the schema-version gate, and the Store that drops a blob written under an older storage version. |
+| `snapshot_codec.py` | Snapshot serialization to and from `.storage`, `_SNAPSHOT_SCHEMA_VERSION` and the schema-version gate. |
+| `migrating_store.py` | `_MigratingStore`, the Store the snapshot, the held costs and the load profiles are kept in: it drops a blob written under an older storage version and says whether a write reached the disk. |
 | `snapshot_figures.py` | The figures of a row read off the card archive held to their unit (`_check_figures`), so a broken or tampered row is refused whole. |
 | `month_registers.py` | Bolt's variable cards billed on each month's own index per meter register and CWaPE band (`resolve_month_registers`, first step of `_resolve_snapshot`): the load-profile-weighted mean of the month's hours of each register for the energy, the solar-weighted one for the feed-in figures, on the national weekday 07:00-22:00 day (`register_means`), from the entry's coordinator (`month_register_source`) or, on the comparison page, the month fetched into a copy of it (`registers_from`). Only with a day-ahead source; otherwise and for a month too thin to average the quarter path stands. |
 | `snapshot_resolve.py` | `_resolve_snapshot`: the per-entry VAT, excise-band, settlement-grid and direct-debit resolution applied to a parsed card on load, the network off the regulator's sheet for a custom entry asking for it and for a withdrawn product past its last card's year (`past_last_card`) or any card billed in a year other than its own once that year's sheet is read (`network_year.py`), and `_proxy_for_month`, the current card standing in for another month. |
@@ -427,7 +428,7 @@ three layers; the deep detail is in [coordinator.md](coordinator.md).
 - On-disk cache: the latest snapshot is persisted to `.storage` (`STORAGE_VERSION`, `const.py`)
   so an offline boot serves last-known prices. A `STORAGE_VERSION` mismatch drops the blob rather
   than migrating it, since every field is re-derivable from a fresh fetch (`_MigratingStore`,
-  `snapshot_codec.py`); the costs and profile stores drop an older blob the same way. That file is rebuilt on every tick and
+  `migrating_store.py`); the costs and profile stores drop an older blob the same way. That file is rebuilt on every tick and
   written whole whenever any of it moved, so whatever goes in it is written again with each change
   to the rest: the two Synergrid profiles are national and change monthly, and live in one
   installation-wide store instead (`_profile_store`, `coordinator_profiles.py`).

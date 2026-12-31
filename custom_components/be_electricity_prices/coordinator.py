@@ -76,6 +76,7 @@ from .coordinator_spots import _SpotsMixin
 from .coordinator_tick import _TickMixin
 from .energy_meters import memoise_meter_reads
 from .meter_warm import KeptRows
+from .migrating_store import _MigratingStore
 from .month_registers import RegisterSource
 from .period_cards import KeptCards
 from .providers import (
@@ -86,10 +87,7 @@ from .providers import (
     get as get_extractor,
 )
 from .providers._pdf import shown_text
-from .snapshot_codec import (
-    _SNAPSHOT_SCHEMA_VERSION,
-    _MigratingStore,
-)
+from .snapshot_codec import _SNAPSHOT_SCHEMA_VERSION
 from .snapshot_store import (
     _bump_tuple_generation,
     _shared_failed_fetches,

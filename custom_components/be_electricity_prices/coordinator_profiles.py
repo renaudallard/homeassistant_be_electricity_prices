@@ -52,10 +52,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER, DOMAIN
+from .migrating_store import _MigratingStore
 from .month_registers import RegisterSource, registers_for
 from .providers import EnergyRates, SupplierSnapshot
 from .providers.base import SupplierExtractor
-from .snapshot_codec import _MigratingStore
 from .snapshot_months import month_row
 from .snapshot_store import cached_month_card
 from .spot_stats import (

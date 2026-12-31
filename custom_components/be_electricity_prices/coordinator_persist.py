@@ -69,13 +69,14 @@ from .fluvius import held_table as held_fluvius_table
 from .fluvius import restore as restore_fluvius_table
 from .law_archive import held_table as held_law_table
 from .law_archive import restore as restore_law_table
+from .migrating_store import _MigratingStore
 from .network_archive import held_table as held_network_table
 from .network_archive import restore as restore_network_table
 from .period_cards import KeptCards, kept_cards_from_store, kept_cards_to_store
 from .providers.base import SupplierSnapshot
 from .signing_card import restore_signing_rows, signing_rows_to_store
 from .signing_month import _tariff_card_month
-from .snapshot_codec import _MigratingStore, _snapshot_from_dict, _snapshot_to_dict
+from .snapshot_codec import _snapshot_from_dict, _snapshot_to_dict
 from .snapshot_feed_in import reference_rows_to_store, restore_reference_rows
 from .snapshot_month_rows import (
     held_months,
