@@ -43,6 +43,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.file import WriteError
+from homeassistant.util.json import SerializationError
 
 from custom_components.be_electricity_prices import snapshot_resolve
 from custom_components.be_electricity_prices.api import (
@@ -8473,15 +8475,20 @@ async def test_a_tick_that_changed_nothing_writes_nothing(
     assert saved.await_count == 4
 
 
-async def test_a_write_the_store_swallowed_is_tried_again(
-    hass: HomeAssistant, hass_storage: dict[str, Any]
+@pytest.mark.parametrize("failing", ["_async_write_data", "async_save"])
+@pytest.mark.parametrize("error", [WriteError, SerializationError])
+async def test_a_failed_write_is_tried_again(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    failing: str,
+    error: type[Exception],
 ) -> None:
-    """HA's Store logs a failed write and returns as if it had succeeded. The
-    blob and the held costs were then remembered as written, and an unchanged
-    payload was never written again, so a disk that filled up for one tick
-    kept the state from before it until something else moved."""
-    from homeassistant.util.file import WriteError
-
+    """HA's Store logs a failed write and returns as if it had succeeded, and
+    from 2027.1 raises out of async_save. The blob and the held costs were
+    remembered as written in the first case, and an unchanged payload was
+    never written again, so a disk that filled up for one tick kept the state
+    from before it until something else moved."""
     entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
@@ -8490,16 +8497,41 @@ async def test_a_write_the_store_swallowed_is_tried_again(
     costs = f"{DOMAIN}_costs_{entry.entry_id}"
 
     with patch(
-        "homeassistant.helpers.storage.Store._async_write_data",
-        side_effect=WriteError("disk full"),
+        f"homeassistant.helpers.storage.Store.{failing}",
+        side_effect=error("disk full"),
     ):
         await coord._save_persistent()
     assert blob not in hass_storage
     assert costs not in hass_storage
+    for key in (blob, costs):
+        assert f"{key}: disk full" in caplog.text
 
     await coord._save_persistent()
     assert blob in hass_storage
     assert hass_storage[costs]["data"] == {"inputs": "x"}
+
+
+async def test_a_disk_that_refuses_the_cache_does_not_fail_the_tick(
+    hass: HomeAssistant,
+) -> None:
+    """From 2027.1 HA's Store raises a failed write out of async_save. That
+    ended the tick, so a full or read-only disk made the price sensors
+    unavailable although the prices were in memory."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    coord._snapshot = make_snapshot()
+    coord._maybe_refresh_snapshot = AsyncMock()  # type: ignore[method-assign]
+    coord._track_monthly_peak = AsyncMock()  # type: ignore[method-assign]
+
+    with patch(
+        "homeassistant.helpers.storage.Store.async_save",
+        side_effect=WriteError("disk full"),
+    ) as save:
+        await coord.async_refresh()
+    assert save.await_count
+    assert coord.last_update_success
+    assert coord.data is not None
 
 
 async def test_a_probe_restamp_alone_does_not_rewrite_the_blob(

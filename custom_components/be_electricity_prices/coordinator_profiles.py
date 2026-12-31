@@ -48,7 +48,6 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_CONTRACT, CONF_REGION, CONF_SUPPLIER, DOMAIN
@@ -689,7 +688,7 @@ def _profile_lock(hass: HomeAssistant, key: tuple[str, int, str]) -> asyncio.Loc
     return locks[key]
 
 
-def _profile_store(hass: HomeAssistant) -> Store[dict[str, Any]]:
+def _profile_store(hass: HomeAssistant) -> _MigratingStore:
     """The one file both Synergrid profiles are kept in.
 
     Per HASS, not per entry, because the curves are national: every entry that
@@ -703,7 +702,7 @@ def _profile_store(hass: HomeAssistant) -> Store[dict[str, Any]]:
     and shared rather than copied per entry.
     """
     bucket: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
-    store = bucket.get(_PROFILE_STORE_KEY)
+    store: _MigratingStore | None = bucket.get(_PROFILE_STORE_KEY)
     if store is None:
         store = _MigratingStore(hass, _PROFILE_STORE_VERSION, f"{DOMAIN}_profiles")
         bucket[_PROFILE_STORE_KEY] = store
@@ -757,7 +756,7 @@ async def _save_profile_cache(hass: HomeAssistant) -> None:
     cache = _profile_cache(hass)
     for key in [key for key in cache if not _kept_year(key[1])]:
         del cache[key]
-    await _profile_store(hass).async_save(
+    await _profile_store(hass).async_save_checked(
         {
             "profiles": [
                 {

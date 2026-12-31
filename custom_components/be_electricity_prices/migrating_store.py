@@ -31,9 +31,14 @@ about the file they and the held costs and load profiles are written to.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, override
 
 from homeassistant.helpers.storage import Store
+from homeassistant.util.file import WriteError
+from homeassistant.util.json import SerializationError
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class _MigratingStore(Store[dict[str, Any]]):
@@ -64,13 +69,19 @@ class _MigratingStore(Store[dict[str, Any]]):
     async def async_save_checked(self, data: dict[str, Any]) -> bool:
         """``async_save``, saying whether the data was written.
 
-        HA's Store logs a failed write (a full or read-only disk, a value the
-        encoder refuses) and returns as if it had succeeded. A caller that
-        remembers what it wrote so it can skip an identical save would then
-        never try that write again.
+        Up to 2026.12 HA's Store logs a failed write (a full or read-only
+        disk, a value the encoder refuses) and returns as if it had succeeded.
+        A caller that remembers what it wrote so it can skip an identical save
+        would then never try that write again. From 2027.1 it raises instead,
+        and a cache that cannot be written must not fail the tick: logged here
+        as HA did before.
         """
         self._write_failed = False
-        await self.async_save(data)
+        try:
+            await self.async_save(data)
+        except (SerializationError, WriteError) as err:
+            _LOGGER.error("Error writing %s: %s", self.key, err)
+            return False
         return not self._write_failed
 
     @override

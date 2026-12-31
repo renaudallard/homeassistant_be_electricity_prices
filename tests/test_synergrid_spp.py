@@ -39,6 +39,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiohttp
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util.file import WriteError
 
 from custom_components.be_electricity_prices import const, energy_meters, synergrid
 from custom_components.be_electricity_prices.coordinator import (
@@ -662,6 +663,32 @@ async def test_the_spp_profile_survives_a_restart_through_the_shared_store(
     assert mock.await_count == 0, "the shared store should have answered"
     assert reloaded._spp_weights == fake
     assert reloaded._spp_weights_year == 2026
+
+
+async def test_a_disk_that_refuses_the_profile_leaves_it_in_use(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """From 2027.1 HA's Store raises a failed write out of async_save. The
+    curve just downloaded is held in memory and prices the feed-in all the
+    same."""
+    freezer.move_to("2026-07-15 12:00:00+02:00")
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    fake = {(6, 15, 10): 2.0}
+    with (
+        patch(
+            "custom_components.be_electricity_prices.coordinator_profiles.fetch_spp_weights",
+            new=AsyncMock(return_value=fake),
+        ),
+        patch(
+            "homeassistant.helpers.storage.Store.async_save",
+            side_effect=WriteError("disk full"),
+        ) as save,
+    ):
+        await coord._ensure_spp_weights()
+    assert save.await_count == 1
+    assert coord._spp_weights == fake
 
 
 async def test_a_restart_in_a_new_year_keeps_last_years_spp_profile(
