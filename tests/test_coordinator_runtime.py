@@ -8511,6 +8511,32 @@ async def test_a_failed_write_is_tried_again(
     assert hass_storage[costs]["data"] == {"inputs": "x"}
 
 
+async def test_an_older_blob_is_dropped_when_the_disk_refuses_the_write(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """HA's Store writes a migrated blob back while loading it, and from
+    2027.1 raises when that fails. After an update that raised the storage
+    version, a full disk kept the entry from setting up."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    key = f"{DOMAIN}_cache_{entry.entry_id}"
+    old = {"version": 1, "minor_version": 1, "key": key, "data": {"peak_kw": 9.0}}
+    hass_storage[key] = old
+    coord = BePricesCoordinator(hass, entry)
+    with patch(
+        "homeassistant.helpers.storage.Store.async_save",
+        side_effect=WriteError("disk full"),
+    ) as save:
+        assert await coord._store.async_load() == {}
+        await coord.async_load_persistent()
+    assert save.await_count == 2
+    assert coord._peak_kw == 0.0
+    assert f"{key}: disk full" in caplog.text
+    assert hass_storage[key] == old
+
+
 async def test_a_disk_that_refuses_the_cache_does_not_fail_the_tick(
     hass: HomeAssistant,
 ) -> None:

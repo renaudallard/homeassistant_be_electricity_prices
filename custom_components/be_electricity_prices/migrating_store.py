@@ -63,6 +63,20 @@ class _MigratingStore(Store[dict[str, Any]]):
             return {}
         return old_data
 
+    @override
+    async def async_load(self) -> dict[str, Any] | None:
+        """``async_load``, with a dropped blob empty even when the disk refuses.
+
+        The load writes the emptied blob back, and from 2027.1 a write that
+        fails is raised out of it, which failed the entry's setup. The old
+        blob stays on disk and is dropped again at the next start.
+        """
+        try:
+            return await super().async_load()
+        except WriteError as err:
+            _LOGGER.error("Error writing %s: %s", self.key, err)
+            return {}
+
     # Whether the last async_save_checked failed to reach the disk.
     _write_failed: bool
 
