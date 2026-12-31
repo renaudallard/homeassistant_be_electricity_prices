@@ -8468,15 +8468,14 @@ async def test_a_tick_that_changed_nothing_writes_nothing(
     # not save would never be retried.
     saved.side_effect = OSError("disk full")
     coord._peak_kw += 1.0
-    with pytest.raises(OSError):
-        await coord._save_persistent()
+    await coord._save_persistent()
     saved.side_effect = None
     await coord._save_persistent()
     assert saved.await_count == 4
 
 
 @pytest.mark.parametrize("failing", ["_async_write_data", "async_save"])
-@pytest.mark.parametrize("error", [WriteError, SerializationError])
+@pytest.mark.parametrize("error", [WriteError, SerializationError, PermissionError])
 async def test_a_failed_write_is_tried_again(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
@@ -8488,7 +8487,8 @@ async def test_a_failed_write_is_tried_again(
     from 2027.1 raises out of async_save. The blob and the held costs were
     remembered as written in the first case, and an unchanged payload was
     never written again, so a disk that filled up for one tick kept the state
-    from before it until something else moved."""
+    from before it until something else moved. A folder that cannot be made
+    raises a bare OSError on every version."""
     entry = _entry()
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)

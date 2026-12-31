@@ -74,12 +74,13 @@ class _MigratingStore(Store[dict[str, Any]]):
         A caller that remembers what it wrote so it can skip an identical save
         would then never try that write again. From 2027.1 it raises instead,
         and a cache that cannot be written must not fail the tick: logged here
-        as HA did before.
+        as HA did before. A ``.storage`` folder that cannot be made is a bare
+        OSError on every version.
         """
         self._write_failed = False
         try:
             await self.async_save(data)
-        except (SerializationError, WriteError) as err:
+        except (OSError, SerializationError, WriteError) as err:
             _LOGGER.error("Error writing %s: %s", self.key, err)
             return False
         return not self._write_failed
