@@ -1795,6 +1795,37 @@ def test_the_basic_card_a_contract_of_april_2025_was_signed_on() -> None:
     assert "fluvius_limburg" in snap.dsos
 
 
+def test_a_contribution_row_without_its_figure_is_left_to_the_law() -> None:
+    """The Basic card of April 2025 heads "Cotisation sur l'énergie" and prints
+    no figure, where Engie's other cards of the month print 0,20417. A figure
+    of 0 is a figure, and a card without the row says there is no levy."""
+    text = fixture_text("engie_basic_v_2025-04.pdf")
+    row = "Cotisation sur l'énergie"
+    assert row in text
+    for printed, unread in (
+        (row, True),
+        (f"{row} 0", False),
+        (f"{row} 0,00", False),
+        (f"{row} 0,00000", False),
+        ("", False),
+    ):
+        card = text.replace(row, printed)
+        taxes = parse_snapshot("engie_basic_online", {REGION_FLANDERS: card}).taxes
+        assert taxes.energy_contribution == 0.0
+        assert taxes.federal_levies_unread is unread, printed
+
+
+def test_a_business_card_never_takes_the_household_levies() -> None:
+    """A business card with the figure left out bills what it prints: the flag
+    is for the household levies."""
+    text = fixture_text("engie_pro_flow_w_2024-11.pdf")
+    blank = re.sub(r"(Cotisation sur l['©]énergie)\s+0[,.\d]*", r"\1", text)
+    assert blank != text
+    taxes = parse_snapshot("engie_pro_flow", {REGION_WALLONIA: blank}).taxes
+    assert taxes.energy_contribution == 0.0
+    assert not taxes.federal_levies_unread
+
+
 def test_pro_card_is_parsed_ex_vat_with_the_excise_schedule() -> None:
     snap = parse_snapshot("engie_pro_easy_variable", _pro_easy_three_regions())
     # The card prints "Prix tva exclue"; the snapshot says so rather than

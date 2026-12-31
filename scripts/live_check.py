@@ -4130,7 +4130,7 @@ def _check_federal_tax_consensus(
         supplier, _contract, region = row.parts[-4:-1]
         try:
             taxes = json.loads(row.read_text(encoding="utf-8"))["taxes"]
-            # A card printing neither levy has no block to compare: its
+            # A card leaving a levy out has no whole block to compare: its
             # placeholders are billed from the law.
             if taxes.get("federal_levies_unread"):
                 continue
@@ -5787,11 +5787,11 @@ def _expect_region_basics(prefix: str, region_key: str, snap: object) -> None:
             detail=str(taxes),
         )
     if getattr(taxes, "federal_levies_unread", False):
-        # A card printing neither levy: the resolver bills the law's.
+        # The resolver bills the law's for what the card leaves out: both
+        # levies, or the contribution alone beside an excise it prints.
         _expect(
             f"{prefix}: federal levies left to the law",
-            getattr(taxes, "federal_excise", None) == 0.0
-            and getattr(taxes, "energy_contribution", None) == 0.0,
+            getattr(taxes, "energy_contribution", None) == 0.0,
             detail=str(taxes),
         )
     else:

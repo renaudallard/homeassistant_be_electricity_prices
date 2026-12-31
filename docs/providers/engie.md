@@ -266,8 +266,8 @@ above: GREY answers up to September 2025, November in Brussels, and GREEN from F
 2024, on the same formulas in every month both serve. The GREEN card of April 2024 names
 February's EPEXDAM where the GREY one names March's, which left March 2024 unsettled.
 Engie's Basic cards of January to May 2025 leave the "Cotisation sur l'énergie" blank
-where its other cards of those months print 0,20417 c€/kWh, so those five months are
-billed that much too low.
+where its other cards of those months print 0,20417 c€/kWh. They carry
+`federal_levies_unread`, so those five months take it from the law and keep the excise they print.
 
 `fetch` takes Home Assistant's date for the same reason the archive does: the card
 archive replays a row with the clock on the day it was read, and a card read before the
@@ -303,7 +303,7 @@ Fields pulled from the card:
 | Injection | `_extract_injection` (`_engie_cards.py`) | See taxonomy below. |
 | Publication month label | `_extract_publication_month` (`_engie_cards.py`) | Anchored on `contrats conclus en <Month> <Year>`. |
 | Federal excise | `_extract_federal_excise` (`_engie_overlays.py`) | Flat "Toutes consommations" row when present, else the whole tier table, returned as `federal_excise_bands` beside the 0-3000 kWh rate and blended over the household's volume (a single tier row is one rate); a professional card's three bands are always read whole. The federal scheme folded the energy contribution into the special excise and flattened it on 2026-08-01, so the August card dropped the four-tier table. The energy contribution row went with it and now defaults to 0 rather than raising. |
-| Energy contribution | `_extract_energy_contribution` (`_engie_overlays.py`) | Comma-stripped digits reconstructed. |
+| Energy contribution | `_extract_energy_contribution` (`_engie_overlays.py`) | Comma-stripped digits reconstructed. `None` where the row is headed without a figure, which sets `federal_levies_unread` on a residential card. |
 | Regional renewables | `_extract_consumption_renewables` (`_engie_overlays.py`) | Trailing column of the Consommation row, or its own heading on a card stating the unit on that row. |
 | Flemish energy fund | `_extract_energy_fund` (`_engie_overlays.py`) | `avec`/`sans domicile` cases. |
 | Walloon connection fee | `_extract_connection_fee` (`engie.py`) | Wallonia only. |

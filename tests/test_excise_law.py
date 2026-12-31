@@ -35,6 +35,7 @@ from custom_components.be_electricity_prices.providers import (
     energiebe,
     energyknights,
     energyvision,
+    engie,
     frank,
     octaplus,
     trevion,
@@ -1114,6 +1115,49 @@ def test_a_card_printing_no_levy_is_billed_the_archived_schedule() -> None:
     assert not taxes.federal_levies_unread
 
 
+@pytest.mark.usefixtures("schedule_held")
+@pytest.mark.parametrize(
+    ("annual_kwh", "printed", "law"),
+    [
+        (3500.0, 0.0503288, 0.0503288),
+        # Engie prints the band above 50.000 kWh at the law's figure before VAT.
+        (
+            80000.0,
+            (20000 * 0.0503288 + 30000 * 0.0481876 + 30000 * 0.04478) / 80000,
+            (20000 * 0.0503288 + 30000 * 0.0481876 + 30000 * 0.0474668) / 80000,
+        ),
+    ],
+)
+def test_a_card_leaving_the_contribution_blank_is_billed_the_laws(
+    annual_kwh: float, printed: float, law: float
+) -> None:
+    """Engie's Basic card of April 2025 prints the excise and heads the energy
+    contribution without a figure: the month takes 0,20417 c/kWh from the law
+    and keeps the excise the card prints. Standing in for another month, the
+    card takes that month's excise from the law too."""
+    card = engie.parse_snapshot(
+        "engie_basic_online",
+        {"flanders": fixture_text("engie_basic_v_2025-04.pdf")},
+    )
+    entry = make_entry(
+        supplier="engie",
+        contract="engie_basic_online",
+        region="flanders",
+        dso="fluvius_limburg",
+        annual_consumption_kwh=annual_kwh,
+    )
+    for month, stand_in, excise in (
+        (date(2025, 4, 1), False, printed),
+        (date(2025, 3, 1), True, law),
+    ):
+        taxes = _resolve_snapshot(
+            entry, card, delivery_month=month, stand_in=stand_in
+        ).taxes
+        assert taxes.energy_contribution == pytest.approx(0.0020417, abs=1e-7)
+        assert taxes.federal_excise == pytest.approx(excise, abs=1e-7)
+        assert not taxes.federal_levies_unread
+
+
 @pytest.mark.parametrize(
     ("month", "excise", "contribution"),
     [
@@ -1158,6 +1202,23 @@ def test_a_card_printing_no_levy_waits_for_the_law() -> None:
         ).taxes
         assert taxes.federal_levies_unread
         assert taxes.federal_excise == 0.0
+
+
+async def test_a_running_card_with_its_excise_is_not_held_back(
+    hass: HomeAssistant,
+) -> None:
+    """A card leaving out the contribution alone goes on being published while
+    the law is not read: it has its excise, and no running month owes the
+    contribution."""
+    entry = _unprinted_entry()
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    excise_law._HELD.clear()
+    card = _unprinted()
+    coord._set_snapshot(replace(card, taxes=replace(card.taxes, federal_excise=0.05)))
+    assert coord._snapshot is not None
+    assert coord._snapshot.taxes.federal_levies_unread
+    assert not coord._sync_excise_law_issue()
 
 
 async def test_nothing_is_published_for_a_card_printing_no_levy_until_the_law_is_read(

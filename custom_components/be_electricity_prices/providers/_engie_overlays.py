@@ -194,8 +194,11 @@ def _extract_federal_excise(
     return bands[0][1], bands
 
 
-def _extract_energy_contribution(text: str) -> float:
-    """Engie's PDF strips the comma: ``0,20417`` renders as ``020417``.
+def _extract_energy_contribution(text: str) -> float | None:
+    """The energy contribution, 0 on a card without the row and None on one
+    that heads the row and leaves its figure out.
+
+    Engie's PDF strips the comma: ``0,20417`` renders as ``020417``.
 
     Match either shape and reconstruct the decimal value as
     ``0.<digits>``. The regulated rate has 5-6 fractional digits so the
@@ -205,19 +208,18 @@ def _extract_energy_contribution(text: str) -> float:
     The levy went to zero on 2026-08-01 and was folded into the special
     excise, so the August cards drop the row entirely. An absent row is the
     abolished levy, not a layout drift: return 0 rather than failing the
-    fetch and taking every Engie contract offline.
+    fetch and taking every Engie contract offline. The Basic cards of January
+    to May 2025 print the row blank, in months that owed the levy.
 
     The separator and the blanks after it are one optional piece: as runs of
     blanks either side of an optional separator, a run of blanks was split
     between the two in every way before the digits failed.
     """
-    match = re.search(
-        r"Cotisation sur l['©]énergie\s+0\s*(?:[,.]\s*)?(\d{4,6})",
-        text,
-    )
-    if not match:
-        return 0.0
-    return float(f"0.{match.group(1)}") / 100.0
+    row = r"Cotisation sur l['©]énergie"
+    match = re.search(row + r"\s+0\s*(?:[,.]\s*)?(\d{4,6})", text)
+    if match:
+        return float(f"0.{match.group(1)}") / 100.0
+    return None if re.search(row + r"(?!\s+0)", text) else 0.0
 
 
 def _extract_energy_fund(

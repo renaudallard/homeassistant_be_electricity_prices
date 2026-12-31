@@ -393,7 +393,13 @@ class _IssuesMixin:
         """
         taxes = None if self._snapshot is None else self._snapshot.taxes
         protected = taxes is not None and taxes.protected_excise_unread
-        household = taxes is not None and taxes.federal_levies_unread
+        # One leaving out the contribution alone has its excise, and the levy
+        # it leaves out was abolished before any month still running.
+        household = (
+            taxes is not None
+            and taxes.federal_levies_unread
+            and not taxes.federal_excise
+        )
         self._sync_issue(
             "excise_law_unread",
             protected or household,

@@ -785,12 +785,12 @@ async def ensure_excise_law(session: aiohttp.ClientSession) -> None:
             schedule, dossier, await fetch_text(session, law_url(dossier), timeout=15)
         )
     except ExtractorError as err:
-        # Only a month a card stands in for needs it, which then bills the
-        # levies that card prints, as it did before this was read.
+        # Only a month a card stands in for, or one whose card leaves a levy
+        # out, needs it, and bills the levies the card prints without it.
         _LOGGER.warning(
             "The household excise in force before the current law could not "
             "be read from Justel, so a card standing in for one of those "
-            "months is billed the levies it prints: %s",
+            "months, or leaving a levy out, is billed the levies it prints: %s",
             shown_text(str(err)),
         )
         return

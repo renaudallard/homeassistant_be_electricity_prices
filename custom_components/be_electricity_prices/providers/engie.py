@@ -737,8 +737,10 @@ def parse_snapshot(
             dsos=dsos,
             taxes=TaxOverlay(
                 federal_excise=federal_excise,
-                energy_contribution=energy_contribution,
+                energy_contribution=energy_contribution or 0.0,
                 federal_excise_bands=excise_bands,
+                # A household owes the levy whether its card says so or not.
+                federal_levies_unread=energy_contribution is None and not professional,
                 flanders_renewables=flanders_renewables,
                 wallonia_renewables=wallonia_renewables,
                 brussels_renewables=brussels_renewables,
