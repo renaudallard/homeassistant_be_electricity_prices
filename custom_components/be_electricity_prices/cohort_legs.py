@@ -117,7 +117,8 @@ def _manual_energy_leg(
     def price(typed: Any, held: float | None) -> float:
         """A typed price as the leg holds it, ``held`` the card's. One equal
         to the card's without the contribution was copied from Edit settings,
-        which showed it so up to 2026.12.40."""
+        which showed it so up to 2026.12.40, or off a formula the card prints
+        without it, as EnergyVision's do."""
         figure = float(typed)
         if included and held is not None and abs(figure - held) < 1e-6:
             return held
@@ -186,7 +187,9 @@ def _manual_energy_leg(
         overrides: dict[str, Any] = {
             "factor": share * float(factor) if factor is not None else energy.factor,
             "base": (
-                share * price(base, None) + lift if base is not None else energy.base
+                share * price(base, (energy.base - lift) / share) + lift
+                if base is not None
+                else energy.base
             ),
             "yearly_fixed_fee": fee,
         }

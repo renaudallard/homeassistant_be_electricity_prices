@@ -3994,6 +3994,12 @@ def test_a_real_card_is_never_mistaken_for_an_image_only_one() -> None:
     """
     from tests import FIXTURES, fixture_text
 
+    def modes(name: str) -> set[str]:
+        # EnergyVision's cards from January 2027 are read in plain text alone.
+        if re.fullmatch(r"energyvision_\w+_2027-01\.pdf", name):
+            return {"plain"}
+        return _reader_modes(name.split("_", 1)[0])
+
     sizes = {
         (path.name, mode): len(
             fixture_text(
@@ -4001,7 +4007,7 @@ def test_a_real_card_is_never_mistaken_for_an_image_only_one() -> None:
             ).strip()
         )
         for path in sorted(FIXTURES.glob("*.pdf"))
-        for mode in sorted(_reader_modes(path.name.split("_", 1)[0]))
+        for mode in sorted(modes(path.name))
     }
     short = [
         (name, mode, size, floor)

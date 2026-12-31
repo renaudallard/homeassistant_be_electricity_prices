@@ -214,7 +214,8 @@ Ecopower, Eneco, Energy Knights, EnergyVision, Engie, Luminus, Mega, OCTA+ and
 TotalEnergies, and energie.be, whose `_energiebe_overlays.py` holds its network
 table alone. Some keep a further piece apart. EnergyVision has
 `_energyvision_wallonia.py`, because its Walloon card is a different document in
-a different language rather than a variant of the Dutch one, and
+a different language rather than a variant of the Dutch one,
+`_energyvision_2027.py`, the cards from January 2027 in both languages, and
 `_energyvision_contracts.py`, which holds its contract registry, as Mega's
 `_mega_contracts.py` and TotalEnergies' `_totalenergies_contracts.py` do, and
 `_energyvision_index.py`, the listing's document index the later versions of a

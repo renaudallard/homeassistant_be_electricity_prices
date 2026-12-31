@@ -115,17 +115,32 @@ def _extract_dsos(text: str) -> dict[str, DsoOverlay]:
         row = numeric_row(section, f"FLUVIUS {area}", 5)
         if not row:
             continue
-        out[key] = DsoOverlay(
-            distribution_single=to_float(row[1]) / 100.0,
-            distribution_exclusive_night=to_float(row[2]) / 100.0,
-            transport=0.0,
-            capacity_eur_per_kw_year=to_float(row[0]),
-            data_management_per_year=to_float(row[3]),
-            network_ceiling_eur_per_kwh=to_float(row[4]) / 100.0,
+        capacity, kwh, excl_night, data, ceiling = map(to_float, row)
+        out[key] = fluvius_overlay(
+            capacity=capacity,
+            kwh=kwh,
+            excl_night=excl_night,
+            data=data,
+            ceiling=ceiling,
         )
     if not out:
         raise ExtractorError("EnergyVision: no DSO row read")
     return out
+
+
+def fluvius_overlay(
+    *, capacity: float, kwh: float, excl_night: float, data: float, ceiling: float
+) -> DsoOverlay:
+    """A Fluvius area's network off its digital-meter figures, by name since
+    the cards of January 2027 print the data management fee first."""
+    return DsoOverlay(
+        distribution_single=kwh / 100.0,
+        distribution_exclusive_night=excl_night / 100.0,
+        transport=0.0,
+        capacity_eur_per_kw_year=capacity,
+        data_management_per_year=data,
+        network_ceiling_eur_per_kwh=ceiling / 100.0,
+    )
 
 
 # Taxes (Flanders). GSC + WKC print as a single combined value; the

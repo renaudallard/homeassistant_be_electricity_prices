@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import re
 
+from ..const import WELCOME_CREDIT_ANNIVERSARY, WELCOME_CREDIT_PRO_RATA
 from ._parse import SIGN_CHARS, parse_sign, tier_bound_kwh, to_float
 from ._pdf import NUM_NO_THOUSANDS, vat_multiplier
 from ._rates import DynamicRates, FixedRates, InjectionRates, SpotMonthlyRates
@@ -44,6 +45,63 @@ _NUM = NUM_NO_THOUSANDS
 # side of an optional sign, a run of blanks was split between the two in every
 # way before the unit failed.
 _CENT = r"\s*(?:€\s*)?cent"
+
+
+# "Eenmalige welkomstkorting  200 €", the one-off first-year credit, printed
+# above the standing charge on four of the six cards. Optional on purpose:
+# Laadpunt prints no such row, and the Walloon card carries footnote e
+# describing the credit while printing no amount for it, so there is nothing
+# to grant. Only the Dutch wording is matched, because that is the only one
+# any card has ever printed a figure next to.
+_WELCOME_RE = re.compile(rf"Eenmalige\s+welkomstkorting\s+{_NUM}\s*€", re.IGNORECASE)
+
+# The footnote stating how that credit is paid ("e/" on most cards, "d/" on
+# the dynamic card and Brusol's Groene stroom), from its opening sentence to
+# the next footnote's letter. The rule is read inside it alone: the "pro rata
+# per dag" the same cards print in footnotes a and 4 are about the 1.800 kWh
+# allowance and energy sharing.
+_WELCOME_NOTE_RE = re.compile(
+    r"We\s+kennen\s+je\s+een\s+eenmalige\s+welkomstkorting\s+toe"
+    r".*?(?=\s[a-z]/\s|\sVoorwaarden\b|\Z)",
+    re.DOTALL,
+)
+# Up to June 2026: "De korting wordt pas toegekend na één ononderbroken jaar
+# verbruik en wordt toegepast op de afrekeningsfactuur".
+_ANNIVERSARY_RE = re.compile(
+    r"pas\s+toegekend\s+na\s+(?:één|een)\s+ononderbroken\s+jaar", re.IGNORECASE
+)
+# April to September 2026 add: "Indien de som van deze componenten lager is dan de
+# vermelde welkomstkorting, wordt de korting beperkt tot maximaal het bedrag
+# van deze som".
+_LUMP_CAP_RE = re.compile(r"korting\s+beperkt\s+tot\s+maximaal", re.IGNORECASE)
+
+
+def _welcome_credit(text: str) -> float | None:
+    """The one-off welcome credit in EUR, or ``None`` where the card prints none.
+
+    Optional where the standing charge is mandatory: a missing row here is a
+    card that grants no credit, not a layout drift, so it must not raise.
+    """
+    m = _WELCOME_RE.search(text)
+    return None if m is None else to_float(m.group(1))
+
+
+def _welcome_credit_rule(text: str) -> tuple[str, bool]:
+    """How the card pays its welcome credit, and whether it is held to what
+    the year charged for the components it may come off.
+
+    The cards up to June 2026 pay it at the anniversary, on the settlement
+    invoice after a year of uninterrupted supply; from July 2026 it is
+    "toegekend pro rata per dag over de facturatie periode". The October 2026
+    1.800 kWh card states neither and is read as pro rata, the rule the cards
+    before it stated, which is also what a card printing no footnote gets.
+    """
+    note = _WELCOME_NOTE_RE.search(text)
+    stated = "" if note is None else note.group(0)
+    capped = _LUMP_CAP_RE.search(stated) is not None
+    if _ANNIVERSARY_RE.search(stated) is None:
+        return WELCOME_CREDIT_PRO_RATA, capped
+    return WELCOME_CREDIT_ANNIVERSARY, capped
 
 
 def _direct_debit_discount(text: str, fee: float) -> float | None:

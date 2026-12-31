@@ -34,6 +34,7 @@ language branches inside theirs.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from ..const import DSO_AIEG, DSO_AIESH, DSO_ORES, DSO_RESA, DSO_REW
 from ._energyvision_cards import _CENT, _TIER_BOUND, _spp_injection, _tiered_legs
@@ -217,21 +218,7 @@ def _extract_dsos_fr(text: str) -> dict[str, DsoOverlay]:
         start = rf"^{re.escape(label)}\s+"
         row = re.search(start + r"\s+".join([_NUM] * 10), text, re.MULTILINE)
         if row:
-            # Bands print ECO | MEDIUM | PIC here, the reverse of the DATS 24
-            # card's order. The keyword-only helper is what makes that safe
-            # to share: the mapping stays visible at the call site.
-            out[key] = walloon_dso_overlay(
-                mono=to_float(row.group(1)),
-                peak=to_float(row.group(2)),
-                offpeak=to_float(row.group(3)),
-                eco=to_float(row.group(4)),
-                medium=to_float(row.group(5)),
-                pic=to_float(row.group(6)),
-                excl_night=to_float(row.group(7)),
-                transport=to_float(row.group(8)),
-                terme_fixe=to_float(row.group(9)),
-                prosumer=to_float(row.group(10)),
-            )
+            out[key] = impact_overlay([to_float(cell) for cell in row.groups()])
             continue
         row = re.search(
             start + r"[ \t]+".join([_NUM] * 7) + r"[ \t]*$", text, re.MULTILINE
@@ -249,6 +236,28 @@ def _extract_dsos_fr(text: str) -> dict[str, DsoOverlay]:
     if not out:
         raise ExtractorError("EnergyVision: no DSO row read")
     return out
+
+
+def impact_overlay(row: Sequence[float]) -> DsoOverlay:
+    """A Walloon area's network off the ten columns of its row.
+
+    Bands print ECO | MEDIUM | PIC here, the reverse of the DATS 24 card's
+    order. The keyword-only helper is what makes that safe to share: the
+    mapping stays visible at the call site.
+    """
+    mono, peak, offpeak, eco, medium, pic, night, transport, fee, prosumer = row
+    return walloon_dso_overlay(
+        mono=mono,
+        peak=peak,
+        offpeak=offpeak,
+        eco=eco,
+        medium=medium,
+        pic=pic,
+        excl_night=night,
+        transport=transport,
+        terme_fixe=fee,
+        prosumer=prosumer,
+    )
 
 
 # "Carte tarifaire juillet 2026". \w rather than [A-Za-z]: the accented month

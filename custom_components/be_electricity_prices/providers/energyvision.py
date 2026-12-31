@@ -40,7 +40,9 @@ card, and the fetch finds the current card the same way. From 2 November
 ``inline-files`` (``_archive_card_urls``).
 
 A product is published per region, one card each: the Flemish cards are
-``-nl``, the Walloon ones ``-WAL-fr`` and the Brussels ones ``-BXL-nl``.
+``-nl``, the Walloon ones ``-WAL-fr`` and the Brussels ones ``-BXL-nl``. From
+January 2027 the Walloon ones are ``-fr`` and the feed-in is on a card of its
+own (``EV-0127-INJVAR-nl.pdf``), read by ``_energyvision_2027``.
 So ``_ContractDef`` holds a ``_CardDef`` per region rather than one filename
 token, and that card says which site, which index page and which archive
 layout the region's publication uses.
@@ -113,21 +115,23 @@ from ..const import (
     DSO_SIBELGA,
     REGION_BRUSSELS,
     REGION_WALLONIA,
-    WELCOME_CREDIT_ANNIVERSARY,
-    WELCOME_CREDIT_PRO_RATA,
 )
+from ._energyvision_2027 import is_2027_card, parse_2027
 from ._energyvision_cards import (
     _VAT_RE,
     _direct_debit_discount,
     _extract_dynamic,
     _extract_fixed,
     _extract_tiered,
+    _welcome_credit,
+    _welcome_credit_rule,
 )
 from ._energyvision_contracts import (
     _CONTRACTS,
     _CONTRACTS_BY_ID,
     _SITE_BASE,
     DISCOVER_IDS,
+    FEED_IN_CARDS_FROM,
     _CardDef,
     _ContractDef,
 )
@@ -154,9 +158,9 @@ from ._links import on_page_site
 from ._parse import (
     require_every_area,
     running_month_short_of_an_area,
-    to_float,
 )
 from ._pdf import (
+    fetch_pdf_text,
     fetch_pdf_text_layout,
     fetch_text,
     head_freshness_key,
@@ -179,7 +183,6 @@ from .base import (
     SupplierSnapshot,
     with_vat_basis,
 )
-from .energiebe import _NUM
 
 # The listing of every card on the EnergyVision site, Flemish and Walloon
 # alike. Since 30 October 2026 its script draws the cards and the page
@@ -187,48 +190,10 @@ from .energiebe import _NUM
 _LISTING_URL = f"{_SITE_BASE}/nl-be/tariefkaart"
 
 
-# "Eenmalige welkomstkorting  200 €", the one-off first-year credit, printed
-# above the standing charge on four of the six cards. Optional on purpose:
-# Laadpunt prints no such row, and the Walloon card carries footnote e
-# describing the credit while printing no amount for it, so there is nothing
-# to grant. Only the Dutch wording is matched, because that is the only one
-# any card has ever printed a figure next to.
-_WELCOME_RE = re.compile(rf"Eenmalige\s+welkomstkorting\s+{_NUM}\s*€", re.IGNORECASE)
-
-# The footnote stating how that credit is paid ("e/" on most cards, "d/" on
-# the dynamic card and Brusol's Groene stroom), from its opening sentence to
-# the next footnote's letter. The rule is read inside it alone: the "pro rata
-# per dag" the same cards print in footnotes a and 4 are about the 1.800 kWh
-# allowance and energy sharing.
-_WELCOME_NOTE_RE = re.compile(
-    r"We\s+kennen\s+je\s+een\s+eenmalige\s+welkomstkorting\s+toe"
-    r".*?(?=\s[a-z]/\s|\sVoorwaarden\b|\Z)",
-    re.DOTALL,
-)
-# Up to June 2026: "De korting wordt pas toegekend na één ononderbroken jaar
-# verbruik en wordt toegepast op de afrekeningsfactuur".
-_ANNIVERSARY_RE = re.compile(
-    r"pas\s+toegekend\s+na\s+(?:één|een)\s+ononderbroken\s+jaar", re.IGNORECASE
-)
-# April to September 2026 add: "Indien de som van deze componenten lager is dan de
-# vermelde welkomstkorting, wordt de korting beperkt tot maximaal het bedrag
-# van deze som".
-_LUMP_CAP_RE = re.compile(r"korting\s+beperkt\s+tot\s+maximaal", re.IGNORECASE)
-
-
 # The day a later version of a card is sold from, printed in its title and
 # beside the product's name ("V04/12/2026"): not a day the card runs to.
 _VERSION_STAMP_RE = re.compile(r"\bV\d{2}/\d{2}/\d{4}\b")
 _LABEL_RE = re.compile(r"Tariefkaart\s+([A-Za-z]+\s+20\d{2})", re.IGNORECASE)
-
-# ---- Wallonia (French card) --------------------------------------------------
-#
-# The Walloon cards are a separate publication in French, so none of the
-# patterns above match them: every one was verified to miss. They are kept as
-# a parallel set rather than widened into bilingual alternations, because the
-# two cards also differ in structure (no digital/analog meter split, a ten-
-# column DSO table, CV instead of GSC/WKC, no energiefonds).
-
 
 # ---- public entry points -----------------------------------------------------
 
@@ -269,11 +234,48 @@ async def fetch(
                 break
             if newer is not None:
                 return newer
-    text = await fetch_pdf_text_layout(session, url)
-    snap = parse_snapshot(contract_id, text, url, region=region)
+    snap = await _read_card(session, contract, card, region, url)
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("EnergyVision", snap, _areas(region))
     return snap
+
+
+async def _read_card(
+    session: aiohttp.ClientSession,
+    contract: _ContractDef,
+    card: _CardDef,
+    region: str,
+    url: str,
+) -> SupplierSnapshot:
+    """The card at ``url``, with the feed-in card of its month from January
+    2027 on. A card of those months still in the older layout, as Brusol's may
+    be, is read as before."""
+    month = _card_month(url)
+    if month is not None and month >= FEED_IN_CARDS_FROM:
+        text = await fetch_pdf_text(session, url)
+        if is_2027_card(text):
+            feed_in = await _feed_in_text(session, contract, card, month)
+            return parse_snapshot(
+                contract.contract_id, text, url, region=region, feed_in=feed_in
+            )
+    text = await fetch_pdf_text_layout(session, url)
+    return parse_snapshot(contract.contract_id, text, url, region=region)
+
+
+async def _feed_in_text(
+    session: aiohttp.ClientSession, contract: _ContractDef, card: _CardDef, first: date
+) -> str:
+    """The feed-in card sold beside ``card`` in the month starting ``first``:
+    the newest upload made before the month ended, like the card itself."""
+    places = _folder_urls(card, first, contract.feed_in_names(card, first))
+    for plain in places:
+        uploads = await _uploads_newest_first(session, plain, first)
+        if uploads:
+            return await fetch_pdf_text(session, uploads[0])
+    raise ExtractorError(
+        f"HTTP 404 fetching {places[0]}: EnergyVision has no feed-in card "
+        f"{contract.feed_in} for {first:%Y-%m}"
+    )
 
 
 def _areas(region: str) -> tuple[str, ...]:
@@ -412,9 +414,9 @@ async def _month_card_at(
 ) -> SupplierSnapshot | None:
     """The card at ``url`` where it is the card of the month starting
     ``first``, else None."""
+    contract = _CONTRACTS_BY_ID[contract_id]
     try:
-        text = await fetch_pdf_text_layout(session, url)
-        snap = parse_snapshot(contract_id, text, url, region=region)
+        snap = await _read_card(session, contract, contract.cards[region], region, url)
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.
@@ -426,7 +428,7 @@ async def _month_card_at(
     # CDN serving the current card under an archived name. A candidate that
     # turns out to hold another month's card is not the end of the search:
     # the caller tries the next one before giving the month up.
-    checked = archive_validity_check(snap, text, first)
+    checked = archive_validity_check(snap, "", first)
     if checked is None:
         return None
     # The running month's card is held to every area, as ``fetch`` holds the
@@ -466,6 +468,9 @@ async def _uploads_newest_first(
 
     A transient failure is raised, like a failed download, so the month is
     asked again rather than settled on a draft.
+
+    From January 2027 a card has more than one name to ask, so the plain one
+    is asked too and a place with neither it nor a reissue holds none.
     """
     following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
     month_end = datetime.combine(following, time(), BELGIAN_TIME)
@@ -481,7 +486,21 @@ async def _uploads_newest_first(
             break
         if modified is None or _http_date(modified) < month_end:
             found.append(candidate)
-    return [*reversed(found), url]
+    if first < FEED_IN_CARDS_FROM or await _is_filed(session, url):
+        found.insert(0, url)
+    return found[::-1]
+
+
+async def _is_filed(session: aiohttp.ClientSession, url: str) -> bool:
+    """Whether a file answers at ``url``; a failure other than its absence
+    raises."""
+    try:
+        await head_or_raise(session, url)
+    except ExtractorError as err:
+        if not is_missing_card_error(str(err)):
+            raise
+        return False
+    return True
 
 
 def _http_date(value: str) -> datetime:
@@ -503,6 +522,7 @@ async def probe(
     """Cheap freshness key: the current card's URL and Last-Modified, which
     a new month and a card uploaded again both move, where the card is found
     by its name, else the ETag or Last-Modified of the page that links it.
+    From January 2027 the feed-in card's follow, which is uploaded on its own.
 
     Brusol's pages are Drupal dynamic pages and answer with neither header,
     so Brussels has no probe key and falls back to the 24h TTL, the path
@@ -519,9 +539,17 @@ async def probe(
         )
     try:
         url, modified = await _current_upload(session, contract, card)
+        key = f"{url} {modified}"
+        month = _card_month(url)
+        if month is not None and month >= FEED_IN_CARDS_FROM:
+            names = contract.feed_in_names(card, month)
+            for plain in _folder_urls(card, month, names):
+                beside = await _newest_upload(session, plain)
+                if beside is not None:
+                    return f"{key} {beside[0]} {beside[1]}"
     except ExtractorError:
         return None
-    return f"{url} {modified}"
+    return key
 
 
 def _index_urls() -> tuple[str, ...]:
@@ -659,9 +687,8 @@ def _archive_card_urls(
     ``inline-files`` alone, then under the name the listing gives
     (``_LISTED``) where it gives another.
     """
-    stamp = f"{first.month:02d}{first.year % 100:02d}"
-    name = contract.file_name.format(month=stamp, code=contract.code, token=card.token)
-    inline = f"{card.site}/sites/default/files/inline-files/{name}"
+    names = contract.file_names(card, first)
+    inline = f"{card.site}/sites/default/files/inline-files/{names[0]}"
     if not card.archive_by_upload_month and first < _UPLOAD_FOLDERS_FROM:
         listed = _LISTED.get((contract.code, card.token, first))
         if listed is None:
@@ -670,12 +697,22 @@ def _archive_card_urls(
             inline,
             f"{card.site}/sites/default/files/inline-files/{quote(listed)}.pdf",
         )
-    previous = date(first.year, first.month, 1) - timedelta(days=1)
-    folders = tuple(
-        f"{card.site}/sites/default/files/{folder:%Y-%m}/{name}"
-        for folder in (first, previous)
+    return _folder_urls(card, first, names)
+
+
+def _folder_urls(
+    card: _CardDef, first: date, names: tuple[str, ...]
+) -> tuple[str, ...]:
+    """Where a card of ``first``'s month under one of ``names`` is asked."""
+    previous = first.replace(day=1) - timedelta(days=1)
+    folders = [f"{first:%Y-%m}", f"{previous:%Y-%m}"]
+    if not card.archive_by_upload_month:
+        folders.append("inline-files")
+    return tuple(
+        f"{card.site}/sites/default/files/{folder}/{name}"
+        for folder in folders
+        for name in names
     )
-    return folders if card.archive_by_upload_month else (*folders, inline)
 
 
 # The last re-upload the listing's script asks for ("maxSuffix": 9). The
@@ -791,8 +828,11 @@ def parse_snapshot(
     publication_label: str = "",
     *,
     region: str | None = None,
+    feed_in: str | None = None,
 ) -> SupplierSnapshot:
-    """Parse one card. ``region`` says which of the contract's cards this is.
+    """Parse one card. ``region`` says which of the contract's cards this is,
+    and ``feed_in`` is the text of the feed-in card a card of January 2027 on
+    is read with, both in plain text there and laid out before.
 
     Keyword-only, and defaulted to the contract's own region where it has
     exactly one: ``region`` and ``source_url`` are both ``str``, so a
@@ -814,6 +854,10 @@ def parse_snapshot(
         raise ExtractorError(
             f"EnergyVision {contract_id} is not sold in {region!r}; "
             f"published for {sorted(contract.regions)}"
+        )
+    if is_2027_card(text):
+        return parse_2027(
+            contract, text, feed_in, source_url, publication_label, region=region
         )
     if region == REGION_WALLONIA:
         return _parse_wallonia(contract_id, text, source_url, publication_label)
@@ -857,37 +901,6 @@ def parse_snapshot(
 def _publication_label(text: str) -> str:
     m = _LABEL_RE.search(text)
     return m.group(1).lower() if m else ""
-
-
-def _welcome_credit(text: str) -> float | None:
-    """The one-off welcome credit in EUR, or ``None`` where the card prints none.
-
-    Optional where the standing charge is mandatory: a missing row here is a
-    card that grants no credit, not a layout drift, so it must not raise.
-    """
-    m = _WELCOME_RE.search(text)
-    return None if m is None else to_float(m.group(1))
-
-
-def _welcome_credit_rule(text: str) -> tuple[str, bool]:
-    """How the card pays its welcome credit, and whether it is held to what
-    the year charged for the components it may come off.
-
-    The cards up to June 2026 pay it at the anniversary, on the settlement
-    invoice after a year of uninterrupted supply; from July 2026 it is
-    "toegekend pro rata per dag over de facturatie periode". The October 2026
-    1.800 kWh card states neither and is read as pro rata, the rule the cards
-    before it stated, which is also what a card printing no footnote gets.
-    """
-    note = _WELCOME_NOTE_RE.search(text)
-    stated = "" if note is None else note.group(0)
-    capped = _LUMP_CAP_RE.search(stated) is not None
-    if _ANNIVERSARY_RE.search(stated) is None:
-        return WELCOME_CREDIT_PRO_RATA, capped
-    return WELCOME_CREDIT_ANNIVERSARY, capped
-
-
-# ---- Wallonia parsers --------------------------------------------------------
 
 
 # ---- EXTRACTOR ---------------------------------------------------------------

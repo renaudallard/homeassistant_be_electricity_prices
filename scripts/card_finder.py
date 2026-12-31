@@ -109,12 +109,11 @@ async def _energyvision(
     ev = importlib.import_module("be_pkg.providers.energyvision")
     contract = ev._CONTRACTS_BY_ID[contract_id]
     card = contract.cards[region]
-    stamp = f"{month.month:02d}{month.year % 100:02d}"
-    name = contract.file_name.format(month=stamp, code=contract.code, token=card.token)
-    named = re.compile(
-        rf"/{re.escape(name.removesuffix('.pdf'))}(?:_\d+)?\.pdf$",
-        re.IGNORECASE,
+    names = "|".join(
+        re.escape(name.removesuffix(".pdf"))
+        for name in contract.file_names(card, month)
     )
+    named = re.compile(rf"/(?:{names})(?:_\d+)?\.pdf$", re.IGNORECASE)
     page_url = card.index_url or f"{card.site}{_ENERGYVISION_PAGE}"
     found: dict[str, str] = {}
     try:

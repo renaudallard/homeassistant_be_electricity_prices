@@ -288,7 +288,8 @@ the first does not meet a version found since.
 is the current card's URL and `Last-Modified`, from the same walk as the fetch, so a new
 month and a card uploaded again both move it and the coordinator re-fetches then rather
 than on the time-based TTL; the listing's own ETag no longer moves with a card. A walk that
-fails gives `None`.
+fails gives `None`. From January 2027 the feed-in card's URL and `Last-Modified` follow in
+the key, since it is uploaded on its own.
 
 For a Brusol card it is a cheap `head_freshness_key` HEAD on the card's own `index_url`
 (ETag / Last-Modified), but Brusol's pages are Drupal dynamic pages and send neither
@@ -321,6 +322,7 @@ Brusol's archive page would report every product it has ever sold as a new SKU.
 | card | layout | candidates tried |
 | --- | --- | --- |
 | EnergyVision (`nl`, `WAL-fr`), from November 2026 | upload folders, then the flat folder | `<delivery month>/…`, `<delivery month - 1>/…`, then `inline-files/…` |
+| the same from January 2027 (`nl`, `fr`) | the same places, each asked for `fr` and then `WAL-fr` | the same |
 | EnergyVision (`nl`, `WAL-fr`), before | one flat folder | `inline-files/EV-<MMYY>-<CODE>-<token>.pdf` |
 | Brusol (`BXL-nl`) | filed by UPLOAD month | `<delivery month>/…` then `<delivery month - 1>/…` |
 
@@ -347,6 +349,46 @@ dot-decimal re-render must not truncate a mandatory value.
 parse identically. The unit after a figure is `_CENT` (`providers/_energyvision_cards.py`):
 the euro sign and the blanks after it are one optional piece, shared by every `€cent/kWh`
 row of both languages.
+
+## The cards of January 2027
+
+From January 2027 (`FEED_IN_CARDS_FROM`) a card is read by
+`providers/_energyvision_2027.py`. `_read_card` takes the plain text of a card named for
+that month or later and asks `is_2027_card` for its table page; one still in the older
+layout, as Brusol's may be, is laid out and read as before. What changed on the cards:
+
+- **Feed-in** is on a card of its own, `EV-0127-<code>-<lang>.pdf` beside the product's:
+  `INJDYN` for GSDYN, `INJV` for GSVI3 (4,00 c€/kWh for 3 years, filed as `INJV-NL`) and
+  `INJVAR` for the rest, with an `INJVAR-fr` for Wallonia. It has to name its product and the
+  product card's month. None of them prints a yearly fee. The dynamic one's "je krijgt
+  minstens 1 €cent/kWh (per maand)" is held to a month's mean, which a floor per quarter
+  hour would overpay, so no `minimum` is set and a month under it is credited short.
+- **Green cost** is inside the printed price: "Dit tarief is incl. WKK en GSC", "Ce tarif
+  comprend les coûts certificats verts". `_energy` takes the levy table's figure back out of
+  the printed price and the tax overlay carries it with `renewables_signed`, so a contract
+  of January keeps its own figure and an older one pays it once beside its own price. The
+  formulas are printed without it ("Ook de bijdrage voor groene energie en/of
+  warmtekrachtkoppeling komt erbij"): 20,44, 20,89 and the Walloon 21,89 c€/kWh give one index,
+  141,2 EUR/MWh, only with the cost on top. A card that does not say its price includes the
+  cost is refused, but for **the Dutch GS3JV and GS5JV cards** (`_Words.unsaid`), which only
+  have the "komt erbij" sentence that GSDYN, GS1800V and GSVI3 print beside "incl. WKK en
+  GSC". Their 19,95 and 18,45 c€/kWh are December's 18,40 and 16,90 plus 1,554, and the
+  French cards of both products say it is included.
+- **Index names**: "EPEX Spot Belgium/Belpex H" is the hourly day-ahead price, weighted "met
+  een RLP" that GSVI3, GSLP and GGS define as the mean of the Flemish grid operators' profiles,
+  so what the cards called Belpex-RLP-M. "EPEX Spot Belgium/Belpex 15" is the quarter-hourly
+  one ("de dagelijkse prijsnotering per kwartier").
+- **One table page** for the three regions, in Dutch or French. Fluvius' data management fee
+  comes first and the analogue meter's four columns last. `_WORDS` holds each table's
+  heading with its columns and their units, so a column that moves is refused.
+- **Walloon names** lost their `WAL-` (`EV-0127-GS1800V-fr.pdf`), and the document index files
+  them under the code the script still lists, `GS1800V-WAL`.
+
+The text has blanks inside words and figures ("202 7", "1. 8 00 kWh"). The prose is matched
+with every blank taken out, a figure held between the words before it and its unit after it. A
+table row has to give its exact number of cells, so a split figure is refused rather than read
+one column off. No card prints its index: `_require_index` refuses a formula that gives the
+printed price at less than 20 or more than 600 EUR/MWh, which a unit ten times off does.
 
 ## Units: the dynamic card is EUR/MWh HTVA (Bolt axis, no c€/kWh trap)
 
@@ -1014,8 +1056,9 @@ The fixtures live under `tests/fixtures/`:
 | `energyvision_tiered_1800_wal_nov.pdf` | the Walloon GS1800V card for November 2026: the tranche bound grouped with a space, "<1 800 kWh" |
 | `energyvision_tiered_1800_nov.pdf` | the Flemish GS1800V card for November 2026 as corrected on 2 November, filed in `2026-11` only: 12,72 c EUR/kWh for the first 1.800 kWh, a 35 EUR welcome credit |
 | `energyvision_goedkope_stroom_sep2025.pdf` | the GS "Goedkope stroom" card for September 2025, its last issue, electricity and gas: 9,54 c EUR/kWh for the first 1.000 kWh and the 2025 network table |
+| `energyvision_<product>_2027-01.pdf` | the cards of January 2027 by product, `_w` the Walloon ones, and their feed-in cards (`energyvision_feed_in_<kind>_2027-01.pdf`), read in plain text by `tests/test_energyvision_2027.py` |
 
-Tests load them through `fixture_text("energyvision_<...>.pdf", layout=True)`, matching
+Tests load the older ones through `fixture_text("energyvision_<...>.pdf", layout=True)`, matching
 the layout-preserving extraction used in production. Both Walloon fixtures are kept on
 purpose: the July one pins the tiered excise and the printed connection fee, the August one
 pins the flat excise and the two absent rows, so a future parser change cannot silently
@@ -1038,5 +1081,8 @@ parser, and it will fail the day the two publications diverge.
 | Tax under/over-billing or "could not parse tax block" | `_extract_taxes` regexes (-209) | a levy row label or unit changed; energy fund is the only optional one |
 | A DSO sub-area missing, or all DSOs missing | `_DSO_ROWS` and the row lookup in `_extract_dsos`; the "Digitale Meter" anchor | a label renamed or the section header changed |
 | "HTTP 404 fetching ...: EnergyVision has no card ... for ... or the month before" | `_current_upload` | no card answers for this month or the last: the product was withdrawn, or the listing's script (`/sites/default/files/ftp/tariefkaarten.min.js`) builds its names another way |
+| "the card does not say that its price includes the green cost" | `_Words.included` | the sentence under the price is gone or reworded; the Dutch GS3JV and GS5JV cards never had it (`_Words.unsaid`) |
+| "HTTP 404 fetching ...: EnergyVision has no feed-in card ..." | `_feed_in_text`, `_ContractDef.feed_in_names` | the product's card is up without the feed-in card of its month, or that one is named another way |
+| "EnergyVision: the formula gives its price at ... EUR/MWh" | `_require_index` | a formula of a 2027 card changed its unit, or was read off another product's text |
 | "HTTP 404 fetching ...: EnergyVision has no card GS (nl) for 2025-09, its last" | `_current_upload` | Goedkope stroom's last card is gone from `inline-files`: an entry keeps the card it holds, else the card archive's row for September 2025 |
 | "EnergyVision: no listing entry for card ..." | `_resolve_card_url` | Brusol's signup page markup or the `EV-<MMYY>-<CODE>-BXL-nl` filename scheme changed |

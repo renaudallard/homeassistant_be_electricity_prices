@@ -68,7 +68,7 @@ from urllib.parse import unquote
 import aiohttp
 from yarl import URL
 
-from ._energyvision_contracts import _CardDef, _ContractDef
+from ._energyvision_contracts import FEED_IN_CARDS_FROM, _CardDef, _ContractDef
 from ._pdf import checked_request, error_text, fetch_text, shown_text
 from .base import ExtractorError
 
@@ -204,10 +204,16 @@ def replayed_index(paths: Iterable[str]) -> Iterator[None]:
         _REPLAYED.reset(token)
 
 
+def _walloon(code: str, lang: str) -> str:
+    """The code a product is indexed under: a French card is Wallonia's, and
+    from January 2027 its name drops the "-WAL" the code had until then."""
+    return f"{code}-WAL" if lang == "fr" and not code.endswith("-WAL") else code
+
+
 def listed_products(script: str) -> frozenset[tuple[str, str]]:
     """The code and language of each product the listing's script lists."""
     return frozenset(
-        (code, lang.group(1))
+        (_walloon(code, lang.group(1)), lang.group(1))
         for code, fields in PRODUCT_RE.findall(script)
         if (lang := _LANG_RE.search(fields)) is not None
     )
@@ -499,7 +505,10 @@ def build_index(files: dict[int, str]) -> dict[Key, Indexed]:
         month, year, code, lang, version, day, day_month, _upload = name.groups()
         if day is not None and int(day_month) != int(month):
             continue
-        key = Key(f"20{year}-{month}", code, lang, int(version) if version else 1)
+        label = f"20{year}-{month}"
+        if label >= f"{FEED_IN_CARDS_FROM:%Y-%m}":
+            code = _walloon(code, lang)
+        key = Key(label, code, lang, int(version) if version else 1)
         held = index.get(key)
         dated = day is not None
         if (

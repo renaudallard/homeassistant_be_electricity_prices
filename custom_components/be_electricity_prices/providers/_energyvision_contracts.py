@@ -57,6 +57,11 @@ _BRUSOL_GS1800V_URL = (
 _BRUSOL_GRS_URL = f"{_BRUSOL_SITE}/nl/schrijf-je-in-voor-groene-stroom-van-brusol"
 
 
+# The month from which the feed-in is on a card of its own and a Walloon card
+# is named "EV-0127-GS1800V-fr.pdf", without the "WAL-" of the months before.
+FEED_IN_CARDS_FROM = date(2027, 1, 1)
+
+
 @dataclass(frozen=True)
 class _CardDef:
     """Where one product's card for one region is published.
@@ -117,6 +122,8 @@ class _ContractDef:
     feed_in_floor_from: date | None = None
     # ``Contract.existing_customers``.
     existing_customers: frozenset[str] = frozenset()
+    # The feed-in card beside this product's, by its code in the file name.
+    feed_in: str = "INJVAR"
 
     @property
     def regions(self) -> frozenset[str]:
@@ -124,6 +131,28 @@ class _ContractDef:
 
     def card(self, region: str) -> _CardDef | None:
         return self.cards.get(region)
+
+    def file_names(self, card: _CardDef, first: date) -> tuple[str, ...]:
+        """The names ``card`` can have for the month starting ``first``, in
+        the order to ask them. From January 2027 a Walloon one is asked
+        without its "WAL-", then with it."""
+        tokens: tuple[str, ...] = (card.token,)
+        if first >= FEED_IN_CARDS_FROM and card.token.startswith("WAL-"):
+            tokens = (card.token.removeprefix("WAL-"), card.token)
+        return tuple(
+            self.file_name.format(month=f"{first:%m%y}", code=self.code, token=token)
+            for token in tokens
+        )
+
+    def feed_in_names(self, card: _CardDef, first: date) -> tuple[str, ...]:
+        """The names of the feed-in card beside ``card``. The language is
+        asked in both cases: January 2027's are "EV-0127-INJVAR-nl.pdf" and
+        "EV-0127-INJV-NL.pdf"."""
+        lang = card.token.rpartition("-")[2]
+        return tuple(
+            f"EV-{first:%m%y}-{self.feed_in}-{token}.pdf"
+            for token in (lang, lang.upper())
+        )
 
 
 _FLANDERS_CARD = _CardDef(token="nl")
@@ -136,6 +165,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "dynamic",
         "GSDYN",
         {REGION_FLANDERS: _FLANDERS_CARD},
+        feed_in="INJDYN",
     ),
     # Sold in Wallonia too from November 2026 (GS3JV-WAL, "Électricité bon
     # marché 3 ans fixe"), on the French card the 1-year product had.
@@ -213,6 +243,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "spot_monthly",
         "GSVI3",
         {REGION_FLANDERS: _FLANDERS_CARD},
+        feed_in="INJV",
     ),
     _ContractDef(
         "energyvision_laadpunt",
