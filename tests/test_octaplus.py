@@ -862,12 +862,12 @@ def test_a_formula_in_a_unit_no_card_has_used_is_not_read() -> None:
                 dynamic.replace("en cEUR/kWh HTVA", f"en {unit} HTVA"),
                 "flanders",
             )
-    unread = parse_snapshot(
-        "octaplus_dynamic",
-        dynamic.replace("en €/kWh HTVA", "en c€/MWh HTVA"),
-        "flanders",
-    )
-    assert unread.injection is None
+    with pytest.raises(ExtractorError, match="feed-in price not found"):
+        parse_snapshot(
+            "octaplus_dynamic",
+            dynamic.replace("en €/kWh HTVA", "en c€/MWh HTVA"),
+            "flanders",
+        )
 
     flex = _text("octaplus_boostflex_w_nov.pdf").replace("en €/kWh", "en c€/MWh")
     snap = parse_snapshot("octaplus_boostflex", flex, "wallonia")
@@ -1355,22 +1355,31 @@ def test_the_monthly_feed_in_formula_reads_the_belpex_spelling() -> None:
 
 
 def test_an_unread_injection_formula_is_not_taken_from_the_amr_clause() -> None:
-    """A spelling the pattern does not know must leave the credit unread.
+    """A card spelling it in a way the pattern does not know is refused.
 
     The injection formula follows its lead-in within 252 characters on every
     card in the archive, while the AMR clause that quotes the consumption
-    formula sits some 2.600 further on. Reading nothing is what the live check
-    reports; reading the next formula in the document is a credit nobody
-    notices is wrong.
+    formula sits some 2.600 further on. Reading the next formula in the
+    document is a credit nobody notices is wrong.
     """
     text = _text("octaplus_dynamic_v_jan.pdf")
     assert "Belpex 15' * 1 - 13,89" in text
-    snap = parse_snapshot(
-        "octaplus_dynamic",
-        text.replace("Belpex 15' * 1 - 13,89", "Belpex 15' fois 1 moins 13,89"),
-        "flanders",
-    )
-    assert snap.injection is None or snap.injection.factor is None
+    with pytest.raises(ExtractorError, match="feed-in price not found"):
+        parse_snapshot(
+            "octaplus_dynamic",
+            text.replace("Belpex 15' * 1 - 13,89", "Belpex 15' fois 1 moins 13,89"),
+            "flanders",
+        )
+
+
+def test_a_january_2027_card_is_refused_for_want_of_a_feed_in_price() -> None:
+    """It holds the green cost in its price, "comprennent, dans leur
+    composition", and prints the 3,2648 for information."""
+    text = _text("octaplus_boostfix_w_2027-01.pdf")
+    assert "3,2648" in text and "comprennent, dans leur" in " ".join(text.split())
+    for contract in ("octaplus_boostfix", "octaplus_boostfix_impact"):
+        with pytest.raises(ExtractorError, match="feed-in price not found"):
+            parse_snapshot(contract, text, "wallonia")
 
 
 def test_dynamic_injection_survives_reworded_lead_in() -> None:

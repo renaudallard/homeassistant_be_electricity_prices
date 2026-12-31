@@ -201,6 +201,7 @@ machinery.
 | `tests/test_message_cut.py` | A failure's message is cut where last_error keeps it: the shared fetch's, a failed tick's and ENTSO-E's, the `entsoe_auth_failed` Repairs card included, and half a surrogate pair in one can still be sent to the frontend |
 | `tests/test_module_size.py` | Every module of the integration stays under a thousand lines |
 | `tests/test_manifest.py` | The Home Assistant floor `hacs.json` declares, and the README and `docs/architecture.md` repeat, is the release `requirements-dev.txt` pins for the suite |
+| `tests/test_card_without_feed_in.py` | A card that gives no feed-in price is refused rather than read with none, on Bolt's, Ecopower's, Eneco's and Engie's cards |
 | `tests/test_green_cost_2027.py` | A contract signed in 2026 pays the green cost the running card prints, one signed in January 2027 the one in its own price, on Frank's, EBEM's and Energy Knights' cards |
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |

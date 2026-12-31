@@ -888,16 +888,16 @@ def parse_snapshot(
     check_quarter_table(table_text, energy, publication_month(table_text))
     check_sheet_price(table_text, energy, professional=professional)
     injection = _extract_injection(text) if sheets is None else sheet_injection(sheets)
-    if contract.settlement and injection is not None:
+    if contract.settlement:
         injection = with_spp_registers(
             injection,
             text,
             registers=region != REGION_WALLONIA,
             bands=region == REGION_WALLONIA,
         )
-    elif injection is not None:
+    else:
         injection = with_table_figures(injection, text)
-    if professional and injection is not None:
+    if professional:
         injection = replace(injection, vat_applies=True)
     taxes = (
         card_taxes(text, region, professional=professional)

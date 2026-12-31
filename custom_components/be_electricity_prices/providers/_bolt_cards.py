@@ -669,7 +669,7 @@ def _with_slot_formula(text: str, current: float) -> InjectionRates:
     )
 
 
-def _extract_injection(text: str) -> InjectionRates | None:
+def _extract_injection(text: str) -> InjectionRates:
     """The feed-in leg as the fixed card bills it, per quarter-hour.
 
     The fixed card applies the injection formula per quarter-hour ("Dans la
@@ -719,7 +719,7 @@ def _extract_injection(text: str) -> InjectionRates | None:
         text,
     )
     if not legacy:
-        return None
+        raise ExtractorError("Bolt: feed-in price not found")
     return _with_slot_formula(text, to_float(legacy.group(1)) / 100.0)
 
 

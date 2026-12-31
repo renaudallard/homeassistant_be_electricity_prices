@@ -442,21 +442,20 @@ Three matching strategies, in priority order:
    the same line reaches nothing the first does not, so a line of labels is read once.
 3. `_INJECTION_VARIABEL_RE` (`_ecopower_cards.py`): the July 2026 `VAST` / `VARIABEL` layout,
    mirroring `_ENERGY_VARIABEL_RE` and anchored the same way. Before it existed the whole block
-   missed and `_extract_injection` returned `None`, which costs a solar user their entire feed-in
+   missed and `_extract_injection` returned `None`, which cost a solar user their entire feed-in
    credit with no error raised anywhere.
 4. `_INJECTION_SPLIT_RE` (`_ecopower_cards.py`): split-layout fallback where the resolved value
    is on the line below the label.
 
 All four use `SIGN_CHARS` for the leading sign, and non-ASCII minus glyphs are normalised to `-`
-before `to_float` (`_ecopower_cards.py`). Returns `None` when nothing matches (injection is
-nullable).
+before `to_float` (`_ecopower_cards.py`). A card where nothing matches is refused.
 
 **dbs** injection is a **per-quarter-hour `factor*spot+base`** shape (the card credits "elk
 kwartier"). `_extract_dbs_injection`
 (`_ecopower_cards.py`) parses `Terugleververgoeding elk kwartier 0,00098 × EPEX DA - 0,015
 euro/kWh` via `_DBS_INJECTION_RE` (`_ecopower_cards.py`). Same MWh->kWh factor scaling (`× 1000`),
 on the same page-2 statement of EPEX DA's unit, and signed base as the consumption formula; a card
-stating another unit returns `None` here, as one whose row does not read. The base can be negative
+stating another unit is refused, as one whose row does not read. The base can be negative
 (the credit drops below zero at low spot, which the pricing engine respects). Stored unscaled (residential injection is
 VAT-exempt). Sets `current=None`, `factor`, `base`, and a diagnostic `formula` string
 (`test_ecopower.py`).

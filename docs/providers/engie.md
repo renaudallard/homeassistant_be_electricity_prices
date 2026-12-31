@@ -764,7 +764,7 @@ contract:
 The dynamic injection formula path is deliberately gated on `kind == "dynamic"`
 (`_engie_cards.py`): a future indexed or variable card that happens to print a price
 formula must not flip the injection taxonomy into a spot factor/base shape. If
-none of `current`, `factor`, or `peak` is set, injection is `None`
+none of `current`, `factor`, or `peak` is set, the card is refused
 (`_engie_cards.py`).
 
 No supplier-side PV / prosumer forfait: Engie does not populate

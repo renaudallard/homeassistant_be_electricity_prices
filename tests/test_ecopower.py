@@ -964,16 +964,16 @@ def test_a_dynamic_card_stating_epex_da_in_another_unit_is_refused(new: str) -> 
 @pytest.mark.parametrize(
     "new", ["(uitgedrukt in euro/kWh)", "(uitgedrukt in c€/kWh)", "(in euro/MWh)"]
 )
-def test_a_dynamic_credit_with_epex_da_in_another_unit_is_left_out(new: str) -> None:
+def test_a_dynamic_credit_with_epex_da_in_another_unit_is_refused(new: str) -> None:
     """The feed-in formula multiplies the same EPEX DA as the consumption one,
-    and leaves the credit out when its formula does not read."""
+    and the card is refused when it does not read."""
     text, restated = _restate(
         "ecopower_dynamische_burgerstroom_jan.pdf", "(uitgedrukt in euro/MWh)", new
     )
     inj = ecopower._extract_dbs_injection(text)
-    assert inj is not None
     assert (inj.factor, inj.base) == pytest.approx((0.98, -0.015))
-    assert ecopower._extract_dbs_injection(restated) is None
+    with pytest.raises(ExtractorError, match="dynamic feed-in formula not found"):
+        ecopower._extract_dbs_injection(restated)
 
 
 def test_fetch_for_month_skips_inschatting_preview() -> None:
@@ -1398,56 +1398,62 @@ _FEED_IN = "Injectie Groene Burgerstroom (terugleververgoeding)"
             "Terugleververgoeding elk kwartier ,×EPEXDA " + "\xa0" * 100_000,
             id="dynamic feed-in sign",
         ),
-        pytest.param(_extract_injection, _FEED_IN + "," * 100_000, id="feed-in digits"),
         pytest.param(
-            _extract_injection, _FEED_IN + "\na" + "0" * 100_000, id="split digits"
+            _quietly(_extract_injection), _FEED_IN + "," * 100_000, id="feed-in digits"
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
+            _FEED_IN + "\na" + "0" * 100_000,
+            id="split digits",
+        ),
+        pytest.param(
+            _quietly(_extract_injection),
             _FEED_IN + "\n" + " " * 100_000 + "0x",
             id="split blanks",
         ),
-        pytest.param(_extract_injection, _FEED_IN * 2_000, id="feed-in labels"),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection), _FEED_IN * 2_000, id="feed-in labels"
+        ),
+        pytest.param(
+            _quietly(_extract_injection),
             "Terugleververgoeding (digitale meter) " * 3_000,
             id="older labels",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             "Terugleververgoeding " + "digitale meter " * 7_000,
             id="digitale meter",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             _FEED_IN
             + " -0,02 euro/kWh\nVAST 1% x 1 euro\nVARIABEL 1% formule 1 x 1 ["
             + "SPP " * 25_000,
             id="spp bracket",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             _FEED_IN
             + " -0,02 euro/kWh\nVAST 1% x 1 euro\nVARIABEL 1% formule 1 x 1 [SPP]"
             + "\xa0" * 100_000,
             id="spp sign",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             _FEED_IN
             + " -0,02 euro/kWh\nVAST 1% x 1 euro\nVARIABEL 1% x 1 "
             + "formule 1 x 1 [" * 7_000,
             id="spp formulas on a line",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             _FEED_IN
             + " -0,02 euro/kWh\nVAST 1% x 1 euro\nVARIABEL 1% x 1 "
             + "formule 1 x 1 [SPP " * 5_000,
             id="unclosed spp brackets",
         ),
         pytest.param(
-            _extract_injection,
+            _quietly(_extract_injection),
             _FEED_IN
             + " -0,02 euro/kWh\nVAST 1% x 1 euro\nVARIABEL 1% x "
             + "1" * 100_000,

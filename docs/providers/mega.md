@@ -585,6 +585,10 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > injection at 3,84 where it pays 2,32. `fixed` and `dynamic` cards carry no such
 > disclaimer and are left alone.
 >
+> The professional Smart Fixed card of January 2027 prints no feed-in price: it leaves
+> it to a card of its own, which the listing did not link on 31 December 2026. It is read
+> with none, so its feed-in is credited nothing until that card is found.
+>
 > A fixed card says the opposite about its feed-in: *"le prix de rachat de votre
 > énergie injectée sur le réseau sera fixé également pour une durée d'un an"* (two
 > years on Smart, three on Zen, and on Cosy one year up to the July 2026 card and

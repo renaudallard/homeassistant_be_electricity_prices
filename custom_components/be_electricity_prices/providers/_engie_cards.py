@@ -372,7 +372,7 @@ def _formula_fields(coefs: dict[str, tuple[float, float]]) -> dict[str, Any]:
 
 def _extract_injection(
     text: str, kind: TariffKind, *, professional: bool = False
-) -> InjectionRates | None:
+) -> InjectionRates:
     # The first "Injection(3)" row is the applicable rate (a second row is
     # the annual estimate, "Prix annuels estimés", the same formulas on the
     # VREG's estimated annual index). Its columns mirror the consumption row:
@@ -490,7 +490,7 @@ def _extract_injection(
             )
         )
     if current is None and factor is None and peak is None:
-        return None
+        raise ExtractorError("Engie: feed-in price not found")
     none2: tuple[float | None, float | None] = (None, None)
     peak_c, trans_c, off_c = slot_coefs if slot_coefs is not None else (none2,) * 3
     if register_coefs is not None:

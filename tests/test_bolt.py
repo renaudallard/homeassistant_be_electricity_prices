@@ -2208,6 +2208,11 @@ def _energy_of(body: str) -> None:
         )
 
 
+def _feed_in_of(text: str) -> None:
+    with contextlib.suppress(ExtractorError):
+        bolt_mod._extract_injection(text)
+
+
 def _renewables_of(text: str) -> None:
     with contextlib.suppress(ExtractorError):
         _bolt_overlays._extract_renewables(text)
@@ -2248,9 +2253,7 @@ def _renewables_of(text: str) -> None:
             lambda: _energy_of("Prix de l'électricité verte " * 10_700),
             id="green block",
         ),
-        pytest.param(
-            lambda: bolt_mod._extract_injection("Injection " * 10_000), id="injection"
-        ),
+        pytest.param(lambda: _feed_in_of("Injection " * 10_000), id="injection"),
         pytest.param(
             lambda: _bolt_cards.quarter_indices("Belpex Q3 2026 " * 13_400),
             id="quarter headings",

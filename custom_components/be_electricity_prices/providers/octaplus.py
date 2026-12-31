@@ -802,7 +802,7 @@ def _extract_publication_month(text: str) -> str:
     return ""
 
 
-def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
+def _extract_injection(text: str, kind: TariffKind) -> InjectionRates:
     # The 'Compteur monohoraire' line prints the consumption columns, then
     # the injection ones: "17,47 5,37" on the 2026 cards. Up to 2025 a
     # variable card prints its consumption twice, "Prix mensuels" and "Prix
@@ -873,7 +873,7 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
             month_indexed = not on_spp
 
     if current is None and factor is None:
-        return None
+        raise ExtractorError("OCTA+: feed-in price not found")
     return InjectionRates(
         current=current,
         factor=factor,

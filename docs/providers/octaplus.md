@@ -379,8 +379,16 @@ The window is bounded because the same card quotes, some 2.600 characters
 further on, the formulas it would bill an AMR meter on, the consumption one
 first. An open search walked into that clause whenever the real formula went
 unread, which is what the January 2026 cards did, and credited the consumption
-formula as the feed-in. Bounded, such a card reads no formula, which the live
-check reports (`test_an_unread_injection_formula_is_not_taken_from_the_amr_clause`).
+formula as the feed-in. Bounded, such a card reads no formula, and a Dynamic one is
+refused (`test_an_unread_injection_formula_is_not_taken_from_the_amr_clause`).
+
+The cards of January 2027, listed on 31 December 2026, are refused as well
+(`test_a_january_2027_card_is_refused_for_want_of_a_feed_in_price`). They print no feed-in price,
+nor name a card that does. Their excise table has a new layout that `_extract_taxes` does not read.
+A reader for them must leave the green cost out of the levies: the price holds it, and the card
+prints it "à titre informatif", 3,2648 c€/kWh in Wallonia, 1,1660 and 0,4300 for cogeneration in
+Flanders. The range is Boost Fix, Boost Flex, Smart Variable and Dynamic, each with a "PLUS" twin
+that is not in the registry.
 
 ### Formula units
 
@@ -778,6 +786,7 @@ cards unless the row names another month):
 | `octaplus_smartvariable_w_jul2024.pdf` | OCTA+ Smart Variable, Wallonia, **July 2024**, from the card archive. Feed-in on `Belpex M * 0,915 – 19,83`. |
 | `octaplus_flux_w_jul2025.pdf` | OCTA+ Flux, Wallonia, **July 2025**, from the card archive. Meter line `8,07 11,14 1,92`: consumption twice, injection once. |
 | `octaplus_smartvariable_w_may2025.pdf` | OCTA+ Smart Variable, Wallonia, **May 2025**, from the card archive. Meter line `10,23 11,89 -0,99 1,23`, a negative injection figure. |
+| `octaplus_boostfix_w_2027-01.pdf` | OCTA+ Boost Fix, Wallonia, **January 2027** (green cost in the price, no feed-in price, refused) |
 | `octaplus_boostfix_w_oct.pdf` | OCTA+ Boost Fix, Wallonia, **October 2026**, the first card of the Boost range. Also parsed as Boost Fix Impact. |
 | `octaplus_boostflex_w_oct.pdf` | OCTA+ Boost Flex, Wallonia, **October 2026**. Impact rows and one `Epex RLP` formula per CWaPE band beside the per-meter ones. |
 | `octaplus_ecoboostflex_v_oct.pdf` | OCTA+ Eco Boost Flex, Flanders, **October 2026**. `Epex RLP M` formula per meter, `Epex SPP M * 0,8790 – 16,15` feed-in. |

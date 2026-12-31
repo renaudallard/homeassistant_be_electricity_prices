@@ -507,7 +507,7 @@ _INJECTION_NEVER_NEGATIVE_RE = re.compile(
 )
 
 
-def _extract_injection(text: str) -> InjectionRates | None:
+def _extract_injection(text: str) -> InjectionRates:
     """Parse the injection (terugleververgoeding) price.
 
     The terugleververgoeding is a feed-in credit the customer
@@ -533,7 +533,7 @@ def _extract_injection(text: str) -> InjectionRates | None:
         or _INJECTION_SPLIT_RE.search(text)
     )
     if not match:
-        return None
+        raise ExtractorError("Ecopower: feed-in price not found")
     # The credit is never negative (Ecopower states this); the card merely
     # prints it in the energy/cost column as a negative figure. Strip any
     # leading sign glyph: the regex admits every SIGN_CHARS minus, so the
@@ -635,7 +635,7 @@ _DBS_INJECTION_RE = re.compile(
 )
 
 
-def _extract_dbs_injection(text: str) -> InjectionRates | None:
+def _extract_dbs_injection(text: str) -> InjectionRates:
     """Parse the dynamic injection (terugleververgoeding) formula.
 
     Like the consumption formula, the EPEX DA factor is in EUR/MWh, so
@@ -646,10 +646,10 @@ def _extract_dbs_injection(text: str) -> InjectionRates | None:
     is VAT-exempt, so no scaling is applied.
     """
     match = _DBS_INJECTION_RE.search(text)
-    # A card stating EPEX DA in another unit leaves the credit out, as one
-    # whose formula does not read at all.
+    # A card stating EPEX DA in another unit is refused, as one whose formula
+    # does not read at all.
     if not match or _dbs_index_unit(text, match, 1) not in _DBS_INDEX_UNITS:
-        return None
+        raise ExtractorError("Ecopower: dynamic feed-in formula not found")
     factor = to_float(match.group(1)) * 1000.0
     base = parse_sign(match.group(2)) * to_float(match.group(3))
     return InjectionRates(factor=factor, base=base, formula=match.group(0).strip())

@@ -791,7 +791,7 @@ def _extract_dynamic(text: str) -> DynamicRates:
     )
 
 
-def _extract_injection(text: str, contract_id: str) -> InjectionRates | None:
+def _extract_injection(text: str, contract_id: str) -> InjectionRates:
     """Parse the injection block of an Eneco tariff card.
 
     Layout (every contract):
@@ -813,7 +813,7 @@ def _extract_injection(text: str, contract_id: str) -> InjectionRates | None:
     """
     anchor = FEED_IN_HEADING_RE.search(text)
     if not anchor:
-        return None
+        raise ExtractorError("Eneco: feed-in section not found")
     section = text[anchor.end() :]
     # Restrict to the section before the next ALL-CAPS heading so unrelated
     # blocks ('ENERGIEDELEN', 'BELASTINGEN', ...) don't pollute the matches.
@@ -896,7 +896,7 @@ def _extract_injection(text: str, contract_id: str) -> InjectionRates | None:
         base = base_pdf_cents / 100.0
 
     if current_cents is None and factor is None:
-        return None
+        raise ExtractorError("Eneco: feed-in price not found")
     return InjectionRates(
         current=current_cents / 100.0 if current_cents is not None else None,
         factor=factor,
