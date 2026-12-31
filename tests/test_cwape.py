@@ -641,13 +641,15 @@ def _read_in_turn(pick: Callable[[set[str]], Iterable[Any]]) -> list[str]:
 
 
 async def test_a_grid_published_again_replaces_the_one_before(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, freezer: Any
 ) -> None:
     """AIESH's 2027 grid of 30 November 2026 names its Impact bands red,
     orange and green hours and raises the regulatory balances to 0,0085821.
     It is listed beside the July 2025 grid it replaces, valid on the same
     days: both are read and the one published last is billed. The July 2025
     one, read first, billed every month of 2027 0,0053442 short."""
+    # From January on, a listing with no 2027 transport grid is warned about.
+    freezer.move_to("2026-12-02 12:00:00+01:00")
     session = _december_session()
     with caplog.at_level("WARNING", logger=cwape.__name__):
         await cwape.ensure_network(session, 2027, "aiesh")
