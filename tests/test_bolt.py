@@ -683,16 +683,16 @@ def test_publication_month_tolerates_a_misspelled_accent() -> None:
     the wrong vowel - and an exact accent class blanked the label on that
     typo. The header is a display label that never feeds pricing, so a
     misspelling must still produce a label rather than an empty string."""
-    from custom_components.be_electricity_prices.providers.bolt import (
-        _extract_publication_month,
+    from custom_components.be_electricity_prices.providers._bolt_days import (
+        publication_month,
     )
 
-    assert _extract_publication_month("Aôut 2026 /Résidentiel\n") == "Aôut 2026"
+    assert publication_month("Aôut 2026 /Résidentiel\n") == "Aôut 2026"
     # The correctly spelled months keep working.
     for header in ("Août 2026", "Juin 2026", "Février 2026", "Décembre 2025"):
-        assert _extract_publication_month(f"{header} /Résidentiel\n") == header
+        assert publication_month(f"{header} /Résidentiel\n") == header
     # A line that is not a month header still yields no label.
-    assert _extract_publication_month("Carte Tarifaire\nBolt Fixe\n") == ""
+    assert publication_month("Carte Tarifaire\nBolt Fixe\n") == ""
 
 
 # ---- professional cards ------------------------------------------------------
@@ -1336,6 +1336,7 @@ def test_probe_keys_on_the_card_and_its_own_freshness(freezer: Any) -> None:
         with (
             patch.object(bolt_mod, "fetch_text", new=AsyncMock(return_value=page)),
             patch.object(bolt_mod, "head_freshness_key", new=head),
+            patch.object(bolt_mod, "head_or_raise", new=head),
         ):
             return await bolt_mod.probe(None, contract_id, "flanders")  # type: ignore[arg-type]
 

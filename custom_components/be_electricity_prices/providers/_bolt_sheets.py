@@ -26,43 +26,53 @@
 """Bolt: the cards printed on sheets, from January 2027.
 
 Up to December 2026 a card is one text for all three regions, with a rate
-per meter register and its table of the last quarter's indices. The first
-cards of January 2027, the Online ones, print the supply and the feed-in
-apart, "Carte tarifaire de consommation" and "Carte tarifaire d'injection",
-for Flanders alone. Each prints one price, none per meter register or band,
-and with it the index it was worked out at and the formula:
+per meter register and its table of the last quarter's indices. The cards of
+January 2027 are for one region each and print the supply and the feed-in
+apart, "Carte tarifaire de consommation" and "Carte tarifaire d'injection".
+Each prints one price, none per meter register or band, and, but for a fixed
+price, the index it was worked out at and the formula:
 
-    € 5,99/ mois 24,74 c€/kWh
-    16,865 c€/kWh 1,179 × Belpex + 3,457 c€/kWh
+    € 8,99/ mois 26,58 c€/kWh
+    18,341 c€/kWh 1,179 × Belpex + 3,452 c€/kWh
 
-The card calls that index the mean of the month before, but it is neither
-October's nor November's: the December cards print their yearly estimate at
-it. The bill is on "la cotation Belpex réelle", weighted by the load profile
-over the period billed, as before, and no table of the quarter's indices is
-printed any more.
+The card calls that index the mean of the month before, and 183,41 is
+December's. The bill is on "la cotation Belpex réelle", weighted by the load
+profile over the period billed, as before, and no table of the quarter's
+indices is printed any more.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any, NamedTuple
 
+from ..const import REGION_BRUSSELS, REGION_FLANDERS, REGION_WALLONIA
 from ._bolt_cards import (
     _RESIDENTIAL_VAT,
     _TABLE_TOLERANCE,
     _VAT_PHRASE_RE,
+    Promotion,
+    _extract_promotion,
     _extract_yearly_fee,
 )
 from ._bolt_overlays import _extract_excise_bands
 from ._parse import SIGN_CHARS, parse_sign, to_float
 from ._pdf import vat_multiplier
-from ._rates import EnergyRates, InjectionRates, VariableRates
+from ._rates import (
+    EnergyRates,
+    FixedRates,
+    InjectionRates,
+    TariffKind,
+    VariableRates,
+)
 from .base import ExtractorError, TaxOverlay
 
 
 class Sheets(NamedTuple):
-    """The two sheets of a card its prices are on."""
+    """The region a card is for and the two sheets its prices are on."""
 
+    region: str
     consumption: str
     injection: str
 
@@ -74,6 +84,11 @@ _TITLE_RE = re.compile(
 _REGION_RE = re.compile(
     r"^(\w+) Électricité (?:Résidentiel|Professionnel)[ \t]*$", re.MULTILINE
 )
+_REGIONS = {
+    "Flandres": REGION_FLANDERS,
+    "Wallonie": REGION_WALLONIA,
+    "Bruxelles": REGION_BRUSSELS,
+}
 _NUMBER = r"\d+(?:,\d+)?"
 # "TTC", or "HTVA" on a professional card, over the one price.
 _PRICE_RE = re.compile(
@@ -93,14 +108,22 @@ _FORMULA_RE = re.compile(
 # "1,179 × Belpex", which only a formula prints a figure before.
 _FACTOR_RE = re.compile(rf"(?<!\d){_NUMBER}\s*[x×*]\s*Belpex")
 _DECIMAL_RE = re.compile(r"(?<!\d)\d+,\d+")
-# What follows the price on a sheet: the network table, or "Informations sur
-# les éléments et la formule tarifaire d'injection".
-_PRICES_END_RE = re.compile(r"^(?:Fluvius|Informations) ", re.MULTILINE)
+# What follows the price on a sheet: the heading or the first row of the network
+# table, or "Informations sur les éléments et la formule tarifaire d'injection".
+_PRICES_END_RE = re.compile(r"^(?:Coûts|Fluvius|Informations) ", re.MULTILINE)
 _EXCISE = r"Droit d['’]accise spécial \(c€/kWh\)"
 _FUND = r"Cotisation Fonds de l['’]énergie, non-résidentiel \(€/mois\)"
 _CERTIFICATES = r"Certificats verts \(c€/kWh\)"
 _COGENERATION = r"WKK \(c€/kWh\)"
-_LEVY_PER_KWH_RE = re.compile(r"^.*\(c€/kWh\)", re.MULTILINE)
+_CONNECTION = r"Redevance de raccordement \(c€/kWh\)"
+# The rows of each region's tax table, and those of its certificates.
+_LEVIES = {
+    REGION_FLANDERS: (_EXCISE, _FUND, _CERTIFICATES, _COGENERATION),
+    REGION_WALLONIA: (_EXCISE, _CONNECTION, _CERTIFICATES),
+    REGION_BRUSSELS: (_EXCISE, _CERTIFICATES),
+}
+_GREEN = (_CERTIFICATES, _COGENERATION)
+_LEVY_RE = re.compile(r"^.*\((?:c€/kWh|€/mois)\)", re.MULTILINE)
 # The rates of the excise footnote, "0 - 3 000 kWh : 5,0329 c€/kWh".
 _TIER_RATE_RE = re.compile(rf"kWh\s*:\s*({_NUMBER})\s*c€/kWh")
 # "comprend le coût de l'énergie, les coûts des certi ficats verts et les
@@ -115,8 +138,8 @@ _GREEN_INCLUDED_RE = re.compile(
 def card_sheets(text: str) -> Sheets | None:
     """The sheets of a card printed on them, so that neither leg can be read
     off the other's, or ``None`` for a card printed as one text. A card
-    without one of each is refused, and so is one for another region than
-    Flanders, whose taxes and network no card on file shows."""
+    without one of each is refused, and so is one that names no region or
+    several."""
     _head, *parts = _TITLE_RE.split(text)
     if not parts:
         return None
@@ -125,13 +148,14 @@ def card_sheets(text: str) -> Sheets | None:
             f"Bolt: the card's sheets are {' and '.join(parts[::2])}, not one for "
             "the consumption and one for the injection"
         )
-    regions = set(_REGION_RE.findall(text))
-    if regions != {"Flandres"}:
+    named = sorted(set(_REGION_RE.findall(text)))
+    region = _REGIONS.get(named[0]) if len(named) == 1 else None
+    if region is None:
         raise ExtractorError(
-            "Bolt: a card on sheets for "
-            f"{' and '.join(sorted(regions)) or 'no region'} is not read"
+            f"Bolt: a card on sheets for {' and '.join(named) or 'no region'} "
+            "is not read"
         )
-    return Sheets(*parts[1::2])
+    return Sheets(region, *parts[1::2])
 
 
 def _require_one_price(sheet: str, read: str) -> None:
@@ -171,23 +195,47 @@ def _require_formula_price(printed: float, priced: float) -> None:
         )
 
 
-def sheet_energy(sheets: Sheets, *, professional: bool = False) -> VariableRates:
-    """The supply, at its one price in every meter register and CWaPE band.
-
-    Each register carries the formula as its own pair, so all bill on the
-    single index (``cohort_legs._quarter_leg``). They are filled in all the
-    same: a contract signed on an older card bills each register on its own
-    index, and reads those off the card of the month billed
-    (``month_registers.on_indices_of``), which without them left it on its
-    signing card's quarter.
-    """
-    sheet = sheets.consumption
+def _price_row(sheet: str, *, professional: bool) -> re.Match[str]:
+    """The row of the one price a consumption sheet prints, on the basis of
+    its contract."""
     found = _PRICE_RE.search(sheet)
     basis = "HTVA" if professional else "TTC"
     if found is None or found.group(1) != basis:
         raise ExtractorError(f"Bolt: no consumption price {basis} on the card")
+    return found
+
+
+def sheet_energy(
+    sheets: Sheets, kind: TariffKind, *, professional: bool = False
+) -> EnergyRates:
+    """The supply, at its one price in every meter register and CWaPE band,
+    without the certificates' cost where the card prints the one its price
+    includes (``_green_cost``).
+
+    Each register of a variable card carries the formula as its own pair, so
+    all bill on the single index (``cohort_legs._quarter_leg``). They are
+    filled in all the same: a contract signed on an older card bills each
+    register on its own index, and reads those off the card of the month
+    billed (``month_registers.on_indices_of``), which without them left it on
+    its signing card's quarter.
+    """
+    sheet = sheets.consumption
+    found = _price_row(sheet, professional=professional)
     _require_one_price(sheet, found.group())
-    price = to_float(found.group(2)) / 100.0
+    green, included = _green_cost(sheets, professional=professional)
+    held = green if included and green is not None else 0.0
+    price = to_float(found.group(2)) / 100.0 - held
+    fee = _extract_yearly_fee(sheet)
+    if kind == "fixed":
+        if _FACTOR_RE.search(sheet):
+            raise ExtractorError("Bolt: a fixed card prints a formula for its price")
+        return FixedRates(
+            single=price,
+            peak=price,
+            offpeak=price,
+            exclusive_night=price,
+            yearly_fixed_fee=fee,
+        )
     vat = (
         1.0
         if professional
@@ -195,7 +243,7 @@ def sheet_energy(sheets: Sheets, *, professional: bool = False) -> VariableRates
     )
     _index, factor, base, _printed = _formula(sheet)
     factor *= vat
-    base *= vat
+    base = base * vat - held
     registers = ("peak", "offpeak", "exclusive_night")
     legs: dict[str, Any] = {
         **dict.fromkeys(registers, price),
@@ -205,7 +253,7 @@ def sheet_energy(sheets: Sheets, *, professional: bool = False) -> VariableRates
     }
     return VariableRates(
         current=price,
-        yearly_fixed_fee=_extract_yearly_fee(sheet),
+        yearly_fixed_fee=fee,
         formula=f"Belpex * {factor:.6g} + {base:.6g}",
         formula_factor=factor,
         formula_base=base,
@@ -216,10 +264,12 @@ def sheet_energy(sheets: Sheets, *, professional: bool = False) -> VariableRates
     )
 
 
-def check_sheet_price(text: str, energy: EnergyRates) -> None:
+def check_sheet_price(
+    text: str, energy: EnergyRates, *, professional: bool = False
+) -> None:
     """Refuse a variable card on sheets whose price ``energy``'s formula does
-    not give at the index the card names. ``text`` is the card the formula is
-    read off."""
+    not give at the index the card names, both with the certificates
+    ``energy`` leaves out. ``text`` is the card the formula is read off."""
     sheets = card_sheets(text)
     if (
         sheets is None
@@ -228,8 +278,12 @@ def check_sheet_price(text: str, energy: EnergyRates) -> None:
     ):
         return
     index = _formula(sheets.consumption)[0]
+    found = _price_row(sheets.consumption, professional=professional)
+    printed = to_float(found.group(2)) / 100.0
+    held = printed - energy.current
     _require_formula_price(
-        energy.current, energy.formula_factor * index + (energy.formula_base or 0.0)
+        printed,
+        energy.formula_factor * index + (energy.formula_base or 0.0) + held,
     )
 
 
@@ -248,12 +302,72 @@ def sheet_injection(sheets: Sheets) -> InjectionRates:
     )
 
 
+def sheet_promotion(
+    sheets: Sheets, *, professional: bool = False, dutch_text: str | None = None
+) -> Promotion | None:
+    """The new-signing offer, the cut in the price worded on one sheet and
+    the feed-in bonus on the other."""
+    supply, feed_in = (
+        _extract_promotion(
+            sheet, sheets.region, professional=professional, dutch_text=dutch_text
+        )
+        for sheet in (sheets.consumption, sheets.injection)
+    )
+    if supply is None or feed_in is None:
+        return supply or feed_in
+    return replace(supply, injection_per_kwh=feed_in.injection_per_kwh)
+
+
 def _row(table: str, label: str) -> float | None:
-    """The figure printed against ``label``, past the number of its footnote,
-    or ``None`` where its cell is blank or its row holds a second one. Every
-    figure prints decimals, which a footnote's number does not."""
-    row = re.search(rf"^{label}(?:\s+\d)?\s+(\d+,\d++)(?!.*,\d)", table, re.MULTILINE)
+    """The figure printed against ``label``, past the numbers of its
+    footnotes, "4 5 0,075", or ``None`` where its cell is blank or its row
+    holds a second one. Every figure prints decimals, which a footnote's
+    number does not."""
+    row = re.search(
+        rf"^{label}(?:\s+\d){{0,2}}\s+(\d+,\d++)(?!.*,\d)", table, re.MULTILINE
+    )
     return None if row is None else to_float(row.group(1))
+
+
+def _tax_table(sheets: Sheets, *, professional: bool) -> str:
+    """The levies of the consumption sheet and what follows them. A levy the
+    region's table is not known to print is refused, not left out."""
+    basis = "HTVA" if professional else "TTC"
+    head = re.search(
+        rf"^Taxes et redevances {basis}[ \t]*$", sheets.consumption, re.MULTILINE
+    )
+    if head is None:
+        raise ExtractorError(f"Bolt: no taxes {basis} on the card")
+    table = sheets.consumption[head.end() :]
+    for label in _LEVY_RE.findall(table):
+        if not re.fullmatch("|".join(_LEVIES[sheets.region]), label):
+            raise ExtractorError(f"Bolt: the levy '{label}' is not read")
+    return table
+
+
+def _green_cost(sheets: Sheets, *, professional: bool) -> tuple[float | None, bool]:
+    """What the card prints for the green and cogeneration certificates, in
+    EUR/kWh on its own basis, or ``None`` where it prints no row, and whether
+    it says its price includes them.
+
+    The household card says so, and prints the figure beside in Wallonia and
+    Brussels and none in Flanders. The professional card prints it in every
+    region and leaves the certificates out of the costs its base covers. One
+    of a region's rows without the other or without its figure is refused,
+    and so is a card that does neither.
+    """
+    table = _tax_table(sheets, professional=professional)
+    included = _GREEN_INCLUDED_RE.search(table) is not None
+    rows = [row for row in _LEVIES[sheets.region] if row in _GREEN]
+    if included and not re.search("|".join(rows), table):
+        return None, included
+    printed = [rate for row in rows if (rate := _row(table, row)) is not None]
+    if len(printed) != len(rows):
+        raise ExtractorError(
+            "Bolt: the card neither prints each certificate row nor says its "
+            "price includes them"
+        )
+    return sum(printed) / 100.0, included
 
 
 def _shifted_excise(table: str) -> float | None:
@@ -267,47 +381,43 @@ def _shifted_excise(table: str) -> float | None:
 
 
 def sheet_taxes(sheets: Sheets, *, professional: bool = False) -> TaxOverlay:
-    """The levies of the Flemish card, on its own basis.
+    """The levies of the card's region, on its own basis.
 
-    The household card prints its figures one row low in French: the excise
-    cell is blank and its 4,155 stands against the energy fund of a
-    connection that is not residential, which a household does not owe. The
-    Dutch card prints it against the excise. It prints no row for the green
-    and cogeneration certificates, which it says its price includes; the
-    professional card prints both beside its price. Any other levy per kWh is
-    refused, not left out.
+    The first Flemish household card of January 2027 prints its figures one
+    row low in French: the excise cell is blank and its 4,155 stands against
+    the energy fund of a connection that is not residential, which a
+    household does not owe. The Dutch card, and every later one, prints it
+    against the excise. The certificates are in the price or beside it
+    (``_green_cost``).
     """
-    basis = "HTVA" if professional else "TTC"
-    head = re.search(
-        rf"^Taxes et redevances {basis}[ \t]*$", sheets.consumption, re.MULTILINE
-    )
-    if head is None:
-        raise ExtractorError(f"Bolt: no taxes {basis} on the card")
-    table = sheets.consumption[head.end() :]
-    for label in _LEVY_PER_KWH_RE.findall(table):
-        if not re.fullmatch(f"{_EXCISE}|{_CERTIFICATES}|{_COGENERATION}", label):
-            raise ExtractorError(f"Bolt: the levy '{label}' is not read")
-    excise, fund = _row(table, _EXCISE), _row(table, _FUND)
-    if not professional:
-        excise = _shifted_excise(table) if excise is None else excise
-        fund = 0.0
+    table = _tax_table(sheets, professional=professional)
+    excise = _row(table, _EXCISE)
+    if excise is None and not professional:
+        excise = _shifted_excise(table)
     if excise is None:
         raise ExtractorError("Bolt: 'Droit d'accise spécial' row not found")
+    fund: float | None = 0.0
+    if professional and sheets.region == REGION_FLANDERS:
+        fund = _row(table, _FUND)
     if fund is None:
         raise ExtractorError("Bolt: 'Cotisation Fonds de l'énergie' row not found")
-    rows = (_row(table, _CERTIFICATES), _row(table, _COGENERATION))
-    green = [rate for rate in rows if rate is not None]
-    included = _GREEN_INCLUDED_RE.search(table) is not None
-    if len(green) != (0 if included else 2):
-        raise ExtractorError(
-            "Bolt: the card neither prints both certificate rows nor says its "
-            "price includes them"
-        )
-    return TaxOverlay(
+    connection: float | None = 0.0
+    if sheets.region == REGION_WALLONIA:
+        connection = _row(table, _CONNECTION)
+    if connection is None:
+        raise ExtractorError("Bolt: 'Redevance de raccordement' row not found")
+    green, included = _green_cost(sheets, professional=professional)
+    taxes = TaxOverlay(
         federal_excise=excise / 100.0,
         federal_excise_bands=_extract_excise_bands(table, excise / 100.0),
         energy_contribution=0.0,
-        flanders_renewables=sum(green) / 100.0,
-        renewables_in_energy=included,
+        renewables_in_energy=green is None,
+        renewables_signed=green is not None and included,
+        region_connection_fee=connection / 100.0,
         energy_fund_eur_per_month=fund,
     )
+    if sheets.region == REGION_FLANDERS:
+        return replace(taxes, flanders_renewables=green or 0.0)
+    if sheets.region == REGION_WALLONIA:
+        return replace(taxes, wallonia_renewables=green or 0.0)
+    return replace(taxes, brussels_renewables=green or 0.0)

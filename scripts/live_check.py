@@ -1035,13 +1035,12 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
             f"bolt/{contract}/{region}: fetch",
             "OtherRegionCardError: HTTP 404 fetching "
             "https://www.boltenergie.be/fr/listes-des-prix: Bolt: the Janvier 2027 "
-            "card is for Flanders alone, and the listing links none for "
-            f"{region}",
+            f"card is for Flanders alone, and Bolt files none for {region}",
         ): (
             date(2027, 2, 1),
-            "Bolt lists no January 2027 Online card for this region",
+            "Bolt files no January 2027 Plenty Online card for this region",
         )
-        for contract in ("bolt_online", "bolt_pro_online")
+        for contract in ("bolt_plenty_online", "bolt_pro_plenty_online")
         for region in ("wallonia", "brussels")
     },
     **{
@@ -2333,12 +2332,11 @@ async def _check_luminus(
 
 
 async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) -> None:
-    # Bolt's PDFs are nationwide (all 3 regions in one document), filed per
-    # region on the listing, and each (contract, region) reads its own
-    # region's card where the listing links one, as fetch() does. The
-    # listing is read once and each distinct card downloaded once: Bolt's
-    # own products are linked under Flanders only, so their three regions
-    # share one card.
+    # Bolt's PDFs up to December 2026 are nationwide (all 3 regions in one
+    # document) and one per region since, and each (contract, region) reads
+    # the card fetch() would. The listing is read once and each distinct card
+    # downloaded once: Bolt's own products are linked under Flanders only, so
+    # up to December 2026 their three regions share one card.
     # The cards are fetched concurrently. Sequential fetches turned the
     # 240 s per-supplier wallclock cap into the binding constraint on
     # slow-CDN days (issue #13: 5 contracts each at 30 s timeout already
@@ -2401,7 +2399,12 @@ async def _check_bolt(session: aiohttp.ClientSession, bolt: types.ModuleType) ->
         if isinstance(url, BaseException):
             return url
         text = texts[url]
-        return text if isinstance(text, BaseException) else (url, text)
+        if not isinstance(text, BaseException):
+            return url, text
+        # A region Bolt files no card for reads the Flemish one, as fetch()
+        # does, which the parser says is for another region.
+        flemish = bolt.flemish_card_instead(url, text)
+        return fetched(flemish) if flemish in texts else text
 
     dutch: dict[str, str | None] = {}
     for contract in bolt._CONTRACTS:
@@ -7410,8 +7413,8 @@ BYTES_WARN_THRESHOLD = 5_000_000
 
 # Per-supplier byte budgets (override the global). Picked off the
 # steady-state metrics table after the bolt 3x-refetch fix:
-#   * bolt: ~32 MB (6 contracts x ~5 MB PDF, parsed once for all 3
-#     regions). Allow 50 MB for headroom and a possible new product.
+#   * bolt: 94,4 MB for the 32 cards of January 2027, one per region at
+#     ~2,95 MB each. Allow 120 MB.
 #   * totalenergies: ~20 MB measured on 3 October 2026, every card in both
 #     languages for the edition comparison: 9,72 MB French and 10,24 MB
 #     Dutch over 25 cards each. The professional range adds 15 cards in each
@@ -7453,12 +7456,12 @@ BYTES_WARN_THRESHOLD = 5_000_000
 #     November card in place of the withdrawn one. Its latency
 #     override below is for the index walk added since.
 _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
-    # bolt, engie and mega each gained a professional edition of most of
-    # their catalogue (August 2026), which roughly doubles the number of
-    # cards fetched: bolt 7 -> 14 of its ~5 MB PDFs, engie ~24 -> ~48
-    # region PDFs, mega 33 -> ~57. Budgets doubled to match, still with
-    # the same slack the residential-only figures carried.
-    "bolt": 100_000_000,
+    "bolt": 120_000_000,
+    # engie and mega each gained a professional edition of most of their
+    # catalogue (August 2026), which roughly doubles the number of cards
+    # fetched: engie ~24 -> ~48 region PDFs, mega 33 -> ~57. Budgets doubled
+    # to match, still with the same slack the residential-only figures
+    # carried.
     "totalenergies": 50_000_000,
     "engie": 16_000_000,
     "ecofix": 35_000_000,

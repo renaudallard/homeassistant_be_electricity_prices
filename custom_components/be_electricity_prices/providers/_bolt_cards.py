@@ -857,8 +857,9 @@ _PROMO_AMOUNT_RE = re.compile(
     rf"|(?P<amount>{_PROMO_FIGURE}){_PROMO_UNIT}(?P<cent>c?)€)",
     re.IGNORECASE | re.DOTALL,
 )
+# "une réduction sur l'injection de 1,0 c€/kWh" on a feed-in sheet of 2027.
 _PROMO_INJECTION_RE = re.compile(
-    r"injection\b.{0,80}?suppl[ée]mentaire\b.{0,120}?"
+    r"injection\b(?:.{0,80}?suppl[ée]mentaire\b.{0,120}?|\s+de\s+)"
     rf"({_PROMO_FIGURE}){_PROMO_UNIT}c€",
     re.IGNORECASE | re.DOTALL,
 )

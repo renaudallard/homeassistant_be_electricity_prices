@@ -635,10 +635,11 @@ _FLANDERS_LABELS: dict[str, str] = {
 # Bolt's PDF ever stops triggering the misalignment the check logs at
 # ERROR level so the swap can be removed.
 #
-# Last manual re-validation: the December 2026 cards, against Engie's,
-# Luminus's and Eneco's. Re-verify at least every 6 months, next on the
-# January 2027 card, which prints new network prices, by parsing a current Bolt Wallonia card and confirming TECTEO RESA's printed
-# distribution_single is HIGHER than WAVRE's (the swap target).
+# Last manual re-validation: the January 2027 cards, whose two rows still
+# hold the prices of 2026, against Engie's, Luminus's and Eneco's of that
+# year. Re-verify at least every 6 months, next on the first card that prints
+# them anew, by parsing a current Bolt Wallonia card and confirming TECTEO
+# RESA's printed distribution_single is HIGHER than WAVRE's (the swap target).
 _WALLONIA_LABELS: dict[str, str] = {
     "AIEG": DSO_AIEG,
     "AIESH": DSO_AIESH,

@@ -56,9 +56,10 @@ _CLAUSES: tuple[tuple[MinimumFee, re.Pattern[str]], ...] = (
     (
         MinimumFee(months=12, new_customer=True),
         re.compile(
-            # Luminus
-            r"pr[ée]matur[ée]ment \(= dans le courant de la premi[èe]re ann[ée]e"
-            # Bolt, whose column beside it breaks the sentence up
+            # Luminus, and Bolt's cards from January 2027 with "au cours de"
+            r"pr[ée]matur[ée]ment \(= (?:dans le courant|au cours) de la "
+            r"premi[èe]re ann[ée]e"
+            # Bolt before, whose column beside it breaks the sentence up
             r"|ann[ée]e enti[èe]re doivent [êe]tre pay[ée]s"
             # TotalEnergies
             r"|pendant la premi[èe]re ann[ée]e o[ùu] vous [êe]tes client"

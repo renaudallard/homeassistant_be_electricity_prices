@@ -32,9 +32,10 @@ year, region and the day the card applies from:
 
 The card in force is read off the listing on every fetch, the region's
 own where the listing links one, else the Flanders one, which it links
-for every product. Every card up to December 2026 is also filed on the
-old file host, by month for a fixed card and by version for a variable
-one, and a past fixed month is read there:
+for every product, or from January 2027 the region's own filed beside it.
+Every card up to December 2026 is also filed on the old file host, by
+month for a fixed card and by version for a variable one, and a past
+fixed month is read there:
 
     https://files.boltenergie.be/pricelists/fix/<slug>_res_el_fr_<YYYYMM>.pdf
     https://files.boltenergie.be/pricelists/var/<slug>_res_el_fr_<version>.pdf
@@ -48,8 +49,8 @@ and still parses: a pinned ``_11`` kept billing June's formula for ten
 weeks after ``_13`` shipped.
 Each PDF up to December 2026 covers all three regions in one document -
 same convention as Eneco, and the copies filed per region were the same
-file on 18 December 2026. The first cards of January 2027 are for Flanders
-alone, on another layout (``_bolt_sheets``).
+file on 18 December 2026. The cards of January 2027 are for one region
+each, on another layout (``_bolt_sheets``).
 
 Bolt's PDFs are visually rich (5 MB each) with rotated columns and a
 column-major text layout that pypdf can't read. The extractor goes
@@ -102,6 +103,8 @@ from ._bolt_days import (
     card_on_day,
     card_on_last_day,
     fixed_suffix,
+    flemish_card_instead,
+    publication_month,
 )
 from ._bolt_overlays import (
     _FLANDERS_LABELS,
@@ -116,6 +119,7 @@ from ._bolt_sheets import (
     check_sheet_price,
     sheet_energy,
     sheet_injection,
+    sheet_promotion,
     sheet_taxes,
 )
 from ._minimum_fee import minimum_fee
@@ -130,6 +134,7 @@ from ._pdf import (
     fetch_pdf_text_layout,
     fetch_text,
     head_freshness_key,
+    head_or_raise,
     is_transient_fetch_error,
     printed_vat_rate,
 )
@@ -314,6 +319,9 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
 
 _CONTRACTS_BY_ID = {c.contract_id: c for c in _CONTRACTS}
 
+# The product, home and pro, whose January 2027 card is filed for Flanders alone.
+_FLEMISH_ONLY = "plenty_online"
+
 
 def _document_url(contract: _ContractDef, suffix: str) -> str:
     """The address on the old file host of the card filed under ``suffix``:
@@ -425,6 +433,12 @@ async def probe(
     the listing's ETag, such a swap went unseen until the listing next
     changed. A card billed on another's formula keys on both.
 
+    Where Bolt files no Plenty Online card for the region the key is the
+    Flemish one's, which the fetch reads in its place: with none, the refusal
+    it ends in was not remembered, and the cards were downloaded and parsed
+    every hour. Every other product has a card per region, so a HEAD turned
+    away there says nothing.
+
     None, so the TTL decides, when the listing cannot say which card is
     current or a card answers with no header.
     """
@@ -439,11 +453,26 @@ async def probe(
             url = await _card_url(session, card, region, url)
         except ExtractorError:
             return None
-        key = await head_freshness_key(session, url)
+        read, key = url, await head_freshness_key(session, url)
+        if key is None and card.slug == _FLEMISH_ONLY:
+            flemish = await _flemish_instead(session, url)
+            if flemish is not None:
+                read, key = flemish, await head_freshness_key(session, flemish)
         if key is None:
             return None
-        keys.append(f"{url} {key}")
+        keys.append(f"{read} {key}")
     return " ".join(keys)
+
+
+async def _flemish_instead(session: aiohttp.ClientSession, url: str) -> str | None:
+    """The Flemish card the fetch reads where Bolt files none at ``url``
+    (``_bolt_days.flemish_card_instead``), or None where it files one or the
+    answer does not say."""
+    try:
+        await head_or_raise(session, url)
+    except ExtractorError as err:
+        return flemish_card_instead(url, err)
+    return None
 
 
 async def discover(session: aiohttp.ClientSession) -> set[str]:
@@ -480,7 +509,9 @@ async def _fetch_pdf_text(
 
     No card stands in for one that does not read: the address is one the
     listing links, so a failure is Bolt's or the network's, and the
-    coordinator keeps the card it holds. Up to December 2026 a fixed card
+    coordinator keeps the card it holds. The Flemish card read where Bolt
+    files none for the region (``_bolt_days.flemish_card_instead``) only says
+    so: ``parse_snapshot`` refuses it. Up to December 2026 a fixed card
     was addressed by its month, and the month before's stood in for one
     answering 404 on the 1st. The listing now says which card is current,
     and the CDN answered a card it does not hold with a 403 on 18 December
@@ -492,7 +523,13 @@ async def _fetch_pdf_text(
     # themselves were healthy). Use a 60 s budget so a 2-3x CDN slowdown
     # still yields a snapshot instead of UpdateFailed.
     url = await _card_url(session, contract, region, beside)
-    return url, await fetch_pdf_text_layout(session, url, timeout=60)
+    try:
+        return url, await fetch_pdf_text_layout(session, url, timeout=60)
+    except ExtractorError as err:
+        flemish = flemish_card_instead(url, err)
+        if flemish is None:
+            raise
+    return flemish, await fetch_pdf_text_layout(session, flemish, timeout=60)
 
 
 async def _dutch_edition(
@@ -773,9 +810,9 @@ def stand_in_reference(
 
 def _energy(contract: _ContractDef, text: str) -> EnergyRates:
     """The energy leg ``text`` prints for ``contract``."""
-    sheets = card_sheets(text) if contract.kind == "variable" else None
+    sheets = card_sheets(text)
     if sheets is not None:
-        return sheet_energy(sheets, professional=contract.professional)
+        return sheet_energy(sheets, contract.kind, professional=contract.professional)
     return _extract_energy(text, contract.kind, professional=contract.professional)
 
 
@@ -804,15 +841,16 @@ def parse_snapshot(
     text = text.replace(" ", "\n")
 
     professional = contract.professional
-    publication_label = _extract_publication_month(text)
+    publication_label = publication_month(text)
     sheets = card_sheets(text)
-    if sheets is not None and region != REGION_FLANDERS:
+    if sheets is not None and region != sheets.region:
         said = (
-            f"Bolt: the {publication_label} card is for Flanders alone, and the "
-            f"listing links none for {region}"
+            f"Bolt: the {publication_label} card is for "
+            f"{sheets.region.capitalize()} alone, and Bolt files none for {region}"
         )
         raise OtherRegionCardError(str(no_card_listed(_LISTING_URL, said, True)))
     energy = _energy(contract, text)
+    table_text = text
     if contract.index_slug is not None:
         if index_text is None:
             raise ExtractorError(
@@ -829,7 +867,7 @@ def parse_snapshot(
         # change rather than a pair out of step, so it is not reported as a
         # failure the next fetch heals.
         month = publication_label.casefold()
-        index_month = _extract_publication_month(index_text).casefold()
+        index_month = publication_month(index_text).casefold()
         for label, card in ((month, contract_id), (index_month, contract.index_slug)):
             if not label:
                 raise ExtractorError(
@@ -841,12 +879,14 @@ def parse_snapshot(
                 f"{contract.index_slug} card it is priced on are not the same "
                 "month's"
             )
-        energy = _with_index_card_formula(energy, _energy(contract, index_text))
-    # The table that matters is the one behind the formula billed, which is
-    # the index card's for a card printing another product's prices.
-    table_text = index_text if contract.index_slug is not None and index_text else text
-    check_quarter_table(table_text, energy, _extract_publication_month(table_text))
-    check_sheet_price(table_text, energy)
+        own = energy
+        energy = _with_index_card_formula(own, _energy(contract, index_text))
+        # The table that matters is the one behind the formula billed, which is
+        # the index card's for a card printing another product's prices.
+        if energy is not own:
+            table_text = index_text
+    check_quarter_table(table_text, energy, publication_month(table_text))
+    check_sheet_price(table_text, energy, professional=professional)
     injection = _extract_injection(text) if sheets is None else sheet_injection(sheets)
     if contract.settlement and injection is not None:
         injection = with_spp_registers(
@@ -878,8 +918,12 @@ def parse_snapshot(
     card_vat, assumed_vat = vat_basis(
         printed_vat_rate(text, _VAT_PHRASE_RE), energy, professional=professional
     )
-    promotion = _extract_promotion(
-        text, region, professional=professional, dutch_text=dutch_text
+    promotion = (
+        _extract_promotion(
+            text, region, professional=professional, dutch_text=dutch_text
+        )
+        if sheets is None
+        else sheet_promotion(sheets, professional=professional, dutch_text=dutch_text)
     )
     return SupplierSnapshot(
         supplier="bolt",
@@ -914,39 +958,6 @@ def parse_snapshot(
         welcome_credit_signing_month=promotion.month if promotion else None,
         minimum_fee=minimum_fee(text),
     )
-
-
-# ---- energy block -------------------------------------------------------------
-
-
-def _extract_publication_month(text: str) -> str:
-    """The card's "<Month> <Year>" header, verbatim, or the subscription month
-    the sheets of a January 2027 card name: "Mois de souscription : Janvier 2027
-    Origine de l'électricité : Durable".
-
-    The accented-letter classes span the whole Latin-1 range rather than
-    the handful of accents French month names actually use. Bolt's August
-    2026 fixed card prints "Aôut 2026" - the circumflex on the wrong vowel
-    - and an exact `[a-zéèû]` class dropped the label to "" on a typo that
-    changes nothing about the card's meaning. Besides the display label
-    (diagnostics, the snapshot_publication attribute) it checks that a card
-    and the index card it is priced on are the same month's, and it names
-    the quarter an index table should be (``check_quarter_table``), so a
-    blank label can refuse a card a misspelt one reads.
-    """
-    match = re.search(
-        r"^(?:Mois de souscription\s*:\s*)?([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+\s+\d{4})"
-        r"\s*(?:/|Origine\b)",
-        text,
-        re.MULTILINE,
-    )
-    return match.group(1) if match else ""
-
-
-# ---- taxes --------------------------------------------------------------------
-
-
-# ---- DSO row parsers ----------------------------------------------------------
 
 
 EXTRACTOR = SupplierExtractor(

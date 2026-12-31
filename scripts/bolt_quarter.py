@@ -63,6 +63,9 @@ from custom_components.be_electricity_prices.providers import bolt
 from custom_components.be_electricity_prices.providers._bolt_cards import (
     _QUARTER_INDEX_RE,
 )
+from custom_components.be_electricity_prices.providers._bolt_days import (
+    publication_month,
+)
 from custom_components.be_electricity_prices.providers._rates import VariableRates
 from custom_components.be_electricity_prices.providers._settle import (
     settled_registers,
@@ -176,7 +179,7 @@ async def prints_no_indices(
         session, bolt._CONTRACTS_BY_ID[contract_id], region
     )
     text = text.replace("\u2028", "\n")
-    named = label_month(bolt._extract_publication_month(text))
+    named = label_month(publication_month(text))
     return (
         named is not None
         and quarter_start(date(named[0], named[1], 1)) == quarter_after(month)

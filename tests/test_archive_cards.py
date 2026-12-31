@@ -3694,11 +3694,11 @@ DECEMBER = "%PDF décembre 2026".encode()
 async def test_a_card_for_another_region_leaves_this_one_with_none(
     tmp_path: Path, copied: bool
 ) -> None:
-    """Bolt's Online card of January 2027 is for Flanders alone, and the
-    listing links no other. Brussels, walked first, was named on the
-    unparsed sheet as holding it and lost its copy of December's card, which
-    Wallonia kept. Both hold what a product with no card this month does: a
-    copy where December's was seen in January, else nothing."""
+    """Bolt's Plenty Online card of January 2027 is for Flanders alone, and it
+    files no other. Brussels, walked first, was named on the unparsed sheet as
+    holding it and lost its copy of December's card, which Wallonia kept. Both
+    hold what a product with no card this month does: a copy where December's
+    was seen in January, else nothing."""
     session = _PdfSession({PDF_URL: DECEMBER})
     await _bolt_run(tmp_path, session, NEW_YEAR - timedelta(days=1))
     if copied:

@@ -295,19 +295,28 @@ def test_a_month_settles_on_them_as_on_a_printed_table() -> None:
             )
 
 
-def test_a_card_on_sheets_settles_on_the_single_index_in_every_register() -> None:
+@pytest.mark.parametrize(
+    ("region", "name", "factor", "base"),
+    [
+        ("flanders", "bolt_online_jan_2027.pdf", 1.179, 0.03457),
+        ("wallonia", "bolt_online_wallonia_2027-01.pdf", 1.189, 0.0462),
+    ],
+)
+def test_a_card_on_sheets_settles_on_the_single_index_in_every_register(
+    region: str, name: str, factor: float, base: float
+) -> None:
     """It prints one price and one formula whatever the meter, and a home on
-    it with no day-ahead source is billed the row's rates as they stand."""
-    text = fixture_text("bolt_online_jan_2027.pdf", layout=True)
-    held = bolt.parse_snapshot("bolt_online", text, "flanders")
-    settled = bq.settled_on(held, "flanders", _table())
+    it with no day-ahead source is billed the row's rates as they stand, with
+    the certificates a Walloon card prints beside the price that holds them."""
+    held = bolt.parse_snapshot("bolt_online", fixture_text(name, layout=True), region)
+    settled = bq.settled_on(held, region, _table())
     assert is_settled(settled)
     energy = settled.energy
     assert isinstance(energy, VariableRates)
-    assert energy.formula_factor is not None and energy.formula_base is not None
-    single = energy.formula_factor * 0.13936 + energy.formula_base
+    beside = settled.taxes.wallonia_renewables if region == "wallonia" else 0.0
+    single = (factor * 0.13936 + base) * 1.06
     for register in ("current", "peak", "offpeak", "exclusive_night"):
-        assert getattr(energy, register) == pytest.approx(single), register
+        assert getattr(energy, register) + beside == pytest.approx(single), register
 
 
 async def test_an_installation_takes_a_row_worked_out_as_settled(

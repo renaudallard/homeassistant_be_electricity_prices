@@ -23,8 +23,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Bolt's cards: which one is in force today, and which one a past fixed
-month, or day, is on.
+"""Bolt's cards: which one is in force today, which one a past fixed month,
+or day, is on, and the month a card names.
 
 The listing links each current card under the day it applies from. On the
 old file host a fixed card is filed under its month, and a card reissued
@@ -65,7 +65,7 @@ _FIXED_SUFFIX_RE = re.compile(r"(\d{6})(?:_(\d+))?")
 # The year folder, region and day of a card's address on the CDN, around its
 # slug and segment: ".../2026/online_res_el_fr_vlg_20261201.pdf".
 _CDN_DAY_RE = re.compile(r"([0-9]{4})/(\w+_)([A-Za-z]+)_([0-9]{8})\.pdf$")
-# The region the listing links a card under that is for all three.
+# The region the listing links Bolt's own products under, for all three.
 _FLANDERS = "vlg"
 # The first day a card of Bolt's own is for one region: each one before is a
 # single text for the three.
@@ -96,9 +96,14 @@ def card_in_force(
     """The card of ``slug`` and ``segment`` in force on ``today`` among those
     the listing links: the latest to apply from ``today`` or before, filed
     under ``region`` where the listing links one there, else under Flanders,
-    the only region it links Bolt's own products under. None where
-    it links neither. A card linked before its first day is not in force
-    yet: the card before it still bills."""
+    the only region it links Bolt's own products under. None where it links
+    neither. A card linked before its first day is not in force yet: the card
+    before it still bills.
+
+    From January 2027 the Flemish one is for Flanders alone, and the region's
+    own is filed beside it, linked or not, so its address is given. It is
+    given too where the region's link is still a month behind the Flemish
+    one, but not for a Flemish card reissued within the month."""
     in_force = [
         card
         for card in listed
@@ -107,10 +112,39 @@ def card_in_force(
         and (first := _first_day(card[4])) is not None
         and first <= today
     ]
-    filed = [card for card in in_force if card[3].lower() == region] or [
-        card for card in in_force if card[3].lower() == _FLANDERS
-    ]
-    return max(filed, key=lambda card: card[4]) if filed else None
+    own, flemish = (
+        max(
+            (card for card in in_force if card[3].lower() == code),
+            key=lambda card: card[4],
+            default=None,
+        )
+        for code in (region, _FLANDERS)
+    )
+    if flemish is None or flemish[4] < _PER_REGION_FROM:
+        return own or flemish
+    if own is not None and own[4][:6] >= flemish[4][:6]:
+        return own
+    year, name, kind, _code, day = flemish
+    return year, name, kind, region, day
+
+
+def flemish_card_instead(url: str, err: BaseException) -> str | None:
+    """The address of the Flemish card to read in place of a region's own at
+    ``url``, where ``err``, what reading that one raised, says Bolt files
+    none, or None. Its CDN answers a file it does not hold with a 403, as it
+    would a reader it turned away: only the Flemish card, read off the same
+    host, tells the two apart, and it says whom it is for. Plenty Online has
+    no January 2027 card for Wallonia and Brussels."""
+    found = _CDN_DAY_RE.search(url)
+    if (
+        found is None
+        or found.group(3) == _FLANDERS
+        or found.group(4) < _PER_REGION_FROM
+        or not str(err).startswith(("HTTP 403 ", "HTTP 404 ", "HTTP 410 "))
+    ):
+        return None
+    year, name, _region, day = found.groups()
+    return f"{url[: found.start()]}{year}/{name}{_FLANDERS}_{day}.pdf"
 
 
 def beside_card(url: str, card_url: str) -> str:
@@ -160,6 +194,30 @@ def card_days(text: str) -> tuple[date, date] | None:
         return date(year, month, day), date(last_year, last_month, last_day)
     except ValueError:
         return None
+
+
+def publication_month(text: str) -> str:
+    """The card's "<Month> <Year>" header, verbatim, or the subscription month
+    the sheets of a January 2027 card name: "Mois de souscription : Janvier 2027
+    Origine de l'électricité : Durable".
+
+    The accented-letter classes span the whole Latin-1 range rather than
+    the handful of accents French month names actually use. Bolt's August
+    2026 fixed card prints "Aôut 2026" - the circumflex on the wrong vowel
+    - and an exact `[a-zéèû]` class dropped the label to "" on a typo that
+    changes nothing about the card's meaning. Besides the display label
+    (diagnostics, the snapshot_publication attribute) it checks that a card
+    and the index card it is priced on are the same month's, and it names
+    the quarter an index table should be (``check_quarter_table``), so a
+    blank label can refuse a card a misspelt one reads.
+    """
+    match = re.search(
+        r"^(?:Mois de souscription\s*:\s*)?([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+\s+\d{4})"
+        r"\s*(?:/|Origine\b)",
+        text,
+        re.MULTILINE,
+    )
+    return match.group(1) if match else ""
 
 
 async def _read(read: TextReader, url: str) -> str | None:

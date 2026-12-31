@@ -36,7 +36,7 @@ past a minute, so a parser regression that loops forever fails its test instead 
 job until its own 15-minute limit. The tests that lay out real cards with no text cached take
 longer and carry their own `pytest.mark.timeout`, sized at about twice what each took on a loaded
 Raspberry Pi 4 with the fixture text cache empty: `tests/test_bolt.py` and
-`tests/test_bolt_sheets.py` (up to 254 s), `tests/test_live_check_bolt.py`, which lays out four
+`tests/test_bolt_sheets.py` (up to 254 s), `tests/test_live_check_bolt.py`, which lays out seven
 of the same cards,
 `tests/test_frank.py` (55 s), two tests in `tests/test_pdf_helpers.py` that read every
 fixture card (382 s and 108 s), one in `tests/test_coordinator_runtime.py` that lays out two
@@ -76,7 +76,7 @@ machinery.
 | `tests/test_aspiravi.py` | Aspiravi Energy extractor |
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
-| `tests/test_bolt_sheets.py` | Bolt's Online cards of January 2027, printed on sheets (`_bolt_sheets.py`): both cards' figures, the refusal in Wallonia and Brussels and of a card that does not add up or prints a price, a levy or a network figure the reader does not take, the leg each settlement bills, and Plenty Online read beside the Online card of its own day |
+| `tests/test_bolt_sheets.py` | Bolt's cards of January 2027, printed on sheets, one per region (`_bolt_sheets.py`): their figures, the refusal of another region's card and of a card that does not add up or prints a price, a levy or a network figure the reader does not take, the leg each settlement bills, and the certificates billed once whenever the contract was signed, the card each region reads as the listing moves, and Plenty Online read beside the Online card of its own day |
 | `tests/test_bolt_quarter.py` | `scripts/bolt_quarter.py`, the indices of a quarter no Bolt card prints: the third quarter of 2026 reproducing the October card's table from the published workbooks and day-ahead, a source that fails or is short, which card asks for it, and an installation taking the settled row, on Synergrid's curves by quarter-hour (`tests/fixtures/bolt_quarter_curves_2026_q3.json`) |
 | `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
 | `tests/test_cociter.py` | Cociter extractor |
@@ -205,7 +205,7 @@ machinery.
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
 | `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair, and a card naming another year's network left out of the network figures while one still printing last year's fails |
-| `tests/test_live_check_bolt.py` | The live check's Bolt rows with January 2027's Online cards linked beside December's others (`_check_bolt`): Plenty Online read beside the Online card of its own day, the regions Bolt lists no Online card for reported as known until February's is due, and a misread Flemish card or a card of the region's own still filed |
+| `tests/test_live_check_bolt.py` | The live check's Bolt rows with January 2027's Online cards linked beside December's others (`_check_bolt`): Plenty Online read beside the Online card of its own day, each region's own Online card read though none is linked, the regions Bolt files no Plenty Online card for reported as known until February's is due, and a misread card or a missing one of another product still filed |
 | `tests/test_archive_cards.py` | `scripts/archive_cards.py`, the daily writer behind the card archive |
 | `tests/test_card_finder.py` | `scripts/card_finder.py`, the live check's search for a card that moved, replayed on November 2026's moves |
 | `tests/test_month_jump.py` | `scripts/month_jump.py` and the live check's `_check_month_jumps`: Mega's May 2025 PV forfait misread found from the archive's own rows, the factor, sign and minimum-change rules, the figures left out, the newest row held to the month before only, structural figures and allowances that lapse, a row that is no card skipped |
@@ -811,8 +811,8 @@ A card its supplier published broken gets a marker of its own, `KnownCardDefect`
 `_KNOWN_CARD_DEFECTS`: the URL serves another document, the card leaves out a figure or a
 formula, or it prints a price its own formula does not give at the index it names (the
 Variabel card energie.be's contracts API named on 17 December 2026, issue #211, replaced by
-one that agrees with itself by the 19th), or it is for another region while the supplier lists
-none for this one (Bolt's Online cards of January 2027, printed for Flanders alone: their rows in
+one that agrees with itself by the 19th), or it is for another region while the supplier has
+none for this one (Bolt's Plenty Online cards of January 2027, for Flanders alone: their rows in
 Wallonia and Brussels fail as `fetch`, a missing card, not as `parse`). Each
 entry is keyed on the exact check label and failure detail, so another failure on the same card
 still files, and expires on the day the supplier's next card is due, when a card still broken is
@@ -1657,7 +1657,7 @@ with no `json`: some months a supplier publishes its card as page images that no
 read, and those bytes are uploaded like any other card, so something has to say which card they
 are. Every contract and region that read the card names it, though the walk downloads a shared one
 once (`_cards_read`). A region refused a card as another's alone (`OtherRegionCardError`,
-`providers/base.py`: Bolt's Online cards of January 2027, for Flanders) names nothing: it has no
+`providers/base.py`: Bolt's Plenty Online cards of January 2027, for Flanders) names nothing: it has no
 card this month, like a product its supplier lists none for, so its line says `failed` each day and
 its month holds the copy filed before, else is blank. The message does not tell the two apart: Plenty
 Online whose Online card is gone fails as a missing card too, and its own card did go unread. A
