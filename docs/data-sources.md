@@ -1150,7 +1150,7 @@ it, while the per-day walk of the static year-to-date path, which is by wall
 clock, takes the key whole. The same download and temp-file discipline as the
 SPP file applies. The coordinator fetches the profile for
 an entry whose energy leg carries `rlp_indexed` (Eneco Zon & Wind Flex and Flex
-One, Energy Knights Essentia, energie.be Variabel, Frank Energie Variabel, and the
+One, Energy Knights Essentia up to December 2026, energie.be Variabel, Frank Energie Variabel, and the
 custom monthly-average mode with its **Belpex RLP** box ticked) and holds an
 ENTSO-E key, and
 for every entry on the compensation regime, whose yearly net it spreads over the

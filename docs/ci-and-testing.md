@@ -97,6 +97,7 @@ machinery.
 | `tests/test_energiebe.py` | energie.be extractor |
 | `tests/test_energy_fund.py` | The non-residential energy fund read from vlaanderen.be (`energy_fund.py`) for a Flemish connection nobody is domiciled at: the parser and its checks, a crafted page read in time linear in its length, the domicile gate and its resolution per delivery year, the store round trip and the daily read with its backoff |
 | `tests/test_energyknights.py` | Energy Knights extractor |
+| `tests/test_energyknights_2027.py` | Energy Knights' cards from January 2027: the formulas held to their prices and components, the green costs taken out, Essentia on the plain mean, the feed-in card of the same days, the cards refused |
 | `tests/test_energyvision.py` | EnergyVision extractor |
 | `tests/test_energyvision_index.py` | EnergyVision's document index (`providers/_energyvision_index.py`) on the listing, its script and the documents after its snapshot as read on 18 December 2026: walked from where it stopped, held for an hour and the script for a day, paths held to the site's files; the later version in force on a day, for today's card, the probe, a closed month and the signing day (`fetch_on_day`); December's second GS1800V version running to the end of December with no welcome discount; an index counting only once a walk ran to its end, a fetch failing rather than take the first version, a 403 or 429 asked again, a failure past the last document failing the walk, failed ids kept across a cut-off walk, a document off the site no card, the daily re-walk from the snapshot, the card name read off the file alone in a bounded path, only listed products looked up, and a replay reading the row's own cards |
 | `tests/test_energyvision_goedkope_stroom.py` | The withdrawn Goedkope stroom off its last card: the tranche, formula and feed-in it prints, the units against the published index, the tier fold, every month read off that card and the 2026 network off Fluvius's sheet |
@@ -199,6 +200,7 @@ machinery.
 | `tests/test_message_cut.py` | A failure's message is cut where last_error keeps it: the shared fetch's, a failed tick's and ENTSO-E's, the `entsoe_auth_failed` Repairs card included, and half a surrogate pair in one can still be sent to the frontend |
 | `tests/test_module_size.py` | Every module of the integration stays under a thousand lines |
 | `tests/test_manifest.py` | The Home Assistant floor `hacs.json` declares, and the README and `docs/architecture.md` repeat, is the release `requirements-dev.txt` pins for the suite |
+| `tests/test_green_cost_2027.py` | A contract signed in 2026 pays the green cost the running card prints, one signed in January 2027 the one in its own price, on Frank's, EBEM's and Energy Knights' cards |
 | `tests/test_live_card_short_of_an_area.py` | A live card missing the table of a network area is refused rather than served short, and the error carries it for the archive |
 | `tests/test_live_check_harness.py` | The live check (`scripts/live_check.py`): its failure containment, the expectations it holds cards to, and the workflow's retry loop |
 | `tests/test_live_check_consensus.py` | The live check's comparisons of one supplier's archived cards with another's: the VREG ceiling read off a text holding half a surrogate pair, and a card naming another year's network left out of the network figures while one still printing last year's fails |
@@ -1035,7 +1037,8 @@ runs these gates:
   or `"present"` (`factor`/`base` set). Per-contract
   expectations live in `_INJECTION_SHAPE`, and in `_INJECTION_SHAPE_FROM_YEAR` for a contract
   whose feed-in changes shape with the card's year (Wase Wind Vast-dynamisch and Vast-variabel,
-  fixed on the 2026 cards and a formula on the 2027 ones), read off the card's `valid_until`;
+  fixed on the 2026 cards and a formula on the 2027 ones, and Energy Knights Essentia, on the
+  solar-weighted mean and then on the plain one), read off the card's `valid_until`;
   the DATS 24 check passes
   `injection_shape` explicitly because its Wallonia card pays no feed-in while its Flanders card
   carries the BE_spotSPP formula.

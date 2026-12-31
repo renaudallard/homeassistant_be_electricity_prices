@@ -2,13 +2,15 @@
 
 This document is the maintenance reference for the Energy Knights extractor
 (`providers/energyknights.py`, with its DSO and tax readers in
-`providers/_energyknights_overlays.py` and its formula rows and their units in
-`providers/_energyknights_formulas.py`). It explains how the extractor addresses Energy
+`providers/_energyknights_overlays.py`, its formula rows and their units in
+`providers/_energyknights_formulas.py`, and the rows and the feed-in of the cards from
+January 2027 in `providers/_energyknights_sheets.py`). It explains how the extractor addresses Energy
 Knights' monthly tariff cards, how the energy / injection / tax / DSO fields are
 parsed for each supported product, and the land mines a future maintainer
 must know when Energy Knights changes its cards. The test module
 `tests/test_energyknights.py` is treated as ground truth throughout: it pins the
-expected parse output against fourteen real fixtures.
+expected parse output against fourteen real fixtures, and
+`tests/test_energyknights_2027.py` against seven of January 2027.
 
 Related reading:
 
@@ -34,7 +36,7 @@ six, and the two withdrawn ones for the households still under contract on them:
 | --- | --- | --- | --- |
 | `energyknights_agilior` | Agilior Online | `dynamic`, quarter-hourly | `Belpex_15`, the 15-minute day-ahead price |
 | `energyknights_agilis` | Agilis Online | `dynamic`, hourly | `Belpex_h`, the hourly day-ahead price |
-| `energyknights_essentia` | Essentia Online | `spot_monthly` | `Belpex-RLP-M` for offtake, `Belpex-SPP-M` for the credit |
+| `energyknights_essentia` | Essentia Online | `spot_monthly` | the month's plain mean; up to December 2026 `Belpex-RLP-M` for offtake, `Belpex-SPP-M` for the credit |
 | `energyknights_agilior_green` | Agilior Online Green | as above | as above, plus the green adder |
 | `energyknights_agilis_green` | Agilis Online Green | as above | as above, plus the green adder |
 | `energyknights_essentia_green` | Essentia Online Green | as above | as above, plus the green adder |
@@ -111,12 +113,9 @@ alike, answered 404 at once, which stopped all six contracts. Slugs are `agilior
 `agilisonline`, `essentiaonline` and `optimaonline`, and the same four with `green`
 appended.
 
-On 29 December 2026 `offtake` and `injection` still gave the same file, byte for byte, for
-the current month and for the past ones, so `_read_card` reads the first alone. From January
-2027 the law wants the feed-in on a card of its own: where the `offtake` card prints no
-`optie "solar"` row, the feed-in is read off the `injection` one, which has to name the same
-product, month and last day. January's cards were not up yet that day, so their layout is
-still to be seen.
+`offtake` and `injection` give the same file, byte for byte, for every month up to December
+2026, so `_read_card` reads the first alone. From January 2027 the feed-in is on a card of
+its own, read beside the other ([below](#the-cards-from-january-2027)).
 
 A withdrawn product never asks its current address (`_last_card`). That answers with the
 homepage, except on a session that has already read an archived month: the site keeps
@@ -130,7 +129,7 @@ config (contract_id) -> fetch(): GET the product's card URL
                                     |
                                     v
                              _read_card(): fetch_pdf_text_layout() -> layout text,
-                             and the feed-in card's where this one prints none
+                             and the feed-in card's from January 2027
                                     |
                                     v
                              parse_snapshot(contract_id, text, url, products, beside)
@@ -208,6 +207,46 @@ are each one optional piece with the blanks beside them. A card of labels with n
 bracket, or a run of blanks around `solar`, costs its length: before, the first was read
 to its end again from each label and the second split between runs of blanks in every
 way (`test_a_crafted_card_is_read_in_time_linear_in_its_length`).
+
+### The cards from January 2027
+
+The offtake card states its formulas in c€/kWh, on an index that includes VAT as the price
+does, and then what each is made of (`_energyknights_sheets.py`, `is_sheet` on the heading
+"Opbouw van de energieprijs"):
+
+```
+Dynamisch kwartier Belpex_15 × 1,03 + 2,2578 17,15
+14,461 c€/kWh incl. 6% btw (2027-01).
+Vaste energiecomponent + 0,7420
+Bijdrage groene stroom + 1,1554
+Bijdrage WKK + 0,3604
+```
+
+14,461 is the 13,642 of the feed-in card and 6%, and `14,461 × 1,03 + 2,2578` is the 17,15
+printed, so 1,03 multiplies the day-ahead price and its VAT, and 0,7420 is 7 EUR/MWh
+excluding it: December's `x 1,03 + 7`. Every row is held to that (`_formula`), which refuses
+a formula, an index or a VAT basis restated on another scale.
+
+The two contributions, a block of their own before, are in the formula. The components have
+to add up to the base of each row, within the rounding, which is what says so and that
+nothing else is in it. They are taken out of the base and stay in `flanders_renewables`,
+with `TaxOverlay.renewables_signed` set, so the two add up to the price printed. The green
+twin's `Groene stroom (100% Belgisch) + 0,3180` stays in the energy leg as its adder did.
+
+**Essentia changed index.** Both its cards name `Belpex`, "het rekenkundig gemiddelde van de
+Belgische day-ahead marktprijzen per kwartier gedurende de betrokken maand", where the ones
+before name `BelpexRLP` and `BelpexSPP` (`_ContractDef.sheet_index`). So its offtake carries
+no `rlp_indexed` and its credit `month_indexed` instead of `spp_indexed`. A contract signed
+on an earlier card keeps the index it was signed on.
+
+The feed-in card is one for a product and its green twin: it names the plain product in its
+intro line and both in "uitsluitend beschikbaar in combinatie met een afnamecontract voor
+Agilior Online of Agilior Online Green", which is what is checked (`_SOLD_WITH_RE`). It has to be for the
+month and the last day of the offtake card, so while one of the two is not up yet December's
+card stands. Its credit bears no VAT, "Terugleververgoeding: 0% btw", and its formula is held
+to its own reference price. The fee it prints, 25,00 or 10,00 EUR, is owed by a feed-in
+contract left without its offtake one; "Afzonderlijke vaste vergoeding voor teruglevering"
+is 0,00, and a card that prices it is refused, since no such fee is modelled.
 
 ### The units are read off the card
 
@@ -308,14 +347,15 @@ Variabel's behaviour, and it is the trade this measurement buys.
 | Contract | Card row | Shape |
 | --- | --- | --- |
 | Agilior / Agilis | `optie "solar" ... Belpex_15\|h * 1 - 12` | `factor` + `base`, no flags, no `current` |
-| Essentia | `optie "solar" ... BelpexSPP * 0,98 - 10` | `factor` + `base` + `current`, `spp_indexed=True` |
+| Essentia, up to December 2026 | `optie "solar" ... BelpexSPP * 0,98 - 10` | `factor` + `base` + `current`, `spp_indexed=True` |
+| Essentia, from January 2027 | `Belpex` on [its feed-in card](#the-cards-from-january-2027) | the same, `month_indexed=True` |
 
 The two dynamic cards settle the credit on the same per-slot index as their offtake leg,
 which page 3 states outright: the quarter values are quoted *"voor zowel afname als
 injectie"*. So that leg carries no `current` at all, the same shape EnergyVision
 Dynamisch and Bolt Dynamisch use, and the printed 5,85 is an illustration.
 
-Essentia settles it on Belpex-SPP-M, the solar-weighted monthly mean, while its energy
+Up to December 2026 Essentia settles it on Belpex-SPP-M, the solar-weighted monthly mean, while its energy
 leg indexes on the load-weighted Belpex-RLP-M. `spp_indexed` is what stops the
 coordinator resolving the formula against the energy leg's mean. Both legs are now
 *exact*: for the offtake see the `flanders` blend above, and on this side, measured
@@ -330,7 +370,8 @@ value and never the answer.
 `Contract.spot_indexed_injection` stays `False` on all six. It exists to offer an
 *optional* key to a contract whose kind does not collect one, and every kind here is
 spot-priced, so the key is already mandatory. `scripts/live_check.py` pins
-`energyknights_essentia` to the `"spp"` shape: an unlisted `spot_monthly` derives
+`energyknights_essentia` to the `"spp"` shape, and to `"month"` on a card of 2027
+(`_INJECTION_SHAPE_FROM_YEAR`): an unlisted `spot_monthly` derives
 `"present"`, which asserts only that a leg exists, so the flag and both coefficients
 would go unchecked. The dynamic pair needs no entry, because `"present"` asserts `factor`
 and `base` exactly as `"spot"` would.
@@ -446,9 +487,10 @@ standing charge all drift monthly. Agilior ran `x 1,07 + 7` on a 15,00 EUR abonn
 from January to July 2026 and `x 1 + 12` on 25,00 in August; its injection went
 `x 0,86 - 5` to `x 0,94 - 11` to `x 1 - 12` inside the same year.
 
-**Leaving early.** A contract ended in its first six months owes six months of the
-standing charge (`minimum_fee`, [the pricing
-model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+**Leaving early.** Up to the cards of December 2026 a contract ended in its first six months
+owes six months of the standing charge (`minimum_fee`, [the pricing
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). January 2027's no
+longer say so, so one signed on them owes its days.
 
 **Two products can print the identical formula.** In August 2026 Agilior and Optima both
 read `Belpex_15 * 1 + 12`, the same `- 12` injection and the same 25,00 abonnement. No

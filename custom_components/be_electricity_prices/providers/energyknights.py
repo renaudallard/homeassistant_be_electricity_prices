@@ -36,10 +36,10 @@ The ``/website/`` prefix is part of the path; without it the site answers 404.
 So is the ``par`` segment, which the site added on 1 October 2026 beside a
 ``prof`` one for its professional cards, and so is ``offtake``, added on 29
 December 2026 beside an ``injection`` one for the feed-in: every URL without
-them, current and archive alike, has answered 404 since. Both addresses still
-gave one and the same card that day, back to the oldest month. From January
-2027 the law wants the feed-in on a card of its own, so where the ``offtake``
-card prints none it is read off the ``injection`` one.
+them, current and archive alike, has answered 404 since. Both addresses give one
+and the same card up to December 2026. From January 2027 the feed-in is on a
+card of its own and the offtake card is laid out anew: ``_energyknights_sheets.py``
+reads the rows of both.
 An unknown slug redirects to the marketing homepage with HTTP 302, which
 aiohttp follows, so a typo yields 480 KB of HTML rather than an error status.
 _fetch_validated_pdf_bytes catches that on the magic bytes and raises, which
@@ -50,7 +50,8 @@ Agilior Online prices each quarter hour off Belpex_15 and Agilis Online each
 hour off Belpex_h; they are the same card with a different index token, and
 the only thing separating them in the snapshot is DynamicRates.quarter_hourly.
 Essentia Online is indexed monthly, on Belpex-RLP for offtake and the
-solar-weighted Belpex-SPP for the credit, and it is the contractual fallback
+solar-weighted Belpex-SPP for the credit up to December 2026 and on the month's
+plain mean for both since, and it is the contractual fallback
 the other two bill on when Fluvius cannot deliver quarter values.
 
 Each also has a "green" twin, which is the same card plus one flat
@@ -102,7 +103,7 @@ Region: Flanders only (all 8 Fluvius sub-areas).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import aiohttp
@@ -120,6 +121,7 @@ from ._energyknights_formulas import (
     _misstated_unit,
 )
 from ._energyknights_overlays import _NUM, _extract_dsos, _extract_taxes
+from ._energyknights_sheets import is_sheet, read_sheets
 from ._minimum_fee import minimum_fee
 from ._parse import (
     parse_sign,
@@ -216,6 +218,9 @@ class _ContractDef:
     # on the solar-weighted BelpexSPP, which is a different series. Empty
     # means "same as the offtake index".
     injection_index: str = ""
+    # Index token of both legs from January 2027, when it differs from
+    # ``index``: Essentia went from its two weighted means to the plain one.
+    sheet_index: str = ""
     quarter_hourly: bool = False
     # The slug and product names this product was published under before
     # Energy Knights renamed everything at the turn of 2026, and the first
@@ -290,6 +295,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Essentia Online",
         "BelpexRLP",
         injection_index="BelpexSPP",
+        sheet_index="Belpex",
         legacy_slug="variable",
         legacy_products=("Elektriciteit Variabel",),
     ),
@@ -344,6 +350,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Essentia Online Green",
         "BelpexRLP",
         injection_index="BelpexSPP",
+        sheet_index="Belpex",
         legacy_slug="variablegreen",
         legacy_products=("Elektriciteit Variabel Groen",),
         green=True,
@@ -478,10 +485,10 @@ async def _read_card(
     products: tuple[str, ...],
 ) -> tuple[SupplierSnapshot, str]:
     """The card at ``url``, with its text, its feed-in off the card beside it
-    where it prints none."""
+    from January 2027."""
     text = await fetch_pdf_text_layout(session, url)
     beside = None
-    if _INJECTION_RE.search(text) is None:
+    if is_sheet(text):
         beside = await fetch_pdf_text_layout(session, _feed_in_url(url))
     return parse_snapshot(contract.contract_id, text, url, products, beside), text
 
@@ -626,43 +633,51 @@ def parse_snapshot(
 ) -> SupplierSnapshot:
     """Parse one card. ``products`` overrides the names the intro line may
     carry, which an archived month needs: these products were called something
-    else before 2026. ``beside`` is the text of the feed-in card, for a card
-    that prints no feed-in."""
+    else before 2026. ``beside`` is the text of the feed-in card, which a card
+    from January 2027 has to come with."""
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
         raise ExtractorError(f"unknown Energy Knights contract {contract_id!r}")
     _require_product(text, contract, products or (contract.product,))
-    if beside is not None:
-        _require_product(beside, contract, products or (contract.product,))
-        card, feed_in = (
-            f"{_publication_label(page)!r} until {parse_valid_until(page)}"
-            for page in (text, beside)
-        )
-        if card != feed_in:
-            raise ExtractorError(
-                f"Energy Knights {contract_id}: the card is for {card}, its "
-                f"feed-in card for {feed_in}"
-            )
     vat = vat_multiplier(text, _VAT_RE)
-    rows = _extract_rows(text, contract)
+    taxes = _extract_taxes(text)
+    if is_sheet(text):
+        rows, injection = read_sheets(
+            text,
+            beside or "",
+            f"Energy Knights {contract_id}",
+            contract.product,
+            contract.sheet_index or contract.index,
+            monthly=contract.kind != "dynamic",
+            premium=contract.green,
+            vat=vat,
+            green_cost=taxes.flanders_renewables,
+        )
+        taxes = replace(taxes, renewables_signed=True)
+        green, index = 0.0, contract.sheet_index
+    else:
+        rows, injection = (
+            _extract_rows(text, contract),
+            _extract_injection(text, contract),
+        )
+        green, index = _green_premium(text, contract), contract.index
     fee = _yearly_fee(text)
-    green = _green_premium(text, contract)
     energy: EnergyRates
     if contract.kind == "dynamic":
         energy = _dynamic_energy(rows, fee, vat, contract, green)
     else:
-        energy = _spot_monthly_energy(rows, fee, vat, contract, green)
+        energy = _spot_monthly_energy(rows, fee, vat, index, green)
     return with_vat_basis(
         SupplierSnapshot(
             supplier="energyknights",
             contract=contract_id,
             energy=energy,
             dsos=_extract_dsos(text),
-            taxes=_extract_taxes(text),
+            taxes=taxes,
             source_url=source_url,
             publication_label=_publication_label(text),
             valid_until=parse_valid_until(text),
-            injection=_extract_injection(beside or text, contract),
+            injection=injection,
             minimum_fee=minimum_fee(text),
         ),
         printed_vat_rate(text, _VAT_RE),
@@ -826,7 +841,7 @@ def _spot_monthly_energy(
     rows: dict[str, tuple[float, float, float]],
     fee: float,
     vat: float,
-    contract: _ContractDef,
+    index: str,
     green: float = 0.0,
 ) -> SpotMonthlyRates:
     """Essentia Online's monthly-indexed leg.
@@ -873,12 +888,13 @@ def _spot_monthly_energy(
         factor_exclusive_night=night_factor,
         base_exclusive_night=night_base,
         yearly_fixed_fee=fee,
-        # BelpexRLP is the Fluvius load-weighted month mean, and Energy Knights
+        # Up to December 2026 (``sheet_index``). BelpexRLP is the Fluvius
+        # load-weighted month mean, and Energy Knights
         # sells in Flanders only, so the coefficients resolve against the
         # Fluvius curve of Synergrid's profile. That reproduces the eight
         # BelpexRLP values Energy Knights published for 2026 to the cent, where
         # the plain arithmetic mean ran about 5% low.
-        rlp_indexed=contract.index.casefold() == "belpexrlp",
+        rlp_indexed=index.casefold() == "belpexrlp",
         rlp_blend="flanders",
     )
 

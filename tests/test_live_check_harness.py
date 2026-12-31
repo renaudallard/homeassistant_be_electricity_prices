@@ -1845,6 +1845,34 @@ def test_a_wasewind_feed_in_is_held_to_the_shape_of_its_card_year(
     lc.CHECKS.clear()
 
 
+def test_an_essentia_feed_in_is_held_to_the_shape_of_its_card_year() -> None:
+    """Energy Knights credits Essentia on the solar-weighted mean up to
+    December 2026 and on the plain one since."""
+    from custom_components.be_electricity_prices.providers import energyknights
+    from tests import fixture_text
+
+    contract_id = "energyknights_essentia"
+    for card, beside, shape, other in (
+        ("aug", None, "spp", "month"),
+        ("2027-01", "injection_2027-01", "month", "spp"),
+    ):
+        text, feed_in = (
+            name and fixture_text(f"{contract_id}_{name}.pdf", layout=True)
+            for name in (card, beside)
+        )
+        assert text is not None
+        snap = energyknights.parse_snapshot(contract_id, text, "t://", None, feed_in)
+        assert snap.valid_until is not None
+        assert lc._expected_injection_shape(contract_id, snap.valid_until.year) == shape
+        lc.CHECKS.clear()
+        lc._validate_injection("x", snap, shape)
+        assert all(c.ok for c in lc.CHECKS), [c for c in lc.CHECKS if not c.ok]
+        lc.CHECKS.clear()
+        lc._validate_injection("x", snap, other)
+        assert not all(c.ok for c in lc.CHECKS), (card, other)
+    lc.CHECKS.clear()
+
+
 def test_a_month_indexed_card_losing_its_flag_fails() -> None:
     """The five cards that credit a monthly index carry coefficients AND the
     flag that names which mean they resolve against. Dropping the flag leaves

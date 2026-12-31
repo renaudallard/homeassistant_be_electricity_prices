@@ -85,8 +85,9 @@ _DSO_ROWS = FLUVIUS_CARD_TOKENS
 _EXCISE_RE = re.compile(
     rf"Verbruik\s+tussen\s+0\s+en\s+{TIER_BOUND}\s+kWh\s+{_NUM}", re.IGNORECASE
 )
-_GSC_RE = re.compile(rf"Bijdrage\s+groene\s+stroom\s+{_NUM}", re.IGNORECASE)
-_WKK_RE = re.compile(rf"Bijdrage\s+WKK\s+{_NUM}", re.IGNORECASE)
+# With a plus sign from January 2027, among the components of the price.
+_GSC_RE = re.compile(rf"Bijdrage\s+groene\s+stroom\s+(?:\+\s+)?{_NUM}", re.IGNORECASE)
+_WKK_RE = re.compile(rf"Bijdrage\s+WKK\s+(?:\+\s+)?{_NUM}", re.IGNORECASE)
 # The tax block is a two-column interleave and "Standaard tarief" heads a row
 # in both columns, once under the energy fund in EUR/month and once under the
 # energiebijdrage in c€/kWh. Reading either without its header attached is a

@@ -1290,7 +1290,7 @@ leaves early pay more of it than its days (`SupplierSnapshot.minimum_fee`, read 
 
 | Owed | On |
 |---|---|
-| Six months of the contract | the variable and dynamic cards of Mega and OCTA+, Elegant's Flex and ComfortFlex, Energy Knights, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
+| Six months of the contract | the variable and dynamic cards of Mega and OCTA+, Elegant's Flex and ComfortFlex, Energy Knights up to December 2026, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
 | A new customer's six months | the variable and dynamic cards of Luminus, TotalEnergies, Eneco and energie.be, Frank's HV, JN, Plus and VT up to December 2026 and Dynamisch Korting since September 2026, and the older cards of Belvus and Mega |
 | The contract's first year | Elegant's Zeker & Vast |
 | A new customer's first year | the fixed cards of Luminus, TotalEnergies, Eneco, energie.be and Bolt |
@@ -1508,7 +1508,7 @@ ones. The band rule is the one `_routed_rate` uses, Impact comptage included.
 The index is exact where the leg says which blend it is. An `rlp_indexed` leg is
 resolved against Synergrid's RLP profile in the blend it names (see the data
 sources, Part 3): Eneco's Belpex-RLP-M against the equal mean of the three
-distinct regional curves, Energy Knights Essentia against the Fluvius curve
+distinct regional curves, Energy Knights Essentia (up to December 2026) against the Fluvius curve
 alone, each reproducing its own supplier's published 2026 values to the cent.
 EBEM Groen Variabel and B@sic+ name the Fluvius curve in as many words, "het
 gemiddelde van de RLP's in Vlaanderen van Synergrid", and the workbook says

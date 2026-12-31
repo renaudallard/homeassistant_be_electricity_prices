@@ -5678,7 +5678,8 @@ _INJECTION_SHAPE: dict[str, str] = {
     # up a sibling card's wording.
     "energyvision_fixed_injection_3y": "monthly",
     # Energy Knights Essentia settles the credit on Belpex-SPP-M while its
-    # energy leg indexes on the load-weighted Belpex-RLP-M. Pinned because an
+    # energy leg indexes on the load-weighted Belpex-RLP-M, up to December 2026
+    # (_INJECTION_SHAPE_FROM_YEAR). Pinned because an
     # unlisted spot_monthly derives "present", which asserts only that a leg
     # exists: the spp_indexed flag and both coefficients would go unchecked,
     # and losing the flag resolves the credit against the wrong monthly mean.
@@ -5713,8 +5714,11 @@ _INJECTION_SHAPE: dict[str, str] = {
 # a shape starts from, the newest at or before the card's year applying.
 # Wase Wind fixes the feed-in of Vast-dynamisch and Vast-variabel at 2,0
 # c€/kWh on every 2026 card, and its 2027 cards price it on a formula, the
-# quarter-hourly Belpex for the first and the month's for the second.
+# quarter-hourly Belpex for the first and the month's for the second. Energy
+# Knights Essentia went from the solar-weighted mean to the plain one.
 _INJECTION_SHAPE_FROM_YEAR: dict[str, tuple[tuple[int, str], ...]] = {
+    "energyknights_essentia": ((2027, "month"),),
+    "energyknights_essentia_green": ((2027, "month"),),
     "wasewind_vast_dynamisch": ((2026, "monthly"), (2027, "spot")),
     "wasewind_vast_variabel": ((2026, "monthly"), (2027, "month")),
 }
