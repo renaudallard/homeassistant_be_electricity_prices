@@ -2138,8 +2138,9 @@ makes worse, since the filing script looks for an OPEN issue and opens a new one
 none. Two properties keep the allowance from becoming a mute button. It is keyed on the exact
 (supplier, excise, contribution) triple, so a card that moves either figure by a digit files
 again, which is how Bolt and Trevion were seen correcting themselves between August and
-September. And each entry carries an expiry, all of them 2027-01-01, when the excise steps down
-and every card in the country has to be reprinted anyway. It lapses on the month of the cards
+September. And each entry carries an expiry: 2027-01-01, when the excise steps down
+and every card in the country has to be reprinted anyway, and a month later for EBEM's and
+EnergyVision's January cards, which still print the excise of 2026. It lapses on the month of the cards
 compared (`_allowed`), not the day of the run: in the first days of January the December cards
 are still the ones served, accepted as fresh and compared, and lapsing on the day filed every
 known tax block, network figure, ceiling and VAT gap about cards nobody had changed. A live

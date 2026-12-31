@@ -768,7 +768,7 @@ _ALLOWED_NETWORK_MARKER = "KnownNetworkFigure"
 # matching and files: that is how Bolt and Trevion were seen correcting
 # themselves between August and September.
 #
-# Every allowance expires on the same date and for the same reason: the
+# Every allowance for 2026 expires on the same date and for the same reason: the
 # taxshift steps the residential excise down on 2027-01-01, so every card in
 # the country has to be reprinted by then and a card still printing these
 # figures after it is news again. An allowance that cannot expire is a mute
@@ -808,6 +808,13 @@ _KNOWN_TAX_BLOCKS: dict[tuple[str, float, float], tuple[date, str]] = {
         "Flemish fixed cards in December after printing November's; both "
         "levies are billed from the law",
     ),
+    **{
+        (supplier, excise, 0.0): (
+            date(2027, 2, 1),
+            "the January 2027 cards print the excise of 2026; billed from the law",
+        )
+        for supplier, excise in (("ebem", 0.044732), ("energyvision", 0.04473))
+    },
 }
 
 
@@ -1124,9 +1131,8 @@ _EXPECTED_SECTIONS: tuple[tuple[str, str, str, str], ...] = (
         "household is billed these figures. They are listed because the "
         "card is still wrong and the supplier may fix it. Each allowance is "
         "keyed on the exact pair printed, so a supplier that changes either "
-        "figure by a digit files again, and each expires on 2027-01-01, "
-        "when the excise steps down and every card in the country has to be "
-        "reprinted anyway.",
+        "figure by a digit files again, and each expires on a set date, "
+        "after which the same card files again.",
     ),
     (
         _ALLOWED_NETWORK_MARKER,

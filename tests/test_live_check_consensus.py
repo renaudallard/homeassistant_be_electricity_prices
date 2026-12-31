@@ -124,3 +124,15 @@ def test_a_card_on_its_own_year_s_network_is_held_to_the_fleet(
         f"belvus/fluvius_antwerpen {field} {printed} disagrees for 2026-01"
         for field, printed in sorted(_ANTWERPEN_2025.items())
     ]
+
+
+@pytest.mark.parametrize(
+    ("supplier", "excise"), [("ebem", 0.044732), ("energyvision", 0.04473)]
+)
+def test_the_excise_of_2026_is_allowed_on_january_s_cards_alone(
+    supplier: str, excise: float
+) -> None:
+    """EBEM's and EnergyVision's cards of January 2027 still print it. On
+    February's it is news again."""
+    assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-01") is not None
+    assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-02") is None
