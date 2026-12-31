@@ -184,7 +184,7 @@ def test_a_live_card_missing_an_area_is_refused(freezer: Any) -> None:
     with (
         patch(
             "custom_components.be_electricity_prices.providers.ebem._find_latest",
-            new=AsyncMock(return_value=("test://v", "2026-05")),
+            new=AsyncMock(return_value=ebem_mod._Linked("test://v", "2026-05")),
         ),
         patch(
             "custom_components.be_electricity_prices.providers.ebem.fetch_pdf_text_layout",
@@ -887,11 +887,12 @@ def test_the_listing_pattern_reads_the_2023_and_2024_card_names() -> None:
         ),
     ]
     listing = _LISTING_HTML + _LISTING_2024 + _WEB2
-    url, label = asyncio.run(
-        ebem_mod._find_latest(make_text_session(listing), "elek")  # type: ignore[arg-type]
+    card = asyncio.run(
+        ebem_mod._find_latest(make_text_session(listing), _VARIABLE_CONTRACT)  # type: ignore[arg-type]
     )
-    assert url.endswith("/ebem_tariefkaart-elek-05-2026.pdf")
-    assert label == "2026-05"
+    assert card.url.endswith("/ebem_tariefkaart-elek-05-2026.pdf")
+    assert card.label == "2026-05"
+    assert card.feed_in is None
 
 
 def test_a_card_naming_the_index_whole_on_its_rows_reads() -> None:

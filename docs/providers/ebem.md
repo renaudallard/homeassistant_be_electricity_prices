@@ -2,11 +2,14 @@
 
 This document is the maintainer reference for the EBEM tariff-card extractor
 (`providers/ebem.py`, with the readers of its energy and feed-in legs in
-`providers/_ebem_cards.py`). EBEM (Ebem bvba, Merksplas) is a small Flemish supplier
+`providers/_ebem_cards.py`, and the cards from January 2027 in
+`providers/_ebem_sheets.py`). EBEM (Ebem bvba, Merksplas) is a small Flemish supplier
 serving the Mol / Geel area. It publishes monthly PDF tariff cards behind
 opaque Umbraco CMS media URLs, keeps a public archive of past months on the
-same listing page, and sells three residential electricity products across two
-distinct PDF cards. Read this alongside the framework and pricing references:
+same listing page, and sells three residential electricity products, across two
+distinct PDF cards up to December 2026 and on one each since, with the feed-in on
+another ([the cards from January 2027](#the-cards-from-january-2027-_ebem_sheetspy)).
+Read this alongside the framework and pricing references:
 
 - [../provider-framework.md](../provider-framework.md): the `SupplierExtractor`
   protocol, the `SupplierSnapshot` / `*Rates` dataclasses, the shared `_pdf`
@@ -61,6 +64,18 @@ captured, so the groups stay as they were. The `kind` group is open-ended
 (`[a-z]+`) so a future PDF kind surfaces in `discover()` even though only
 `elek` and `dynamic` map to contract ids.
 
+From January 2027 the names carry an edition and a customer, `hh` for a
+household and `kz` for a business, and the month the other way round:
+
+```
+/media/<hash>/ebem_tariefkaart-<kind>-27_01-hh-2027-01.pdf
+```
+
+`_SHEET_RE` captures them, and `_linked_cards` (`ebem.py`) puts the cards of both
+names in one list per contract, oldest first, the later edition of one month
+last, each new one with the feed-in card of its own month. A business's card is
+passed over.
+
 ## Contracts
 
 | Contract id | Label | Kind | PDF kind | Injection shape | quarter_hourly |
@@ -68,6 +83,10 @@ captured, so the groups stay as they were. The `kind` group is open-ended
 | `ebem_variable` | EBEM Groen Variabel | `variable` | `elek` | monthly indicative plus the SPP0 pair (`spp_indexed`) | n/a |
 | `ebem_basic_plus` | EBEM Groen B@sic+ | `variable` | `elek` | monthly indicative plus the SPP0 pair (`spp_indexed`) | n/a |
 | `ebem_dynamic` | EBEM Groen Dyn@mic | `dynamic` | `dynamic` | hourly factor*spot+base | True (15-min) |
+
+From January 2027 the kinds are `groen-variabel`, `groen-basic` and
+`groen-dynamic` (`sheet_kind`), with the feed-in on `injectie` for the first two
+and `injectie-dynamic` for the third (`feed_in_kind`).
 
 Declared in `_CONTRACTS` (`ebem.py`) and turned into `Contract` objects in
 the registry (`ebem.py`). Two of the three set `spot_indexed_injection`,
@@ -97,12 +116,14 @@ If EBEM revives one, its PDF kind (e.g. `fix`) surfaces verbatim from
 ### `fetch` (`ebem.py`)
 
 1. Look up the `_ContractDef` by id, raising `ExtractorError` on an unknown id.
-2. `_find_latest(session, contract.pdf_kind)` (`ebem.py`) GETs the listing,
-   filters `_PDF_RE` matches to the requested `pdf_kind`, sorts ascending by
-   `(YYYY, MM)`, and returns the newest `(url, "YYYY-MM")`. It raises
-   `ExtractorError` when no card of that kind is linked.
-3. `fetch_pdf_text_layout` (`_pdf.py`) downloads the PDF and extracts
-   layout-preserving text. This variant rejects CDNs that return HTTP 200 with
+2. `_find_latest(session, contract)` (`ebem.py`) GETs the listing and returns
+   the last of the contract's `_linked_cards`: its address, its "YYYY-MM" and
+   the address of its feed-in card, if any. It raises `ExtractorError` when no
+   card of the contract is linked. EBEM puts a month's card up on the last
+   day of the month before: `snapshot_store._not_begun` keeps that month on its
+   own.
+3. `fetch_pdf_text_layout` (`_pdf.py`) downloads the PDF, and the feed-in card
+   beside it, and extracts layout-preserving text. This variant rejects CDNs that return HTTP 200 with
    `text/html` for a missing PDF (`_pdf.py`).
 4. `parse_snapshot` (`ebem.py`) does the parsing.
 
@@ -112,8 +133,8 @@ block (`_ebem_cards.py`).
 
 ### `probe` (`ebem.py`)
 
-Returns the card URL `_find_latest` resolves for the contract's PDF kind, the
-same one `fetch` downloads. The listing sends neither `Last-Modified` nor
+Returns the card URL `_find_latest` resolves for the contract, the same one
+`fetch` downloads, and the feed-in card's after it where there is one. The listing sends neither `Last-Modified` nor
 `ETag`, so a `HEAD` probe always answered `None` and a new card waited on the
 24 h TTL. The URL is the signal instead: its opaque media hash changes with
 every upload (`/media/c1bb5li4/ebem_tariefkaart-elek-10-2026.pdf`), and the two
@@ -131,11 +152,10 @@ be billed at their own rates instead of the current-snapshot proxy.
 2. GET the listing (`fetch_text`); return `None` on `ExtractorError`, except a
    transient one (`is_transient_fetch_error`), which is raised so the month cache
    retries the month instead of caching it as absent.
-3. Build `target = (pdf_kind, "MM", "YYYY")` and find the first `_PDF_RE` match
-   whose `(kind.lower(), MM, YYYY)` equals it; return `None` when the month is
-   not published.
-4. Resolve the URL, set `label = "YYYY-MM"`, download + parse; return `None` on
-   `ExtractorError`, again raising a transient one.
+3. Take the last of the contract's `_linked_cards` labelled with the month, as
+   "YYYY-MM"; return `None` when the month is not published.
+4. Download + parse it; return `None` on `ExtractorError`, again raising a
+   transient one.
 5. Pass the result through `archive_validity_check` (`_validity.py`).
 
 `archive_validity_check` is called with `month_names=None`. When
@@ -177,15 +197,12 @@ Returns the contract ids visible on the listing:
   silently (electricity-only integration),
 - any other kind is returned verbatim so live_check's catalog-drift alert
   files a tracking issue,
-- the file name of a tariff card `_PDF_RE` does not read is returned whole, for
+- a household's card of January 2027 on surfaces its own contract, or its kind
+  where no contract has it; the feed-in cards, a business's and the gas ones
+  (`aardgas-variabel`) none,
+- the file name of a tariff card neither pattern reads is returned whole, for
   the same alert, unless one of its words says gas. `fetch` goes on with the last
   card it can read, so nothing else would say that a newer one is up.
-
-EBEM announces cards split from 1 January 2027, household from business, Variabel
-from B@sic+ and consumption from feed-in, and had linked none of them on 28
-December 2026. A kind of two words, `elek-variabel` say, is reported by its file
-name and not fetched: which file prices which contract is not known before the
-cards are up, and nothing in the reader tells a business card from a household one.
 
 ## Parsing
 
@@ -202,6 +219,10 @@ regulator-driven rate change propagates without a code change (`_ebem_cards.py`)
 | `taxes.federal_excise` + `energy_contribution` | `_extract_federal_taxes` (`ebem.py`) | |
 | `taxes.flanders_renewables` | `_extract_flanders_renewables` (`ebem.py`) | |
 | `valid_until` | `_extract_validity` (`ebem.py`) | printed Dutch month + year |
+
+A card whose title is the one of January 2027 (`is_sheet`) goes to the
+`sheet_*` readers of `_ebem_sheets.py` instead, but for the network table and the
+validity, which read as before.
 
 ### Validity: `_extract_validity` (`ebem.py`)
 
@@ -312,7 +333,7 @@ is a FIT, not a settlement: no blend reproduces EBEM's published index and every
 one under-states it (see
 [../pricing-model.md](../pricing-model.md#spot-monthly-factor--monthly_meanspot--base)).
 
-It is not what a CLOSED month is billed at. The card of the following month
+It is not what a CLOSED month up to November 2026 is billed at. The card of the following month
 names what the month just closed settled at ("vorige maand bedroeg deze index
 135,84"), and `_settle_on_published_index` (`ebem.py`) rebuilds every register
 of an archived month from its own coefficients at that figure, recording it in
@@ -380,6 +401,56 @@ back, is refused when its heading moves with them. A card failing any of these
 is refused with an `ExtractorError`, like one whose formula row does not read,
 and so is a card that no longer prints the index. What no check can see is a
 formula restated with its prices under the old heading.
+
+### The cards from January 2027 (`_ebem_sheets.py`)
+
+"Sinds 1/01/2027 zijn tariefkaarten voor afname en injectie verplicht
+gescheiden": a product's card and the feed-in card of the same month are read
+together, and a contract whose feed-in card is missing or names another month is
+refused, so December's card stands until both are up. Each card has to be titled
+as the product read and for "particulieren" (`_require_title`): the row of
+B@sic+, of the dynamic product and of both feed-in cards is labelled alike, "Alle
+tellers – alle uren".
+
+A row is a formula, then four prices: at last month's index excluding and
+including VAT, and at the regulator's estimate for the year likewise, `n.v.t.`
+for one that does not apply:
+
+```
+Enkelvoudige teller 1,100 * Index + 3,720 23,8949 25,3286 18,7263 19,8499
+```
+
+- **Unit.** The index is in c€/kWh, as the price is, where the cards before take
+  it in EUR/MWh: 1,100 x 18,3408 is the 0,110 x 183,408 of December. Each formula
+  is held to the prices beside it at the two indices the card prints
+  (`_row`), so one restated in another unit is refused.
+- **Green certificates and WKK.** "De prijsformule is sinds 1/01/2027 inclusief de
+  kost van de GSC en WKK-verplichting, resp. 1,10c€/kWh en 0,42c€/kWh excl. BTW".
+  Those 1,52 are taken out of the formulas and the prices and stored in
+  `flanders_renewables`, with `TaxOverlay.renewables_signed` set, so the two add up
+  to the price printed and the breakdown keeps its line. Without them the
+  formulas are December's: 2,2, 2,0 and 1,625. A card not saying what its formula
+  includes is refused.
+- **Fees.** The subscription and a night circuit's, including VAT, of the two
+  pairs under "VASTE VERGOEDING" (`_FEES_RE`). The dynamic card's third pair,
+  "ENERGIEDELEN", is owed for sharing energy and not modelled. The feed-in
+  card's 85,00 is owed only "wanneer niet in combinatie met een afnamecontract voor
+  hetzelfde aansluitpunt", so no contract here owes it; a card without that
+  sentence is refused.
+- **Feed-in.** 0,925 x the index less 1,25 (1,10 dynamic), free of VAT. The price
+  standing in without a day-ahead price is the year's estimate, on the regulator's
+  index for the feed-in, 12,531897: last month's 15,7152 is worked out on the same
+  18,3408 as the consumption's.
+- **Settlement.** The index printed is "de rekenkundig gemiddelde waarde van de
+  index voor de voorbije maand", of a "vlak verbruiksprofiel" by the consumption
+  cards, and the feed-in cards print the same figure. December 2026 printed November's weighted by each profile instead, 237,78
+  for the consumption and 229,7 for the feed-in. So no month is settled on a card
+  of 2027 (`_SHEETS_FROM`): December 2026 and the months after it are billed on the
+  means the integration weights itself, and are not provisional. An entry with no
+  day-ahead source keeps the printed estimate, worked out on the month before.
+- **Taxes.** The energy contribution is printed as 0,00, and the excise as
+  4,47320 c€/kWh including VAT, still 2026's; the law's rate is billed wherever it
+  was read ([../data-sources.md](../data-sources.md)).
 
 ## DSO overlay: `_extract_dsos` (`ebem.py`)
 
@@ -562,6 +633,8 @@ feed-in credit (`_ebem_cards.py`, `tests/test_ebem.py`).
 | `tests/fixtures/ebem_variable_2026-05.pdf` | `elek` card (Groen Variabel + B@sic+), May 2026 | most parse tests |
 | `tests/fixtures/ebem_dynamic_2026-05.pdf` | `dynamic` card (Groen Dyn@mic), May 2026 | dynamic energy / injection / no-prosumer tests |
 | `tests/fixtures/ebem_variable_2024-08.pdf`, `ebem_variable_2024-09.pdf` | `elek` cards of August and September 2024 (`..._web.pdf`), garbled title year | `test_a_2024_month_is_billed_on_its_own_card` |
+| `tests/fixtures/ebem_groen_variabel_2027-01.pdf`, `ebem_groen_basic_2027-01.pdf`, `ebem_groen_dynamic_2027-01.pdf` | the three products' cards of January 2027 | `tests/test_ebem_2027.py` |
+| `tests/fixtures/ebem_injectie_2027-01.pdf`, `ebem_injectie_dynamic_2027-01.pdf` | their two feed-in cards | `tests/test_ebem_2027.py` |
 | `tests/fixtures/discover/ebem.html` | listing page snapshot | `fetch_for_month` + `discover` tests |
 
 Test constants `_VARIABLE` / `_DYNAMIC` (`tests/test_ebem.py`); the listing
@@ -578,7 +651,7 @@ could start.
 | Symptom | Function | Why it breaks |
 | --- | --- | --- |
 | Wrong / missing month, or archive proxy silently used | `_extract_validity` (`ebem.py`) | title format or a new colliding `word + year` token |
-| Every fetch 404s or picks wrong month | `_PDF_RE` (`ebem.py`) / `_find_latest` (`ebem.py`) | filename pattern, separator, or kind token changed; `discover()` names the files not read |
+| Every fetch 404s or picks wrong month | `_PDF_RE` / `_SHEET_RE` (`ebem.py`) / `_find_latest` (`ebem.py`) | filename pattern, separator, or kind token changed; `discover()` names the files not read |
 | Dynamic energy / injection missing | `_extract_energy` dynamic branch (`_ebem_cards.py`) / `_extract_injection` dynamic (`_ebem_cards.py`) | `alle uren` / `Belpex15'` label or spacing drift |
 | Variable rate / indicative wrong | `_indicative_from_row` (`_ebem_cards.py`) | column order / count or sign changed |
 | Variable formula row not found | row regexes (`_ebem_cards.py`) | meter-type label wording changed |
@@ -588,6 +661,10 @@ could start.
 | Monthly injection indicative missing (fatal) | `_extract_injection` variable branch (`_ebem_cards.py`) | card stopped printing the realized indicative column |
 | "the ... formula gives X at the printed index Y, the card prints Z" (fatal) | `_require_price` / `_require_dynamic_prices` (`_ebem_cards.py`) | a formula, an index or a price restated on another scale, or one leg's prices left stale |
 | "its prices are worked out X and Y EUR/MWh off the printed means, not at one month's" (fatal) | `_require_one_month` (`_ebem_cards.py`) | both dynamic bases restated or read wrong |
+| "no feed-in card for the month of its card" (fatal) | `parse_snapshot` (`ebem.py`) | the feed-in card is not up yet, was renamed or names another month |
+| "the card is titled ..." (fatal) | `_require_title` (`_ebem_sheets.py`) | a link led to another product's or a business's card, or the title was reworded |
+| "... gives X at the printed index Y, the card prints Z" (fatal) | `_row` (`_ebem_sheets.py`) | a formula or an index of a 2027 card restated in another unit |
+| "the green certificate and WKK costs the formula includes are not printed" (fatal) | `_GREEN_RE` (`_ebem_sheets.py`) | the sentence naming them was reworded, or they are billed beside the price again |
 | "prices headed in ..., expected c€/kWh" (fatal) | `_require_price_unit` (`_ebem_cards.py`) | the price columns restated in another unit |
 
 Regenerate the fixtures from the current card before adjusting a regex, and keep

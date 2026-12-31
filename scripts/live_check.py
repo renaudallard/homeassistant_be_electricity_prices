@@ -1800,10 +1800,11 @@ async def _check_dats24(
 
 
 async def _check_ebem(session: aiohttp.ClientSession, ebem: types.ModuleType) -> None:
-    # EBEM only sells residential electricity in Flanders. The 'elek' card
-    # carries both Groen Variabel and Groen B@sic+ in one PDF; the
-    # 'dynamic' card carries Groen Dyn@mic. Walk every contract: they
-    # all hit the same listing-page resolver but parse different blocks.
+    # EBEM only sells residential electricity in Flanders. Up to December 2026
+    # the 'elek' card carries both Groen Variabel and Groen B@sic+ in one PDF
+    # and the 'dynamic' card Groen Dyn@mic; from January 2027 each has a card
+    # and a feed-in card. Walk every contract: they all hit the same
+    # listing-page resolver but parse different blocks.
     expected_dsos = _FLUVIUS_KEYS
     for contract in ebem._CONTRACTS:
         cid = contract.contract_id
@@ -5082,21 +5083,25 @@ async def _check_card_freshness(
 
     ebem = modules.get("ebem")
     if ebem is not None:
-        # Tolerates a trailing _v2 suffix, an underscore separator and an ISO
-        # flip, none of which the extractor's pattern allows; the extractor
-        # reads a _web suffix too since December 2026.
+        # Tolerates a trailing _v2 suffix, any words for the kind and either
+        # separator, not all of which the extractor's patterns allow; the
+        # extractor reads a _web suffix too since December 2026. The names from
+        # January 2027 carry an edition and a customer before the month
+        # ("groen-variabel-27_01-hh-2027-01"), and a business's card ("kz") is
+        # none of the ones read.
         pattern = (
-            r"tariefkaart[-_][a-z]*[-_]?"
+            r"tariefkaart[-_](?:[a-z@]{1,20}[-_]){0,4}"
+            r"(?:\d{2}[-_]\d{2}[-_](?!kz[-_])[a-z]+[-_])?"
             r"([a-z]{3,10}[-_]\d{4}|\d{2}[-_]\d{4}|\d{4}[-_]\d{2})"
             r"[^\"'/]*\.pdf"
         )
 
         async def _ebem_served(_html: str) -> list[str | None]:
-            out = []
-            for kind in ("elek", "dynamic"):
-                _url, label = await ebem._find_latest(session, kind)
-                out.append(label)  # already YYYY-MM, which the key accepts
-            return out
+            # The label is YYYY-MM already, which the key accepts.
+            return [
+                (await ebem._find_latest(session, contract)).label
+                for contract in ebem._CONTRACTS
+            ]
 
         await _freshness_row(
             "ebem/freshness: serving the newest advertised card",

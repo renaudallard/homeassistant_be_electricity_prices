@@ -414,13 +414,40 @@ def test_ebem_discover_surfaces_unknown_pdf_kind() -> None:
     ],
 )
 def test_ebem_discover_reports_a_card_name_it_does_not_read(link: str) -> None:
-    """EBEM says its cards are split from 1 January 2027 and has put none up
-    yet, so these names are made up. The last card it can read stays the one
-    billed, so a name passed over here is seen by nobody."""
+    """These names are made up, as EBEM could have named January 2027's cards.
+    The last card it can read stays the one billed, so a name passed over here
+    is seen by nobody."""
     body = _read("ebem.html") + f'<a href="{link}">Januari 2027</a>'
     discovered = _run(ebem_mod.discover(_FakeSession(body)))
     known = {c.contract_id for c in ebem_mod._CONTRACTS}
     assert discovered - known == {link.rsplit("/", 1)[-1]}
+
+
+def test_ebem_discover_reads_the_card_names_of_january_2027() -> None:
+    """Each product has a card of its own, beside a feed-in one, a business's
+    and the gas ones. The three products are found on those names alone, and a
+    fourth is reported by its kind."""
+
+    def listing(*kinds: str) -> str:
+        return "".join(
+            f'<a href="/media/abc/ebem_tariefkaart-{kind}-27_01-{customer}-2027-01.pdf">x</a>'
+            for kind in kinds
+            for customer in ("hh", "kz")
+        )
+
+    body = listing(
+        "groen-variabel",
+        "groen-basic",
+        "groen-dynamic",
+        "injectie",
+        "injectie-dynamic",
+        "aardgas-variabel",
+        "gas",
+    )
+    known = {c.contract_id for c in ebem_mod._CONTRACTS}
+    assert _run(ebem_mod.discover(_FakeSession(body))) == known
+    body += listing("groen-vast")
+    assert _run(ebem_mod.discover(_FakeSession(body))) == known | {"groen-vast"}
 
 
 def test_ebem_discover_leaves_out_what_is_no_electricity_card() -> None:

@@ -688,7 +688,8 @@ on every following card ("Voor de injectie is dit op basis van het
 SPP0-lastprofiel. De SPP0 vorige maand bedroeg 79,11"), so `ebem.fetch_for_month`
 carries it on `InjectionRates.index_realised` and rebuilds `current` from the
 card's own coefficients, and `_spp_injection_spot` answers that figure before it
-considers any mean. From May 2026 on the two publish identical figures, which is what
+considers any mean, up to November 2026: its cards from January 2027 print one
+plain mean instead (`docs/providers/ebem.md`). From May 2026 on the two publish identical figures, which is what
 makes them the market's numbers rather than one supplier's; over the three
 months before that they differ by up to 1,3 EUR/MWh, so each is settled on its
 own card and never on the other's. Elegant publishes the same series as its
@@ -1524,8 +1525,9 @@ Belpex-RLP-M goes the other way: the hourly computation reproduces its eight
 published values to the cent, and the quarter-hour one misses each by 0,08 to
 0,21. Each supplier weights the quotation it contracts on, and the integration
 keeps the hourly form for both. The 0,19 EUR/MWh EBEM loses by it is worth about
-0,02 c/kWh and reaches only the RUNNING month, because a closed EBEM month is
-settled outright on the figure the following card publishes (`ebem.py`); the
+0,02 c/kWh. It reaches the running month and, from December 2026, the closed ones:
+up to November a closed EBEM month is settled outright on the figure the following
+card publishes (`ebem.py`), which the cards from January 2027 no longer do. The
 estimate that figure replaces is the previous month's index, 15,62 EUR/MWh out
 on average, which is the error that actually mattered.
 energie.be Variabel against the column-weighted mean, every DSO sub-area counting

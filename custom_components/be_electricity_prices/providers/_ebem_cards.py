@@ -317,8 +317,9 @@ def _require_dynamic_prices(text: str) -> None:
 # It is still worth having: the printed figure this replaces is the PREVIOUS
 # month's index, 15,62 EUR/MWh from the delivered one on average, so the live
 # rate goes from about 64 EUR/year out at 3.500 kWh to about 7. A closed month
-# never uses it, because the following card publishes what the month actually
-# settled at and that overrides everything.
+# up to November 2026 never uses it, because the following card publishes what
+# the month actually settled at and that overrides everything. The cards from
+# January 2027 no longer do, so December 2026 and the months after it stay on it.
 _RLP_BLEND: RlpBlend = "flanders"
 
 

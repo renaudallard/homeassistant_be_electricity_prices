@@ -32,8 +32,9 @@ residential electricity products today:
   - Groen B@sic+   : monthly RLP-weighted Belpex variable, single rate (online-only).
   - Groen Dyn@mic  : 15-minute Belpex spot dynamic, SMR3 only.
 
-Both variable products live in the same monthly PDF; the dynamic product has
-its own card. PDFs are linked from ``https://www.ebem.be/tarieven/`` under
+Both variable products live in the same monthly PDF up to December 2026; the
+dynamic product has its own card. From January 2027 each product has one, with
+the feed-in on another, read in ``_ebem_sheets.py``. PDFs are linked from ``https://www.ebem.be/tarieven/`` under
 opaque-hash URLs (Umbraco CMS media-folder ids that change per file), so every
 fetch must scrape the listing page rather than constructing the URL directly.
 
@@ -49,7 +50,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any
+from typing import Any, NamedTuple
 
 import aiohttp
 
@@ -70,6 +71,13 @@ from ._ebem_cards import (
     _VAT_PATTERNS,
     _extract_energy,
     _extract_injection,
+)
+from ._ebem_sheets import (
+    is_sheet,
+    sheet_energy,
+    sheet_federal_taxes,
+    sheet_green_cost,
+    sheet_injection,
 )
 from ._parse import (
     excise_tier_bands,
@@ -119,6 +127,18 @@ _PDF_RE = re.compile(
     r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+)[-_](\d{2})-(\d{4})(?:_web\d*)?\.pdf)"',
     re.IGNORECASE,
 )
+# The cards from January 2027, each product's own:
+# ``ebem_tariefkaart-groen-variabel-27_01-hh-2027-01.pdf``. Captures (path,
+# kind, edition, customer, "YYYY-MM"), the customer "hh" for a household and
+# "kz" for a business, whose cards no contract here is.
+_SHEET_RE = re.compile(
+    r'href="(/media/[^"]+/ebem_tariefkaart-([a-z]+(?:-[a-z]+)*)-(\d{2}_\d{2})'
+    r'-(hh|kz)-(\d{4}-\d{2})\.pdf)"',
+    re.IGNORECASE,
+)
+_HOUSEHOLD = "hh"
+# The first month whose card names no index the month before it settled at.
+_SHEETS_FROM = date(2027, 1, 1)
 _HREF_RE = re.compile(r'href="([^"]*)"', re.IGNORECASE)
 
 # Non-electricity PDF kinds EBEM publishes on the same listing page;
@@ -133,15 +153,87 @@ class _ContractDef:
     label: str
     kind: TariffKind
     pdf_kind: str  # "elek" (variable) or "dynamic"
+    # The same from January 2027, and the kind of the feed-in card.
+    sheet_kind: str
+    feed_in_kind: str
 
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
-    _ContractDef("ebem_variable", "EBEM Groen Variabel", "variable", "elek"),
-    _ContractDef("ebem_basic_plus", "EBEM Groen B@sic+", "variable", "elek"),
-    _ContractDef("ebem_dynamic", "EBEM Groen Dyn@mic", "dynamic", "dynamic"),
+    _ContractDef(
+        "ebem_variable",
+        "EBEM Groen Variabel",
+        "variable",
+        "elek",
+        "groen-variabel",
+        "injectie",
+    ),
+    _ContractDef(
+        "ebem_basic_plus",
+        "EBEM Groen B@sic+",
+        "variable",
+        "elek",
+        "groen-basic",
+        "injectie",
+    ),
+    _ContractDef(
+        "ebem_dynamic",
+        "EBEM Groen Dyn@mic",
+        "dynamic",
+        "dynamic",
+        "groen-dynamic",
+        "injectie-dynamic",
+    ),
 )
 
 _CONTRACTS_BY_ID = {c.contract_id: c for c in _CONTRACTS}
+
+
+class _Linked(NamedTuple):
+    """A card the listing links, and its feed-in card where it has one."""
+
+    url: str
+    label: str  # "2027-01"
+    feed_in: str | None = None
+
+
+def _linked_cards(html: str, contract: _ContractDef) -> list[_Linked]:
+    """The cards of ``contract`` the listing links, oldest first. Of two of
+    one month the later edition stands last, and a feed-in card goes with the
+    card of its own month."""
+    cards = [
+        ("", _Linked(_PDF_BASE + path, f"{year}-{month}"))
+        for path, kind, month, year in _PDF_RE.findall(html)
+        if kind.lower() == contract.pdf_kind
+    ]
+    sheets = sorted(
+        (month, edition, kind.lower(), _PDF_BASE + path)
+        for path, kind, edition, customer, month in _SHEET_RE.findall(html)
+        if customer.lower() == _HOUSEHOLD
+    )
+    feed_in = {
+        month: url for month, _, kind, url in sheets if kind == contract.feed_in_kind
+    }
+    cards += [
+        (edition, _Linked(url, month, feed_in.get(month)))
+        for month, edition, kind, url in sheets
+        if kind == contract.sheet_kind
+    ]
+    cards.sort(key=lambda card: (card[1].label, card[0]))
+    return [card for _, card in cards]
+
+
+async def _read_card(
+    session: aiohttp.ClientSession, contract: _ContractDef, card: _Linked
+) -> tuple[SupplierSnapshot, str]:
+    """The card as parsed, and its text."""
+    text = await fetch_pdf_text_layout(session, card.url)
+    feed_in = (
+        None
+        if card.feed_in is None
+        else await fetch_pdf_text_layout(session, card.feed_in)
+    )
+    snap = parse_snapshot(contract.contract_id, text, card.url, card.label, feed_in)
+    return snap, text
 
 
 # ---- top-level fetch / probe / discover --------------------------------------
@@ -154,17 +246,17 @@ async def fetch(
 ) -> SupplierSnapshot:
     """Fetch and parse the latest EBEM PDF for ``contract_id``.
 
-    Resolves the URL by scraping ``_LISTING_URL`` for the most recent
-    ``(elek|dynamic)`` entry. Two of the three contracts share the same
-    ``elek`` PDF; the parser branches on contract id when extracting the
+    Resolves the URL by scraping ``_LISTING_URL`` for the most recent card
+    of the contract. Two of the three contracts share the same ``elek`` PDF up
+    to December 2026; the parser branches on contract id when extracting the
     energy block.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
         raise ExtractorError(f"unknown EBEM contract {contract_id!r}")
-    url, label = await _find_latest(session, contract.pdf_kind)
-    text = await fetch_pdf_text_layout(session, url)
-    snap = parse_snapshot(contract_id, text, url, label)
+    snap, _text = await _read_card(
+        session, contract, await _find_latest(session, contract)
+    )
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("EBEM", snap, _FLANDERS_LABELS.values())
     return snap
@@ -178,8 +270,8 @@ async def fetch_for_month(
 ) -> SupplierSnapshot | None:
     """Return the published snapshot for a specific (year, month).
 
-    Walks the same listing page, resolves the URL whose filename matches
-    the requested ``MM-YYYY``, parses, and validates that the parsed
+    Walks the same listing page, resolves the URL whose filename names
+    the requested month, parses, and validates that the parsed
     ``valid_until`` falls in the requested month: a defensive check
     against a CDN-substituted current card mis-billing past consumption.
     Returns ``None`` when the month isn't published (or the validity
@@ -196,20 +288,17 @@ async def fetch_for_month(
         if is_transient_fetch_error(str(err)):
             raise
         return None
-    found = await _archived_card(session, contract_id, contract, year_month, html)
+    found = await _archived_card(session, contract, year_month, html)
     if found is None:
         return None
     snap, _text = found
     if running_month_short_of_an_area(snap.dsos, _FLANDERS_LABELS.values(), year_month):
         return None
-    return await _settle_on_published_index(
-        session, contract_id, contract, snap, year_month, html
-    )
+    return await _settle_on_published_index(session, contract, snap, year_month, html)
 
 
 async def _archived_card(
     session: aiohttp.ClientSession,
-    contract_id: str,
     contract: _ContractDef,
     year_month: date,
     html: str,
@@ -219,22 +308,12 @@ async def _archived_card(
     Takes the listing ``html`` rather than fetching it, so settling a month on
     the next month's card costs one PDF and not a second listing round trip.
     """
-    target = (
-        contract.pdf_kind,
-        f"{year_month.month:02d}",
-        f"{year_month.year:04d}",
-    )
-    match = next(
-        (m for m in _PDF_RE.findall(html) if (m[1].lower(), m[2], m[3]) == target),
-        None,
-    )
-    if match is None:
+    label = f"{year_month:%Y-%m}"
+    of_month = [card for card in _linked_cards(html, contract) if card.label == label]
+    if not of_month:
         return None
-    url = _PDF_BASE + match[0]
-    label = f"{match[3]}-{match[2]}"
     try:
-        text = await fetch_pdf_text_layout(session, url)
-        snap = parse_snapshot(contract_id, text, url, label)
+        snap, text = await _read_card(session, contract, of_month[-1])
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.
@@ -301,7 +380,6 @@ def _settled_on(
 
 async def _settle_on_published_index(
     session: aiohttp.ClientSession,
-    contract_id: str,
     contract: _ContractDef,
     snap: SupplierSnapshot,
     year_month: date,
@@ -327,6 +405,13 @@ async def _settle_on_published_index(
     filing an estimate as a closed month's fact. A following card that prints
     no index at all leaves the month alone: retrying cannot conjure a footnote
     a re-render dropped.
+
+    So does January 2027's, and the ones after it: they give "de rekenkundig
+    gemiddelde waarde van de index voor de voorbije maand", one plain mean on
+    the consumption and the feed-in card alike, where December 2026's gave
+    237,78 weighted by the RLP0 and 229,7 by the SPP0. December 2026 is the
+    first month billed on the means the integration works out itself; an
+    entry with no day-ahead source keeps the printed estimate.
     """
     energy = snap.energy
     injection = snap.injection
@@ -335,7 +420,9 @@ async def _settle_on_published_index(
     following = date(
         year_month.year + (year_month.month == 12), year_month.month % 12 + 1, 1
     )
-    found = await _archived_card(session, contract_id, contract, following, html)
+    if following >= _SHEETS_FROM:
+        return snap
+    found = await _archived_card(session, contract, following, html)
     if found is None:
         return replace(snap, provisional=True)
     changed: dict[str, Any] = {}
@@ -382,17 +469,17 @@ async def probe(
     The listing sends neither ``Last-Modified`` nor ``ETag``, so a header
     probe always came back ``None`` and the card waited on the 24 h TTL. The
     URL carries an opaque media hash that changes with every upload, so it
-    is the signal instead. ``None`` on a failed resolve, so the TTL takes
+    is the signal instead, with the feed-in card's beside it. ``None`` on a failed resolve, so the TTL takes
     over.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
         return None
     try:
-        url, _label = await _find_latest(session, contract.pdf_kind)
+        card = await _find_latest(session, contract)
     except ExtractorError:
         return None
-    return url
+    return card.url if card.feed_in is None else f"{card.url} {card.feed_in}"
 
 
 async def discover(session: aiohttp.ClientSession) -> set[str]:
@@ -401,7 +488,9 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     Maps the two distinct electricity PDF kinds to contract ids:
       - any ``elek`` PDF surfaces ``ebem_variable`` and ``ebem_basic_plus``
         (both products live in the same card),
-      - any ``dynamic`` PDF surfaces ``ebem_dynamic``.
+      - any ``dynamic`` PDF surfaces ``ebem_dynamic``,
+      - a household card of January 2027 on surfaces its own contract, a
+        feed-in card and a business one none.
 
     Non-electricity kinds on the listing (``gas`` / ``aardgas`` / etc.)
     are out of scope for this integration and dropped silently. A
@@ -409,9 +498,8 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
     the variable card explicitly notes Ebem stopped selling those
     for now) surfaces verbatim so live_check files a tracking issue.
 
-    So does the file name of a card ``_PDF_RE`` does not read, such as one
-    with two words for its kind: ``fetch`` goes on with the last card it can
-    read, so nothing else says a newer one is up.
+    So does the file name of a card neither pattern reads: ``fetch`` goes on
+    with the last card it can read, so nothing else says a newer one is up.
     """
     try:
         html = await fetch_text(session, _LISTING_URL)
@@ -431,6 +519,15 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
             continue
         else:
             out.add(kind)
+    sheets = {c.sheet_kind: c.contract_id for c in _CONTRACTS}
+    feed_ins = {c.feed_in_kind for c in _CONTRACTS}
+    for path, kind, _, customer, _ in _SHEET_RE.findall(html):
+        read.add(path)
+        kind = kind.lower()
+        if customer.lower() != _HOUSEHOLD or kind in feed_ins:
+            continue
+        if _NON_ELEC_KINDS.isdisjoint(kind.split("-")):
+            out.add(sheets.get(kind, kind))
     for link in _HREF_RE.findall(html):
         name = link.rsplit("/", 1)[-1].lower()
         if link in read or "tariefkaart" not in name or ".pdf" not in name:
@@ -441,20 +538,18 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
 
 
 async def _find_latest(
-    session: aiohttp.ClientSession, pdf_kind: str
-) -> tuple[str, str]:
-    """Pick the most recent (path, MM, YYYY) row of ``pdf_kind`` from the listing."""
+    session: aiohttp.ClientSession, contract: _ContractDef
+) -> _Linked:
+    """The card of the latest month the listing links for ``contract``."""
     html = await fetch_text(session, _LISTING_URL)
-    linked = _PDF_RE.findall(html)
-    matches = [m for m in linked if m[1].lower() == pdf_kind]
-    if not matches:
+    cards = _linked_cards(html, contract)
+    if not cards:
         raise no_card_listed(
-            _LISTING_URL, f"no EBEM {pdf_kind!r} card linked at {_LISTING_URL}", linked
+            _LISTING_URL,
+            f"no {contract.label} card linked at {_LISTING_URL}",
+            [*_PDF_RE.findall(html), *_SHEET_RE.findall(html)],
         )
-    # Sort by (YYYY, MM) ascending so the last entry is the freshest.
-    matches.sort(key=lambda m: (m[3], m[2]))
-    path, _, mm, yyyy = matches[-1]
-    return _PDF_BASE + path, f"{yyyy}-{mm}"
+    return cards[-1]
 
 
 # ---- pure parser -------------------------------------------------------------
@@ -465,15 +560,33 @@ def parse_snapshot(
     text: str,
     source_url: str = _LISTING_URL,
     publication_label: str = "",
+    feed_in: str | None = None,
 ) -> SupplierSnapshot:
-    """Parse one EBEM tariff card."""
+    """Parse one EBEM tariff card, with the text of its feed-in card where
+    that is one of its own (``_ebem_sheets.py``)."""
     contract = _CONTRACTS_BY_ID.get(contract_id)
     if contract is None:
         raise ExtractorError(f"unknown EBEM contract {contract_id!r}")
-    energy = _extract_energy(text, contract_id)
-    injection = _extract_injection(text, contract_id)
-    federal_excise, excise_bands, energy_contribution = _extract_federal_taxes(text)
-    flanders_renewables = _extract_flanders_renewables(text)
+    valid_until = _extract_validity(text)
+    sheet = is_sheet(text)
+    if not sheet:
+        energy = _extract_energy(text, contract_id)
+        injection = _extract_injection(text, contract_id)
+        federal_excise, excise_bands, energy_contribution = _extract_federal_taxes(text)
+        flanders_renewables = _extract_flanders_renewables(text)
+    else:
+        if (
+            feed_in is None
+            or valid_until is None
+            or _extract_validity(feed_in) != valid_until
+        ):
+            raise ExtractorError(
+                f"{contract.label}: no feed-in card for the month of its card"
+            )
+        energy = sheet_energy(text, contract_id)
+        injection = sheet_injection(feed_in, contract_id)
+        federal_excise, excise_bands, energy_contribution = sheet_federal_taxes(text)
+        flanders_renewables = sheet_green_cost(text)
     card_vat, assumed_vat = vat_basis(printed_vat_rate(text, *_VAT_PATTERNS), energy)
     return SupplierSnapshot(
         supplier="ebem",
@@ -485,6 +598,7 @@ def parse_snapshot(
             federal_excise_bands=excise_bands,
             energy_contribution=energy_contribution,
             flanders_renewables=flanders_renewables,
+            renewables_signed=sheet,
             wallonia_renewables=0.0,
             brussels_renewables=0.0,
             region_connection_fee=0.0,
@@ -495,7 +609,7 @@ def parse_snapshot(
         ),
         source_url=source_url,
         publication_label=publication_label,
-        valid_until=_extract_validity(text),
+        valid_until=valid_until,
         injection=injection,
     )
 
@@ -597,7 +711,7 @@ _FLANDERS_LABELS: dict[str, str] = {
 def _extract_dsos(text: str, contract: _ContractDef) -> dict[str, DsoOverlay]:
     """Read the digital-meter Fluvius rows.
 
-    Variable card has BOTH analog and digital meter tables; dynamic card
+    A variable card has BOTH analog and digital meter tables; the dynamic card
     has digital only. We anchor on the ``DIGITALE METER`` heading and
     read each DSO row's 4 numbers:
         capacity (€/kW/jaar) | netkosten (c€/kWh) |
@@ -614,7 +728,7 @@ def _extract_dsos(text: str, contract: _ContractDef) -> dict[str, DsoOverlay]:
         raise ExtractorError("EBEM: 'DIGITALE METER' table heading not found")
 
     prosumer_by_key: dict[str, float] = {}
-    if contract.pdf_kind == "elek":
+    if contract.kind == "variable":
         # From the analog heading to the first digital one past it, found in
         # two passes: as one pattern, a card without the second heading was
         # read to its end again from every first one.
@@ -659,7 +773,8 @@ _EBEM_REGIONS = frozenset({REGION_FLANDERS})
 _MONTH_INDEXED_INJECTION = frozenset({"ebem_variable", "ebem_basic_plus"})
 # The same two on the CONSUMPTION side: their card states the delivery month's
 # index is not known while the month runs, prints "GESCHATTE" columns computed
-# from the month before, and the following card names what the month closed at.
+# from the month before, and the following card names what the month closed at,
+# up to the card of December 2026.
 _MONTH_INDEXED_ENERGY = _MONTH_INDEXED_INJECTION
 
 

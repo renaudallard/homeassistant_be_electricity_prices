@@ -747,7 +747,8 @@ def test_a_family_wide_stale_resolution_still_fails() -> None:
 
 
 _EBEM_RE = (
-    r"tariefkaart[-_][a-z]*[-_]?"
+    r"tariefkaart[-_](?:[a-z@]{1,20}[-_]){0,4}"
+    r"(?:\d{2}[-_]\d{2}[-_](?!kz[-_])[a-z]+[-_])?"
     r"([a-z]{3,10}[-_]\d{4}|\d{2}[-_]\d{4}|\d{4}[-_]\d{2})"
     r"[^\"'/]*\.pdf"
 )
@@ -785,6 +786,29 @@ def test_ebem_still_fails_on_a_stale_electricity_card() -> None:
     (row,) = _rows("ebem/freshness")
     assert row.ok is False
     assert "08-2026" in row.detail
+
+
+@pytest.mark.parametrize(
+    ("kind", "stale"),
+    [
+        ("groen-variabel-27_01-hh", True),
+        ("groen-variabel-27_01-kz", False),
+        ("aardgas-variabel-27_01-hh", False),
+    ],
+)
+def test_ebem_names_of_january_2027_are_read(kind: str, stale: bool) -> None:
+    """An edition and a customer stand between the kind and the month since."""
+    lc._expect_newest_card(
+        "ebem/freshness",
+        f'{_EBEM_PAGE}<a href="/media/c/ebem_tariefkaart-{kind}-2027-01.pdf">x</a>',
+        _EBEM_RE,
+        "2026-12",
+        key=lc._month_year_key,
+        exclude="gas",
+    )
+    (row,) = _rows("ebem/freshness")
+    assert row.ok is not stale
+    assert ("2027-01" in row.detail) is stale
 
 
 # --- Mega professional cards --------------------------------------------------

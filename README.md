@@ -353,7 +353,8 @@ settled indices are computed on: measured over January to August 2026 this
 reproduces the Belpex-SPP-M Energy Knights publishes to 0,007%. Three suppliers
 (EBEM, Trevion and Ecopower) weight the quarter-hour prices instead of the hourly
 ones and so publish a value about 1 EUR/MWh lower; their closed months are settled
-on the figure their own card prints rather than on this mean. Elegant's EPEXDAMSPP is
+on the figure their own card prints rather than on this mean (EBEM's up to
+November 2026, as its cards no longer print it). Elegant's EPEXDAMSPP is
 the series EBEM and Trevion publish, and its closed months are settled the same way,
 on the value Elegant publishes for the month. It falls back to the plain mean if the profile
 can't be fetched. A backfill reaching into an earlier year weights its months on that
@@ -2929,7 +2930,7 @@ card indexed on its own month at Aspiravi (Eco Plus Flex, energy and
 feed-in), Cociter (Variable and Trihoraire), Elegant (Flex and ComfortFlex,
 energy and feed-in, and the feed-in credit of Zeker & Vast), Eneco
 (Flex, and the feed-in credit of every card but Dynamic), EBEM (the variable
-cards), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
+cards, up to November 2026), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
 (the monthly contracts) prints last month's index while it runs, and the
 supplier settles the month on the card after it (Elegant on the monthly
 series it publishes). Ecopower's Groene
