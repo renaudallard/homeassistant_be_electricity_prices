@@ -124,7 +124,7 @@ machinery.
 | `tests/test_frank_variable.py` | Frank Energie's variable tiers, on their real cards |
 | `tests/test_frank_2027.py` | Frank Energie's January 2027 cards: the green costs in the formula billed once, the index's new name, a file named without its year |
 | `tests/test_luminus.py` | Luminus extractor |
-| `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of four cards, and a sheet not filled in refused |
+| `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of six cards, and a sheet not filled in refused |
 | `tests/test_mega.py` | Mega extractor |
 | `tests/test_octaplus.py` | OCTA+ extractor |
 | `tests/test_signed_fee.py` | A yearly fee typed on a variable, time-of-use or Tarif Impact contract (issue #224): it replaces the card's fee and nothing else, 0 included, from the contract's first month on; never one left with another contract's per-kWh figures, billed or offered; without VAT for a business that deducts it; not asked on the social tariff or a custom entry |
@@ -969,7 +969,8 @@ runs these gates:
 - `_expect_loyalty_discounts` holds the registry's `loyalty_discount` to the card both ways, since
   every card of Luminus's four Comfy products has stated its discounts since December 2023: an
   unflagged card stating one is never asked about, and a flagged one stating none has lost its
-  clause. Each is to be 1 to 25 % after one to five years.
+  clause. Each is to be 1 to 25 % after one to five years. January 2027's Walloon Comfy cards
+  print none, which `_KNOWN_CARD_DEFECTS` allows until February's.
 
 - `_validate_energy` (`scripts/live_check.py`) dispatches on the energy dataclass type and
   bounds-checks the rate(s). Fixed/variable/TOU/Impact rates must sit in a loose plausibility band

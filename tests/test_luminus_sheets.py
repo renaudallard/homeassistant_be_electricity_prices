@@ -24,8 +24,9 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 """Luminus cards printed on sheets of their own, the feed-in apart, as its
-January 2027 cards are. The fixtures are those cards as Luminus had them online
-on 27 December 2026, titled "Novembre 2026" and priced as November's were."""
+January 2027 cards are. Four fixtures are those cards as Luminus had them online
+on 27 December 2026, titled "Novembre 2026" and priced as November's were, and
+the MaxxFix and the published SmartFlex are the cards titled "Janvier 2027"."""
 
 from __future__ import annotations
 
@@ -53,6 +54,7 @@ from custom_components.be_electricity_prices.providers._luminus_sheets import (
 )
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
+    FixedRates,
     TimeOfUseRates,
     VariableRates,
 )
@@ -215,6 +217,93 @@ def test_a_smartflex_card_on_sheets_reads_its_own_prices() -> None:
     assert inj is not None and inj.month_indexed
     assert (inj.current, inj.factor) == pytest.approx((0.1055, 0.481))
     assert luminus._green_cost_in_energy(_text("smartflex"))
+
+
+def test_a_published_january_card_reads_every_figure() -> None:
+    """MaxxFix in Flanders, titled "Janvier 2027". Its tax table is headed
+    "Taxes et redevances" with no colon, as the line of the price legend on
+    the sheet before is, over 10,6100 for a business and "-" for a home."""
+    text = fixture_text("luminus_maxxfix_v_2027-01.pdf")
+    assert "Taxes et redevances :" not in text
+    snap = luminus.parse_snapshot("luminus_maxxfix", text, "flanders")
+    energy = snap.energy
+    assert isinstance(energy, FixedRates)
+    assert (
+        energy.single,
+        energy.peak,
+        energy.offpeak,
+        energy.exclusive_night,
+        energy.yearly_fixed_fee,
+        energy.yearly_fixed_fee_exclusive_night,
+    ) == pytest.approx((0.2240, 0.2425, 0.1974, 0.1974, 65.0, 0.0))
+    inj = snap.injection
+    assert inj is not None and inj.month_indexed
+    assert (inj.current, inj.factor, inj.base) == pytest.approx(
+        (0.1055, 0.481, -0.006392)
+    )
+
+    taxes = snap.taxes
+    assert taxes.federal_excise == pytest.approx(0.041552)
+    # "0-3.000 kWh : 4,1552 c€/kWh" and the same on the two tiers above it.
+    assert taxes.federal_excise_bands is None
+    assert taxes.energy_contribution == 0.0
+    assert taxes.energy_fund_eur_per_month == 0.0
+    assert taxes.region_connection_fee == 0.0
+    assert taxes.renewables_in_energy and taxes.flanders_renewables == 0.0
+
+    antwerp = snap.dsos["fluvius_antwerpen"]
+    assert (
+        antwerp.data_management_per_year,
+        antwerp.capacity_eur_per_kw_year,
+        antwerp.distribution_single,
+        antwerp.distribution_exclusive_night,
+        antwerp.prosumer_eur_per_kva_year,
+        antwerp.network_ceiling_eur_per_kwh,
+    ) == pytest.approx((19.59, 57.10, 0.0568, 0.0540, 56.44, 0.35987))
+    assert len(snap.dsos) == 8
+    assert snap.publication_label == "janvier 2027"
+    assert snap.valid_until is None
+    assert snap.minimum_fee is None
+
+
+def test_a_published_smartflex_card_reads_every_figure() -> None:
+    """The Impact figures change order from one ORES row to the next, "5,53
+    12,10 18,67" for Brabant Wallon and "12,10 18,67 5,53" for EST, all under
+    PIC, MEDIUM, ECO: they are one operator's three rates."""
+    text = fixture_text("luminus_smartflex_w_2027-01_published.pdf")
+    row = "ORES (Brabant Wallon) 13,41 14,89 8,15 "
+    for printed in (
+        text,
+        _with(text, f"{row}5,53 12,10 18,67", f"{row}12,10 18,67 5,53"),
+    ):
+        snap = luminus.parse_snapshot("luminus_smartflex", printed, "wallonia")
+        ores = snap.dsos["ores"]
+        assert (
+            ores.distribution_pic,
+            ores.distribution_medium,
+            ores.distribution_eco,
+            ores.distribution_exclusive_night,
+            ores.transport,
+            ores.data_management_per_year,
+        ) == pytest.approx((0.1867, 0.1210, 0.0553, 0.0815, 0.0330, 14.35))
+    energy = snap.energy
+    assert isinstance(energy, TimeOfUseRates) and energy.month_indexed
+    assert (
+        energy.peak,
+        energy.transition,
+        energy.offpeak,
+        energy.sunday,
+        energy.yearly_fixed_fee,
+    ) == pytest.approx((0.3781, 0.3230, 0.1576, 0.0, 65.0))
+    assert (
+        energy.formula_base_peak,
+        energy.formula_base_transition,
+        energy.formula_base_offpeak,
+    ) == pytest.approx((0.053233 * 1.06, 0.052433 * 1.06, 0.052433 * 1.06))
+    assert snap.taxes.federal_excise == pytest.approx(0.041552)
+    assert snap.taxes.region_connection_fee == pytest.approx(0.00075)
+    assert snap.taxes.renewables_in_energy
+    assert snap.publication_label == "janvier 2027"
 
 
 def test_a_transitional_price_is_never_smartflexs_own() -> None:
@@ -471,6 +560,14 @@ _LENGTH = 100_000
         ),
         pytest.param("Taxes et redevances :" * (_LENGTH // 21), id="tax headings"),
         pytest.param("Taxes et redevances" + " " * _LENGTH, id="tax blanks"),
+        pytest.param(
+            "Taxes et redevances Cotisation Fonds énergie " * (_LENGTH // 45),
+            id="tax headings over their first row",
+        ),
+        pytest.param(
+            "Taxes et redevances Cotisation Fonds énergie" + "\n-" * (_LENGTH // 2),
+            id="tax rows with no end",
+        ),
         pytest.param(
             "Taxes et redevances :" + "\n" * _LENGTH + "Information sur votre tarif",
             id="tax lines",

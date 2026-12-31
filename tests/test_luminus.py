@@ -3233,6 +3233,50 @@ async def test_a_dynamic_base_typed_alone_leaves_the_green_cost_out(
     assert past.taxes.flanders_renewables == 0.0
 
 
+@pytest.mark.parametrize(
+    ("signed", "card", "beside"),
+    [
+        ("2026-12-15", "luminus_maxxfix_v_dec.pdf", 0.0),
+        ("2024-06-15", "luminus_maxxfix_v_2024-06.pdf", 0.0156),
+    ],
+)
+async def test_a_january_2027_card_bills_a_signed_contract_its_green_cost_once(
+    hass: Any,
+    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    signed: str,
+    card: str,
+    beside: float,
+) -> None:
+    """January 2027's cards carry the green energy cost in their price and
+    print no figure for it, as December's do. A contract signed in December
+    pays the price of its card and nothing beside it, and one of June 2024,
+    whose price leaves the cost out, October 2026's 1,56 c/kWh."""
+    freezer.move_to("2027-01-10 12:00:00+01:00")
+    _serve_maxxfix_months(
+        monkeypatch,
+        {
+            "2024-06": "luminus_maxxfix_v_2024-06.pdf",
+            "2026-10": "luminus_maxxfix_v_oct.pdf",
+            "2026-11": "luminus_maxxfix_v_nov.pdf",
+            "2026-12": "luminus_maxxfix_v_dec.pdf",
+        },
+    )
+    today = parse_snapshot(
+        "luminus_maxxfix", fixture_text("luminus_maxxfix_v_2027-01.pdf"), "flanders"
+    )
+    legs = await _signed_legs(
+        hass, "luminus_maxxfix", "flanders", "fluvius_antwerpen", signed, today
+    )
+    live = legs.splice(today)
+    assert (
+        live.energy
+        == parse_snapshot("luminus_maxxfix", fixture_text(card), "flanders").energy
+    )
+    assert live.taxes.flanders_renewables == pytest.approx(beside)
+    assert live.taxes.renewables_in_energy is (beside == 0.0)
+
+
 async def test_a_green_cost_card_that_cannot_be_read_stops_the_look_back(
     hass: Any, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -84,7 +84,7 @@ def _tax_block_values(text: str, region: str) -> list[str]:
     then the Walloon one's, five each, so the Walloon connection fee is the
     tenth value where the fifth is the Flemish "-". ``region`` takes its own
     share of the run; a block naming one region is that region's whole, and so
-    is one naming none, as from January 2027 ("Taxes et redevances :").
+    is one naming none, as from January 2027 (``_TAX_SHEET_RE``).
     """
     # 'Taxes et redevances' is mentioned twice in every PDF: once in the
     # 'Composition du prix' legend (no colon, no region) and once for the
@@ -120,10 +120,14 @@ def _tax_block_values(text: str, region: str) -> list[str]:
 
 
 # The block on the consumption sheet of a January 2027 card, headed by neither
-# a number nor a region, which "Conditions particulières" names instead: the
-# empty group stands for it.
+# a number nor a region, which the terms name instead: the empty group stands
+# for it. The cards put online ahead of the month closed the heading with a
+# colon and the published ones do not, so the first row under it, "Cotisation
+# Fonds énergie (*) (€/mois)", is what tells it from the price legend's line of
+# the same words.
 _TAX_SHEET_RE = re.compile(
-    r"Taxes et redevances\s*:()(?:(?!Taxes et redevances\s*:).)+?"
+    r"Taxes et redevances\s*+(?::\s*+)?(?=Cotisation Fonds énergie)()"
+    r"(?:(?!Taxes et redevances).)+?"
     r"(?=INFORMATION SUR VOTRE TARIF|Information sur votre tarif)",
     re.S,
 )
@@ -391,7 +395,7 @@ def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
     PIC over MEDIUM over ECO: cards up to September 2026 print them
     ECO | MEDIUM | PIC, October 2026 turned them round to PIC | MEDIUM | ECO
     with the same figures, and the January 2027 cards kept those headings
-    over the figures in the first order.
+    over figures whose order changes from one row to the next.
 
     The Dynamic card Luminus printed for both regions from May to December
     2025 gives each Walloon row four figures, the distribution alone, with

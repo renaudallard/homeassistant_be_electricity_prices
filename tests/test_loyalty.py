@@ -30,9 +30,12 @@ and ComfyFlex+ print one for the second contract year and one from the third."""
 from __future__ import annotations
 
 import json
+import sys
 import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 from zoneinfo import ZoneInfo
@@ -58,6 +61,7 @@ from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator import BePricesCoordinator
 from custom_components.be_electricity_prices.entry_answers import resolve_loyalty
 from custom_components.be_electricity_prices.providers import (
+    EXTRACTORS,
     all_extractors,
     offers_direct_debit,
     rewards_loyalty,
@@ -98,6 +102,11 @@ from tests import (
     make_snapshot,
     make_stub_extractor,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import live_check as lc  # type: ignore[import-not-found]
+
 from tests.test_options_flow import (
     _compare_placeholders,
     _enter_edit_branch,
@@ -206,6 +215,33 @@ def test_only_the_four_comfy_products_are_flagged() -> None:
     # A new customer's quote never depends on the answer, so the comparison
     # page must not ask for one.
     assert not any(offers_direct_debit(*product) for product in flagged)
+
+
+@pytest.mark.parametrize(
+    ("day", "region", "allowed"),
+    [
+        ("2027-01-15", "wallonia", True),
+        ("2027-01-15", "flanders", False),
+        ("2027-02-15", "wallonia", False),
+    ],
+)
+def test_a_walloon_card_of_january_may_state_none(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any, day: str, region: str, allowed: bool
+) -> None:
+    """January 2027's Walloon Comfy cards dropped the page of discounts. The
+    Flemish ones have it, and in February the live check asks again."""
+    freezer.move_to(f"{day} 12:00:00+01:00")
+    monkeypatch.setattr(lc, "CHECKS", [])
+    monkeypatch.setattr(
+        lc,
+        "_CONTRACTS_BY_ID",
+        {c.id: c for c in EXTRACTORS["luminus"].contracts},
+    )
+    card = SimpleNamespace(loyalty_discounts=())
+    for contract in ("comfy", "comfy_plus", "comfyflex", "comfyflex_plus"):
+        name = f"luminus_{contract}"
+        lc._expect_loyalty_discounts(f"luminus/{name}/{region}", name, card)
+    assert [(row.ok, row.expected) for row in lc.CHECKS] == [(False, allowed)] * 4
 
 
 @pytest.mark.parametrize(

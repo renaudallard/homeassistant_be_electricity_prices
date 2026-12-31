@@ -1044,6 +1044,24 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
         for contract in ("bolt_online", "bolt_pro_online")
         for region in ("wallonia", "brussels")
     },
+    **{
+        (
+            f"luminus/{contract}/wallonia: the loyalty discounts and the registry "
+            "agree",
+            "card states (), registry loyalty_discount is True",
+        ): (
+            date(2027, 2, 1),
+            "the January 2027 Walloon cards have no page of discounts, which the "
+            "Flemish ones and December's Walloon ones print; none is credited to "
+            "a contract signed on them",
+        )
+        for contract in (
+            "luminus_comfy",
+            "luminus_comfy_plus",
+            "luminus_comfyflex",
+            "luminus_comfyflex_plus",
+        )
+    },
 }
 
 

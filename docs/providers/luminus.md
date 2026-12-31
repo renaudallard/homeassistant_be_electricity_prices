@@ -301,7 +301,11 @@ What moved with it, each read in both layouts:
   refuse the card.
 - One `Redevance fixe (€/an) 65,00` stands across the meter columns, see
   [the exclusive-night circuit](#yearly-fees-and-exclusive-night-circuit).
-- The tax block is headed `Taxes et redevances :`, with no number and no region.
+- The tax block is headed `Taxes et redevances`, with no number and no region, and
+  told from the price legend's line of the same words by the first row under it,
+  `Cotisation Fonds énergie`. The cards put online before the month closed the
+  heading with a colon, which is all the reader asked for: it refused every
+  published card.
 - The night rows are `et heures creuses` and `Prélèvement heures creuses`, with no
   capital, and `Happy Sunday` prints `0`.
 - SmartFlex repeats the MaxxFlex prices it bills in the meantime on both sheets,
@@ -310,6 +314,21 @@ What moved with it, each read in both layouts:
   dates the discounts. `valid_until` and the archive's month check read the terms
   alone.
 - An early leaver owes the fee `uniquement au prorata`, so no `minimum_fee`.
+
+Luminus's archive served the cards titled `Janvier 2027` on 31 December 2026, ten
+products in each region. All twenty read, and their energy, fee, feed-in, network and
+excise were checked against the PDFs read with poppler. The green cost is in the
+price there as it is since November 2026, with no amount printed, so a contract
+signed on such a card pays nothing beside it and one signed before November still
+pays October's figure
+(`test_a_january_2027_card_bills_a_signed_contract_its_green_cost_once`,
+`tests/test_luminus.py`). They are still priced on November's Belpex and the third
+quarter's, and none runs a campaign. The loyalty discounts stand on the Flemish Comfy
+cards alone: the Walloon ones have no `Vos réductions` sheet, where December's print
+the two clauses in both regions, so none is read there and the live check allows it
+until February (`_KNOWN_CARD_DEFECTS`). The French SmartFlex card
+dates Happy Sunday `11h-17h Samedi` and the Dutch one `Zondag`; it is Sunday,
+super-creuses running `Du lundi au samedi`.
 
 The cards of 27 December 2026 were still being filled in: titled November, at
 November's prices, with the excise of before August 2026. Two traps they set are
@@ -609,10 +628,11 @@ Two column layouts (`_luminus_overlays.py`):
 Band-ordering gotcha: the bands are told apart by their rates, the CWaPE pricing
 PIC over MEDIUM over ECO, and never by position. Cards up to September 2026 print
 **ECO | MEDIUM | PIC**, the October 2026 cards turned them round to
-**PIC | MEDIUM | ECO** with the same figures, and those put online for January 2027
-print the headings PIC first over the figures ECO first (`4,56 9,82 15,08` on AIEG).
-Read by position or by heading, one or the other billed every ECO hour at the PIC
-rate. Headings that do not name all three bands raise
+**PIC | MEDIUM | ECO** with the same figures, and those of January 2027 print the
+headings PIC first over figures in no fixed order: ECO first on AIEG (`4,86 10,47
+16,09`) and ORES Brabant Wallon (`5,53 12,10 18,67`), `12,10 18,67 5,53` on ORES EST,
+`18,67 5,53 12,10` on ORES Namur, though ORES has one tariff. Read by position or by
+heading, one or the other billed every ECO hour at the PIC rate. Headings that do not name all three bands raise
 (`_require_impact_headings`, `_luminus_overlays.py`).
 pypdf 6.20 runs the headings and their hours together with no space
 ("Tarif ImpactHeures PIC17h-22h Heures MEDIUM07h-11h22h-01h ..."), and 7 sets
@@ -889,7 +909,8 @@ applies.
   (`_luminus_overlays.py`).
 - **The Impact headings do not order the figures**: ECO/MEDIUM/PIC up to
   September 2026, PIC/MEDIUM/ECO from October, and headed the second way over
-  figures in the first on the January 2027 cards (`_luminus_overlays.py`).
+  figures in an order that changes from row to row on the January 2027 cards
+  (`_luminus_overlays.py`).
 - **Label-to-key remaps**: Fluvius Kempen -> IVEKA, Fluvius Midden-Vlaanderen ->
   INTERGEM, in the shared `FLUVIUS_CARD_LABELS` (`const.py`, aliased at
   `_luminus_overlays.py`).
@@ -984,9 +1005,11 @@ Under `tests/fixtures/`, exercised by `tests/test_luminus.py`:
 | `luminus_basicflex_w_2027-01.pdf` | BasicFlex (variable), Wallonia, put online for January 2027 | sheets, monthly index, Walloon network and taxes |
 | `luminus_smartflex_w_2027-01.pdf` | SmartFlex (tou), Wallonia, put online for January 2027 | sheets, transitional prices on both, Impact figures against their headings |
 | `luminus_dynamic_w_2027-01.pdf` | Dynamic, Wallonia, put online for January 2027 | sheets, hourly formulas |
+| `luminus_maxxfix_v_2027-01.pdf` | MaxxFix (fixed), Flanders, January 2027 as published | tax block headed with no colon, 2027's network and excise, billed beside contracts signed earlier |
+| `luminus_smartflex_w_2027-01_published.pdf` | SmartFlex (tou), Wallonia, January 2027 as published | Impact figures in another order on each ORES row |
 
-The four of January 2027 are titled November 2026 and are read by
-`tests/test_luminus_sheets.py`.
+The four put online for January 2027 are titled November 2026. They and the two
+published ones are read by `tests/test_luminus_sheets.py`.
 
 Note: fixtures for `luminus_comfy_plus` and `luminus_basicfix` are not present;
 those contracts share the fixed / variable parse paths already covered by the
