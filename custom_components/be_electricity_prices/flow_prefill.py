@@ -188,10 +188,10 @@ async def _energy_grid_stats(hass: HomeAssistant) -> tuple[list[str], list[str]]
     source per connection, carrying ``stat_energy_from`` and ``stat_energy_to``
     at the top level; either may be None on an export-only or import-only
     connection. Older installs keep a single grid source whose ``flow_from``
-    and ``flow_to`` lists hold the registers. Both shapes are read, so the
-    import and export ids may come from different sources. Home Assistant
-    2027.1 renamed ``energy_sources`` to ``sources`` and stores a grid source
-    as ``resource == "electricity"`` with ``type == "meter"``.
+    and ``flow_to`` lists hold the registers. Home Assistant 2027.1 renamed
+    ``energy_sources`` to ``sources`` and stores a grid source as
+    ``resource == "electricity"`` with ``type == "meter"``. Every shape is
+    read, and the import and export ids may come from different sources.
 
     The import has to stay inside the function (the tests patch the absolute
     path, and ``energy`` may not be installed), and every failure mode

@@ -711,9 +711,12 @@ the six keys is already set (`flow_schemas.py`). On an edit the fields hold what
 the household chose, and one that cleared them all had the dashboard's sensors
 wired back by any later edit submitted as shown.
 `_energy_grid_stats` collects the dashboard's grid import (`stat_energy_from`)
-and export (`stat_energy_to`) statistic ids from both storage shapes: the
+and export (`stat_energy_to`) statistic ids from every storage shape: the
 unified one Home Assistant 2026.3 migrated to (one grid source per connection,
-either field possibly None) and the legacy `flow_from` / `flow_to` lists. A
+either field possibly None), the legacy `flow_from` / `flow_to` lists, and the
+one 2027.1 migrated to, which keeps the unified fields but lists the sources
+under `sources` instead of `energy_sources` and stores a grid connection as
+`resource: electricity` with `type: meter` instead of `type: grid`. A
 side is pre-filled only when the dashboard lists exactly one id for it and that
 id starts with `sensor.` (`_entity_stat`): a P1 meter wired as tariff 1 and
 tariff 2 registers would otherwise put one register in the totals field, and a
