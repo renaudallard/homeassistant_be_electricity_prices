@@ -7528,6 +7528,9 @@ BYTES_WARN_THRESHOLD = 5_000_000
 #     November to 6.43 MB on the 6th. Allow 8 MB, which still holds a
 #     November card in place of the withdrawn one. Its latency
 #     override below is for the index walk added since.
+#   * energyknights: 7.20 MB for the six cards of January 2027 and the
+#     feed-in card beside each, a file of its own since then; 2.01 MB for
+#     the six alone before. Allow 9 MB.
 _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     "bolt": 120_000_000,
     # engie and mega each gained a professional edition of most of their
@@ -7543,6 +7546,7 @@ _BYTES_BUDGET_OVERRIDES: dict[str, int] = {
     "frank": 30_000_000,
     "luminus": 10_000_000,
     "energyvision": 8_000_000,
+    "energyknights": 9_000_000,
 }
 
 # Per-supplier latency budgets (override the global). elapsed_s is how long
