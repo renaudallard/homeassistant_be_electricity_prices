@@ -500,7 +500,7 @@ class _SweepEngine(_YearMixin):
             is_own=True,
             provisional=hh.raw_snapshot is not None
             and _provisional(hh.raw_snapshot, hh),
-            feed_in_uncredited=_feed_in_left_out(hh.current_snapshot, credit, hh),
+            feed_in_uncredited=_feed_in_left_out(credit, hh),
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
             dynamic=isinstance(hh.current_snapshot.energy, DynamicRates),
@@ -700,7 +700,7 @@ class _SweepEngine(_YearMixin):
             annual=annual,
             read_by_ocr=read_by_ocr,
             provisional=_provisional(snap, hh),
-            feed_in_uncredited=_feed_in_left_out(card, credit, hh),
+            feed_in_uncredited=_feed_in_left_out(credit, hh),
             # The target inherits the household's answer, which the entry
             # holds only where its own card asks the question.
             direct_debit_assumed=prices_direct_debit(snap)
@@ -726,20 +726,17 @@ def _provisional(snapshot: Any, hh: Any) -> bool:
     )
 
 
-def _feed_in_left_out(snapshot: Any, credit: float | None, hh: Any) -> bool:
-    """Whether a row's figure leaves out a feed-in credit its card grants.
+def _feed_in_left_out(credit: float | None, hh: Any) -> bool:
+    """Whether a row's figure holds no feed-in credit for a household that
+    sells its export and measured some.
 
-    ``_compare_injection_credit`` answers None for a card that pays nothing
-    for feed-in, which is the true bill with that supplier, and for a
-    spot-indexed credit it could not price, which is not. Only the second is
-    a figure short of a credit, and only a household that sells its export
-    and measured some has one to be short of.
+    ``_compare_injection_credit`` answers None for a spot-indexed credit it
+    could not price, and for a card that prints no feed-in price. OCTA+'s and
+    Mega's print none since January 2027, the price being on a card of its own
+    that neither publishes, so such a row is no more the whole bill than the
+    first and ranks too high beside cards that are credited.
     """
-    return (
-        credit is None
-        and _sells_export(hh)
-        and getattr(snapshot, "injection", None) is not None
-    )
+    return credit is None and _sells_export(hh)
 
 
 def _sweep_rows(

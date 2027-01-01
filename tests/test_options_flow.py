@@ -9671,7 +9671,9 @@ async def test_sweep_marks_a_row_whose_feed_in_was_left_out(
         sid: replace(
             ext,
             fetch=AsyncMock(
-                return_value=_card(sid, per_slot if sid == "bolt" else printed)
+                return_value=_card(
+                    sid, {"bolt": per_slot, "octaplus": None}.get(sid, printed)
+                )
             ),
             probe=None,
         )
@@ -9705,9 +9707,12 @@ async def test_sweep_marks_a_row_whose_feed_in_was_left_out(
     assert ph is not None
     lines = ph["ranking"].splitlines()
     bolt = [line for line in lines if " - Bolt " in line]
-    others = [line for line in lines if line[:1].isdigit() and " - Bolt " not in line]
-    assert bolt and others, ph["ranking"]
-    assert all("`NO FEED-IN`" in line for line in bolt), bolt
+    # Its cards print no feed-in price since January 2027.
+    octa = [line for line in lines if " - OCTA+ " in line]
+    ranked = [line for line in lines if line[:1].isdigit()]
+    others = [line for line in ranked if line not in bolt + octa]
+    assert bolt and octa and others, ph["ranking"]
+    assert all("`NO FEED-IN`" in line for line in bolt + octa), bolt + octa
     assert not any("`NO FEED-IN`" in line for line in others), others
     assert any(
         line.startswith("`NO FEED-IN`") and "a year" in line for line in lines

@@ -256,9 +256,10 @@ class RankedRow:
     # earlier month's index, or the running mean. Marked ``~``, as the gas
     # integration marks such a price.
     provisional: bool = False
-    # The card credits the household's feed-in and the figure leaves it out:
-    # a per-slot spot-indexed credit short of a full year of day-ahead and of
-    # the household's export, as the projection leaves it out. The figure is
+    # The household sells its export and the figure holds no credit for it: the
+    # card prints no feed-in price, or pays a per-slot spot-indexed one short
+    # of a full year of day-ahead and of the household's export, as the
+    # projection leaves it out. The figure is
     # high by a year of that credit, and the row says so rather than ranking
     # beside cards that are credited as though its feed-in paid nothing.
     feed_in_uncredited: bool = False
@@ -540,9 +541,10 @@ def _ranking_table(
     if any(row.feed_in_uncredited for row in priced):
         out.append("")
         out.append(
-            f"{_NO_FEED_IN} feed-in not credited: it follows the day-ahead "
-            "price per slot, and a year of day-ahead and of your export is "
-            "not held yet to price it, so that figure is high by a year of it."
+            f"{_NO_FEED_IN} feed-in not credited: the card prints no price for "
+            "it, or one that follows the day-ahead price per slot while a year "
+            "of day-ahead and of your export is not held yet. That figure is "
+            "high by a year of what the contract pays for it."
         )
     if any(row.direct_debit_assumed for row in priced):
         out.append("")
