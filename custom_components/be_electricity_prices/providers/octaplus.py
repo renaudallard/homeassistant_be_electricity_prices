@@ -95,6 +95,7 @@ from ._octaplus_overlays import (
     card_days,
     includes_green_cost,
     network_year,
+    whole_rows,
 )
 from ._parse import (
     fold_accents,
@@ -424,14 +425,15 @@ def parse_snapshot(
     federal_excise, energy_contribution, region_connection_fee, excise_bands = (
         _extract_taxes(text, region)
     )
+    tables = whole_rows(text) if included else text
     flanders_renewables = 0.0
     wallonia_renewables = 0.0
     if region == REGION_FLANDERS:
         flanders_renewables = _extract_flanders_renewables(text)
-        dsos = _extract_flanders_dsos(text)
+        dsos = _extract_flanders_dsos(tables)
     else:
         wallonia_renewables = _extract_wallonia_renewables(text)
-        dsos = _extract_wallonia_dsos(text)
+        dsos = _extract_wallonia_dsos(tables)
     if included:
         # Taken out of the rates and kept beside them, so that the two add up
         # to the price printed (``TaxOverlay.renewables_signed``).

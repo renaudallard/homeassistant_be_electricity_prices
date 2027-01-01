@@ -33,6 +33,7 @@ table is still 2026's. They print no feed-in price.
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
@@ -57,6 +58,7 @@ from custom_components.be_electricity_prices.const import (
 from custom_components.be_electricity_prices.providers import octaplus
 from custom_components.be_electricity_prices.providers._octaplus_overlays import (
     network_year,
+    whole_rows,
 )
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
@@ -241,6 +243,36 @@ def test_a_card_is_dated_by_its_days_and_bills_one_excise(
     assert snap.injection is None
     assert snap.welcome_credit_eur is None and snap.minimum_fee is None
     assert _snapshot_from_dict(_snapshot_to_dict(snap, _READ_ON)) == snap
+
+
+@pytest.mark.parametrize(
+    ("contract", "name", "region"),
+    [
+        ("octaplus_boostflex", _FLEX, REGION_WALLONIA),
+        ("octaplus_dynamic", _DYNAMIC, REGION_FLANDERS),
+    ],
+)
+def test_a_network_table_printed_a_cell_a_line_is_read(
+    contract: str, name: str, region: str
+) -> None:
+    """As pypdf 6.21.2 prints it: Wallonia lost its network rows and Flanders
+    its prosumer tariff."""
+    lines = []
+    for line in fixture_text(name).split("\n"):
+        row = re.fullmatch(r"(\D+?)((?: (?:\d+,\d+|-)){7,})", line.strip())
+        lines += [row[1], *row[2].split()] if row else [line]
+    card = octaplus.parse_snapshot(contract, "\n".join(lines), region, "u")
+    assert len(lines) > 150
+    assert card.dsos == _card(contract, name, region).dsos
+    assert all(dso.prosumer_eur_per_kva_year for dso in card.dsos.values())
+
+
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("cell", ["1\n", "-\n", "1", "-", "\n", "1 \n", "- "])
+def test_a_long_run_of_cells_is_read_in_time_linear_in_its_length(cell: str) -> None:
+    started = time.perf_counter()
+    whole_rows("\n" + cell * 200_000 + "x")
+    assert time.perf_counter() - started < 2.0
 
 
 @pytest.mark.parametrize(

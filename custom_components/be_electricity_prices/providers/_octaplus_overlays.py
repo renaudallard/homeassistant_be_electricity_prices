@@ -272,6 +272,17 @@ def _extract_flanders_renewables(text: str) -> float:
     return (to_float(green.group(1)) + to_float(cogen.group(1))) / 100.0
 
 
+# The end of a line before one holding a single cell of a table.
+_CELL_LINE_RE = re.compile(r"\n(?=(?:\d[\d.,]*|-+)[^\S\n]*(?:\n|$))")
+
+
+def whole_rows(text: str) -> str:
+    """``text`` with each table row on one line. pypdf 6.21.2, the oldest the
+    manifest takes, prints every cell of January 2027's network tables on a
+    line of its own, where later ones print the row."""
+    return _CELL_LINE_RE.sub(" ", text)
+
+
 def _extract_wallonia_dsos(text: str) -> dict[str, DsoOverlay]:
     """Wallonia rows (10 numbers each) in the aligned output:
 

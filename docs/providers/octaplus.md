@@ -141,7 +141,9 @@ Notes:
 
 The aligned text of a January 2027 card mixes the two columns of its small print, so
 a formula reads *"Epex M * 1,110 + 3,7060 ; bihoraire l'élaboration de la carte"*.
-pypdf gives one column after the other and every row whole.
+pypdf gives one column after the other and every row whole, but for 6.21.2, the oldest
+version the manifest takes, which prints each cell of the network tables on its own line
+(`whole_rows`, `_octaplus_overlays.py`).
 
 The `x_join_threshold=1.0` is load-bearing. OCTA+'s tax block renders each glyph
 as its own pdfplumber word with sub-point gaps (`"5 ,0 3 2 9 0 ,2 0 4 2"`); a
