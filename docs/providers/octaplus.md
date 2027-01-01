@@ -48,7 +48,7 @@ for Wallonia. The live card overwrites in place under the same filename
 
 ## Contracts
 
-Fifteen products are declared in `_CONTRACTS` (`octaplus.py`). The
+Fifteen products are declared in `_CONTRACTS` (`_octaplus_contracts.py`). The
 `_ContractDef` `slug` field is the URL token; `regions=None` means "every region
 OCTA+ serves" (both), overridden only for the Impact variants.
 
@@ -852,7 +852,7 @@ fetch path.
 ## When the card changes, look here
 
 - URL / slug / region change: `_document_url`, `_CONTRACTS`
-, `_REGION_TO_CODE`, and `discover` if the
+  (`_octaplus_contracts.py`), `_REGION_TO_CODE`, and `discover` if the
   listing markup changes.
 - Meter-rate rows renamed or reordered: `_meter_value` label patterns in
   `_extract_energy`.
