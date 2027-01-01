@@ -845,11 +845,12 @@ _KNOWN_VREG_CEILINGS: dict[tuple[str, float], tuple[date, str]] = {
 }
 
 
-# Suppliers whose residential cards state their VAT rate, which the parser
-# records as taxes.card_vat_rate and grosses its formula by. A card of one of
-# them that comes back without it was grossed on the assumed residential rate
-# instead: a reworded sentence, silent until a rate change bills it wrong.
-# Bolt, energie.be and Belvus state none; OCTA+ stopped in June 2026.
+# Suppliers, or single products, whose residential cards state their VAT rate,
+# which the parser records as taxes.card_vat_rate and grosses its formula by. A
+# card of one of them that comes back without it was grossed on the assumed
+# residential rate instead: a reworded sentence, silent until a rate change bills it wrong.
+# Bolt, energie.be and Belvus state none; OCTA+ stopped in June 2026, and
+# EnergyVision in January 2027 but for the two products named here.
 _STATES_VAT = frozenset(
     {
         "aspiravi",
@@ -861,7 +862,8 @@ _STATES_VAT = frozenset(
         "elegant",
         "eneco",
         "energyknights",
-        "energyvision",
+        "energyvision_goedkope_groene_stroom",
+        "energyvision_laadpunt",
         "engie",
         "frank",
         "luminus",
@@ -947,11 +949,12 @@ def _held_month(snap: object, today: date) -> str:
 def _expect_vat_stated(
     prefix: str, contract_id: str, region: str, snap: object
 ) -> None:
-    """A residential card of a supplier that states its VAT rate carries it."""
+    """A residential card of a supplier, or a product, that states its VAT
+    rate carries it."""
     supplier = _supplier_of(prefix)
     registered = _CONTRACTS_BY_ID.get(contract_id)
     if (
-        supplier not in _STATES_VAT
+        _STATES_VAT.isdisjoint((supplier, contract_id))
         or registered is None
         or getattr(registered, "professional", False)
     ):

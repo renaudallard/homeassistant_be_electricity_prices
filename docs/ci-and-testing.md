@@ -537,7 +537,7 @@ law was misread, or changed and was not followed, or the contribution came back.
 
 Two checks guard the rate the cards state (`TaxOverlay.card_vat_rate`). `_expect_vat_stated`
 asserts, card by card, that a residential card of a supplier that states its rate
-(`_STATES_VAT`: every one except Bolt, energie.be, OCTA+, DATS 24 and the social tariff) came back with it: a reworded
+(`_STATES_VAT`: every one except Bolt, energie.be, Belvus, OCTA+, DATS 24, the social tariff and, since January 2027, EnergyVision but for Goedkope Groene Stroom and its charging point product) came back with it: a reworded
 sentence would otherwise gross the formula on the assumed residential rate in silence, which
 only a rate change would show. A gap already looked at is allowed until it expires
 (`_KNOWN_VAT_GAPS`: TotalEnergies' September 2026 Brussels cards, whose text layer lost the

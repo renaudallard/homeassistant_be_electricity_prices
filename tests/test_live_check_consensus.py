@@ -137,3 +137,34 @@ def test_the_excise_of_2026_is_allowed_on_january_s_cards_alone(
     February's it is news again."""
     assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-01") is not None
     assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-02") is None
+
+
+def test_only_the_energyvision_products_that_state_their_vat_are_held_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its cards of January 2027 say "incl. btw" and no rate, but for two."""
+    stating = "energyvision_laadpunt", "energyvision_goedkope_groene_stroom"
+    silent = "energyvision_dynamic", "energyvision_tiered_1800"
+    monkeypatch.setattr(
+        lc,
+        "_CONTRACTS_BY_ID",
+        {c: SimpleNamespace(professional=False) for c in (*stating, *silent)},
+    )
+    card = SimpleNamespace(
+        publication_label="2027-01", taxes=SimpleNamespace(card_vat_rate=None)
+    )
+    for contract in (*stating, *silent):
+        lc._expect_vat_stated(
+            f"energyvision/{contract}/flanders", contract, "flanders", card
+        )
+    assert [(c.label.split("/")[1], c.ok) for c in lc.CHECKS] == [
+        (contract, False) for contract in stating
+    ]
+
+
+def test_every_entry_that_states_its_vat_names_something() -> None:
+    """A name nothing is filed under would hold no card to it."""
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+
+    contracts = {c.id for e in EXTRACTORS.values() for c in e.contracts}
+    assert set(EXTRACTORS) | contracts >= lc._STATES_VAT
