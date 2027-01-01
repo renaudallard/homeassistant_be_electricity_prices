@@ -4910,3 +4910,19 @@ def test_a_forecast_alone_is_no_price(contract: str) -> None:
     unread = re.sub(r"derniers\s+prix\s+constat", "derniers prix calcul", unread)
     with pytest.raises(ExtractorError, match="no formula and no settled price"):
         parse_snapshot(contract, unread, "wallonia")
+
+
+def test_a_2027_dynamic_card_states_its_unit_before_the_formula() -> None:
+    """The unit of the Day Ahead moved ahead of the formula, which has the
+    yearly fee in it: "80€ + Day Ahead Epex Spot * 1,05 + 0,45 c€/kWh"."""
+    text = fixture_text("mega_pro_dynamic_v_2027-01.pdf")
+    snap = parse_snapshot("mega_pro_dynamic", text, "flanders")
+    assert isinstance(snap.energy, DynamicRates)
+    assert (snap.energy.factor, snap.energy.base) == pytest.approx((1.05, 0.0045))
+    assert snap.energy.yearly_fixed_fee == 80.0
+    assert snap.taxes.flanders_renewables == pytest.approx(0.01466)
+    assert snap.welcome_credit_eur == 75.0
+    assert snap.welcome_credit_direct_debit_eur == 20.0
+    unstated = text.replace("(en c€/kWh): 6.484", "(en €/MWh): 64.84")
+    with pytest.raises(ExtractorError, match="dynamic index in €/MWh, not c€/kWh"):
+        parse_snapshot("mega_pro_dynamic", unstated, "flanders")

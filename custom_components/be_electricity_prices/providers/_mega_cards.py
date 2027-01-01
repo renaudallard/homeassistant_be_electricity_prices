@@ -86,14 +86,15 @@ _INJECTION_FORMULA_RE = re.compile(
 )
 
 
-# The Day Ahead both formulas multiply is stated once, after them: "la
+# The Day Ahead both formulas multiply is stated once, after them up to 2026: "la
 # dernière valeur connue du paramètre pour le mois précédent (le 31/10 entre
 # 23h45 et 24h) est la suivante (en c€/kWh): 23.226", in c€/kWh on every card
 # since July 2025, the first archived. It ends 444 to 819 characters after
 # the consumption factor and 1215 to 2308 after the feed-in one, which the
 # card prints first, a distance that has moved by 500 from one month to the
-# next. The sentence is the only one on the card stating a unit in brackets,
-# so the reach can be wide.
+# next. From January 2027 it stands before the consumption formula, 538 to
+# 1105 characters. The sentence is the only one on the card stating a unit in
+# brackets, so the reach can be wide.
 _INDEX_UNIT_RE = re.compile(
     r"valeur\s+connue\s+du\s+param[eè]tre\s+pour\s+le\s+mois\s+pr[ée]c[ée]dent"
     r"\s*\([^()]{0,40}\)\s*est\s+la\s+suivante\s*\(en\s+([^()]{0,20})\)"
@@ -103,8 +104,14 @@ _INDEX_UNIT_REACH = 3500
 
 
 def _index_unit(text: str, formula: re.Match[str]) -> str | None:
-    """The unit the card states the Day Ahead in, behind ``formula``."""
-    return stated_unit(text, _INDEX_UNIT_RE, formula.span(1), after=_INDEX_UNIT_REACH)
+    """The unit the card states the Day Ahead in, either side of ``formula``."""
+    return stated_unit(
+        text,
+        _INDEX_UNIT_RE,
+        formula.span(1),
+        before=_INDEX_UNIT_REACH,
+        after=_INDEX_UNIT_REACH,
+    )
 
 
 def _parse_formula(match: re.Match[str] | None) -> tuple[float, float] | None:

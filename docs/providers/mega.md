@@ -718,7 +718,9 @@ Illustrative: factor 1.05 x 1.06 and base 0.0135 x 1.06 EUR on the residential c
 1.05 and 0.0135 on the professional one, fee 42.4 EUR/yr (`test_mega.py`); injection
 factor 1.0, base -0.04 EUR (`test_mega.py`).
 
-The spot is in c€/kWh because the card says so, once, after both formulas: "la
+The spot is in c€/kWh because the card says so, once, after both formulas up to 2026 and
+before the consumption one from January 2027, whose formula line has the yearly fee in
+front, *"80€ + Day Ahead Epex Spot * 1,05 + 0,45 c€/kWh"*: "la
 dernière valeur connue du paramètre pour le mois précédent (...) est la suivante (en
 c€/kWh): 23.226", spelled so on every dynamic card since July 2025. `_index_unit`
 (`_mega_cards.py`) reads it, and a card stating another unit, or none, is refused: the
@@ -1109,6 +1111,7 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_dynamic_w.pdf` | Dynamic, Wallonia (consumption + injection formulas, connection fee) |
 | `mega_dynamic_w_2026-05.pdf` | Dynamic, Wallonia, May 2026 (no prosumer table, no PV forfait) |
 | `mega_dynamic_v.pdf` | Dynamic, Flanders, before July 2026 (2-column Fluvius rows, external data fee, no prosumer, no PV forfait) |
+| `mega_pro_dynamic_v_2027-01.pdf` | professional Dynamic, Flanders, **January 2027** (unit of the index before the formula) |
 | `mega_pro_smart_flex_w_2027-01.pdf` | professional Smart Flex, Wallonia, **January 2027** (yearly fee in the formula line, no settled price) |
 | `mega_offpeak_impact_w.pdf` | Off-peak Impact, Wallonia (three-tier rates, per-tier injection, Impact DSO triplet) |
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |
