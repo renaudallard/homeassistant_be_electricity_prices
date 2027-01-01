@@ -11916,6 +11916,39 @@ def test_a_signed_feed_in_is_credited_at_the_index_the_card_prints_at(
     assert leg.index_realised == (later.index_realised if same else None)
 
 
+@pytest.mark.parametrize(
+    ("signed", "kept"),
+    [
+        pytest.param(_SIGNED, True, id="formula"),
+        pytest.param(
+            replace(_SIGNED, index_realised=0.1, settled_as_stated=True),
+            True,
+            id="settled-month",
+        ),
+        pytest.param(
+            InjectionRates(current=0.01, fixed_for_term=True), True, id="fixed"
+        ),
+        # A figure alone is that month's own terms.
+        pytest.param(InjectionRates(current=0.05), False, id="figure"),
+    ],
+)
+def test_a_signed_feed_in_stands_on_a_card_that_prints_none(
+    signed: InjectionRates, kept: bool
+) -> None:
+    """OCTA+'s cards since January 2027 name no feed-in price: a contract signed
+    before was credited nothing from then on."""
+    from custom_components.be_electricity_prices.cohort_legs import (
+        _cohort_injection_from_archived,
+    )
+
+    leg = _cohort_injection_from_archived(
+        make_snapshot(injection=signed), make_snapshot(injection=None)
+    )
+    assert leg == (
+        replace(signed, index_realised=None, settled_as_stated=False) if kept else None
+    )
+
+
 def test_each_register_signed_is_credited_at_the_index_the_card_prints_at() -> None:
     """A Luminus card of early 2025 prints a feed-in formula per register and
     the later ones one for both, whose figure a keyless two-register meter was

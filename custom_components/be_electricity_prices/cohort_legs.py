@@ -737,6 +737,12 @@ def _on_settled_quarter(
     return archived
 
 
+def _signed_leg_whole(signed: InjectionRates) -> InjectionRates:
+    """A signing card's feed-in leg on a month whose card has none on its
+    index: the formula and figures as signed, not what its month settled at."""
+    return replace(signed, index_realised=None, settled_as_stated=False)
+
+
 def _cohort_injection_from_archived(
     archived: SupplierSnapshot, delivery: SupplierSnapshot
 ) -> InjectionRates | None:
@@ -777,7 +783,8 @@ def _cohort_injection_from_archived(
     neither card names. Where the month's card reads another index nothing on
     it is this contract's, so the signed leg stands whole: until its own index
     is held it is credited the figure its card printed, or nothing where that
-    printed none.
+    printed none. So it does where the month's card prints no feed-in at all,
+    as OCTA+'s do since January 2027.
 
     ``None`` when the archived leg carries no coefficients: a card that
     publishes only a printed monthly figure re-prices every month by its own
@@ -793,10 +800,18 @@ def _cohort_injection_from_archived(
     """
     old = archived.injection
     leg = delivery.injection
-    if old is None or leg is None:
+    if old is None:
         return None
     if old.fixed_for_term:
         return None if old == leg else old
+    if leg is None:
+        signs_formula = (
+            old.factor is not None
+            or old.base is not None
+            or old.register_factor is not None
+            or _slot_coefficients(old) is not None
+        )
+        return _signed_leg_whole(old) if signs_formula else None
     if old.forward_indexed:
         # Easy Variable credits the pairs it signed for at the ENDEX101 the
         # month's card names, which that card prints once for both legs
@@ -838,7 +853,7 @@ def _cohort_injection_from_archived(
     if (old.month_indexed, old.spp_indexed) != (leg.month_indexed, leg.spp_indexed):
         # OCTA+ went from the plain Belpex to the solar-weighted one in April
         # 2025, and Mega in December 2023.
-        return replace(old, index_realised=None, settled_as_stated=False)
+        return _signed_leg_whole(old)
     (f_peak, b_peak), (f_trans, b_trans), (f_off, b_off) = slots or (
         (None, None),
         (None, None),
