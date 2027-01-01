@@ -99,7 +99,10 @@ class _Statements(NamedTuple):
     footnote_reach: int
 
 
-_FLEX_UNITS = _Statements(_ENERGY_UNIT_RE, 260, _footnote_re("Belpex-RLP-M"), 4500)
+# "Belpex-AVG-M", the plain month mean, since January 2027.
+_FLEX_UNITS = _Statements(
+    _ENERGY_UNIT_RE, 260, _footnote_re("Belpex-(?:RLP|AVG)-M"), 4500
+)
 # Until March 2023 Flex was indexed per quarter: a "Kwartaalprijs" row, and a
 # formula per register on the quarter's Belpex-RLP, footnoted "Belpex-RLP (3de
 # kwartaal 2022: €375,9488/MWh)", sometimes over two lines. The cards of February
@@ -123,7 +126,7 @@ _QUARTER_UNITS = _Statements(
 )
 _DYNAMIC_UNITS = _Statements(_ENERGY_UNIT_RE, 260, _footnote_re("Belpex-H"), 4500)
 _INJECTION_UNITS = _Statements(
-    _INJECTION_UNIT_RE, 400, _footnote_re(r"Belpex(?:-injectie|-H)?"), 1400
+    _INJECTION_UNIT_RE, 400, _footnote_re(r"Belpex(?:-injectie|-AVG-M|-H)?"), 1400
 )
 
 

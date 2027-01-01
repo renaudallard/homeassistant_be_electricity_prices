@@ -43,7 +43,9 @@ from ._rates import InjectionRates
 from .base import ExtractorError
 
 
-def _extract_injection(text: str, contract_id: str) -> InjectionRates:
+def _extract_injection(
+    text: str, contract_id: str, heading: re.Pattern[str] = FEED_IN_HEADING_RE
+) -> InjectionRates:
     """Parse the injection block of an Eneco tariff card.
 
     Layout (every contract):
@@ -61,9 +63,11 @@ def _extract_injection(text: str, contract_id: str) -> InjectionRates:
 
     The July 2026 cards dropped the "/ VALORISATIE" suffix from the
     section heading, so anchor on the stable "AFNAME EN INJECTIE" prefix
-    (present on both the old and the new cards) instead.
+    (present on both the old and the new cards) instead. Since January 2027
+    the block is a card of its own (``_eneco_sheets.py``), under the
+    ``heading`` it prints, with one formula per register.
     """
-    anchor = FEED_IN_HEADING_RE.search(text)
+    anchor = heading.search(text)
     if not anchor:
         raise ExtractorError("Eneco: feed-in section not found")
     section = text[anchor.end() :]
@@ -138,6 +142,11 @@ def _extract_injection(text: str, contract_id: str) -> InjectionRates:
     # printing its Maandprijs, which is the 0.6.7 mis-credit.
     month_indexed = contract_id != "power_dynamic"
     if formula:
+        # One credit is kept for every register, so a register on another
+        # formula would be credited wrong.
+        registers = {" ".join(m.group(0).split()) for m in formula.re.finditer(section)}
+        if len(registers) > 1:
+            raise ExtractorError("Eneco: the feed-in formula differs by register")
         factor_pdf = to_float(formula.group(1))
         base_pdf_cents = parse_sign(formula.group(2)) * to_float(formula.group(3))
         # PDF formula yields c/kWh (no VAT) from BELPEX in EUR/MWh; spot is

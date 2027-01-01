@@ -212,7 +212,9 @@ def _levy_row(label: str) -> str:
     return rf"{label}(?:(?!{label}).)+?\(€cent/kWh\){_WS}*{_NUM}"
 
 
-def _extract_taxes(text: str, region: str) -> TaxOverlay:
+def _extract_taxes(text: str, region: str, *, sheet: bool = False) -> TaxOverlay:
+    """The tax block. A ``sheet`` is a card of one region (``_eneco_sheets.py``),
+    whose Flemish one prints no Walloon row."""
     # Each run of blanks is read as one, line breaks included: spelt as runs
     # either side of optional line breaks, a run of blank lines was split
     # between the three in every way. The first row starts at 0 whatever its
@@ -248,7 +250,7 @@ def _extract_taxes(text: str, region: str) -> TaxOverlay:
     connection = re.search(
         _levy_row("Aansluitingsvergoeding elektriciteit"), text, re.S
     )
-    if not connection:
+    if not connection and not (sheet and region == REGION_FLANDERS):
         # The Walloon connection fee row is on every Eneco card and is a
         # mandatory all-in component for Walloon customers; unlike the
         # renewables (gated in live_check) nothing else catches it, so a
@@ -287,7 +289,9 @@ def _extract_taxes(text: str, region: str) -> TaxOverlay:
             if wallonia_renewables
             else 0.0
         ),
-        region_connection_fee=to_float(connection.group(1)) / 100.0,
+        region_connection_fee=(
+            to_float(connection.group(1)) / 100.0 if connection else 0.0
+        ),
         energy_fund_eur_per_month=to_float(fund.group(1)) if fund else 0.0,
         vat_rate=0.0,
     )

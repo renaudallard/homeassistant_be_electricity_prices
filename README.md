@@ -1272,8 +1272,8 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   marked only where your export is sold on it, whose price does follow the month.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
-  do not all weight it the same way: Eneco averages the three regional
-  curves, energie.be, Ecofix, Ecopower, Mega, OCTA+, TotalEnergies, Belvus and
+  do not all weight it the same way: Eneco (up to December
+  2026) averages the three regional curves, energie.be, Ecofix, Ecopower, Mega, OCTA+, TotalEnergies, Belvus and
   Frank Energie's Variabel tiers weight every DSO column, Energy Knights (up to
   December 2026), Trevion, EBEM and EnergyVision read the Flemish
   curve alone, and Bolt's variable cards read the Walloon curve in every

@@ -6737,10 +6737,10 @@ def test_a_feed_in_price_fixed_for_the_term_is_gated_both_ways() -> None:
         lc.CHECKS.clear()
 
 
-def test_eneco_s_walloon_fee_is_judged_on_its_flemish_fetch() -> None:
-    """Eneco's card covers every region and is fetched once, as Flemish, so
-    the regional-levy gate never judged its Walloon connection fee as
-    Walloon: a fee read as zero passed."""
+def test_eneco_s_walloon_fee_is_judged_on_its_walloon_fetch() -> None:
+    """Eneco's card was fetched once, as Flemish, so its Walloon connection
+    fee was judged by no rule and a fee read as zero passed. Each region is
+    fetched on its own since its cards are one per region."""
     from unittest.mock import AsyncMock
 
     from custom_components.be_electricity_prices.providers.base import TaxOverlay
@@ -6757,15 +6757,23 @@ def test_eneco_s_walloon_fee_is_judged_on_its_flemish_fetch() -> None:
             )
         )
         eneco = SimpleNamespace(
-            EXTRACTOR=SimpleNamespace(contracts=(SimpleNamespace(id="power_fix"),)),
+            EXTRACTOR=SimpleNamespace(
+                contracts=(
+                    SimpleNamespace(id="power_fix", regions=("flanders", "wallonia")),
+                )
+            ),
             fetch=AsyncMock(return_value=snap),
         )
         lc.CHECKS.clear()
         asyncio.run(lc._check_eneco(None, eneco))  # type: ignore[arg-type]
+        assert [call.args[2] for call in eneco.fetch.await_args_list] == [
+            "flanders",
+            "wallonia",
+        ]
         return {c.label: c.ok for c in lc.CHECKS}
 
     try:
-        label = "eneco/power_fix: Walloon connection fee read"
+        label = "eneco/power_fix/wallonia: Walloon connection fee read"
         assert _labels(0.00075)[label] is True
         assert _labels(0.0)[label] is False
     finally:

@@ -43,7 +43,9 @@ from custom_components.be_electricity_prices.const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
-from custom_components.be_electricity_prices.providers import _eneco_units as eneco_units
+from custom_components.be_electricity_prices.providers import (
+    _eneco_units as eneco_units,
+)
 from custom_components.be_electricity_prices.providers import eneco as eneco_mod
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
@@ -482,8 +484,8 @@ def test_fix_url_does_not_resolve_to_fix_one() -> None:
     listing = (
         "BC_032_012610_NL_ENECO_POWER_FIX_ONE.pdf BC_032_012610_NL_ENECO_POWER_FIX.pdf"
     )
-    fix = eneco_mod._resolve_url(listing, "power_fix")
-    fix_one = eneco_mod._resolve_url(listing, "power_fix_one")
+    fix = eneco_mod._resolve_url(listing, "power_fix", "wallonia")
+    fix_one = eneco_mod._resolve_url(listing, "power_fix_one", "wallonia")
     assert fix is not None and fix.endswith("_POWER_FIX.pdf")
     assert fix_one is not None and fix_one.endswith("_POWER_FIX_ONE.pdf")
 
@@ -1732,7 +1734,7 @@ def _discover_on(listing: str) -> None:
             id="injection lines",
         ),
         pytest.param(
-            lambda text: eneco_mod._resolve_url(text, "power_fix"),
+            lambda text: eneco_mod._resolve_url(text, "power_fix", "wallonia"),
             "http://" * 15_000,
             id="schemes",
         ),

@@ -2,7 +2,9 @@
 
 This document is the maintenance reference for the Eneco extractor
 (`providers/eneco.py`, its network and tax readers in `providers/_eneco_overlays.py`,
-the indices a month settles on in `providers/_eneco_index.py`).
+the indices a month settles on in `providers/_eneco_index.py`, its feed-in reader in
+`providers/_eneco_feed_in.py`, the units it holds a formula to in `providers/_eneco_units.py`,
+the cards of one region in `providers/_eneco_sheets.py`).
 Eneco publishes one VAT-inclusive PDF tariff card per
 electricity contract on its own CDN, with the current URL advertised on a public
 listing page whose issue number rotates monthly. The extractor scrapes that
@@ -29,10 +31,41 @@ Related reading:
 | Extractor id | `eneco` | `eneco.py` |
 | Label | `Eneco` | `eneco.py` |
 | Regions served | Flanders and Wallonia (no Brussels) | `eneco.py`, module docstring `eneco.py` |
-| Publication | one PDF per contract on the Eneco CDN | `eneco.py` |
+| Publication | one PDF per contract on the Eneco CDN; since January 2027 one per region, and one for its feed-in | `eneco.py`, `_eneco_sheets.py` |
 | VAT convention | prices are VAT-inclusive (6 %), so `TaxOverlay.vat_rate = 0.0` | `eneco.py` |
 | Probe | listing scrape returning the resolved PDF URL | `eneco.py` |
 | Archive | per-month issues kept on the CDN, resolved by volume walk | `eneco.py` |
+
+### Cards from January 2027
+
+Each region has its own card, and each card a feed-in card beside it:
+
+| Issue | Card |
+| --- | --- |
+| `112701` | consumption in Flanders |
+| `112701i` | feed-in in Flanders |
+| `212701` | consumption in Wallonia |
+| `212701i` | feed-in in Wallonia |
+
+The first digit, 0 until then, is the region's. `_resolve_url` takes the region's two
+links off the listing and `_archived_card` builds the two names. `require_sheet`
+refuses a card that is not the region's or not the right one of the two, and
+`sheet_injection` a feed-in card of another product or month.
+
+- **The green cost is inside the price**, and no sentence says so. Every product costs
+  1,15 c/kWh more in Wallonia (21,29 against 20,14 on Flex, 1,085 before VAT in its
+  formula), which is the 2,66 the Walloon card prints among its levies less the 1,51
+  December's card printed for Flanders. In Wallonia the 2,66 is taken out of the price
+  and billed beside it (`renewables_signed`). The Flemish card prints no figure, so
+  the price keeps it (`renewables_in_energy`), and a contract signed before pays
+  December's 1,51 beside its own price.
+- **The index is Belpex-AVG-M**, the plain mean of the month's day-ahead prices, for the
+  consumption of Flex and Flex One and for every monthly feed-in credit. A contract
+  signed before keeps its formula on Belpex-RLP-M.
+- The Flemish card prints no Walloon row and the Walloon one no Flemish row. The
+  standing charge is owed by the day, with no minimum.
+
+`tests/test_eneco_2027.py` holds them to the real cards.
 
 `EXTRACTOR.regions()` (the union over its contracts, `base.py`) is
 `{flanders, wallonia}`, and every contract covers both regions (see the contracts table).
@@ -123,7 +156,7 @@ Notes:
 `fetch` (`eneco.py`) validates the contract id, scrapes the listing,
 resolves the live PDF URL, downloads and extracts its text, then delegates to
 `parse_snapshot`. One PDF per contract still covers every region the contract is
-sold in, so `region` never selects the card; it is forwarded into the parse
+sold in up to December 2026, so `region` did not select the card; it is forwarded into the parse
 (`eneco.py`) and reaches the tax overlay alone (`eneco.py`), where it
 gates the Flemish energy fund out of Wallonia (`eneco.py`).
 
@@ -792,6 +825,12 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | `eneco_flex_oct22.pdf` | Power Flex, October 2022 (quarterly Belpex-RLP, a formula per register on different bases, the 0 to 20.000 kWh excise row) |
 | `eneco_flex_mar23.pdf` | Power Flex, March 2023 (the last quarterly card, one formula in every column) |
 | `eneco_flex_apr23.pdf` | Power Flex, April 2023 (the first monthly card, whose footnote names March's Belpex-RLP-M) |
+| `eneco_flex_w_2027-01.pdf`, `eneco_flex_w_inj_2027-01.pdf` | Power Flex in Wallonia, January 2027, and its feed-in card |
+| `eneco_flex_v_2027-01.pdf`, `eneco_flex_v_inj_2027-01.pdf` | the same in Flanders, which prints no green cost |
+| `eneco_fix_one_w_2027-01.pdf`, `eneco_fix_one_w_inj_2027-01.pdf` | Power Fix One in Wallonia, January 2027, its columns headed with the CWaPE bands |
+| `eneco_dyn_v_2027-01.pdf`, `eneco_dyn_v_inj_2027-01.pdf` | Power Dynamic in Flanders, January 2027 |
+| `eneco_flex_2026-12.pypdf74.txt` | Power Flex, December 2026, the last card of both regions, as the card archive stores its text |
+| `discover/eneco_2027-01.html` | the listing of 1 January 2027, four links per product |
 | `eneco_indexatieparameters_elek_2026-11.pdf` | the indexation document of November 2026, January 2024 to October 2026, the fourth quarter not yet listed |
 | `eneco_indexatieparameters_elek_oud_2026-10.pdf` | the older indexation document of October 2026, from January 2023, Belpex-RLP-M from March 2023 |
 | `tests/fixtures/archive_rows_eneco_power_flex_wallonia_2025_02_to_2026_11.json` | the card archive's Walloon Flex rows of February 2025 to November 2026 as held on 23 November 2026 |

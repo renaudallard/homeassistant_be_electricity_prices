@@ -95,6 +95,7 @@ machinery.
 | `tests/test_ecopower.py` | Ecopower extractor |
 | `tests/test_elegant.py` | Elegant extractor |
 | `tests/test_eneco.py` | Eneco extractor |
+| `tests/test_eneco_2027.py` | Eneco's cards from January 2027: one per region with its feed-in card and the green cost in the price |
 | `tests/test_energiebe.py` | energie.be extractor |
 | `tests/test_energy_fund.py` | The non-residential energy fund read from vlaanderen.be (`energy_fund.py`) for a Flemish connection nobody is domiciled at: the parser and its checks, a crafted page read in time linear in its length, the domicile gate and its resolution per delivery year, the store round trip and the daily read with its backoff |
 | `tests/test_energyknights.py` | Energy Knights extractor |

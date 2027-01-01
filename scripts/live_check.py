@@ -1678,19 +1678,21 @@ async def _fetch_with_retry[RetryT](
 
 
 async def _check_eneco(session: aiohttp.ClientSession, eneco: types.ModuleType) -> None:
-    expected_dso_keys = _WALLONIA_DSO_KEYS | _FLUVIUS_KEYS
     # Derive the contracts from the runtime registry so a product added
     # to EXTRACTOR.contracts is validated here without editing this list.
-    for cid in (c.id for c in eneco.EXTRACTOR.contracts):
-        prefix = f"eneco/{cid}"
+    # A region has its own card since January 2027.
+    for cid, region in (
+        (c.id, region)
+        for c in eneco.EXTRACTOR.contracts
+        for region in sorted(c.regions)
+    ):
+        prefix = f"eneco/{cid}/{region}"
         try:
-            # Eneco's PDF carries every region; any one is fine.
-            snap = await _fetch_with_retry(
-                partial(eneco.fetch, session, cid, "flanders")
-            )
+            snap = await _fetch_with_retry(partial(eneco.fetch, session, cid, region))
         except Exception as err:
             _record(f"{prefix}: fetch", False, f"{type(err).__name__}: {err}")
             continue
+        expected_dso_keys = _EXPECTED_DSOS[region]
         _expect(f"{prefix}: publication label", bool(snap.publication_label))
         _expect(
             f"{prefix}: all DSO keys present",
@@ -1702,28 +1704,23 @@ async def _check_eneco(session: aiohttp.ClientSession, eneco: types.ModuleType) 
             snap.taxes.federal_excise > 0,
             detail=str(snap.taxes),
         )
+        # The Flemish card prints no green cost since January 2027, its prices
+        # including it.
         _expect(
-            f"{prefix}: flanders renewables > 0",
-            snap.taxes.flanders_renewables > 0,
+            f"{prefix}: {region} renewables > 0",
+            getattr(snap.taxes, f"{region}_renewables") > 0
+            or (region == "flanders" and snap.taxes.renewables_in_energy),
             detail=str(snap.taxes),
         )
-        _expect(
-            f"{prefix}: wallonia renewables > 0",
-            snap.taxes.wallonia_renewables > 0,
-            detail=str(snap.taxes),
-        )
-        # The Walloon connection fee rides on the same card for the same
-        # reason. The regional-levy gate judges it only on a Walloon card, and
-        # this card is fetched as Flemish, so a fee read as zero passed while
-        # every Walloon household on the card went 2,63 EUR a year short.
         _expect(
             f"{prefix}: Walloon connection fee read",
-            snap.taxes.region_connection_fee > 0
+            region != "wallonia"
+            or snap.taxes.region_connection_fee > 0
             or snap.taxes.region_connection_fee_unavailable,
             detail=str(snap.taxes),
         )
         _validate_snapshot(
-            prefix, cid, snap, region="flanders", require_capacity=_CAPACITY_REQUIRED
+            prefix, cid, snap, region=region, require_capacity=_CAPACITY_REQUIRED
         )
 
 
@@ -3092,12 +3089,14 @@ def _eneco_issue_key(stamp: str) -> int:
     The issue is volume-major (``01`` = first publication of that month,
     ``02``+ a re-issue), so a plain int mis-orders: an April re-issue
     022604 outranks May's first issue 012605, and a genuinely stale April
-    card would pass green.
+    card would pass green. Since January 2027 the first digit is the region,
+    112701 and 212701 being one issue, and left out. A feed-in card's issue
+    ends on an i.
     """
-    issue = stamp.rsplit("_", 1)[-1]
+    issue = stamp.rsplit("_", 1)[-1].removesuffix("i")
     if len(issue) != 6 or not issue.isdigit():
         return _UNREADABLE_STAMP
-    return int(issue[2:6]) * 100 + int(issue[0:2])
+    return int(issue[2:6]) * 100 + int(issue[1])
 
 
 def _month_year_key(stamp: str) -> int:
@@ -5096,7 +5095,11 @@ async def _check_card_freshness(
         pattern = r"BC_([\w.-]+?)_NL_ENECO_POWER_"
 
         async def _eneco_served(html: str) -> list[str | None]:
-            urls = [eneco._resolve_url(html, cid) for cid in eneco._CONTRACT_SLUGS]
+            urls = [
+                eneco._resolve_url(html, cid, region)
+                for cid in eneco._CONTRACT_SLUGS
+                for region in sorted(eneco._ENECO_REGIONS)
+            ]
             return _stamps_from(pattern, *urls)
 
         await _freshness_row(
@@ -5533,7 +5536,8 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
 _INJECTION_SHAPE: dict[str, str] = {
     # For solar homes whose meter runs backwards: the card prints no feed-in.
     "frank_variable_analoog_injectie": "none",
-    # Eneco Power Fix and Flex index their credit on Belpex-injectie, the
+    # Eneco Power Fix and Flex index their credit on Belpex-injectie,
+    # Belpex-AVG-M since January 2027, the
     # plain arithmetic monthly mean, and print the LAST KNOWN value of it as
     # an estimate. Both the coefficients and the flag have to survive: the
     # printed figure alone is the previous month's rate.

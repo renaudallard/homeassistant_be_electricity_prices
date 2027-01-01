@@ -35,12 +35,17 @@ on the CDN, so we always resolve the live URL from the public listing
 page instead of hardcoding it. The PDFs include the publication month
 ("Tariefkaart mei 2026"); all prices are VAT-inclusive (6 %).
 
+Since January 2027 each region has an issue of its own, ``112701`` in Flanders
+and ``212701`` in Wallonia, and its feed-in price a card beside it, ``112701i``
+(``_eneco_sheets.py``).
+
 Eneco serves Flanders and Wallonia only (no Brussels).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date
 
@@ -58,6 +63,14 @@ from ._eneco_index import (
     published_quarters,
 )
 from ._eneco_overlays import _AREAS, _NUM, _extract_dsos, _extract_taxes
+from ._eneco_sheets import (
+    REGION_DIGITS,
+    SHEETS_FROM,
+    is_sheet,
+    require_sheet,
+    sheet_areas,
+    sheet_injection,
+)
 from ._eneco_units import (
     _BULLET,
     _DYNAMIC_UNITS,
@@ -70,6 +83,7 @@ from ._eneco_units import (
     _ROW_START,
     _unit_mismatch,
 )
+from ._included import without_included
 from ._links import on_hosts
 from ._parse import (
     LINE_BREAK,
@@ -107,6 +121,7 @@ from .base import (
     MinimumFee,
     SupplierExtractor,
     SupplierSnapshot,
+    TaxOverlay,
     no_card_listed,
 )
 
@@ -146,7 +161,7 @@ async def fetch(
     if contract_id not in _CONTRACT_SLUGS:
         raise ExtractorError(f"unknown Eneco contract {contract_id!r}")
     listing = await _fetch_listing(session)
-    url = _resolve_url(listing, contract_id)
+    url = _resolve_url(listing, contract_id, region)
     if url is None and contract_id in _WITHDRAWN:
         # Off the listing since it was withdrawn: this month's first issue by
         # name, the last card until its month ends, then the CDN's 404, which
@@ -159,13 +174,25 @@ async def fetch(
         raise no_card_listed(
             _LISTING_URL,
             f"Eneco listing page did not advertise a PDF for {contract_id!r}",
-            any(_resolve_url(listing, other) for other in _CONTRACT_SLUGS),
+            any(_resolve_url(listing, other, region) for other in _CONTRACT_SLUGS),
         )
+    feed_in_url = _resolve_url(listing, contract_id, region, feed_in=True)
     text = await fetch_pdf_text(session, url)
-    snap = parse_snapshot(text, contract_id, url, region)
+    # A card of both regions carries its feed-in page itself.
+    feed_in = (
+        await fetch_pdf_text(session, feed_in_url)
+        if feed_in_url is not None and is_sheet(text)
+        else None
+    )
+    snap = parse_snapshot(text, contract_id, url, region, feed_in)
     # Here and not in the reader: a past month's card keeps a short table.
-    require_every_area("Eneco", snap, _AREAS)
+    require_every_area("Eneco", snap, _card_areas(text, region))
     return snap
+
+
+def _card_areas(text: str, region: str) -> Iterable[str]:
+    """The network areas the card prints."""
+    return sheet_areas(region) if is_sheet(text) else _AREAS
 
 
 async def fetch_for_month(
@@ -181,7 +208,9 @@ async def fetch_for_month(
     issue number for that month: ``01`` for the first publication,
     ``02`` and higher for re-issues. Most months only ever have ``01``
     so that's tried first; on 404 or validity-mismatch we walk a
-    small range of higher volumes before giving up. Returns ``None``
+    small range of higher volumes before giving up. Since January 2027 the
+    first digit is the region's instead, ``11`` in Flanders and ``21`` in
+    Wallonia. Returns ``None``
     when no volume in the range parses to a snapshot whose validity
     covers the requested month.
     """
@@ -191,8 +220,8 @@ async def fetch_for_month(
     found = await _archived_card(session, slug, contract_id, region, year_month)
     if found is None:
         return None
-    snap, _text = found
-    if running_month_short_of_an_area(snap.dsos, _AREAS, year_month):
+    snap, text = found
+    if running_month_short_of_an_area(snap.dsos, _card_areas(text, region), year_month):
         return None
     return await _settle_on_published_index(
         session, slug, contract_id, region, snap, year_month
@@ -208,9 +237,12 @@ async def _archived_card(
 ) -> tuple[SupplierSnapshot, str] | None:
     """The validated card for ``year_month`` and its text, or ``None``."""
     yymm = f"{year_month.year % 100:02d}{year_month.month:02d}"
-    for volume in ("01", "02", "03", "04", "05"):
-        issue = f"{volume}{yymm}"
-        url = f"{_BASE_URL}/BC_032_{issue}_NL_ENECO_POWER_{slug}.pdf"
+    sheets = year_month >= SHEETS_FROM
+    digit = REGION_DIGITS[region] if sheets else "0"
+    for volume in range(1, 6):
+        issue = f"{_BASE_URL}/BC_032_{digit}{volume}{yymm}"
+        name = f"_NL_ENECO_POWER_{slug}.pdf"
+        url = issue + name
         # HEAD-probe first so a missing volume returns inside the
         # 10s probe budget instead of waiting on the 30s GET timeout
         # for each candidate; missing-month worst-case latency drops
@@ -220,6 +252,9 @@ async def _archived_card(
         try:
             await head_or_raise(session, url)
             text = await fetch_pdf_text(session, url)
+            feed_in = (
+                await fetch_pdf_text(session, f"{issue}i{name}") if sheets else None
+            )
         except ExtractorError as err:
             # A timeout, a reset or a 5xx says nothing about the volume:
             # raise, so the month cache retries the month instead of
@@ -228,7 +263,7 @@ async def _archived_card(
                 raise
             continue
         try:
-            snap = parse_snapshot(text, contract_id, url, region)
+            snap = parse_snapshot(text, contract_id, url, region, feed_in)
         except ExtractorError:
             continue
         result = archive_validity_check(snap, text, year_month, month_names=NL_MONTHS)
@@ -327,14 +362,15 @@ async def _settle_on_published_index(
 async def probe(
     session: aiohttp.ClientSession,
     contract_id: str,
-    region: str,  # Eneco's listing is region-agnostic.
+    region: str,
 ) -> str | None:
     """Cheap freshness probe: the current PDF URL for ``contract_id``.
 
     Eneco's listing returns a per-request ETag (``Cache-Control: no-store``)
     so a header-only probe is unusable. The cheapest reliable probe is
     therefore "scrape the listing and return the resolved URL" - the
-    issue number rotates monthly so the URL is the freshness signal.
+    issue number rotates monthly so the URL is the freshness signal, with the
+    feed-in card's beside it where there is one.
     """
     if contract_id not in _CONTRACT_SLUGS:
         return None
@@ -342,7 +378,9 @@ async def probe(
         listing = await _fetch_listing(session)
     except ExtractorError:
         return None
-    return _resolve_url(listing, contract_id)
+    url = _resolve_url(listing, contract_id, region)
+    feed_in_url = _resolve_url(listing, contract_id, region, feed_in=True)
+    return url if url is None or feed_in_url is None else f"{url} {feed_in_url}"
 
 
 async def discover(session: aiohttp.ClientSession) -> set[str]:
@@ -388,8 +426,11 @@ _LINK_TOKEN_RE = re.compile(r"[^\s\"'<>]+")
 _SCHEME_RE = re.compile(r"https?://")
 
 
-def _resolve_url(listing_html: str, contract_id: str) -> str | None:
-    """Pick the live PDF URL for ``contract_id`` out of the listing page.
+def _resolve_url(
+    listing_html: str, contract_id: str, region: str, *, feed_in: bool = False
+) -> str | None:
+    """Pick the live PDF URL for ``contract_id`` in ``region`` out of the
+    listing page, or that of its feed-in card.
 
     The page may carry either bare filenames (``BC_..._POWER_FLEX.pdf``)
     or full hrefs; we accept both and reconstruct the absolute URL when
@@ -403,7 +444,13 @@ def _resolve_url(listing_html: str, contract_id: str) -> str | None:
     slug = _CONTRACT_SLUGS.get(contract_id)
     if slug is None:
         return None
-    name = re.compile(rf"/BC_[\d_]+_NL_ENECO_POWER_{slug}\.pdf")
+    # A name of no issue read here is taken for a card of both regions. Its
+    # feed-in card is named by none.
+    other = "2" if region == REGION_FLANDERS else "1"
+    file = (
+        rf"BC_\d+_(?!{other})[\d_]+{'i' if feed_in else ''}_NL_ENECO_POWER_{slug}\.pdf"
+    )
+    name = re.compile(rf"/{file}")
     for token in _LINK_TOKEN_RE.finditer(listing_html):
         scheme = _SCHEME_RE.search(listing_html, token.start(), token.end())
         if scheme is None:
@@ -414,7 +461,7 @@ def _resolve_url(listing_html: str, contract_id: str) -> str | None:
         url = on_hosts(listing_html[scheme.start() : found.end()], _CARD_HOSTS)
         if url is not None:
             return url
-    bare = re.search(rf"BC_[\d_]+_NL_ENECO_POWER_{slug}\.pdf", listing_html)
+    bare = re.search(file, listing_html)
     if bare:
         return f"{_BASE_URL}/{bare.group(0)}"
     return None
@@ -430,16 +477,24 @@ _IMPACT_PAIR_RE = re.compile(r"ECO\W+uren\s+overeenkomen\s+met\s+de\s+nachturen"
 
 
 def parse_snapshot(
-    text: str, contract_id: str, source_url: str, region: str
+    text: str,
+    contract_id: str,
+    source_url: str,
+    region: str,
+    feed_in: str | None = None,
 ) -> SupplierSnapshot:
     """Parse already-extracted PDF text. Exposed for unit tests.
 
-    ``region`` reaches the tax overlay only: one card serves both regions and
-    the Flemish energy fund is the single row on it a Walloon customer does
-    not pay.
+    Up to December 2026 ``region`` reaches the tax overlay only: one card serves
+    both regions and the Flemish energy fund is the single row on it a Walloon
+    customer does not pay. Since, each region has its card, whose feed-in card's
+    text is ``feed_in``.
     """
     if contract_id not in _CONTRACT_SLUGS:
         raise ExtractorError(f"unknown Eneco contract {contract_id!r}")
+    sheet = is_sheet(text)
+    if sheet:
+        require_sheet(text, region, feed_in=False)
     energy = _extract_energy(text, contract_id)
     if _IMPACT_PAIR_RE.search(text) and isinstance(energy, (FixedRates, VariableRates)):
         energy = replace(energy, day_night_under_impact=True)
@@ -450,21 +505,53 @@ def parse_snapshot(
         energy,
         grossed=not isinstance(energy, DynamicRates),
     )
+    taxes = replace(
+        _extract_taxes(text, region, sheet=sheet),
+        card_vat_rate=card_vat,
+        assumed_vat_rate=assumed_vat,
+    )
+    if sheet:
+        energy, taxes = _green_cost_apart(energy, taxes, region)
     return SupplierSnapshot(
         supplier="eneco",
         contract=contract_id,
         energy=energy,
         dsos=_extract_dsos(text, quarter_hourly=isinstance(energy, DynamicRates)),
-        taxes=replace(
-            _extract_taxes(text, region),
-            card_vat_rate=card_vat,
-            assumed_vat_rate=assumed_vat,
-        ),
+        taxes=taxes,
         source_url=source_url,
         publication_label=_extract_publication_month(text),
         valid_until=parse_valid_until(text),
-        injection=_extract_injection(text, contract_id),
+        injection=(
+            sheet_injection(text, feed_in, contract_id, region)
+            if sheet
+            else _extract_injection(text, contract_id)
+        ),
         minimum_fee=_minimum_fee(text, energy),
+    )
+
+
+def _green_cost_apart(
+    energy: EnergyRates, taxes: TaxOverlay, region: str
+) -> tuple[EnergyRates, TaxOverlay]:
+    """The prices of a card of one region without the green energy cost they
+    include (``_eneco_sheets.py``), and the taxes that bill it beside them.
+
+    A contract signed on the card keeps the figure it was priced with. The
+    Flemish card prints none, so there the cost stays in the prices, and a
+    contract signed before pays December's.
+    """
+    green = (
+        taxes.flanders_renewables
+        if region == REGION_FLANDERS
+        else taxes.wallonia_renewables
+    )
+    if not green:
+        if region == REGION_WALLONIA:
+            raise ExtractorError("Eneco: the Walloon card prints no green cost")
+        return energy, replace(taxes, renewables_in_energy=True)
+    return (
+        without_included(energy, green, green),
+        replace(taxes, renewables_signed=True),
     )
 
 
@@ -505,8 +592,14 @@ def _extract_energy(text: str, contract_id: str) -> EnergyRates:
 def _extract_fixed(text: str) -> FixedRates:
     # The blanks after the header are one run: as two runs with the line
     # breaks between them, a run of blank lines was split between the three in
-    # every way before the row failed.
-    pattern = re.compile(r"DAG\s+NACHT\s*" + _FIGURE * 4 + _NUM, re.S)
+    # every way before the row failed. The Walloon card heads the two columns
+    # with the CWaPE bands they bill as well, since January 2027.
+    pattern = re.compile(
+        r"DAG\s+(?:MEDIUM,\s*PIC\s*\(\*\)\s+)?NACHT\s*(?:ECO\s*\(\*\)\s*)?"
+        + _FIGURE * 4
+        + _NUM,
+        re.S,
+    )
     match = pattern.search(text)
     if not match:
         raise ExtractorError("could not parse Eneco fixed energy block")
@@ -605,7 +698,9 @@ def _extract_variable(text: str) -> VariableRates:
         formula_factor=f_factor,
         formula_base=f_base,
         month_indexed=f_factor is not None,
-        rlp_indexed=f_factor is not None,
+        # Belpex-AVG-M, since January 2027, is the plain mean.
+        rlp_indexed=formula_match is not None
+        and "BELPEX-AVG-M" not in formula_match.group(0),
     )
 
 

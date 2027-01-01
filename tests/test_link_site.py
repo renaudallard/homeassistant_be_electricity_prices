@@ -207,8 +207,11 @@ def test_an_eneco_card_off_its_host_is_not_followed(host: str) -> None:
     name = "BC_032_012611_NL_ENECO_POWER_FLEX.pdf"
     real = f"https://cdn.eneco.be/downloads/nl/general/tk/{name}"
     crafted = f'<a href="{host.format("cdn.eneco.be")}/tk/{name}">x</a>'
-    assert eneco._resolve_url(crafted + f'<a href="{real}">', "power_flex") == real
-    assert eneco._resolve_url(crafted, "power_flex") == real
+    assert (
+        eneco._resolve_url(crafted + f'<a href="{real}">', "power_flex", "wallonia")
+        == real
+    )
+    assert eneco._resolve_url(crafted, "power_flex", "wallonia") == real
 
 
 @pytest.mark.parametrize("host", _OFF_HOST)

@@ -40,10 +40,11 @@ URLs, the fetch and ``parse_snapshot``, which calls into these.
 from __future__ import annotations
 
 import re
-from dataclasses import fields, replace
+from dataclasses import replace
 from datetime import date
 from statistics import median
 
+from ._included import without_included
 from ._parse import LINE_BREAK, SIGN_CHARS, parse_sign, to_float
 from ._pdf import vat_multiplier
 from ._rates import (
@@ -450,30 +451,6 @@ def _with_month_formula(
     )
 
 
-# The per-kWh fields of an energy leg that carry the contribution when a card
-# folds it in: every printed rate, and every formula's base, the dynamic one
-# included. A factor scales the index and carries none of it.
-_RENEWABLES_CARRIERS = frozenset(
-    {
-        "single",
-        "current",
-        "peak",
-        "offpeak",
-        "exclusive_night",
-        "transition",
-    }
-)
-_FORMULA_CARRIERS = frozenset(
-    {
-        "base",
-        "formula_base",
-        "formula_base_peak",
-        "formula_base_offpeak",
-        "formula_base_exclusive_night",
-        "formula_base_transition",
-    }
-)
-
 # How far apart, in EUR/kWh of index, the columns of one card solve. A card
 # read the right way agrees to within 1,25 EUR/MWh on every TotalEnergies card
 # of 1 October 2026, the figures being rounded to a hundredth of a cent; read
@@ -563,19 +540,12 @@ def _without_renewables(
     """
     month = label_month_end(label)
     taxed = month is None or month >= _CONTRIBUTION_TAXED_FROM
-    rates = dict.fromkeys(_RENEWABLES_CARRIERS, included)
+    in_bases = 0.0
     if not isinstance(energy, VariableRates) or _formulas_hold_contribution(
         energy, included
     ):
-        rates |= dict.fromkeys(_FORMULA_CARRIERS, included if taxed else included * vat)
-    return replace(
-        energy,
-        **{
-            f.name: getattr(energy, f.name) - rates[f.name]
-            for f in fields(energy)
-            if f.name in rates and getattr(energy, f.name) is not None
-        },
-    )
+        in_bases = included if taxed else included * vat
+    return without_included(energy, included, in_bases)
 
 
 def _extract_yearly_fee(text: str, columns: int = 4) -> float:

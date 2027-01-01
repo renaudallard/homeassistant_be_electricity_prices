@@ -199,6 +199,7 @@ relative to that package directory.
 | `providers/_markup.py` | The text of a fetched HTML page with its tags taken out (`strip_tags`), in one pass, so that a page of stray `<` costs its length. |
 | `providers/_links.py` | Where a card link read off a supplier's page or API answer may lead: on the page's own site (`on_page_site`) or on the hosts the supplier's cards sit on (`on_hosts`). |
 | `providers/_parse.py` | Reading a figure off a line of that text: the number formats Belgian cards print in, the sign words, the DSO table columns and the regional tax overlay. |
+| `providers/_included.py` | Taking a cost a card's prices include back out of every rate and formula (`without_included`): the green energy cost of Eneco's cards from January 2027 and of TotalEnergies' cards that fold it in. |
 | `providers/_validity.py` | Which month a card is for and until when it is good: the validity sentences, the month-name headings and the archive's date check. |
 
 In addition, twenty-three supplier modules that read a published card live under `providers/`, each exposing a top-level
@@ -230,11 +231,14 @@ sheets in `_luminus_sheets.py`, Bolt its reader of the cards printed on sheets, 
 January 2027, in `_bolt_sheets.py`, Frank its variable cards in `_frank_variable.py` and
 the green costs its cards print in `_frank_green.py`, EBEM its cards from January
 2027 in `_ebem_sheets.py`, Energy Knights the formulas and the feed-in of its own in
-`_energyknights_sheets.py`, and TotalEnergies its professional cards in `_totalenergies_pro.py`. Cociter has
+`_energyknights_sheets.py`, Eneco its cards of one region, from January 2027, in
+`_eneco_sheets.py`, and TotalEnergies its professional cards in `_totalenergies_pro.py`. Cociter has
 `_cociter_settle.py`, which reads the BELIX its next card prints for a closed
 month (`_settle.py` settles the month on it), and `_cociter_rows.py`, the
 per-meter rows its card readers call: the indicative rate, the BELIX formula and
-the price ceiling. Belvus has `_belvus_older.py`, which reads its cards of
+the price ceiling. Eneco has `_eneco_feed_in.py`, its feed-in reader,
+`_eneco_units.py`, the units and footnotes it holds a formula to, and
+`_eneco_index.py`, the indices a closed month settles on. Belvus has `_belvus_older.py`, which reads its cards of
 January to August 2026 in the older layout into the shapes `belvus.py` reads
 its later ones into, and energie.be has `_energiebe_row.py`, which reads the
 price row of its cards from November 2026 by the heads above its values. The
