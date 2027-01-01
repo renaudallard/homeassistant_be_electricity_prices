@@ -335,7 +335,7 @@ answer either, which the notice `direct_debit_unanswered` says and the compariso
 Schema `_green_option_schema` (`flow_schemas.py`), one box, gated on `offers_green_option`
 (`providers/__init__.py`) reading `Contract.green_option`, set on Engie's two Dynamic
 contracts and its pro Direct Online, and on Dots' two. Engie's cards print the option per
-kWh beside the consumption formula or rates, "Option énergie verte", and Dots' in a footnote, "Optie Dynamic Green"; each reader
+kWh beside the consumption formula or rates, "Option énergie verte", and Dots' in a footnote, "Optie Dynamic Green", "Afname groen" since January 2027; each reader
 takes it into `SupplierSnapshot.green_option_eur_per_kwh` on the card's own basis. Its own step, after `direct_debit`, for the same reasons.
 
 `resolve_green_option` (`providers/_green_option.py`) adds the figure to the dynamic leg's

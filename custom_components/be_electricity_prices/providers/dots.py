@@ -57,10 +57,11 @@ are 100 and 29 before it. The second page reads only word-aligned: the plain
 reading detaches whole rows of its network table and levies from their
 labels.
 
-The Dynamic Green option, guarantees of origin bought on top of the energy
-price, is read off the footnote both cards print for it ("Indien de klant
-kiest voor Dynamic Green is er een meerkost van c€0,419/kWh"), as printed
-with the VAT the card states, and billed only to a household that took it.
+The green option, guarantees of origin bought on top of the energy price, is
+read off the footnote both cards print for it ("Indien de klant kiest voor
+Dynamic Green is er een meerkost van c€0,419/kWh", 'afname groen' since January
+2027), as printed with the VAT the card states, and billed only to a household
+that took it.
 
 Not modelled: Insights' P1 dongle (€49,99 once), the Energiedelen fee (12,1 €
 a month, only for energy sharing) and the Connecting the Dots referral credit.
@@ -197,8 +198,8 @@ _FUND_RE = re.compile(r"^Standaard tarief[ \t]+(\d+,\d+)[ \t]*€/maand", re.MUL
 _GSC_RE = re.compile(r"Kosten groene stroom[ \t]+c€[ \t]*(\d+,\d+)[ \t]*/kWh")
 _WKK_RE = re.compile(r"Kosten WKK[ \t]+c€[ \t]*(\d+,\d+)[ \t]*/kWh")
 _GREEN_RE = re.compile(
-    r"kiest[ \t]+voor[ \t]+Dynamic[ \t]+Green[ \t]+is[ \t]+er[ \t]+een[ \t]+"
-    r"meerkost[ \t]+van[ \t]+c€[ \t]*(\d+,\d+)[ \t]*/kWh"
+    r"kiest[ \t]+voor[ \t]+(?:Dynamic[ \t]+Green|'afname[ \t]+groen')[ \t]+"
+    r"is[ \t]+er[ \t]+een[ \t]+meerkost[ \t]+van[ \t]+c€[ \t]*(\d+,\d+)[ \t]*/kWh"
 )
 # The page's rotated "Vlaanderen", which the reading spells backwards in front
 # of the network row it sits level with.

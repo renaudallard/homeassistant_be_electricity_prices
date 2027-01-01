@@ -104,7 +104,7 @@
           "green_option": "J'ai choisi l'option énergie verte"
         },
         "data_description": {
-          "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et Direct Online (pro), et « Optie Dynamic Green » sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
+          "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et Direct Online (pro), et « Optie Dynamic Green » (« Afname groen » depuis janvier 2027) sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
         }
       },
       "domicile": {
@@ -544,7 +544,7 @@
           "green_option": "J'ai choisi l'option énergie verte"
         },
         "data_description": {
-          "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et Direct Online (pro), et « Optie Dynamic Green » sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
+          "green_option": "Affiché uniquement lorsque la carte tarifaire facture l'option : « Option énergie verte » sur Engie Dynamic et Direct Online (pro), et « Optie Dynamic Green » (« Afname groen » depuis janvier 2027) sur Dots Dynamic et Dynamic Insights. Son prix par kWh est lu sur la carte de chaque mois et ajouté au prix de l'énergie de chaque kWh prélevé ; le prix de l'injection ne change pas."
         }
       },
       "domicile": {

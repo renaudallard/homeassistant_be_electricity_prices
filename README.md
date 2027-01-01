@@ -785,9 +785,8 @@ dropped rather than billed on the new card.
    the energy price: Engie's 100% Belgian green electricity, on its
    residential and pro Dynamic cards alike (1,060 c€/kWh with VAT, 1,000
    without on the pro card, since January 2024) and on the pro Direct Online
-   card (1,000 without VAT), and Dots' Dynamic Green on
-   Dots Dynamic and Dynamic Insights (0,419 c€/kWh with VAT on the November
-   2026 cards). The integration reads the price off each month's card and
+   card (1,000 without VAT), and Dots' Dynamic Green, "Afname groen" since
+   January 2027, on Dots Dynamic and Dynamic Insights (0,419 c€/kWh with VAT). The integration reads the price off each month's card and
    adds it to the energy price of every kWh you take from the grid; the
    feed-in price does not change. Unticked, the card's price without the
    option is billed, as before the question existed. Like the direct debit
