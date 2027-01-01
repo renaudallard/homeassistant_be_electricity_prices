@@ -894,8 +894,8 @@ def next_card_not_out(
     card of the quarter after, which an entry with a day-ahead source then
     bills on its months' own indices instead (``month_registers``).
 
-    A supplier settling a month in place reads the next card off its live
-    address (``SupplierExtractor.settle_month``), a download and a parse on
+    A supplier settling a month in place, all but Elegant, reads the next
+    card off its live address (``SupplierExtractor.settle_month``), a download and a parse on
     every provisional re-ask: 10 to 13 s of CPU on a Raspberry Pi for
     TotalEnergies' layout read and about 38 s for a Bolt variable card,
     reachable inside setup through the cohort lookup. The card the

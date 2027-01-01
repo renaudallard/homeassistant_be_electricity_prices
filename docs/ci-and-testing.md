@@ -1810,7 +1810,7 @@ index, and the supplier settles the month on the card after it. At a supplier fl
 (`_awaits_settlement`, counted as `settled` in the summary); while the answer is still
 provisional or None the live row stays. The live walk never writes a card back over a closed
 month already filed under `archive`, which keeps a supplier still serving last month's card on
-the 1st from undoing the settlement. A supplier with `settle_month` (Luminus, TotalEnergies, Bolt, the social tariff) is the exception
+the 1st from undoing the settlement. A supplier with `settle_month` (Luminus, TotalEnergies, Bolt, Elegant, the social tariff) is the exception
 to the replacement: every row of its, live or archive, is settled in place (`_settle_held`), the
 row keeping its sources, capture day and every field but the re-priced month-indexed rates. The
 backfill runs before the replay of the same run, so while `parser.txt` is stale such a row is

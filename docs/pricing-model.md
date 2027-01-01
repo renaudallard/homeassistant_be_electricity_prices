@@ -553,11 +553,12 @@ rather than as a spread; their feed-in formula, on the same index, is
 `month_indexed` for want of a quarter flag on a feed-in leg, and settles with
 the energy. See [providers/luminus.md](providers/luminus.md).
 
-Luminus, TotalEnergies, Bolt and the social tariff settle a closed month IN PLACE rather than through
+Luminus, TotalEnergies, Bolt, Elegant and the social tariff settle a closed month IN PLACE rather than through
 `fetch_for_month` (`settle_month`, `providers/_settle.py`). The card held for the month, the card
 archive's row or the supplier's own answer, keeps every field, and only its
 month-indexed energy and feed-in legs are re-priced at the index the next card
-gives for the month, with `index_realised` recorded. Luminus's next card names
+gives for the month, with `index_realised` recorded. Elegant publishes it apart from the cards, and its archive can
+serve an older issue of a card than the one held. Luminus's next card names
 it ("Belpex = 156,41 EUR/MWh (valeur de l'indice de septembre 2026)"), and
 replacing the card instead would lose the new-customer campaign the archive
 strips. TotalEnergies names neither index, so its next card's printed rates are
@@ -702,7 +703,7 @@ to name the month with both indices, but since November 2026 its tariff
 archive's copies name an older month, so `elegant.fetch_for_month` settles both
 legs on the series Elegant publishes on its own site (EPEXDAMREK and
 EPEXDAMSPP, one row per month), the credit alone on Zeker & Vast and Budget Fix,
-and both legs of the cards of January 2027 on EPEXDAMREK
+and both legs of the cards on sale since January 2027 on EPEXDAMREK
 (`docs/providers/elegant.md`).
 The mean it replaces is not the same number for these two. It weights each
 hour's MEAN price by that hour's solar share, while both of their indices weight

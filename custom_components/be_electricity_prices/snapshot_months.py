@@ -617,14 +617,15 @@ async def month_card(
     the first year-to-date fill of a Frank or Bolt entry minutes on a
     Raspberry Pi. The supplier's own archive (``fetch_for_month``) answers
     for what the project's archive does not hold: the running month, a
-    month before its horizon, a row it cannot serve. Mega and Luminus refuse
-    the running month, whose archived edition can lag behind a corrected live
-    card, so that month falls to the current snapshot. It is also asked over a
+    month before its horizon, a row it cannot serve. Mega, Luminus and
+    Elegant refuse the running month, whose archived edition can lag behind a
+    corrected live card, so that month falls to the current snapshot. It is
+    also asked over a
     row the archive caught live on a card indexed on its own month, which
     holds the estimate the card printed rather than what the month settled
     at, or that the archive could not re-read and never settled
     (``_awaits_settlement``); a supplier that settles in place (``settle_month``,
-    Luminus, TotalEnergies, Bolt, the social tariff) re-prices the row it holds
+    Luminus, TotalEnergies, Bolt, Elegant, the social tariff) re-prices the row it holds
     instead, whichever tier gave it, unless the live card held is older
     (``next_card_not_out``). None when neither has the month: the current card
     is then the proxy, and it is the running month's card by definition, so

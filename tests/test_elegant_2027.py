@@ -7,18 +7,28 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.core import HomeAssistant
 
+from custom_components.be_electricity_prices import snapshot_months
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS, REGION_FLANDERS
 from custom_components.be_electricity_prices.providers import _elegant_2027, elegant
 from custom_components.be_electricity_prices.providers._rates import (
     FixedRates,
     VariableRates,
 )
+from custom_components.be_electricity_prices.providers._settle import settled_energy
 from custom_components.be_electricity_prices.providers.base import ExtractorError
+from custom_components.be_electricity_prices.snapshot_months import (
+    ArchivedCard,
+    month_row,
+)
+from custom_components.be_electricity_prices.snapshot_store import _monthly_snapshots
 from tests import fixture_text, make_text_session
 
 _FLEX = "elegant_budget_flex"
@@ -127,21 +137,6 @@ def test_the_archive_copy_credits_on_the_solar_index() -> None:
     assert injection.current == pytest.approx(0.0809)
     assert (injection.factor, injection.base) == pytest.approx((0.45, -0.01))
     assert injection.spp_indexed and not injection.month_indexed
-    assert elegant.published_indices(_archived()) == (
-        date(2026, 12, 1),
-        pytest.approx(0.18341),
-        pytest.approx(0.2019),
-    )
-
-
-def test_the_indices_each_card_names() -> None:
-    december = date(2026, 12, 1)
-    rek = pytest.approx(0.18341)
-    assert elegant.published_indices(_card(_FLEX)) == (december, rek, rek)
-    assert elegant.published_indices(_card(_FIX)) == (december, None, rek)
-    first, rest = _card(_FLEX).split("van december 2026", 1)
-    apart = f"{first}van november 2026{rest}"
-    assert elegant.published_indices(apart) is None
 
 
 @pytest.mark.parametrize(
@@ -201,24 +196,9 @@ _REK = _rates(m2026_12=183.408172, m2027_01=100.0)
 _SPP = _rates(m2026_12=201.9015237, m2027_01=80.0)
 
 
-@pytest.mark.parametrize(
-    ("contract", "text", "credited", "asked_for"),
-    [
-        (_FLEX, lambda: _card(_FLEX), 0.1, [7, 7]),
-        (_FIX, lambda: _card(_FIX), 0.1, [7]),
-        (_FLEX, _archived, 0.08, [7, 13]),
-    ],
-)
-async def test_a_closed_month_settles_each_leg_on_its_index(
-    monkeypatch: pytest.MonkeyPatch,
-    freezer: Any,
-    contract: str,
-    text: Callable[[], str],
-    credited: float,
-    asked_for: list[int],
-) -> None:
-    freezer.move_to("2027-02-02 12:00:00+01:00")
-    key = elegant._CONTRACTS_BY_ID[contract].key
+def _serve(monkeypatch: pytest.MonkeyPatch, key: str, text: str) -> list[int]:
+    """Serve ``text`` as the archive's card of product ``key``, and the two
+    series; returns the ids of the series asked for."""
     asked: list[int] = []
 
     async def answer(_session: Any, url: str, *, params: dict[str, str]) -> str:
@@ -233,10 +213,31 @@ async def test_a_closed_month_settles_each_leg_on_its_index(
         return {7: _REK, 13: _SPP}[query["exchangeId"]]
 
     async def render(_session: Any, _url: str) -> str:
-        return text()
+        return text
 
     monkeypatch.setattr(elegant, "fetch_text", answer)
     monkeypatch.setattr(elegant, "fetch_pdf_text_layout", render)
+    return asked
+
+
+@pytest.mark.parametrize(
+    ("contract", "text", "credited", "asked_for"),
+    [
+        (_FLEX, lambda: _card(_FLEX), 0.1, [7]),
+        (_FIX, lambda: _card(_FIX), 0.1, [7]),
+        (_FLEX, _archived, 0.08, [7, 13]),
+    ],
+)
+async def test_a_closed_month_settles_each_leg_on_its_index(
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: Any,
+    contract: str,
+    text: Callable[[], str],
+    credited: float,
+    asked_for: list[int],
+) -> None:
+    freezer.move_to("2027-02-02 12:00:00+01:00")
+    asked = _serve(monkeypatch, elegant._CONTRACTS_BY_ID[contract].key, text())
     snap = await elegant.fetch_for_month(
         make_text_session(""), contract, REGION_FLANDERS, date(2027, 1, 1)
     )
@@ -249,6 +250,59 @@ async def test_a_closed_month_settles_each_leg_on_its_index(
     assert injection is not None
     assert injection.index_realised == pytest.approx(credited)
     assert injection.current == pytest.approx(0.45 * credited - 0.01)
+
+
+async def test_a_card_held_live_is_not_replaced_by_the_archives_older_issue(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """The card on sale credits on EPEXDAMREK and the archive's copy on
+    EPEXDAMSPP. January closed, the card the card archive caught live keeps
+    its index and settles on January's value of it."""
+    freezer.move_to("2027-02-02 12:00:00+01:00")
+    _serve(monkeypatch, "BudgetFlexElectricity", _archived())
+    live = elegant.parse_snapshot(_FLEX, _card(_FLEX))
+
+    caught = AsyncMock(
+        return_value=ArchivedCard(snapshot=live, read_by_ocr=False, captured_live=True)
+    )
+    _monthly_snapshots(hass).clear()
+    monkeypatch.setattr(snapshot_months, "_archived_card_from_github", caught)
+    snap = await month_row(
+        hass,
+        make_text_session(""),
+        elegant.EXTRACTOR,
+        _FLEX,
+        REGION_FLANDERS,
+        date(2027, 1, 1),
+    )
+    assert snap is not None and not snap.provisional
+    assert isinstance(snap.energy, VariableRates)
+    assert snap.energy.index_realised == pytest.approx(0.1)
+    injection = snap.injection
+    assert injection is not None and injection.month_indexed
+    assert injection.index_realised == pytest.approx(0.1)
+    assert injection.current == pytest.approx(0.45 * 0.1 - 0.01)
+
+
+async def test_a_leg_already_settled_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """Its rates are no longer the printed ones, so no value of the series
+    would give them back, and the month would be asked for without end."""
+    freezer.move_to("2027-02-02 12:00:00+01:00")
+    _serve(monkeypatch, "BudgetFlexElectricity", _archived())
+    printed = elegant.parse_snapshot(_FLEX, _archived())
+    half = replace(printed, energy=settled_energy(printed.energy, 0.1))
+    session = make_text_session("")
+    january = date(2027, 1, 1)
+    snap = await elegant.settle_month(session, _FLEX, REGION_FLANDERS, january, half)
+    assert not snap.provisional
+    assert snap.energy == half.energy
+    assert snap.injection is not None
+    assert snap.injection.index_realised == pytest.approx(0.08)
+    assert snap == await elegant.settle_month(
+        session, _FLEX, REGION_FLANDERS, january, snap
+    )
 
 
 @pytest.mark.parametrize(
@@ -274,5 +328,4 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(card: str) -> None:
     ):
         with pytest.raises(ExtractorError):
             reader(card)
-    assert _elegant_2027.named_indices(card, card) is None
     assert time.perf_counter() - start < 1.0

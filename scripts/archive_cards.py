@@ -87,9 +87,11 @@ it still serves for such a month back over it. Any other supplier answers
 with the card the row already holds, so it is not asked. A supplier that
 settles in place (``settle_month``, Luminus, whose archive drops the
 campaign a live card carries, TotalEnergies, whose next card names no
-index, and Bolt's variable cards, which no archive addresses by month)
+index, Elegant, whose archive can serve an earlier issue than the card on
+sale, and Bolt's variable cards, which no archive addresses by month)
 keeps the row it holds and has only its month-indexed rates, or Bolt's a
-quarter at a time, re-priced on the index the next card names, written
+quarter at a time, re-priced on the index the next card names, or at Elegant
+on the one it publishes, written
 even while one leg still waits on its index; a
 replay puts that index back on the re-parsed card (``settled_as``). Where
 Bolt's next card prints no index table, the quarter's indices are worked out
@@ -2893,8 +2895,8 @@ async def archive(
                 ):
                     # A closed month the supplier's archive has answered for,
                     # settled where its card settles, or a row settled in
-                    # place (Luminus, TotalEnergies, Bolt, social), while the
-                    # live card has not moved on yet: the estimate it prints
+                    # place (Luminus, TotalEnergies, Bolt, Elegant, social),
+                    # while the live card has not moved on yet: the estimate it prints
                     # must not go back over the settled row.
                     summary.unchanged += 1
                 else:

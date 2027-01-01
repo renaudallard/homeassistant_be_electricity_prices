@@ -32,6 +32,7 @@ import contextlib
 import json
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock
@@ -658,7 +659,6 @@ async def test_october_settles_though_the_next_copy_names_september(
     october = _card("elegant_flex_2026-10.pdf")
     november = october.replace("Versie oktober 2026", "Versie november 2026")
     assert november != october
-    assert elegant.published_indices(november) == elegant.published_indices(october)
     keys = tuple(_KEYS.values())
     _archive(
         monkeypatch,
@@ -708,42 +708,20 @@ async def test_zeker_vast_settles_its_credit_alone(
     assert injection.current == pytest.approx(0.85 * 0.1005259007 - 0.015)
 
 
-async def test_the_running_month_stays_provisional(
+async def test_the_running_month_is_the_live_cards(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    """A month still running keeps its printed rates and is asked again,
-    without asking for a series that cannot hold it yet. Asked for a month
-    that has not started, the archive offers nothing, as it answered for
-    1 November on 2026-10-16, so November has no card."""
+    """The archive's copy can be an earlier issue than the card on sale, so
+    it is not asked for a month still running, nor for one to come."""
     freezer.move_to("2026-10-16 12:00:00+02:00")
-    nothing = _offers("202611")
-    asked = _archive(
-        monkeypatch,
-        {
-            **_published(),
-            "2026-10-01": _offers("202610", _KEYS[_FLEX]),
-            "2026-11-01": nothing,
-            "2026-11-30": nothing,
-        },
-        {_chart(_FLEX, "202610"): _card("elegant_flex_2026-10.pdf")},
-    )
+    asked = _archive(monkeypatch, {}, {})
     session = make_text_session("")
-    snap = await elegant.fetch_for_month(
-        session, _FLEX, REGION_FLANDERS, date(2026, 10, 1)
-    )
-    assert snap is not None and snap.provisional
-    energy = snap.energy
-    assert isinstance(energy, VariableRates)
-    assert energy.current == pytest.approx(0.1987)
-    assert energy.index_realised is None
-    assert snap.injection is not None and snap.injection.index_realised is None
-    assert (
-        await elegant.fetch_for_month(
-            session, _FLEX, REGION_FLANDERS, date(2026, 11, 1)
+    for month in (date(2026, 10, 1), date(2026, 11, 1)):
+        assert (
+            await elegant.fetch_for_month(session, _FLEX, REGION_FLANDERS, month)
+            is None
         )
-        is None
-    )
-    assert asked == ["2026-10-01", "2026-11-01", "2026-11-30"]
+    assert asked == []
 
 
 def _series_without(series: str, month: str) -> str:
@@ -791,34 +769,28 @@ async def test_a_month_not_published_yet_stays_provisional(
 
 
 @pytest.mark.parametrize(
-    ("change", "settles_credit"),
+    ("change", "settled"),
     [
         # The series in c€/kWh rather than EUR/MWh, read a tenth of its value.
-        (lambda p, card: p.update({_REK: _series_scaled(p[_REK], 0.1)}), True),
+        (lambda p: p.update({_REK: _series_scaled(p[_REK], 0.1)}), "injection"),
         # The ids renumbered, EPEXDAMREK's answering EPEXDAMSPP's values.
-        (lambda p, card: p.update({_REK: p[_SPP]}), True),
-        # The card naming August's figures as July's.
-        (
-            lambda p, card: card.replace(
-                "de waarde van augustus 2026", "de waarde van juli 2026"
-            ),
-            False,
-        ),
+        (lambda p: p.update({_REK: p[_SPP]}), "injection"),
+        # Values that give the credit 0,13 cents away from the printed one.
+        (lambda p: p.update({_SPP: _series_scaled(p[_SPP], 1.02)}), "energy"),
     ],
-    ids=["scale", "ids", "another month"],
+    ids=["scale", "ids", "another index"],
 )
-async def test_a_series_not_holding_the_card_figure_settles_nothing(
+async def test_a_series_not_giving_the_printed_rates_settles_nothing(
     monkeypatch: pytest.MonkeyPatch,
-    change: Callable[[dict[str, Any], str], str | None],
-    settles_credit: bool,
+    change: Callable[[dict[str, Any]], None],
+    settled: str,
 ) -> None:
-    """A series is used only where it holds the figure the card names for
-    the card's month, which tells a series on another scale or the other
-    index from the one the card names. A card naming no figure, or one on
-    a variable card, is refused before it gets here."""
+    """A series is used only where the card's formula gives the card's rates
+    at its value for the month they were computed on, which tells a series on
+    another scale or the other index from the card's own."""
     published: dict[str, Any] = _published()
+    change(published)
     card = _card("elegant_flex_2026-09.pdf")
-    card = change(published, card) or card
     _archive(
         monkeypatch,
         {**published, "2026-09-01": _offers("202609", _KEYS[_FLEX])},
@@ -828,12 +800,57 @@ async def test_a_series_not_holding_the_card_figure_settles_nothing(
         make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 9, 1)
     )
     assert snap is not None and snap.provisional
-    energy = snap.energy
+    printed = elegant.parse_snapshot(_FLEX, card)
+    for leg in ("energy", "injection"):
+        if leg == settled:
+            assert getattr(snap, leg).index_realised is not None
+        else:
+            assert getattr(snap, leg) == getattr(printed, leg)
+
+
+async def test_a_copy_priced_two_months_back_settles(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """The archive's copies of November 2026 print September's indices."""
+    freezer.move_to("2026-12-02 12:00:00+01:00")
+    october = _card("elegant_flex_2026-10.pdf")
+    _archive(
+        monkeypatch,
+        {**_published(), "2026-11-01": _offers("202611", _KEYS[_FLEX])},
+        {
+            _chart(_FLEX, "202611"): october.replace(
+                "Versie oktober 2026", "Versie november 2026"
+            )
+        },
+    )
+    snap = await elegant.fetch_for_month(
+        make_text_session(""), _FLEX, REGION_FLANDERS, date(2026, 11, 1)
+    )
+    assert snap is not None and not snap.provisional
+    assert isinstance(snap.energy, VariableRates)
+    assert snap.energy.index_realised == pytest.approx(0.2328591667)
+
+
+@pytest.mark.parametrize("field", ["current", "peak", "offpeak", "exclusive_night"])
+async def test_a_single_rate_the_series_does_not_give_settles_nothing(
+    monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    """A hundredth of a cent off on one register is another index's rate."""
+    _archive(monkeypatch, _published(), {})
+    printed = elegant.parse_snapshot(_FLEX, _card("elegant_flex_2026-09.pdf"))
+    energy = printed.energy
     assert isinstance(energy, VariableRates)
-    assert energy.index_realised is None
-    assert energy.current == pytest.approx(0.1677)
-    assert snap.injection is not None
-    assert (snap.injection.index_realised is not None) == settles_credit
+    off = replace(energy, **{field: getattr(energy, field) + 1.1e-4})
+    snap = await elegant.settle_month(
+        make_text_session(""),
+        _FLEX,
+        REGION_FLANDERS,
+        date(2026, 9, 1),
+        replace(printed, energy=off),
+    )
+    assert snap.provisional
+    assert snap.energy == off
+    assert snap.injection is not None and snap.injection.index_realised is not None
 
 
 async def test_an_unreadable_archive_answer_is_no_card(
@@ -866,9 +883,7 @@ async def test_a_past_month_keeps_a_short_network_table(
 ) -> None:
     """A past month's card is still what a contract signed then is billed on,
     so a table short of an area keeps the card and settles it; the month
-    cache bills the missing area on the nearest card printing it. As the
-    running month's card it is refused, so the live card stands in, as
-    ``fetch`` refuses it."""
+    cache bills the missing area on the nearest card printing it."""
     september = _card("elegant_flex_2026-09.pdf")
     short = september.replace("Fluvius Midden-Vl.", "Fluvius Gent")
     assert short != september
@@ -883,11 +898,6 @@ async def test_a_past_month_keeps_a_short_network_table(
     assert isinstance(snap.energy, VariableRates)
     assert snap.energy.index_realised == pytest.approx(0.1564058333)
     assert "fluvius_intergem" not in snap.dsos
-    freezer.move_to("2026-09-20 12:00:00+02:00")
-    assert (
-        await elegant.fetch_for_month(session, _FLEX, REGION_FLANDERS, date(2026, 9, 1))
-        is None
-    )
 
 
 @pytest.mark.parametrize(
@@ -952,20 +962,6 @@ async def test_a_missing_archive_answer_is_not_raised(
         assert snap is None
     else:
         assert snap is not None and snap.provisional
-
-
-def test_published_indices_read_both_forms() -> None:
-    flex = elegant.published_indices(_card("elegant_flex_2026-10.pdf"))
-    assert flex is not None
-    month, consumption, feed_in = flex
-    assert month == date(2026, 9, 1)
-    assert consumption == pytest.approx(0.15641)
-    assert feed_in == pytest.approx(0.10053)
-    vast = elegant.published_indices(_card("elegant_zeker_vast_2026-10.pdf"))
-    assert vast is not None
-    assert vast[0] == date(2026, 9, 1)
-    assert vast[1] is None
-    assert vast[2] == pytest.approx(0.10053)
 
 
 def test_the_series_keep_one_row_per_month() -> None:
@@ -1136,11 +1132,3 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
     started = time.perf_counter()
     read()
     assert time.perf_counter() - started < 2.0
-
-
-def test_an_index_month_named_by_unicode_folding_alone_is_not_read() -> None:
-    """A long s matches "augustus" under IGNORECASE but is no month."""
-    from custom_components.be_electricity_prices.providers import elegant
-
-    text = "namelijk de waarde van augu\u017ftu\u017f 2026. Deze bedroeg 8,1 c€/kWh"
-    assert elegant.published_indices(text) is None

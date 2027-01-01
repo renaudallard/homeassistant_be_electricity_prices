@@ -44,7 +44,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Sequence
-from datetime import date
 
 from ._parse import SIGN_CHARS, parse_sign, to_float
 from ._pdf import NL_MONTHS, NUM_NO_THOUSANDS
@@ -111,32 +110,9 @@ def require_formula_unit(card: str) -> None:
     _require_index(card, "consumption")
 
 
-def _named_index(card: str) -> tuple[date, float] | None:
-    """The month a card's prices were computed on and the index it names for
-    it, in EUR/kWh."""
-    found = _INDEX_RE.search(card)
-    if found is None:
-        return None
-    month = date(int(found[2]), NL_MONTHS.index(found[1]) + 1, 1)
-    return month, to_float(found[3]) / 100.0
-
-
 def _require_index(card: str, what: str) -> None:
-    if _named_index(card) is None:
+    if _INDEX_RE.search(card) is None:
         raise ExtractorError(f"Elegant: {what} index not stated in c€/kWh")
-
-
-def named_indices(
-    consumption: str, feed_in: str
-) -> tuple[date, float | None, float] | None:
-    """The month both cards' prices were computed on and the index each names
-    for it, in EUR/kWh. Budget Fix names none for its consumption; two cards
-    naming different months name none together."""
-    paid = _named_index(consumption)
-    credited = _named_index(feed_in)
-    if credited is None or (paid is not None and paid[0] != credited[0]):
-        return None
-    return credited[0], None if paid is None else paid[1], credited[1]
 
 
 def one_credit(figures: Sequence[str], formulas: Collection[object]) -> float:

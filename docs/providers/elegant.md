@@ -175,8 +175,7 @@ Aspiravi, EBEM, Energy Knights and Trevion print that month. A row that does
 not read leaves its area out of the table. `fetch` then refuses the live card
 rather than adopt it with a hole in it, since an entry on the missing area
 would fail every tick until the next good card (`require_every_area`,
-`_parse.py`), and `fetch_for_month` refuses the running month's the same way
-(`running_month_short_of_an_area`), so the last good card stands in. A past
+`_parse.py`), so the last good card stands in. A past
 month's card keeps its short table: its energy is what the month and a
 contract signed then are billed on, and the month cache bills the missing area
 on the nearest card of the same calendar year that prints it (`_with_nearest_area`,
@@ -247,24 +246,25 @@ month, so it reads the card in force on the 1st, and passes it through
 `archive_validity_check`, which refuses a card of another month. Asked for a
 month that has not started, the archive offers nothing (`{"productOffers":[]}`
 for 1 November 2026 and 1 March 2027, checked on 2026-10-16), so such a month
-has no card; a later day of the running month offers the card in force today. The archive's copies carry the
-month after the product's name ("Flex 09.26"), or on the launch cards the day
+has no card, and neither does the running one (see [Settlement](#settlement)).
+The archive's copies carry the month after the product's name ("Flex 09.26"), or on the launch cards the day
 the offer started ("Flex 08/11/2025"), which the heading reader allows. The
 same approach reads Elegant's gas cards in the sibling gas integration.
 
-The current product keys start on 8 November 2025. On 1 November the archive
-still offers the products Elegant sold before (`BEGreenFlexStroom` and the
+The keys of Flex, ComfortFlex and Zeker & Vast start on 8 November 2025. On 1
+November the archive still offers the products Elegant sold before (`BEGreenFlexStroom` and the
 like, a combined electricity and gas card of another layout), which no
-contract here matches, and on the 30th the three current ones alone. So where
+contract here matches, and on the 30th these three alone. So where
 the 1st has no offer for the product, `_first_offer_in` asks about the month's
 last day and, when that has one, halves the days between to find the first day
 that offers it: at most seven searches, and November 2025 is read on the cards
 of the 8th (`FlexElectricity_20251108` and its two siblings). A contract
 signed later that month is billed on them rather than on each month's card.
-The months before November 2025 offer none of the current products on either
+The months before November 2025 offer none of the products here on either
 day, are `None` and fall back to the proxy. A product's offer can change
-within a month: Zeker & Vast was reissued on 6 and 21 March 2026, and the
-month is billed on the card of the 1st.
+within a month: Zeker & Vast was reissued on 6 and 21 March 2026. Read from the
+archive, the month is billed on the card of the 1st; on a card kept of it, as every
+month is since January 2027, on the last one issued.
 
 ## Settlement
 
@@ -278,16 +278,25 @@ per day, so only a row spanning a calendar month is read (`_monthly_values`).
 Flex and ComfortFlex rebuild every register and the credit on the month's
 values (`settled_energy`, `settled_injection`), Zeker & Vast its credit.
 
-The answer states no unit. So a series is used only where it holds the figure
-the card names for the card's own month (`published_indices`, "namelijk de
-waarde van september 2026. Deze bedroeg 15,641 c€/kWh voor afname en 10,053
-c€/kWh voor injectie", unit-checked), to within one unit of the last of its
-three decimals: a series restated in c€/kWh, or renumbered to answer the other
-index, settles nothing. Only a closed month asks, and while the series has no
-value for it, or does not hold the card's figure, the month comes back
+The answer states no unit. So a series is used only where the card's formula
+gives every rate the card prints at the value the series has for the month they
+were computed on, to within half a unit of their last decimal (`_month_index`): a
+series restated in c€/kWh, or renumbered to answer the other index, settles
+nothing. That month is the one before the card's, or in some of the archive's
+copies the one before that. Only a closed month asks, and while the series has no
+value for it, or does not give the card's rates, the month comes back
 `provisional` and is asked again; a timeout or a 5xx is raised for the month
-cache to retry. On 2026-12-02 every month from November 2025 to November 2026
-named on a card or settled from one matched the series to that rounding.
+cache to retry. On 1 January 2027 the series gave back every rate of the 42 cards
+from November 2025 to December 2026.
+
+A card held for the month is settled in place (`settle_month`) rather than
+replaced by the archive's copy, which can be an earlier issue: Budget Flex's of 1
+January 2027 credits the feed-in on the other index. For the same reason the
+running month is not read from the archive at all (`fetch_for_month`): its card is
+the live one. The copy serves a closed month no card was kept of, in the project's
+card archive or by the entry, or whose kept card could not be had. With the card
+archive switched off it also takes the place of a card the entry kept, when the
+refresh action asks for the month again or a new version reads cards anew.
 
 A month used to be settled on the next card, on the indices it names for
 the month. From 1 November 2026 the archive's copies name an index a month
@@ -296,10 +305,10 @@ three products, those of 1 December November for Flex but October for
 ComfortFlex and Zeker & Vast, so October and November never settled that way.
 The card archive's offline replay puts back the indices a row settled at
 (`settling_as`, `_settle.py`) instead of asking the series or the next card
-again, as it does for the suppliers settling in place, and the row keeps the
-sources it settled on though the replay does not read them: the series
-answers, or the next month's search and card for a row settled before 2
-December 2026. The replay of 3 December 2026 still dropped them, so none of
+again, as it does for the other suppliers settling in place. A row settled in
+place keeps the sources of its card alone, not the series' answers. One filed
+before January 2027 kept what it settled on too: the series answers, or the next
+month's search and card for a row settled before 2 December 2026. The replay of 3 December 2026 still dropped them, so none of
 the 39 settled rows held then keeps a copy of what its month settled at.
 
 ## Tests
@@ -313,7 +322,7 @@ archive's copy of the first (`elegant_budget_flex_2027-01_archive.pdf`).
 - `elegant_flex_2026-10.pdf`, `elegant_comfortflex_2026-10.pdf` and
   `elegant_zeker_vast_2026-10.pdf`: the October 2026 cards, every field read,
   the formulas reproducing the rates the Flex card prints at September's
-  indices, the Flex card as the running month's, left provisional, October
+  indices, the running month left to the live card, October
   settled on the series though the archive's copy of 1 November names
   September, and the Flex and Zeker & Vast cards refused once a heading or an
   index states another unit, or none.
@@ -326,8 +335,8 @@ archive's copy of the first (`elegant_budget_flex_2027-01_archive.pdf`).
   the energy contribution still printed.
 - `elegant_flex_2026-09.pdf` and `elegant_zeker_vast_2026-09.pdf`: the
   September 2026 cards as the archive serves them, settled on the series, and
-  a series on another scale, renumbered, or not holding the month the card
-  names settling nothing.
+  a series on another scale, renumbered, or not giving the rates the card
+  prints settling nothing.
 - `tests/fixtures/elegant_index_list_2026-12-02.json`,
   `tests/fixtures/elegant_index_rates_epexdamrek_2026-12-02.json` and
   `tests/fixtures/elegant_index_rates_epexdamspp_2026-12-02.json`: the index

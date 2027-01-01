@@ -6013,8 +6013,9 @@ def test_every_supplier_that_settles_a_month_on_the_next_card_says_so() -> None:
     the archive caught while it ran, so a provider whose month lookup flags a
     month provisional and leaves it unset would bill the estimate for good.
     Read off the provider sources: a provisional month is what settling on
-    the next card looks like."""
+    the next card looks like, flagged outright or by what is unsettled."""
     import inspect
+    import re
 
     from custom_components.be_electricity_prices.providers import EXTRACTORS
 
@@ -6022,9 +6023,8 @@ def test_every_supplier_that_settles_a_month_on_the_next_card_says_so() -> None:
         module = inspect.getmodule(extractor.fetch)
         assert module is not None
         source = inspect.getsource(module)
-        assert extractor.settles_on_next_card == ("provisional=True" in source), (
-            extractor.id
-        )
+        flags = re.search(r"provisional=(?:True|has_unsettled_index\()", source)
+        assert extractor.settles_on_next_card == (flags is not None), extractor.id
 
 
 async def test_snapshot_for_month_uses_archive_when_available(

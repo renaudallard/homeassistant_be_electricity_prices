@@ -286,6 +286,8 @@ async def test_a_closed_month_short_of_an_area_is_billed_on_the_nearest_card(
     extractor = replace(
         get_extractor(supplier),
         fetch_for_month=_served({_AUGUST: short, date(2026, 9, 1): full}, asked),
+        # What a month settles at is not what is looked at here.
+        settle_month=None,
     )
     entry = make_entry(
         supplier=supplier,

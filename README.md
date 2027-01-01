@@ -2894,7 +2894,7 @@ three ids the integration uses, which are the directory names under
    `_via` (`live` for a card captured while it was current, `archive`
    for one mirrored from the supplier's archive, or replaced by the settled
    copy from that archive once a month-indexed card's month had closed; a
-   row settled in place, at Luminus, TotalEnergies, Bolt and on the social
+   row settled in place, at Luminus, TotalEnergies, Bolt, Elegant and on the social
    tariff, keeps the one it had), `_worked_out` on a Bolt row settled on
    indices the archive worked out because Bolt's next card prints none (the
    quarter they are of, `Q4 2026`)
@@ -2962,7 +2962,7 @@ energy and feed-in, and the feed-in credit of Budget Fix and Zeker & Vast), Enec
 cards, up to November 2026), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
 (the monthly contracts) prints last month's index while it runs, and the
 supplier settles the month on the card after it (Elegant on the monthly
-series it publishes, and Eneco from December 2026 on the list of its indices). Ecopower's Groene
+series it publishes, in place on the card kept for the month, and Eneco from December 2026 on the list of its indices). Ecopower's Groene
 Burgerstroom card is published once its month has closed and prints that
 month's settled energy and feed-in indices, which only the month lookup
 applies, since the live card stands in for the running month. A month the archive caught live on such a card is
