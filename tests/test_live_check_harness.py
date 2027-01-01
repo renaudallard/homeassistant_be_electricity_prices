@@ -51,6 +51,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -1846,6 +1847,42 @@ def test_a_wasewind_feed_in_is_held_to_the_shape_of_its_card_year(
         lc.CHECKS.clear()
         lc._validate_injection("x", snap, other)
         assert not all(c.ok for c in lc.CHECKS), (card, other)
+    lc.CHECKS.clear()
+
+
+def test_a_mega_card_of_2027_is_held_to_no_feed_in() -> None:
+    """Mega's cards leave the feed-in to a card of its own from January 2027."""
+    from custom_components.be_electricity_prices.providers import mega
+    from tests import fixture_text
+
+    contract_id = "mega_smart_flex"
+    snap = mega.parse_snapshot(
+        contract_id, fixture_text("mega_smart_flex_w_2027-01.pdf"), "wallonia"
+    )
+    assert snap.valid_until is not None
+    shape = lc._expected_injection_shape(contract_id, snap.valid_until.year)
+    assert (shape, lc._expected_injection_shape(contract_id, 2026)) == ("none", "spp")
+    lc.CHECKS.clear()
+    lc._validate_injection("x", snap, shape)
+    assert all(c.ok for c in lc.CHECKS), [c for c in lc.CHECKS if not c.ok]
+    lc.CHECKS.clear()
+
+
+@pytest.mark.parametrize(
+    ("slots", "ok"),
+    [
+        ("{slot}\n  <!-- Cartes tarifaires B2C GAZ -->" * 2, True),
+        ("{slot}\n  <!-- x -->{slot}\n <div><a href='x.pdf'>", False),
+        # A page without the place says nothing about it.
+        ("<div></div>", False),
+    ],
+)
+async def test_mega_listing_its_feed_in_cards_is_reported(slots: str, ok: bool) -> None:
+    listing = slots.format(slot="<!-- Cartes tarifaires INJECTION -->")
+    mega = SimpleNamespace(_fetch_listing_html=AsyncMock(return_value=listing))
+    lc.CHECKS.clear()
+    await lc._check_mega_feed_in_card(None, mega)
+    assert [c.ok for c in lc.CHECKS] == [ok]
     lc.CHECKS.clear()
 
 

@@ -392,6 +392,18 @@ _RISTOURNE_UPFRONT_RE = re.compile(
     r"premi(?:[èe]re\s+facture\s+d.|er\s+)acompte",
     re.IGNORECASE,
 )
+# The residential cards of January 2027 name no invoice and no wait: "(*) Cette
+# ristourne est accordee a tout client qui choisit ce produit. La ristourne est
+# calculee sur la base de la consommation indiquee lors de la souscription et
+# est ajustee, si necessaire, en fonction de la consommation reelle du client".
+# An amount worked out on the volume expected at signing is paid while that
+# volume is drawn. The sentence stands on 53 archived cards, October to December
+# 2026, each naming the first advance invoice beside it, and on none that waits.
+_RISTOURNE_ESTIMATED_RE = re.compile(
+    r"\bristourne est calcul[ée]e sur la base de la consommation indiqu[ée]e "
+    r"lors de la souscription\b",
+    re.IGNORECASE,
+)
 
 
 def ristourne_kind(text: str) -> str:
@@ -400,11 +412,13 @@ def ristourne_kind(text: str) -> str:
 
     Read per card because both shapes sit in the archive for the same
     product: a September 2026 Cosy Fixed signing waits twelve months for its
-    credit, an October one has it accrue from the first invoice. A card
-    stating neither keeps the anniversary, which is what every card said
+    credit, an October one has it accrue from the first invoice, and a January
+    2027 one has it worked out on the volume expected at signing. A card
+    stating none of these keeps the anniversary, which is what every card said
     until then.
     """
-    if _RISTOURNE_UPFRONT_RE.search(re.sub(r"\s+", " ", text)):
+    flat = re.sub(r"\s+", " ", text)
+    if _RISTOURNE_UPFRONT_RE.search(flat) or _RISTOURNE_ESTIMATED_RE.search(flat):
         return WELCOME_CREDIT_PRO_RATA
     return WELCOME_CREDIT_ANNIVERSARY
 
@@ -484,6 +498,22 @@ def extract_ristourne(text: str) -> dict[str, float | None]:
         "welcome_credit_cap_eur": to_float(cap.group(1)) if cap else None,
         "welcome_credit_direct_debit_eur": direct_debit_eur,
     }
+
+
+# "Les conditions tarifaires applicables a l'injection figurent dans la carte
+# tarifaire d'injection correspondante. Cette carte est distincte de la presente
+# carte tarifaire de prelevement", on every card of January 2027, the
+# professional ones included. Every card before it prints a feed-in price.
+_FEED_IN_APART_RE = re.compile(
+    r"applicables [àa] l.injection figurent dans la carte tarifaire d.injection "
+    r"correspondante",
+    re.IGNORECASE,
+)
+
+
+def feed_in_apart(text: str) -> bool:
+    """Whether the card says its feed-in terms are on a card of their own."""
+    return _FEED_IN_APART_RE.search(re.sub(r"\s+", " ", text)) is not None
 
 
 # The first-year feed-in bonus printed beside the ristourne since March 2025,
@@ -646,67 +676,6 @@ def _extract_connection_fee(text: str) -> float:
     if match is None:
         raise ExtractorError("Mega: Wallonia connection fee (raccordement) not found")
     return to_float(match.group(1)) / 100.0
-
-
-def _green_levy_value(text: str, region_label: str) -> float | None:
-    """The figure under the "Cotisation Verte (c€/kWh)" heading for a region.
-
-    The region's name and its value sit on two lines of their own somewhere
-    after the heading, or from pypdf 7.2 on one ("Wallonie 3.008"), and what
-    lies between moves with the layout: a page footer (address, VAT number,
-    IBAN) lands there whenever the card breaks its page under the heading.
-    A character budget was the wrong bound. The October 2026 Cosy Flex
-    Flanders card put 407 characters between them against 33 on its
-    siblings, past the 400 that had been allowed, and the whole card failed.
-    So the region is matched from the start of a line, or right after the
-    "Certificat vert" label it runs into on some cards under pypdf 7.2
-    ("Certificat vertBruxelles 2.482"), which nothing else after the heading
-    prints. The number may end its line or, from pypdf 7.2, run into the
-    footnote after it ("Flandre 1.554(1) Ces prix").
-
-    The gap stops at the next heading, which reads the same lines: run on
-    past it, a card of headings with no region after them was read to its
-    end again from each.
-    """
-    head = r"Cotisation Verte\s*\(c€/kWh\)"
-    match = re.search(
-        rf"{head}(?:(?!{head}).)*?"
-        rf"(?:^|(?<=Certificat vert))[ \t]*{region_label}{GAP}([\d.,]+)",
-        text,
-        re.S | re.M,
-    )
-    if match is None:
-        return None
-    return to_float(match.group(1)) / 100.0
-
-
-def _extract_flanders_renewables(text: str) -> float:
-    """Flanders green-energy + cogeneration surcharge.
-
-    Mega's card combines both into a single "Cotisation Verte (c€/kWh) /
-    Certificat vert et Cogénération" line, so the one value already
-    includes cogeneration (a separate cogénération row never appears).
-    Called only for Flanders, where the surcharge is mandatory; raise on a
-    miss rather than silently zero it.
-    """
-    value = _green_levy_value(text, "Flandre")
-    if value is None:
-        raise ExtractorError("Mega: Flanders green-energy surcharge not found")
-    return value
-
-
-def _extract_renewables(text: str, region_label: str) -> float:
-    """Wallonie / Bruxelles - single 'Cotisation Verte' line.
-
-    Called only for the matching region, where the green-energy levy is
-    mandatory; raise on a miss rather than silently zero it.
-    """
-    value = _green_levy_value(text, region_label)
-    if value is None:
-        raise ExtractorError(
-            f"Mega: {region_label} renewables (Cotisation Verte) not found"
-        )
-    return value
 
 
 _FLANDERS_LABELS = FLUVIUS_CARD_LABELS

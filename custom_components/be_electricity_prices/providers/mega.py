@@ -112,6 +112,7 @@ from ._mega_days import (
     month_segment,
     with_undated,
 )
+from ._mega_green import with_green_cost
 from ._mega_overlays import (
     _extract_brussels_dsos,
     _extract_connection_fee,
@@ -119,13 +120,12 @@ from ._mega_overlays import (
     _extract_energy_fund,
     _extract_federal_excise,
     _extract_flanders_dsos,
-    _extract_flanders_renewables,
     _extract_pro_excise_tiers,
-    _extract_renewables,
     _extract_supplier_prosumer,
     _extract_wallonia_dsos,
     extract_injection_bonus,
     extract_ristourne,
+    feed_in_apart,
     injection_bonus_years,
     ristourne_kind,
     ristourne_requires_direct_debit,
@@ -849,6 +849,8 @@ def parse_snapshot(
         injection = replace(
             injection, vat_applies=_injection_vat_applies(text, professional)
         )
+    elif not feed_in_apart(text):
+        raise ExtractorError("Mega: feed-in price not found")
     publication_label = _extract_publication_month(text)
     excise_bands: tuple[tuple[float, float], ...] | None = None
     if professional:
@@ -866,17 +868,14 @@ def parse_snapshot(
         _extract_connection_fee(text) if region == REGION_WALLONIA else 0.0
     )
 
-    flanders_renewables = 0.0
-    wallonia_renewables = 0.0
-    brussels_renewables = 0.0
+    energy, renewables = with_green_cost(
+        text, energy, region, _REGION_CARD_LABELS[region], professional=professional
+    )
     if region == REGION_FLANDERS:
-        flanders_renewables = _extract_flanders_renewables(text)
         dsos = _extract_flanders_dsos(text)
     elif region == REGION_WALLONIA:
-        wallonia_renewables = _extract_renewables(text, "Wallonie")
         dsos = _extract_wallonia_dsos(text)
     else:
-        brussels_renewables = _extract_renewables(text, "Bruxelles")
         dsos = _extract_brussels_dsos(text)
 
     # Mega grants a first-year ristourne on most of its range and states it in
@@ -896,9 +895,7 @@ def parse_snapshot(
                 federal_excise=federal_excise,
                 energy_contribution=energy_contribution,
                 federal_excise_bands=excise_bands,
-                flanders_renewables=flanders_renewables,
-                wallonia_renewables=wallonia_renewables,
-                brussels_renewables=brussels_renewables,
+                **renewables,
                 region_connection_fee=region_connection_fee,
                 energy_fund_eur_per_month=_extract_energy_fund(
                     text, region, professional=professional
@@ -931,15 +928,6 @@ def parse_snapshot(
         None if professional else printed_vat_rate(text, *_VAT_PATTERNS),
         professional=professional,
     )
-
-
-# ---- energy block -------------------------------------------------------------
-
-
-# ---- taxes --------------------------------------------------------------------
-
-
-# ---- DSO row parsers ----------------------------------------------------------
 
 
 EXTRACTOR = SupplierExtractor(

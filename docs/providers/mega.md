@@ -505,7 +505,7 @@ Fields pulled and their helpers:
 | Federal excise | `_extract_federal_excise` | `_mega_overlays.py` |
 | Energy contribution | `_extract_energy_contribution` | `_mega_overlays.py` |
 | Wallonia connection fee | `_extract_connection_fee` (Wallonia only) | `_mega_overlays.py` |
-| Regional renewables | `_extract_flanders_renewables` / `_extract_renewables` | `_mega_overlays.py` |
+| Regional renewables | `with_green_cost` (`green_cost`, `green_cost_in_price`) | `_mega_green.py` |
 | DSO overlay | `_extract_flanders_dsos` / `_extract_wallonia_dsos` / `_extract_brussels_dsos` | `_mega_overlays.py`, `_mega_overlays.py` |
 | Supplier PV forfait | `_extract_supplier_prosumer` | `_mega_overlays.py` |
 
@@ -518,7 +518,9 @@ Fields pulled and their helpers:
 card); `test_missing_yearly_fee_is_fatal` (`test_mega.py`) enforces it. The fixed and
 the professional cards have it paid "par année de contrat entamée", the others for the
 first six months at least (`minimum_fee`, [the pricing
-model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). The residential
+cards of January 2027 bill it *"au prorata du nombre de jours de fourniture effective,
+jusqu'à la date de prise d'effet de la résiliation du contrat"*, so they owe no minimum.
 
 - `dynamic`: parse the consumption formula (see next section) into `DynamicRates`.
 - `tou_impact`: parse three CWaPE bands (`_extract_impact_tier` for `PIC`,
@@ -601,10 +603,6 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > where Mega settles 15,30 — about **74 EUR/yr** at 3500 kWh — and credited
 > injection at 3,84 where it pays 2,32. `fixed` and `dynamic` cards carry no such
 > disclaimer and are left alone.
->
-> The professional Smart Fixed card of January 2027 prints no feed-in price: it leaves
-> it to a card of its own, which the listing did not link on 31 December 2026. It is read
-> with none, so its feed-in is credited nothing until that card is found.
 >
 > A fixed card says the opposite about its feed-in: *"le prix de rachat de votre
 > énergie injectée sur le réseau sera fixé également pour une durée d'un an"* (two
@@ -834,10 +832,10 @@ month (Mega cards are valid for the printed month).
   (`_extract_energy_contribution`, `_mega_overlays.py`). No longer mandatory: the levy
   was abolished on 2026-08-01 and the row went with the tier table, so an absent
   row returns 0 rather than raising.
-- Regional renewables: exactly one of `flanders_renewables` (a single
-  `Cotisation Verte` line that already folds in cogeneration, so no separate
-  cogénération row appears, `_mega_overlays.py`), `wallonia_renewables`, or
-  `brussels_renewables`, per region. Each raises on a miss in its own region.
+- Regional renewables (`green_cost`, `_mega_green.py`): exactly one of
+  `flanders_renewables` (a single `Cotisation Verte` line that already folds in
+  cogeneration, so no separate cogénération row appears), `wallonia_renewables`, or
+  `brussels_renewables`, per region. A card stating none for its region is refused.
   The value is read as the region's name at the start of a line, or run into the
   `Certificat vert` label before it as some cards come out of pypdf 7.2
   (`Certificat vertBruxelles 2.482`), and the number after it, on the next line
@@ -847,6 +845,38 @@ month (Mega cards are valid for the printed month).
   a page break under the heading puts the page footer in between, 407 characters
   on the October 2026 Cosy Flex Flanders card, which failed it under the old
   400-character window.
+
+  The residential cards of January 2027 print no such row. Their price is *"Le prix
+  de l'énergie MEGA, incluant les coûts liés aux obligations de certificats vert"*, and
+  a note names the amount before VAT: *"Le prix unitaire de l'énergie indiqué dans cette
+  carte tarifaire comprend un coût lié aux obligations de certificats verts de 1,118
+  c€/kWh HTVA. Ce montant est déjà inclus dans le prix de l'énergie et n'est pas facturé
+  en supplément"*. The professional cards of January still print the row, *"repris
+  séparément sur la facture"*. A card with both the row and the note is refused.
+
+  In Wallonia (2,483, 2,599 or 3,081 by product) and Brussels (2,304)
+  `green_cost_in_price` takes the amount, VAT added, back out of the price, so the two
+  still add up to the price printed, and `renewables_signed` is set: a contract signed on
+  such a card keeps the figure it names, and one signed on an older card pays the month's
+  beside its own price.
+
+  Flanders' note names 1,118 or 1,100, the certificates alone. Its price holds the
+  cogeneration too: on the variable cards the table stands 1,45 to 1,47 c€/kWh over the
+  formulas, as the professional row of the month (1,466) and December's own (1,554 with
+  VAT) do. The fixed cards show no such sum. So a Flemish price stays as printed
+  (`renewables_in_energy`): a contract signed on it pays that and nothing beside, and an
+  older one pays the last cost a card printed beside, December's.
+
+  The note speaks of the price, not of a formula, and the formulas leave the cost out: on
+  all eight residential variable cards the table is the formulas at 141,25 EUR/MWh plus
+  the cost. So on a variable card the cost comes out of the table alone, and in Flanders
+  what the table holds over the formulas goes into them. Each table must show it
+  (`_INDEX_FIT`): less the cost, its bands are the formulas at one index, and the cost
+  read off a Flemish table lies between its note and twice that. That reading is as good
+  as a table of two decimals allows, 0,04 c€/kWh under at most in January, about 1,40 EUR
+  a year at 3500 kWh. A card not showing it is refused, and so is one stating a settled
+  price, which may hold the cost or not, and a Dynamic one, which states no index for its
+  table. None of those was out on 1 January 2027: look at the first.
 - `region_connection_fee`: the Wallonia raccordement
   (`Redevance de raccordement`, `_mega_overlays.py`), 0.0 outside Wallonia. Mandatory in
   Wallonia, raises on a miss.
@@ -898,6 +928,18 @@ set `spot_indexed_injection`, because a monthly-mean credit needs spots the ener
 leg never fetches. `_extract_injection` returns `None` only
 when both `current` and `factor` are absent (`_mega_cards.py`).
 
+The cards of January 2027, the professional ones included, print no feed-in price: *"Les
+conditions tarifaires applicables à l'injection figurent dans la carte tarifaire
+d'injection correspondante. Cette carte est distincte de la présente carte tarifaire de
+prélèvement, mais les deux sont associées au même contrat."* They give no address for it,
+and on 1 January 2027 the listing linked none, its page source holding an empty slot
+named *"Cartes tarifaires INJECTION"* in each product. So `injection` is `None` on such a
+card (`feed_in_apart`, `_mega_overlays.py`), which the `feed_in_uncredited` notice says. A contract
+signed on an older card keeps the feed-in of that one, which the signing month gives
+(`_cohort_injection_from_archived`, `cohort_legs.py`). An entry without a contract start
+date, or with one from January on, is credited none until Mega's feed-in card is found. A
+card with no feed-in price and without that sentence is refused.
+
 ### First-year ristourne
 
 `extract_ristourne` (`_mega_overlays.py`) reads the ristourne paragraph under the tariff
@@ -919,7 +961,11 @@ payout together:
   contrat"*, by the day, with no ceiling and no direct-debit condition.
 
 `ristourne_kind` turns that footnote into `welcome_credit_kind` pro rata; a card without
-it keeps the anniversary. The professional cards kept the old wording and the old payout.
+it keeps the anniversary. The residential cards of January 2027 name no invoice and no wait,
+only that the ristourne *"est calculée sur la base de la consommation indiquée lors de la
+souscription et est ajustée, si nécessaire, en fonction de la consommation réelle du
+client"*, which reads as pro rata too: up to then that sentence stood only on cards that
+pay from the first advance invoice. The professional cards kept the old wording and the old payout.
 
 October's Cosy Fixed writes the flat half *"ristourne (\*) de 275 € ... sur la redevance
 fixe"*, and from November the residential cards drop that clause: *"ristourne fixe (\*)
@@ -1016,6 +1062,9 @@ takes the regulated tariff of those months from another card of the year
 nor in any later month where it was signed on one of those cards.
 Everywhere else a miss is a layout drift and raises (`_mega_overlays.py`), the Dynamic
 card printing the table without the line included.
+The January 2027 cards bill it *"comme composante tarifaire distincte jusqu'au 31 décembre
+2027, sous réserve d'une éventuelle prolongation de la dérogation"*, and no card says what
+follows.
 `test_supplier_pv_forfait_absent_on_brussels_and_flanders_dynamic` (`test_mega.py`) pins
 the two legitimate-`None` cases, the Flemish one on a card from before July 2026.
 
@@ -1074,7 +1123,7 @@ The land mines a future maintainer must know, drawn from the module comments:
 - **Mandatory-line policy:** the yearly fee, federal excise, Wallonia raccordement,
   regional renewables, and the (non-Brussels, non-dynamic) PV forfait all raise on a
   miss rather than silently defaulting to 0, so a layout drift fails loudly instead
-  of mis-billing (`_mega_cards.py`, `_mega_overlays.py`). The energy contribution left that set on 2026-08-01: the levy is
+  of mis-billing (`_mega_cards.py`, `_mega_overlays.py`, `_mega_green.py`). The energy contribution left that set on 2026-08-01: the levy is
   abolished, so an absent row is a real zero rather than drift.
 - **`fetch_for_month` must rotate two month placeholders and start from the card of the
   1st**, whatever day the listing shows, and reject the CDN HTML stub via the PDF
@@ -1120,6 +1169,8 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_pro_smart_flex_w_2027-01.pdf` | professional Smart Flex, Wallonia, **January 2027** (yearly fee in the formula line, no settled price) |
 | `mega_offpeak_impact_w.pdf` | Off-peak Impact, Wallonia (three-tier rates, per-tier injection, Impact DSO triplet) |
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |
+| `mega_smart_flex_v_2027-01.pdf`, `mega_smart_flex_w_2027-01.pdf`, `mega_cosy_flex_v_2027-01.pdf`, `mega_online_flex_bx_2027-01.pdf` | residential variable cards, **January 2027** (green energy cost in the table and not in the formulas) |
+| `mega_smart_fixed_v_2027-01.pdf`, `mega_smart_fixed_w_2027-01.pdf` | Smart Fixed, Flanders and Wallonia, **January 2027** (green energy cost in the price, feed-in on a card of its own) |
 
 ## When the card changes, look here
 
@@ -1143,7 +1194,10 @@ Ranked by how likely each is to break when Mega restyles or rotates its card, an
 5. `_extract_supplier_prosumer` (`_mega_overlays.py`). A reworded `Forfait panneaux` line,
    or the appearance of the forfait on a card the code currently treats as
    legitimately absent, raises where it should not (or vice versa).
-6. `fetch_for_month` (`mega.py`). If Mega changes the effective-date suffix
+6. `green_cost` / `green_cost_in_price` (`_mega_green.py`). A reworded note on the
+   certificates, or a variable card whose table less the cost is not its formulas at one
+   index, refuses the card.
+7. `fetch_for_month` (`mega.py`). If Mega changes the effective-date suffix
    scheme (day placement, variant tokens), the two-placeholder rewrite mis-targets;
    the YTD walk then silently falls back to the proxy, which is safe but hides the
    archive.

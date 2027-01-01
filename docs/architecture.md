@@ -213,7 +213,9 @@ Twelve of them carry their card readers in sibling modules, named
 `_<supplier>_overlays.py` for the regulated ones it only reprints: Bolt, EBEM,
 Ecopower, Eneco, Energy Knights, EnergyVision, Engie, Luminus, Mega, OCTA+ and
 TotalEnergies, and energie.be, whose `_energiebe_overlays.py` holds its network
-table alone. Some keep a further piece apart. EnergyVision has
+table alone. Some keep a further piece apart. Mega has `_mega_green.py`, the green
+energy cost its cards print beside the price or, from January 2027, inside it.
+EnergyVision has
 `_energyvision_wallonia.py`, because its Walloon card is a different document in
 a different language rather than a variant of the Dutch one,
 `_energyvision_2027.py`, the cards from January 2027 in both languages, and

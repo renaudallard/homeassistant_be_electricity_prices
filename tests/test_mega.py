@@ -41,11 +41,12 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.be_electricity_prices import cohort
+from custom_components.be_electricity_prices import cohort, cohort_green
 from custom_components.be_electricity_prices.const import FLUVIUS_KEYS, REGIONS
 from custom_components.be_electricity_prices.providers import EXTRACTORS
 from custom_components.be_electricity_prices.providers import _mega_cards as cards_mod
 from custom_components.be_electricity_prices.providers import _mega_days as days_mod
+from custom_components.be_electricity_prices.providers import _mega_green as green_mod
 from custom_components.be_electricity_prices.providers import (
     _mega_overlays as overlays_mod,
 )
@@ -56,6 +57,7 @@ from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
     ImpactRates,
+    SpotMonthlyRates,
     VariableRates,
 )
 from custom_components.be_electricity_prices.providers._resolve import (
@@ -986,6 +988,55 @@ def test_a_feed_in_on_the_plain_mean_takes_no_solar_weighted_index() -> None:
         assert leg is not None
         assert (leg.factor, leg.month_indexed) == (signed.factor, signed.month_indexed)
         assert leg.index_realised == (held if held is None else pytest.approx(held))
+
+
+@pytest.mark.parametrize(
+    ("contract", "signed_card", "region"),
+    [
+        (
+            "mega_pro_smart_flex",
+            "archive_text_mega_pro_smart_flex_w_2026-10.txt",
+            "wallonia",
+        ),
+        ("mega_pro_smart_fixed", "mega_pro_smart_fixed_v_2026-11.pdf", "flanders"),
+    ],
+)
+async def test_a_signed_feed_in_outlives_a_card_that_prints_none(
+    hass: HomeAssistant, freezer: Any, contract: str, signed_card: str, region: str
+) -> None:
+    """The cards of January 2027 leave the feed-in to a card of their own. A
+    contract of 2026 keeps the one it signed: it was credited nothing."""
+    from custom_components.be_electricity_prices.cohort import _cohort_legs
+
+    freezer.move_to("2027-01-20 12:00:00+01:00")
+    if signed_card.endswith(".txt"):
+        text = (FIXTURES / signed_card).read_text()
+    else:
+        text = fixture_text(signed_card)
+    signed = parse_snapshot(contract, text, region)
+    january = parse_snapshot(
+        "mega_pro_smart_flex",
+        fixture_text("mega_pro_smart_flex_w_2027-01.pdf"),
+        "wallonia",
+    )
+    assert signed.injection is not None
+    assert january.injection is None
+    entry = make_entry(
+        supplier="mega",
+        contract=contract,
+        region=region,
+        contract_start_date="2026-11-10",
+    )
+    with patch.object(cohort, "month_card", AsyncMock(return_value=signed)):
+        legs = await _cohort_legs(
+            hass, MagicMock(), EXTRACTORS["mega"], contract, region, entry, january
+        )
+    credited = legs.splice(january).injection
+    assert credited is not None
+    assert credited.index_realised is None
+    assert not credited.settled_as_stated
+    for name in ("current", "factor", "base", "spp_indexed", "fixed_for_term"):
+        assert getattr(credited, name) == getattr(signed.injection, name)
 
 
 def test_supplier_pv_forfait_read_when_printed_as_a_whole_number() -> None:
@@ -1955,7 +2006,9 @@ def test_a_settled_price_with_a_slip_in_its_punctuation_is_read(
 ) -> None:
     """The first was read as 11,00, and the second not at all, so August 2025
     kept the 1,51 c€/kWh of its own card for a feed-in that settled at -0,35."""
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     rates = _realized_rates(
         "Les derniers prix constatés et utilisés pour le calcul de votre facture "
@@ -1996,7 +2049,9 @@ def test_a_negative_realized_injection_keeps_its_sign() -> None:
     +2,42 c€/kWh against a billed -0,32. Wrong sign, 82 EUR out over 3000 kWh
     injected, and nothing in the parse looked wrong.
     """
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     body = (
         "Les derniers prix constates et utilises pour le calcul de votre "
@@ -2023,7 +2078,9 @@ def test_a_page_break_in_the_realized_sentence_does_not_kill_the_block() -> None
     year-to-date walk on the simulation table while its neighbours used the
     realized rates.
     """
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     spliced = (
         "Les derniers prix constates et utilises pour le calcul de votre "
@@ -2056,7 +2113,9 @@ def test_a_full_page_footer_between_the_anchors_still_matches() -> None:
     One card of the 149 carrying both anchors runs past 400, and it is this
     one; the next longest gap is 190.
     """
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     footer = (
         "\nSources d'énergie pour :\nvotre produit : \n 100% verte\n"
@@ -2147,7 +2206,9 @@ def test_a_collided_value_token_is_refused_not_truncated() -> None:
     print. Refusing the token drops the key; what the caller puts in its
     place is the next test's.
     """
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     body = (
         "Les derniers prix constates et utilises pour le calcul de votre "
@@ -2168,7 +2229,9 @@ def test_a_collided_value_token_is_refused_not_truncated() -> None:
 def test_fixed_and_dynamic_cards_keep_reading_their_own_tables() -> None:
     """Only variable and Impact cards carry the simulation disclaimer. A
     fixed card's table IS the billed rate, so it must be untouched."""
-    from custom_components.be_electricity_prices.providers.mega import _realized_rates
+    from custom_components.be_electricity_prices.providers._mega_cards import (
+        _realized_rates,
+    )
 
     assert _realized_rates(fixture_text("mega_smart_fixed_v.pdf")) == {}
     assert _realized_rates(fixture_text("mega_dynamic_w.pdf")) == {}
@@ -2352,7 +2415,7 @@ async def test_a_band_the_next_card_leaves_unread_is_priced_from_the_others() ->
             formula_base_exclusive_night=0.03816,
         ),
     )
-    june_sentence = mega_mod._realized_rates(
+    june_sentence = cards_mod._realized_rates(
         "Les derniers prix constates et utilises pour le calcul de votre "
         "facture de regularisation pour le mois de mai 2026 sont les suivants "
         "(c€/kWh) : Compteur mono-\nhoraire : 16.76.38; Jour : 16.76; "
@@ -4543,6 +4606,18 @@ def _quietly(read: Callable[[str], object]) -> Callable[[str], None]:
     return call
 
 
+_JANUARY_NOTE = (
+    "- Le prix unitaire de l'énergie indiqué dans cette carte tarifaire comprend un "
+    "coût lié aux obligations de certificats verts de 1,118 c€/kWh HTVA. Ce\n"
+    "montant est déjà inclus dans le prix de l'énergie et n'est pas facturé en "
+    "supplément.\n"
+)
+
+
+def _note(text: str) -> tuple[float, bool]:
+    return green_mod.green_cost(text, "Flandre", professional=False)
+
+
 _FEE_ROW = "Redevance fixe (€/an)\n42.4\n"
 _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
 
@@ -4614,9 +4689,32 @@ _TIERS = "PIC\n1\nMEDIUM\n1\nECO\n1\n"
             id="feed-in row",
         ),
         pytest.param(
-            lambda text: overlays_mod._green_levy_value(text, "Flandre"),
+            lambda text: green_mod._green_levy_value(text, "Flandre"),
             "Cotisation Verte(c€/kWh)\n" * 10_000,
             id="levy headings",
+        ),
+        pytest.param(
+            _quietly(_note),
+            _JANUARY_NOTE.replace("1,118 c€/kWh HTVA", "") * 1_000,
+            id="green cost notes",
+        ),
+        pytest.param(
+            _quietly(_note),
+            _JANUARY_NOTE.split("1,118")[0] + "1" * 100_000,
+            id="green cost digits",
+        ),
+        pytest.param(
+            _quietly(_note), "Power Online SA " * 6_000, id="green cost page footers"
+        ),
+        pytest.param(
+            overlays_mod.feed_in_apart,
+            "applicables à l'injection figurent " * 3_000,
+            id="feed-in sentences apart",
+        ),
+        pytest.param(
+            overlays_mod.ristourne_kind,
+            "ristourne est calculée sur la base de " * 3_000,
+            id="ristourne sentences",
         ),
         pytest.param(
             overlays_mod._extract_flanders_dsos,
@@ -4967,3 +5065,381 @@ async def test_december_is_asked_by_its_own_day_on_a_listing_of_january() -> Non
             date(2026, 12, 1),
         )
     assert urls[0] == f"{base}122026-Smart0112-Fixed.pdf"
+
+
+_JANUARY = {
+    "flanders": "mega_smart_fixed_v_2027-01.pdf",
+    "wallonia": "mega_smart_fixed_w_2027-01.pdf",
+}
+
+
+@pytest.mark.parametrize(
+    ("region", "printed", "beside"),
+    [
+        # Its note names 1,118 c€/kWh of certificates and no cogeneration,
+        # which the professional row of the month puts at 1,466 with them.
+        ("flanders", (0.2515, 0.2662, 0.2399, 0.2399), 0.0),
+        ("wallonia", (0.237, 0.2665, 0.2181, 0.2181), 0.03081 * 1.06),
+    ],
+)
+def test_january_2027_green_cost_in_the_price_is_paid_once(
+    region: str, printed: tuple[float, ...], beside: float
+) -> None:
+    """The residential cards print no "Cotisation Verte" row any more: "Le prix
+    unitaire de l'énergie indiqué dans cette carte tarifaire comprend un coût lié
+    aux obligations de certificats verts de 3,081 c€/kWh HTVA". The two add up
+    to the price printed, VAT included."""
+    snap = parse_snapshot("mega_smart_fixed", fixture_text(_JANUARY[region]), region)
+    energy, taxes = snap.energy, snap.taxes
+    assert isinstance(energy, FixedRates)
+    green = {
+        "flanders": taxes.flanders_renewables,
+        "wallonia": taxes.wallonia_renewables,
+        "brussels": taxes.brussels_renewables,
+    }
+    assert green.pop(region) == pytest.approx(beside, abs=1e-9)
+    assert set(green.values()) == {0.0}
+    assert taxes.renewables_signed is (region == "wallonia")
+    assert taxes.renewables_in_energy is (region == "flanders")
+    prices = (energy.single, energy.peak, energy.offpeak, energy.exclusive_night)
+    for price, whole in zip(prices, printed, strict=True):
+        assert price is not None
+        assert price + beside == pytest.approx(whole, abs=1e-9)
+    assert energy.yearly_fixed_fee == 110.0
+    assert snap.valid_until == date(2027, 1, 31)
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture", "region", "printed", "factors", "base", "named"),
+    [
+        (
+            "mega_smart_flex",
+            "mega_smart_flex_w_2027-01.pdf",
+            "wallonia",
+            (0.2435, 0.2762, 0.2181, 0.2181),
+            (1.1095, 1.3275, 0.94, 0.94),
+            0.047,
+            0.02599,
+        ),
+        (
+            "mega_online_flex",
+            "mega_online_flex_bx_2027-01.pdf",
+            "brussels",
+            (0.2034, 0.2196, 0.1868, 0.1868),
+            (1.082, 1.19, 0.971, 0.971),
+            0.016,
+            0.02304,
+        ),
+        (
+            "mega_smart_flex",
+            "mega_smart_flex_v_2027-01.pdf",
+            "flanders",
+            (0.2175, 0.2374, 0.2005, 0.2005),
+            (1.113, 1.2455, 0.999, 0.999),
+            0.0335,
+            # What the table holds over the formulas: the 1,100 of the note and
+            # the cogeneration, 1,466 on the professional card of the month.
+            0.01459,
+        ),
+    ],
+)
+def test_january_2027_formulas_leave_the_green_cost_out(
+    contract: str,
+    fixture: str,
+    region: str,
+    printed: tuple[float, ...],
+    factors: tuple[float, ...],
+    base: float,
+    named: float,
+) -> None:
+    """ "66,04€ + Epex * 1,1095 + 4,7 c€/kWh": the table is the formulas at
+    141,25 EUR/MWh plus the green cost."""
+    snap = parse_snapshot(contract, fixture_text(fixture), region)
+    energy, taxes = snap.energy, snap.taxes
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed and energy.rlp_indexed
+    green = (
+        taxes.flanders_renewables
+        + taxes.wallonia_renewables
+        + taxes.brussels_renewables
+    )
+    whole = region == "flanders"
+    assert (taxes.renewables_in_energy, taxes.renewables_signed) == (whole, not whole)
+    assert green == pytest.approx(0.0 if whole else named * 1.06)
+    rates = (energy.current, energy.peak, energy.offpeak, energy.exclusive_night)
+    read = (
+        (energy.formula_factor, energy.formula_base),
+        (energy.formula_factor_peak, energy.formula_base_peak),
+        (energy.formula_factor_offpeak, energy.formula_base_offpeak),
+        (energy.formula_factor_exclusive_night, energy.formula_base_exclusive_night),
+    )
+    billed = base + named if whole else base
+    for rate, whole_rate, factor, pair in zip(
+        rates, printed, factors, read, strict=True
+    ):
+        assert rate is not None
+        assert pair[0] is not None
+        assert pair[1] is not None
+        assert rate + green == pytest.approx(whole_rate, abs=1e-9)
+        assert pair[0] == pytest.approx(factor * 1.06)
+        assert pair[1] == pytest.approx(billed * 1.06, abs=1e-5)
+        assert pair[0] * 0.14125 + pair[1] + green == pytest.approx(
+            whole_rate, abs=2e-4
+        )
+    assert snap.injection is None
+
+
+def test_january_2027_network_and_levies_are_the_ones_printed() -> None:
+    """Antwerp's rows are Fluvius's 2027 sheet and RESA's the CWaPE's grid, at
+    6% VAT."""
+    snap = parse_snapshot(
+        "mega_smart_fixed", fixture_text(_JANUARY["flanders"]), "flanders"
+    )
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+    antwerp = snap.dsos["fluvius_antwerpen"]
+    assert antwerp.capacity_eur_per_kw_year == pytest.approx(57.0969)
+    assert antwerp.distribution_single == pytest.approx(0.056805)
+    assert antwerp.distribution_exclusive_night == pytest.approx(0.054007)
+    assert antwerp.data_management_per_year == pytest.approx(19.59)
+    assert antwerp.prosumer_eur_per_kva_year == pytest.approx(56.43)
+    assert snap.taxes.federal_excise == pytest.approx(0.041552)
+    assert snap.taxes.energy_fund_eur_per_month == 0.0
+
+    snap = parse_snapshot(
+        "mega_smart_fixed", fixture_text(_JANUARY["wallonia"]), "wallonia"
+    )
+    assert set(snap.dsos) == {"aieg", "aiesh", "ores", "resa", "rew"}
+    resa = snap.dsos["resa"]
+    assert resa.distribution_single == pytest.approx(0.127)
+    assert resa.distribution_peak == pytest.approx(0.139)
+    assert resa.distribution_offpeak == pytest.approx(0.0843)
+    assert resa.prosumer_eur_per_kva_year == pytest.approx(86.7)
+    assert snap.taxes.federal_excise == pytest.approx(0.041552)
+    assert snap.taxes.region_connection_fee == pytest.approx(0.00075)
+
+
+@pytest.mark.parametrize("region", ["flanders", "wallonia"])
+def test_january_2027_ristourne_fee_and_feed_in(region: str) -> None:
+    """The ristourne is 9,54 c€/kWh "calculée sur la base de la consommation
+    indiquée lors de la souscription", the fee is owed "au prorata du nombre de
+    jours de fourniture effective, jusqu'à la date de prise d'effet de la
+    résiliation", and the feed-in is on a card of its own."""
+    from custom_components.be_electricity_prices.const import WELCOME_CREDIT_PRO_RATA
+
+    snap = parse_snapshot("mega_smart_fixed", fixture_text(_JANUARY[region]), region)
+    assert snap.welcome_credit_eur_per_kwh == pytest.approx(0.0954)
+    assert snap.welcome_credit_eur is None
+    assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
+    assert snap.minimum_fee is None
+    assert snap.supplier_prosumer_eur_per_kva_year == pytest.approx(9.7 * 12)
+    assert snap.injection is None
+
+
+def test_a_card_with_no_feed_in_price_that_names_no_other_card_is_refused() -> None:
+    text = fixture_text(_JANUARY["flanders"])
+    spoiled = text.replace("d'injection correspondante", "correspondante")
+    assert spoiled != text
+    with pytest.raises(ExtractorError, match="feed-in price not found"):
+        parse_snapshot("mega_smart_fixed", spoiled, "flanders")
+
+
+def test_a_green_cost_stated_neither_way_or_both_ways_is_refused() -> None:
+    text = fixture_text(_JANUARY["flanders"])
+    lost = text.replace("obligations de certificats verts", "obligations")
+    assert lost != text
+    with pytest.raises(ExtractorError, match="green-energy cost not found"):
+        parse_snapshot("mega_smart_fixed", lost, "flanders")
+    row = "\nCotisation Verte (c€/kWh)\nFlandre 1.554\n"
+    with pytest.raises(ExtractorError, match="green-energy cost stated twice"):
+        parse_snapshot("mega_smart_fixed", text + row, "flanders")
+
+
+def test_a_note_broken_by_a_page_footer_is_read() -> None:
+    """The footer of the card itself, put in the middle of the sentence, where
+    the October 2026 Cosy Flex card has it in its green cost row."""
+    text = fixture_text(_JANUARY["wallonia"])
+    footer = re.search(
+        r"Sources d.énergie pour.*?\nwww\.mega\.be", text, re.DOTALL | re.IGNORECASE
+    )
+    assert footer is not None
+    words = "obligations de certificats verts de"
+    broken = text.replace(words, f"obligations\n{footer[0]}\n de certificats verts de")
+    assert broken != text
+    assert parse_snapshot("mega_smart_fixed", broken, "wallonia") == parse_snapshot(
+        "mega_smart_fixed", text, "wallonia"
+    )
+
+
+@pytest.mark.parametrize(
+    ("signed_on", "now", "price", "cost"),
+    [
+        # Signed on a card billing the cost beside: its own price, and the
+        # cost of the month it is billed in. Its feed-in stays its own too.
+        ("2026-04-10", "2027-01-20", None, 0.03081 * 1.06),
+        # Signed on January's: the price printed there, cost included.
+        ("2027-01-10", "2027-03-20", 0.237 - 0.03081 * 1.06, 0.03081 * 1.06),
+    ],
+)
+async def test_the_green_cost_is_paid_once_whichever_card_signed(
+    hass: HomeAssistant,
+    freezer: Any,
+    signed_on: str,
+    now: str,
+    price: float | None,
+    cost: float,
+) -> None:
+    from custom_components.be_electricity_prices.cohort import _cohort_legs
+
+    freezer.move_to(f"{now} 12:00:00+01:00")
+    january = parse_snapshot(
+        "mega_smart_fixed", fixture_text(_JANUARY["wallonia"]), "wallonia"
+    )
+    older = parse_snapshot(
+        "mega_smart_fixed", fixture_text("mega_smart_fixed_w.pdf"), "wallonia"
+    )
+    assert older.taxes.renewables_signed is False
+    assert isinstance(older.energy, FixedRates)
+    if price is None:
+        signed, billed_on, price = older, january, older.energy.single
+    else:
+        assert isinstance(january.energy, FixedRates)
+        # A later card at other figures.
+        signed = january
+        billed_on = replace(
+            january,
+            energy=replace(january.energy, single=0.3),
+            taxes=replace(january.taxes, wallonia_renewables=0.05),
+        )
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_smart_fixed",
+        region="wallonia",
+        dso="ores",
+        contract_start_date=signed_on,
+    )
+    with patch.object(cohort, "month_card", AsyncMock(return_value=signed)):
+        legs = await _cohort_legs(
+            hass,
+            MagicMock(),
+            EXTRACTORS["mega"],
+            "mega_smart_fixed",
+            "wallonia",
+            entry,
+            billed_on,
+        )
+    billed = legs.splice(billed_on)
+    assert isinstance(billed.energy, FixedRates)
+    assert billed.energy.single == pytest.approx(price)
+    assert billed.taxes.wallonia_renewables == pytest.approx(cost)
+    assert billed.injection == signed.injection
+
+
+@pytest.mark.parametrize("signed_on", ["2026-10-10", "2027-01-10"])
+async def test_a_flemish_price_holding_the_green_cost_is_paid_once(
+    hass: HomeAssistant, freezer: Any, signed_on: str
+) -> None:
+    """A contract of 2026 keeps its own formula and pays the last cost a card
+    printed beside. One signed in January pays the price as printed."""
+    from custom_components.be_electricity_prices.cohort import _cohort_legs
+
+    january = parse_snapshot(
+        "mega_cosy_flex", fixture_text("mega_cosy_flex_v_2027-01.pdf"), "flanders"
+    )
+    older = parse_snapshot("mega_cosy_flex", fixture_text(_COSY), "flanders")
+    assert older.taxes.flanders_renewables == pytest.approx(0.01554)
+    freezer.move_to("2027-01-20 12:00:00+01:00")
+    entry = make_entry(
+        supplier="mega",
+        contract="mega_cosy_flex",
+        region="flanders",
+        dso="fluvius_antwerpen",
+        contract_start_date=signed_on,
+        keyless_spots=True,
+    )
+
+    async def card(*args: Any, **kwargs: Any) -> SupplierSnapshot:
+        month = next(a for a in args if isinstance(a, date))
+        return january if month.year == 2027 else older
+
+    with (
+        patch.object(cohort, "month_card", card),
+        patch.object(cohort_green, "month_card", card),
+    ):
+        legs = await _cohort_legs(
+            hass,
+            MagicMock(),
+            EXTRACTORS["mega"],
+            "mega_cosy_flex",
+            "flanders",
+            entry,
+            january,
+        )
+    billed = legs.splice(january)
+    signed = older if signed_on.startswith("2026") else january
+    assert isinstance(billed.energy, SpotMonthlyRates)
+    assert isinstance(signed.energy, VariableRates)
+    assert (billed.energy.factor, billed.energy.base) == (
+        signed.energy.formula_factor,
+        signed.energy.formula_base,
+    )
+    assert billed.taxes.flanders_renewables == signed.taxes.flanders_renewables
+
+
+@pytest.mark.parametrize(
+    ("contract", "fixture", "region", "old", "new"),
+    [
+        # A formula without the cost in the one and with it in the others.
+        (
+            "mega_smart_flex",
+            "mega_smart_flex_w_2027-01.pdf",
+            "wallonia",
+            "Epex * 1,3275 + 4,7",
+            "Epex * 1,3275 + 7,299",
+        ),
+        # The note of another card than the one the table is of.
+        (
+            "mega_smart_flex",
+            "mega_smart_flex_v_2027-01.pdf",
+            "flanders",
+            "verts de 1,100",
+            "verts de 2,599",
+        ),
+        # One formula lost leaves the others unproven.
+        (
+            "mega_online_flex",
+            "mega_online_flex_bx_2027-01.pdf",
+            "brussels",
+            "+ Epex * 1,19 +",
+            "+ Index * 1,19 +",
+        ),
+        # A price stated for a month settled, which may hold the cost or not.
+        (
+            "mega_smart_flex",
+            "mega_smart_flex_w_2027-01.pdf",
+            "wallonia",
+            "- Le prix de l'électricité est variable et calculé mensuellement.",
+            "Les derniers prix constatés et utilisés pour le calcul de votre facture "
+            "de régularisation sont les suivants (c€/kWh) : Compteur mono-horaire : "
+            "24.35 ; Jour : 27.62 ; Nuit : 21.81. Pour plus de renseignements",
+        ),
+    ],
+)
+def test_a_card_not_showing_what_its_formula_leaves_out_is_refused(
+    contract: str, fixture: str, region: str, old: str, new: str
+) -> None:
+    text = fixture_text(fixture)
+    assert text.count(old) == 1
+    with pytest.raises(ExtractorError, match="what its formula leaves out"):
+        parse_snapshot(contract, text.replace(old, new), region)
+
+
+def test_a_dynamic_card_holding_the_green_cost_is_refused() -> None:
+    """Its table stands at a forecast it does not state, so whether its one
+    formula holds the cost cannot be told. None was out in January 2027."""
+    text = fixture_text("mega_dynamic_w.pdf")
+    head = "Cotisation Verte (c€/kWh)"
+    assert text.count(head) == 1
+    with pytest.raises(ExtractorError, match="what its formula leaves out"):
+        parse_snapshot(
+            "mega_dynamic", text.replace(head, "") + "\n" + _JANUARY_NOTE, "wallonia"
+        )

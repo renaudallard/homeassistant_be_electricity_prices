@@ -3355,6 +3355,33 @@ async def _check_mega_sme_edition(
     _expect(label, not moved, f"the listing links {', '.join(moved)}")
 
 
+# The place the listing keeps in each product for its feed-in card, and what
+# stands there: the comment opening the next place while it is empty.
+_MEGA_FEED_IN_SLOT_RE = re.compile(r"<!-- Cartes tarifaires INJECTION -->\s*(.{0,4})")
+
+
+async def _check_mega_feed_in_card(
+    session: aiohttp.ClientSession, mega: types.ModuleType
+) -> None:
+    """Say when Mega links its feed-in cards, which nothing reads yet.
+
+    Its cards from January 2027 print no feed-in price, and a contract signed
+    on one is credited none until the card that has it is found.
+    """
+    label = "mega/freshness: no feed-in card is listed yet"
+    try:
+        listing = await mega._fetch_listing_html(session)
+    except _EXTRACTOR_ERROR as err:
+        _record_unjudged(label, f"page unreadable: {type(err).__name__}: {err}")
+        return
+    slots = _MEGA_FEED_IN_SLOT_RE.findall(listing)
+    _expect(
+        label,
+        bool(slots) and all(slot == "<!--" for slot in slots),
+        "the listing fills its feed-in place" if slots else "no feed-in place found",
+    )
+
+
 async def _check_spot_fallback(session: aiohttp.ClientSession) -> None:
     """Both keyless day-ahead fallbacks still answer for Belgium."""
     await _check_keyless_source(
@@ -5091,6 +5118,7 @@ async def _check_card_freshness(
         )
         await _check_mega_professional(session, mega)
         await _check_mega_sme_edition(session, mega)
+        await _check_mega_feed_in_card(session, mega)
 
     eneco = modules.get("eneco")
     if eneco is not None:
@@ -5787,6 +5815,10 @@ def _expected_injection_shape(contract_id: str, year: int | None = None) -> str:
     without failing here. ``spot_indexed_injection`` marks the one variable
     card whose injection is a spot formula (Cociter Variable); dynamic and TOU
     cards carry factor/base or per-slot rates, so they stay presence-only."""
+    if contract_id.startswith("mega_") and year is not None and year >= 2027:
+        # Every Mega card of January 2027 leaves its feed-in to a card of its
+        # own, which none of them links (_check_mega_feed_in_card).
+        return "none"
     by_year = _INJECTION_SHAPE_FROM_YEAR.get(contract_id)
     if by_year is not None and year is not None:
         started = [shape for first, shape in by_year if first <= year]
