@@ -4162,6 +4162,11 @@ def test_a_tariff_year_allowance_lapses_with_the_month_of_its_cards(
     lc._check_network_consensus(_network_archive(tmp_path / "network", network, month))
     ceilings = {"bolt": "0,2035480", "luminus": "0,3472738", "frank": "0,3472738"}
     monkeypatch.setattr(lc, "_parse_vreg_ceiling", _read_ceiling)
+    monkeypatch.setattr(
+        lc,
+        "_KNOWN_VREG_CEILINGS",
+        {("bolt", 0.2035480): (date(2027, 1, 1), "looked at")},
+    )
     lc._check_vreg_ceiling_consensus(
         _ceiling_archive(tmp_path / "ceiling", ceilings, month),
         {int(month[:4]): FLUVIUS_CEILINGS[2026]},
@@ -6318,7 +6323,7 @@ def test_a_known_vreg_ceiling_is_allowed_and_expires() -> None:
     keyed on the exact figure, so a supplier changing it by a digit files
     again, and it expires.
     """
-    live = "2026-09"
+    live = "2027-01"
     assert lc._vreg_ceiling_allowance("bolt", 0.2035480, live) is not None, (
         "the disagreement that was looked at should be allowed"
     )
@@ -6327,7 +6332,7 @@ def test_a_known_vreg_ceiling_is_allowed_and_expires() -> None:
     # Nor does it cover another supplier printing the same wrong figure.
     assert lc._vreg_ceiling_allowance("mega", 0.2035480, live) is None
     # And it lapses rather than standing forever.
-    assert lc._vreg_ceiling_allowance("bolt", 0.2035480, "2027-01") is None
+    assert lc._vreg_ceiling_allowance("bolt", 0.2035480, "2028-01") is None
 
 
 def test_every_vreg_ceiling_allowance_expires_with_the_tariff_year() -> None:
@@ -6335,7 +6340,7 @@ def test_every_vreg_ceiling_allowance_expires_with_the_tariff_year() -> None:
     January, so none may outlive the next one."""
     assert lc._KNOWN_VREG_CEILINGS, "no allowance to check"
     for (supplier, printed), (expires, why) in lc._KNOWN_VREG_CEILINGS.items():
-        assert expires <= date(2027, 1, 1), f"{supplier} {printed} outlives the year"
+        assert expires <= date(2028, 1, 1), f"{supplier} {printed} outlives the year"
         assert why.strip(), f"{supplier} {printed} carries no reason"
 
 
@@ -6533,9 +6538,9 @@ def test_the_ceiling_consensus_uses_the_allowance(
     # And on the cards of a month past the expiry it is a real failure again.
     lc.CHECKS.clear()
     lc._check_vreg_ceiling_consensus(
-        _ceiling_archive(tmp_path / "2027", cards, "2027-01"),
-        {2027: FLUVIUS_CEILINGS[2026]},
-        today=date(2027, 1, 15),
+        _ceiling_archive(tmp_path / "2028", cards, "2028-01"),
+        {2028: FLUVIUS_CEILINGS[2026]},
+        today=date(2028, 1, 15),
     )
     assert _rows("bolt/VREG ceiling")[0].expected is False
 

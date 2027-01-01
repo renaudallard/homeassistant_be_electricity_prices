@@ -168,3 +168,24 @@ def test_every_entry_that_states_its_vat_names_something() -> None:
 
     contracts = {c.id for e in EXTRACTORS.values() for c in e.contracts}
     assert set(EXTRACTORS) | contracts >= lc._STATES_VAT
+
+
+@pytest.mark.parametrize(
+    ("printed", "agrees"),
+    [("0,3599", True), ("0,3598700", True), ("0,3598", False), ("0,36", False)],
+)
+def test_a_ceiling_rounded_to_four_decimals_agrees_with_the_sheet(
+    tmp_path: Path, printed: str, agrees: bool
+) -> None:
+    """Frank's cards of January 2027 print 0,3599 where the sheet gives 0,35987
+    with VAT and Luminus prints 0,3598700."""
+    sentence = "Voor digitale meters geldt een maximumtarief van {} EUR/kWh"
+    for supplier, figure in (("frank", printed), ("luminus", "0,3598700")):
+        stored = archive_cards._write_text(tmp_path, "2027-01", sentence.format(figure))
+        _row(tmp_path, supplier, "2027-01", {"_sources": [{"text": stored}]})
+    lc._check_vreg_ceiling_consensus(
+        tmp_path, {2027: 0.35987 / 1.06}, date(2027, 1, 28)
+    )
+    assert [c.label for c in lc.CHECKS] == (
+        [] if agrees else ["frank/VREG ceiling disagrees for 2027-01"]
+    )

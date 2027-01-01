@@ -833,13 +833,13 @@ _KNOWN_TAX_BLOCKS: dict[tuple[str, float, float], tuple[date, str]] = {
 # a known tax block, and reported the same way. Keyed on the exact figure, so
 # a supplier that changes it by a digit stops matching and files.
 #
-# Every allowance expires on 2027-01-01, when the DSOs publish next year's
+# Every allowance expires on 1 January, when the DSOs publish next year's
 # tariffs and every card is reprinted, with the month of the cards compared
 # (_allowed).
 _KNOWN_VREG_CEILINGS: dict[tuple[str, float], tuple[date, str]] = {
     ("bolt", 0.2035480): (
-        date(2027, 1, 1),
-        "prints the 2023 and 2024 ceiling, on its Wallonia and Brussels cards "
+        date(2028, 1, 1),
+        "still prints the 2023 and 2024 ceiling in January 2027, on its Wallonia and Brussels cards "
         "too where no VREG tariff applies; billed from Fluvius's sheet either way",
     ),
 }
@@ -3641,7 +3641,9 @@ def _check_vreg_ceiling_consensus(
 
     Either VAT basis is accepted, because a professional card prints the
     regulator's ex-VAT figure and a residential one the same figure grossed,
-    at the month's rate (:func:`_residential_vat`).
+    at the month's rate (:func:`_residential_vat`). So is either rounded to
+    the decimals a card prints, four at the least: Frank's January 2027 cards
+    print 0,3599 for 0,35987.
 
     The month compared is :func:`_consensus_month`'s.
     """
@@ -3683,6 +3685,7 @@ def _check_vreg_ceiling_consensus(
         name
         for name, value in printed.items()
         if min(abs(value - tvac), abs(value - sheet)) < 5e-6
+        or value in (round(tvac, 4), round(sheet, 4))
     }
     odd = sorted(set(printed) - agree)
     if not odd:

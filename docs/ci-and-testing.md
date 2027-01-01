@@ -2172,7 +2172,9 @@ shared reader matches in that month print 0,3472738 (five cards state the figure
 DATS 24 and Ecopower state it as a table column this reader cannot see), and
 `resolve_vreg_network_ceiling` bills the sheet's figure regardless, so the card is worth
 reporting and not worth failing a run over daily. Keyed on the exact (supplier, ceiling) pair
-and expiring on 2027-01-01, when every card is reprinted. A MAJORITY disagreeing is never
+and expiring on 1 January, when every card is reprinted: Bolt's of January 2027 still print it, so
+its entry now runs to 2028. A card printing the sheet's figure to four decimals agrees with it, as
+Frank's 0,3599 for 0,35987 does. A MAJORITY disagreeing is never
 allowed: that says the sheet is being misread, so it stays a hard failure naming Fluvius's
 sheet rather than the cards.
 
