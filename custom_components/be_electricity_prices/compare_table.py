@@ -881,8 +881,8 @@ def _uncredited_note(snapshot: Any, label: str) -> str:
     the card publishes no injection tariff at all, or a spot-indexed
     injection had not enough day-ahead to price against: none for a dynamic
     card, less than a full year of it and of the household's export for any
-    other. The first is the true bill with that supplier; the second
-    understates the credit. Both
+    other. The first is the true bill only where the supplier pays none, which
+    the card may not say; the second understates the credit. Both
     fall through to the no-credit branch of ``_annual_bill``, so without a
     note on the page the two are indistinguishable from a supplier that
     genuinely pays nothing.

@@ -476,11 +476,13 @@ Eneco Zon & Wind Flex and Flex One are the same shape on an RLP-weighted index,
 Belpex-RLP-M, and Eneco closes the loop itself: every card footnotes "de
 maandprijs berekend op basis van de laatst gekende waarde van Belpex-RLP-M
 (08/2026: €133,4366/MWh)", the realised value of the month before, to four
-decimals. `eneco.fetch_for_month` therefore looks one card ahead and settles an
-archived month on the value the next card prints (`VariableRates.index_realised`,
+decimals. Up to November 2026 `eneco.fetch_for_month` therefore looks one card ahead and
+settles an archived month on the value the next card prints (`VariableRates.index_realised`,
 with `current` re-resolved on it), which is the figure Eneco invoices. Measured
 on the 2026 cards the printed estimate ran from 1,50 c/kWh over (April) to
-2,50 c/kWh under (June). A month whose next card is not out yet keeps its
+2,50 c/kWh under (June). The cards of 2027 are on the plain mean and name a value taken
+before the month was over, so December 2026 and later settle on the indexation document
+Eneco publishes (`settle_on_document`, `_eneco_index.py`). A month not published yet keeps its
 estimate and is flagged `SupplierSnapshot.provisional`, so the monthly cache
 re-asks after its TTL instead of filing the estimate as a closed month's fact.
 
@@ -681,7 +683,8 @@ Eneco's footnote settles the consumption leg. Eneco does it for the credit too:
 the next card footnotes the month's Belpex-injectie beside its Belpex-RLP-M
 ("Belpex-injectie (09/2026: €156,4069/MWh)"), so `eneco.fetch_for_month`
 settles the feed-in leg of every card but Dynamic on it, Fix and Fix One
-included, with the month's own coefficients. Three publish a solar-weighted one.
+included, with the month's own coefficients, and from December 2026 on the plain mean of
+Eneco's indexation document. Three publish a solar-weighted one.
 Trevion names the
 month in as many words on every card since March 2026, and settles both of its
 legs that way (`docs/providers/trevion.md`). EBEM prints the month just closed
