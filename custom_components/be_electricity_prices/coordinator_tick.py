@@ -96,6 +96,7 @@ from .energy_fund import ensure_energy_fund, ensure_energy_fund_archive
 from .energy_meters import noting_failed_reads
 from .excise_law import ensure_excise_law
 from .fees import (
+    _capacity_rate,
     _compute_capacity,
     _compute_prosumer,
     bills_capacity,
@@ -520,9 +521,11 @@ class _TickMixin:
             ) from err
 
         capacity_cost = 0.0
+        capacity_rate = None
         billed_peak = 0.0
         if bills_capacity(self.entry.data):
             billed_peak = self._billed_peak_kw()
+            capacity_rate = _capacity_rate(self._snapshot, self.entry)
             # The running month's charge, its days' share of the year's, as
             # the bill and the year-to-date walk count it.
             today = dt_util.now().date()
@@ -693,6 +696,7 @@ class _TickMixin:
             capacity_billed_peak_kw=billed_peak,
             capacity_peak_months=len(peak_window),
             capacity_peak_window=peak_window,
+            capacity_rate_eur_per_kw_year=capacity_rate,
             capacity_cost_eur=capacity_cost,
             prosumer_cost_eur=prosumer_cost,
             injection_price_eur_per_kwh=injection_price,

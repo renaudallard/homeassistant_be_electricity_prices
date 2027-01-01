@@ -94,6 +94,7 @@ from custom_components.be_electricity_prices.energy_meters import (
     _recorder_daily_kwh,
 )
 from custom_components.be_electricity_prices.fees import (
+    _capacity_rate,
     _compute_capacity,
     _compute_prosumer,
 )
@@ -776,6 +777,16 @@ def test_capacity_returns_zero_when_no_capacity_rate() -> None:
     # Wallonia DSOs have no capacity tariff.
     cost = _compute_capacity(_snapshot(prosumer=85.0, capacity=None), _entry(), 5.0)
     assert cost == 0.0
+
+
+def test_the_capacity_rate_is_unknown_without_a_card_row() -> None:
+    """The rate the charge is worked out at, and never a free one where the
+    card has no row, the DSO is missing or the entry lost its DSO."""
+    snap = _snapshot(prosumer=None, capacity=60.0)
+    assert _capacity_rate(snap, _entry()) == 60.0
+    assert _capacity_rate(_snapshot(prosumer=None, capacity=None), _entry()) is None
+    assert _capacity_rate(make_snapshot(dsos={}), _entry()) is None
+    assert _capacity_rate(snap, SimpleNamespace(data={})) is None  # type: ignore[arg-type]
 
 
 def test_capacity_yearly_cost() -> None:

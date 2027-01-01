@@ -368,22 +368,38 @@ def test_an_analog_night_meter_gets_no_capacity_sensors_either() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("vat_rate", "include_vat", "rate"),
+    [(0.0, True, 52.37), (0.21, True, 52.37 * 1.21), (0.21, False, 52.37)],
+)
 async def test_the_tick_publishes_the_months_it_averages(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant,
+    freezer: Any,
+    vat_rate: float,
+    include_vat: bool,
+    rate: float,
 ) -> None:
     """The tick hands the capacity sensor the months the billed peak is the
     mean of (#222), the running one at the meter's reading and none out of
-    the twelve."""
+    the twelve, and the rate it charged them at, with the VAT of a
+    professional card where the entry counts it."""
+    from dataclasses import replace
     from datetime import date
     from unittest.mock import AsyncMock, patch
 
     from custom_components.be_electricity_prices.cohort import _CohortLegs
 
     freezer.move_to("2026-12-21 12:00:00+01:00")
-    entry = _flemish("mono", capacity_mode="sensor", capacity_peak_sensor=_PEAK)
+    entry = _flemish(
+        "mono",
+        capacity_mode="sensor",
+        capacity_peak_sensor=_PEAK,
+        include_vat=include_vat,
+    )
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)
-    coord._set_snapshot(_card())
+    card = _card()
+    coord._set_snapshot(replace(card, taxes=replace(card.taxes, vat_rate=vat_rate)))
     coord._peak_month = date(2026, 12, 1)
     coord._peak_history = {"2025-12-01": 9.0, "2026-08-01": 4.2, "2026-11-01": 12.1}
     hass.states.async_set(_PEAK, "8.3", {"unit_of_measurement": "kW"})
@@ -408,6 +424,11 @@ async def test_the_tick_publishes_the_months_it_averages(
     }
     assert data.capacity_peak_months == 3
     assert data.capacity_billed_peak_kw == pytest.approx((4.2 + 12.1 + 8.3) / 3)
+    # The rate published is the one the charge was worked out at.
+    assert data.capacity_rate_eur_per_kw_year == pytest.approx(rate)
+    assert data.capacity_cost_eur == pytest.approx(
+        data.capacity_billed_peak_kw * rate * 31 / 365
+    )
 
 
 async def test_the_tick_reads_the_areas_sheet_and_the_year_before_it(

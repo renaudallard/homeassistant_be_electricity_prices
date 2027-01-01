@@ -248,6 +248,14 @@ def _compute_capacity(
     )
 
 
+def _capacity_rate(snapshot: SupplierSnapshot, entry: ConfigEntry) -> float | None:
+    """The EUR per kW a year ``_compute_capacity`` charges the billed peak at,
+    before the ceiling. ``None`` where the snapshot has none for the entry's
+    DSO, which bills nothing."""
+    overlay = snapshot.dsos.get(entry.data.get(CONF_DSO, ""))
+    return None if overlay is None else overlay.capacity_eur_per_kw_year
+
+
 def _capped_capacity_annual(
     overlay: DsoOverlay | None,
     capacity_annual: float,

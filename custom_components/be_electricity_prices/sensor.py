@@ -701,7 +701,9 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
             # far the window has filled: it reaches 12 after a full year, and
             # until then the mean covers only what has been measured.
             # monthly_peaks_kw lists those months, as measured, so the mean
-            # can be checked month by month.
+            # can be checked month by month. The rate lets an automation price
+            # a kW of peak, as a battery shaving it needs.
+            rate = data.capacity_rate_eur_per_kw_year
             return {
                 "billed_peak_kw": round(data.capacity_billed_peak_kw, 3),
                 "months_counted": data.capacity_peak_months,
@@ -709,6 +711,9 @@ class BePriceSensor(CoordinatorEntity[BePricesCoordinator], SensorEntity):
                     month: round(kw, 3)
                     for month, kw in data.capacity_peak_window.items()
                 },
+                "capacity_rate_eur_per_kw_year": (
+                    None if rate is None else round(rate, 4)
+                ),
             }
         if self.entity_description.key == "current_month_cost":
             # The yearly breakdown below over the month's own window, with

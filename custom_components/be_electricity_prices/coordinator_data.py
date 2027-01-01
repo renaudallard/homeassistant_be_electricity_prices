@@ -129,6 +129,10 @@ class CoordinatorData:
     # The months that mean is taken over, keyed by their first day, as
     # measured (not floored), oldest first.
     capacity_peak_window: dict[str, float] = field(default_factory=dict)
+    # The DSO's rate that mean is charged at, in EUR per kW a year, before the
+    # network ceiling. None where the charge is not billed or the DSO has no
+    # rate.
+    capacity_rate_eur_per_kw_year: float | None = None
     capacity_cost_eur: float = 0.0
     prosumer_cost_eur: float = 0.0
     # EUR/kWh injection price for the slot this tick ran in. The sensor reads

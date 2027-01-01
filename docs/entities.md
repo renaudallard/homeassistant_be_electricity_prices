@@ -161,7 +161,7 @@ pulls (all fields defined at `coordinator_data.py`).
 | Projected year-end cost | `projected_year_end_cost` | - | MEASUREMENT | EUR | `year_end_cost_eur` (`year_end_cost.py`); `energy_basis`, `volume_basis`, `contract_basis`, `consumption_kwh`, `injection_kwh`, `fees_eur`, `welcome_credit_eur`, the walk's coverage (`days_seen`, `days_priced`, `days_elapsed`, or `hours_seen`, `hours_priced`, `hours_elapsed` on an hourly walk, over the whole year) and, when they apply, `loyalty_discount_eur`, `previous_contracts_eur`, `injection_hours_uncredited` and `injection_days_uncredited` attributes from `year_end_diagnostics` |
 | Rolling year consumption | `rolling_year_consumption` | - | MEASUREMENT | kWh | `rolling_year_consumption_kwh` (`projected_volume.py`), the volume `projected_year_cost` prices; `volume_basis` attribute from `rolling_volume_diagnostics["consumption"]` |
 | Rolling year injection | `rolling_year_injection` | - | MEASUREMENT | kWh | `rolling_year_injection_kwh`, the same for feed-in (created only on the compensation or injection regime) |
-| Capacity cost | `capacity_cost` | - | MEASUREMENT | EUR | `capacity_cost_eur` (Flanders only, not on an exclusive-night circuit, `bills_capacity`; on an analog meter the flat charge on the minimum peak); also `billed_peak_kw` / `months_counted` / `monthly_peaks_kw` attributes (`monthly_peaks_kw` the months in the mean, keyed by their first day, as measured; `_peak_window`), `months_counted` 0 and `monthly_peaks_kw` empty in fixed capacity mode, which takes no mean, and counting no month before the one an analog meter was replaced in (`_peak_terms`) |
+| Capacity cost | `capacity_cost` | - | MEASUREMENT | EUR | `capacity_cost_eur` (Flanders only, not on an exclusive-night circuit, `bills_capacity`; on an analog meter the flat charge on the minimum peak); also `billed_peak_kw` / `months_counted` / `monthly_peaks_kw` / `capacity_rate_eur_per_kw_year` attributes (`capacity_rate_eur_per_kw_year` the DSO's rate the charge is worked out at, before the ceiling, `_capacity_rate`; `monthly_peaks_kw` the months in the mean, keyed by their first day, as measured; `_peak_window`), `months_counted` 0 and `monthly_peaks_kw` empty in fixed capacity mode, which takes no mean, and counting no month before the one an analog meter was replaced in (`_peak_terms`) |
 | Monthly peak power | `monthly_peak_kw` | POWER | MEASUREMENT | kW | `monthly_peak_kw`, the running month as measured and NOT floored (Flanders only, not on an exclusive-night circuit; 0 on an analog meter, which measures nothing); 0 in fixed capacity mode, which measures nothing and banks no month, while keeping the months measured before |
 | Prosumer cost | `prosumer_cost` | - | MEASUREMENT | EUR | `prosumer_cost_eur` (compensation regime in Wallonia, the one region that bills it; an entry saved with compensation elsewhere before the regime was restricted to Wallonia no longer gets it) |
 | Injection price | `injection_price` | - | MEASUREMENT | EUR/kWh | current slot of `injection_hourly`, else `injection_price_eur_per_kwh` (injection regime); also `today`/`tomorrow` arrays whenever the card prices the feed-in |
@@ -242,7 +242,8 @@ The figures that are worked out carry what they were worked out from:
 `current_year_cost` the year-to-date walk's breakdown (`ytd_diagnostics`, plus
 `previous_contracts` after a recorded switch), `current_month_cost` the same
 breakdown over the month (`month_diagnostics`), `capacity_cost` its
-`billed_peak_kw`, `months_counted` and `monthly_peaks_kw`, `projected_year_cost` and
+`billed_peak_kw`, `months_counted`, `monthly_peaks_kw` and
+`capacity_rate_eur_per_kw_year`, `projected_year_cost` and
 `projected_year_end_cost` their projection's basis (`projection_diagnostics`,
 `year_end_diagnostics`), and `projected_year_consumption`,
 `projected_year_injection`, `rolling_year_consumption` and
@@ -351,10 +352,12 @@ helpers (`today`, `tomorrow`, `cheapest_4h_today`, `most_expensive_4h_today`),
 the diagnostic fields behind `current_year_cost`, every attribute the
 projections publish, and `capacity_cost`'s `monthly_peaks_kw`. All of them are re-emitted on each tick and none is
 queried as history, so keeping them out of state-attribute storage stops
-long-term-database bloat. The one diagnostic key left recorded is
-`billed_peak_kw`, which the capacity sensor publishes as history: it moves when
+long-term-database bloat. The one key of the breakdowns left
+recorded is `billed_peak_kw`, which the capacity sensor publishes as history: it moves when
 a peak does, and once a day on `current_year_cost`, where it is the mean of what
-the running contract's days of the year were billed on. Add new attribute names here as they are added to
+the running contract's days of the year were billed on. `capacity_cost`'s
+`months_counted` and `capacity_rate_eur_per_kw_year` are recorded with it, as
+neither moves from tick to tick. Add new attribute names here as they are added to
 a sensor: the set is the only thing preventing them being recorded, and
 `test_the_diagnostic_breakdowns_are_not_recorded` reads the breakdown keys off
 the source, so one added to the year-to-date walk or the projection without an

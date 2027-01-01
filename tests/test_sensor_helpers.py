@@ -672,6 +672,7 @@ def test_capacity_cost_lists_the_months_it_averages() -> None:
             "2026-11-01": 12.10049,
             "2026-12-01": 6.3,
         },
+        capacity_rate_eur_per_kw_year=59.984712,
     )
     sensor = BePriceSensor(
         SimpleNamespace(  # type: ignore[arg-type]
@@ -692,6 +693,10 @@ def test_capacity_cost_lists_the_months_it_averages() -> None:
     assert list(attrs["monthly_peaks_kw"]) == sorted(attrs["monthly_peaks_kw"])
     assert "monthly_peaks_kw" in BePriceSensor._unrecorded_attributes
     assert "billed_peak_kw" not in BePriceSensor._unrecorded_attributes
+    assert attrs["capacity_rate_eur_per_kw_year"] == 59.9847
+    # No rate on the card reads as unknown, never as a free kW.
+    data.capacity_rate_eur_per_kw_year = None
+    assert sensor.extra_state_attributes["capacity_rate_eur_per_kw_year"] is None
 
 
 def test_every_month_breakdown_key_is_unrecorded() -> None:
