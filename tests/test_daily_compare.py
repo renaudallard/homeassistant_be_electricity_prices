@@ -49,11 +49,12 @@ from custom_components.be_electricity_prices.compare_table import (
 from custom_components.be_electricity_prices.const import DOMAIN
 from custom_components.be_electricity_prices.coordinator_data import CoordinatorData
 from custom_components.be_electricity_prices.pricing import MeterType
+from custom_components.be_electricity_prices.providers._rates import InjectionRates
 from custom_components.be_electricity_prices.sensor import (
     PotentialSavingSensor,
     async_setup_entry,
 )
-from tests import device_info_field, hold_month_cards, make_entry
+from tests import device_info_field, hold_month_cards, make_entry, make_snapshot
 from tests.harness import MockConfigEntry
 
 _RAN_AT = datetime(2026, 8, 30, 3, 17, tzinfo=dt_util.UTC)
@@ -2005,6 +2006,26 @@ def test_a_row_priced_from_a_reading_is_tagged_in_the_ranking() -> None:
     mega = next(line for line in text.splitlines() if "Mega" in line)
     assert "`OCR`" in ecofix
     assert "`OCR`" not in mega
+
+
+@pytest.mark.parametrize(
+    ("supplier", "injection", "exported", "left_out"),
+    [
+        ("octaplus", None, 1000.0, True),
+        ("octaplus", None, 0.0, False),
+        ("mega", InjectionRates(current=0.05), 1000.0, True),
+        # Either can be paying none, which makes the figure the whole bill.
+        ("social", None, 1000.0, False),
+        ("dats24", None, 1000.0, False),
+    ],
+)
+def test_a_contract_that_can_pay_no_feed_in_is_short_of_no_credit(
+    supplier: str, injection: InjectionRates | None, exported: float, left_out: bool
+) -> None:
+    hh = SimpleNamespace(regime="injection", rolling_inj_kwh=exported)
+    card = make_snapshot(supplier=supplier, injection=injection)
+    assert compare_engine._feed_in_left_out(card, None, hh) is left_out
+    assert compare_engine._feed_in_left_out(card, 0.05, hh) is False
 
 
 def test_a_row_short_of_its_feed_in_credit_is_tagged_and_explained() -> None:

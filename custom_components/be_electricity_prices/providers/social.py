@@ -775,6 +775,7 @@ EXTRACTOR = SupplierExtractor(
     id=SUPPLIER_SOCIAL,
     label="Social tariff (CREG, protected customers only)",
     one_card_for_all=True,
+    may_pay_no_feed_in=True,
     # The CREG card and Engie's social card, the slower of the two supplier
     # cards, measured on a Raspberry Pi 4.
     sweep_cost_s=0.7,

@@ -400,6 +400,17 @@ def holds_signing_card(supplier_id: str | None) -> bool:
     return extractor is None or not extractor.one_card_for_all
 
 
+def feed_in_unstated(supplier_id: str | None, snapshot: SupplierSnapshot) -> bool:
+    """Whether the card leaves out a feed-in price its contract may well pay,
+    as OCTA+'s and Mega's do since January 2027. Not one that can be paying
+    none (``SupplierExtractor.may_pay_no_feed_in``), nor a custom contract,
+    whose box was left empty."""
+    if snapshot.injection is not None or supplier_id == SUPPLIER_CUSTOM:
+        return False
+    extractor = EXTRACTORS.get(supplier_id or "")
+    return extractor is None or not extractor.may_pay_no_feed_in
+
+
 def takes_signing_rate(data: Mapping[str, Any]) -> bool:
     """Whether a typed signing rate applies to the contract ``data`` names.
 

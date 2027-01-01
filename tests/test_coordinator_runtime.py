@@ -3156,13 +3156,16 @@ async def test_a_signed_feed_in_that_printed_no_figure_raises_the_card_too(
         ("octaplus", "compensation", False),
         ("octaplus", "none", False),
         ("custom", "injection", False),
+        ("social", "injection", False),
+        ("dats24", "injection", False),
     ],
 )
 async def test_a_card_that_prints_no_feed_in_price_is_named(
     hass: HomeAssistant, supplier: str, regime: str, raised: bool
 ) -> None:
     """A day-ahead source does not help there, and a custom entry without a
-    feed-in price left the box empty. The leg of the card signed clears it."""
+    feed-in price left the box empty. The social tariff and DATS 24 in
+    Wallonia can pay none. The leg of the card signed clears it."""
     entry = make_entry(supplier=supplier, solar_regime=regime, keyless_spots=True)
     entry.add_to_hass(hass)
     coord = BePricesCoordinator(hass, entry)

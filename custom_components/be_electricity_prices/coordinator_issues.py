@@ -64,7 +64,6 @@ from .const import (
     METER_EXCLUSIVE_NIGHT,
     REGION_BRUSSELS,
     SOLAR_REGIME_INJECTION,
-    SUPPLIER_CUSTOM,
 )
 from .entry_answers import resolve_loyalty
 from .fees import (
@@ -72,7 +71,7 @@ from .fees import (
     compensation_lacks_kva,
 )
 from .markdown_text import escape_markdown
-from .providers import asks_direct_debit
+from .providers import asks_direct_debit, feed_in_unstated
 from .providers import get as get_extractor
 from .providers._pdf import shown_text
 from .providers._rates import Contract
@@ -503,15 +502,13 @@ class _IssuesMixin:
         which printed no figure, has none though today's card prints one.
 
         Worded apart for a card that states no feed-in price at all, as OCTA+'s
-        do since January 2027, which no day-ahead price helps. A custom entry
-        without one left the box empty.
+        do since January 2027, which no day-ahead price helps
+        (``feed_in_unstated``).
         """
         card = self._billing_snapshot()
         inj = None if card is None else card.injection
-        unstated = (
-            card is not None
-            and inj is None
-            and self.entry.data.get(CONF_SUPPLIER) != SUPPLIER_CUSTOM
+        unstated = card is not None and feed_in_unstated(
+            self.entry.data.get(CONF_SUPPLIER), card
         )
         self._sync_issue(
             "feed_in_uncredited",

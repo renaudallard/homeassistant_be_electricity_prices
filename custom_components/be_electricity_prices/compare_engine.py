@@ -79,8 +79,8 @@ from .energy_meters import memoise_meter_reads, meter_settings, noting_failed_re
 from .flow_contracts import (
     _ranking_candidates,
 )
+from .providers import feed_in_unstated, settlement_answer
 from .providers import get as get_extractor
-from .providers import settlement_answer
 from .providers._pdf import error_text, memoise_text_fetches
 from .providers._rates import DynamicRates, SpotMonthlyRates
 from .providers._resolve import prices_direct_debit
@@ -500,7 +500,7 @@ class _SweepEngine(_YearMixin):
             is_own=True,
             provisional=hh.raw_snapshot is not None
             and _provisional(hh.raw_snapshot, hh),
-            feed_in_uncredited=_feed_in_left_out(credit, hh),
+            feed_in_uncredited=_feed_in_left_out(hh.current_snapshot, credit, hh),
             profile_missing=gaps.profile,
             day_ahead_missing=gaps.day_ahead,
             dynamic=isinstance(hh.current_snapshot.energy, DynamicRates),
@@ -700,7 +700,7 @@ class _SweepEngine(_YearMixin):
             annual=annual,
             read_by_ocr=read_by_ocr,
             provisional=_provisional(snap, hh),
-            feed_in_uncredited=_feed_in_left_out(credit, hh),
+            feed_in_uncredited=_feed_in_left_out(card, credit, hh),
             # The target inherits the household's answer, which the entry
             # holds only where its own card asks the question.
             direct_debit_assumed=prices_direct_debit(snap)
@@ -726,17 +726,25 @@ def _provisional(snapshot: Any, hh: Any) -> bool:
     )
 
 
-def _feed_in_left_out(credit: float | None, hh: Any) -> bool:
-    """Whether a row's figure holds no feed-in credit for a household that
-    sells its export and measured some.
+def _feed_in_left_out(snapshot: Any, credit: float | None, hh: Any) -> bool:
+    """Whether a row's figure leaves out a feed-in credit its contract pays,
+    for a household that sells its export and measured some.
 
     ``_compare_injection_credit`` answers None for a spot-indexed credit it
     could not price, and for a card that prints no feed-in price. OCTA+'s and
     Mega's print none since January 2027, the price being on a card of its own
     that neither publishes, so such a row is no more the whole bill than the
-    first and ranks too high beside cards that are credited.
+    first and ranks too high beside cards that are credited. A card that can be
+    paying none is (``feed_in_unstated``).
     """
-    return credit is None and _sells_export(hh)
+    return (
+        credit is None
+        and _sells_export(hh)
+        and (
+            snapshot.injection is not None
+            or feed_in_unstated(snapshot.supplier, snapshot)
+        )
+    )
 
 
 def _sweep_rows(

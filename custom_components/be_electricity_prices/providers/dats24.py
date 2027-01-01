@@ -724,6 +724,7 @@ EXTRACTOR = SupplierExtractor(
     sweep_cost_s=9.3,
     id="dats24",
     label="DATS 24",
+    may_pay_no_feed_in=True,
     contracts=(
         Contract(
             id=_CONTRACT_ID,
