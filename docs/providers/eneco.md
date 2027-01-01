@@ -836,7 +836,7 @@ Fixtures live under `tests/fixtures/` and are loaded via `fixture_text(...)`.
 | `eneco_flex_v_2027-01.pdf`, `eneco_flex_v_inj_2027-01.pdf` | the same in Flanders, which prints no green cost |
 | `eneco_fix_one_w_2027-01.pdf`, `eneco_fix_one_w_inj_2027-01.pdf` | Power Fix One in Wallonia, January 2027, its columns headed with the CWaPE bands |
 | `eneco_dyn_v_2027-01.pdf`, `eneco_dyn_v_inj_2027-01.pdf` | Power Dynamic in Flanders, January 2027 |
-| `eneco_flex_2026-12.pypdf74.txt` | Power Flex, December 2026, the last card of both regions, as the card archive stores its text |
+| `tests/fixtures/eneco_flex_2026-12.pypdf74.txt` | Power Flex, December 2026, the last card of both regions, as the card archive stores its text |
 | `discover/eneco_2027-01.html` | the listing of 1 January 2027, four links per product |
 | `eneco_indexatieparameters_elek_2026-11.pdf` | the indexation document of November 2026, January 2024 to October 2026, the fourth quarter not yet listed |
 | `eneco_indexatieparameters_elek_oud_2026-10.pdf` | the older indexation document of October 2026, from January 2023, Belpex-RLP-M from March 2023 |
