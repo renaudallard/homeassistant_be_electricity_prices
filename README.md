@@ -2932,11 +2932,11 @@ it stands in for. A
 card indexed on its own month at Aspiravi (Eco Plus Flex, energy and
 feed-in), Cociter (Variable and Trihoraire), Elegant (Flex and ComfortFlex,
 energy and feed-in, and the feed-in credit of Zeker & Vast), Eneco
-(Flex, and the feed-in credit of every card but Dynamic), EBEM (the variable
+(Flex, and the feed-in credit of every card but Dynamic, up to November 2026), EBEM (the variable
 cards, up to November 2026), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
 (the monthly contracts) prints last month's index while it runs, and the
 supplier settles the month on the card after it (Elegant on the monthly
-series it publishes). Ecopower's Groene
+series it publishes, and Eneco from December 2026 on the list of its indices). Ecopower's Groene
 Burgerstroom card is published once its month has closed and prints that
 month's settled energy and feed-in indices, which only the month lookup
 applies, since the live card stands in for the running month. A month the archive caught live on such a card is

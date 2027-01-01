@@ -58,9 +58,11 @@ from ..const import (
 )
 from ._eneco_feed_in import _extract_injection
 from ._eneco_index import (
+    DOCUMENT_FROM,
     published_index,
     published_injection_index,
     published_quarters,
+    settle_on_document,
 )
 from ._eneco_overlays import _AREAS, _NUM, _extract_dsos, _extract_taxes
 from ._eneco_sheets import (
@@ -223,6 +225,8 @@ async def fetch_for_month(
     snap, text = found
     if running_month_short_of_an_area(snap.dsos, _card_areas(text, region), year_month):
         return None
+    if year_month >= DOCUMENT_FROM:
+        return await settle_on_document(session, snap, year_month)
     return await _settle_on_published_index(
         session, slug, contract_id, region, snap, year_month
     )

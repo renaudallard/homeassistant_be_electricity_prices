@@ -38,20 +38,39 @@ Belpex-RLP-M out before March 2023.
 Belpex-RLP-M and Belpex - Injectie are on the cards as well: each card
 footnotes the values its printed prices were computed on, those of the month
 before its own, which is how ``eneco.py`` settles a closed month on the card
-after it.
+after it, up to November 2026.
+
+Since January 2027 the cards are indexed on Belpex-AVG-M, the plain mean of the
+month's day-ahead prices, which is what the document calls Belpex - Injectie:
+174,19 for October 2026 and 232,86 for November, the means to the cent. They
+name that index alone, where a contract signed before is still on Belpex-RLP-M,
+and January's name 236,21 for December 2026, the mean of its first 18 days: the
+month closed at 183,41. So a month from December 2026 on settles on the
+document (``settle_on_document``).
 """
 
 from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 
 import aiohttp
+from homeassistant.util import dt as dt_util
 
 from ._parse import to_float
-from ._pdf import NL_MONTHS, fetch_pdf_text
-from .base import ExtractorError
+from ._pdf import NL_MONTHS, fetch_pdf_text, is_transient_fetch_error
+from ._rates import VariableRates
+from ._settle import (
+    has_unsettled_index,
+    held_settlement,
+    settled_as,
+    settled_energy,
+    settled_injection,
+)
+from .base import ExtractorError, SupplierSnapshot
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,7 +81,15 @@ _DOCUMENTS = (
     f"{_BASE_URL}/indexatieparameters-elek.pdf",
     f"{_BASE_URL}/indexatieparameters-elek-oud.pdf",
 )
-_COLUMN_RE = re.compile(r"Belpex - Injectie|Belpex-RLP-M|Belpex-RLP|Belpex|Endex\d+")
+_QUARTER, _RLP, _PLAIN, _AVG = (
+    "Belpex-RLP",
+    "Belpex-RLP-M",
+    "Belpex - Injectie",
+    "Belpex-AVG-M",
+)
+_COLUMN_RE = re.compile(rf"{_PLAIN}|{_AVG}|{_RLP}|{_QUARTER}|Belpex|Endex\d+")
+# The first month that settles on the document, see above.
+DOCUMENT_FROM = date(2026, 12, 1)
 _HEADER_RE = re.compile(r"^[^\n]*Belpex-RLP-M[^\n]*$", re.M)
 _ROW_RE = re.compile(
     rf"^({'|'.join(NL_MONTHS)})[^\S\n]+(\d{{4}})"
@@ -95,6 +122,23 @@ _INJECTION_FOOTNOTE_RE = re.compile(
 FEED_IN_HEADING_RE = re.compile(r"AFNAME\s+EN\s+INJECTIE")
 
 
+def _rows(text: str) -> tuple[list[str], list[tuple[date, list[float]]]]:
+    """The columns a document names and its rows, in EUR/kWh, a row as many
+    figures long as it prints."""
+    header = _HEADER_RE.search(text)
+    columns = _COLUMN_RE.findall(header.group(0)) if header else []
+    if columns.count(_QUARTER) != 1 or columns.count(_RLP) != 1:
+        raise ExtractorError("Eneco indexation document has no Belpex-RLP column")
+    rows = []
+    for row in _ROW_RE.finditer(text):
+        name = row.group(1).lower()
+        # A name only Unicode case folding matched, a long s for an s.
+        if name in NL_MONTHS:
+            month = date(int(row.group(2)), NL_MONTHS.index(name) + 1, 1)
+            rows.append((month, [to_float(f) / 1000.0 for f in row.group(3).split()]))
+    return columns, rows
+
+
 def parse_index_document(text: str) -> dict[date, tuple[float, float]]:
     """Each month's Belpex-RLP and Belpex-RLP-M, in EUR/kWh, off one document.
 
@@ -103,23 +147,90 @@ def parse_index_document(text: str) -> dict[date, tuple[float, float]]:
     running quarter's months are such rows until it is over. Raises
     ExtractorError when its heading does not name each column once.
     """
-    header = _HEADER_RE.search(text)
-    columns = _COLUMN_RE.findall(header.group(0)) if header else []
-    if columns.count("Belpex-RLP") != 1 or columns.count("Belpex-RLP-M") != 1:
-        raise ExtractorError("Eneco indexation document has no Belpex-RLP column")
-    quarter, month = columns.index("Belpex-RLP"), columns.index("Belpex-RLP-M")
-    out: dict[date, tuple[float, float]] = {}
-    for row in _ROW_RE.finditer(text):
-        figures = row.group(3).split()
-        name = row.group(1).lower()
-        # A name only Unicode case folding matched, a long s for an s.
-        if len(figures) != len(columns) or name not in NL_MONTHS:
+    columns, rows = _rows(text)
+    quarter, month = columns.index(_QUARTER), columns.index(_RLP)
+    return {
+        name: (figures[quarter], figures[month])
+        for name, figures in rows
+        if len(figures) == len(columns)
+    }
+
+
+def _month_means(text: str) -> Iterator[tuple[date, float, float]]:
+    """Each month's Belpex-RLP-M and plain mean, in EUR/kWh, off the current
+    document.
+
+    The months of a quarter that is not over have no Belpex-RLP yet: after the
+    last full row, a row one figure short is such a month's. Held to what the
+    two are, a mean weighted to the hours households draw in and the plain one:
+    at most 6,3% apart on the 35 months of 2024 to 2026."""
+    columns, rows = _rows(text)
+    plain = _AVG if _AVG in columns else _PLAIN
+    if columns.count(plain) != 1:
+        raise ExtractorError("Eneco indexation document has no plain Belpex column")
+    running = [column for column in columns if column != _QUARTER]
+    last_full = max(
+        (name for name, figures in rows if len(figures) == len(columns)),
+        default=date.min,
+    )
+    for name, figures in rows:
+        if len(figures) == len(columns):
+            named = dict(zip(columns, figures, strict=True))
+        elif len(figures) == len(running) and name > last_full:
+            named = dict(zip(running, figures, strict=True))
+        else:
             continue
-        out[date(int(row.group(2)), NL_MONTHS.index(name) + 1, 1)] = (
-            to_float(figures[quarter]) / 1000.0,
-            to_float(figures[month]) / 1000.0,
-        )
-    return out
+        if abs(named[_RLP] - named[plain]) <= 0.1 * abs(named[plain]):
+            yield name, named[_RLP], named[plain]
+
+
+async def settle_on_document(
+    session: aiohttp.ClientSession, snap: SupplierSnapshot, month: date
+) -> SupplierSnapshot:
+    """``snap``, the card of ``month``, at the indices Eneco lists for it.
+
+    Each leg takes its own: Belpex-RLP-M on the cards up to December 2026, the
+    plain mean on the later ones and for every feed-in credit. Until the month
+    is listed the printed estimate stands and the card is ``provisional``, so it
+    is asked for again. A replay of the card archive puts back what the stored
+    row settled at instead (``settling_as``).
+    """
+    energy, injection = snap.energy, snap.injection
+    settles_energy = isinstance(energy, VariableRates) and energy.month_indexed
+    settles_injection = injection is not None and injection.month_indexed
+    if not settles_energy and not settles_injection:
+        return snap
+    held = held_settlement()
+    if held is not None:
+        snap = settled_as(snap, held)
+        return replace(snap, provisional=has_unsettled_index(snap))
+    waiting = replace(snap, provisional=True)
+    today = dt_util.now().date()
+    if month >= today.replace(day=1):
+        return waiting
+    try:
+        listed = {
+            name: (rlp, plain)
+            for name, rlp, plain in _month_means(
+                await fetch_pdf_text(session, _DOCUMENTS[0])
+            )
+        }
+    except ExtractorError as err:
+        # A timeout or a 5xx says nothing about the month: raise, so the month
+        # cache asks again instead of keeping the estimate.
+        if is_transient_fetch_error(str(err)):
+            raise
+        _LOGGER.warning("Eneco's indexation document was not read: %s", err)
+        return waiting
+    if month not in listed:
+        return waiting
+    rlp, plain = listed[month]
+    if settles_energy:
+        weighted = getattr(energy, "rlp_indexed", False)
+        snap = replace(snap, energy=settled_energy(energy, rlp if weighted else plain))
+    if injection is not None and settles_injection:
+        snap = replace(snap, injection=settled_injection(injection, plain))
+    return snap
 
 
 async def published_quarters(

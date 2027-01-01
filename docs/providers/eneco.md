@@ -62,6 +62,13 @@ refuses a card that is not the region's or not the right one of the two, and
 - **The index is Belpex-AVG-M**, the plain mean of the month's day-ahead prices, for the
   consumption of Flex and Flex One and for every monthly feed-in credit. A contract
   signed before keeps its formula on Belpex-RLP-M.
+- **The card's own value of it is not what the month closed at.** January's cards name
+  236,21 €/MWh for December 2026, the mean of its first 18 days: the month closed at
+  183,41. They no longer name Belpex-RLP-M at all. So from December 2026 on a closed
+  month settles on Eneco's list of its indices instead of the next card
+  (`settle_on_document`, `_eneco_index.py`): Belpex-RLP-M for a price on it, and the
+  plain mean, its "Belpex - Injectie" column, for the rest. Until the month is listed
+  it stays on the printed estimate, `provisional`.
 - The Flemish card prints no Walloon row and the Walloon one no Flemish row. The
   standing charge is owed by the day, with no minimum.
 

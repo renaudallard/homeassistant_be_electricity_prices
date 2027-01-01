@@ -40,17 +40,23 @@ from custom_components.be_electricity_prices.const import (
     REGION_WALLONIA,
     WALLONIA_DSO_KEYS,
 )
-from custom_components.be_electricity_prices.providers import eneco
+from custom_components.be_electricity_prices.providers import _eneco_index, eneco
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
     FixedRates,
     VariableRates,
 )
+from custom_components.be_electricity_prices.providers._settle import settling_as
 from custom_components.be_electricity_prices.providers.base import (
     ExtractorError,
     SupplierSnapshot,
 )
 from tests import FIXTURES, fixture_text
+
+# The mean of Belpex over December 2026 and its RLP-weighted one. The first is
+# the 183,41 EBEM's January card names too; the document did not list the month
+# yet on 1 January, so the second is made up.
+_PLAIN_DEC, _RLP_DEC = 183.41, 188.02
 
 
 def _text(name: str) -> str:
@@ -254,12 +260,15 @@ class _Site:
             raise found
         return found
 
-    def run(self, call: Any) -> Any:
+    def run(self, call: Any, today: date = date(2027, 2, 3)) -> Any:
         with (
             patch.object(eneco, "head_or_raise", self.head),
             patch.object(eneco, "fetch_pdf_text", self.get),
             patch.object(eneco, "fetch_text", self.get),
+            patch.object(_eneco_index, "fetch_pdf_text", self.get),
+            patch.object(_eneco_index.dt_util, "now") as now,
         ):
+            now.return_value.date.return_value = today
             return asyncio.run(call)
 
 
@@ -278,3 +287,113 @@ def test_fetch_and_probe_take_both_cards() -> None:
     assert site.asked == [eneco._LISTING_URL, *cards]
     probe = site.run(eneco.probe(None, "power_flex", REGION_WALLONIA))  # type: ignore[arg-type]
     assert probe == " ".join(cards)
+
+
+_DOCUMENT = _eneco_index._DOCUMENTS[0]
+
+
+def _document(*rows: str) -> str:
+    listed = fixture_text("eneco_indexatieparameters_elek_2026-11.pdf")
+    return "\n".join((listed.rstrip(), *rows))
+
+
+def _month(
+    site: _Site, month: date, today: date = date(2027, 2, 3)
+) -> SupplierSnapshot | None:
+    found: SupplierSnapshot | None = site.run(
+        eneco.fetch_for_month(None, "power_flex", REGION_WALLONIA, month),  # type: ignore[arg-type]
+        today,
+    )
+    return found
+
+
+def _december() -> dict[str, str | ExtractorError]:
+    text = (FIXTURES / "eneco_flex_2026-12.pypdf74.txt").read_text(encoding="utf-8")
+    return {f"{_CDN}/BC_032_012612_NL_ENECO_POWER_FLEX.pdf": text, **_flex("212701")}
+
+
+def test_december_settles_on_the_document() -> None:
+    """Its price is on Belpex-RLP-M, which January's card names no more, and
+    that card's 236,21 for December is the mean of the month's first 18 days."""
+    rows = (
+        "Oktober 2026 200,00 181,21 174,19",
+        "November 2026 200,00 238,10 232,86",
+        "December 2026 200,00 188,02 183,41",
+    )
+    site = _Site({**_december(), _DOCUMENT: _document(*rows)})
+    snap = _month(site, date(2026, 12, 1))
+    assert snap is not None and not snap.provisional
+    energy, credit = snap.energy, snap.injection
+    assert isinstance(energy, VariableRates) and credit is not None
+    assert energy.index_realised == pytest.approx(_RLP_DEC / 1000)
+    assert energy.current == pytest.approx((0.102 * _RLP_DEC + 3.055) * 1.06 / 100)
+    assert credit.index_realised == pytest.approx(_PLAIN_DEC / 1000)
+    assert credit.current == pytest.approx((0.076 * _PLAIN_DEC - 3) / 100)
+
+
+def test_a_month_not_listed_yet_waits() -> None:
+    printed = 0.2898
+    missing = ExtractorError(f"HTTP 404 fetching {_DOCUMENT}")
+    renamed = _document().replace("Belpex-RLP-M", "Belpex-X")
+    for document in (_document(), missing, renamed):
+        snap = _month(_Site({**_december(), _DOCUMENT: document}), date(2026, 12, 1))
+        assert snap is not None and snap.provisional
+        assert isinstance(snap.energy, VariableRates)
+        assert snap.energy.current == pytest.approx(printed)
+        assert snap.energy.index_realised is None
+    # A timeout says nothing about the month.
+    slow = ExtractorError(f"network error fetching {_DOCUMENT}: timeout")
+    with pytest.raises(ExtractorError):
+        _month(_Site({**_december(), _DOCUMENT: slow}), date(2026, 12, 1))
+
+
+def test_january_settles_on_the_plain_mean() -> None:
+    """The quarter's Belpex-RLP is not listed before it is over, so the row of
+    a month in it is one figure short."""
+    rows = ("December 2026 200,00 188,02 183,41", "Januari 2027 104,50 100,00")
+    cards = {**_flex("212701"), _DOCUMENT: _document(*rows)}
+    snap = _month(_Site(cards), date(2027, 1, 1))
+    assert snap is not None and not snap.provisional
+    energy, credit = snap.energy, snap.injection
+    assert isinstance(energy, VariableRates) and credit is not None
+    assert energy.index_realised == pytest.approx(0.1)
+    assert energy.current == pytest.approx((10.2 + 6.172) * 1.06 / 100 - 0.0266)
+    assert credit.current == pytest.approx(0.044)
+    # A replay of the archive puts the same back and asks for no document.
+    replay = _Site(_flex("212701"))
+    with settling_as(snap):
+        again = _month(replay, date(2027, 1, 1))
+    assert again == snap
+    assert _DOCUMENT not in replay.asked
+
+
+def test_a_running_month_asks_for_no_document() -> None:
+    site = _Site(_flex("212701"))
+    snap = _month(site, date(2027, 1, 1), today=date(2027, 1, 31))
+    assert snap is not None and snap.provisional
+    assert _DOCUMENT not in site.asked
+
+
+def test_rows_that_cannot_be_told_apart_settle_nothing() -> None:
+    """A row short of another figure, two months of one quarter listed the
+    other way round, or a mean nowhere near the other."""
+    full = "December 2026 200,00 188,02 183,41"
+    for rows in (
+        (full, "Januari 2027 100,00"),
+        (full, "Januari 2027 140,00 100,00"),
+        ("Januari 2027 104,50 100,00", "Februari 2027 90,00 91,00 90,00"),
+    ):
+        site = _Site({**_flex("212701"), _DOCUMENT: _document(*rows)})
+        snap = _month(site, date(2027, 1, 1))
+        assert snap is not None and snap.provisional
+
+
+def test_a_card_issued_again_is_read() -> None:
+    """Issue 22 2701 is the second of Wallonia's for January."""
+    site = _Site({**_flex("222701"), _DOCUMENT: _document()})
+    snap = _month(site, date(2027, 1, 1))
+    assert snap is not None
+    assert "222701_NL" in snap.source_url
+    # Without its feed-in card it is no card of the month.
+    alone = dict(list(_flex("212701").items())[:1])
+    assert _month(_Site({**alone, _DOCUMENT: _document()}), date(2027, 1, 1)) is None
