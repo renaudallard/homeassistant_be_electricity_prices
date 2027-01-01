@@ -8545,7 +8545,9 @@ def test_sweep_candidate_counts_per_cell() -> None:
         # Engie Empty House, sold where nobody is domiciled, comes out of each
         # region's residential static cell for a household that is. Ecofix's
         # Be Flexy and Be Flexy+ add two in Flanders and Wallonia, beside Flexy.
-        ("flanders", "static", False): 62,
+        # Elegant's Budget Flex and Budget Fix took the place of its three on
+        # 1 January 2027, at the same 1,6 s or so.
+        ("flanders", "static", False): 61,
         ("flanders", "static", True): 26,
         # 26 before EnergyVision's tiered range: GS1800V, GSVI3 and GSLP all
         # settle on a monthly index once their tranche is spent, so they land

@@ -25,9 +25,11 @@
 
 """Elegant tariff card extractor.
 
-Elegant sells electricity in Flanders only. Each of its three residential
-products has one card at a stable address, overwritten in place when the
-prices move. Since 2 November 2026 the file names the product as the
+Elegant sells electricity in Flanders only. Each residential product has one
+card at a stable address, overwritten in place when the prices move. Budget
+Flex and Budget Fix replaced Flex, ComfortFlex and Zeker & Vast on 1 January
+2027, on a file of two cards read in ``_elegant_2027.py``; what follows is the
+layout of the three. Since 2 November 2026 the file names the product as the
 listing spells it, spaces and all ("Zeker & Vast Electricity"):
 
     https://cdn.elegant.be/Pricing/TariffCharts/Current/<Product> Electricity_Residential.pdf
@@ -59,8 +61,8 @@ tRPC call ``tariefArchief.search`` returns the product offers in force on a
 date, each with a ``tariffChartUrl`` that ``/api/tarief-archief/tariff-chart``
 turns into the PDF. A month is read on the card in force on its first day,
 which matters for Zeker & Vast alone: its price may be reissued within a
-month (March 2026 has offers dated the 1st, the 6th and the 21st). The
-current products were launched on 8 November 2025, so November's first day
+month (March 2026 has offers dated the 1st, the 6th and the 21st). Those
+three were launched on 8 November 2025, so November's first day
 carries none of them, and that month is read on the first day that carries
 the product; before it the offers carry other products and a combined
 electricity and gas card. A closed month is settled on the indices Elegant
@@ -71,15 +73,24 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import DSO_FLUVIUS_INTERGEM, FLUVIUS_CARD_LABELS, REGION_FLANDERS
+from ._elegant_2027 import (
+    budget_feed_in,
+    budget_rates,
+    named_indices,
+    one_credit,
+    require_formula_unit,
+    split_cards,
+)
+from ._elegant_contracts import _CONTRACTS, _ContractDef
 from ._minimum_fee import minimum_fee
 from ._parse import (
     BRACKETED_UNIT,
@@ -108,7 +119,6 @@ from ._rates import (
     EnergyRates,
     FixedRates,
     InjectionRates,
-    TariffKind,
     VariableRates,
 )
 from ._settle import (
@@ -138,41 +148,6 @@ _CURRENT_URL = "https://cdn.elegant.be/Pricing/TariffCharts/Current"
 _FLANDERS_ONLY = frozenset({REGION_FLANDERS})
 
 
-@dataclass(frozen=True)
-class _ContractDef:
-    contract_id: str
-    kind: TariffKind
-    # The product as the card's second line names it, which is also the
-    # label the config flow shows.
-    name: str
-    # The product's key, as the archive's offers start, "<key>_<YYYYMMDD>",
-    # and as the listing's links spell it with the spaces and the "&" taken
-    # out.
-    key: str
-    # The current card's file name as the listing links it,
-    # "<file>_Residential.pdf".
-    file: str
-
-
-_CONTRACTS: tuple[_ContractDef, ...] = (
-    _ContractDef(
-        "elegant_flex", "variable", "Flex", "FlexElectricity", "Flex Electricity"
-    ),
-    _ContractDef(
-        "elegant_comfortflex",
-        "variable",
-        "ComfortFlex",
-        "ComfortFlexElectricity",
-        "ComfortFlex Electricity",
-    ),
-    _ContractDef(
-        "elegant_zeker_vast",
-        "fixed",
-        "Zeker & Vast",
-        "ZekerVastElectricity",
-        "Zeker & Vast Electricity",
-    ),
-)
 _CONTRACTS_BY_ID = {c.contract_id: c for c in _CONTRACTS}
 
 _MONTH_NUMBERS = {name: index for index, name in enumerate(NL_MONTHS, 1)}
@@ -186,11 +161,13 @@ _H = r"[^\S\n]"
 #   Variabel Onbepaalde duur Versie oktober 2026 Particulier Prijzen ...
 # The archive's copy follows the product with its month, "Flex 09.26", or on
 # the cards of 8 November 2025 with the day the offer started, "Flex
-# 08/11/2025". The name ends on a character that is not blank: where it could
+# 08/11/2025". Since January 2027 the first line says which of the file's two
+# cards it is, "Tariefkaart Afname Elektriciteit" or "Tariefkaart Injectie
+# Elektriciteit". The name ends on a character that is not blank: where it could
 # end inside a run of blanks, the run's start reads the same, and from every
 # place in a long run the rest of it was read again.
 _HEADING_RE = re.compile(
-    r"Tariefkaart\s+Elektriciteit\s*\n(?P<name>[^\n]+?)(?<!\s)"
+    r"Tariefkaart\s+(?:(?:Afname|Injectie)\s+)?Elektriciteit\s*\n(?P<name>[^\n]+?)(?<!\s)"
     r"(?:\s+(?:\d{2}\.\d{2}|\d{2}/\d{2}/\d{4}))?\s*\n"
     r"[^\n]*?\bVersie\s+(?P<month>[A-Za-z]+)\s+(?P<year>\d{4})\s+(?P<segment>\w+)",
     re.IGNORECASE,
@@ -207,10 +184,11 @@ _FEE_RE = re.compile(
     rf"\s*(?:\(\d\){_H}*)?{_NUM}",
     re.IGNORECASE,
 )
-# "Forfait zonnepanelen (€/kVA/maand)(4) 4,00": owed only on a compensation
-# meter, which the integration bills in Wallonia alone.
+# "Forfait zonnepanelen (€/kVA/maand)(4) 4,00", the mark ahead of the unit
+# since January 2027: owed only on a compensation meter, which the integration
+# bills in Wallonia alone.
 _PV_FORFAIT_RE = re.compile(
-    r"Forfait\s+zonnepanelen\s*\((?:(?!Forfait\s+zonnepanelen\s*\()[^)])*maand\)"
+    r"Forfait\s+zonnepanelen\s*(?:\(\d\)\s*)?\((?:(?!Forfait\s+zonnepanelen\s*\()[^)])*maand\)"
     rf"\s*(?:\(\d\){_H}*)?{_NUM}",
     re.IGNORECASE,
 )
@@ -231,7 +209,7 @@ _TIMES = r"[x×*]"
 # "Piek (1,0920 x EPEXDAMREK + 1,850) x 1,06". Anchored at the start of its
 # line, where the layout reader puts the consumption column.
 _ENERGY_ROWS: tuple[tuple[str, str], ...] = (
-    ("single", "24h"),
+    ("single", "24[hu]"),
     ("peak", "Piek"),
     ("offpeak", "Dal"),
     ("exclusive_night", r"Excl\.\s*nacht"),
@@ -546,6 +524,8 @@ async def _settle_on_published_indices(
     archive's copies began to name an index a month older than the live
     card's.
 
+    The feed-in is on EPEXDAMREK as well on the cards of January 2027.
+
     Only indexed legs ask, and only for a closed month. While the series
     has no value for the month, or does not hold the card's figure, the
     month is flagged ``provisional``, so the month cache asks again rather
@@ -556,7 +536,9 @@ async def _settle_on_published_indices(
     """
     energy, injection = snap.energy, snap.injection
     settles_energy = isinstance(energy, VariableRates) and energy.month_indexed
-    settles_injection = injection is not None and injection.spp_indexed
+    settles_injection = injection is not None and (
+        injection.spp_indexed or injection.month_indexed
+    )
     if not settles_energy and not settles_injection:
         return snap
     held = held_settlement()
@@ -584,8 +566,9 @@ async def _settle_on_published_indices(
                 if index is not None:
                     changed["energy"] = settled_energy(energy, index)
             if injection is not None and settles_injection:
+                series = _SPP if injection.spp_indexed else _REK
                 index = await _published_index(
-                    session, ids.get(_SPP), named_month, feed_in, month
+                    session, ids.get(series), named_month, feed_in, month
                 )
                 if index is not None:
                     changed["injection"] = settled_injection(injection, index)
@@ -659,11 +642,14 @@ def _monthly_values(body: str) -> dict[date, float]:
 
 def published_indices(text: str) -> tuple[date, float | None, float] | None:
     """The month a card's printed rates were computed on and the indices it
-    names for that month, EPEXDAMREK and EPEXDAMSPP in EUR/kWh.
+    names for that month, in EUR/kWh: the consumption's, then the feed-in's.
 
-    Zeker & Vast names the feed-in index alone, which comes back with no
-    consumption index.
+    Zeker & Vast and Budget Fix name the feed-in index alone, which comes
+    back with no consumption index.
     """
+    cards = split_cards(text)
+    if cards is not None:
+        return named_indices(*cards)
     match = _INDEX_RE.search(text)
     if match is None:
         return None
@@ -686,10 +672,11 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
         return set()
     # The links sit in the page's JSON, where "&" is "\u0026", or in its
     # markup, where it is "&amp;"; spaces and "&" taken out, the product is
-    # its archive key whichever way the listing spells it.
+    # its archive key whichever way the listing spells it, percent-encoded
+    # since January 2027.
     html = html.replace("\\u0026", "&").replace("&amp;", "&")
     known = {c.key: c.contract_id for c in _CONTRACTS}
-    keys = {re.sub(r"[\s&]", "", name) for name in _LISTED_RE.findall(html)}
+    keys = {re.sub(r"[\s&]", "", unquote(name)) for name in _LISTED_RE.findall(html)}
     return {known.get(key, key) for key in keys}
 
 
@@ -701,9 +688,31 @@ def parse_snapshot(
 ) -> SupplierSnapshot:
     """Parse one card's text as pdfplumber lays it out."""
     contract = _contract(contract_id, REGION_FLANDERS)
-    month = _card_month(text, contract)
+    month = _card_month(text, contract.name, "particulier")
+    cards = split_cards(text)
+    if cards is None:
+        injection = _injection(text)
+    else:
+        text, feed_in = cards
+        if _card_month(feed_in, f"{contract.name} Injectie", "vlaanderen") != month:
+            raise ExtractorError("Elegant: the feed-in card is of another month")
+        injection = budget_feed_in(feed_in)
+    budget = cards is not None
     energy: EnergyRates = (
-        _fixed_energy(text) if contract.kind == "fixed" else _variable_energy(text)
+        _fixed_energy(text, budget=budget)
+        if contract.kind == "fixed"
+        else _variable_energy(text, budget=budget)
+    )
+    taxes = regional_tax_overlay(
+        text,
+        supplier="Elegant",
+        region=REGION_FLANDERS,
+        excise=(_EXCISE_RE,),
+        renewables=(_GSC_RE, _WKK_RE),
+        # The Budget prices include both levies, and the card prints neither.
+        levy=0.0 if budget else None,
+        contribution=_CONTRIBUTION_RE,
+        fund=_FUND_RE,
     )
     forfait = _PV_FORFAIT_RE.search(text)
     return with_vat_basis(
@@ -711,17 +720,9 @@ def parse_snapshot(
             supplier=_SUPPLIER,
             contract=contract_id,
             energy=energy,
-            injection=_injection(text),
+            injection=injection,
             dsos=_dsos(text),
-            taxes=regional_tax_overlay(
-                text,
-                supplier="Elegant",
-                region=REGION_FLANDERS,
-                excise=(_EXCISE_RE,),
-                renewables=(_GSC_RE, _WKK_RE),
-                contribution=_CONTRIBUTION_RE,
-                fund=_FUND_RE,
-            ),
+            taxes=replace(taxes, renewables_in_energy=budget),
             source_url=source_url,
             publication_label=f"{NL_MONTHS[month.month - 1]} {month.year}",
             valid_until=end_of_month(month.year, month.month),
@@ -736,8 +737,9 @@ def parse_snapshot(
     )
 
 
-def _card_month(text: str, contract: _ContractDef) -> date:
-    """The month the card is for, once it is shown to be the product's own.
+def _card_month(text: str, product: str, segment: str) -> date:
+    """The month the card is for, once it is shown to be the ``product``'s own,
+    for the ``segment`` its heading names.
 
     Flex and ComfortFlex print the same figures, so nothing below the heading
     would tell one card from the other, and the non-residential edition of
@@ -746,10 +748,11 @@ def _card_month(text: str, contract: _ContractDef) -> date:
     match = _HEADING_RE.search(text)
     if match is None:
         raise ExtractorError("Elegant: card heading not found")
-    name, segment = " ".join(match.group("name").split()), match.group("segment")
-    if name != contract.name or segment.casefold() != "particulier":
+    name, sold_to = " ".join(match.group("name").split()), match.group("segment")
+    if name != product or sold_to.casefold() != segment:
         raise ExtractorError(
-            f"Elegant: card is for {name} {segment}, not {contract.name} Particulier"
+            f"Elegant: card is for {name} {sold_to}, "
+            f"not {product} {segment.capitalize()}"
         )
     month = _MONTH_NUMBERS.get(match.group("month").lower())
     if month is None:
@@ -781,8 +784,8 @@ def _printed_rates(text: str) -> list[float]:
     return [to_float(value) / 100.0 for value in row]
 
 
-def _fixed_energy(text: str) -> FixedRates:
-    single, peak, offpeak, night = _printed_rates(text)
+def _fixed_energy(text: str, *, budget: bool) -> FixedRates:
+    single, peak, offpeak, night = (budget_rates if budget else _printed_rates)(text)
     return FixedRates(
         single=single,
         peak=peak,
@@ -810,7 +813,7 @@ def _index_unit(text: str, pattern: re.Pattern[str]) -> str | None:
     return stated_unit(text, pattern, lead.span(), after=_INDEX_UNIT_REACH)
 
 
-def _variable_energy(text: str) -> VariableRates:
+def _variable_energy(text: str, *, budget: bool) -> VariableRates:
     """The four registers' formulas and the rates printed at last month's
     index.
 
@@ -820,18 +823,21 @@ def _variable_energy(text: str) -> VariableRates:
     by the multiplier the formula prints. Every register carries its own
     pair, piek and dal apart, so each is read on its own row.
     """
+    if budget:
+        require_formula_unit(text)
     pairs: dict[str, tuple[float, float]] = {}
     formulas: list[str] = []
     for slot, pattern in _ENERGY_RES.items():
         match = pattern.search(text)
         if match is None:
             raise ExtractorError(f"Elegant: {slot} consumption formula not found")
-        _require_unit(
-            stated_unit(
-                text, _ENERGY_UNIT_RE, match.span(1), before=_ENERGY_UNIT_REACH
-            ),
-            f"{slot} consumption formula",
-        )
+        if not budget:
+            _require_unit(
+                stated_unit(
+                    text, _ENERGY_UNIT_RE, match.span(1), before=_ENERGY_UNIT_REACH
+                ),
+                f"{slot} consumption formula",
+            )
         factor, sign, base, vat = match.groups()
         multiplier = to_float(vat)
         pairs[slot] = (
@@ -839,8 +845,9 @@ def _variable_energy(text: str) -> VariableRates:
             parse_sign(sign) * to_float(base) / 100.0 * multiplier,
         )
         formulas.append(" ".join(match.group(0).split()))
-    _require_unit(_index_unit(text, _REK_UNIT_RE), "EPEXDAMREK")
-    single, peak, offpeak, night = _printed_rates(text)
+    if not budget:
+        _require_unit(_index_unit(text, _REK_UNIT_RE), "EPEXDAMREK")
+    single, peak, offpeak, night = (budget_rates if budget else _printed_rates)(text)
     return VariableRates(
         current=single,
         peak=peak,
@@ -864,12 +871,7 @@ def _variable_energy(text: str) -> VariableRates:
 
 def _injection(text: str) -> InjectionRates:
     """The feed-in formula on the delivery month's EPEXDAMSPP, with the rate
-    printed at last month's as the fallback.
-
-    The card prints the formula and the rate once per register, the same on
-    each. A field holds one credit for every register, so a card that gives
-    a register its own is refused rather than credited at the single meter's.
-    """
+    printed at last month's as the fallback, both once per register."""
     formulas = []
     for pattern in _INJECTION_FORMULA_RES:
         match = pattern.search(text)
@@ -887,18 +889,12 @@ def _injection(text: str) -> InjectionRates:
     printed = _INJECTION_PRINTED_RE.search(_monthly_block(text))
     if printed is None:
         raise ExtractorError("Elegant: printed feed-in rate not found")
-    figures = printed.groups()
-    rates = {
-        parse_sign(sign) * to_float(value)
-        for sign, value in zip(figures[::2], figures[1::2], strict=True)
-    }
-    if len(set(formulas)) != 1 or len(rates) != 1:
-        raise ExtractorError("Elegant: the feed-in credit differs per register")
+    current = one_credit(printed.groups(), formulas)
     factor, base = formulas[0]
     return InjectionRates(
         # Residential feed-in is VAT-exempt, as the card's footnote says, so
         # neither the rate nor the formula is grossed.
-        current=rates.pop() / 100.0,
+        current=current,
         factor=factor,
         base=base / 100.0,
         formula=f"{factor} x EPEXDAMSPP {base:+} c€/kWh",
@@ -951,6 +947,7 @@ EXTRACTOR = SupplierExtractor(
             regions=_FLANDERS_ONLY,
             spot_indexed_injection=True,
             month_indexed_energy=c.kind == "variable",
+            withdrawn=c.withdrawn,
         )
         for c in _CONTRACTS
     ),

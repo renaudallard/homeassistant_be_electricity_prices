@@ -111,7 +111,7 @@ Each of these has a section of its own further down; this is the scan.
 | **EBEM** | Groen Variabel (BelpexRLP0 monthly, mono / bi / excl. night) · Groen B@sic+ (BelpexRLP0 monthly, single rate, online-only) · Groen Dyn@mic (Belpex 15-min, SMR3) | Flanders only · [`ebem.py`](./custom_components/be_electricity_prices/providers/ebem.py) · [notes](./docs/providers/ebem.md)
 | **Ecofix** ⚠️ *(cards are page images since August 2026, read in CI)* | Motion (quarter-hourly Belpex 15M) · Motion Online (same index, own coefficients and a 10 €/yr standing charge, online-only) · Flexy (BELPEX-RLP-M monthly variable) · Flexy Online (same index, own coefficients and the same 10 €/yr charge, online-only) · Be Motion and Be Motion+ (quarter-hourly Belpex 15M, three-year contract) · Be Flexy and Be Flexy+ (BELPEX-RLP-M monthly variable, three-year contract) | Flanders + Wallonia · [`ecofix.py`](./custom_components/be_electricity_prices/providers/ecofix.py) · [notes](./docs/providers/ecofix.md) · **see the note below the table**
 | **Ecopower** | Groene Burgerstroom (50% fixed + 50% Belpex DA, indexed monthly) · Dynamische Burgerstroom *(quarter-hourly EPEX DA)* | Flanders cooperative, Flanders only · [`ecopower.py`](./custom_components/be_electricity_prices/providers/ecopower.py) · [notes](./docs/providers/ecopower.md)
-| **Elegant** | Flex *(open-ended)* · ComfortFlex *(one year)*, both indexed monthly on EPEXDAMREK, the plain Belpex mean, mono / bi / excl. night · Zeker & Vast *(fixed for a year)* · the feed-in credit of all three is indexed monthly on EPEXDAMSPP, the SPP-weighted Belpex mean · a closed month settles on the indices Elegant publishes for it at elegant.be/indexatie, energy and feed-in, back to November 2025 | Flanders only · [`elegant.py`](./custom_components/be_electricity_prices/providers/elegant.py) · [notes](./docs/providers/elegant.md)
+| **Elegant** | Budget Flex *(one year, indexed monthly on EPEXDAMREK, the plain Belpex mean, mono / bi / excl. night)* · Budget Fix *(fixed for a year)* · the feed-in credit of both is indexed monthly on EPEXDAMREK · *withdrawn on 2027-01-01, marked † in the picker for households still on them:* Flex *(open-ended)* and ComfortFlex *(one year)*, indexed the same way, and Zeker & Vast *(fixed for a year)*, the feed-in credit of all three indexed monthly on EPEXDAMSPP, the SPP-weighted Belpex mean · a closed month settles on the indices Elegant publishes for it at elegant.be/indexatie, energy and feed-in, back to November 2025 | Flanders only · [`elegant.py`](./custom_components/be_electricity_prices/providers/elegant.py) · [notes](./docs/providers/elegant.md)
 | **Eneco** | Zon & Wind Fix One · Zon & Wind Flex · Zon & Wind Flex One · Zon & Wind Dynamisch · *withdrawn on 2026-10-30, marked † in the picker for households still on it:* Zon & Wind Vast | Flanders + Wallonia (Dynamisch since its October 2026 card) · [`eneco.py`](./custom_components/be_electricity_prices/providers/eneco.py) · [notes](./docs/providers/eneco.md)
 | **energie.be** | Dynamisch *(quarter-hourly EPEX)* · Variabel *(monthly Belpex_RLP)* · Vast | Flanders only. · [`energiebe.py`](./custom_components/be_electricity_prices/providers/energiebe.py) · [notes](./docs/providers/energiebe.md)
 | **Energy Knights** | Agilior Online *(quarter-hourly Belpex_15)* · Agilis Online *(hourly Belpex_h)* · Essentia Online *(monthly Belpex_RLP, and since January 2027 the plain monthly Belpex)* · all three as **Green** · *withdrawn on 2026-10-01, marked † in the picker for households still on them:* Optima Online and Optima Online Green *(quarter-hourly Belpex_15, for an EMS trading on the imbalance market; what the trading earns is not modelled)* | Flanders only · [`energyknights.py`](./custom_components/be_electricity_prices/providers/energyknights.py) · [notes](./docs/providers/energyknights.md)
@@ -833,7 +833,7 @@ dropped rather than billed on the new card.
    card prints an earlier month's figure, on any solar regime — Aspiravi Eco Plus
    Flex, Belvus Flex Online and Smart Plus, Cociter Variable and Trihoraire,
    Ecofix Flexy, Flexy Online, Be Flexy and Be Flexy+, Ecopower Groene Burgerstroom,
-   Elegant Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex,
+   Elegant Budget Flex and the withdrawn Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex,
    OCTA+ Smart Variable, Boost Flex, Boost Flex Plus, Basic Online and the
    withdrawn Eco Boost Flex, Flux and Eco Flux, Eneco Flex and Flex One, EBEM
    Groen Variabel and B@sic+, the withdrawn DATS 24 Groen Variabel, TotalEnergies Electricité Variable,
@@ -1029,12 +1029,12 @@ It is optional everywhere else, but two features use it when present: an
 injection tariff that is itself index-linked — the hourly-spot shape
 (Cociter Variable and Variable Trihoraire, every Bolt fixed card, and a Bolt
 variable card billed per quarter-hour) and the monthly-mean shape (energie.be Vast on Belpex_SPP, and most
-other static cards), 94 contracts across 18 suppliers between them, and the
+other static cards), 96 contracts across 18 suppliers between them, and the
 re-price of a month-indexed contract on the delivery month's own mean, cohort
 or not, for which the flow offers the key on every solar regime (Aspiravi
 Eco Plus Flex, Belvus Flex Online and Smart Plus, Cociter Variable and
 Trihoraire, Ecofix Flexy, Flexy Online, Be Flexy and Be Flexy+, Ecopower Groene Burgerstroom,
-Elegant Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex, OCTA+ Smart Variable, Boost Flex, Boost Flex
+Elegant Budget Flex and the withdrawn Flex and ComfortFlex, Engie's EPEXDAM cards, Luminus MaxxFlex, SmartFlex and BasicFlex, OCTA+ Smart Variable, Boost Flex, Boost Flex
 Plus, Basic Online and the withdrawn Eco Boost Flex, Flux and Eco Flux, Eneco Flex and Flex
 One, EBEM Groen Variabel and B@sic+, the withdrawn DATS 24 Groen Variabel,
 TotalEnergies Electricité Variable, myComfort, myComfort Smart, myEssential, the withdrawn Impact
@@ -1758,6 +1758,9 @@ successful refresh:
   product the entry is on. These are, by supplier:
 
   - DATS 24 Elektriciteit Groen Variabel (transferred to EnergyVision), since 2026-08-01
+  - ComfortFlex, since 2027-01-01
+  - Flex, since 2027-01-01
+  - Zeker & Vast, since 2027-01-01
   - Eneco Zon & Wind Vast, since 2026-10-30
   - Energy Knights Optima Online, since 2026-10-01
   - Energy Knights Optima Online Green, since 2026-10-01
@@ -2953,8 +2956,8 @@ for, and until the project's can be read when it did not answer; the current
 card stands in when neither has the month, with the federal levies of the month
 it stands in for. A
 card indexed on its own month at Aspiravi (Eco Plus Flex, energy and
-feed-in), Cociter (Variable and Trihoraire), Elegant (Flex and ComfortFlex,
-energy and feed-in, and the feed-in credit of Zeker & Vast), Eneco
+feed-in), Cociter (Variable and Trihoraire), Elegant (Budget Flex, Flex and ComfortFlex,
+energy and feed-in, and the feed-in credit of Budget Fix and Zeker & Vast), Eneco
 (Flex, and the feed-in credit of every card but Dynamic, up to November 2026), EBEM (the variable
 cards, up to November 2026), Engie (the EPEXDAM cards), Mega (the Flex and Impact range) or Trevion
 (the monthly contracts) prints last month's index while it runs, and the

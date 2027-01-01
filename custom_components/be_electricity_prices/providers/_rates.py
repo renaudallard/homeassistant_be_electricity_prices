@@ -107,7 +107,7 @@ class Contract:
     # delivery month's mean and its card prints last month's figure: Aspiravi
     # Eco Plus Flex, Cociter Variable and Trihoraire, Ecopower Groene
     # Burgerstroom (whose card is published once its month is over), EBEM
-    # Groen Variabel and B@sic+, Elegant Flex and ComfortFlex, Belvus Flex
+    # Groen Variabel and B@sic+, Elegant Budget Flex, Flex and ComfortFlex, Belvus Flex
     # Online and Smart Plus, Wase Wind Vast-variabel (whose card prints the
     # VNR's estimate for its month), the withdrawn
     # DATS 24 Groen Variabel, Engie's EPEXDAM cards, Luminus MaxxFlex,

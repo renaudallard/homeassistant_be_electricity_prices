@@ -2,7 +2,8 @@
 
 This document is the maintainer reference for the Elegant tariff-card extractor
 (`providers/elegant.py`). Elegant BV sells electricity and gas in Flanders
-only; this extractor reads its three residential electricity products. Read
+only; this extractor reads its residential electricity products, the two of January
+2027 and the three they replaced. Read
 this alongside the framework and pricing references:
 
 - [../provider-framework.md](../provider-framework.md): the `SupplierExtractor`
@@ -18,7 +19,7 @@ this alongside the framework and pricing references:
 | Extractor id | `elegant` | `elegant.py` |
 | Label | `Elegant` | `elegant.py` |
 | Region(s) served | Flanders only | `EXTRACTOR`, `elegant.py` |
-| Publication form | One text PDF of two pages per product, read with pdfplumber (`fetch_pdf_text_layout`) | `fetch` |
+| Publication form | One text PDF per product, read with pdfplumber (`fetch_pdf_text_layout`); since January 2027 it holds a consumption card and a feed-in card | `fetch` |
 | Current card | `https://cdn.elegant.be/Pricing/TariffCharts/Current/<file>_Residential.pdf`, overwritten in place, the file named with spaces ("Zeker & Vast Electricity") since 2 November 2026 and percent-encoded | `_current_url` |
 | Archive | The card in force on the first day of each month, from November 2025 (the launch day, 8 November, for that month), through the site's tariff archive, settled on the published indices | `fetch_for_month` |
 | Probe | The card's `Last-Modified` | `probe` |
@@ -30,20 +31,33 @@ extractor does not read. It carries them in the page's JSON, where `&` is
 `\u0026`. `discover` keeps the `<Product> Electricity_Residential` links alone,
 takes the spaces and the `&` out of the product, which gives the archive's key
 whichever way the listing spells it (the names ran together until 2 November
-2026), and names a product it does not know by that key.
+2026, and are percent-encoded since January 2027), and names a product it does
+not know by that key.
 
 ## Contracts
 
 | Contract id | Label | Kind | Archive key | Card file | Injection shape |
 | --- | --- | --- | --- | --- | --- |
-| `elegant_flex` | Flex | `variable`, `month_indexed` | `FlexElectricity` | `Flex Electricity` | EPEXDAMSPP formula plus the printed figure (`spp_indexed`) |
-| `elegant_comfortflex` | ComfortFlex | `variable`, `month_indexed` | `ComfortFlexElectricity` | `ComfortFlex Electricity` | same |
-| `elegant_zeker_vast` | Zeker & Vast | `fixed` | `ZekerVastElectricity` | `Zeker & Vast Electricity` | same |
+| `elegant_budget_flex` | Budget Flex | `variable`, `month_indexed` | `BudgetFlexElectricity` | `Budget Flex Electricity` | EPEXDAMREK formula plus the printed figure (`month_indexed`) |
+| `elegant_budget_fix` | Budget Fix | `fixed` | `BudgetFixElectricity` | `Budget Fix Electricity` | same |
+| `elegant_flex` | Flex † | `variable`, `month_indexed` | `FlexElectricity` | `Flex Electricity` | EPEXDAMSPP formula plus the printed figure (`spp_indexed`) |
+| `elegant_comfortflex` | ComfortFlex † | `variable`, `month_indexed` | `ComfortFlexElectricity` | `ComfortFlex Electricity` | same |
+| `elegant_zeker_vast` | Zeker & Vast † | `fixed` | `ZekerVastElectricity` | `Zeker & Vast Electricity` | same |
+
+The three marked † are withdrawn on 1 January 2027 (`_elegant_contracts.py`): the
+tariff archive offers them up to 31 December 2026 and the two Budget products
+alone from the day after, when the listing dropped them as well. Their files
+still answered with December's cards on 1 January, which is the card an entry on
+them keeps.
+
+Budget Flex and Budget Fix both run for a year; their cards are described under
+[The cards of January 2027](#the-cards-of-january-2027), and the sections
+between describe the three older products'.
 
 Flex runs for an indefinite term and ComfortFlex for a year; their cards print
 the same figures and differ in the heading and in the fixed fee's notice
-period alone. Zeker & Vast fixes its energy for a year. All three carry
-`spot_indexed_injection`, and the two variable ones `month_indexed_energy`: the
+period alone. Zeker & Vast fixes its energy for a year. Every product carries
+`spot_indexed_injection`, and the variable ones `month_indexed_energy`: the
 ENTSO-E key is optional, and without it an entry bills the printed rates, which
 are the previous month's.
 
@@ -189,6 +203,39 @@ length: before, the first was read to its end again from each label and the
 second split between two runs of blanks in every way. The card prints no VREG
 maximum tariff, which `resolve_vreg_network_ceiling` supplies.
 
+## The cards of January 2027
+
+A law of July 2026 has feed-in on a card of its own and the whole kWh price in
+one figure. Elegant's file of a Budget product holds both cards
+(`split_cards`, `_elegant_2027.py`): "Tariefkaart Afname Elektriciteit", then
+"Tariefkaart Injectie Elektriciteit" for the feed-in product tied to it, "Budget
+Flex Injectie". Each heading names its product, its month and whom it is for
+("Particulier", "Vlaanderen"); a feed-in card of another product or month is
+refused.
+
+- **Energy.** The row of prices stands under "Energieprijs (c€/kWh, incl. groene
+  stroom en WKK)", and that heading is part of the match: the green power and WKK
+  costs are in the price, no row prints them apart, so `renewables_in_energy` is
+  set and `flanders_renewables` is 0. Budget Flex prints the same kind of formula
+  as Flex, `(1,0800 x EPEXDAMREK + 2,800) x 1,06`, its base holding both costs.
+  The professional card of the same month, which still prints them apart (1,10 and
+  0,39 excluding VAT), has a base of 1,308.
+- **Feed-in.** `(0,4500 x EPEXDAMREK - 1,000) c€/kWh` on the plain mean of the
+  month, VAT-exempt, so the leg is `month_indexed` and no longer `spp_indexed`. The
+  copy of Budget Flex the archive served on 1 January 2027 credits on EPEXDAMSPP
+  instead; the file at the stable address had been written again that afternoon on
+  EPEXDAMREK. The index is read off the formula, so both are read as they print.
+  A feed-in formula on any other index is refused.
+- **Indices.** Each card names its own, "namelijk de waarde van december 2026.
+  Deze bedroeg 18,341 c€/kWh.", or "namelijk december 2026: 20,190 c€/kWh." on the
+  archive's copy. Budget Fix names none for its consumption. A closed month settles
+  each leg on the series of the index it is on.
+- **Units.** The price heading, the formulas' heading, each feed-in formula and the
+  index sentence state c€/kWh, and each pattern asks for it.
+- **The rest** prints as before. The energy fund's residential row is gone, the
+  non-residential one remains and is not read. No card states a fee for a contract
+  left early, so `minimum_fee` is none.
+
 ## Archive
 
 The site's `tarief-archief` page queries the tRPC call
@@ -256,6 +303,10 @@ December 2026. The replay of 3 December 2026 still dropped them, so none of
 the 39 settled rows held then keeps a copy of what its month settled at.
 
 ## Tests
+
+`tests/test_elegant_2027.py` runs against the two cards of January 2027
+(`elegant_budget_flex_2027-01.pdf`, `elegant_budget_fix_2027-01.pdf`) and the
+archive's copy of the first (`elegant_budget_flex_2027-01_archive.pdf`).
 
 `tests/test_elegant.py` runs against eight cards and three index answers:
 

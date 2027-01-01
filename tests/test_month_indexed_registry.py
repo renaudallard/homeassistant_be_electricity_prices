@@ -133,6 +133,22 @@ _CASES: list[tuple[str, str, Callable[[], SupplierSnapshot]]] = [
     ),
     (
         "elegant",
+        "elegant_budget_flex",
+        lambda: elegant.parse_snapshot(
+            "elegant_budget_flex",
+            fixture_text("elegant_budget_flex_2027-01.pdf", layout=True),
+        ),
+    ),
+    (
+        "elegant",
+        "elegant_budget_fix",
+        lambda: elegant.parse_snapshot(
+            "elegant_budget_fix",
+            fixture_text("elegant_budget_fix_2027-01.pdf", layout=True),
+        ),
+    ),
+    (
+        "elegant",
         "elegant_zeker_vast",
         lambda: elegant.parse_snapshot(
             "elegant_zeker_vast",

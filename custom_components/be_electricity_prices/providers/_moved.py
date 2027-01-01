@@ -62,7 +62,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import date, timedelta
 from html import unescape
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -144,16 +144,17 @@ async def _elegant(
     page = await fetch_text(session, elegant._LISTING_URL)
     listed = _listed(m.group(1) for m in _ELEGANT_LISTED_RE.finditer(page))
     # The key is the listed name with its spaces and "&" taken out. A name
-    # is decoded once it is kept, "&" as an entity or as JSON spells it.
+    # is decoded once it is kept, "&" as an entity or as JSON spells it, and
+    # the spaces percent-encoded since January 2027.
     wanted = _squash(contract.key)
     return [
         (
-            f"{elegant._CURRENT_URL}/{quote(name)}_Residential.pdf",
+            f"{elegant._CURRENT_URL}/{quote(name, safe='')}_Residential.pdf",
             "Elegant's listing",
             True,
         )
         for name in dict.fromkeys(
-            unescape(name.replace("\\u0026", "&")) for name in listed
+            unquote(unescape(name.replace("\\u0026", "&"))) for name in listed
         )
         if _squash(name) == wanted
     ]

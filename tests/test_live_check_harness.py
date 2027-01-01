@@ -1068,9 +1068,11 @@ async def test_the_elegant_catalog_baseline_is_what_its_listing_shows() -> None:
     from tests import FIXTURES, make_text_session
 
     baseline = lc._CATALOG_BASELINES["elegant"](elegant)  # type: ignore[arg-type]
-    html = (FIXTURES / "discover" / "elegant.html").read_text(encoding="utf-8")
+    html = (FIXTURES / "discover" / "elegant_2027-01.html").read_text(encoding="utf-8")
     assert await elegant.discover(make_text_session(html)) == baseline
-    assert baseline == {c.id for c in elegant.EXTRACTOR.contracts}
+    assert baseline == {
+        c.id for c in elegant.EXTRACTOR.contracts if c.withdrawn is None
+    }
 
 
 async def test_the_dots_catalog_baseline_is_what_its_home_page_shows() -> None:

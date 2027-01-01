@@ -36,6 +36,7 @@ import inspect
 import json
 import logging
 from dataclasses import replace
+from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
@@ -176,6 +177,24 @@ async def test_elegant_looks_at_the_first_names_of_a_listing_each_once(
     # The product's own key, then each listed name once decoded.
     assert len(compared) == 1 + _moved._MAX_LISTED - 2
     assert await _moved._elegant(None, "elegant_flex", REGION_FLANDERS, None) == []  # type: ignore[arg-type]
+
+
+async def test_elegants_percent_encoded_names_are_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its listing encodes them since January 2027. Encoded once more, the
+    address would be another file's."""
+    page = (FIXTURES / "discover" / "elegant_2027-01.html").read_text(encoding="utf-8")
+    _pages(monkeypatch, {"elegant.be/tariefkaarten": page})
+    found = await _moved._elegant(
+        None,  # type: ignore[arg-type]
+        "elegant_budget_fix",
+        REGION_FLANDERS,
+        date(2027, 1, 1),
+    )
+    assert [url for url, *_ in found] == [
+        f"{elegant._CURRENT_URL}/Budget%20Fix%20Electricity_Residential.pdf"
+    ]
 
 
 async def test_engie_s_prices_pages_are_searched_as_served(

@@ -23,8 +23,8 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Elegant extractor tests against its cards of October, September, December
-and November 2025."""
+"""Elegant extractor tests against its cards of January 2027, October, September
+and November 2026, and December and November 2025."""
 
 from __future__ import annotations
 
@@ -51,6 +51,8 @@ from tests import FIXTURES, fixture_text, make_text_session
 _FLEX = "elegant_flex"
 _COMFORT = "elegant_comfortflex"
 _VAST = "elegant_zeker_vast"
+_BUDGET_FLEX = "elegant_budget_flex"
+_BUDGET_FIX = "elegant_budget_fix"
 _CURRENT = "https://cdn.elegant.be/Pricing/TariffCharts/Current"
 
 
@@ -58,12 +60,14 @@ def _card(name: str) -> str:
     return fixture_text(name, layout=True)
 
 
-def test_elegant_sells_three_flemish_contracts() -> None:
+def test_elegant_sells_two_flemish_contracts_and_sold_three() -> None:
     extractor = EXTRACTORS["elegant"]
     assert extractor.label == "Elegant"
     by_id = {c.id: c for c in extractor.contracts}
-    assert set(by_id) == {_FLEX, _COMFORT, _VAST}
-    assert [by_id[c].label for c in (_FLEX, _COMFORT, _VAST)] == [
+    assert list(by_id) == [_BUDGET_FLEX, _BUDGET_FIX, _FLEX, _COMFORT, _VAST]
+    assert [c.label for c in by_id.values()] == [
+        "Budget Flex",
+        "Budget Fix",
         "Flex",
         "ComfortFlex",
         "Zeker & Vast",
@@ -71,10 +75,14 @@ def test_elegant_sells_three_flemish_contracts() -> None:
     for contract in by_id.values():
         assert contract.regions == frozenset({REGION_FLANDERS})
         assert contract.spot_indexed_injection
-    assert by_id[_FLEX].kind == by_id[_COMFORT].kind == "variable"
-    assert by_id[_FLEX].month_indexed_energy and by_id[_COMFORT].month_indexed_energy
-    assert by_id[_VAST].kind == "fixed"
-    assert not by_id[_VAST].month_indexed_energy
+    for variable in (_BUDGET_FLEX, _FLEX, _COMFORT):
+        assert by_id[variable].kind == "variable"
+        assert by_id[variable].month_indexed_energy
+    for fixed in (_BUDGET_FIX, _VAST):
+        assert by_id[fixed].kind == "fixed"
+        assert not by_id[fixed].month_indexed_energy
+    # The archive offers the three up to 31 December 2026.
+    assert [c.withdrawn for c in by_id.values()] == [None] * 2 + [date(2027, 1, 1)] * 3
 
 
 def test_october_flex_card() -> None:
@@ -513,6 +521,12 @@ async def test_discover_names_the_residential_electricity_cards() -> None:
     assert await elegant.discover(make_text_session(before)) == {_VAST}
     markup = f'<a href="{_CURRENT}/Zeker &amp; Vast Electricity_Residential.pdf">x</a>'
     assert await elegant.discover(make_text_session(markup)) == {_VAST}
+    january = (FIXTURES / "discover" / "elegant_2027-01.html").read_text("utf-8")
+    assert "Budget%20Flex%20Electricity_Residential" in january
+    assert await elegant.discover(make_text_session(january)) == {
+        _BUDGET_FLEX,
+        _BUDGET_FIX,
+    }
 
 
 # ---- the tariff archive ------------------------------------------------------
@@ -1052,7 +1066,7 @@ async def test_the_launch_month_reads_the_first_day_with_the_product(
 def _heading_of(text: str) -> None:
     """The heading reader on ``text``, whatever it makes of it."""
     with contextlib.suppress(ExtractorError):
-        elegant._card_month(text, elegant._contract(_FLEX, REGION_FLANDERS))
+        elegant._card_month(text, "Flex", "particulier")
 
 
 # Card text a host could serve instead, on which a pattern was tried again

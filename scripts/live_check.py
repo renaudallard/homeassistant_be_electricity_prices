@@ -2844,7 +2844,8 @@ _CATALOG_BASELINES: dict[str, Callable[[types.ModuleType], set[str]]] = {
     "energyvision": lambda m: set(m.DISCOVER_IDS),
     "energyknights": lambda m: set(m.DISCOVER_IDS),
     "aspiravi": lambda m: {c.id for c in m.EXTRACTOR.contracts},
-    "elegant": lambda m: {c.contract_id for c in m._CONTRACTS},
+    # A withdrawn product is left out, so its link coming back reads as new.
+    "elegant": lambda m: {c.contract_id for c in m._CONTRACTS if c.withdrawn is None},
     "trevion": lambda m: {c.id for c in m._CONTRACTS},
     "dots": lambda m: {p.contract_id for p in m._PRODUCTS},
     "belvus": lambda m: {p.contract_id for p in m._PRODUCTS},
@@ -5756,9 +5757,12 @@ _INJECTION_SHAPE: dict[str, str] = {
     # and losing the flag resolves the credit against the wrong monthly mean.
     "energyknights_essentia": "spp",
     "energyknights_essentia_green": "spp",
-    # Elegant indexes the credit of all three cards on EPEXDAMSPP, the
-    # delivery month's SPP-weighted mean, and prints last month's figure;
-    # the fixed Zeker & Vast fixes its energy alone.
+    # Elegant's Budget products index the credit on EPEXDAMREK, the delivery
+    # month's plain mean, and the three sold up to December 2026 on
+    # EPEXDAMSPP, the SPP-weighted one. Each prints last month's figure, and
+    # Budget Fix and Zeker & Vast fix their energy alone.
+    "elegant_budget_flex": "month",
+    "elegant_budget_fix": "month",
     "elegant_flex": "spp",
     "elegant_comfortflex": "spp",
     "elegant_zeker_vast": "spp",

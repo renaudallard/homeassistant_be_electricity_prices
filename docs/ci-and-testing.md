@@ -94,6 +94,7 @@ machinery.
 | `tests/test_ecofix.py` | Ecofix extractor |
 | `tests/test_ecopower.py` | Ecopower extractor |
 | `tests/test_elegant.py` | Elegant extractor |
+| `tests/test_elegant_2027.py` | Elegant's files of January 2027 (`providers/_elegant_2027.py`): the consumption card and the feed-in card in one PDF, the archive's copy crediting on the other index, a closed month settled on the index each leg names, and a card that reads otherwise refused |
 | `tests/test_eneco.py` | Eneco extractor |
 | `tests/test_eneco_2027.py` | Eneco's cards from January 2027: one per region with its feed-in card, the green cost in the price, and the months settled on Eneco's index document |
 | `tests/test_energiebe.py` | energie.be extractor |
@@ -1372,7 +1373,7 @@ candidate, marked ones included:
 
 | Supplier | Where it looks | November 2026 |
 | --- | --- | --- |
-| Elegant | the listing's `/Current/<product>_Residential.pdf` links, matched on the product's key with spaces and `&` taken out | the renamed `Flex Electricity` files |
+| Elegant | the listing's `/Current/<product>_Residential.pdf` links, percent-encoded since January 2027, matched on the product's key with spaces and `&` taken out | the renamed `Flex Electricity` files |
 | Engie | the residential prices pages, French and Dutch, which name every document code; the same product under any term, else a sibling of its family | Empty House's `_36_` code for `_00_` |
 | EnergyVision | the files its `tariefkaart-2` page (or Brusol's signup page) links on that page's own site (`on_page_site`, `providers/_links.py`), then where its listing's script looks (`_archive_card_urls`) | the month's upload folder, the page's link being dead |
 | Luminus | the price-list archive's product id for the month and for the month before, each asked for the month's card | the old id's early copy, titled November and carrying October's prices (#147), reported as coming from October's id |
