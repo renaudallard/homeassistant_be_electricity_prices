@@ -521,7 +521,10 @@ _LOGGER = logging.getLogger(__name__)
 # v107: AIEG's night rate of May 2026 at TotalEnergies, printed as the day rate.
 # v108: Ecofix Digi, charged by the month beside Motion's and Flexy's yearly fee.
 # v109: Bolt's Walloon and Brussels cards of 2027 name 2026's network table.
-_SNAPSHOT_SCHEMA_VERSION = 109
+# v110: Dots' cards of January 2027 no longer bill twice the certificate costs
+# their formula includes, and carry the green option again; Mega's professional
+# Flex ones carry their monthly formula.
+_SNAPSHOT_SCHEMA_VERSION = 110
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is
