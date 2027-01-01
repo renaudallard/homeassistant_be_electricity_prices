@@ -584,7 +584,9 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > in c€/kWh. `_realized_rates` (`_mega_cards.py`) parses that sentence and both
 > `_extract_energy` and `_extract_injection` prefer it, falling back to the table
 > when it is absent. The cards of January 2027 print it no more, so the last month a
-> card states a settled price for is November 2026.
+> card states a settled price for is November 2026. December 2026 keeps the
+> price its own card states, which is November's. An entry with a day-ahead
+> source is billed on December's mean instead where the card prints its formula.
 >
 > Two label sets share one parser: `Compteur mono-horaire / Jour / Nuit / Exclusif
 > nuit` on a variable card, `tarif ECO / MEDIUM / PIC` on an Impact one, each
@@ -934,7 +936,7 @@ d'injection correspondante. Cette carte est distincte de la présente carte tari
 prélèvement, mais les deux sont associées au même contrat."* They give no address for it,
 and on 1 January 2027 the listing linked none, its page source holding an empty slot
 named *"Cartes tarifaires INJECTION"* in each product. So `injection` is `None` on such a
-card (`feed_in_apart`, `_mega_overlays.py`), which the `feed_in_uncredited` notice says. A contract
+card (`feed_in_apart`, `_mega_overlays.py`), which the notice `feed_in_not_printed` says. A contract
 signed on an older card keeps the feed-in of that one, which the signing month gives
 (`_cohort_injection_from_archived`, `cohort_legs.py`). An entry without a contract start
 date, or with one from January on, is credited none until Mega's feed-in card is found. A
