@@ -128,8 +128,10 @@ def _parse_formula(match: re.Match[str] | None) -> tuple[float, float] | None:
 # :func:`_cents_base` reads the misprint only on a base no such formula could
 # have. The labels are matched in any case, the unit as the cards print it.
 _FORMULA_UNIT = r"((?-i:c?€/kWh))"
-# The index, which the cards up to December 2023 call Belpex.
-_INDEX = r"(?:Epex|Belpex)"
+# The index, which the cards up to December 2023 call Belpex. From January 2027
+# the yearly fee stands before it, excluding VAT: "65€ + Epex * 1,1095 + 2,75
+# c€/kWh".
+_INDEX = r"(?:[\d.,]+\s*€\s*\+\s*)?(?:Epex|Belpex)"
 # The page footer, "Sources d'énergie pour : ... www.mega.be", which falls in
 # the middle of the sentence on some cards.
 _FOOTER = r"(?:Sources\s+d.énergie(?:(?!www\.mega\.be)[^€]){0,450}www\.mega\.be\s*)?"
@@ -211,11 +213,16 @@ _IMPACT_BAND_RES = {
 }
 
 
-# "ponderee par le RLP (publie par Synergrid)". Accents survive the text
+# "ponderee par le RLP (publie par Synergrid)", and from January 2027 "les
+# volumes de consommation attribues au mois concerne sont repartis entre les
+# quarts d'heure selon le profil de reference applicable (RLP0N ou SLP pour
+# l'exclusif nuit)", on the SME cards too. Accents survive the text
 # layer inconsistently and the line wraps, so tolerate both spellings and any
 # run of whitespace.
 _RLP_CLAUSE_RE = re.compile(
-    r"pond[\u00e9e]r[\u00e9e]e?\s+par\s+le\s+RLP", re.IGNORECASE
+    r"pond[\u00e9e]r[\u00e9e]e?\s+par\s+le\s+RLP"
+    r"|selon\s+le\s+profil\s+de\s+r[\u00e9e]f[\u00e9e]rence\s+applicable\s+\(RLP0N\b",
+    re.IGNORECASE,
 )
 
 
@@ -231,9 +238,9 @@ def _rlp_indexed(text: str) -> bool:
     """Whether the card says its monthly index is weighted by the RLP profile.
 
     Read from the card rather than assumed per product: Mega prints the clause
-    on its variable residential and professional cards and drops it on the SME
-    ones, and a product that stops printing it should go back to the plain
-    mean without an edit here.
+    on its variable residential and professional cards and left it off the SME
+    ones up to December 2026, and a product that stops printing it should go
+    back to the plain mean without an edit here.
     """
     return bool(_RLP_CLAUSE_RE.search(re.sub(r"\s+", " ", text)))
 
@@ -266,8 +273,8 @@ def _variable_cohort_coefficients(
 
     Reading it as a plain mean billed 2,4 to 7,6 percent under the index Mega
     settles at, about 21 EUR a year at 3500 kWh. :func:`_rlp_indexed` reads the
-    clause from the card, so a product that drops it, as the SME cards do,
-    keeps the plain mean.
+    clause from the card, so a product that drops it, as the SME cards did up
+    to December 2026, keeps the plain mean.
     """
     match = _VARIABLE_MONO_FORMULA_RE.search(re.sub(r"\s+", " ", text))
     base = None if match is None else _cents_base(match)
@@ -353,6 +360,15 @@ def _impact_band_coefficients(
     return out
 
 
+def _require_a_billed_price(realized: dict[str, float], formula: bool) -> None:
+    """Refuse a variable or Impact card of which neither the formula nor the
+    prices it settled a month at were read. Its table alone is a forecast for
+    twelve months, and the professional cards of January 2027, whose formulas
+    are worded another way, were billed at it as at a fixed price."""
+    if not (realized or formula):
+        raise ExtractorError("Mega: no formula and no settled price on a variable card")
+
+
 def _extract_energy(
     text: str, kind: TariffKind, *, professional: bool = False
 ) -> EnergyRates:
@@ -410,20 +426,19 @@ def _extract_energy(
             else None
         )
         coefficients = _impact_band_coefficients(text, professional=professional)
+        # All three bands or none. The re-priced leg prices each band off its
+        # own pair, and a partial set would leave the engine falling back to
+        # the PIC formula for the two it could not read: the dearest band
+        # applied to the cheapest hours.
+        month_indexed = None not in coefficients.values()
+        _require_a_billed_price(realized, month_indexed)
         return ImpactRates(
             pic=pic,
             medium=medium,
             eco=eco,
             yearly_fixed_fee=yearly_fee,
             formula=formula,
-            # All three bands or none. The re-priced leg prices each band off
-            # its own pair, and a partial set would leave the engine falling
-            # back to the PIC formula for the two it could not read: the
-            # dearest band applied to the cheapest hours.
-            month_indexed=all(
-                coefficients[f"{band}_factor"] is not None
-                for band in ("pic", "medium", "eco")
-            ),
+            month_indexed=month_indexed,
             # The same "ponderee par le RLP" paragraph as the variable cards.
             rlp_indexed=_rlp_indexed(text),
             rlp_blend=_RLP_BLEND,
@@ -452,6 +467,7 @@ def _extract_energy(
             day_night_under_impact=impact_pair,
         )
     f_factor, f_base = _variable_cohort_coefficients(text, professional=professional)
+    _require_a_billed_price(realized, f_factor is not None)
     bands = _variable_band_coefficients(text, professional=professional)
     ceiling = _energy_price_ceiling(text)
     return VariableRates(

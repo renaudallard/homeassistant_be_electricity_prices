@@ -4864,3 +4864,49 @@ def test_a_crafted_statement_is_read_in_time(crafted: str) -> None:
     cards_mod._variable_band_coefficients(crafted)
     cards_mod._INDEX_UNIT_RE.search(crafted)
     assert time.perf_counter() - started < 2.0
+
+
+def test_a_2027_variable_card_bills_its_formula_past_the_fee() -> None:
+    """January 2027's sentence puts the yearly fee before the index, "65€ +
+    Epex * 1,1095 + 2,75 c€/kWh", and words the load profile another way. Read
+    without them, the year's forecast of 18,42 c€/kWh was billed as a price."""
+    text = fixture_text("mega_pro_smart_flex_w_2027-01.pdf")
+    snap = parse_snapshot("mega_pro_smart_flex", text, "wallonia")
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed and energy.rlp_indexed
+    assert (energy.formula_factor, energy.formula_base) == (1.1095, 0.0275)
+    assert (energy.formula_factor_peak, energy.formula_base_peak) == (1.3275, 0.0275)
+    assert (energy.formula_factor_offpeak, energy.formula_base_offpeak) == (
+        0.94,
+        0.0275,
+    )
+    assert (
+        energy.formula_factor_exclusive_night,
+        energy.formula_base_exclusive_night,
+    ) == (0.94, 0.0275)
+    # The table, and the formulas at the one index that gives it.
+    table = [energy.current, energy.peak, energy.offpeak]
+    assert table == pytest.approx([0.1842, 0.215, 0.1603])
+    for rate, factor in zip(table, (1.1095, 1.3275, 0.94), strict=True):
+        assert factor * 0.14125 + 0.0275 == pytest.approx(rate, abs=6e-5)
+    assert energy.yearly_fixed_fee == 65.0
+    # The professional cards still bill the green cost beside.
+    assert snap.taxes.wallonia_renewables == pytest.approx(0.02449)
+    assert not snap.taxes.renewables_signed
+
+
+@pytest.mark.parametrize("contract", ["mega_pro_smart_flex", "mega_offpeak_impact_var"])
+def test_a_forecast_alone_is_no_price(contract: str) -> None:
+    """A variable or Impact card of which neither the formula nor the prices it
+    settled a month at are read has only a forecast for twelve months."""
+    name = {
+        "mega_pro_smart_flex": "mega_pro_smart_flex_w_2027-01.pdf",
+        "mega_offpeak_impact_var": "mega_offpeak_impact_w.pdf",
+    }[contract]
+    text = fixture_text(name)
+    parse_snapshot(contract, text, "wallonia")
+    unread = text.replace("Epex *", "Index *")
+    unread = re.sub(r"derniers\s+prix\s+constat", "derniers prix calcul", unread)
+    with pytest.raises(ExtractorError, match="no formula and no settled price"):
+        parse_snapshot(contract, unread, "wallonia")

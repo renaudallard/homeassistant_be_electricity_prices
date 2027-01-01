@@ -226,7 +226,12 @@ at 3500 kWh. The weighting is the `columns`
 blend of the profile (`_RLP_BLEND`, `_mega_cards.py`), every DSO column alike:
 it reproduces the rates Mega settled January to September 2026 to within
 0,03 c/kWh in each month whose card kept the previous month's coefficients,
-where the `distinct` default ran up to 0,25 c/kWh under.
+where the `distinct` default ran up to 0,25 c/kWh under. The variable cards of January
+2027, the SME ones included, word it *"les volumes de consommation attribués au mois
+concerné sont répartis entre les quarts d'heure selon le profil de référence applicable
+(RLP0N ou SLP pour l'exclusif nuit)"*. They keep the old paragraph without its weighting
+beside it, and their tables settle it: in December the SME card's stood at 162,4 EUR/MWh
+where Smart Flex's stood at 168,6, and in January all stand at 141,25.
 
 SME Fixed and SME Flex are "Carte tarifaire PME" cards, added for the
 September 2026 month and flagged by the catalog check the day they appeared
@@ -535,8 +540,14 @@ model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
   the feed-in's included, and Online Flex printed one formula for every meter up to
   February 2024, *"La formule tarifaire est la suivante (HTVA) : Epex * 1,15 + 2,15
   c€/kWh"*, read as the single one
-  (`test_the_first_flex_cards_carry_their_formulas`). A missing mono rate raises. `fixed`
-  builds `FixedRates`, everything else builds `VariableRates`.
+  (`test_the_first_flex_cards_carry_their_formulas`). From January 2027 the yearly fee,
+  excluding VAT, stands before the index: *"Compteur mono-horaire : 65€ + Epex * 1,1095 +
+  2,75 c€/kWh"*. Those cards state no settled price any more, so the formula is the only
+  price on them: 2026.12.64 did not read it on the professional ones and billed the
+  table's forecast, 18,42 c€/kWh, whatever the month's index. A variable or Impact card
+  with neither a formula nor a settled price is refused (`_require_a_billed_price`). A
+  missing mono rate raises. `fixed` builds `FixedRates`, everything else builds
+  `VariableRates`.
 
 Every Walloon fixed and variable card since mid 2025 says how an Impact connection
 is billed: *"Si vous optez pour la structure tarifaire incitative à trois niveaux
@@ -565,7 +576,8 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > pour le calcul de votre facture de regularisation pour le mois de &lt;month&gt;"*,
 > in c€/kWh. `_realized_rates` (`_mega_cards.py`) parses that sentence and both
 > `_extract_energy` and `_extract_injection` prefer it, falling back to the table
-> when it is absent.
+> when it is absent. The cards of January 2027 print it no more, so the last month a
+> card states a settled price for is November 2026.
 >
 > Two label sets share one parser: `Compteur mono-horaire / Jour / Nuit / Exclusif
 > nuit` on a variable card, `tarif ECO / MEDIUM / PIC` on an Impact one, each
@@ -1097,6 +1109,7 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_dynamic_w.pdf` | Dynamic, Wallonia (consumption + injection formulas, connection fee) |
 | `mega_dynamic_w_2026-05.pdf` | Dynamic, Wallonia, May 2026 (no prosumer table, no PV forfait) |
 | `mega_dynamic_v.pdf` | Dynamic, Flanders, before July 2026 (2-column Fluvius rows, external data fee, no prosumer, no PV forfait) |
+| `mega_pro_smart_flex_w_2027-01.pdf` | professional Smart Flex, Wallonia, **January 2027** (yearly fee in the formula line, no settled price) |
 | `mega_offpeak_impact_w.pdf` | Off-peak Impact, Wallonia (three-tier rates, per-tier injection, Impact DSO triplet) |
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |
 
