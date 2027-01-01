@@ -137,8 +137,9 @@ def _parse_formula(match: re.Match[str] | None) -> tuple[float, float] | None:
 _FORMULA_UNIT = r"((?-i:c?€/kWh))"
 # The index, which the cards up to December 2023 call Belpex. From January 2027
 # the yearly fee stands before it, excluding VAT: "65€ + Epex * 1,1095 + 2,75
-# c€/kWh".
-_INDEX = r"(?:[\d.,]+\s*€\s*\+\s*)?(?:Epex|Belpex)"
+# c€/kWh". Looked for at the start of a figure only, or a long run of digits is
+# read again from each of them.
+_INDEX = r"(?:(?<![\d.,])[\d.,]+\s*€\s*\+\s*)?(?:Epex|Belpex)"
 # The page footer, "Sources d'énergie pour : ... www.mega.be", which falls in
 # the middle of the sentence on some cards.
 _FOOTER = r"(?:Sources\s+d.énergie(?:(?!www\.mega\.be)[^€]){0,450}www\.mega\.be\s*)?"

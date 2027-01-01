@@ -5248,6 +5248,21 @@ def test_january_2027_cosy_grants_its_reduction_on_the_fee() -> None:
     assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
 
 
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("filler", ["1", ".", "1 ", "65€ + "])
+def test_a_crafted_run_of_figures_is_read_in_time_linear_in_its_length(
+    filler: str,
+) -> None:
+    """The fee that may stand before the index was looked for at every digit of
+    a run: 8000 of them took 1,9 s, in the event loop."""
+    text = fixture_text("mega_cosy_flex_v_2027-01.pdf")
+    real = parse_snapshot("mega_cosy_flex", text, "flanders")
+    started = time.perf_counter()
+    snap = parse_snapshot("mega_cosy_flex", text + "\n" + filler * 50_000, "flanders")
+    assert time.perf_counter() - started < 2.0
+    assert snap.energy == real.energy
+
+
 def test_a_card_with_no_feed_in_price_that_names_no_other_card_is_refused() -> None:
     text = fixture_text(_JANUARY["flanders"])
     spoiled = text.replace("d'injection correspondante", "correspondante")
