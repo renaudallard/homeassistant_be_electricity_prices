@@ -615,7 +615,9 @@ compares every number the two rows hold: a figure jumped when it changed by at l
 own unit and changed sign or moved by more than three times, a figure going to or from zero
 included. Left out are the figures that follow an index or a campaign month by month (the printed
 feed-in estimates, the index a month settled at, the welcome credits), the two federal levies,
-which the federal checks hold to the law, and the figures `_NETWORK_STRUCTURAL` names. A row that
+which the federal checks hold to the law, the figures `_NETWORK_STRUCTURAL` names, another region's
+green cost than the row's own, and the green cost where either card has it inside its energy price
+(`renewables_in_energy`), as Bolt's, Eneco's and Mega's Flemish cards do since January 2027. A row that
 does not read as a card is skipped, as the network check skips it. Over the 36 pairs of
 consecutive months the archive held in December 2026 that compare any card, read at schema 98, that
 leaves nothing in 19 months and at most 7 figures in a month, each counted once per supplier, which

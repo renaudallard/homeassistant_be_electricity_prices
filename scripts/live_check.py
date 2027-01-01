@@ -4779,7 +4779,9 @@ def _check_month_jumps(archive: Path | None, today: date | None = None) -> None:
     before it (a card published in arrears or late) or the next (one
     published ahead). An older newest row is a withdrawn product, which
     would repeat its last move for good. A figure the network check reads
-    as the card's structure is left out here too.
+    as the card's structure is left out here too, and so is another
+    region's green cost, which bills nobody in the row's own: a card printed
+    for every region carried the three until the supplier split it.
     """
     if archive is None:
         return
@@ -4811,6 +4813,10 @@ def _check_month_jumps(archive: Path | None, today: date | None = None) -> None:
                 region,
                 name,
             ) in _NETWORK_STRUCTURAL:
+                continue
+            if name in _RENEWABLES_FIELD.values() and name != _RENEWABLES_FIELD.get(
+                region
+            ):
                 continue
             # Seven decimals, as _KNOWN_JUMPS keys them, so an allowance can
             # be written from the report.

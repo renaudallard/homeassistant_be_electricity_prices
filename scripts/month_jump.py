@@ -65,6 +65,11 @@ _MOVES_EVERY_MONTH = re.compile(
 )
 
 
+# The green cost, which reads zero once a card carries it in its energy price
+# (``TaxOverlay.renewables_in_energy``).
+_GREEN_COST = re.compile(r"^taxes\.\w+_renewables$")
+
+
 @dataclass(frozen=True)
 class Jump:
     """One figure of a card, as the month before's card and this one hold it."""
@@ -90,18 +95,28 @@ def figures(row: Mapping[str, Any], prefix: str = "") -> Iterator[tuple[str, flo
             yield path, float(value)
 
 
+def _green_cost_in_price(row: Mapping[str, Any]) -> bool:
+    taxes = row.get("taxes")
+    return isinstance(taxes, Mapping) and bool(taxes.get("renewables_in_energy"))
+
+
 def jumps(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[Jump]:
     """The figures of ``after`` that moved far from ``before``.
 
     A figure is compared only where both cards hold it. It jumped when it
     changed by at least ``MIN_CHANGE`` and went to or from zero, changed
-    sign, or moved by more than ``FACTOR``.
+    sign, or moved by more than ``FACTOR``. The green cost is not compared
+    where either card has it in the energy price: every card did that from
+    January 2027, and the cost went to zero with it.
     """
     held = dict(figures(before))
+    in_price = _green_cost_in_price(before) or _green_cost_in_price(after)
     out: list[Jump] = []
     for field, now in figures(after):
         was = held.get(field)
         if was is None or _MOVES_EVERY_MONTH.search(field):
+            continue
+        if in_price and _GREEN_COST.search(field):
             continue
         if abs(now - was) < MIN_CHANGE:
             continue

@@ -234,6 +234,47 @@ def test_a_structural_network_figure_is_left_out(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("moved_in", [True, False])
+def test_a_green_cost_moved_into_the_price_is_no_jump(moved_in: bool) -> None:
+    """Bolt's Flemish card of January 2027, 0,0156 EUR/kWh the month before.
+    One that reads zero with the price not said to hold it is a misread."""
+
+    def taxes(cost: float, in_price: bool) -> dict[str, Any]:
+        return {
+            "taxes": {
+                "flanders_renewables": cost,
+                "renewables_in_energy": in_price,
+                "card_vat_rate": 0.06,
+            }
+        }
+
+    apart, inside = taxes(0.0156, False), taxes(0.0, moved_in)
+    expected = [] if moved_in else ["taxes.flanders_renewables"]
+    assert [j.field for j in month_jump.jumps(apart, inside)] == expected
+    assert [j.field for j in month_jump.jumps(inside, apart)] == expected
+
+
+def test_another_regions_green_cost_is_left_out(tmp_path: Path) -> None:
+    """Eneco's cards were one for both regions until December 2026."""
+
+    def taxes(flanders: float, wallonia: float) -> dict[str, Any]:
+        return {
+            "taxes": {"flanders_renewables": flanders, "wallonia_renewables": wallonia}
+        }
+
+    archive = _archive(
+        tmp_path,
+        {
+            "s/c/wallonia/2026-12": taxes(0.0151, 0.0335),
+            "s/c/wallonia/2027-01": taxes(0.0, 0.0335),
+            "s/d/wallonia/2026-12": taxes(0.0151, 0.0335),
+            "s/d/wallonia/2027-01": taxes(0.0151, 0.0),
+        },
+    )
+    lc._check_month_jumps(archive, date(2027, 1, 5))
+    assert [c.label.split(":")[0] for c in lc.CHECKS] == ["s/d/wallonia"]
+
+
 def test_a_known_jump_is_expected_until_it_lapses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
