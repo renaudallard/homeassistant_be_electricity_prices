@@ -43,6 +43,7 @@ from custom_components.be_electricity_prices.const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
+from custom_components.be_electricity_prices.providers import _eneco_units as eneco_units
 from custom_components.be_electricity_prices.providers import eneco as eneco_mod
 from custom_components.be_electricity_prices.providers._rates import (
     DynamicRates,
@@ -1753,17 +1754,17 @@ def _discover_on(listing: str) -> None:
             id="levy labels",
         ),
         pytest.param(
-            eneco_mod._ENERGY_UNIT_RE.search,
+            eneco_units._ENERGY_UNIT_RE.search,
             "VERBRUIK (" + "/" * 100_000,
             id="consumption heading slashes",
         ),
         pytest.param(
-            eneco_mod._INJECTION_UNIT_RE.search,
+            eneco_units._INJECTION_UNIT_RE.search,
             "INJECTIE (" + "/" * 100_000,
             id="feed-in heading slashes",
         ),
         pytest.param(
-            eneco_mod._INJECTION_UNITS.footnote.search,
+            eneco_units._INJECTION_UNITS.footnote.search,
             "Belpex-injectie (" * 10_000,
             id="index statements",
         ),

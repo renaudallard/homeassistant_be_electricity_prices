@@ -43,7 +43,6 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from datetime import date
-from typing import NamedTuple
 
 import aiohttp
 from homeassistant.util import dt as dt_util
@@ -52,22 +51,32 @@ from ..const import (
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
+from ._eneco_feed_in import _extract_injection
 from ._eneco_index import (
-    FEED_IN_HEADING_RE,
     published_index,
     published_injection_index,
     published_quarters,
 )
-from ._eneco_overlays import _AREAS, _NUM, _WS, _extract_dsos, _extract_taxes
+from ._eneco_overlays import _AREAS, _NUM, _extract_dsos, _extract_taxes
+from ._eneco_units import (
+    _BULLET,
+    _DYNAMIC_UNITS,
+    _FIGURE,
+    _FLEX_UNITS,
+    _QUARTER_FEE_RE,
+    _QUARTER_FORMULA_RE,
+    _QUARTER_ROW_RE,
+    _QUARTER_UNITS,
+    _ROW_START,
+    _unit_mismatch,
+)
 from ._links import on_hosts
 from ._parse import (
-    BRACKETED_UNIT,
     LINE_BREAK,
     SIGN_CHARS,
     parse_sign,
     require_every_area,
     running_month_short_of_an_area,
-    stated_unit,
     to_float,
 )
 from ._pdf import (
@@ -84,7 +93,6 @@ from ._rates import (
     DynamicRates,
     EnergyRates,
     FixedRates,
-    InjectionRates,
     VariableRates,
     last_card_month,
 )
@@ -127,23 +135,6 @@ _WITHDRAWN: dict[str, date] = {"power_fix": date(2026, 10, 30)}
 # of a month names the same Belpex-injectie, and Eneco's indexation document
 # lists one, 174,19 for October 2026 where the November cards print 174,1942.
 _SUCCESSORS: dict[str, str] = {"power_fix": "power_fix_one"}
-
-# Eneco prefixed every priced row label with a ">" bullet until the
-# June 2025 issue ("10,67 10,67 10,67 10,67 > Maandprijs"); the July
-# 2025 redesign dropped it. Accept it optionally so the archive stays
-# readable: with the bullet rejected, fetch_for_month discarded the 27
-# Flex issues from April 2023 to June 2025 outright and left
-# injection.current empty on 26 Fix and 23 Dynamic issues the CDN
-# still serves.
-_BULLET = rf"(?:>{_WS}*)?"
-# A figure of a priced row, taken whole with the blanks after it, and where
-# such a row starts: at the start of a number's digits, never inside a run of
-# digits or after the separator of a grouped number. Tried from every digit of
-# a long run or every group of a grouped number, and free to split a grouped
-# number or a run of blanks between two figures, a row was read again from
-# each place in it.
-_ROW_START = r"(?<!\d)(?<!\d[\xa0\u2009\u202f])"
-_FIGURE = rf"(?>{_NUM})\s++"
 
 
 async def fetch(
@@ -437,97 +428,6 @@ _VAT_RE = re.compile(r"inclusief\s*(\d+)\s*%\s*btw", re.IGNORECASE)
 # overeenkomen met de nachturen": see FixedRates.day_night_under_impact.
 _IMPACT_PAIR_RE = re.compile(r"ECO\W+uren\s+overeenkomen\s+met\s+de\s+nachturen")
 
-# Every formula's column heading states the unit it gives: "VERBRUIK(*)" or
-# "VERBRUIK" over "(€cent/kWh)" for consumption, on one line as "VASTE
-# VERGOEDING + VERBRUIK (€cent/kWh)" until June 2025, and "INJECTIE" over
-# "(€cent/kWh)" on the feed-in page. Every issue from November 2023 to
-# November 2026 spells it so. A formula is held to its own heading rather
-# than to the nearest unit: until June 2025 the fixed fee's "(€/jaar)" sits
-# between the consumption heading and the formulas. The heading starts at
-# most 191 characters ahead of a Flex factor, 85 ahead of a Dynamic one and
-# 312 ahead of a feed-in one, each reach allowing some 70 to 90 more, and
-# neither pattern matches anything else on any card.
-_UNIT = "€cent/kWh"
-_ENERGY_UNIT_RE = re.compile(rf"VERBRUIK(?:\(\*\))?\s*{BRACKETED_UNIT}")
-_INJECTION_UNIT_RE = re.compile(rf"INJECTIE\s*{BRACKETED_UNIT}")
-# That heading stays true when only the index is restated: a feed-in
-# formula on Belpex in c€/kWh, "0,76 X BELPEX -3", gives c€/kWh too and
-# would be read at ten times the credit. The footnote naming the index
-# states its unit with the figure, "Belpex-RLP-M (10/2026: €181,2137/MWh)",
-# "Belpex-injectie (...)" for the feed-in, plain "Belpex (...)" on the Fix and
-# Flex cards up to April 2024's, and "Belpex-H (€180,0312/MWh)" on Dynamic,
-# spelled "€<figure>/MWh" on every issue. It follows the formula: the
-# consumption one ends at most 3730 characters after a Flex factor and 3096
-# after a Dynamic one, the feed-in one 1156 after a feed-in factor. Each reach
-# allows about a fifth more and stops short of another formula's statement:
-# Dynamic's feed-in Belpex-H starts 7334 or more after its consumption factor.
-_INDEX_UNIT = "€/MWh"
-_FIGURE_RE = re.compile(r"\d+(?:[.,]\d+)*")
-
-
-def _footnote_re(name: str) -> re.Pattern[str]:
-    """The footnote naming the index ``name``, with the bracket after it, the
-    month it was known in left out, as its first group: "€181,2137/MWh",
-    which reads "€/MWh" once its figure is taken out. The bracket is bounded,
-    so a name with no closing bracket after it costs a few characters."""
-    return re.compile(rf"{name}\s*\((?:\d{{2}}/\d{{4}}:\s*)?([^()\n]{{1,40}})\)")
-
-
-class _Statements(NamedTuple):
-    """Where a formula's card states the units it is read on."""
-
-    heading: re.Pattern[str]
-    heading_reach: int
-    footnote: re.Pattern[str]
-    footnote_reach: int
-
-
-_FLEX_UNITS = _Statements(_ENERGY_UNIT_RE, 260, _footnote_re("Belpex-RLP-M"), 4500)
-# Until March 2023 Flex was indexed per quarter: a "Kwartaalprijs" row, and a
-# formula per register on the quarter's Belpex-RLP, footnoted "Belpex-RLP (3de
-# kwartaal 2022: €375,9488/MWh)", sometimes over two lines. The cards of February
-# 2022 to March 2023 read so. January 2022 wraps its connection fee's label,
-# and the cards before are on Belpex-S21.
-_QUARTER_FEE_RE = re.compile(
-    r"\(€/jaar\)(?:\s++|(?!\(€/jaar\))\S)*?" + LINE_BREAK + _NUM + r"[^\S\n]*\n"
-)
-_QUARTER_ROW_RE = re.compile(rf"{_ROW_START}{_FIGURE * 4}{_BULLET}Kwartaalprijs")
-_QUARTER_FORMULA_RE = re.compile(
-    rf"\((0,\d+)\s*X\s*BELPEX-RLP\s*([{SIGN_CHARS}])\s*(\d+(?:,\d+)?)\)"
-    r"\s*X\s*(\d+,\d+)"
-)
-_QUARTER_UNITS = _Statements(
-    _ENERGY_UNIT_RE,
-    260,
-    re.compile(
-        r"Belpex-RLP\s*\((?:\d(?:ste|de)\s+kwartaal\s+\d{4}:\s*)?([^()\n]{1,40})\)"
-    ),
-    4500,
-)
-_DYNAMIC_UNITS = _Statements(_ENERGY_UNIT_RE, 260, _footnote_re("Belpex-H"), 4500)
-_INJECTION_UNITS = _Statements(
-    _INJECTION_UNIT_RE, 400, _footnote_re(r"Belpex(?:-injectie|-H)?"), 1400
-)
-
-
-def _unit_mismatch(
-    text: str, figure: tuple[int, int], statements: _Statements
-) -> str | None:
-    """None where the card states the formula whose factor sits at
-    ``figure`` in €cent/kWh and its index in €/MWh, the units every issue
-    has printed, else what it states instead, no unit included."""
-    unit = stated_unit(
-        text, statements.heading, figure, before=statements.heading_reach
-    )
-    if unit != _UNIT:
-        return f"formula stated in {unit or 'no unit'}, expected {_UNIT}"
-    index = stated_unit(
-        text, statements.footnote, figure, after=statements.footnote_reach
-    )
-    if index is None or _FIGURE_RE.sub("", index, count=1) != _INDEX_UNIT:
-        return f"index stated in {index or 'no unit'}, expected {_INDEX_UNIT}"
-    return None
-
 
 def parse_snapshot(
     text: str, contract_id: str, source_url: str, region: str
@@ -788,121 +688,6 @@ def _extract_dynamic(text: str) -> DynamicRates:
         factor=factor_eur_per_kwh,
         base=base_eur_per_kwh,
         yearly_fixed_fee=to_float(yearly_fee_match.group(1)),
-    )
-
-
-def _extract_injection(text: str, contract_id: str) -> InjectionRates:
-    """Parse the injection block of an Eneco tariff card.
-
-    Layout (every contract):
-
-      AFNAME EN INJECTIE [/ VALORISATIE]
-       ... [optional 'Zie afname' recap block on Power Dynamic] ...
-       INJECTIE
-        <c/kWh value(s)> Geschatte jaarprijs
-        [<c/kWh value(s)> Maandprijs]                    (Fix/Flex only)
-        <factor> X BELPEX[-H] [+-] <base> Tariefformule
-
-    Power Fix and Flex use Belpex monthly; Power Dynamic uses Belpex-H
-    (hourly). Injection is VAT-exempt for residential, so values are
-    EUR/kWh = c/kWh / 100.
-
-    The July 2026 cards dropped the "/ VALORISATIE" suffix from the
-    section heading, so anchor on the stable "AFNAME EN INJECTIE" prefix
-    (present on both the old and the new cards) instead.
-    """
-    anchor = FEED_IN_HEADING_RE.search(text)
-    if not anchor:
-        raise ExtractorError("Eneco: feed-in section not found")
-    section = text[anchor.end() :]
-    # Restrict to the section before the next ALL-CAPS heading so unrelated
-    # blocks ('ENERGIEDELEN', 'BELASTINGEN', ...) don't pollute the matches.
-    cutoff = re.search(
-        r"\n(?:ENERGIEDELEN|BELASTINGEN|TAXES|De opgewekte|Voorwaarden)", section
-    )
-    if cutoff:
-        section = section[: cutoff.start()]
-
-    # Numeric prefix only: dodges "Zie afname Geschatte jaarprijs" lines on
-    # Power Dynamic (the Zie-afname block is the consumption recap).
-    maand = re.search(
-        rf"({_ROW_START}(?:{_FIGURE}){{1,4}}){_BULLET}Maandprijs", section
-    )
-    yearly = re.search(
-        rf"({_ROW_START}(?:{_FIGURE}){{1,4}}){_BULLET}Geschatte jaarprijs", section
-    )
-    formula = re.search(
-        rf"(0,\d+)\s*X\s*BELPEX[\w\-]*\s*([{SIGN_CHARS}])\s*(\d+(?:,\d+)?)",
-        section,
-    )
-    # Its index is footnoted past the section's end, so the units are looked
-    # for on the whole card. Under one it no longer states, the formula is
-    # dropped like one that does not match and the printed credit stands.
-    if formula and _unit_mismatch(
-        text,
-        (anchor.end() + formula.start(1), anchor.end() + formula.end(1)),
-        _INJECTION_UNITS,
-    ):
-        formula = None
-
-    def _first_num(m: re.Match[str] | None) -> float | None:
-        if m is None:
-            return None
-        first = re.search(_NUM, m.group(1))
-        return to_float(first.group(0)) if first else None
-
-    current_cents = _first_num(maand)
-    if current_cents is None:
-        current_cents = _first_num(yearly)
-    # A card that prints a numeric injection row we could not read has to
-    # fail the card instead of storing a snapshot with an empty leg. The
-    # '>' bullet nulled current on 49 archived issues (26 Fix, 23
-    # Dynamic) that archive_validity_check waved through, and a keyless
-    # entry then credits nothing for those months. Live, this raises and
-    # surfaces a Repairs card; on the archive path fetch_for_month
-    # swallows it and the month falls back to the current card, which is
-    # still silent but at least credits a figure the supplier published.
-    # The "Zie afname" recap rows carry the same two labels with no
-    # figure, so key the guard on a row that starts with a number, and
-    # match whatever glyph sits between it and the label rather than
-    # reusing _BULLET, so the next change of that kind is caught too. The
-    # row is read from its own line's start and its number taken whole:
-    # spanning lines, a run of blank lines was walked again from each one,
-    # and each group of a grouped number sent the line's rest to be read
-    # again.
-    if current_cents is None and re.search(
-        rf"^[^\S\n]*(?>{_NUM})[^\n]*(?:Maandprijs|Geschatte jaarprijs)", section, re.M
-    ):
-        raise ExtractorError("Eneco injection row is printed but unreadable")
-
-    factor: float | None = None
-    base: float | None = None
-    # Power Dynamic indexes injection on the HOURLY spot (Belpex-H); Fix and
-    # Flex settle on the monthly Belpex-injectie. Both surface the same
-    # coefficients, and ``month_indexed`` is what keeps them apart: it makes
-    # the engine resolve them against the delivery month's mean and refuses
-    # them to the per-hour path outright. Without that flag these coefficients
-    # would be priced at the current slot's spot the moment a card stopped
-    # printing its Maandprijs, which is the 0.6.7 mis-credit.
-    month_indexed = contract_id != "power_dynamic"
-    if formula:
-        factor_pdf = to_float(formula.group(1))
-        base_pdf_cents = parse_sign(formula.group(2)) * to_float(formula.group(3))
-        # PDF formula yields c/kWh (no VAT) from BELPEX in EUR/MWh; spot is
-        # EUR/kWh = EUR/MWh / 1000:
-        #   factor_eur_kwh = factor_pdf * 1000 / 100 = factor_pdf * 10
-        #   base_eur_kwh   = base_cents / 100
-        factor = factor_pdf * 10.0
-        base = base_pdf_cents / 100.0
-
-    if current_cents is None and factor is None:
-        raise ExtractorError("Eneco: feed-in price not found")
-    return InjectionRates(
-        current=current_cents / 100.0 if current_cents is not None else None,
-        factor=factor,
-        base=base,
-        month_indexed=month_indexed and factor is not None,
-        formula=formula.group(0) if formula else None,
     )
 
 
