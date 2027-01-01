@@ -49,6 +49,7 @@ from custom_components.be_electricity_prices.providers import _mega_days as days
 from custom_components.be_electricity_prices.providers import (
     _mega_overlays as overlays_mod,
 )
+from custom_components.be_electricity_prices.providers import _mega_settle as settle_mod
 from custom_components.be_electricity_prices.providers import mega as mega_mod
 from custom_components.be_electricity_prices.providers._mega_days import listed_cards
 from custom_components.be_electricity_prices.providers._rates import (
@@ -974,10 +975,10 @@ def test_a_feed_in_on_the_plain_mean_takes_no_solar_weighted_index() -> None:
 
     plain = InjectionRates(current=0.0481, factor=0.6, base=-0.01, month_indexed=True)
     solar = InjectionRates(current=0.0574, factor=0.75, base=-0.01, spp_indexed=True)
-    settled = cards_mod._settled_injection(plain, 0.0549, solar)
+    settled = settle_mod._settled_injection(plain, 0.0549, solar)
     assert (settled.current, settled.index_realised) == (0.0549, None)
     index = (0.0549 + 0.01) / 0.75
-    solar_month = cards_mod._settled_injection(solar, 0.0549, solar)
+    solar_month = settle_mod._settled_injection(solar, 0.0549, solar)
     assert solar_month.index_realised == pytest.approx(index)
     june = make_snapshot(injection=solar_month)
     for signed, held in ((plain, None), (solar, index)):

@@ -91,8 +91,6 @@ from ._mega_cards import (
     _extract_valid_until,
     _injection_vat_applies,
     _realized_rates,
-    _settled_energy,
-    _settled_injection,
 )
 from ._mega_contracts import (
     _CONTRACTS,
@@ -134,6 +132,7 @@ from ._mega_overlays import (
     ristourne_rest_on_leaving,
     ristourne_wait_months,
 )
+from ._mega_settle import _settled_energy, _settled_injection
 from ._minimum_fee import minimum_fee
 from ._parse import (
     fold_accents,

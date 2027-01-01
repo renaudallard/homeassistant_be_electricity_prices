@@ -238,7 +238,9 @@ month (`_settle.py` settles the month on it), and `_cociter_rows.py`, the
 per-meter rows its card readers call: the indicative rate, the BELIX formula and
 the price ceiling. Eneco has `_eneco_feed_in.py`, its feed-in reader,
 `_eneco_units.py`, the units and footnotes it holds a formula to, and
-`_eneco_index.py`, the indices a closed month settles on. Belvus has `_belvus_older.py`, which reads its cards of
+`_eneco_index.py`, the indices a closed month settles on. Mega has
+`_mega_settle.py`, a closed month's legs at the figures the card after it
+states. Belvus has `_belvus_older.py`, which reads its cards of
 January to August 2026 in the older layout into the shapes `belvus.py` reads
 its later ones into, and energie.be has `_energiebe_row.py`, which reads the
 price row of its cards from November 2026 by the heads above its values. The

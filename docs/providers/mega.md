@@ -614,7 +614,7 @@ says the same (`test_a_walloon_card_bills_its_pair_by_impact_band_whatever_the_m
 > its own card. The stated figures are the M+1 card's own formulas at M's index,
 > not M's, and the base moves between the two: Online Flex Flanders states 0,1864
 > for August 2026, the September card's 2,703 c base at 135,09 EUR/MWh, where
-> August's own 2,438 c gives 0,18375. So `_settled_energy` (`_mega_cards.py`)
+> August's own 2,438 c gives 0,18375. So `_settled_energy` (`_mega_settle.py`)
 > flags the leg `settled_as_stated`, and `_month_indexed_leg` (`cohort_legs.py`)
 > leaves its stated figures standing for an entry holding an ENTSO-E key too, which
 > rebuilt M on M's pairs at the mean it computed and billed 0,265 c/kWh under it.
