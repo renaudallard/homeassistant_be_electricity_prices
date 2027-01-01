@@ -10564,14 +10564,19 @@ def test_every_key_reference_in_strings_json_resolves() -> None:
 
 
 # Errors only an options step raises: the supplier switch's date checks, the
-# Eneco bill picker, the what-if volumes, a start before a recorded switch and
-# a card month carried over from the contract an edit replaces. A setup has no
+# Eneco bill picker, the what-if volumes, the Mijn Fluvius file, a start before
+# a recorded switch and a card month carried over from the contract an edit
+# replaces. A setup has no
 # stored entry, so none of them can reach config.error.
 _OPTIONS_ONLY_ERRORS = frozenset(
     {
         "card_date_of_other_contract",
         "eneco_bill_not_a_bill",
         "eneco_bill_other_energy",
+        "peak_export_conflict",
+        "peak_export_connections",
+        "peak_export_unreadable",
+        "peak_export_upload",
         "start_date_before_switch",
         "switch_date_before_last",
         "switch_date_before_start",

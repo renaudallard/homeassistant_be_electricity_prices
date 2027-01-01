@@ -1037,13 +1037,13 @@ Days left out for a card that could not be read, or hours without a day-ahead pr
 would otherwise be deleted by a run that cannot write them back; the series is then
 listed under `not_cleared`, and the hours that could be priced are overwritten.
 
-### `after_dependencies` on `energy`, `recorder` and `utility_meter`
+### `after_dependencies` on `energy`, `file_upload`, `recorder` and `utility_meter`
 
 `manifest.json` declares
-`"after_dependencies": ["energy", "recorder", "utility_meter"]`. Unlike
+`"after_dependencies": ["energy", "file_upload", "recorder", "utility_meter"]`. Unlike
 `dependencies`, this does not force those integrations to exist; it only orders
-setup so that when they are configured they load before this integration. The
-first two matter to this module:
+setup so that when they are configured they load before this integration.
+`energy` and `recorder` matter to this module:
 
 - `recorder` provides every statistics primitive backfill uses:
   `async_import_statistics` and `StatisticData` / `StatisticMetaData` /

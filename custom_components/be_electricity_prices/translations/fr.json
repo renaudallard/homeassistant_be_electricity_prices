@@ -321,6 +321,8 @@
       "no_switch_recorded": "Aucun changement de fournisseur n'est enregistré sur cette entrée pour cette année.",
       "monthly_peak_reset": "Le pic mensuel et les mois conservés avant lui sont effacés. La moyenne sur douze mois repart de la prochaine lecture.",
       "monthly_peaks_loaded": "Pics mensuels conservés depuis les statistiques du compteur : {months}. Le coût capacitaire est recalculé avec eux.",
+      "monthly_peaks_imported": "Pics mensuels repris du fichier de Mijn Fluvius : {months}. Le coût capacitaire est recalculé avec eux.",
+      "no_exported_peaks": "Le fichier ne contient aucun pic nouveau ou différent pour un mois clos encore conservé : rien n'a été modifié.",
       "monthly_peaks_unreadable": "L'enregistreur n'a pas répondu. Réessayez dans un instant.",
       "no_recorded_peaks": "Les statistiques de votre compteur ne contiennent aucun pic pour un mois qui n'en a encore aucun de conservé : il n'y a rien à ajouter."
     },
@@ -347,7 +349,11 @@
       "switch_date_before_start": "La date du changement doit suivre la date de début du contrat que vous quittez.",
       "analog_replaced_in_future": "Le jour du remplacement du compteur ne peut pas être dans le futur.",
       "eneco_bill_not_a_bill": "Choisissez le capteur Dernière facture annuelle de l'intégration Eneco : ses autres capteurs ne portent aucune facture.",
-      "eneco_bill_other_energy": "C'est la facture d'un compteur de gaz : choisissez le capteur Dernière facture annuelle du compteur d'électricité."
+      "eneco_bill_other_energy": "C'est la facture d'un compteur de gaz : choisissez le capteur Dernière facture annuelle du compteur d'électricité.",
+      "peak_export_unreadable": "Ce n'est pas un fichier de pics mensuels tel que Mijn Fluvius l'écrit (Piekvermogen, en kW), ou l'une de ses lignes n'a pas pu être lue. Rien n'a été modifié. Choisissez le fichier tel qu'il a été téléchargé.",
+      "peak_export_connections": "Ce fichier contient les pics de plusieurs raccordements (EAN). Téléchargez le fichier de ce seul raccordement.",
+      "peak_export_conflict": "Ce fichier donne deux pics différents pour le même mois : rien n'a été modifié.",
+      "peak_export_upload": "Le fichier envoyé n'est plus disponible. Choisissez-le à nouveau."
     },
     "step": {
       "init": {
@@ -360,6 +366,7 @@
           "compare_all": "Comparer tous les contrats de votre type (classement)",
           "reset_monthly_peak": "Réinitialiser le pic mensuel",
           "load_monthly_peaks": "Charger les pics mensuels passés",
+          "import_monthly_peaks": "Importer les pics mensuels de Mijn Fluvius",
           "bill": "Contrôler une facture Eneco"
         }
       },
@@ -383,11 +390,25 @@
       },
       "reset_monthly_peak": {
         "title": "Réinitialiser le pic mensuel",
-        "description": "Ceci efface le pic du mois en cours, que la prochaine lecture du capteur de pic reconstruit, ainsi que chaque pic mensuel conservé avant lui ({months} à ce jour), de sorte que la moyenne sur douze mois sur laquelle le coût capacitaire est facturé repart de zéro. Utilisez-le après qu'un capteur mal configuré a gonflé le pic, ou pour écarter des mois conservés avec un pic fixe que vous avez modifié depuis. Les mois effacés ne reviennent pas, sauf si Charger les pics mensuels passés les retrouve dans les statistiques du compteur. Validez pour réinitialiser."
+        "description": "Ceci efface le pic du mois en cours, que la prochaine lecture du capteur de pic reconstruit, ainsi que chaque pic mensuel conservé avant lui ({months} à ce jour), de sorte que la moyenne sur douze mois sur laquelle le coût capacitaire est facturé repart de zéro. Utilisez-le après qu'un capteur mal configuré a gonflé le pic, ou pour écarter des mois conservés avec un pic fixe que vous avez modifié depuis. Les mois effacés ne reviennent pas, sauf si Charger les pics mensuels passés les retrouve dans les statistiques du compteur ou si vous les importez de Mijn Fluvius. Validez pour réinitialiser."
       },
       "load_monthly_peaks": {
         "title": "Charger les pics mensuels passés",
         "description": "Le capteur de pic mensuel de votre compteur a enregistré ces pics pour des mois qui n'en ont encore aucun de conservé :\n\n{peaks}\n\nValidez pour les conserver, afin que le coût capacitaire soit facturé sur eux comme si l'entrée les avait mesurés. Les mois déjà conservés restent tels quels. Les pics datant de plus de 22 mois ne comptent que pour les factures antérieures."
+      },
+      "import_monthly_peaks": {
+        "title": "Importer les pics mensuels de Mijn Fluvius",
+        "description": "Choisissez le fichier CSV de vos pics mensuels (Piekvermogen) téléchargé depuis Mijn Fluvius, tel qu'il a été téléchargé. Les mois qu'il ajoute ou modifie sont affichés avant tout enregistrement. Le fichier lui-même n'est pas conservé.",
+        "data": {
+          "peak_export": "Fichier CSV de Mijn Fluvius"
+        },
+        "data_description": {
+          "peak_export": "D'un seul raccordement. Un fichier ouvert puis enregistré à nouveau dans un tableur peut ne plus être lisible."
+        }
+      },
+      "confirm_monthly_peaks": {
+        "title": "Pics mensuels de Mijn Fluvius",
+        "description": "Le fichier donne ces pics pour des mois qui n'en ont encore aucun de conservé, ou un autre :\n\n{peaks}\n\nMois pour lesquels le fichier ne donne aucun pic et qui restent tels quels : {missing}\n\nValidez pour les conserver. Fluvius facture sur son propre chiffre : il remplace donc le pic conservé là où les deux sont affichés. Les pics datant de plus de 22 mois ne comptent que pour les factures antérieures."
       },
       "edit": {
         "title": "Prix de l'électricité en Belgique",

@@ -523,6 +523,8 @@ DSO_TARIFF_MODES: Final = (DSO_MODE_SIMPLE, DSO_MODE_BI_HORAIRE, DSO_MODE_IMPACT
 CONF_CAPACITY_MODE: Final = "capacity_mode"
 CONF_CAPACITY_PEAK_SENSOR: Final = "capacity_peak_sensor"
 CONF_CAPACITY_FIXED_KW: Final = "capacity_fixed_kw"
+# The uploaded Mijn Fluvius file of the options flow, never stored.
+CONF_PEAK_EXPORT: Final = "peak_export"
 # A Flemish meter Fluvius still reads as analog: no peak, the capacity tariff on
 # the minimum peak and a higher kWh rate (snapshot_resolve.analog_meter). Off
 # unless ticked, so an entry saved before it was asked bills as it did.

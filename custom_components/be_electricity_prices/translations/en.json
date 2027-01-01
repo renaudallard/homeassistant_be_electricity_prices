@@ -321,6 +321,8 @@
       "no_switch_recorded": "No supplier switch is recorded on this entry for this year.",
       "monthly_peak_reset": "The monthly peak and the months banked before it are cleared. The twelve-month mean starts over from the next reading.",
       "monthly_peaks_loaded": "Monthly peaks banked from the meter's statistics: {months}. The capacity cost is priced again with them.",
+      "monthly_peaks_imported": "Monthly peaks banked from the Mijn Fluvius file: {months}. The capacity cost is priced again with them.",
+      "no_exported_peaks": "The file holds no new or different peak for any month that is closed and still kept, so nothing was changed.",
       "monthly_peaks_unreadable": "The recorder did not answer. Try again in a moment.",
       "no_recorded_peaks": "Your meter's statistics hold no peak for a month that has none banked yet, so there is nothing to add."
     },
@@ -347,7 +349,11 @@
       "switch_date_before_start": "The switch date must be after the start date of the contract you are leaving.",
       "analog_replaced_in_future": "The day the meter was replaced cannot be in the future.",
       "eneco_bill_not_a_bill": "Pick the Last yearly bill sensor of the Eneco integration: its other sensors carry no bill.",
-      "eneco_bill_other_energy": "That is the bill of a gas meter: pick the Last yearly bill sensor of the electricity meter."
+      "eneco_bill_other_energy": "That is the bill of a gas meter: pick the Last yearly bill sensor of the electricity meter.",
+      "peak_export_unreadable": "This is not a monthly peaks file as Mijn Fluvius writes it (Piekvermogen, in kW), or a line of it could not be read. Nothing was changed. Pick the file as it was downloaded.",
+      "peak_export_connections": "This file holds the peaks of more than one connection (EAN). Download the file of this connection only.",
+      "peak_export_conflict": "This file gives two different peaks for the same month, so nothing was changed.",
+      "peak_export_upload": "The uploaded file is no longer there. Pick it again."
     },
     "step": {
       "init": {
@@ -360,6 +366,7 @@
           "compare_all": "Compare every contract of your kind (ranked)",
           "reset_monthly_peak": "Reset the monthly peak",
           "load_monthly_peaks": "Load past monthly peaks",
+          "import_monthly_peaks": "Import monthly peaks from Mijn Fluvius",
           "bill": "Check an Eneco bill"
         }
       },
@@ -383,11 +390,25 @@
       },
       "reset_monthly_peak": {
         "title": "Reset the monthly peak",
-        "description": "This drops this month's running peak, which the next reading of the peak sensor rebuilds, and every monthly peak banked before it ({months} now), so the twelve-month mean the capacity cost is billed on starts over. Use it after a misconfigured sensor inflated the peak, or to drop months banked at a fixed peak you have changed since. The months cleared do not come back, unless Load past monthly peaks finds them in the meter's statistics. Submit to reset."
+        "description": "This drops this month's running peak, which the next reading of the peak sensor rebuilds, and every monthly peak banked before it ({months} now), so the twelve-month mean the capacity cost is billed on starts over. Use it after a misconfigured sensor inflated the peak, or to drop months banked at a fixed peak you have changed since. The months cleared do not come back, unless Load past monthly peaks finds them in the meter's statistics or you import them from Mijn Fluvius. Submit to reset."
       },
       "load_monthly_peaks": {
         "title": "Load past monthly peaks",
         "description": "Your meter's monthly peak sensor recorded these peaks for months that have none banked yet:\n\n{peaks}\n\nSubmit to bank them, so the capacity cost is billed on them as if the entry had measured them. The months banked already are kept as they are. Peaks from more than 22 months ago only count for past bills."
+      },
+      "import_monthly_peaks": {
+        "title": "Import monthly peaks from Mijn Fluvius",
+        "description": "Pick the CSV file with your monthly peaks (Piekvermogen) downloaded from Mijn Fluvius, as it was downloaded. The months it would add or change are shown before anything is saved. The file itself is not kept.",
+        "data": {
+          "peak_export": "CSV file from Mijn Fluvius"
+        },
+        "data_description": {
+          "peak_export": "Of one connection only. A file opened and saved again in a spreadsheet may no longer be readable."
+        }
+      },
+      "confirm_monthly_peaks": {
+        "title": "Monthly peaks from Mijn Fluvius",
+        "description": "The file gives these peaks for months that have none banked yet, or another one:\n\n{peaks}\n\nMonths the file gives no peak for, which stay as they are: {missing}\n\nSubmit to bank them. Fluvius bills on its own figure, so it replaces the one banked where both are shown. Peaks from more than 22 months ago only count for past bills."
       },
       "edit": {
         "title": "Belgian Electricity Prices",

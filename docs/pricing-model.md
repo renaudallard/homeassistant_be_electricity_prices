@@ -2137,7 +2137,8 @@ mean is taken over with each one's peak as measured.
 `capacity_rate_eur_per_kw_year` is the DSO's rate the mean is charged at, before
 the ceiling. Where the peak sensor is a DSMR meter's
 monthly peak entity, the options menu's `load_monthly_peaks` step can bank the
-months before the entry's first from the recorder's statistics (see
+months before the entry's first from the recorder's statistics, and
+`import_monthly_peaks` those of a Mijn Fluvius export on any peak sensor (see
 [entities.md](entities.md#past-monthly-peaks)).
 
 ### Analog meters

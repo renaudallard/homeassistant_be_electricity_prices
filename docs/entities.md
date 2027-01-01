@@ -742,6 +742,18 @@ months and banks nothing until it is submitted; `bank_recorded_peaks` then
 adds those still unbanked and kept, never replacing a month the entry measured,
 saves and asks for a reprice.
 
+The `import_monthly_peaks` step (#246) fills the same months from the CSV file
+Mijn Fluvius exports, and is offered whatever integration the peak sensor is
+from. `parse_peak_export` (`peak_export.py`) takes the one layout known, and
+refuses the whole file where the columns or a line's cells are not those, a row is
+of another register than `Piekvermogen`, a value is not a kW figure with a
+decimal comma, a month has two peaks or the rows name more than one EAN. A row
+marked `Geen piekvermogen`, at zero, or not running from the 1st to the next 1st
+gives its month no peak, and the form names it. Here
+`bank_recorded_peaks` is called with `replace`: Fluvius bills on its own figure,
+and a month the entry measured only in part reads too low, so the file's wins
+where the two differ at three decimals.
+
 ## Services
 
 Registered once in `async_setup` (`__init__.py`), so they exist even before

@@ -157,19 +157,34 @@ class _PeakMixin:
             return None
         return {k: kw for k, kw in found.items() if k not in self._peak_history}
 
-    async def bank_recorded_peaks(self, peaks: dict[str, float]) -> int:
-        """Bank the months of ``peaks`` still unbanked and kept, and say how
-        many. A month the entry measured itself is never replaced, and one
-        that left the window or banked since the form was shown is skipped."""
+    def bankable_peaks(
+        self, peaks: dict[str, float], *, replace: bool = False
+    ) -> dict[str, float]:
+        """The months of ``peaks`` the store keeps and has no peak for, or
+        with ``replace`` another one. Compared to the watt, the finest a meter
+        or Fluvius gives, so a sensor in W does not differ by its rounding."""
         if not self._measures_peak() or analog_meter(self.entry.data):
-            return 0
+            return {}
         first, last = self._unbanked_window()
         start, end = first.isoformat(), last.isoformat()
-        added = {
+        banked = self._peak_history
+        return {
             key: kw
             for key, kw in peaks.items()
-            if start <= key <= end and key not in self._peak_history
+            if start <= key <= end
+            and (
+                key not in banked or (replace and round(banked[key], 3) != round(kw, 3))
+            )
         }
+
+    async def bank_recorded_peaks(
+        self, peaks: dict[str, float], *, replace: bool = False
+    ) -> int:
+        """Bank what ``bankable_peaks`` takes of ``peaks`` and say how many
+        months. One that left the window since the form was shown is skipped,
+        and without ``replace`` one banked since: a month the entry measured
+        itself only gives way to Fluvius's own figure for it."""
+        added = self.bankable_peaks(peaks, replace=replace)
         if not added:
             return 0
         # In place and in date order, so the store reads as a calendar.

@@ -321,6 +321,8 @@
       "no_switch_recorded": "Für diesen Eintrag ist in diesem Jahr kein Lieferantenwechsel erfasst.",
       "monthly_peak_reset": "Die Monatsspitze und die zuvor gespeicherten Monate sind gelöscht. Der Zwölfmonatsmittelwert beginnt mit dem nächsten Messwert neu.",
       "monthly_peaks_loaded": "Aus der Statistik des Zählers gespeicherte Monatsspitzen: {months}. Die Kapazitätskosten werden damit neu berechnet.",
+      "monthly_peaks_imported": "Aus der Datei von Mijn Fluvius gespeicherte Monatsspitzen: {months}. Die Kapazitätskosten werden damit neu berechnet.",
+      "no_exported_peaks": "Die Datei enthält keine neue oder andere Spitze für einen abgeschlossenen Monat, der noch gespeichert wird. Es wurde nichts geändert.",
       "monthly_peaks_unreadable": "Der Recorder hat nicht geantwortet. Bitte gleich erneut versuchen.",
       "no_recorded_peaks": "Die Statistik Ihres Zählers enthält keine Spitze für einen Monat, für den noch keine gespeichert ist, es gibt also nichts hinzuzufügen."
     },
@@ -347,7 +349,11 @@
       "switch_date_before_start": "Das Wechseldatum muss nach dem Beginn des Vertrags liegen, den Sie verlassen.",
       "analog_replaced_in_future": "Der Tag des Zählerwechsels darf nicht in der Zukunft liegen.",
       "eneco_bill_not_a_bill": "Wählen Sie den Sensor Letzte Jahresrechnung der Eneco-Integration: Seine anderen Sensoren tragen keine Rechnung.",
-      "eneco_bill_other_energy": "Das ist die Rechnung eines Gaszählers: Wählen Sie den Sensor Letzte Jahresrechnung des Stromzählers."
+      "eneco_bill_other_energy": "Das ist die Rechnung eines Gaszählers: Wählen Sie den Sensor Letzte Jahresrechnung des Stromzählers.",
+      "peak_export_unreadable": "Dies ist keine Datei mit Monatsspitzen, wie Mijn Fluvius sie schreibt (Piekvermogen, in kW), oder eine Zeile konnte nicht gelesen werden. Es wurde nichts geändert. Wählen Sie die Datei so, wie sie heruntergeladen wurde.",
+      "peak_export_connections": "Diese Datei enthält die Spitzen mehrerer Anschlüsse (EAN). Laden Sie nur die Datei dieses Anschlusses herunter.",
+      "peak_export_conflict": "Diese Datei enthält zwei verschiedene Spitzen für denselben Monat. Es wurde nichts geändert.",
+      "peak_export_upload": "Die hochgeladene Datei ist nicht mehr vorhanden. Wählen Sie sie erneut aus."
     },
     "step": {
       "init": {
@@ -360,6 +366,7 @@
           "compare_all": "Alle Verträge Ihrer Art vergleichen (Rangliste)",
           "reset_monthly_peak": "Monatsspitze zurücksetzen",
           "load_monthly_peaks": "Frühere Monatsspitzen laden",
+          "import_monthly_peaks": "Monatsspitzen aus Mijn Fluvius importieren",
           "bill": "Eine Eneco-Rechnung prüfen"
         }
       },
@@ -383,11 +390,25 @@
       },
       "reset_monthly_peak": {
         "title": "Monatsspitze zurücksetzen",
-        "description": "Dies löscht die laufende Spitze dieses Monats, die der nächste Messwert des Spitzensensors neu aufbaut, und jede zuvor gespeicherte Monatsspitze ({months} derzeit), sodass der Zwölfmonatsmittelwert, auf dem die Kapazitätskosten berechnet werden, neu beginnt. Verwenden Sie dies, nachdem ein falsch eingerichteter Sensor die Spitze aufgebläht hat, oder um Monate zu verwerfen, die mit einem inzwischen geänderten festen Spitzenwert gespeichert wurden. Die gelöschten Monate kommen nicht zurück, es sei denn, Frühere Monatsspitzen laden findet sie in der Statistik des Zählers. Bestätigen Sie, um zurückzusetzen."
+        "description": "Dies löscht die laufende Spitze dieses Monats, die der nächste Messwert des Spitzensensors neu aufbaut, und jede zuvor gespeicherte Monatsspitze ({months} derzeit), sodass der Zwölfmonatsmittelwert, auf dem die Kapazitätskosten berechnet werden, neu beginnt. Verwenden Sie dies, nachdem ein falsch eingerichteter Sensor die Spitze aufgebläht hat, oder um Monate zu verwerfen, die mit einem inzwischen geänderten festen Spitzenwert gespeichert wurden. Die gelöschten Monate kommen nicht zurück, es sei denn, Frühere Monatsspitzen laden findet sie in der Statistik des Zählers oder Sie importieren sie aus Mijn Fluvius. Bestätigen Sie, um zurückzusetzen."
       },
       "load_monthly_peaks": {
         "title": "Frühere Monatsspitzen laden",
         "description": "Der Monatsspitzen-Sensor Ihres Zählers hat diese Spitzen für Monate aufgezeichnet, für die noch keine Spitze gespeichert ist:\n\n{peaks}\n\nBestätigen Sie, um sie zu speichern, damit die Kapazitätskosten auf ihnen berechnet werden, als hätte der Eintrag sie selbst gemessen. Die bereits gespeicherten Monate bleiben unverändert. Spitzen, die älter als 22 Monate sind, zählen nur für frühere Rechnungen."
+      },
+      "import_monthly_peaks": {
+        "title": "Monatsspitzen aus Mijn Fluvius importieren",
+        "description": "Wählen Sie die CSV-Datei mit Ihren Monatsspitzen (Piekvermogen), die Sie von Mijn Fluvius heruntergeladen haben, so wie sie heruntergeladen wurde. Die Monate, die sie hinzufügt oder ändert, werden angezeigt, bevor etwas gespeichert wird. Die Datei selbst wird nicht gespeichert.",
+        "data": {
+          "peak_export": "CSV-Datei von Mijn Fluvius"
+        },
+        "data_description": {
+          "peak_export": "Nur von einem Anschluss. Eine Datei, die in einer Tabellenkalkulation geöffnet und erneut gespeichert wurde, ist möglicherweise nicht mehr lesbar."
+        }
+      },
+      "confirm_monthly_peaks": {
+        "title": "Monatsspitzen aus Mijn Fluvius",
+        "description": "Die Datei enthält diese Spitzen für Monate, für die noch keine Spitze gespeichert ist oder eine andere:\n\n{peaks}\n\nMonate, für die die Datei keine Spitze enthält und die unverändert bleiben: {missing}\n\nBestätigen Sie, um sie zu speichern. Fluvius rechnet mit seinem eigenen Wert ab, daher ersetzt er die gespeicherte Spitze, wo beide angezeigt werden. Spitzen, die älter als 22 Monate sind, zählen nur für frühere Rechnungen."
       },
       "edit": {
         "title": "Belgische Strompreise",

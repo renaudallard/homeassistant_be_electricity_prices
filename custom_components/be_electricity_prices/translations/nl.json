@@ -321,6 +321,8 @@
       "no_switch_recorded": "Er is dit jaar geen leverancierswissel geregistreerd voor deze invoer.",
       "monthly_peak_reset": "De maandpiek en de maanden die daarvoor bewaard werden zijn gewist. Het gemiddelde over twaalf maanden begint opnieuw bij de volgende meting.",
       "monthly_peaks_loaded": "Maandpieken bewaard uit de statistieken van de meter: {months}. De capaciteitskost wordt ermee opnieuw berekend.",
+      "monthly_peaks_imported": "Maandpieken bewaard uit het bestand van Mijn Fluvius: {months}. De capaciteitskost wordt ermee opnieuw berekend.",
+      "no_exported_peaks": "Het bestand bevat geen nieuwe of andere piek voor een afgesloten maand die nog bewaard wordt, dus er is niets veranderd.",
       "monthly_peaks_unreadable": "De recorder antwoordde niet. Probeer het zo meteen opnieuw.",
       "no_recorded_peaks": "De statistieken van je meter bevatten geen piek voor een maand waarvoor nog geen piek bewaard is, dus er is niets toe te voegen."
     },
@@ -347,7 +349,11 @@
       "switch_date_before_start": "De wisseldatum moet na de startdatum liggen van het contract dat je verlaat.",
       "analog_replaced_in_future": "De dag waarop de meter vervangen werd, kan niet in de toekomst liggen.",
       "eneco_bill_not_a_bill": "Kies de sensor Laatste jaarfactuur van de Eneco-integratie: de andere sensoren dragen geen factuur.",
-      "eneco_bill_other_energy": "Dat is de factuur van een gasmeter: kies de sensor Laatste jaarfactuur van de elektriciteitsmeter."
+      "eneco_bill_other_energy": "Dat is de factuur van een gasmeter: kies de sensor Laatste jaarfactuur van de elektriciteitsmeter.",
+      "peak_export_unreadable": "Dit is geen bestand met maandpieken zoals Mijn Fluvius het schrijft (Piekvermogen, in kW), of een regel ervan kon niet gelezen worden. Er is niets veranderd. Kies het bestand zoals het gedownload is.",
+      "peak_export_connections": "Dit bestand bevat de pieken van meer dan één aansluiting (EAN). Download het bestand van alleen deze aansluiting.",
+      "peak_export_conflict": "Dit bestand geeft twee verschillende pieken voor dezelfde maand, dus er is niets veranderd.",
+      "peak_export_upload": "Het geüploade bestand is er niet meer. Kies het opnieuw."
     },
     "step": {
       "init": {
@@ -360,6 +366,7 @@
           "compare_all": "Alle contracten van je soort vergelijken (rangschikking)",
           "reset_monthly_peak": "Maandpiek resetten",
           "load_monthly_peaks": "Eerdere maandpieken laden",
+          "import_monthly_peaks": "Maandpieken importeren uit Mijn Fluvius",
           "bill": "Een Eneco-factuur controleren"
         }
       },
@@ -383,11 +390,25 @@
       },
       "reset_monthly_peak": {
         "title": "Maandpiek resetten",
-        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die je sindsdien hebt gewijzigd. De gewiste maanden komen niet terug, tenzij Eerdere maandpieken laden ze in de statistieken van de meter vindt. Bevestig om te resetten."
+        "description": "Dit wist de lopende piek van deze maand, die de volgende meting van de pieksensor opnieuw opbouwt, en elke maandpiek die daarvoor bewaard werd ({months} nu), zodat het gemiddelde over twaalf maanden waarop de capaciteitskost wordt aangerekend opnieuw begint. Gebruik dit nadat een verkeerd ingestelde sensor de piek heeft opgeblazen, of om maanden te schrappen die bewaard werden met een vaste piek die je sindsdien hebt gewijzigd. De gewiste maanden komen niet terug, tenzij Eerdere maandpieken laden ze in de statistieken van de meter vindt of je ze uit Mijn Fluvius importeert. Bevestig om te resetten."
       },
       "load_monthly_peaks": {
         "title": "Eerdere maandpieken laden",
         "description": "De maandpiek-sensor van je meter registreerde deze pieken voor maanden waarvoor nog geen piek bewaard is:\n\n{peaks}\n\nBevestig om ze te bewaren, zodat de capaciteitskost erop wordt aangerekend alsof de invoer ze zelf had gemeten. De maanden die al bewaard zijn blijven zoals ze zijn. Pieken van meer dan 22 maanden geleden tellen alleen mee voor eerdere facturen."
+      },
+      "import_monthly_peaks": {
+        "title": "Maandpieken importeren uit Mijn Fluvius",
+        "description": "Kies het CSV-bestand met je maandpieken (Piekvermogen) dat je van Mijn Fluvius hebt gedownload, zoals het gedownload is. De maanden die het toevoegt of wijzigt worden getoond voor er iets bewaard wordt. Het bestand zelf wordt niet bewaard.",
+        "data": {
+          "peak_export": "CSV-bestand van Mijn Fluvius"
+        },
+        "data_description": {
+          "peak_export": "Van slechts één aansluiting. Een bestand dat in een rekenblad geopend en opnieuw bewaard is, is mogelijk niet meer leesbaar."
+        }
+      },
+      "confirm_monthly_peaks": {
+        "title": "Maandpieken uit Mijn Fluvius",
+        "description": "Het bestand geeft deze pieken voor maanden waarvoor nog geen piek bewaard is, of een andere:\n\n{peaks}\n\nMaanden waarvoor het bestand geen piek geeft en die blijven zoals ze zijn: {missing}\n\nBevestig om ze te bewaren. Fluvius rekent met zijn eigen cijfer, dus dat vervangt de bewaarde piek waar beide getoond worden. Pieken van meer dan 22 maanden geleden tellen alleen mee voor eerdere facturen."
       },
       "edit": {
         "title": "Belgische elektriciteitsprijzen",

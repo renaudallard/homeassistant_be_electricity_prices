@@ -1,0 +1,13 @@
+﻿Van (datum);Van (tijdstip);Tot (datum);Tot (tijdstip);EAN-code;Meter;Metertype;Register;Volume;Eenheid;Validatiestatus;Omschrijving
+01-01-2026;00:00:00;01-02-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;4,800;kW;Uitgelezen;
+01-02-2026;00:00:00;01-03-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;3,900;kW;Uitgelezen;
+01-03-2026;00:00:00;01-04-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;3,700;kW;Uitgelezen;
+01-04-2026;00:00:00;01-05-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;2,300;kW;Uitgelezen;
+01-05-2026;00:00:00;01-06-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;2,400;kW;Uitgelezen;
+01-06-2026;00:00:00;01-07-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;2,900;kW;Uitgelezen;
+01-07-2026;00:00:00;01-08-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;4,100;kW;Uitgelezen;
+01-08-2026;00:00:00;01-09-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;3,200;kW;Uitgelezen;
+01-09-2026;00:00:00;01-10-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;4,600;kW;Uitgelezen;
+01-10-2026;00:00:00;01-11-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;5,300;kW;Uitgelezen;
+01-11-2026;00:00:00;01-12-2026;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;5,000;kW;Uitgelezen;
+01-12-2026;00:00:00;01-01-2027;00:00:00;="000000000000000000";1SAG0000000000;Digitale meter;Piekvermogen;0,000;kW;Geen piekvermogen;

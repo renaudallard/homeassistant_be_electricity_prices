@@ -69,7 +69,8 @@ one recorded this year, ``compare`` / ``compare_all`` quote other
 contracts without saving anything (``compare_flow.py``,
 ``compare_sweep_flow.py``), ``reset_monthly_peak`` clears the Flemish
 capacity peaks banked so far, ``load_monthly_peaks`` banks the months with
-none off the meter's statistics, and ``bill`` picks the Eneco bill an Eneco
+none off the meter's statistics, ``import_monthly_peaks`` banks those of a
+Mijn Fluvius export, and ``bill`` picks the Eneco bill an Eneco
 entry is checked against.
 
 OptionsFlow pre-fills every field with the current value, so the user can
@@ -91,6 +92,7 @@ from dataclasses import replace
 from datetime import date
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -98,6 +100,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from .compare_sweep_flow import _SweepStepsMixin
@@ -110,6 +113,7 @@ from .const import (
     CONF_DSO,
     CONF_ENECO_BILL,
     CONF_METER,
+    CONF_PEAK_EXPORT,
     CONF_REGION,
     CONF_SUPPLIER,
     CONF_SWITCH_DATE,
@@ -132,6 +136,7 @@ from .flow_switch import (
     _validate_switch_date,
 )
 from .flow_wizard import _WizardStepsMixin
+from .peak_export import PeakExport, PeakExportError, read_uploaded_export
 from .peak_statistics import reads_dsmr_monthly_peak
 from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
 from .providers import (
@@ -342,6 +347,10 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
 
     # The peaks the load_monthly_peaks form showed, banked on its submit.
     _recorded_peaks: dict[str, float]
+    # The Mijn Fluvius file, and the months of it confirm_monthly_peaks showed,
+    # which are the ones its submit banks.
+    _peak_export: PeakExport
+    _shown_peaks: dict[str, float]
 
     def _signed_rate_placeholders(self) -> dict[str, str]:
         return _card_figures(self.config_entry, self._data)
@@ -369,6 +378,7 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
                     else []
                 ),
                 *(["load_monthly_peaks"] if self._loads_monthly_peaks() else []),
+                *(["import_monthly_peaks"] if self._measures_peak() else []),
                 # An Eneco bill, only an Eneco contract's own.
                 *(
                     ["bill"]
@@ -494,16 +504,21 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
             description_placeholders={"months": str(len(coord._peak_history))},
         )
 
-    def _loads_monthly_peaks(self) -> bool:
-        """Whether the months before the banked ones can be read off the peak
-        sensor's statistics: only the meter's own monthly peak entity gives
-        the quarter-hour peak there, an instantaneous power sensor a spike."""
+    def _measures_peak(self) -> bool:
+        """Whether the entry bills the capacity charge on peaks it measures."""
         data = self.config_entry.data
         return (
             bills_capacity(data)
             and data.get(CONF_CAPACITY_MODE) == CAPACITY_MODE_SENSOR
             and not analog_meter(data)
-            and reads_dsmr_monthly_peak(self.hass, data.get(CONF_CAPACITY_PEAK_SENSOR))
+        )
+
+    def _loads_monthly_peaks(self) -> bool:
+        """Whether the months before the banked ones can be read off the peak
+        sensor's statistics: only the meter's own monthly peak entity gives
+        the quarter-hour peak there, an instantaneous power sensor a spike."""
+        return self._measures_peak() and reads_dsmr_monthly_peak(
+            self.hass, self.config_entry.data.get(CONF_CAPACITY_PEAK_SENSOR)
         )
 
     async def async_step_load_monthly_peaks(
@@ -537,6 +552,78 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
                 "peaks": "\n".join(
                     f"- {key[:7]}: {kw:.2f} kW" for key, kw in sorted(found.items())
                 ),
+            },
+        )
+
+    async def async_step_import_monthly_peaks(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Take the monthly peaks file Mijn Fluvius exports (#246)."""
+        from .coordinator import BePricesCoordinator
+
+        coord = getattr(self.config_entry, "runtime_data", None)
+        if not isinstance(coord, BePricesCoordinator):
+            return self.async_abort(reason="compare_all_entry_reloading")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                export = await self.hass.async_add_executor_job(
+                    read_uploaded_export, self.hass, user_input[CONF_PEAK_EXPORT]
+                )
+            except PeakExportError as err:
+                errors["base"] = err.reason
+            else:
+                self._peak_export = export
+                return await self.async_step_confirm_monthly_peaks()
+        return self.async_show_form(
+            step_id="import_monthly_peaks",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PEAK_EXPORT): selector.FileSelector(
+                        selector.FileSelectorConfig(accept=".csv,text/csv")
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_confirm_monthly_peaks(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the months the file adds or changes, and bank them once
+        confirmed. Fluvius bills on its own figure, so it replaces one the
+        entry measured."""
+        from .coordinator import BePricesCoordinator
+
+        coord = getattr(self.config_entry, "runtime_data", None)
+        if not isinstance(coord, BePricesCoordinator):
+            return self.async_abort(reason="compare_all_entry_reloading")
+        # The upload sent twice arrives here the second time, and is no answer
+        # to this form.
+        if user_input is not None and CONF_PEAK_EXPORT not in user_input:
+            added = await coord.bank_recorded_peaks(self._shown_peaks, replace=True)
+            if not added:
+                return self.async_abort(reason="no_exported_peaks")
+            return self.async_abort(
+                reason="monthly_peaks_imported",
+                description_placeholders={"months": str(added)},
+            )
+        export = self._peak_export
+        new = coord.bankable_peaks(export.peaks, replace=True)
+        if not new:
+            return self.async_abort(reason="no_exported_peaks")
+        self._shown_peaks = new
+        banked = coord._peak_history
+        return self.async_show_form(
+            step_id="confirm_monthly_peaks",
+            description_placeholders={
+                "peaks": "\n".join(
+                    f"- {key[:7]}: "
+                    + (f"{banked[key]:.3f} kW → " if key in banked else "")
+                    + f"{kw:.3f} kW"
+                    for key, kw in sorted(new.items())
+                ),
+                "missing": ", ".join(key[:7] for key in sorted(export.missing)) or "-",
             },
         )
 
