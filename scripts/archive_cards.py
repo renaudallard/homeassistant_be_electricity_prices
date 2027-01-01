@@ -61,8 +61,7 @@ text, which is served again only to the same, so after a reader upgrade or
 a render fix the replay renders those cards afresh the same way;
 ``--rerender`` does it for every card on demand. A row the replay cannot
 read again is kept as it was, and ``--unreplayable FILE`` lists those rows,
-each with the reason, less those known never to replay, for the workflow to
-file.
+each with the reason, for the workflow to file.
 
 ``--backfill N`` also asks every supplier that keeps an archive of its own
 for the N closed months before this one, at most ``--keep-months``, through
@@ -132,7 +131,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -608,8 +607,8 @@ class _ReplaySession:
     kept card and 404 for anything else, so an extractor that probes
     candidate URLs before choosing one (Eneco's archive walks issue
     numbers) lands on the card the row was parsed from, and a GET for the
-    kept card's file under another folder or another spelling answers 404
-    the same way (the Brusol, Mega and Bolt walks below). The cards the
+    kept card's file under another folder, upload or spelling answers 404
+    the same way (the Brusol, EnergyVision, Mega and Bolt walks below). The cards the
     supplier's other rows of the month and the next month's rows read
     (``related``) are answered like the row's own, since a month can settle
     on the next card or be priced on another product's. Anything else is
@@ -754,15 +753,16 @@ class _ReplaySession:
 
     def _get(self, url: str) -> _Pending:
         if self._digest(url) is None and (
-            _file_name(url) in {_file_name(read) for read in self.pdfs}
+            _card_name(url) in {_card_name(read) for read in self.pdfs}
             or _respelled(url) in self.pdfs
         ):
             # The card the row was parsed from, asked for under another
             # folder or another spelling first: Brusol files each card under
             # the month it uploaded it and the extractor tries the month
-            # before delivery first, and Mega's walk asks "-Fixed" before
-            # "-Fix". The site answered that one 404 and the walk moved on;
-            # refusing it as a network error made the month unreplayable.
+            # before delivery first, EnergyVision corrects a card by uploading
+            # it again under a name of its own, and Mega's walk asks "-Fixed"
+            # before "-Fix". The site answered that one 404 and the walk moved
+            # on; refusing it as a network error made the month unreplayable.
             # Bolt's Dutch edition of a professional card the row read in
             # French alone is the same case: a row captured before the Dutch
             # card was read is replayed on the French reading it was made on.
@@ -792,6 +792,19 @@ def _version(url: str) -> tuple[int, tuple[str, str]] | None:
 def _file_name(url: str) -> str:
     """The last path segment of ``url``, what a card is named by."""
     return urlsplit(url).path.rsplit("/", 1)[-1]
+
+
+# What an upload of an EnergyVision card adds to its name: "_0", "_1" and so
+# on for one uploaded again, after " PDF" on January 2026's GSVI3.
+_UPLOAD_RE = re.compile(r"(EV-\d{4}-.+?)(?: PDF)?(?:_\d{1,2})?\.pdf")
+
+
+def _card_name(url: str) -> str:
+    """The card the file at ``url`` is an upload of: its name without what
+    EnergyVision adds to one uploaded again, any other file's as it is."""
+    name = _file_name(url)
+    upload = _UPLOAD_RE.fullmatch(unquote(name))
+    return name if upload is None else upload[1]
 
 
 # File name parts a supplier publishes one card under in two forms. Mega's
@@ -2283,9 +2296,11 @@ async def _parsed_again(
     cards: _Cards,
     own: list[dict[str, Any]],
     seen_on: date,
+    by_month: bool = False,
 ) -> tuple[SupplierSnapshot, HeldSettlement | None] | str:
     """The card the row at ``path`` parses to on ``seen_on``, the clock's day,
-    with the settlement put back on it, or why the row does not replay."""
+    with the settlement put back on it, or why the row does not replay.
+    ``by_month`` asks the supplier's archive for a live row too."""
     contract, region = path.parts[-3], path.parts[-2]
     first = date(int(path.stem[:4]), int(path.stem[5:]), 1)
     memo.touched.clear()
@@ -2299,7 +2314,7 @@ async def _parsed_again(
         _row_index(extractor.id, own),
     ):
         try:
-            if row.get("_via") == "archive":
+            if by_month or row.get("_via") == "archive":
                 fetch_for_month = extractor.month_fetcher(contract, region, first)
                 if fetch_for_month is None:
                     return "supplier has no archive now"
@@ -2472,11 +2487,8 @@ async def _replay_row(
     )
     parsed = await parse(seen_on)
     last_day = end_of_month(int(path.stem[:4]), int(path.stem[5:]))
-    if (
-        isinstance(parsed, str)
-        and row.get("_via", "live") == "live"
-        and last_day < seen_on
-    ):
+    live = row.get("_via", "live") == "live"
+    if isinstance(parsed, str) and live and last_day < seen_on:
         # A card still served in the first days of the next month: on that day
         # the parse asks the new month's address first, which the site had not
         # and the row cannot say, or which the next month's row has answered
@@ -2484,6 +2496,15 @@ async def _replay_row(
         with _capture_day(last_day.isoformat()):
             again = await parse(last_day)
         if not isinstance(again, str):
+            parsed = again
+    if isinstance(parsed, str) and live:
+        # The listing can link the next month's card beside the row's own,
+        # under a name the parser of the capture day did not know: EBEM's of
+        # 31 December 2026 linked January's. Asked for its month, the
+        # supplier's archive finds the row's card there. Only a parse of
+        # everything the row read counts, or it read another card.
+        again = await parse(seen_on, by_month=True)
+        if not isinstance(again, str) and {_memo_key(s) for s in own} <= memo.touched:
             parsed = again
     if isinstance(parsed, str):
         summary.unreplayable.append(f"{label}: {parsed}")
@@ -3289,24 +3310,6 @@ async def archive(
     return summary
 
 
-# Rows the replay cannot read again by design, left out of what is filed
-# (the owner's choice), so the issue names only rows that need a look. The
-# first address the parser asks for each EnergyVision card answered 404, and
-# the row holds only the upload the walk fell back to, so the replay's ask
-# for the first address finds nothing.
-_KNOWN_UNREPLAYABLE = frozenset(
-    {
-        "energyvision/energyvision_fixed_injection_3y/flanders/2026-01",
-        "energyvision/energyvision_goedkope_groene_stroom/flanders/2026-11",
-    }
-)
-
-
-def _filed_unreplayable(lines: Iterable[str]) -> list[str]:
-    """The rows the replay could not read again, less those known not to."""
-    return [line for line in lines if line.partition(":")[0] not in _KNOWN_UNREPLAYABLE]
-
-
 def _write_lines(path: Path, lines: Iterable[str]) -> None:
     """A list for the workflow to file, one item a line, a character the
     encoding cannot write shown as an escape."""
@@ -3387,7 +3390,7 @@ def main() -> int:
         default=None,
         metavar="FILE",
         help="write the rows the replay could not read again to FILE, one a line "
-        "with the reason, less those known never to replay",
+        "with the reason",
     )
     parser.add_argument(
         "--index-only",
@@ -3418,7 +3421,7 @@ def main() -> int:
     if args.ocr_failures is not None:
         _write_lines(args.ocr_failures, summary.ocr_failed)
     if args.unreplayable is not None:
-        _write_lines(args.unreplayable, _filed_unreplayable(summary.unreplayable))
+        _write_lines(args.unreplayable, summary.unreplayable)
     return 0 if summary.stored or summary.unchanged else 1
 
 

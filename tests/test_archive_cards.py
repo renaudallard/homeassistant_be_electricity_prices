@@ -3884,6 +3884,101 @@ async def test_the_replay_keeps_a_copy_on_the_card_it_was_copied_from(
     assert _label(out, "2026-07") == "mai 2026"
 
 
+@pytest.mark.parametrize("answer", ["own", "next", "next after own", "other"])
+async def test_the_replay_asks_a_row_s_own_month_when_it_reads_the_next_card(
+    tmp_path: Path, answer: str
+) -> None:
+    """EBEM linked January's card beside December's on 31 December 2026, under
+    a name that day's parser did not know, so the parser of the day after took
+    January's for the December row. The supplier's archive finds the card the
+    row was read on, and the row is replayed on it; an archive that answers
+    with the next month's card, the row's own read or not, or with another
+    product's of the same month leaves the row as it was."""
+    out, pdfs = tmp_path / "out", tmp_path / "pdfs"
+    december, january, flex = (
+        f"https://acme.test/{name}.pdf" for name in ("12", "2027-01", "flex")
+    )
+    cards = {
+        december: b"%PDF 2026-12",
+        january: b"%PDF 2027-01",
+        flex: b"%PDF 2026-12",
+    }
+    session, price = _PdfSession(cards), 0.2
+
+    async def read(
+        _session: Any, contract: str, region: str, url: str
+    ) -> SupplierSnapshot:
+        replaying = isinstance(_session, ac._ReplaySession)
+        text = await _pdf._pdf_text(
+            _session if replaying else session,  # type: ignore[arg-type]
+            url,
+            variant="plain",
+            timeout=5,
+            render=lambda payload: payload.decode(),
+        )
+        return make_snapshot(
+            supplier="acme",
+            contract=contract,
+            energy=FixedRates(single=price),
+            publication_label=text.removeprefix("%PDF "),
+        )
+
+    newest = december
+
+    async def fetch(_session: Any, contract: str, region: str) -> SupplierSnapshot:
+        url = flex if contract == "acme_flex" else newest
+        return await read(_session, contract, region, url)
+
+    async def by_month(
+        _session: Any, contract: str, region: str, _month: date
+    ) -> SupplierSnapshot | None:
+        urls = {
+            "own": [december],
+            "next": [january],
+            "next after own": [december, january],
+            "other": [flex],
+        }
+        for url in urls[answer]:
+            card = await read(_session, contract, region, url)
+        return card
+
+    extractor = replace(
+        _extractor(fetch, contracts=("acme_fix", "acme_flex")),
+        fetch_for_month=by_month,
+    )
+
+    async def run(now: datetime, **kwargs: Any) -> Any:
+        return await ac.archive(
+            out,
+            extractors=[extractor],
+            pdf_dir=pdfs,
+            now=now,
+            sleep=_no_sleep,
+            **kwargs,
+        )
+
+    await run(datetime(2026, 12, 31, 12, tzinfo=UTC))
+    row = out / "cards/acme/acme_fix/wallonia/2026-12.json"
+    before = json.loads(row.read_text())
+    newest = january
+    await run(datetime(2027, 1, 1, 12, tzinfo=UTC))
+    assert json.loads(row.read_text()) == before
+
+    price = 0.3
+    summary = await run(datetime(2027, 1, 2, 12, tzinfo=UTC), reparse=True)
+    after = json.loads(row.read_text())
+    if answer == "own":
+        assert summary.unreplayable == []
+        assert after["energy"]["single"] == 0.3
+        assert (after["_via"], after["_seen_on"]) == ("live", "2026-12-31")
+        assert after["_sources"] == before["_sources"]
+    else:
+        assert summary.unreplayable == [
+            "acme/acme_fix/wallonia/2026-12: reads 2027-01's card now, kept as it was"
+        ]
+        assert after == before
+
+
 async def _no_settlement(
     _session: Any, _contract: str, _region: str, _month: date, held: SupplierSnapshot
 ) -> SupplierSnapshot:
@@ -4134,6 +4229,61 @@ def test_replay_answers_404_for_a_read_card_asked_under_another_folder(
         asyncio.run(
             status("https://www.brusol.be/sites/default/files/2026-01/other.pdf")
         )
+
+
+@pytest.mark.parametrize(
+    ("read", "asked", "other"),
+    [
+        (
+            "2026-10/EV-1126-GGS-nl_0.pdf",
+            "2026-11/EV-1126-GGS-nl.pdf",
+            "2026-11/EV-1226-GGS-nl.pdf",
+        ),
+        (
+            "inline-files/EV-0126-GSVI3-nl%20PDF_1.pdf",
+            "inline-files/EV-0126-GSVI3-nl.pdf",
+            "inline-files/EV-0126-GS3JV-nl.pdf",
+        ),
+        (
+            "2026-11/EV-1126-GS3JV-nl.pdf",
+            "2026-10/EV-1126-GS3JV-nl_0.pdf",
+            "2026-10/EV-1126-GS3JV-nl-2_0512.pdf",
+        ),
+        (
+            "2026-11/EV-1126-GS3JV-nl-2_0512.pdf",
+            "2026-10/EV-1126-GS3JV-nl-2_0512_0.pdf",
+            "2026-11/EV-1126-GS3JV-nl-2_0612.pdf",
+        ),
+        (
+            "2026-11/acme_2026_11.pdf",
+            "2026-10/acme_2026_11.pdf",
+            "2026-11/acme_2026_12.pdf",
+        ),
+    ],
+)
+def test_replay_answers_404_for_another_upload_of_a_read_card(
+    tmp_path: Path, read: str, asked: str, other: str
+) -> None:
+    """EnergyVision corrects a card by uploading it again, which adds to its
+    name, and the walk asks the plain name in each folder first. The site has
+    none there, so a row read on the corrected upload was refused as a network
+    error and never replayed. Another month's card, another product's or a
+    later version is still refused, and so is a file whose name ends in a
+    number of its own."""
+    (tmp_path / "electricity-2026-11-1").mkdir()
+    (tmp_path / "electricity-2026-11-1/abc.pdf").write_bytes(b"%PDF kept")
+    replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
+    files = "https://www.energyvision.be/sites/default/files/"
+    replay.pdfs = {files + read: "abc"}
+
+    async def status(url: str) -> int:
+        async with replay.get(files + url) as resp:
+            return int(resp.status)
+
+    assert asyncio.run(status(asked)) == 404
+    assert asyncio.run(status(read)) == 200
+    with pytest.raises(aiohttp.ClientConnectionError):
+        asyncio.run(status(other))
 
 
 def test_replay_answers_404_for_a_read_card_asked_under_its_other_spelling(
@@ -5792,13 +5942,6 @@ def test_main_writes_the_rows_the_replay_could_not_read(
     assert listed.read_text(encoding="utf-8") == (
         "acme/acme_fix/wallonia/2026-07: supplier has no archive now\n"
     )
-    # A row known not to replay is left out, so the issue names only rows
-    # that need a look.
-    monkeypatch.setattr(
-        ac, "_KNOWN_UNREPLAYABLE", frozenset({"acme/acme_fix/wallonia/2026-07"})
-    )
-    assert ac.main() == 0
-    assert listed.read_text(encoding="utf-8") == ""
 
 
 def test_main_fails_the_run_only_when_nothing_was_archived(

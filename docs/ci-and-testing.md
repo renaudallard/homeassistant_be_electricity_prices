@@ -1554,7 +1554,9 @@ path walks up from `_0` until one is missing, so that a row that read `_4` was s
 plain name it does not hold and six rows stayed at the schema they were read under, and a Mega
 card of an earlier day of the month, since its archive path starts from the one of the 1st; a GET for that card's file under another folder answers the 404 the
 site did, since EnergyVision's Brusol files each card under the month it uploaded it and the month
-before delivery is asked first, and so does a GET for the card's file under its other spelling
+before delivery is asked first, or under the name of another upload of it (`_card_name`), since
+EnergyVision corrects a card by uploading it again as `_0` and the plain name is asked in the
+folders that do not hold it, and so does a GET for the card's file under its other spelling
 (`_respelled`), since Mega's professional fixed cards turned "-Fixed.pdf" into "-Fix.pdf" in
 October 2026 and the walk asks the old spelling first; anything else is refused as a network error, and the row is
 reported as not replayable and left as it was, as is a row whose text file is gone or whose
@@ -1585,14 +1587,16 @@ never files a card over another month's row. A live row read after its month, of
 a card the supplier still served in the first days of the next, is tried once more with the clock on
 its month's last day: on its capture day Mega's reader asks for the new month's card first, which the
 session cannot say was not out yet, and 16 of 145 December rows read again on 3 January could not be
-replayed (`test_a_card_read_after_its_month_replays_as_of_its_month`). A copy of a card seen in force after its month
+replayed (`test_a_card_read_after_its_month_replays_as_of_its_month`). A live row that still does
+not replay is asked of the supplier's archive for its month, and replayed on that where the card
+is of the row's month and the parse read everything the row was read on: EBEM's page of 31 December 2026 linked January's card beside
+December's under a name that day's parser did not know, and the next one took January's for the
+December row (`test_the_replay_asks_a_row_s_own_month_when_it_reads_the_next_card`). A copy of a card seen in force after its month
 replays under its month while the card read names the month its row names. A row kept that way stays at the schema an older
 parser wrote it under, and installations go on reading it; the walk's log alone said so, and the
 21 rows the replay of 7 December 2026 could not read went unnoticed. `--unreplayable FILE` lists
 every row the replay could not read again, each with the reason, a card of `unparsed.json` it
-still cannot read included, less the rows known never to replay (`_KNOWN_UNREPLAYABLE`: two
-EnergyVision rows whose card answered 404 at the first address the parser asks and that hold
-only the upload the walk fell back to), and the `ocr` job files them under
+still cannot read included, and the `ocr` job files them under
 `archive-cards-unreplayable`, fingerprinted on the rows, so the same rows again within the week add nothing and a row fixed or
 newly listed is posted at once (`test_the_rows_the_replay_could_not_read_are_filed`). The body
 lists whole lines up to 60,000 bytes and counts the rest, since a replay that reads no row lists
