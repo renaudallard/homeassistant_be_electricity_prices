@@ -161,7 +161,9 @@ def _month_means(text: str) -> Iterator[tuple[date, float, float]]:
     document.
 
     The months of a quarter that is not over have no Belpex-RLP yet: after the
-    last full row, a row one figure short is such a month's. Held to what the
+    last full row, a row one figure short is such a month's. With no full row
+    nothing says which figure a short one lacks, an older row lacking a column
+    the document gained being as short, and none is read. Held to what the
     two are, a mean weighted to the hours households draw in and the plain one:
     at most 6,3% apart on the 35 months of 2024 to 2026."""
     columns, rows = _rows(text)
@@ -171,7 +173,7 @@ def _month_means(text: str) -> Iterator[tuple[date, float, float]]:
     running = [column for column in columns if column != _QUARTER]
     last_full = max(
         (name for name, figures in rows if len(figures) == len(columns)),
-        default=date.min,
+        default=date.max,
     )
     for name, figures in rows:
         if len(figures) == len(columns):

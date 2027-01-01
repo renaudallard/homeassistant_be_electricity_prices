@@ -388,6 +388,19 @@ def test_rows_that_cannot_be_told_apart_settle_nothing() -> None:
         assert snap is not None and snap.provisional
 
 
+def test_an_older_row_lacking_a_gained_column_settles_nothing() -> None:
+    """Were the plain mean listed in a column of its own, the older rows would
+    be as short as a running month's. Read as one, this settled December at
+    the quarter's 190,10 for its own 188,02."""
+    text = (
+        "Maand Belpex-RLP Belpex-RLP-M Belpex - Injectie Belpex-AVG-M\n"
+        "November 2026 190,10 238,10 232,86\n"
+        "December 2026 190,10 188,02 183,41\n"
+    )
+    assert _eneco_index._rows(text)[0][-1] == _eneco_index._AVG
+    assert list(_eneco_index._month_means(text)) == []
+
+
 def test_a_card_issued_again_is_read() -> None:
     """Issue 22 2701 is the second of Wallonia's for January."""
     site = _Site({**_flex("222701"), _DOCUMENT: _document()})
