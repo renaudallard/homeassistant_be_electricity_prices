@@ -1080,6 +1080,17 @@ _KNOWN_CARD_DEFECTS: dict[tuple[str, str], tuple[date, str]] = {
             "luminus_comfyflex_plus",
         )
     },
+    **{
+        (
+            f"social/{contract}/wallonia: connection fee",
+            "0.0 EUR/kWh, flagged unavailable",
+        ): (
+            date(2027, 4, 1),
+            "Luminus's Walloon social card of the first quarter of 2027 prints a "
+            "dash where the fee goes; the entry says it is missing",
+        )
+        for contract in ("social_luminus", "social_other")
+    },
 }
 
 
@@ -1991,11 +2002,12 @@ async def _check_social(
                     )
             if region == "wallonia":
                 fee = snap.taxes.region_connection_fee
+                missing = snap.taxes.region_connection_fee_unavailable
                 _expect(
                     f"{prefix}: connection fee",
-                    not snap.taxes.region_connection_fee_unavailable
-                    and 0.0001 < fee < 0.01,
-                    f"{fee} EUR/kWh",
+                    not missing and 0.0001 < fee < 0.01,
+                    f"{fee} EUR/kWh{', flagged unavailable' if missing else ''}",
+                    card=snap,
                 )
 
 

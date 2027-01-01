@@ -823,7 +823,8 @@ formula, or it prints a price its own formula does not give at the index it name
 Variabel card energie.be's contracts API named on 17 December 2026, issue #211, replaced by
 one that agrees with itself by the 19th), or it is for another region while the supplier has
 none for this one (Bolt's Plenty Online cards of January 2027, for Flanders alone: their rows in
-Wallonia and Brussels fail as `fetch`, a missing card, not as `parse`). Each
+Wallonia and Brussels fail as `fetch`, a missing card, not as `parse`), or it leaves a dash for a fee
+(the connection fee on Luminus's Walloon social card of the first quarter of 2027). Each
 entry is keyed on the exact check label and failure detail, so another failure on the same card
 still files, and expires on the day the supplier's next card is due, when a card still broken is
 news again. It lapses with the month the card the check read is for
