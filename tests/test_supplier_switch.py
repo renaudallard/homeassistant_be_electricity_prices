@@ -1042,6 +1042,12 @@ async def test_the_options_menu_removes_the_last_switch(
     assert placeholders is not None
     assert placeholders["until"] == "2026-06-15"
     assert placeholders["supplier"] == "Eneco"
+    # The menu choice sent a second time shows the form again.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "remove_switch"}
+    )
+    assert result["step_id"] == "remove_switch"
+    assert dict(entry.data) == after
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert dict(entry.data) == before

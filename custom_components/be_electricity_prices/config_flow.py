@@ -337,6 +337,16 @@ class BePricesConfigFlow(_WizardStepsMixin, ConfigFlow, domain=DOMAIN):
 # ---- OptionsFlow --------------------------------------------------------------
 
 
+def _confirmed(user_input: dict[str, Any] | None) -> bool:
+    """Whether a form shown without a data_schema was submitted.
+
+    Home Assistant checks no answer to such a form, so what the step before it
+    was sent, sent twice, arrives here as one. Only an empty answer is the
+    form's own.
+    """
+    return user_input == {}
+
+
 class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
     """Walk every config step pre-filled, save back to entry.data.
 
@@ -463,7 +473,7 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
         last = _removable_switch(self.config_entry.data, dt_util.now().date())
         if last is None:
             return self.async_abort(reason="no_switch_recorded")
-        if user_input is not None:
+        if _confirmed(user_input):
             self._data = _remove_last_switch(self._seed_data())
             return self._finalize()
         until, held = last
@@ -496,7 +506,7 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
         coord = getattr(self.config_entry, "runtime_data", None)
         if not isinstance(coord, BePricesCoordinator):
             return self.async_abort(reason="compare_all_entry_reloading")
-        if user_input is not None:
+        if _confirmed(user_input):
             await coord.reset_monthly_peak()
             return self.async_abort(reason="monthly_peak_reset")
         return self.async_show_form(
@@ -531,7 +541,7 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
         coord = getattr(self.config_entry, "runtime_data", None)
         if not isinstance(coord, BePricesCoordinator):
             return self.async_abort(reason="compare_all_entry_reloading")
-        if user_input is not None:
+        if _confirmed(user_input):
             added = await coord.bank_recorded_peaks(self._recorded_peaks)
             if not added:
                 # Each month shown banked or left the window since.
@@ -598,9 +608,7 @@ class BePricesOptionsFlow(_WizardStepsMixin, _SweepStepsMixin, OptionsFlow):
         coord = getattr(self.config_entry, "runtime_data", None)
         if not isinstance(coord, BePricesCoordinator):
             return self.async_abort(reason="compare_all_entry_reloading")
-        # The upload sent twice arrives here the second time, and is no answer
-        # to this form.
-        if user_input is not None and CONF_PEAK_EXPORT not in user_input:
+        if _confirmed(user_input):
             added = await coord.bank_recorded_peaks(self._shown_peaks, replace=True)
             if not added:
                 return self.async_abort(reason="no_exported_peaks")

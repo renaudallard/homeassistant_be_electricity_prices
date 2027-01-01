@@ -102,6 +102,13 @@ async def test_the_reset_clears_the_banked_months_once_confirmed(
         assert result["step_id"] == "reset_monthly_peak"
         assert result["description_placeholders"] == {"months": "10"}
         assert coord._peak_history == _BANKED
+        # The menu choice sent a second time shows the form again.
+        again = await opts.async_configure(
+            result["flow_id"], {"next_step_id": "reset_monthly_peak"}
+        )
+        assert again["step_id"] == "reset_monthly_peak"
+        assert coord._peak_history == _BANKED
+        assert coord._peak_kw == 4.2
 
         result = await opts.async_configure(result["flow_id"], {})
         assert result["type"] == data_entry_flow.FlowResultType.ABORT

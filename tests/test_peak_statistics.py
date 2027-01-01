@@ -282,6 +282,12 @@ async def test_the_months_with_none_banked_are_banked_once_confirmed(
             AsyncMock(return_value=recorded),
         ) as read:
             result = await _open(hass, entry)
+            # The menu choice sent a second time shows the form again.
+            again = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"next_step_id": "load_monthly_peaks"}
+            )
+        assert again["step_id"] == "load_monthly_peaks"
+        assert again["description_placeholders"] == result["description_placeholders"]
         assert read.await_args is not None
         first, last = read.await_args.args[2:]
         assert (first.isoformat(), last.isoformat()) == (month[47], month[1])
