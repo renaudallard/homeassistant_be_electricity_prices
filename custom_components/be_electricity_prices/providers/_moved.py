@@ -96,8 +96,10 @@ _MAX_TRIED = 4
 _MAX_LISTED = 100
 
 # Elegant's listing spells each card "/Current/<product> Electricity_
-# Residential.pdf", with its gas cards beside them.
-_ELEGANT_LISTED_RE = re.compile(r"/Current/([^\"'<>/]+?)_Residential\.pdf")
+# Residential.pdf", with its gas cards beside them. A product's
+# name ran to 29 characters at most up to January 2027: one of 8 MiB took 8 s
+# to decode on the event loop.
+_ELEGANT_LISTED_RE = re.compile(r"/Current/([^\"'<>/]{1,200}?)_Residential\.pdf")
 
 # Engie's residential prices pages, which name every document code the
 # document API serves, "E_EMPTYHOUSE_R_GREY_C_I_36_V_F". The sitemap names
@@ -242,7 +244,7 @@ async def read_moved(
         found = await candidates(session, contract_id, region, month)
     except Exception as err:
         # A page that cannot be read, or one the search trips over, such as
-        # an entity html.unescape refuses: no address found, the usual
+        # JSON nested past the decoder's stack: no address found, the usual
         # answer stands.
         _LOGGER.debug(
             "%s/%s/%s: no moved card looked for: %s: %s",

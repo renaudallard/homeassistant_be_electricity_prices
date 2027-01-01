@@ -179,6 +179,34 @@ async def test_elegant_looks_at_the_first_names_of_a_listing_each_once(
     assert await _moved._elegant(None, "elegant_flex", REGION_FLANDERS, None) == []  # type: ignore[arg-type]
 
 
+async def test_an_endless_name_on_elegants_listing_is_not_decoded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One of 8 MiB took 8 s to decode on the event loop, and html.unescape
+    refuses a number of more than 4300 digits. The card beside them is still
+    found."""
+    page = "".join(
+        f'"/Current/{name}_Residential.pdf"'
+        for name in (
+            "%20" * 1000,
+            f"&#{'9' * 5000};",
+            "Budget%20Fix%20Electricity",
+        )
+    )
+    _pages(monkeypatch, {"elegant.be/tariefkaarten": page})
+    decoded = _calls(monkeypatch, "unquote")
+    found = await _moved._elegant(
+        None,  # type: ignore[arg-type]
+        "elegant_budget_fix",
+        REGION_FLANDERS,
+        date(2027, 1, 1),
+    )
+    assert decoded == ["Budget%20Fix%20Electricity"]
+    assert [url for url, *_ in found] == [
+        f"{elegant._CURRENT_URL}/Budget%20Fix%20Electricity_Residential.pdf"
+    ]
+
+
 async def test_elegants_percent_encoded_names_are_found(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -372,7 +400,7 @@ async def test_a_card_that_fails_otherwise_is_not_searched_for(
 @pytest.mark.parametrize(
     ("supplier", "contract", "raised"),
     [
-        # html.unescape refuses a numeric entity of more than 4300 digits.
+        # A name that does not decode.
         ("elegant", "elegant_flex", "ValueError"),
         # The JSON decoder runs out of stack on a list nested deep enough.
         ("luminus", "luminus_basicflex", "RecursionError"),
@@ -400,7 +428,7 @@ async def test_a_search_that_trips_over_a_page_leaves_the_usual_answer(
             supplier=supplier, contract=contract_id, publication_label="oktober 2026"
         )
 
-    listed = '"/Current/&#' + "9" * 5000 + ';_Residential.pdf"'
+    listed = '"/Current/Flex Electricity_Residential.pdf"'
     asked = _pages(monkeypatch, {"elegant.be/tariefkaarten": listed})
 
     async def nested(_session: Any, url: str, **_kw: Any) -> str:
@@ -413,6 +441,10 @@ async def test_a_search_that_trips_over_a_page_leaves_the_usual_answer(
         # a GitHub runner's does not.
         raise RecursionError("maximum recursion depth exceeded")
 
+    def undecoded(_text: str) -> str:
+        raise ValueError("Exceeds the limit (4300 digits)")
+
+    monkeypatch.setattr(_moved, "unescape", undecoded)
     monkeypatch.setattr(luminus, "fetch_text", nested)
     monkeypatch.setattr(
         luminus,
