@@ -5235,6 +5235,19 @@ def test_january_2027_ristourne_fee_and_feed_in(region: str) -> None:
     assert snap.injection is None
 
 
+def test_january_2027_cosy_grants_its_reduction_on_the_fee() -> None:
+    """ "une ristourne (*) comprenant un avantage de 6.89 c€/kWh ... et d'une
+    réduction sur la redevance fixe (*) de 91 €", a word order no earlier card
+    has: the 91 EUR were dropped."""
+    from custom_components.be_electricity_prices.const import WELCOME_CREDIT_PRO_RATA
+
+    text = fixture_text("mega_cosy_flex_v_2027-01.pdf")
+    snap = parse_snapshot("mega_cosy_flex", text, "flanders")
+    assert snap.welcome_credit_eur_per_kwh == pytest.approx(0.0689)
+    assert snap.welcome_credit_eur == pytest.approx(91.0)
+    assert snap.welcome_credit_kind == WELCOME_CREDIT_PRO_RATA
+
+
 def test_a_card_with_no_feed_in_price_that_names_no_other_card_is_refused() -> None:
     text = fixture_text(_JANUARY["flanders"])
     spoiled = text.replace("d'injection correspondante", "correspondante")

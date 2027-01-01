@@ -315,11 +315,14 @@ _RISTOURNE_BASE_RE = re.compile(
 # October 2026 Cosy Fixed says "ristourne (*) de 275 EUR (TVA de 6 % incluse)
 # sur la redevance fixe", and the November residential cards drop the clause
 # for "ristourne fixe (*) de 175 EUR", "reduction fixe (*) de 105 EUR" or
-# "reduction (*) fixe de 40 EUR", the second alternative.
+# "reduction (*) fixe de 40 EUR", the second alternative. January 2027's Cosy
+# cards put the fee before the amount: "une reduction sur la redevance fixe (*)
+# de 91 EUR".
 _RISTOURNE_FIXED_RE = re.compile(
     r"(?:r[ée]duction|ristourne)\s*(?:\(\*+\)\s*)?de\s+([\d.,]+)\s*€[^.]{0,120}?"
     r"sur\s+la\s+redevance\s+fixe|"
-    r"(?:r[ée]duction|ristourne)\s*(?:\(\*+\)\s*)?fixe\s*(?:\(\*+\)\s*)?"
+    r"(?:r[ée]duction|ristourne)\s*(?:\(\*+\)\s*)?(?:sur\s+la\s+redevance\s+)?"
+    r"fixe\s*(?:\(\*+\)\s*)?"
     r"de\s+([\d.,]+)\s*€",
     re.IGNORECASE,
 )

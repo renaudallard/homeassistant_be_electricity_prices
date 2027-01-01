@@ -974,6 +974,8 @@ Fixed's footnote says the ristourne *"est prise en compte a partir de la premier
 d'acompte"* (October: *"La reduction sur la redevance fixe est octroyee des la premiere
 facture d'acompte"*) and Zen Fixed's *"est octroyee au pro rata a partir du premier
 acompte"*; both read as pro rata.
+January 2027's Cosy cards name the fee before the amount: *"une réduction sur la redevance
+fixe (\*) de 91 €"*.
 
 From November Cosy Fixed also grants it *"integralement et une seule fois par contrat"*,
 what is left *"lors de la premiere facture de regularisation periodique ou, si celle-ci
