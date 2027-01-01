@@ -494,7 +494,8 @@ from the regulator instead: the VREG network ceiling in Flanders, read off
 Fluvius's tariff sheet of the year, Sibelga's power term in Brussels where
 a card leaves it out, and your area's network on a card that may print the
 year before's prices, once the regulator's sheet of the year is read: Bolt's in
-Wallonia and Brussels from January 2027 on and Belvus's of January to April.
+Wallonia and Brussels and OCTA+'s in both regions from January 2027 on, and
+Belvus's of January to April.
 The comparison leaves those cards out.
 The report names the cards whose households pay a figure the others do not.
 
@@ -815,7 +816,7 @@ dropped rather than billed on the new card.
 9. **DSO billing mode** *(Wallonia only, and skipped for the contracts sold on the CWaPE bands — Cociter Tarif Variable Trihoraire, Mega Off-peak Impact and OCTA+ Boost Fix Impact, Eco Boost Fix Impact and the withdrawn Fixed Impact, which are locked to Tarif Impact)* — *Simple* / *Bi-hourly* / *Tarif Impact*. Tarif Impact uses the CWaPE 3-band hour-of-day rates and
    requires a smart meter; Simple and Bi-hourly follow the existing
    meter convention. A card that prices the same product on the bands too
-   (Bolt's variable cards, OCTA+ Boost Fix, Eco Boost Fix, Boost Flex, Eco
+   (Bolt's variable cards, OCTA+ Smart Variable since January 2027, Boost Fix, Eco Boost Fix, Boost Flex, Eco
    Boost Flex and Basic Online in Wallonia, and OCTA+'s withdrawn Fixed, Eco
    Fixed, Flux and Eco Flux) bills its energy on them under Tarif Impact. Otherwise a
    day/night meter under Tarif Impact pays the night rate in the ECO band and
@@ -1271,8 +1272,9 @@ its peak sensor is the meter's own monthly peak, and one more on an Eneco entry:
   marked only where your export is sold on it, whose price does follow the month.
   **Each row is priced on the index its own card names.** Several Flemish cards
   settle on a monthly Belpex weighted by the residential load profile, and they
-  do not all weight it the same way: Eneco (up to December
-  2026) averages the three regional curves, energie.be, Ecofix, Ecopower, Mega, OCTA+, TotalEnergies, Belvus and
+  do not all weight it the same way: Eneco (up to December 2026) averages the
+  three regional curves, energie.be, Ecofix, Ecopower, Mega, OCTA+ (up to
+  December 2026), TotalEnergies, Belvus and
   Frank Energie's Variabel tiers weight every DSO column, Energy Knights (up to
   December 2026), Trevion, EBEM and EnergyVision read the Flemish
   curve alone, and Bolt's variable cards read the Walloon curve in every

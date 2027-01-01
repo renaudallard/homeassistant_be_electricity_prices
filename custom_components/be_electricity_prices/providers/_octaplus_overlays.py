@@ -32,8 +32,10 @@ regulator's, reprinted on the supplier's card.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Iterable
+from datetime import date
 
 from ..const import (
     DSO_AIEG,
@@ -52,6 +54,7 @@ from ._parse import (
     to_float,
 )
 from ._rates import TariffKind
+from ._validity import label_month_end
 from .base import DsoOverlay, ExtractorError, walloon_dso_overlay
 
 
@@ -82,6 +85,63 @@ def _extract_supplier_prosumer(text: str, kind: TariffKind) -> float | None:
     return to_float(match.group(1)) * 12.0
 
 
+# The cards since January 2027: "Les prix de l'électricité mentionnés sur cette
+# carte tarifaire comprennent, dans leur composition, les coûts que nous
+# encourons pour répondre aux obligations régionales en matière de quotas
+# d'Energie Verte (et, pour la Flandre, de Cogénération). A titre informatif,
+# nous affichons ci-après les coûts applicables".
+_GREEN_INCLUDED_RE = re.compile(
+    r"Les\s+prix\s+de\s+l['’]électricité\s+mentionnés\s+sur\s+cette\s+carte"
+    r"\s+tarifaire\s+comprennent,\s+dans\s+leur\s+composition,\s+les\s+coûts"
+)
+
+
+def includes_green_cost(text: str) -> bool:
+    """Whether the prices on the card hold the green energy and cogeneration
+    costs it prints beside them, as they do since January 2027."""
+    return _GREEN_INCLUDED_RE.search(text) is not None
+
+
+_CARD_DAYS_RE = re.compile(
+    r"\bdu\s+(\d{2})/(\d{2})/(\d{4})\s+au\s+(\d{2})/(\d{2})/(\d{4})"
+)
+
+
+def card_days(text: str) -> tuple[date, date]:
+    """The first and last day a card since January 2027 is for, which alone
+    name its month: "valables pour tout contrat signé du 01/01/2027 au
+    31/01/2027". The fixed cards print the sentence without its verb, "nos
+    autres solutions en ligne. du 01/01/2027 au 31/01/2027"."""
+    found = _CARD_DAYS_RE.search(text)
+    if found is not None:
+        day, month, year, last_day, last_month, last_year = map(int, found.groups())
+        with contextlib.suppress(ValueError):
+            return date(year, month, day), date(last_year, last_month, last_day)
+    raise ExtractorError("OCTA+: the days the card is for were not found")
+
+
+def network_year(label: str) -> int | None:
+    """The year of the network table on the card of the month ``label`` names,
+    where it may not be the card's own.
+
+    The cards of January 2027 print the distribution and transport tariffs of
+    2026 in both regions, and nothing on them says so. They add that the
+    regulators' tariffs prevail over theirs, so every card from 2027 on is
+    billed off the regulator's sheet, which a right row agrees with."""
+    end = label_month_end(label)
+    return end.year - 1 if end is not None and end.year >= 2027 else None
+
+
+# The tier from 0 kWh under the heading that names the excise and no
+# contribution: a row of one figure is taken nowhere else, or a table that lost
+# a column would read as one without the contribution.
+_ONE_COLUMN_TIER_RE = re.compile(
+    r"Droits\s+d['’]accise\s+sp[ée]ciaux\s+(?:Consommation\s+entre\s+)?"
+    rf"0\s*&\s*{TIER_BOUND}\s*kWh\s+([\d.,]+)()(?=\s*\n)",
+    re.IGNORECASE,
+)
+
+
 def _extract_taxes(
     text: str, region: str
 ) -> tuple[float, float, float, tuple[tuple[float, float], ...] | None]:
@@ -95,7 +155,9 @@ def _extract_taxes(
     The first tier, the one from 0 kWh whatever its upper bound (3.000 kWh so
     far, 20.000 kWh on the table the law of 25 October 2026 set), is the
     excise and energy contribution the card bills; until July 2026 the excise falls further on the tiers below
-    it, which are read into bands. Wallonia adds a one-line connection fee
+    it, which are read into bands. Since January 2027 the table has the excise
+    column alone, headed "Accise fédérale (c€/kWh) Droits d'accise speciaux",
+    and bills no contribution. Wallonia adds a one-line connection fee
     (``Redevance raccordement Wallonie (c€/kWh) 0,075``).
     """
     # Anchor on the kWh range; the leading "Consommation" word can be
@@ -104,14 +166,14 @@ def _extract_taxes(
     tier1 = re.search(
         rf"0\s*&\s*{TIER_BOUND}\s*kWh\s+([\d.,]+)\s+([\d.,]+)",
         text,
-    )
+    ) or _ONE_COLUMN_TIER_RE.search(text)
     if tier1 is None:
         # Mandatory federal charges; a miss is a layout drift that would
         # silently under-price every kWh. Fail loud (matching
         # _extract_yearly_fee) rather than default to 0.
         raise ExtractorError("OCTA+: federal tax tier (the one from 0 kWh) not found")
     federal_excise = to_float(tier1.group(1)) / 100.0
-    energy_contribution = to_float(tier1.group(2)) / 100.0
+    energy_contribution = to_float(tier1.group(2) or "0") / 100.0
 
     region_connection_fee = 0.0
     if region == REGION_WALLONIA:

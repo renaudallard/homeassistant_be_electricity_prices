@@ -1291,11 +1291,11 @@ leaves early pay more of it than its days (`SupplierSnapshot.minimum_fee`, read 
 
 | Owed | On |
 |---|---|
-| Six months of the contract | the variable and dynamic cards of Mega and OCTA+, Elegant's Flex and ComfortFlex, Energy Knights up to December 2026, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
+| Six months of the contract | the variable and dynamic cards of Mega, Elegant's Flex and ComfortFlex, OCTA+ and Energy Knights up to December 2026, Dots and Belvus's Dynamisch, and since November 2026 its Flex Online and Smart Plus |
 | A new customer's six months | the variable and dynamic cards of Luminus, TotalEnergies, Eneco and energie.be, Frank's HV, JN, Plus and VT up to December 2026 and Dynamisch Korting since September 2026, and the older cards of Belvus and Mega |
 | The contract's first year | Elegant's Zeker & Vast |
 | A new customer's first year | the fixed cards of Luminus, TotalEnergies, Eneco, energie.be and Bolt |
-| Every contract year begun | Mega's fixed and professional cards and OCTA+'s fixed ones |
+| Every contract year begun | Mega's fixed and professional cards and OCTA+'s fixed ones up to December 2026 |
 
 `minimum_fee_share` (`fees.py`) turns that into a share of a year's charge: the months owed less
 the days run, each at the 365th or 366th it was billed at. `_ytd_static_fees` and the backfill
@@ -1541,7 +1541,7 @@ by up to 1,09. DATS 24's BE_spotRLP is the column-weighted mean too, at quarter-
 resolution: 0,04 EUR/MWh off its six published 2026 values on average, 0,15 on
 the hourly weighting the engine uses. Each blend was settled against the supplier's own published table rather
 than against the wording, which is identical on two of the three cards.
-Mega, Ecopower, Ecofix Flexy, Luminus BasicFlex, OCTA+, Belvus and TotalEnergies carry the
+Mega, Ecopower, Ecofix Flexy, Luminus BasicFlex, OCTA+ up to December 2026, Belvus and TotalEnergies carry the
 column-weighted blend as well, Belvus's published RLP-M running about 0,2 EUR/MWh above
 it over January to October 2026, the closest of the blends. TotalEnergies prints no index at all, so its cards were solved
 for the one their monthly rates are printed at, which lands on the

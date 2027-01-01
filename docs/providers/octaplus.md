@@ -4,7 +4,8 @@ This document describes the OCTA+ tariff-card extractor
 (`providers/octaplus.py`), the source of truth for turning an OCTA+ residential
 electricity card into a `SupplierSnapshot`. It is written for a maintainer who
 must repair the extractor after OCTA+ changes its PDF layout. It is grounded in
-`providers/octaplus.py` and its fixture-driven test `tests/test_octaplus.py`
+`providers/octaplus.py` and its fixture-driven tests `tests/test_octaplus.py` and
+`tests/test_octaplus_2027.py`
 (the test pins the expected parse output against real April 2026 cards, so it is
 the ground truth for what a correct parse produces).
 
@@ -113,8 +114,15 @@ Notes:
    (`test_unknown_contract_raises`).
 2. Validate `region` is `VL`/`WL`, raise `not available in region` otherwise.
 3. Build the URL via `_document_url` (`octaplus.py`).
-4. Fetch aligned PDF text with `fetch_pdf_text_aligned(session, url,
-   x_join_threshold=1.0)` and hand off to `parse_snapshot`.
+4. Read the card with `fetch_pdf_text` (pypdf). A card whose prices hold the green
+   cost (`includes_green_cost`), as every one since January 2027, is parsed from that.
+   Any other is read again with `fetch_pdf_text_aligned(session, url,
+   x_join_threshold=1.0)`, off the same download: the files of products no longer
+   sold keep their last card. Both go to `parse_snapshot`.
+
+The aligned text of a January 2027 card mixes the two columns of its small print, so
+a formula reads *"Epex M * 1,110 + 3,7060 ; bihoraire l'élaboration de la carte"*.
+pypdf gives one column after the other and every row whole.
 
 The `x_join_threshold=1.0` is load-bearing. OCTA+'s tax block renders each glyph
 as its own pdfplumber word with sub-point gaps (`"5 ,0 3 2 9 0 ,2 0 4 2"`); a
@@ -158,7 +166,8 @@ which `fetch_for_month` reads:
 - `getTariffSheet?Canal=website&RequestedPDF=<NomPdf>` answers
   `{"Response": {"Ok": "True", "TariffSheet": "data:application/pdf;base64,..."}}`,
   which `_fetch_archive_pdf` unwraps and magic-checks. The text is extracted with
-  the same word-coordinate alignment `fetch` uses, in a worker thread. A Walloon
+  the same word-coordinate alignment `fetch` uses, in a worker thread, and for a month
+  from January 2027 on with pypdf first, as `fetch` does. A Walloon
   card whose aligned text reads no network row is rendered a second time by
   pypdf (`extract_pdf_text`), and its table is read from that (see Wallonia
   below).
@@ -192,14 +201,15 @@ unit tests. It dispatches by `contract.kind` and by region. Fields pulled:
 | --- | --- | --- |
 | `energy` | `_extract_energy` | shape depends on kind (see below) |
 | `injection` | `_extract_injection` | printed estimate plus the month formula on non-dynamic (Belpex SPP, or the monthly Belpex up to March 2025), factor/base on dynamic |
-| `publication_label` | `_extract_publication_month` | MM/YYYY |
+| `publication_label` | `_extract_publication_month` | MM/YYYY, off the days the card is for since January 2027 (`card_days`) |
 | `taxes.federal_excise`, `taxes.energy_contribution` | `_extract_taxes` | first federal tier, the one from 0 kWh |
 | `taxes.federal_excise_bands` | `_extract_taxes` | the four tiers from that row on, until July 2026 (`excise_tier_bands`, `_parse.py`), including the editions whose aligned text mangles the unit on later rows ("kWhW", "k h": Ecoflux Wallonia January to May 2026, Flux Wallonia October and December 2025, Dynamic and Eco Dynamic Flanders November 2025); None from August 2026 |
 | `taxes.region_connection_fee` | `_extract_taxes` | Wallonia only |
 | `taxes.flanders_renewables` | `_extract_flanders_renewables` | Flanders only, green + cogen |
 | `taxes.wallonia_renewables` | `_extract_wallonia_renewables` | Wallonia only |
 | `dsos` | `_extract_flanders_dsos` or `_extract_wallonia_dsos` | region-branched |
-| `valid_until` | `parse_valid_until` (`_validity.py`) | shared helper |
+| `valid_until` | `parse_valid_until` (`_validity.py`) | shared helper; `card_days` since January 2027 |
+| `network_year` | `network_year` (`_octaplus_overlays.py`) | the year before, from January 2027 on |
 | `supplier_prosumer_eur_per_kva_year` | `_extract_supplier_prosumer` | PV forfait, annualised |
 
 ### Energy block (`_extract_energy`, `octaplus.py`)
@@ -210,7 +220,8 @@ fixe (€/an) <value>` (illustrative ~65 EUR/year per the comment and
 to 0, so a layout drift surfaces instead of silently dropping the annual fee. The
 fixed cards bill it "par année entamée", owed on a change of tariff too, and the
 others for the first six months at least (`minimum_fee`, [the pricing
-model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)). The cards since
+January 2027 say neither.
 
 By kind:
 
@@ -382,13 +393,8 @@ unread, which is what the January 2026 cards did, and credited the consumption
 formula as the feed-in. Bounded, such a card reads no formula, and a Dynamic one is
 refused (`test_an_unread_injection_formula_is_not_taken_from_the_amr_clause`).
 
-The cards of January 2027, listed on 31 December 2026, are refused as well
-(`test_a_january_2027_card_is_refused_for_want_of_a_feed_in_price`). They print no feed-in price,
-nor name a card that does. Their excise table has a new layout that `_extract_taxes` does not read.
-A reader for them must leave the green cost out of the levies: the price holds it, and the card
-prints it "à titre informatif", 3,2648 c€/kWh in Wallonia, 1,1660 and 0,4300 for cogeneration in
-Flanders. The range is Boost Fix, Boost Flex, Smart Variable and Dynamic, each with a "PLUS" twin
-that is not in the registry.
+The cards since January 2027 state no feed-in price at all and are read without one
+([below](#cards-since-january-2027)).
 
 ### Formula units
 
@@ -502,6 +508,45 @@ TVAC, and `None` on dynamic (`test_supplier_pv_forfait_extracted_and_absent_on_d
 This forfait is billed on top of the DSO prosumer column by `_compute_prosumer`,
 exactly like the Cociter Variable and Mega forfaits (see
 [../pricing-model.md](../pricing-model.md)).
+
+### Cards since January 2027
+
+The template changed again, and with it what the figures mean
+(`tests/test_octaplus_2027.py`):
+
+- **Green cost in the price.** *"Les prix de l'électricité mentionnés sur cette carte
+  tarifaire comprennent, dans leur composition, les coûts que nous encourons pour répondre
+  aux obligations régionales en matière de quotas d'Energie Verte (et, pour la Flandre, de
+  Cogénération). A titre informatif, nous affichons ci-après les coûts"*: 3,2648 c€/kWh in
+  Wallonia, 1,1660 and 0,4300 for cogeneration in Flanders. `includes_green_cost` finds the
+  sentence, and `without_included` (`_included.py`) takes the cost out of every rate and
+  formula base. It stays beside them in the tax overlay with `renewables_signed`, so the two
+  add up to the price printed and a contract signed on the card keeps the cost of that card.
+  The formulas hold it as the rates do: Boost Flex's Walloon formula ends in + 3,7060 and the
+  Flemish one in + 2,1360, and both come to 0,63 c€/kWh before VAT without it.
+- **Plain monthly mean.** The variable cards price on *"Epex M = Moyenne arithmétique de tous
+  les prix quart-horaires Epex Spot DA du mois de livraison"*, where they had weighted the
+  month on the load profile: `month_indexed` without `rlp_indexed`. A card that names `Epex M`
+  and does not define it that way is refused (`mean_month_formulas`).
+- **One excise column**, *"Droits d'accise speciaux"*, 4,4732 on all four tiers, and no energy
+  contribution. 4,4732 is the excise of 2026. The law's bills either way, so the live check
+  allows it on January's cards.
+- **The network of 2026.** The tables print RESA at 11,07 and Antwerpen at 5,35, where the
+  regulators' sheets of 2027, and Eneco's card of the month, have 12,70 and 5,68. The card says
+  the regulators' tariffs prevail over its own, so `network_year` names the year before and a
+  month of 2027 is billed off the CWaPE's or Fluvius's sheet once it is read
+  ([data sources](../data-sources.md)).
+- **No feed-in price.** The cards refer to *"nos conditions d'achat de votre Injection
+  mentionnées sur cette carte tarifaire"*, which are not on it, and neither the tarifs page nor
+  the archive lists another card for them. The one formula printed, *"Epex 15' * 1 – 2,081
+  c€/kWh"*, is for a meter moved to hourly billing: December's cards carried it beside the
+  product's own *"Epex SPP M * 0,8790 – 1,6150"*. So `states_no_feed_in` leaves `injection`
+  empty. A contract signed in 2026 keeps the formula of its own card
+  (`_cohort_injection_from_archived`), and any other on the injection tariff is credited
+  nothing and told so (`feed_in_not_printed`). A card that words its feed-in again is read for
+  it, and refused where no price comes out.
+- **The month** is only in *"pour tout contrat signé du 01/01/2027 au 31/01/2027"*
+  (`card_days`). A card without those days is refused.
 
 ## DSO overlay coverage
 
@@ -648,14 +693,14 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
   6,770 ; Impact Medium : Epex RLP * 1,142 + 6,770 ; Impact Pic : Epex RLP *
   1,366 + 6,770"* on the October 2026 Boost Flex card (the lines wrap inside a
   formula, so the gaps take a newline). `_with_impact_bands` reads the rows into
-  `VariableRates.impact_*` and `_RLP_IMPACT_RES` (`_octaplus_formulas.py`) the formulas into
+  `VariableRates.impact_*` and `RLP_MONTH.bands` (`_octaplus_formulas.py`) the formulas into
   `formula_factor_pic` ... `formula_base_eco`, which the monthly leg carries as
   `factor_pic` .... An entry on the Impact configuration is then billed per
   band, on the printed rows without a key and on the formulas with one; on any
   other configuration nothing changes, and a night circuit keeps its own
   formula. The bands are kept only when all three rows and all three formulas
   read: the June 2026 cards print the rows with no formulas and keep their
-  meter rates, Smart Variable prints `-` in each row, and the Flemish cards
+  meter rates, Smart Variable prints `-` in each row up to December 2026, and the Flemish cards
   print none. Routed onto the meter rates, the October cards billed an Impact
   entry about 29 EUR a year too much on Boost Flex and Basic Online and 52 on
   Eco Boost Flex at 3500 kWh, cheap in the PIC hours and dear in the others.
@@ -763,7 +808,8 @@ illustrative for `fluvius_antwerpen`: transport 0.0, single 0.0535, capacity
 
 ## Test fixtures
 
-Under `tests/fixtures/`, exercised by `tests/test_octaplus.py` (April 2026
+Under `tests/fixtures/`, exercised by `tests/test_octaplus.py` and, those of 2027, by
+`tests/test_octaplus_2027.py` (April 2026
 cards unless the row names another month):
 
 | fixture | card variant |
@@ -786,7 +832,9 @@ cards unless the row names another month):
 | `octaplus_smartvariable_w_jul2024.pdf` | OCTA+ Smart Variable, Wallonia, **July 2024**, from the card archive. Feed-in on `Belpex M * 0,915 – 19,83`. |
 | `octaplus_flux_w_jul2025.pdf` | OCTA+ Flux, Wallonia, **July 2025**, from the card archive. Meter line `8,07 11,14 1,92`: consumption twice, injection once. |
 | `octaplus_smartvariable_w_may2025.pdf` | OCTA+ Smart Variable, Wallonia, **May 2025**, from the card archive. Meter line `10,23 11,89 -0,99 1,23`, a negative injection figure. |
-| `octaplus_boostfix_w_2027-01.pdf` | OCTA+ Boost Fix, Wallonia, **January 2027** (green cost in the price, no feed-in price, refused) |
+| `octaplus_boostfix_w_2027-01.pdf` | OCTA+ Boost Fix, Wallonia, **January 2027**. Green cost in the price, one excise column, no feed-in price. Also parsed as Boost Fix Impact. |
+| `octaplus_boostflex_w_2027-01.pdf` | OCTA+ Boost Flex, Wallonia, **January 2027**. Meter and Impact formulas on `Epex M`, the plain monthly mean. |
+| `octaplus_dynamic_v_2027-01.pdf` | OCTA+ Dynamic, Flanders, **January 2027**. `Epex 15' * 1,020 + 2,1370` with both Flemish green costs inside. |
 | `octaplus_boostfix_w_oct.pdf` | OCTA+ Boost Fix, Wallonia, **October 2026**, the first card of the Boost range. Also parsed as Boost Fix Impact. |
 | `octaplus_boostflex_w_oct.pdf` | OCTA+ Boost Flex, Wallonia, **October 2026**. Impact rows and one `Epex RLP` formula per CWaPE band beside the per-meter ones. |
 | `octaplus_ecoboostflex_v_oct.pdf` | OCTA+ Eco Boost Flex, Flanders, **October 2026**. `Epex RLP M` formula per meter, `Epex SPP M * 0,8790 – 16,15` feed-in. |
@@ -797,8 +845,8 @@ cards unless the row names another month):
 | `octaplus_smartvariable_w_nov.pdf` | OCTA+ Smart Variable, Wallonia, **November 2026**, of 5 November: `Epex SPP M * 0,8520 – 1,34` under €/kWh. The same bytes as the card archive's row for the month. |
 | `octaplus_dynamic_v_nov_reissue.pdf` | OCTA+ Dynamic, Flanders, **November 2026**, of 5 November: `Epex 15' * 0,9220 – 1,31` under €/kWh. The same bytes as the card archive's row for the month. |
 
-Fixture text is read through `extract_pdf_text_aligned(..., x_join_threshold=1.0)`
-in the test helper `_text` (`test_octaplus.py`), matching the production
+The text of a fixture of before 2027 is read through
+`extract_pdf_text_aligned(..., x_join_threshold=1.0)` in the test helper `_text` (`test_octaplus.py`), matching the production
 fetch path.
 
 ## When the card changes, look here
@@ -825,7 +873,10 @@ fetch path.
   logic in `_extract_flanders_dsos`, especially the group-index
   choice for data-management.
 - Publication banner reworded: `_extract_publication_month` and
-  `_FRENCH_MONTHS`.
+  `_FRENCH_MONTHS`, or `card_days` since January 2027.
+- The sentence saying the prices hold the green cost reworded: `includes_green_cost`. Without
+  it a card is read by the rules of before 2027 and refused.
+- A feed-in price printed again: `states_no_feed_in` and `_SPP_FORMULA_RE`.
 - PV forfait wording change: `_extract_supplier_prosumer`.
 
 

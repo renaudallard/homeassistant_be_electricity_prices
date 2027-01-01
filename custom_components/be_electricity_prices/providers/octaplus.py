@@ -37,6 +37,10 @@ default text extractor returns the DSO block in column-major order. The
 extractor uses :func:`fetch_pdf_text_aligned` which reassembles each
 visual row from word coordinates, giving e.g. ``AIEG 10,87 12,05 ...``
 on a single line.
+
+The cards since January 2027 are read from pypdf's text instead
+(:func:`fetch_pdf_text`). It keeps their rows whole, and the aligned text mixes
+the two columns their formulas are printed in.
 """
 
 from __future__ import annotations
@@ -59,15 +63,17 @@ from ..const import (
     WELCOME_CREDIT_ANNIVERSARY,
     WELCOME_CREDIT_PRO_RATA,
 )
+from ._included import without_included
 from ._minimum_fee import minimum_fee
 from ._octaplus_formulas import (
-    _RLP_IMPACT_RES,
-    _RLP_METER_RES,
     _SPP_FORMULA_RE,
+    RLP_MONTH,
     _belpex_month_feed_in_rows,
     _dynamic_consumption_formula,
     _formula_coefficients,
     _injection_formula,
+    mean_month_formulas,
+    states_no_feed_in,
 )
 from ._octaplus_overlays import (
     _areas,
@@ -78,6 +84,9 @@ from ._octaplus_overlays import (
     _extract_wallonia_2025_dsos,
     _extract_wallonia_dsos,
     _extract_wallonia_renewables,
+    card_days,
+    includes_green_cost,
+    network_year,
 )
 from ._parse import (
     fold_accents,
@@ -88,6 +97,8 @@ from ._parse import (
 )
 from ._pdf import (
     FR_MONTHS,
+    download_each_card_once,
+    fetch_pdf_text,
     fetch_pdf_text_aligned,
     fetch_text,
     head_freshness_key,
@@ -104,7 +115,6 @@ from ._pdf_render import (
 from ._rates import (
     Contract,
     DynamicRates,
-    EnergyRates,
     FixedRates,
     ImpactRates,
     InjectionRates,
@@ -125,6 +135,8 @@ from .base import (
 )
 
 _BASE_URL = "https://files.octaplus.be/tariffs"
+# The month of the first cards read from pypdf's text (see the module docstring).
+_PLAIN_TEXT_FROM = date(2027, 1, 1)
 
 _REGION_TO_CODE: dict[str, str] = {
     REGION_FLANDERS: "VL",
@@ -289,10 +301,14 @@ async def fetch(
     if region not in _REGION_TO_CODE:
         raise ExtractorError(f"OCTA+ {contract_id}: not available in region {region!r}")
     url = _document_url(contract, region)
-    # 1.0pt threshold collapses OCTA+'s heavy character spacing in the
-    # tax block ("5 ,0 3 2 9 0 ,2 0 4 2" -> "5,0329 0,2042") while
-    # still keeping real word spacing intact.
-    text = await fetch_pdf_text_aligned(session, url, x_join_threshold=1.0)
+    with download_each_card_once():
+        text = await fetch_pdf_text(session, url)
+        if not includes_green_cost(text):
+            # A card of before 2027, which the file of a product OCTA+ no
+            # longer sells keeps. 1.0pt threshold collapses OCTA+'s heavy
+            # character spacing in the tax block ("5 ,0 3 2 9 0 ,2 0 4 2" ->
+            # "5,0329 0,2042") while still keeping real word spacing intact.
+            text = await fetch_pdf_text_aligned(session, url, x_join_threshold=1.0)
     snap = parse_snapshot(contract_id, text, region, url)
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("OCTA+", snap, _areas(region))
@@ -435,12 +451,18 @@ async def fetch_for_month(
         # Through the readers' render seam, not a bare thread: the card
         # archiver keeps what passes there, and this card arrived base64
         # inside JSON rather than through a reader.
-        text = await render_pdf(
-            "aligned",
-            url,
-            payload,
-            lambda bytes_: extract_pdf_text_aligned(bytes_, 3, 1.0),
+        text = (
+            await render_pdf("plain", url, payload, extract_pdf_text)
+            if first >= _PLAIN_TEXT_FROM
+            else ""
         )
+        if not includes_green_cost(text):
+            text = await render_pdf(
+                "aligned",
+                url,
+                payload,
+                lambda bytes_: extract_pdf_text_aligned(bytes_, 3, 1.0),
+            )
         snap = parse_snapshot(contract_id, text, region, url)
         if region == REGION_WALLONIA and not snap.dsos:
             # The aligned text of most Walloon cards up to December 2025
@@ -467,9 +489,22 @@ def parse_snapshot(
     """Pure parser exposed for unit tests."""
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "OCTA+")
 
+    included = includes_green_cost(text)
     energy = _extract_energy(text, contract.kind)
-    injection = _extract_injection(text, contract.kind)
-    publication_label = _extract_publication_month(text)
+    # The cards since January 2027 state no feed-in price. An earlier one that
+    # reads none is refused.
+    injection = (
+        None
+        if included and states_no_feed_in(text)
+        else _extract_injection(text, contract.kind)
+    )
+    valid_until: date | None
+    if included:
+        first_day, valid_until = card_days(text)
+        publication_label = f"{first_day:%m/%Y}"
+    else:
+        publication_label = _extract_publication_month(text)
+        valid_until = parse_valid_until(text)
     federal_excise, energy_contribution, region_connection_fee, excise_bands = (
         _extract_taxes(text, region)
     )
@@ -481,6 +516,11 @@ def parse_snapshot(
     else:
         wallonia_renewables = _extract_wallonia_renewables(text)
         dsos = _extract_wallonia_dsos(text)
+    if included:
+        # Taken out of the rates and kept beside them, so that the two add up
+        # to the price printed (``TaxOverlay.renewables_signed``).
+        green = flanders_renewables + wallonia_renewables
+        energy = without_included(energy, green, green)
 
     # Only a formula is grossed by the card's rate; the printed rates of a
     # fixed or Impact card are already VAT-inclusive whatever the header says.
@@ -497,6 +537,7 @@ def parse_snapshot(
             energy_contribution=energy_contribution,
             flanders_renewables=flanders_renewables,
             wallonia_renewables=wallonia_renewables,
+            renewables_signed=included,
             region_connection_fee=region_connection_fee,
             energy_fund_eur_per_month=0.0,
             vat_rate=0.0,
@@ -505,7 +546,7 @@ def parse_snapshot(
         ),
         source_url=source_url,
         publication_label=publication_label,
-        valid_until=parse_valid_until(text),
+        valid_until=valid_until,
         injection=injection,
         supplier_prosumer_eur_per_kva_year=_extract_supplier_prosumer(
             text, contract.kind
@@ -520,6 +561,7 @@ def parse_snapshot(
             else WELCOME_CREDIT_PRO_RATA
         ),
         minimum_fee=minimum_fee(text),
+        network_year=network_year(publication_label),
     )
 
 
@@ -585,7 +627,9 @@ def _vat_multiplier(text: str) -> float:
     return vat_multiplier(text, _VAT_RE, default=_RESIDENTIAL_VAT)
 
 
-def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
+def _extract_energy(
+    text: str, kind: TariffKind
+) -> DynamicRates | FixedRates | ImpactRates | VariableRates:
     yearly_fee = _extract_yearly_fee(text)
     if kind == "dynamic":
         # Dynamic cards bury the consumption formula in prose, e.g.:
@@ -678,20 +722,24 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     # the mean over every column of Synergrid's workbook, on which June,
     # August and November 2026 come out at the 121,06, 135,11 and 237,80
     # EUR/MWh it lists.
+    #
+    # The cards since January 2027 settle on the plain mean instead.
     vat = _vat_multiplier(text)
-    coefs = _rlp_coefficients(text, _RLP_METER_RES, vat)
+    on_mean = includes_green_cost(text)
+    formulas = mean_month_formulas(text) if on_mean else RLP_MONTH
+    coefs = _month_coefficients(text, formulas.meters, vat)
     if "single" not in coefs:
         # Every variable card states the formula. A miss is a layout drift,
         # and silently billing the V-test estimate is what this exists to
         # stop, so leave the printed rates and let the live check say so.
         return rates
-    bands = _rlp_coefficients(text, _RLP_IMPACT_RES, vat)
+    bands = _month_coefficients(text, formulas.bands, vat)
     banded = _with_impact_bands(text, rates)
     if (
         banded.impact_pic is not None
         and "peak" in coefs
         and "offpeak" in coefs
-        and len(bands) == len(_RLP_IMPACT_RES)
+        and len(bands) == len(formulas.bands)
     ):
         rates = replace(
             banded,
@@ -705,8 +753,8 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     return replace(
         rates,
         month_indexed=True,
-        rlp_indexed=True,
-        rlp_blend="columns",
+        rlp_indexed=not on_mean,
+        rlp_blend="distinct" if on_mean else "columns",
         formula_factor=coefs["single"][0],
         formula_base=coefs["single"][1],
         formula_factor_peak=coefs.get("peak", (None, None))[0],
@@ -718,7 +766,7 @@ def _extract_energy(text: str, kind: TariffKind) -> EnergyRates:
     )
 
 
-def _rlp_coefficients(
+def _month_coefficients(
     text: str, patterns: dict[str, re.Pattern[str]], vat: float
 ) -> dict[str, tuple[float, float]]:
     """Each pattern's formula as a TVAC factor and base on a EUR/kWh index,
@@ -786,7 +834,8 @@ def _extract_publication_month(text: str) -> str:
     footer reference matching ``-MM/YYYY-`` can't shadow the title date.
     The 2026 redesign dropped that line and moved the date to a
     ``FICHE TARIFAIRE <MOIS> <YYYY>`` banner with the French month spelled
-    out (accented), so fall back to that.
+    out (accented), so fall back to that. The cards since January 2027 print
+    neither (``card_days``).
     """
     match = re.search(
         r"Clients\s+r[ée]sidentiels[^\n]{0,80}?-\s*(\d{1,2})/(\d{4})\s*-",
@@ -900,8 +949,8 @@ _OCTAPLUS_REGIONS = frozenset({REGION_FLANDERS, REGION_WALLONIA})
 # Every non-dynamic OCTA+ product indexes injection on the monthly Epex SPP;
 # the dynamic pair indexes per quarter-hour through its energy formula.
 
-# The variable cards print one "Epex RLP M" formula per meter and settle on the
-# delivery month; the fixed cards and their Impact twins print the rate they
+# The variable cards print one formula per meter, on "Epex RLP M" or since 2027
+# on "Epex M", and settle on the delivery month; the fixed cards and their Impact twins print the rate they
 # bill.
 _MONTHLY_ENERGY_CONTRACTS: frozenset[str] = frozenset(
     {
@@ -926,6 +975,10 @@ EXTRACTOR = SupplierExtractor(
             regions=c.regions or _OCTAPLUS_REGIONS,
             spot_indexed_injection=c.kind != "dynamic",
             month_indexed_energy=c.contract_id in _MONTHLY_ENERGY_CONTRACTS,
+            # The range sold in 2027, whose cards print the tariffs of 2026.
+            earlier_network_cards=(
+                c.regions or _OCTAPLUS_REGIONS if c.withdrawn is None else frozenset()
+            ),
             withdrawn=c.withdrawn,
             first_cards=tuple(
                 (region, c.first_card)

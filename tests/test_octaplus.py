@@ -1372,16 +1372,6 @@ def test_an_unread_injection_formula_is_not_taken_from_the_amr_clause() -> None:
         )
 
 
-def test_a_january_2027_card_is_refused_for_want_of_a_feed_in_price() -> None:
-    """It holds the green cost in its price, "comprennent, dans leur
-    composition", and prints the 3,2648 for information."""
-    text = _text("octaplus_boostfix_w_2027-01.pdf")
-    assert "3,2648" in text and "comprennent, dans leur" in " ".join(text.split())
-    for contract in ("octaplus_boostfix", "octaplus_boostfix_impact"):
-        with pytest.raises(ExtractorError, match="feed-in price not found"):
-            parse_snapshot(contract, text, "wallonia")
-
-
 def test_dynamic_injection_survives_reworded_lead_in() -> None:
     # The 2026 dynamic card reworded the injection lead-in from "Le prix
     # de votre injection ..." to "les prix de l'électricité injectée sont
@@ -1481,6 +1471,7 @@ async def test_a_live_card_missing_an_area_is_refused(
     text = _text(fixture)
     relabelled = text.replace(label, "X.")
     assert relabelled != text, f"the fixture stopped printing {label}"
+    monkeypatch.setattr(octaplus, "fetch_pdf_text", AsyncMock(return_value=""))
     monkeypatch.setattr(
         octaplus, "fetch_pdf_text_aligned", AsyncMock(return_value=relabelled)
     )
@@ -1863,6 +1854,7 @@ async def test_an_archived_card_short_of_an_area_keeps_its_energy(
     assert snap.energy.single == pytest.approx(0.1224)
     assert set(snap.dsos) == {"aieg", "ores", "resa", "rew"}
 
+    monkeypatch.setattr(octaplus, "fetch_pdf_text", AsyncMock(return_value=""))
     monkeypatch.setattr(
         octaplus, "fetch_pdf_text_aligned", AsyncMock(return_value=_text(name))
     )
@@ -2103,11 +2095,11 @@ def test_a_crafted_card_is_read_in_time_linear_in_its_length(
         "walloon": _octaplus_overlays._extract_wallonia_dsos,
         "walloon_2025": _octaplus_overlays._extract_wallonia_2025_dsos,
         "flanders": _octaplus_overlays._extract_flanders_dsos,
-        "meters": lambda text: octaplus._rlp_coefficients(
-            text, _octaplus_formulas._RLP_METER_RES, 1.0
+        "meters": lambda text: octaplus._month_coefficients(
+            text, _octaplus_formulas.RLP_MONTH.meters, 1.0
         ),
-        "bands": lambda text: octaplus._rlp_coefficients(
-            text, _octaplus_formulas._RLP_IMPACT_RES, 1.0
+        "bands": lambda text: octaplus._month_coefficients(
+            text, _octaplus_formulas.RLP_MONTH.bands, 1.0
         ),
         "feed_in": lambda text: octaplus._extract_injection(text, "variable"),
         "dynamic_feed_in": lambda text: octaplus._extract_injection(text, "dynamic"),

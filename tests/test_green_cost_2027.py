@@ -22,6 +22,7 @@ from custom_components.be_electricity_prices.providers import (
     ebem,
     energyknights,
     frank,
+    octaplus,
 )
 from custom_components.be_electricity_prices.providers.base import SupplierSnapshot
 from tests import fixture_text, make_entry
@@ -80,8 +81,21 @@ def _text(name: str) -> str:
                 _text("energyknights_essentia_injection_2027-01.pdf"),
             ),
         ),
+        (
+            "octaplus_dynamic",
+            lambda: octaplus.parse_snapshot(
+                "octaplus_dynamic",
+                fixture_text("octaplus_dynamic_v_nov_reissue.pdf", aligned=True),
+                REGION_FLANDERS,
+            ),
+            lambda: octaplus.parse_snapshot(
+                "octaplus_dynamic",
+                fixture_text("octaplus_dynamic_v_2027-01.pdf"),
+                REGION_FLANDERS,
+            ),
+        ),
     ],
-    ids=["frank", "ebem", "energyknights"],
+    ids=["frank", "ebem", "energyknights", "octaplus"],
 )
 async def test_a_signed_contract_pays_the_green_costs_once(
     hass: Any,

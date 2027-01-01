@@ -30,8 +30,10 @@ after its own lead-in rather than anywhere in the document."""
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
 from ._parse import SIGN_CHARS, parse_sign, to_float
+from .base import ExtractorError
 
 # The January and February 2026 cards name both indices Belpex: "Belpex 15' * 1
 # - 13,89" on the dynamic card, "Belpex SPP x 0,852 - 13,39" on the monthly
@@ -103,28 +105,70 @@ def _belpex_month_feed_in_rows(text: str) -> list[re.Match[str]]:
 # Stated in EUR/MWh HTVA until October 2026, in c€/kWh since. The meter label
 # sits before the formula and the two generations word it differently, so each
 # meter gets its own lead-in.
-_RLP_FORMULA = (
-    rf"(?:Bel|E)pex\s*RLP\s*(?:M\s*)?[x*]\s*(\d+(?:[.,]\d+)?)\s*([{SIGN_CHARS}+])\s*"
-    rf"(\d+(?:[.,]\d+)?)"
-)
-_RLP_METER_RES: dict[str, re.Pattern[str]] = {
-    "single": re.compile(rf"mono[\s-]*horaire[^:;.]{{0,20}}:\s*{_RLP_FORMULA}", re.I),
-    "peak": re.compile(rf"heures\s+pleines[^:;.]{{0,20}}:\s*{_RLP_FORMULA}", re.I),
-    "offpeak": re.compile(rf"heures\s+creuses[^:;.]{{0,20}}:\s*{_RLP_FORMULA}", re.I),
-    "exclusive_night": re.compile(
-        rf"exclusi[fv]\s+nuit[^:;.]{{0,20}}:\s*{_RLP_FORMULA}", re.I
-    ),
-}
+#
+# The cards since January 2027 name the plain monthly mean instead, "Epex M *
+# 1,110 + 3,7060", and say so: "Definition Epex M = Moyenne arithmetique de
+# tous les prix quart-horaires Epex Spot DA du mois de livraison".
+_RLP_INDEX = r"(?:Bel|E)pex\s*RLP\s*(?:M\s*)?"
+_MEAN_INDEX = r"Epex\s*M\s*"
+_MEAN_DEFINITION_RE = re.compile(r"Epex\s+M\s*=\s*Moyenne\s+arithm[ée]tique", re.I)
+
+
+class MonthFormulas(NamedTuple):
+    """The patterns of a variable card's formulas on one monthly index, by
+    meter and by CWaPE band."""
+
+    meters: dict[str, re.Pattern[str]]
+    bands: dict[str, re.Pattern[str]]
+
 
 # The CWaPE bands the Walloon variable cards price on their own formula, one
 # per band, after the per-meter ones: "Impact Eco : Epex RLP * 0,830 + 6,770 ;
 # Impact Medium : Epex RLP * 1,142 + 6,770 ; Impact Pic : Epex RLP * 1,366 +
 # 6,770". The lines wrap inside a formula, so the gaps take a newline. The
-# feed-in paragraph names the same bands on "Epex SPP", which RLP keeps out.
-_RLP_IMPACT_RES: dict[str, re.Pattern[str]] = {
-    band: re.compile(rf"Impact\s+{label}\s*:\s*{_RLP_FORMULA}", re.I)
-    for band, label in (("pic", "Pic"), ("medium", "Medium"), ("eco", "Eco"))
-}
+# feed-in paragraph names the same bands on "Epex SPP", which the index keeps
+# out.
+def _month_formulas(index: str) -> MonthFormulas:
+    formula = (
+        rf"{index}[x*]\s*(\d+(?:[.,]\d+)?)\s*([{SIGN_CHARS}+])\s*(\d+(?:[.,]\d+)?)"
+    )
+    return MonthFormulas(
+        meters={
+            meter: re.compile(rf"{label}[^:;.]{{0,20}}:\s*{formula}", re.I)
+            for meter, label in (
+                ("single", r"mono[\s-]*horaire"),
+                ("peak", r"heures\s+pleines"),
+                ("offpeak", r"heures\s+creuses"),
+                ("exclusive_night", r"exclusi[fv]\s+nuit"),
+            )
+        },
+        bands={
+            band: re.compile(rf"Impact\s+{label}\s*:\s*{formula}", re.I)
+            for band, label in (("pic", "Pic"), ("medium", "Medium"), ("eco", "Eco"))
+        },
+    )
+
+
+RLP_MONTH = _month_formulas(_RLP_INDEX)
+_MEAN_MONTH = _month_formulas(_MEAN_INDEX)
+
+
+def mean_month_formulas(text: str) -> MonthFormulas:
+    """The patterns on the plain monthly mean, for a card that defines its
+    ``Epex M`` as one."""
+    if _MEAN_DEFINITION_RE.search(text) is None:
+        raise ExtractorError("OCTA+: the card does not define its Epex M as a mean")
+    return _MEAN_MONTH
+
+
+def states_no_feed_in(text: str) -> bool:
+    """Whether the card says nothing of the price it pays for feed-in: no
+    formula on the solar-weighted month and neither sentence that leads one
+    in, as on the cards since January 2027. The formula they quote for a meter
+    OCTA+ moves to hourly billing, "Epex 15' * 1 - 2,081", is not the price of
+    the product: December's cards quote the same beside one of their own."""
+    return _SPP_FORMULA_RE.search(text) is None and not re.search(_INJECTION_LEAD, text)
+
 
 _INJECTION_LEAD = (
     r"(?:Le\s+prix\s+de\s+votre\s+injection"

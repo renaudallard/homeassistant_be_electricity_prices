@@ -199,7 +199,7 @@ relative to that package directory.
 | `providers/_markup.py` | The text of a fetched HTML page with its tags taken out (`strip_tags`), in one pass, so that a page of stray `<` costs its length. |
 | `providers/_links.py` | Where a card link read off a supplier's page or API answer may lead: on the page's own site (`on_page_site`) or on the hosts the supplier's cards sit on (`on_hosts`). |
 | `providers/_parse.py` | Reading a figure off a line of that text: the number formats Belgian cards print in, the sign words, the DSO table columns and the regional tax overlay. |
-| `providers/_included.py` | Taking a cost a card's prices include back out of every rate and formula (`without_included`): the green energy cost of Eneco's cards from January 2027 and of TotalEnergies' cards that fold it in. |
+| `providers/_included.py` | Taking a cost a card's prices include back out of every rate and formula (`without_included`): the green energy cost of Eneco's, OCTA+'s and Dots' cards from January 2027 and of TotalEnergies' cards that fold it in. |
 | `providers/_validity.py` | Which month a card is for and until when it is good: the validity sentences, the month-name headings and the archive's date check. |
 
 In addition, twenty-three supplier modules that read a published card live under `providers/`, each exposing a top-level

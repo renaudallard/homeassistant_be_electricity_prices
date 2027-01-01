@@ -130,6 +130,7 @@ machinery.
 | `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of six cards, and a sheet not filled in refused |
 | `tests/test_mega.py` | Mega extractor |
 | `tests/test_octaplus.py` | OCTA+ extractor |
+| `tests/test_octaplus_2027.py` | OCTA+ cards since January 2027: the green cost taken out of the price, formulas on the plain monthly mean, one excise column, the network off the regulator's sheet, no feed-in price, and the formula signed for in 2026 kept |
 | `tests/test_signed_fee.py` | A yearly fee typed on a variable, time-of-use or Tarif Impact contract (issue #224): it replaces the card's fee and nothing else, 0 included, from the contract's first month on; never one left with another contract's per-kWh figures, billed or offered; without VAT for a business that deducts it; not asked on the social tariff or a custom entry |
 | `tests/test_typed_welcome_discount.py` | A welcome discount typed on the signing-rate step (issue #234): it takes the place of the card's own on the entry's contract alone, the feed-in bonus kept, 0 included, whatever withholds the card's; asked with a contract start date only, checked, kept, cleared and left with the contract a switch ends |
 | `tests/test_signing_card.py` | The signing card read by the day signed (`signing_card.py`): the day typed with the box ticked, else the start of supply in the card's month, on the entry's own contract and a closed month; read once, a month with one card answering None, a failed read falling back and holding the backfill, the automatic one for twelve hours of failures in a row at most, unless the day's card is held, nothing read under `cached_only`, setup's first tick reading no day while the background fill and the next tick price it, an entry naming neither day taking today's path, a closed first year walked again once the day's card arrives, and the `signing_cards` store rows, saved and restored by the coordinator |
@@ -142,6 +143,7 @@ machinery.
 | `tests/test_pricing.py` | `pricing.compute_breakdown` and its helpers (energy, network, taxes, TOU/offpeak, holidays, impact bands, meter fixed fee) |
 | `tests/test_coordinator_runtime.py` | `BePricesCoordinator` force-refresh, stale-snapshot Repairs issue, shared caches |
 | `tests/test_coordinator_helpers.py` | Coordinator helper functions in isolation |
+| `tests/test_included.py` | Every rate and formula base loses a cost the prices include |
 | `tests/test_init.py` | Entry setup: the current-year-cost unique_id migration and the time listeners `async_setup_entry` registers, the daily ranking's wait for a tick of its day (`_priced_since`) among them |
 | `tests/test_setup_meter_reads.py` | What setup reads from the recorder (issue #107) |
 | `tests/test_service_access.py` | Who may call the actions: the refresh and the statistics backfill are for administrators and automations |
@@ -1044,7 +1046,8 @@ runs these gates:
   expectations live in `_INJECTION_SHAPE`, and in `_INJECTION_SHAPE_FROM_YEAR` for a contract
   whose feed-in changes shape with the card's year (Wase Wind Vast-dynamisch and Vast-variabel,
   fixed on the 2026 cards and a formula on the 2027 ones, and Energy Knights Essentia, on the
-  solar-weighted mean and then on the plain one), read off the card's `valid_until`;
+  solar-weighted mean and then on the plain one, and OCTA+, whose cards print no feed-in price
+  since January 2027), read off the card's `valid_until`;
   the DATS 24 check passes
   `injection_shape` explicitly because its Wallonia card pays no feed-in while its Flanders card
   carries the BE_spotSPP formula.
@@ -2142,8 +2145,8 @@ none. Two properties keep the allowance from becoming a mute button. It is keyed
 (supplier, excise, contribution) triple, so a card that moves either figure by a digit files
 again, which is how Bolt and Trevion were seen correcting themselves between August and
 September. And each entry carries an expiry: 2027-01-01, when the excise steps down
-and every card in the country has to be reprinted anyway, and a month later for EBEM's and
-EnergyVision's January cards, which still print the excise of 2026. It lapses on the month of the cards
+and every card in the country has to be reprinted anyway, and a month later for EBEM's,
+EnergyVision's and OCTA+'s January cards, which still print the excise of 2026. It lapses on the month of the cards
 compared (`_allowed`), not the day of the run: in the first days of January the December cards
 are still the ones served, accepted as fresh and compared, and lapsing on the day filed every
 known tax block, network figure, ceiling and VAT gap about cards nobody had changed. A live

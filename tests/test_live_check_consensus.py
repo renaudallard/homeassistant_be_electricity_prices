@@ -127,12 +127,13 @@ def test_a_card_on_its_own_year_s_network_is_held_to_the_fleet(
 
 
 @pytest.mark.parametrize(
-    ("supplier", "excise"), [("ebem", 0.044732), ("energyvision", 0.04473)]
+    ("supplier", "excise"),
+    [("ebem", 0.044732), ("energyvision", 0.04473), ("octaplus", 0.044732)],
 )
 def test_the_excise_of_2026_is_allowed_on_january_s_cards_alone(
     supplier: str, excise: float
 ) -> None:
-    """EBEM's and EnergyVision's cards of January 2027 still print it. On
+    """EBEM's, EnergyVision's and OCTA+'s cards of January 2027 still print it. On
     February's it is news again."""
     assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-01") is not None
     assert lc._tax_block_allowance(supplier, excise, 0.0, "2027-02") is None

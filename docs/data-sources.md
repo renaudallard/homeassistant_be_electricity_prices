@@ -1119,8 +1119,8 @@ than a single rule (the first three checked to the cent against the published
   sub-areas (8 Fluvius, 15 Walloon, 2 Sibelga in the 2026 file; 8, 12 and 2 in
   2027's). This is
   energie.be's Belpex_RLP, which its card defines with the same words as Eneco
-  but publishes the column reading of, and OCTA+'s Epex RLP M, whose monthly
-  values octaplus.be/prixelec lists.
+  but publishes the column reading of, and the Epex RLP M of OCTA+'s cards up to
+  December 2026, whose monthly values octaplus.be/prixelec lists.
 - `flanders` is the Fluvius curve alone, found by a column name starting
   "Fluvius". Energy Knights sells in Flanders only and bills the customer's own
   DSO; a sheet with no Fluvius column is refused rather than guessed.
@@ -1744,7 +1744,8 @@ Fluvius's 2025 table, where every other supplier's card of those months has
 2026's, so its cards of those months name the year before in any year. Bolt's
 Walloon and Brussels cards of January 2027 print 2026's rows for every area but
 ORES, so its cards of those regions name the year before in every month from
-then on. The product carries `Contract.earlier_network_cards` for the regions
+then on. OCTA+'s print 2026's table in Flanders and Wallonia alike, and do the same
+in both. The product carries `Contract.earlier_network_cards` for the regions
 concerned, so an entry on it there reads its area's sheet like a withdrawn product's. The backfill's hold
 does not wait for that sheet: until it is read, the card's table bills.
 

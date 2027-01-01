@@ -39,7 +39,21 @@ from ._rates import EnergyRates
 # The per-kWh fields of an energy leg that carry such a cost: every printed
 # rate, and every formula's base, the dynamic one included. A factor scales the
 # index and carries none of it.
-_PRICES = ("single", "current", "peak", "offpeak", "exclusive_night", "transition")
+_PRICES = (
+    "single",
+    "current",
+    "peak",
+    "offpeak",
+    "exclusive_night",
+    "transition",
+    "sunday",
+    "impact_pic",
+    "impact_medium",
+    "impact_eco",
+    "pic",
+    "medium",
+    "eco",
+)
 _BASES = (
     "base",
     "formula_base",
@@ -47,12 +61,19 @@ _BASES = (
     "formula_base_offpeak",
     "formula_base_exclusive_night",
     "formula_base_transition",
+    "formula_base_sunday",
+    "formula_base_pic",
+    "formula_base_medium",
+    "formula_base_eco",
+    "pic_base",
+    "medium_base",
+    "eco_base",
 )
 
 
-def without_included(
-    energy: EnergyRates, in_prices: float, in_bases: float
-) -> EnergyRates:
+def without_included[Rates: EnergyRates](
+    energy: Rates, in_prices: float, in_bases: float
+) -> Rates:
     """``energy`` with ``in_prices`` off every printed rate and ``in_bases`` off
     every formula's base, in EUR/kWh."""
     included = dict.fromkeys(_PRICES, in_prices) | dict.fromkeys(_BASES, in_bases)

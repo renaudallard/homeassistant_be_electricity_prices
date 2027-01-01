@@ -813,7 +813,11 @@ _KNOWN_TAX_BLOCKS: dict[tuple[str, float, float], tuple[date, str]] = {
             date(2027, 2, 1),
             "the January 2027 cards print the excise of 2026; billed from the law",
         )
-        for supplier, excise in (("ebem", 0.044732), ("energyvision", 0.04473))
+        for supplier, excise in (
+            ("ebem", 0.044732),
+            ("energyvision", 0.04473),
+            ("octaplus", 0.044732),
+        )
     },
 }
 
@@ -5324,7 +5328,8 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
     (monthly-indexed card flipping to a spot factor/base, applied to the
     hourly spot) fails loud instead of shipping green:
 
-      * ``"none"``    - the region/contract pays no feed-in (DATS 24 in
+      * ``"none"``    - the card prints no feed-in price (OCTA+ since January
+        2027) or the region/contract pays none (DATS 24 in
         Wallonia, Frank Variabel Analoog Injectie); injection must be absent.
       * ``"monthly"`` - a realized monthly indicative; ``current`` set and
         ``factor``/``base`` must be None.
@@ -5361,7 +5366,7 @@ def _validate_injection(prefix: str, snap: object, shape: str = "present") -> No
     injection = getattr(snap, "injection", None)
     if shape == "none":
         _expect(
-            f"{prefix}: injection absent (region/contract pays no feed-in)",
+            f"{prefix}: injection absent (no feed-in price on this card)",
             injection is None,
             detail=f"injection={injection}",
         )
@@ -5748,12 +5753,19 @@ _INJECTION_SHAPE: dict[str, str] = {
 # Wase Wind fixes the feed-in of Vast-dynamisch and Vast-variabel at 2,0
 # c€/kWh on every 2026 card, and its 2027 cards price it on a formula, the
 # quarter-hourly Belpex for the first and the month's for the second. Energy
-# Knights Essentia went from the solar-weighted mean to the plain one.
+# Knights Essentia went from the solar-weighted mean to the plain one. OCTA+'s
+# cards print no feed-in price since January 2027.
 _INJECTION_SHAPE_FROM_YEAR: dict[str, tuple[tuple[int, str], ...]] = {
     "energyknights_essentia": ((2027, "month"),),
     "energyknights_essentia_green": ((2027, "month"),),
     "wasewind_vast_dynamisch": ((2026, "monthly"), (2027, "spot")),
     "wasewind_vast_variabel": ((2026, "monthly"), (2027, "month")),
+    "octaplus_smartvariable": ((2027, "none"),),
+    "octaplus_dynamic": ((2027, "none"),),
+    "octaplus_boostfix": ((2027, "none"),),
+    "octaplus_boostfix_impact": ((2027, "none"),),
+    "octaplus_boostflex": ((2027, "none"),),
+    "octaplus_basiconline": ((2027, "none"),),
 }
 
 # contract id -> Contract, populated in _run once the providers are loaded so
