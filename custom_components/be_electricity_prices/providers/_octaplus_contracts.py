@@ -57,6 +57,21 @@ class _ContractDef:
 # and their files still answer with the cards of 31 August, which would
 # otherwise be served as current with nothing said.
 _RANGE_REPLACED = date(2026, 10, 1)
+# The green Eco products left it with the January 2027 cards, whose Plus ones
+# are the green ones sold instead ("100% vert", at the same 150 EUR a year as
+# the Eco cards). Neither the tarifs page nor the January archive listing names
+# an Eco card, and their files answer with December's.
+_ECO_REPLACED = date(2027, 1, 1)
+
+# The products first sold in January 2027, whose cards have never printed a
+# feed-in price.
+_NO_FEED_IN_CONTRACTS = frozenset(
+    {
+        "octaplus_boostfixplus",
+        "octaplus_boostfixplus_impact",
+        "octaplus_boostflexplus",
+    }
+)
 
 _CONTRACTS: tuple[_ContractDef, ...] = (
     _ContractDef(
@@ -102,7 +117,13 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         withdrawn=_RANGE_REPLACED,
     ),
     _ContractDef("octaplus_dynamic", "OCTA+ Dynamic", "dynamic", "DYNAMIC"),
-    _ContractDef("octaplus_ecodynamic", "OCTA+ Eco Dynamic", "dynamic", "ECODYNAMIC"),
+    _ContractDef(
+        "octaplus_ecodynamic",
+        "OCTA+ Eco Dynamic",
+        "dynamic",
+        "ECODYNAMIC",
+        withdrawn=_ECO_REPLACED,
+    ),
     # The range OCTA+ launched with the October 2026 cards. Same template as
     # the products they replaced, so the same parsers read them; both fixed
     # cards print the Impact block in Wallonia, Eco Boost Fix included.
@@ -114,20 +135,49 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "BOOSTFIX",
         regions=frozenset({REGION_WALLONIA}),
     ),
-    _ContractDef("octaplus_ecoboostfix", "OCTA+ Eco Boost Fix", "fixed", "ECOBOOSTFIX"),
+    _ContractDef(
+        "octaplus_ecoboostfix",
+        "OCTA+ Eco Boost Fix",
+        "fixed",
+        "ECOBOOSTFIX",
+        withdrawn=_ECO_REPLACED,
+    ),
     _ContractDef(
         "octaplus_ecoboostfix_impact",
         "OCTA+ Eco Boost Fix Impact",
         "tou_impact",
         "ECOBOOSTFIX",
         regions=frozenset({REGION_WALLONIA}),
+        withdrawn=_ECO_REPLACED,
     ),
     _ContractDef("octaplus_boostflex", "OCTA+ Boost Flex", "variable", "BOOSTFLEX"),
     _ContractDef(
-        "octaplus_ecoboostflex", "OCTA+ Eco Boost Flex", "variable", "ECOBOOSTFLEX"
+        "octaplus_ecoboostflex",
+        "OCTA+ Eco Boost Flex",
+        "variable",
+        "ECOBOOSTFLEX",
+        withdrawn=_ECO_REPLACED,
     ),
     _ContractDef(
         "octaplus_basiconline", "OCTA+ Basic Online", "variable", "BASICONLINE"
+    ),
+    # Sold since the January 2027 cards. A Smart Variable Plus card is up as
+    # well, in the archive too, and the tarifs page offers no such product.
+    _ContractDef(
+        "octaplus_boostfixplus", "OCTA+ Boost Fix Plus", "fixed", "BOOSTFIXPLUS"
+    ),
+    _ContractDef(
+        "octaplus_boostfixplus_impact",
+        "OCTA+ Boost Fix Plus Impact",
+        "tou_impact",
+        "BOOSTFIXPLUS",
+        regions=frozenset({REGION_WALLONIA}),
+    ),
+    _ContractDef(
+        "octaplus_boostflexplus", "OCTA+ Boost Flex Plus", "variable", "BOOSTFLEXPLUS"
+    ),
+    _ContractDef(
+        "octaplus_dynamicplus", "OCTA+ Dynamic Plus", "dynamic", "DYNAMICPLUS"
     ),
 )
 
@@ -144,5 +194,6 @@ _MONTHLY_ENERGY_CONTRACTS: frozenset[str] = frozenset(
         "octaplus_boostflex",
         "octaplus_ecoboostflex",
         "octaplus_basiconline",
+        "octaplus_boostflexplus",
     }
 )

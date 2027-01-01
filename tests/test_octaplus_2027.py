@@ -73,10 +73,13 @@ from custom_components.be_electricity_prices.snapshot_codec import (
     _snapshot_from_dict,
     _snapshot_to_dict,
 )
+from custom_components.be_electricity_prices.snapshot_resolve import last_card_year
 from tests import FIXTURES, fixture_text, make_entry, make_snapshot
 
 _FIX, _FLEX = "octaplus_boostfix_w_2027-01.pdf", "octaplus_boostflex_w_2027-01.pdf"
 _DYNAMIC = "octaplus_dynamic_v_2027-01.pdf"
+_FIX_PLUS = "octaplus_boostfixplus_w_2027-01.pdf"
+_FLEX_PLUS = "octaplus_boostflexplus_v_2027-01.pdf"
 # c€/kWh TVAC, printed "Coûts énergie verte 3,2648", and "1,1660" with "Coûts
 # cogénération 0,4300".
 _GREEN_W, _GREEN_V = 0.032648, 0.01596
@@ -168,6 +171,52 @@ def test_a_dynamic_formula_gives_up_the_green_cost_too() -> None:
     assert snap.energy.base == pytest.approx(0.021370 * 1.06 - _GREEN_V)
     assert snap.taxes.flanders_renewables == pytest.approx(_GREEN_V)
     assert snap.supplier_prosumer_eur_per_kva_year is None
+
+
+def test_the_plus_products_are_read_off_their_own_cards() -> None:
+    """Boost Fix Plus 25,71 and the Impact bands 29,96, 26,15 and 22,63, Boost
+    Flex Plus "Epex M * 1,100 + 4,8360" in Flanders, both at 150 EUR a year."""
+    fixed = _card("octaplus_boostfixplus", _FIX_PLUS).energy
+    assert isinstance(fixed, FixedRates)
+    assert fixed.single == pytest.approx(0.2571 - _GREEN_W)
+    impact = _card("octaplus_boostfixplus_impact", _FIX_PLUS).energy
+    assert isinstance(impact, ImpactRates)
+    assert (impact.pic, impact.medium, impact.eco) == pytest.approx(
+        (0.2996 - _GREEN_W, 0.2615 - _GREEN_W, 0.2263 - _GREEN_W)
+    )
+    flex = _card("octaplus_boostflexplus", _FLEX_PLUS, REGION_FLANDERS).energy
+    assert isinstance(flex, VariableRates)
+    assert flex.month_indexed and flex.impact_pic is None
+    assert flex.formula_factor == pytest.approx(1.100 * 1.06)
+    assert flex.formula_base == pytest.approx(0.048360 * 1.06 - _GREEN_V)
+    for energy in (fixed, impact, flex):
+        assert energy.yearly_fixed_fee == 150.0
+
+
+def test_the_eco_products_left_with_the_december_cards() -> None:
+    withdrawn = {
+        c.id for c in octaplus.EXTRACTOR.contracts if c.withdrawn == date(2027, 1, 1)
+    }
+    assert withdrawn == {
+        "octaplus_ecodynamic",
+        "octaplus_ecoboostfix",
+        "octaplus_ecoboostfix_impact",
+        "octaplus_ecoboostflex",
+    }
+    # So a month of 2027 takes its network off the regulator's sheet.
+    assert {last_card_year("octaplus", c) for c in withdrawn} == {2026}
+
+
+def test_no_key_is_offered_for_a_feed_in_price_no_card_has_printed() -> None:
+    asked = {c.id for c in octaplus.EXTRACTOR.contracts if c.spot_indexed_injection}
+    assert {"octaplus_boostfix", "octaplus_boostfix_impact"} <= asked
+    assert asked.isdisjoint(
+        {
+            "octaplus_boostfixplus",
+            "octaplus_boostfixplus_impact",
+            "octaplus_boostflexplus",
+        }
+    )
 
 
 @pytest.mark.parametrize(

@@ -85,13 +85,14 @@ def test_octaplus_is_registered() -> None:
     assert "octaplus_fixed" in contract_ids
     assert "octaplus_dynamic" in contract_ids
     assert "octaplus_fixed_impact" in contract_ids
-    assert len(contract_ids) == 15
+    assert len(contract_ids) == 19
     # Impact comptage is a Walloon CWaPE concept; the Flanders fixed cards
     # carry no Impact block, so the variants must not be offered there.
     for impact_id in (
         "octaplus_fixed_impact",
         "octaplus_boostfix_impact",
         "octaplus_ecoboostfix_impact",
+        "octaplus_boostfixplus_impact",
     ):
         impact = next(c for c in EXTRACTORS["octaplus"].contracts if c.id == impact_id)
         assert impact.regions == frozenset({"wallonia"})
@@ -617,6 +618,7 @@ def test_only_the_contracts_with_fixed_bands_are_held_to_them() -> None:
         "octaplus_fixed_impact",
         "octaplus_boostfix_impact",
         "octaplus_ecoboostfix_impact",
+        "octaplus_boostfixplus_impact",
         "totalenergies_mycomfort_smart_fixed",
     }
     assert not bands_are_fixed("octaplus", "gone") and not bands_are_fixed(None, None)

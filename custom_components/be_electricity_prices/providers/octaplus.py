@@ -69,6 +69,7 @@ from ._octaplus_contracts import (
     _CONTRACTS,
     _CONTRACTS_BY_ID,
     _MONTHLY_ENERGY_CONTRACTS,
+    _NO_FEED_IN_CONTRACTS,
     _OCTAPLUS_REGIONS,
     _ContractDef,
 )
@@ -152,6 +153,9 @@ _REGION_TO_CODE: dict[str, str] = {
 
 
 _LISTING_URL = "https://www.octaplus.be/fr/electricite-gaz-naturel/tarifs"
+# The page has linked the Basic card at a name that answers 404 since January
+# 2027, where "BASIC ONLINE" is still up at its own.
+_LISTED_AS = {"BASIC": "BASICONLINE"}
 
 # The month archive behind the site's "archive fiches tarifaires" page, which
 # is a Next.js page calling these two endpoints: the first names the cards a
@@ -194,7 +198,10 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
         html = await fetch_text(session, _LISTING_URL)
     except ExtractorError:
         return set()
-    return set(re.findall(r"E_OCTA_([A-Z]+)_RE_(?:VL|WL)_FR\.pdf", html))
+    return {
+        _LISTED_AS.get(slug, slug)
+        for slug in re.findall(r"E_OCTA_([A-Z]+)_RE_(?:VL|WL)_FR\.pdf", html)
+    }
 
 
 # ---- top-level fetch + parser -------------------------------------------------
@@ -847,8 +854,9 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates:
 # flow has to offer the optional key or the formula can never resolve and every
 # path falls back to the card's printed figure. See
 # ``Contract.spot_indexed_injection``.
-# Every non-dynamic OCTA+ product indexes injection on the monthly Epex SPP;
-# the dynamic pair indexes per quarter-hour through its energy formula.
+# Every non-dynamic OCTA+ product sold before 2027 indexes injection on the
+# monthly Epex SPP;
+# the dynamic ones index per quarter-hour through their energy formula.
 EXTRACTOR = SupplierExtractor(
     sweep_cost_s=2.2,
     id="octaplus",
@@ -859,7 +867,9 @@ EXTRACTOR = SupplierExtractor(
             label=c.label,
             kind=c.kind,
             regions=c.regions or _OCTAPLUS_REGIONS,
-            spot_indexed_injection=c.kind != "dynamic",
+            spot_indexed_injection=(
+                c.kind != "dynamic" and c.contract_id not in _NO_FEED_IN_CONTRACTS
+            ),
             month_indexed_energy=c.contract_id in _MONTHLY_ENERGY_CONTRACTS,
             # The range sold in 2027, whose cards print the tariffs of 2026.
             earlier_network_cards=(

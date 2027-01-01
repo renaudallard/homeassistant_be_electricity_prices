@@ -8590,7 +8590,8 @@ def test_sweep_candidate_counts_per_cell() -> None:
         ("wallonia", "spot", False): 17,
         ("wallonia", "spot", True): 6,
         # Two more for the Impact twins of OCTA+'s Boost Fix and Eco Boost Fix,
-        # one fewer for the Fixed Impact they replaced.
+        # one fewer for the Fixed Impact they replaced. Its Plus products came
+        # in for the Eco ones in January 2027, one for one in every cell.
         ("wallonia", "slot", False): 8,
         ("wallonia", "slot", True): 1,
         ("brussels", "static", False): 25,

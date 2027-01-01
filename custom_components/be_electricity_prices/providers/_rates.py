@@ -112,7 +112,7 @@ class Contract:
     # VNR's estimate for its month), the withdrawn
     # DATS 24 Groen Variabel, Engie's EPEXDAM cards, Luminus MaxxFlex,
     # SmartFlex and BasicFlex, OCTA+ Smart Variable / Flux / Eco Flux / Boost
-    # Flex / Eco Boost Flex / Basic Online, Eneco Flex and Flex One,
+    # Flex / Boost Flex Plus / Eco Boost Flex / Basic Online, Eneco Flex and Flex One,
     # TotalEnergies's five BELPEXM_RLP variable cards, and every Mega Flex plus
     # Off-peak Impact, whose cards name the settled month outright ("pour le
     # mois de <MONTH>"). Bolt's variable cards are the same on the delivery

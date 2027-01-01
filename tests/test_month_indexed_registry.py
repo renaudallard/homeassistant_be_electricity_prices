@@ -401,6 +401,15 @@ _CASES: list[tuple[str, str, Callable[[], SupplierSnapshot]]] = [
     ),
     (
         "octaplus",
+        "octaplus_boostflexplus",
+        lambda: octaplus.parse_snapshot(
+            "octaplus_boostflexplus",
+            fixture_text("octaplus_boostflexplus_v_2027-01.pdf"),
+            REGION_FLANDERS,
+        ),
+    ),
+    (
+        "octaplus",
         "octaplus_boostfix_impact",
         lambda: octaplus.parse_snapshot(
             "octaplus_boostfix_impact",

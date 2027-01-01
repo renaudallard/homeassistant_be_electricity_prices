@@ -48,7 +48,7 @@ for Wallonia. The live card overwrites in place under the same filename
 
 ## Contracts
 
-Fifteen products are declared in `_CONTRACTS` (`_octaplus_contracts.py`). The
+Nineteen products are declared in `_CONTRACTS` (`_octaplus_contracts.py`). The
 `_ContractDef` `slug` field is the URL token; `regions=None` means "every region
 OCTA+ serves" (both), overridden only for the Impact variants.
 
@@ -69,6 +69,10 @@ OCTA+ serves" (both), overridden only for the Impact variants.
 | `octaplus_boostflex` | OCTA+ Boost Flex | `variable` | `BOOSTFLEX` | FL + WL | Monthly-indexed variable of the October 2026 range. |
 | `octaplus_ecoboostflex` | OCTA+ Eco Boost Flex | `variable` | `ECOBOOSTFLEX` | FL + WL | Green variable variant of the October 2026 range. |
 | `octaplus_basiconline` | OCTA+ Basic Online | `variable` | `BASICONLINE` | FL + WL | Online-only variable, 40 EUR standing charge on the October 2026 card. |
+| `octaplus_boostfixplus` | OCTA+ Boost Fix Plus | `fixed` | `BOOSTFIXPLUS` | FL + WL | Green fixed card of January 2027, 150 EUR standing charge. |
+| `octaplus_boostfixplus_impact` | OCTA+ Boost Fix Plus Impact | `tou_impact` | `BOOSTFIXPLUS` | WL only | Impact comptage on the `BOOSTFIXPLUS` card. |
+| `octaplus_boostflexplus` | OCTA+ Boost Flex Plus | `variable` | `BOOSTFLEXPLUS` | FL + WL | Green variable card of January 2027, 150 EUR standing charge. |
+| `octaplus_dynamicplus` | OCTA+ Dynamic Plus | `dynamic` | `DYNAMICPLUS` | FL + WL | Green dynamic card of January 2027, 150 EUR standing charge. |
 
 Notes:
 
@@ -79,19 +83,33 @@ Notes:
   They stay registered so an entry on one keeps pricing on that last card and is told
   so by the `contract_withdrawn` Repairs card; new setups still list them, marked †,
   for a household under contract on one, and both compare pages no longer offer them. Their past months still come from the archive endpoint.
-- Smart Variable, Flux, Eco Flux, Boost Flex, Eco Boost Flex and Basic Online carry
+- Eco Boost Fix, Eco Boost Fix Impact, Eco Boost Flex and Eco Dynamic carry
+  `withdrawn=date(2027, 1, 1)` (`_ECO_REPLACED`) for the same reason: neither the tarifs page
+  nor the January 2027 archive listing names them, and their files still answer with
+  December's cards. The Plus products are the green ones sold since, "100% vert" on the card
+  and at the Eco cards' 150 EUR a year. They are registered
+  as products of their own, as the Boost range was, so a contract signed on an Eco card keeps
+  pricing on the last of those.
+- A Smart Variable Plus card answers at `E_OCTA_SMARTVARIABLEPLUS` and is in the January
+  archive listing, but the tarifs page does not offer the product, so it is not registered.
+  If the page links it one day, `discover` reports it.
+- The page links Basic Online's card as `E_OCTA_BASIC` since January 2027, which answers 404.
+  The card headed "BASIC ONLINE" is still up at `E_OCTA_BASICONLINE`, and `discover` reads the
+  one as the other (`_LISTED_AS`). The archive listings of December 2026 and January 2027 leave
+  that card out, so those months come from the card archive.
+- Smart Variable, Flux, Eco Flux, Boost Flex, Boost Flex Plus, Eco Boost Flex and Basic Online carry
   `month_indexed_energy`, the registry twin
   of the parsed `month_indexed`, which offers the optional ENTSO-E key on every solar
   regime.
-- The three Impact contracts are the only region-limited products. Each sets
+- The four Impact contracts are the only region-limited products. Each sets
   `regions=frozenset({REGION_WALLONIA})` (`octaplus.py`) because
   Impact comptage is a Walloon CWaPE concept and the Flanders fixed cards
-  carry no Impact block. `test_octaplus_is_registered` pins this: fifteen
+  carry no Impact block. `test_octaplus_is_registered` pins this: nineteen
   contract ids, and `impact.regions == frozenset({"wallonia"})` for each.
   The variable cards price Impact in Wallonia too, without a contract of
   their own: the same product is billed on the three bands when the entry is
   on the Impact configuration (see the variable section below).
-- Both dynamic products set `quarter_hourly=True` on every card from 2026
+- The dynamic products set `quarter_hourly=True` on every card from 2026
   (`octaplus.py`), because OCTA+ indexes on the 15-minute EPEX spot (`Epex 15'`);
   a card from before 2026 names `Belpex Hourly` and sets `False`. Billing thus
   uses the native 15-minute grid, like Engie / Cociter / EBEM / Ecofix; without
@@ -99,11 +117,12 @@ Notes:
   sensors and the cheapest-window service would lose the quarter-hour
   resolution. YTD billing stays hourly regardless (HA keeps only hourly
   long-term statistics). See `DynamicRates` docs in `_rates.py`.
-- 13 of the 15 products carry `spot_indexed_injection=True`. The flag does not
+- 13 of the 19 products carry `spot_indexed_injection=True`. The flag does not
   mean a per-hour index, which is what this said: it means the injection needs
   spots the ENERGY leg never fetches, and a monthly Epex SPP index needs them
-  just as much as an hourly one. The two dynamic products leave it False,
-  their energy formula collecting the key already.
+  just as much as an hourly one. The three dynamic products leave it False,
+  their energy formula collecting the key already, and so do the other three Plus
+  products (`_NO_FEED_IN_CONTRACTS`), whose cards have never printed a feed-in price.
 
 ## Fetch strategy
 
@@ -835,6 +854,8 @@ cards unless the row names another month):
 | `octaplus_boostfix_w_2027-01.pdf` | OCTA+ Boost Fix, Wallonia, **January 2027**. Green cost in the price, one excise column, no feed-in price. Also parsed as Boost Fix Impact. |
 | `octaplus_boostflex_w_2027-01.pdf` | OCTA+ Boost Flex, Wallonia, **January 2027**. Meter and Impact formulas on `Epex M`, the plain monthly mean. |
 | `octaplus_dynamic_v_2027-01.pdf` | OCTA+ Dynamic, Flanders, **January 2027**. `Epex 15' * 1,020 + 2,1370` with both Flemish green costs inside. |
+| `octaplus_boostfixplus_w_2027-01.pdf` | OCTA+ Boost Fix Plus, Wallonia, **January 2027**. Also parsed as Boost Fix Plus Impact. |
+| `octaplus_boostflexplus_v_2027-01.pdf` | OCTA+ Boost Flex Plus, Flanders, **January 2027**. |
 | `octaplus_boostfix_w_oct.pdf` | OCTA+ Boost Fix, Wallonia, **October 2026**, the first card of the Boost range. Also parsed as Boost Fix Impact. |
 | `octaplus_boostflex_w_oct.pdf` | OCTA+ Boost Flex, Wallonia, **October 2026**. Impact rows and one `Epex RLP` formula per CWaPE band beside the per-meter ones. |
 | `octaplus_ecoboostflex_v_oct.pdf` | OCTA+ Eco Boost Flex, Flanders, **October 2026**. `Epex RLP M` formula per meter, `Epex SPP M * 0,8790 – 16,15` feed-in. |

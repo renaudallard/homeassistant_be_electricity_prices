@@ -359,8 +359,8 @@ def test_totalenergies_discover_matches_registry() -> None:
 def test_octaplus_discover_matches_registry() -> None:
     session = _FakeSession(_read("octaplus.html"))
     discovered = _run(octaplus_mod.discover(session))
-    # The October 2026 listing, which no longer links the products OCTA+
-    # withdrew that month.
+    # The January 2027 listing, which links the Plus products and none of the
+    # Eco ones, and Basic Online's card at a name of its own.
     expected = {c.slug for c in octaplus_mod._CONTRACTS if c.withdrawn is None}
     assert discovered == expected
 

@@ -1462,6 +1462,10 @@ def test_withdrawn_products_are_read_from_the_registry() -> None:
         "octaplus_ecofixed",
         "octaplus_flux",
         "octaplus_ecoflux",
+        "octaplus_ecodynamic",
+        "octaplus_ecoboostfix",
+        "octaplus_ecoboostfix_impact",
+        "octaplus_ecoboostflex",
     }
     assert gone <= set(lc._WITHDRAWN_CONTRACTS)
 

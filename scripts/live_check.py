@@ -5766,6 +5766,10 @@ _INJECTION_SHAPE_FROM_YEAR: dict[str, tuple[tuple[int, str], ...]] = {
     "octaplus_boostfix_impact": ((2027, "none"),),
     "octaplus_boostflex": ((2027, "none"),),
     "octaplus_basiconline": ((2027, "none"),),
+    "octaplus_boostfixplus": ((2027, "none"),),
+    "octaplus_boostfixplus_impact": ((2027, "none"),),
+    "octaplus_boostflexplus": ((2027, "none"),),
+    "octaplus_dynamicplus": ((2027, "none"),),
 }
 
 # contract id -> Contract, populated in _run once the providers are loaded so
