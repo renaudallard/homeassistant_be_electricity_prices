@@ -3149,6 +3149,37 @@ async def test_a_signed_feed_in_that_printed_no_figure_raises_the_card_too(
     assert issues.async_get_issue(DOMAIN, key) is not None
 
 
+@pytest.mark.parametrize(
+    ("supplier", "regime", "raised"),
+    [
+        ("octaplus", "injection", True),
+        ("octaplus", "compensation", False),
+        ("octaplus", "none", False),
+        ("custom", "injection", False),
+    ],
+)
+async def test_a_card_that_prints_no_feed_in_price_is_named(
+    hass: HomeAssistant, supplier: str, regime: str, raised: bool
+) -> None:
+    """A day-ahead source does not help there, and a custom entry without a
+    feed-in price left the box empty. The leg of the card signed clears it."""
+    entry = make_entry(supplier=supplier, solar_regime=regime, keyless_spots=True)
+    entry.add_to_hass(hass)
+    coord = BePricesCoordinator(hass, entry)
+    issues, key = ir.async_get(hass), f"feed_in_uncredited_{entry.entry_id}"
+    coord._sync_feed_in_uncredited_issue()
+    assert issues.async_get_issue(DOMAIN, key) is None
+    coord._snapshot = make_snapshot(injection=None)
+    coord._sync_feed_in_uncredited_issue()
+    issue = issues.async_get_issue(DOMAIN, key)
+    assert (issue is not None) is raised
+    if issue is not None:
+        assert issue.translation_key == "feed_in_not_printed"
+    coord._priced = make_snapshot(injection=_FORMULA_ONLY)
+    coord._sync_feed_in_uncredited_issue()
+    assert issues.async_get_issue(DOMAIN, key) is None
+
+
 @pytest.fixture
 def _dats24_leaving() -> Iterator[None]:
     """DATS 24 as it was declared until issue #169, the supplier these tests
@@ -5428,8 +5459,8 @@ def test_repair_issue_kinds_match_the_declared_strings() -> None:
     # only in translation_key, so only the base name is a removable kind, and
     # register_pair_covered is register_pair_incomplete's second wording, as
     # brussels_power_term_indicative is brussels_power_term_missing's,
-    # federal_levies_unread excise_law_unread's and contract_withdrawn_no_spots
-    # contract_withdrawn's.
+    # federal_levies_unread excise_law_unread's, contract_withdrawn_no_spots
+    # contract_withdrawn's and feed_in_not_printed feed_in_uncredited's.
     declared = set(strings["issues"]) - {
         "supplier_deprecated_no_successor",
         "supplier_deprecated_ended",
@@ -5438,6 +5469,7 @@ def test_repair_issue_kinds_match_the_declared_strings() -> None:
         "brussels_power_term_indicative",
         "federal_levies_unread",
         "contract_withdrawn_no_spots",
+        "feed_in_not_printed",
     }
     assert declared == set(_REPAIR_ISSUE_KINDS)
 

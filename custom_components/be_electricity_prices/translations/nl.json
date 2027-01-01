@@ -1082,6 +1082,10 @@
       "title": "{supplier} ({contract}): geen injectievergoeding zonder day-ahead prijzen",
       "description": "Deze invoer valt onder het injectietarief, en de injectievergoeding is een formule op de day-ahead markt die door geen gedrukt bedrag wordt vervangen. Deze invoer heeft geen day-ahead prijzen, dus er wordt geen injectie gecrediteerd en de kosten laten ze weg. Om ze te crediteren, voeg je een ENTSO-E API-sleutel toe of vink je 'Day-ahead prijzen zonder sleutel gebruiken (energy-charts, SMARD)' aan in 'Instellingen wijzigen'."
     },
+    "feed_in_not_printed": {
+      "title": "{supplier} ({contract}): de kaart vermeldt geen injectieprijs",
+      "description": "Deze invoer valt onder het injectietarief, en de kaart van {supplier} voor {contract} vermeldt geen prijs voor de elektriciteit die je injecteert. Er wordt dus geen injectie gecrediteerd en de kosten laten ze weg.\n\nHeb je getekend op een eerdere kaart die er wel een vermeldde, vul dan de startdatum van het contract in bij 'Instellingen wijzigen': de formule van die kaart wordt dan gecrediteerd. Deze melding verdwijnt zodra een kaart weer een prijs vermeldt."
+    },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) publiceert geen distributietarief voor exclusief nacht",
       "description": "Deze invoer is ingesteld voor een apart exclusief-nachtcircuit, maar de tariefkaart die {supplier} voor {dso} publiceert bevat geen distributietarief voor exclusief nacht en ook geen daltarief. De integratie rekent dat circuit aan het gewone distributietarief voor dag aan, dus het netgedeelte van de prijs ligt hoger dan wat je werkelijk betaalt. Het energiegedeelte klopt wel.\n\nEr kan niets automatisch worden ingevuld: de integratie bewaart nooit een prijs in haar eigen broncode, en het cijfer van een andere leverancier overnemen zou giswerk zijn. Vraag {supplier} om de kolom exclusief nacht af te drukken, of kies een leverancier waarvan de kaart die wel publiceert."

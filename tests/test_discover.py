@@ -853,8 +853,9 @@ def test_readme_documents_every_repairs_issue() -> None:
     only in translation key, so only the base name is a card a user can see,
     ``register_pair_covered`` is the second wording of
     ``register_pair_incomplete``, ``federal_levies_unread`` that of
-    ``excise_law_unread``, and ``contract_withdrawn_no_spots`` that of
-    ``contract_withdrawn``.
+    ``excise_law_unread``, ``contract_withdrawn_no_spots`` that of
+    ``contract_withdrawn``, and ``feed_in_not_printed`` that of
+    ``feed_in_uncredited``.
     """
     import json
     import re
@@ -874,6 +875,7 @@ def test_readme_documents_every_repairs_issue() -> None:
         "brussels_power_term_indicative",
         "federal_levies_unread",
         "contract_withdrawn_no_spots",
+        "feed_in_not_printed",
     }
     raised = {key for key in strings["issues"] if key not in variants}
 

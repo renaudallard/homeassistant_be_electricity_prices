@@ -1082,6 +1082,10 @@
       "title": "{supplier} ({contract}): no feed-in credit without day-ahead prices",
       "description": "This entry is on the injection tariff, and its feed-in credit is a formula on the day-ahead market that no printed figure stands in for. This entry has no day-ahead prices, so no feed-in is credited and the costs leave it out. To credit it, add an ENTSO-E API key or tick 'Use keyless day-ahead prices (energy-charts, SMARD)' in 'Edit settings'."
     },
+    "feed_in_not_printed": {
+      "title": "{supplier} ({contract}): the card prints no feed-in price",
+      "description": "This entry is on the injection tariff, and {supplier}'s card for {contract} states no price for the electricity you feed in. No feed-in is credited and the costs leave it out.\n\nIf you signed on an earlier card that did print one, fill in the contract start date in 'Edit settings': that card's formula is then credited. This notice clears once a card prints a price again."
+    },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) does not publish an exclusive-night distribution rate",
       "description": "Your entry is configured for a separate exclusive-night meter circuit, but the tariff card {supplier} publishes for {dso} carries no exclusive-night distribution rate and no off-peak rate either. The integration is billing that circuit at the normal day distribution rate, so the network part of its price is higher than what you are actually charged. The energy part is unaffected.\n\nNothing can be substituted automatically: the integration never stores a price in its own source, and copying the figure from another supplier's card would be a guess. Ask {supplier} to print the exclusive-night distribution column, or switch this entry to a supplier whose card publishes it."

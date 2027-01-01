@@ -1082,6 +1082,10 @@
       "title": "{supplier} ({contract}) : aucune injection créditée sans prix day-ahead",
       "description": "Cette entrée est au tarif d'injection, et son injection est créditée selon une formule sur le marché day-ahead qu'aucun montant imprimé ne remplace. Cette entrée n'a pas de prix day-ahead : aucune injection n'est donc créditée, et les coûts l'omettent. Pour la créditer, ajoutez une clé API ENTSO-E ou cochez « Utiliser les prix day-ahead sans clé (energy-charts, SMARD) » dans « Modifier les paramètres »."
     },
+    "feed_in_not_printed": {
+      "title": "{supplier} ({contract}) : la carte n'indique aucun prix d'injection",
+      "description": "Cette entrée est au tarif d'injection, et la carte de {supplier} pour {contract} n'indique aucun prix pour l'électricité que vous injectez. Aucune injection n'est donc créditée, et les coûts l'omettent.\n\nSi vous avez signé sur une carte antérieure qui en indiquait un, remplissez la date de début du contrat dans « Modifier les paramètres » : la formule de cette carte est alors créditée. Cet avis disparaît dès qu'une carte indique à nouveau un prix."
+    },
     "exclusive_night_rate_missing": {
       "title": "{supplier} ({contract}) ne publie pas de tarif de distribution exclusif nuit",
       "description": "Votre entrée est configurée pour un compteur exclusif nuit séparé, mais la carte tarifaire que {supplier} publie pour {dso} ne comporte ni tarif de distribution exclusif nuit ni tarif de nuit. L'intégration facture ce circuit au tarif de distribution de jour, donc la part réseau de son prix est plus élevée que ce qui vous est réellement facturé. La part énergie n'est pas affectée.\n\nRien ne peut être substitué automatiquement : l'intégration ne stocke jamais de prix dans son propre code, et reprendre le chiffre d'un autre fournisseur serait une supposition. Demandez à {supplier} d'imprimer la colonne exclusif nuit, ou choisissez un fournisseur dont la carte la publie."

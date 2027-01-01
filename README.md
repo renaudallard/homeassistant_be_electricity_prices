@@ -1831,7 +1831,10 @@ successful refresh:
   such as Trevion LifePowr's of March to May 2026), and it has neither an
   ENTSO-E key nor the keyless setting, so no
   feed-in is credited. It clears once either is set. A withdrawn product says
-  so on its own card instead.
+  so on its own card instead. A card that prints no feed-in price at all, as
+  OCTA+'s do since January 2027, gets the same notice under its own title:
+  no feed-in is credited there unless a contract start date names an earlier
+  card that printed a formula.
 - **`compensation_kva_missing_<entry>`** — the entry is on the Walloon
   compensation regime with an inverter capacity of 0, so no prosumer fee
   is billed at all. The solar step refuses that now; an entry saved before

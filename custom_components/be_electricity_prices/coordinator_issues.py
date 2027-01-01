@@ -64,6 +64,7 @@ from .const import (
     METER_EXCLUSIVE_NIGHT,
     REGION_BRUSSELS,
     SOLAR_REGIME_INJECTION,
+    SUPPLIER_CUSTOM,
 )
 from .entry_answers import resolve_loyalty
 from .fees import (
@@ -500,17 +501,32 @@ class _IssuesMixin:
         (``contract_withdrawn_no_spots``). Asked of the leg the tick prices:
         a contract signed on a Trevion LifePowr card of March to May 2026,
         which printed no figure, has none though today's card prints one.
+
+        Worded apart for a card that states no feed-in price at all, as OCTA+'s
+        do since January 2027, which no day-ahead price helps. A custom entry
+        without one left the box empty.
         """
         card = self._billing_snapshot()
         inj = None if card is None else card.injection
+        unstated = (
+            card is not None
+            and inj is None
+            and self.entry.data.get(CONF_SUPPLIER) != SUPPLIER_CUSTOM
+        )
         self._sync_issue(
             "feed_in_uncredited",
             self.entry.data.get(CONF_SOLAR_REGIME) == SOLAR_REGIME_INJECTION
-            and inj is not None
-            and inj.factor is not None
-            and (inj.slot_indexed or (inj.current is None and inj.peak is None))
-            and not self._card_is_final()
-            and not spots_available(self.entry.data),
+            and (
+                unstated
+                or (
+                    inj is not None
+                    and inj.factor is not None
+                    and (inj.slot_indexed or (inj.current is None and inj.peak is None))
+                    and not self._card_is_final()
+                    and not spots_available(self.entry.data)
+                )
+            ),
+            translation_key="feed_in_not_printed" if unstated else None,
         )
 
     def _sync_compensation_kva_issue(self) -> None:
