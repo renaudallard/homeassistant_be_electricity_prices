@@ -57,6 +57,14 @@ are 100 and 29 before it. The second page reads only word-aligned: the plain
 reading detaches whole rows of its network table and levies from their
 labels.
 
+Since January 2027 the formula includes the certificate costs: "De prijsformule
+omvat de certificaatprijzen voor groene stroom en WKK (c€1,5964/kWh) alsook de
+evenwichtsbijdrage". Its base of 2,506 is 1 + 1,5964 / 1,06, and Insights' 3,006
+is 1,5 plus the same. They are taken out of the base and billed beside it, where
+a contract signed on the card keeps them. Both cards are on 1,05 x BELPEX for the
+offtake and 0,95 for the feed-in, and Insights prints no balancing formula beside
+them any more.
+
 The green option, guarantees of origin bought on top of the energy price, is
 read off the footnote both cards print for it ("Indien de klant kiest voor
 Dynamic Green is er een meerkost van c€0,419/kWh", 'afname groen' since January
@@ -71,13 +79,14 @@ SEG - Dynamic Flex, for Smart-E-Grid customers only, publishes no card.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import aiohttp
 from yarl import URL
 
 from ..const import FLUVIUS_CARD_LABELS, REGION_FLANDERS
+from ._included import without_included
 from ._links import on_page_site
 from ._minimum_fee import minimum_fee
 from ._parse import (
@@ -201,6 +210,13 @@ _GREEN_RE = re.compile(
     r"kiest[ \t]+voor[ \t]+(?:Dynamic[ \t]+Green|'afname[ \t]+groen')[ \t]+"
     r"is[ \t]+er[ \t]+een[ \t]+meerkost[ \t]+van[ \t]+c€[ \t]*(\d+,\d+)[ \t]*/kWh"
 )
+# "De prijsformule omvat de certificaatprijzen voor groene stroom en WKK
+# (c€1,5964/kWh)", since January 2027.
+_INCLUDED_RE = re.compile(
+    r"prijsformule\s+omvat\s+de\s+certificaatprijzen\s+voor\s+groene\s+stroom"
+    r"\s+en\s+WKK\s+\(c€\s*(\d+,\d+)\s*/kWh\)"
+)
+_INCLUDED_FROM = date(2027, 1, 1)
 # The page's rotated "Vlaanderen", which the reading spells backwards in front
 # of the network row it sits level with.
 _SIDE_LABEL = "nerednaalV"
@@ -272,6 +288,18 @@ def parse_snapshot(
     month = _card_month(text)
     vat = vat_multiplier(text, _VAT_RE)
     energy, injection = _legs(text, vat)
+    taxes = regional_tax_overlay(
+        text,
+        supplier=_LABEL,
+        region=REGION_FLANDERS,
+        excise=(_EXCISE_RE,),
+        renewables=(_GSC_RE, _WKK_RE),
+        contribution=_CONTRIBUTION_RE,
+        fund=_FUND_RE,
+    )
+    if _includes_certificates(text, taxes.flanders_renewables, month):
+        energy = without_included(energy, 0.0, taxes.flanders_renewables)
+        taxes = replace(taxes, renewables_signed=True)
     return with_vat_basis(
         SupplierSnapshot(
             supplier=_SUPPLIER,
@@ -279,15 +307,7 @@ def parse_snapshot(
             energy=energy,
             injection=injection,
             dsos=_extract_dsos(text),
-            taxes=regional_tax_overlay(
-                text,
-                supplier=_LABEL,
-                region=REGION_FLANDERS,
-                excise=(_EXCISE_RE,),
-                renewables=(_GSC_RE, _WKK_RE),
-                contribution=_CONTRIBUTION_RE,
-                fund=_FUND_RE,
-            ),
+            taxes=taxes,
             source_url=source_url,
             publication_label=f"{NL_MONTHS[month.month - 1]} {month.year}",
             valid_until=end_of_month(month.year, month.month),
@@ -298,8 +318,32 @@ def parse_snapshot(
     )
 
 
+def _includes_certificates(text: str, certificates: float, month: date) -> bool:
+    """Whether the formula includes ``certificates``, the two costs the second
+    page prints.
+
+    Billed beside a formula that includes them they would be paid twice, so a
+    card from January 2027 that does not say, or names another figure than the
+    second page, is refused.
+    """
+    stated = _INCLUDED_RE.search(text)
+    if stated is None:
+        if month >= _INCLUDED_FROM:
+            raise ExtractorError(
+                f"{_LABEL}: the card does not say its formula includes the"
+                " certificate costs"
+            )
+        return False
+    if abs(to_float(stated.group(1)) / 100.0 - certificates) > 1e-7:
+        raise ExtractorError(
+            f"{_LABEL}: the formula includes {stated.group(1)} c€/kWh of"
+            " certificates, the card prints another figure"
+        )
+    return True
+
+
 def _green_option(text: str) -> float | None:
-    """The Dynamic Green option per kWh, or None on a card without it."""
+    """The green option per kWh, or None on a card without it."""
     match = _GREEN_RE.search(text)
     return None if match is None else to_float(match.group(1)) / 100.0
 

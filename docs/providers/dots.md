@@ -121,6 +121,19 @@ carries no VAT in the model, so the 6% on its contribution is not billed:
 A card naming a contribution and printing no formula for it, or not stating
 that it is before VAT, is refused. The Dynamic card prints none.
 
+### The certificate costs, from January 2027
+
+The formula includes them: "De prijsformule omvat de certificaatprijzen voor groene
+stroom en WKK (c€1,5964/kWh) alsook de evenwichtsbijdrage". The bases show it, 2,506
+on Dynamic being 1 + 1,5964 / 1,06 and 3,006 on Insights 1,5 plus the same. They are
+taken out of the base and billed beside it (`without_included`, `_included.py`), and a
+contract signed on the card keeps them (`renewables_signed`). Read as before, they were
+billed twice: 1,60 c€/kWh too much on every kWh. A card from January 2027 on that does
+not say so, or names another figure than the two rows of the second page, is refused.
+
+Both products are on 1,05 x BELPEX for the offtake and 0,95 x BELPEX for the feed-in,
+and Insights prints no balancing formula beside its own any more.
+
 ### The standing charge
 
 "Vaste vergoeding €5,3/maand/EAN" on Dynamic and €7,95 on Insights, billed
@@ -130,6 +143,7 @@ prints the same €5,3 under the same statement. On the Dynamic card the figure
 sits on the line above its label, so it is read by its unit (`/maand/EAN`).
 Ending the contract in its first six months owes the fee to the sixth month
 (`minimum_fee`, [the pricing model](../pricing-model.md#the-standing-charge-of-a-contract-left-early)).
+The cards from January 2027 charge it by the number of days alone.
 
 ## Network and taxes
 
@@ -194,7 +208,9 @@ footnote reads None, which the live check reports against the flag.
 (`tests/fixtures/dots_dynamic_2026-11.pdf`,
 `tests/fixtures/dots_dynamic_insights_2026-11.pdf`), plus December's Insights
 card (`tests/fixtures/dots_dynamic_insights_2026-12.pdf`, formula above its
-label), and holds both formulas
+label) and January 2027's two (`tests/fixtures/dots_dynamic_2027-01.pdf`,
+`tests/fixtures/dots_dynamic_insights_2027-01.pdf`, certificate costs in the
+formula), and holds both formulas
 to the prices they print, the balancing contribution's fold and sign, the
 network table and levies, the refusals (another product's card, another
 unit or basis, a price check that does not hold, a contribution with no

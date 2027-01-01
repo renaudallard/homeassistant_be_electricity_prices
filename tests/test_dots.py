@@ -23,7 +23,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Dots Energy extractor tests against its November 2026 cards."""
+"""Dots Energy extractor tests against its cards of November 2026 to January 2027."""
 
 from __future__ import annotations
 
@@ -139,6 +139,62 @@ def test_the_december_insights_card_reads_the_formula_above_its_label() -> None:
     assert broken != text
     with pytest.raises(ExtractorError, match="balancing contribution formula"):
         dots.parse_snapshot(_INSIGHTS, broken, "t://")
+
+
+@pytest.mark.parametrize(
+    ("contract", "name", "margin", "feed_in", "printed", "credited", "fee"),
+    [
+        (_DYNAMIC, "dynamic", 1.0, -1.0, 17.339, 6.568, 5.3),
+        (_INSIGHTS, "dynamic_insights", 1.5, -1.5, 17.839, 6.068, 7.95),
+    ],
+)
+def test_the_january_cards_include_the_certificate_costs(
+    contract: str,
+    name: str,
+    margin: float,
+    feed_in: float,
+    printed: float,
+    credited: float,
+    fee: float,
+) -> None:
+    """Billed beside a formula that includes them, a household paid the 1,5964
+    twice. Without them the bases are round figures."""
+    text = fixture_text(f"dots_{name}_2027-01.pdf", aligned=True)
+    snap = dots.parse_snapshot(contract, text, "t://")
+    energy, taxes, injection = snap.energy, snap.taxes, snap.injection
+    assert isinstance(energy, DynamicRates) and injection is not None
+    assert energy.factor == pytest.approx(1.05 * 1.06)
+    assert energy.base == pytest.approx(margin / 100 * 1.06, abs=1e-6)
+    assert taxes.flanders_renewables == pytest.approx(0.015964)
+    assert taxes.renewables_signed and not taxes.renewables_in_energy
+    # Together the price the card prints, which is before VAT.
+    assert energy.factor * 0.14127 + energy.base + taxes.flanders_renewables == (
+        pytest.approx(printed / 100 * 1.06, abs=1e-5)
+    )
+    assert injection.factor is not None and injection.base is not None
+    assert (injection.factor, injection.base) == pytest.approx((0.95, feed_in / 100))
+    assert injection.factor * 0.07966 + injection.base == pytest.approx(
+        credited / 100, abs=1e-5
+    )
+    assert energy.yearly_fixed_fee == pytest.approx(fee * 12)
+    assert snap.green_option_eur_per_kwh == pytest.approx(0.00419)
+    assert snap.minimum_fee is None
+    assert set(snap.dsos) == set(FLUVIUS_KEYS)
+    assert snap.publication_label == "januari 2027"
+
+
+def test_a_january_card_not_saying_what_it_includes_is_refused() -> None:
+    text = fixture_text("dots_dynamic_2027-01.pdf", aligned=True)
+    for new, error in (
+        ("De prijsformule volgt", "does not say its formula includes"),
+        ("De prijsformule omvat", "prints another figure"),
+    ):
+        changed = text.replace("De prijsformule omvat", new, 1)
+        if "omvat" in new:
+            changed = changed.replace("(c€1,5964/kWh)", "(c€1,6964/kWh)", 1)
+        assert changed != text
+        with pytest.raises(ExtractorError, match=error):
+            dots.parse_snapshot(_DYNAMIC, changed, "t://")
 
 
 @pytest.mark.parametrize(
