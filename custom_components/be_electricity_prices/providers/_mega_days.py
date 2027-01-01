@@ -108,6 +108,26 @@ def with_undated(urls: list[str]) -> list[str]:
     return list(dict.fromkeys(urls + undated))
 
 
+# The day a card's file name holds, and the month of that day.
+_DAY_RE = re.compile(r"\d{2}(\d{2})(?=[-.])")
+
+
+def _of_its_month(url: str) -> str:
+    """``url``, a link of the listing, or the name of the month's first card
+    where its day is one of another month.
+
+    On 1 January 2027 the listing had moved to the new month and kept the days
+    of December's cards: "012027-Smart1112-Fixed", which the CDN answers with a
+    web page, while it held "012027-Smart0101-Fixed". None of the 1482 names
+    the card archive read before had a day of another month.
+    """
+    month = month_segment(url)
+    day = None if month is None else _DAY_RE.search(url, month.end())
+    if month is None or day is None or day[1] == month[1]:
+        return url
+    return f"{url[: day.start()]}01{month[1]}{url[day.end() :]}"
+
+
 # A product's link on the listing: `<a data-product-element="Smart Fixed" ...
 # href="...">`. The gas ones say "Mega-FR-NG", the SME pair's "B2B".
 _TAG_RE = re.compile(r'data-product-element="([^">]{1,80})"([^>]*+)')
@@ -119,7 +139,8 @@ _CARD_RE = re.compile(
 
 def listed_cards(listing: str) -> dict[tuple[str, str], str]:
     """The residential electricity cards ``listing`` links, by product name and
-    region code, the first where it links two.
+    region code, the first where it links two, each under a name of the month
+    it is of (``_of_its_month``).
 
     Read in one pass: a search of the page for each product and region held
     Home Assistant's event loop for a minute on a page of 8 MiB.
@@ -128,7 +149,7 @@ def listed_cards(listing: str) -> dict[tuple[str, str], str]:
     for tag in _TAG_RE.finditer(listing):
         card = _CARD_RE.search(listing, tag.start(2), tag.end(2))
         if card is not None:
-            cards.setdefault((tag[1], card[2]), card[1])
+            cards.setdefault((tag[1], card[2]), _of_its_month(card[1]))
     return cards
 
 

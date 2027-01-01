@@ -47,6 +47,11 @@ public listing page `https://www.mega.be/fr/energie/cartes-tarifaires` (`_LISTIN
 `<a data-product-element="<Product Name>" ... href="<PDF URL>">` anchor, and reads
 those links by product and region (`listed_cards`, `_mega_days.py`).
 
+On 1 January 2027 the listing already named the new month and kept the days of December's
+cards, `012027-Smart1112-Fixed`, which the CDN answers with a web page, while it held
+`012027-Smart0101-Fixed`. So a link whose day is one of another month is read as the
+month's first card (`_of_its_month`, `_mega_days.py`); no name read before had one.
+
 The `source_url` recorded on the snapshot is the resolved PDF URL for the live
 `fetch` (`mega.py`); the pure `parse_snapshot` defaults it to `_LISTING_URL`
 when called without one (`mega.py`).

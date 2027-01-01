@@ -4926,3 +4926,44 @@ def test_a_2027_dynamic_card_states_its_unit_before_the_formula() -> None:
     unstated = text.replace("(en c€/kWh): 6.484", "(en €/MWh): 64.84")
     with pytest.raises(ExtractorError, match="dynamic index in €/MWh, not c€/kWh"):
         parse_snapshot("mega_pro_dynamic", unstated, "flanders")
+
+
+@pytest.mark.parametrize(
+    ("linked", "filed"),
+    [
+        # The listing of 1 January 2027, and the card the CDN held.
+        ("VL-012027-Smart1112-Fixed", "VL-012027-Smart0101-Fixed"),
+        ("WL-012027-Online0112-Green", "WL-012027-Online0101-Green"),
+        ("BX-012027-Cosy1112", "BX-012027-Cosy0101"),
+        # Names of their own month stay, whatever the day, and those without one.
+        ("VL-122026-Smart1112-Fixed", "VL-122026-Smart1112-Fixed"),
+        ("VL-012027-Smart2201-Fixed", "VL-012027-Smart2201-Fixed"),
+        ("WL-012027-Offpeak-Impact-Var", "WL-012027-Offpeak-Impact-Var"),
+    ],
+)
+async def test_a_link_with_a_day_of_another_month_is_the_months_first_card(
+    linked: str, filed: str
+) -> None:
+    base = "https://my.mega.be/resources/tarif/Mega-FR-EL-B2C-"
+    tag = f'<a data-product-element="Smart Flex" title="x" href="{base}{linked}.pdf">'
+    region = linked[:2]
+    assert listed_cards(tag) == {("Smart Flex", region): f"{base}{filed}.pdf"}
+    with patch.object(mega_mod, "fetch_text", AsyncMock(return_value=tag)):
+        slug = {"VL": "flanders", "WL": "wallonia", "BX": "brussels"}[region]
+        key = await mega_mod.probe(MagicMock(), "mega_smart_flex", slug)
+    assert key == f"{base}{filed}.pdf"
+
+
+async def test_december_is_asked_by_its_own_day_on_a_listing_of_january() -> None:
+    """Off the link as it stood, December's card was asked for as the one of
+    the 11th alone, the day the link kept."""
+    base = "https://my.mega.be/resources/tarif/Mega-FR-EL-B2C-VL-"
+    tag = f'<a data-product-element="Smart Fixed" href="{base}012027-Smart1112-Fixed.pdf">'
+    with patch.object(mega_mod, "fetch_text", AsyncMock(return_value=tag)):
+        urls = await mega_mod._archive_pdf_urls(
+            MagicMock(),
+            mega_mod._CONTRACTS_BY_ID["mega_smart_fixed"],
+            "VL",
+            date(2026, 12, 1),
+        )
+    assert urls[0] == f"{base}122026-Smart0112-Fixed.pdf"
