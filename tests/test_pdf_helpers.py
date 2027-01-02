@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 import inspect
 import logging
 import re
@@ -45,6 +46,7 @@ import pytest
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
+from custom_components.be_electricity_prices.const import LISTING_MAX_BYTES
 from custom_components.be_electricity_prices.providers import (
     _pdf,
     _pdf_bound,
@@ -872,6 +874,72 @@ async def test_a_text_answer_past_its_cap_is_refused_before_it_is_parsed() -> No
     card = b"%PDF-1.7" + b" " * MAX_TEXT_BYTES
     read = await _fetch_validated_pdf_bytes(_FakeBodySession(card), "https://x.test/c")  # type: ignore[arg-type]
     assert read == card
+
+
+@pytest.mark.parametrize(
+    ("supplier", "contract", "region"),
+    [
+        ("aspiravi", "aspiravi_eco_plus_flex", "flanders"),
+        ("cociter", "cociter_variable", "wallonia"),
+        ("ecopower", "ecopower_burgerstroom", "flanders"),
+        ("ecopower", "ecopower_dynamische_burgerstroom", "flanders"),
+        ("eneco", "power_flex", "flanders"),
+        ("energiebe", "energiebe_variable", "flanders"),
+        ("energyvision", "energyvision_groene_stroom", "brussels"),
+        ("octaplus", "octaplus_fixed", "flanders"),
+        ("trevion", "groene_stroom_flex", "flanders"),
+    ],
+)
+async def test_a_listing_whose_links_are_each_read_has_a_tighter_cap(
+    monkeypatch: pytest.MonkeyPatch, supplier: str, contract: str, region: str
+) -> None:
+    """Reading a link as an address takes some 50 µs, so 8 MiB of them held
+    the event loop for 4 to 7 s. Each read is looked at, the live card's, a
+    past month's and the probe's, which may ask for the same page."""
+    from custom_components.be_electricity_prices.providers import EXTRACTORS
+
+    limits: list[tuple[str, int]] = []
+
+    async def read(_resp: object, url: str, *, limit: int = MAX_TEXT_BYTES) -> str:
+        limits.append((url, limit))
+        raise ExtractorError(f"refusing {url}")
+
+    async def not_a_card(_session: object, url: str, *_a: object, **_k: object) -> str:
+        raise ExtractorError(f"HTTP 404 fetching {url}")
+
+    monkeypatch.setattr(_pdf, "read_text_capped", read)
+    monkeypatch.setattr(_pdf, "_fetch_validated_pdf_bytes", not_a_card)
+    extractor = EXTRACTORS[supplier]
+    session = make_text_session("")
+    session.head = session.get
+    with contextlib.suppress(ExtractorError):
+        await extractor.fetch(session, contract, region)
+    if extractor.probe is not None:
+        await extractor.probe(session, contract, region)
+    if extractor.fetch_for_month is not None:
+        with contextlib.suppress(ExtractorError):
+            await extractor.fetch_for_month(
+                session, contract, region, date(2026, 11, 1)
+            )
+    assert limits
+    assert {limit for _url, limit in limits} == {LISTING_MAX_BYTES}, limits
+
+
+async def test_synergrids_download_page_has_the_tighter_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.be_electricity_prices import synergrid
+
+    link = '<a href="2027/spp-ex-ante.xlsx">SPP</a>'
+    monkeypatch.setattr(synergrid, "_PAGE_URL", f"{synergrid._SITE}nl/")
+
+    async def listed(page: str) -> str | None:
+        return await synergrid._listed_url(
+            make_text_session(page), 2027, synergrid._SPP_TOKENS, ".xlsx"
+        )
+
+    assert await listed(link) is not None
+    assert await listed(link + " " * LISTING_MAX_BYTES) is None
 
 
 async def test_an_archive_row_past_its_cap_is_not_parsed(

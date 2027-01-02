@@ -717,6 +717,12 @@ NETWORK_TABLE_URL: Final = (
 # vat.json 8 kB and law.json 2 kB. One past this is refused as it streams
 # rather than parsed on the event loop.
 ARCHIVE_TABLE_MAX_BYTES: Final = 1024 * 1024
+# The cap on the listings slowest to read on the event loop, most of them for
+# reading each link as an address, at some 50 µs: 8 MiB took 4 to 7 s on a
+# Raspberry Pi, and more where the links are short. The other listings took
+# under 2 s. Measured 2027-01-02, the largest of the slow ones is Eneco's at
+# 223 kB.
+LISTING_MAX_BYTES: Final = 1024 * 1024
 # The earliest month the archive can hold for a supplier with no archive of
 # its own. A backfill only mirrors a supplier's own archive, so for those
 # suppliers the archive starts at its daily captures, which began in

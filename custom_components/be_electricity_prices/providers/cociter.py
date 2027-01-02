@@ -55,6 +55,7 @@ from ..const import (
     DSO_ORES,
     DSO_RESA,
     DSO_REW,
+    LISTING_MAX_BYTES,
     REGION_WALLONIA,
     WALLONIA_DSO_KEYS,
 )
@@ -208,7 +209,7 @@ async def fetch_for_month(
     if pattern is None:
         return None
     try:
-        html = await fetch_text(session, _INDEX_URL)
+        html = await fetch_text(session, _INDEX_URL, limit=LISTING_MAX_BYTES)
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.
@@ -914,7 +915,7 @@ def _listed(html: str, pattern: re.Pattern[str]) -> list[tuple[str, str]]:
 async def _find_latest(
     session: aiohttp.ClientSession, pattern: re.Pattern[str]
 ) -> tuple[str, str]:
-    html = await fetch_text(session, _INDEX_URL)
+    html = await fetch_text(session, _INDEX_URL, limit=LISTING_MAX_BYTES)
     matches = _listed(html, pattern)
     if not matches:
         raise no_card_listed(

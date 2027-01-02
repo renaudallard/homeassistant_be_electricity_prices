@@ -65,6 +65,7 @@ import aiohttp
 
 from ..const import (
     FLUVIUS_KEYS,
+    LISTING_MAX_BYTES,
     REGION_FLANDERS,
     VAT_RATE_REDUCED,
 )
@@ -432,7 +433,9 @@ async def _resolve_card_url(session: aiohttp.ClientSession, tariff_type: str) ->
     that is well-formed JSON but the wrong shape would escape the extractor
     contract and surface as an unhandled error instead of a failed fetch.
     """
-    body = await fetch_text(session, _CONTRACTS_URL, timeout=15)
+    body = await fetch_text(
+        session, _CONTRACTS_URL, timeout=15, limit=LISTING_MAX_BYTES
+    )
     try:
         payload = json.loads(body)
     except json.JSONDecodeError as err:
@@ -478,7 +481,10 @@ async def _resolve_archive_url(
     is not a failure, it is the archive's answer.
     """
     body = await fetch_text(
-        session, _ARCHIVE_URL.format(tariff_type=tariff_type), timeout=15
+        session,
+        _ARCHIVE_URL.format(tariff_type=tariff_type),
+        timeout=15,
+        limit=LISTING_MAX_BYTES,
     )
     try:
         payload = json.loads(body)

@@ -42,6 +42,7 @@ import aiohttp
 
 from ..const import (
     FLUVIUS_CARD_LABELS,
+    LISTING_MAX_BYTES,
     REGION_FLANDERS,
 )
 from ._links import on_page_site
@@ -210,7 +211,11 @@ def _archive_links(html: str, contract: _ContractDef) -> list[tuple[str, str]]:
 async def _find_card(
     session: aiohttp.ClientSession, contract: _ContractDef, month: date | None = None
 ) -> tuple[str, str]:
-    return _resolve_card(await fetch_text(session, _LISTING_URL), contract, month)
+    return _resolve_card(
+        await fetch_text(session, _LISTING_URL, limit=LISTING_MAX_BYTES),
+        contract,
+        month,
+    )
 
 
 def _resolve_card(
@@ -286,7 +291,7 @@ async def fetch_for_month(
     if contract is None or region != REGION_FLANDERS:
         return None
     try:
-        html = await fetch_text(session, _LISTING_URL)
+        html = await fetch_text(session, _LISTING_URL, limit=LISTING_MAX_BYTES)
         url, label = _resolve_card(html, contract, year_month)
         text = await fetch_pdf_text_layout(session, url)
         snap = archive_validity_check(

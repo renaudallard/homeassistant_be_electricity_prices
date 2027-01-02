@@ -77,7 +77,7 @@ from typing import Any
 
 import aiohttp
 
-from ..const import REGION_FLANDERS
+from ..const import LISTING_MAX_BYTES, REGION_FLANDERS
 from ._ecopower_cards import (
     _NL_MONTHS,
     _extract_dbs_energy,
@@ -268,7 +268,7 @@ async def fetch_for_month(
         return None
     target = f"{year_month.year:04d}{year_month.month:02d}"
     try:
-        html = await fetch_text(session, _PRICE_PAGE)
+        html = await fetch_text(session, _PRICE_PAGE, limit=LISTING_MAX_BYTES)
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.
@@ -488,7 +488,7 @@ async def _resolve_latest_pdf(
     stands in for the running month, whose month-indexed legs resolve
     against the running month's own means.
     """
-    html = await fetch_text(session, _PRICE_PAGE)
+    html = await fetch_text(session, _PRICE_PAGE, limit=LISTING_MAX_BYTES)
 
     matches = [
         (sort_key, yyyymm, url)
@@ -515,7 +515,7 @@ async def _resolve_latest_dbs_pdf(
     The dynamic formula is stable across months, so the highest YYYYMM
     is the card billing today.
     """
-    html = await fetch_text(session, _DBS_PAGE)
+    html = await fetch_text(session, _DBS_PAGE, limit=LISTING_MAX_BYTES)
     matches = sorted(
         (*_card_stamp_keys(stamp), link)
         for link, stamp in _card_links(html, _DBS_CARD_RE, pdf_after=True)
@@ -540,7 +540,7 @@ async def _fetch_dbs_for_month(
     """
     target = f"{year_month.year:04d}{year_month.month:02d}"
     try:
-        html = await fetch_text(session, _DBS_PAGE)
+        html = await fetch_text(session, _DBS_PAGE, limit=LISTING_MAX_BYTES)
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.

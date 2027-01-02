@@ -1700,7 +1700,7 @@ async def test_the_newest_card_a_page_links_is_resolved(
         'EV-1026-GRS-BXL-nl.pdf">Tariefkaart 10/2026</a>'
     )
 
-    async def page(_session: Any, _url: str) -> str:
+    async def page(_session: Any, _url: str, **_kw: Any) -> str:
         return html
 
     monkeypatch.setattr(ev, "fetch_text", page)
@@ -1722,7 +1722,7 @@ async def test_a_card_href_ending_in_a_space_is_resolved(
         f'<a class="btn" href="{base}/2026-09/EV-1026-GRS-BXL-nl.pdf ">Tariefkaart</a>'
     )
 
-    async def page(_session: Any, _url: str) -> str:
+    async def page(_session: Any, _url: str, **_kw: Any) -> str:
         return html
 
     monkeypatch.setattr(ev, "fetch_text", page)
@@ -1754,7 +1754,7 @@ async def test_a_card_link_off_the_page_s_site_is_not_followed(
     crafted = f'<a href="{host}{files}/2026-10/EV-1126-GRS-BXL-nl.pdf">x</a>'
     html = f'{crafted}<a class="btn" href="{files}/2026-09/EV-1026-GRS-BXL-nl.pdf">'
 
-    async def page(_session: Any, _url: str) -> str:
+    async def page(_session: Any, _url: str, **_kw: Any) -> str:
         return html
 
     monkeypatch.setattr(ev, "fetch_text", page)

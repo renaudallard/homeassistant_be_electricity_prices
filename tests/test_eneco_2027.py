@@ -252,7 +252,7 @@ class _Site:
         if url not in self.files:
             raise ExtractorError(f"HTTP 404 fetching {url}")
 
-    async def get(self, _session: Any, url: str) -> str:
+    async def get(self, _session: Any, url: str, **_kw: Any) -> str:
         self.asked.append(url)
         await self.head(_session, url)
         found = self.files[url]

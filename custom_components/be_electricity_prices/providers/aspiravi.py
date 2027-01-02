@@ -45,7 +45,7 @@ from datetime import date
 
 import aiohttp
 
-from ..const import FLUVIUS_CARD_LABELS, REGION_FLANDERS
+from ..const import FLUVIUS_CARD_LABELS, LISTING_MAX_BYTES, REGION_FLANDERS
 from ._links import on_page_site
 from ._markup import strip_tags
 from ._parse import (
@@ -224,7 +224,7 @@ def _links(page: str, page_url: str) -> list[tuple[str, str]]:
 
 
 async def _current_card_url(session: aiohttp.ClientSession) -> str:
-    page = await fetch_text(session, _DOWNLOADS_URL)
+    page = await fetch_text(session, _DOWNLOADS_URL, limit=LISTING_MAX_BYTES)
     for url, label in _links(page, _DOWNLOADS_URL):
         if label.lower() == "huidige tariefkaart":
             return url
@@ -290,7 +290,7 @@ async def fetch_for_month(
     if contract_id != _CONTRACT_ID:
         return None
     try:
-        page = await fetch_text(session, _ARCHIVE_URL)
+        page = await fetch_text(session, _ARCHIVE_URL, limit=LISTING_MAX_BYTES)
     except ExtractorError as err:
         # A timeout, a reset or a 5xx says nothing about the month: raise,
         # so the month cache retries it instead of caching it as absent.

@@ -803,8 +803,14 @@ Internals worth knowing:
   document is known to be small passes a tighter `limit` to `fetch_text`: a
   card archive row is held to 256 KiB (`CARD_ARCHIVE_MAX_ROW_BYTES`, the
   largest of 4,894 rows on 5 November 2026 being 11,6 kB) and an archive table
-  to 1 MiB (`ARCHIVE_TABLE_MAX_BYTES`, `network.json` the largest at 78 kB), both
-  in `const.py`. `read_text_capped`
+  to 1 MiB (`ARCHIVE_TABLE_MAX_BYTES`, `network.json` the largest at 78 kB).
+  The listings slowest to read on the event loop are held to 1 MiB too
+  (`LISTING_MAX_BYTES`): those of Aspiravi, Brusol, Cociter, Ecopower, Eneco,
+  energie.be, OCTA+'s archive and Trevion, and Synergrid's download page. Most
+  read each link as an address, at some 50 µs, so 8 MiB held the loop for 4 to
+  7 s, and longer where the links are short; the other listings took under
+  2 s. The largest of them was Eneco's, 223 kB on 2 January 2027. All three
+  are in `const.py`. `read_text_capped`
   replaces what does not decode, so a mislabelled page is refused by its parser
   as an `ExtractorError` rather than raised as a `UnicodeDecodeError`. It reads
   a page in the charset it declares only when that is UTF-8, Latin-1, cp1252 or

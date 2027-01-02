@@ -53,6 +53,7 @@ import aiohttp
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    LISTING_MAX_BYTES,
     REGION_FLANDERS,
     REGION_WALLONIA,
 )
@@ -419,7 +420,7 @@ async def discover(session: aiohttp.ClientSession) -> set[str]:
 
 
 async def _fetch_listing(session: aiohttp.ClientSession) -> str:
-    return await fetch_text(session, _LISTING_URL)
+    return await fetch_text(session, _LISTING_URL, limit=LISTING_MAX_BYTES)
 
 
 # A full link lies in one run of characters with no blank, quote or angle

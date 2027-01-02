@@ -89,6 +89,7 @@ import aiohttp
 from defusedxml import ElementTree as ET  # type: ignore[import-untyped]
 from defusedxml.common import DefusedXmlException  # type: ignore[import-untyped]
 
+from .const import LISTING_MAX_BYTES
 from .providers._pdf import USER_AGENT, checked_request, read_text_capped
 from .providers._rates import RlpBlend
 from .providers.base import ExtractorError
@@ -262,7 +263,7 @@ async def _listed_url(
         ) as resp:
             if resp.status >= 400:
                 return None
-            html = await read_text_capped(resp, _PAGE_URL)
+            html = await read_text_capped(resp, _PAGE_URL, limit=LISTING_MAX_BYTES)
     except (aiohttp.ClientError, TimeoutError, ExtractorError) as err:
         _LOGGER.debug("Synergrid download page unavailable: %s", err)
         return None

@@ -57,6 +57,7 @@ from urllib.parse import urlencode
 import aiohttp
 
 from ..const import (
+    LISTING_MAX_BYTES,
     REGION_FLANDERS,
     REGION_WALLONIA,
     VAT_RATE_REDUCED,
@@ -276,7 +277,12 @@ async def _resolve_archive_name(
         }
     )
     rows = _archive_json(
-        await fetch_text(session, f"{_ARCHIVE_LISTING_URL}?{query}", timeout=15),
+        await fetch_text(
+            session,
+            f"{_ARCHIVE_LISTING_URL}?{query}",
+            timeout=15,
+            limit=LISTING_MAX_BYTES,
+        ),
         "listing",
     )
     if not isinstance(rows, list):

@@ -113,6 +113,7 @@ from homeassistant.util import dt as dt_util
 from ..const import (
     BELGIAN_TIME,
     DSO_SIBELGA,
+    LISTING_MAX_BYTES,
     REGION_BRUSSELS,
     REGION_WALLONIA,
 )
@@ -804,7 +805,7 @@ async def _resolve_card_url(
     carry the current card on their button and last month's in the signup
     form's consent checkbox, which comes first in the HTML.
     """
-    html = await fetch_text(session, page)
+    html = await fetch_text(session, page, limit=LISTING_MAX_BYTES)
     urls = [
         url
         for href in _card_href_re(contract.code, card.token).findall(html)

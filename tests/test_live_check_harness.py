@@ -533,7 +533,7 @@ def test_the_ecopower_rows_read_the_card_named_with_its_last_day(
         ecopower._PRICE_PAGE: _ECOPOWER_GBS_PAGE,
     }
 
-    async def _page(_session: object, url: str) -> str:
+    async def _page(_session: object, url: str, **_kw: object) -> str:
         return pages[url]
 
     monkeypatch.setattr(lc, "_fetch_text", _page)
