@@ -176,6 +176,9 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         withdrawn=date(2026, 10, 30),
         last_card="102026-Offpeak-Bi-Var",
     ),
+    # Off the listing since 1 January 2027, with no card for that month yet,
+    # while two pages of Mega's site still sell it: asked for by name like Zen
+    # Fixed.
     _ContractDef(
         "mega_offpeak_impact_var",
         "Mega Off-peak Impact",
@@ -183,6 +186,7 @@ _CONTRACTS: tuple[_ContractDef, ...] = (
         "Off-peak Impact",
         regions=frozenset({REGION_WALLONIA}),
         first_card=date(2026, 5, 1),
+        last_card="122026-Offpeak-Impact-Var",
     ),
     # Dynamic was off the listing on 1 November 2026 the same way, in the two
     # regions linking it, while the dynamic tariff page sold it and the CDN

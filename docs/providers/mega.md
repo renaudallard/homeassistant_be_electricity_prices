@@ -85,6 +85,12 @@ October name as `last_card`, and `fetch` asks for this month's card under it
 whenever the listing links none. The live check's catalog row does not report them
 gone, nor the SME pair, whose professional cards are built by name.
 
+Off-peak Impact has been off the listing since 1 January 2027, and the CDN held no
+January card for it on the 2nd, while two pages of Mega's site still sold it. It is not
+withdrawn: `last_card` keeps its December name, so its past months are read and its next
+card is found under that name. The catalog row goes on reporting it until the listing has
+it back or Mega's pages drop it too.
+
 The table lists the residential products; the professional editions are
 described under [The professional editions](#the-professional-editions).
 
@@ -329,9 +335,9 @@ did before.
    covers the fallback. When no region links the product, one with a
    `last_card` is asked for this month's newest card under that name, its months
    moved (`issued_on`, `_mega_days.py`; `_card_in_force`, `mega.py`), on the days the
-   listing shows for the others: a withdrawn product, or Zen Fixed and
+   listing shows for the others: a withdrawn product, Zen Fixed and
    Dynamic, which the listing left out in every region on 1 November 2026 while
-   Mega sold both and published their cards. A withdrawn product's last month
+   Mega sold both and published their cards, or Off-peak Impact since January 2027. A withdrawn product's last month
    has no next card of its own to state its index, so Off-peak Flex's October
    2026 settles on the one Smart Flex's November card states
    (`_SETTLES_WITHDRAWN`, `mega.py`): the November cards of all three Flex

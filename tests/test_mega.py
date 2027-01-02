@@ -4596,6 +4596,18 @@ async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
     assert parsed.call_args.args[1:] == ("17", "flanders", _CDN + newest)
 
 
+async def test_off_peak_impact_is_asked_for_by_name() -> None:
+    """Off the listing since January 2027 while Mega's site sells it: its past
+    months had no name to be asked for under."""
+    contract = mega_mod._CONTRACTS_BY_ID["mega_offpeak_impact_var"]
+    assert contract.withdrawn is None
+    with patch.object(mega_mod, "fetch_text", AsyncMock(return_value="<html>")):
+        urls = await mega_mod._archive_pdf_urls(
+            MagicMock(), contract, "WL", date(2026, 11, 1)
+        )
+    assert urls == [f"{_CDN}B2C-WL-112026-Offpeak-Impact-Var.pdf"]
+
+
 def _quietly(read: Callable[[str], object]) -> Callable[[str], None]:
     """``read``, whatever it makes of the text: these cards print nothing."""
 
