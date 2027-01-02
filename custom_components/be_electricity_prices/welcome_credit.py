@@ -39,8 +39,8 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from .const import MAX_QUOTED_WELCOME_WAIT_MONTHS, WELCOME_CREDIT_ANNIVERSARY
-from .pricing import static_energy_eur_per_kwh
-from .providers.base import LoyaltyDiscount, SupplierSnapshot
+from .pricing import renewables_eur_per_kwh, static_energy_eur_per_kwh
+from .providers.base import LoyaltyDiscount, SupplierSnapshot, TaxOverlay
 
 # The first subscription year, counted as a flat 365 days from the start date
 # so the span and the daily rate agree: a full year then accrues exactly the
@@ -325,6 +325,13 @@ async def lump_held_to_first_year(
         welcome_credit_cap_eur=year if ceiling is None else min(ceiling, year),
         welcome_credit_lump_capped=False,
     )
+
+
+def billed_renewables_eur_per_kwh(taxes: TaxOverlay, region: str) -> float:
+    """The green contribution as the bill charges it, EUR/kWh, with the VAT
+    that ``pricing._finalize_breakdown`` adds on a card priced without it: the
+    energy and the standing charge a credit's cap counts beside it carry it."""
+    return renewables_eur_per_kwh(taxes, region) * (1.0 + taxes.vat_rate)
 
 
 def grants_a_welcome_credit(snapshot: SupplierSnapshot) -> bool:

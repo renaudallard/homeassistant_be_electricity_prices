@@ -77,7 +77,7 @@ from .injection import (
 )
 from .meter_daily import _resolve_daily_kwh
 from .month_registers import walking_registers
-from .pricing import MeterType, renewables_eur_per_kwh, static_breakdown
+from .pricing import MeterType, static_breakdown
 from .providers._rates import (
     DynamicRates,
     ImpactRates,
@@ -107,6 +107,7 @@ from .welcome_credit import (
     CreditTally,
     FirstYearVolume,
     _welcome_credit_eur,
+    billed_renewables_eur_per_kwh,
     first_year_net_kwh,
     grants_a_welcome_credit,
     lump_held_to_first_year,
@@ -574,7 +575,7 @@ async def _compute_current_year_cost(
                 + stats.get(
                     "green_component_ytd_eur",
                     stats.get("consumption_ytd_kwh", 0.0)
-                    * renewables_eur_per_kwh(snapshot.taxes, region),
+                    * billed_renewables_eur_per_kwh(snapshot.taxes, region),
                 )
             )
             # And kept, for the cap a lump paid at the anniversary is held to
@@ -758,7 +759,7 @@ async def _compute_current_year_cost(
         energy_component += day_component
         share = tally.loyalty_share(day, snap_d)
         tally.add(day, day_component, total_cons, share)
-        day_green = total_cons * renewables_eur_per_kwh(snap_d.taxes, region)
+        day_green = total_cons * billed_renewables_eur_per_kwh(snap_d.taxes, region)
         green_component += day_green
         day_all_in = (
             d_cons * peak_bd.all_in + n_cons * offpeak_bd.all_in

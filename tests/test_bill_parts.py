@@ -150,13 +150,10 @@ async def _bill(
 
 def _network_and_taxes(card: SupplierSnapshot) -> float:
     """What a kWh pays in Flanders beside the energy and the green
-    contribution, off the card's own rows. That contribution is named without
-    VAT, so on a card priced without it its VAT is counted here."""
+    contribution, off the card's own rows."""
     dso, taxes = card.dsos[_DSO], card.taxes
-    vat = 1.0 + taxes.vat_rate
     levies = taxes.federal_excise + taxes.energy_contribution
-    own = (dso.distribution_single + dso.transport + levies) * vat
-    return own + taxes.flanders_renewables * (vat - 1.0)
+    return (dso.distribution_single + dso.transport + levies) * (1.0 + taxes.vat_rate)
 
 
 @pytest.mark.parametrize("regime", ["injection", "none"])
@@ -189,6 +186,11 @@ async def test_the_parts_of_the_bill_add_up_to_it(
         48 * _DRAWN * _network_and_taxes(snap)
     )
     assert parts["network_taxes_ytd_eur"] > 1.0
+    # With the VAT of a card priced without it, like the parts beside it.
+    assert parts["green_component_ytd_eur"] == pytest.approx(
+        48 * _DRAWN * snap.taxes.flanders_renewables * (1.0 + snap.taxes.vat_rate)
+    )
+    assert parts["green_component_ytd_eur"] > 0.1
     assert cost == pytest.approx(
         parts["energy_component_ytd_eur"]
         + parts["green_component_ytd_eur"]

@@ -1195,7 +1195,8 @@ data-management charge or the Brussels OSP fee that sit beside the standing char
 `_annual_static_fees`, which is why `_ytd_static_fees` reports the supplier's share
 separately; and not the all-in figure the walks bill, which carries the network and tax
 legs and is net of the feed-in credit, which is why both walks keep the supplier's energy
-component beside it (`energy_component_ytd_eur`). Measured against the all-in figure the
+component beside it (`energy_component_ytd_eur`). All three count with the VAT the bill
+charges on them. Measured against the all-in figure the
 cap let a 365 kWh/year connection through at 42,61 EUR over a quarter where the card
 grants 26,28, and capped a site exporting more than it used below its own energiekost.
 It binds only on a very small connection: around 1.100 kWh a year against a 200 EUR

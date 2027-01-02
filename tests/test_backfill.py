@@ -3525,6 +3525,7 @@ async def test_backfill_if_missing_skips_when_there_is_no_snapshot(
         "typed_percentage",
         "capped_lump",
         "metered_year",
+        "capped_with_vat",
     ],
 )
 async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
@@ -3550,7 +3551,10 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
     year's own charges on both sides rather than to a stretch of the window.
 
     And a per-kWh half paid once the first contract year has closed, on what
-    that year metered on both sides rather than on an estimate of a year."""
+    that year metered on both sides rather than on an estimate of a year.
+
+    And one held to what the days charged on a card priced without VAT, whose
+    green contribution counts with its VAT on both sides."""
     from dataclasses import replace
 
     from custom_components.be_electricity_prices import (
@@ -3599,6 +3603,18 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
             welcome_credit_lump_capped=True,
         )
         if lump
+        else make_snapshot(
+            energy=energy,
+            welcome_credit_eur=5000.0,
+            welcome_credit_lump_capped=True,
+            taxes=TaxOverlay(
+                federal_excise=0.05,
+                energy_contribution=0.002,
+                wallonia_renewables=0.03,
+                vat_rate=0.21,
+            ),
+        )
+        if credit == "capped_with_vat"
         else make_snapshot(energy=energy, welcome_credit_eur=200.0)
     )
     # A dearer card from March, the month the percentage contract starts in.
@@ -3763,6 +3779,12 @@ async def test_cost_backfill_meets_the_live_walk_with_a_welcome_credit(
         # the window's 9,6.
         drawn = 334 * 5.0 + 31 * 9.6
         assert stats["welcome_credit_eur"] == pytest.approx(0.03 * drawn)
+    elif credit == "capped_with_vat":
+        # What 0,4 kWh in each of the 2.159 hours pays for the energy and the
+        # green contribution, both with VAT, and 90 days of the fee.
+        rate, fee = (0.20, 60.0) if isinstance(energy, FixedRates) else (0.08, 48.0)
+        charged = 2159 * 0.4 * (rate + 0.03) * 1.21 + fee * 90 / 365
+        assert stats["welcome_credit_eur"] == pytest.approx(charged)
     else:
         expected = 0.0106 * 3000.0 if bonus else 200.0 * 90 / 365
         assert stats["welcome_credit_eur"] == pytest.approx(expected)

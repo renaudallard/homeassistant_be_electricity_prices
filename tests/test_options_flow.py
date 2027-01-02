@@ -10476,6 +10476,51 @@ def test_the_annual_credit_nets_the_export_only_where_the_meter_nets() -> None:
     )
 
 
+def test_the_annual_credit_s_cap_counts_the_green_contribution_with_vat() -> None:
+    """On a card priced without VAT the cap took the energy with its VAT and
+    the green contribution without."""
+    from datetime import date, datetime
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.be_electricity_prices.compare_quote import (
+        _annual_welcome_credit,
+    )
+    from custom_components.be_electricity_prices.providers._rates import FixedRates
+    from custom_components.be_electricity_prices.providers.base import TaxOverlay
+    from tests import make_snapshot
+
+    snap = make_snapshot(
+        energy=FixedRates(single=0.10, yearly_fixed_fee=60.0),
+        taxes=TaxOverlay(
+            federal_excise=0.0,
+            energy_contribution=0.0,
+            wallonia_renewables=0.03,
+            vat_rate=0.21,
+        ),
+        welcome_credit_eur=5000.0,
+        welcome_credit_lump_capped=True,
+    )
+    credited = _annual_welcome_credit(
+        snap,
+        snap,
+        date(2026, 9, 15),
+        datetime(2026, 9, 15, 12, tzinfo=dt_util.DEFAULT_TIME_ZONE),
+        "ores",
+        "wallonia",
+        None,
+        "mono",
+        "bi_horaire",
+        None,
+        1000.0,
+        0.0,
+        regime="none",
+    )
+    # The quoted year runs over 366 days, of which a credit takes 365.
+    charged = 1000.0 * (0.10 + 0.03) * 1.21 + 60.0
+    assert credited == pytest.approx(charged * 365 / 366)
+
+
 def test_the_annual_credit_carries_the_feed_in_bonus_for_a_seller_only() -> None:
     """Mega's first-year bonus on the feed-in ("bonus de 1,06 c EUR/kWh ...
     pour votre injection") multiplies the year's export where it is sold. The

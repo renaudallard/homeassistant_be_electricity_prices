@@ -77,7 +77,6 @@ from .pricing import (
     MeterType,
     compute_breakdown,
     compute_network_and_taxes,
-    renewables_eur_per_kwh,
 )
 from .providers._rates import InjectionRates
 from .providers.base import SupplierExtractor, SupplierSnapshot
@@ -96,7 +95,7 @@ from .spot_stats import (
     _spp_injection_spot,
 )
 from .synergrid import RlpWeights, SppWeights
-from .welcome_credit import CreditTally
+from .welcome_credit import CreditTally, billed_renewables_eur_per_kwh
 from .ytd_legs import _dso_prosumer_day, metered_span
 
 _LOGGER = logging.getLogger(__name__)
@@ -463,7 +462,7 @@ async def _ytd_hourly_energy(
         # On the HOUR's own card, the way the backfill accumulates it: the
         # green levy belongs to the delivery month, and a welcome credit is
         # capped against what the window was actually charged.
-        green = kwh_cons * renewables_eur_per_kwh(snap_h.taxes, region)
+        green = kwh_cons * billed_renewables_eur_per_kwh(snap_h.taxes, region)
         green_component += green
         network_taxes += kwh_cons * (bd.network + bd.taxes) - green
         if regime == SOLAR_REGIME_COMPENSATION:

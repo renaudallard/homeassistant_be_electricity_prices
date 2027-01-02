@@ -89,12 +89,13 @@ from .meter_daily import (
     MeasuredKwh,
     _measured_kwh,
 )
-from .pricing import renewables_eur_per_kwh, yearly_fixed_fee_for_meter
+from .pricing import yearly_fixed_fee_for_meter
 from .signing_month import _signed_in, credited_from, loyal_since
 from .snapshot_resolve import analog_meter
 from .welcome_credit import (
     FirstYearVolume,
     _year_ahead_welcome_credit,
+    billed_renewables_eur_per_kwh,
     first_year_net_kwh,
     grants_a_welcome_credit,
     loyalty_share_ahead,
@@ -421,7 +422,7 @@ def _annual_welcome_credit(
     eligible = (
         consumption_kwh * energy_per_kwh
         + float(yearly_fixed_fee_for_meter(snapshot.energy, meter) or 0.0)
-        + consumption_kwh * renewables_eur_per_kwh(snapshot.taxes, region)
+        + consumption_kwh * billed_renewables_eur_per_kwh(snapshot.taxes, region)
     )
     return _year_ahead_welcome_credit(
         credited,

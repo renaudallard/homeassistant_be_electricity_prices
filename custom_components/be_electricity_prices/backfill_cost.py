@@ -85,7 +85,6 @@ from .pricing import (
     MeterType,
     compute_breakdown,
     compute_network_and_taxes,
-    renewables_eur_per_kwh,
     yearly_fixed_fee_for_meter,
 )
 from .providers import get as get_extractor
@@ -111,6 +110,7 @@ from .synergrid import SppWeights
 from .welcome_credit import (
     CreditTally,
     _welcome_credit_eur,
+    billed_renewables_eur_per_kwh,
     first_year_net_kwh,
     lump_held_to_first_year,
     window_energy_rate,
@@ -807,7 +807,7 @@ async def _accrue_cost(
             # An unpriced hour has a zero energy component, as in the live
             # walk: nothing was charged, so nothing can be credited against.
             running_energy_component += cons * bd.energy
-            running_green += cons * renewables_eur_per_kwh(snap_h.taxes, region)
+            running_green += cons * billed_renewables_eur_per_kwh(snap_h.taxes, region)
             running_consumption_kwh += cons
             running_net_kwh += cons - inj
             share = tally.loyalty_share(local.date(), snap_h)
