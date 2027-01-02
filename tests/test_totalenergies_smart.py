@@ -330,9 +330,8 @@ async def test_a_fixed_contract_keeps_the_bands_it_was_signed_at(
 async def test_a_closed_month_settles_on_the_next_card_s_index(
     monkeypatch: pytest.MonkeyPatch, freezer: Any
 ) -> None:
-    """January's cards print December's index. There are none yet: these are
-    December's titled for January, so December settles at the 237,8 they are
-    printed at, on its own formulas."""
+    """These are December's cards titled for January, so December settles at
+    the 237,8 they are printed at, on its own formulas."""
     freezer.move_to("2027-01-20 12:00:00+01:00")
     _totalenergies_range._RANGE_HEARD.clear()
     names = {
@@ -367,6 +366,38 @@ async def test_a_closed_month_settles_on_the_next_card_s_index(
     assert energy.index_realised == pytest.approx(0.2378, abs=0.0001)
     assert energy.peak == pytest.approx(card.energy.peak, abs=0.0001)
     _totalenergies_range._RANGE_HEARD.clear()
+
+
+def test_a_card_of_january_2027_is_on_the_plain_mean() -> None:
+    """Served under myComfort Fixe's Dutch address in Flanders, which refuses
+    it. Its formulas name BELPEXM, and its rates are at 183,4 EUR/MWh."""
+    name = "mycomfort_smart_v_2027-01_nl"
+    with pytest.raises(ExtractorError, match="the card is not"):
+        _parse("totalenergies_mycomfort_fixed", name, "flanders")
+    energy = _parse(_SMART, name, "flanders").energy
+    assert isinstance(energy, TimeOfUseRates)
+    assert energy.month_indexed and not energy.rlp_indexed
+    assert [
+        energy.formula_factor_peak,
+        energy.formula_factor_transition,
+        energy.formula_factor_offpeak,
+    ] == pytest.approx([f * 1.06 * 10 for f in (0.1317, 0.1151, 0.0936)])
+    assert monthly_index(_text(name)) == pytest.approx(0.1834, abs=0.0001)
+
+
+@pytest.mark.parametrize("bands", [1, 3])
+def test_the_weighted_index_is_read_with_a_hyphen(bands: int) -> None:
+    text = _text("mycomfort_smart_v_2027-01_nl").replace("BELPEXM", "BELPEXM_RLP")
+    card = totalenergies.parse_snapshot(_SMART, text, "flanders")
+    text = text.replace("BELPEXM_RLP", "BELPEXM-RLP", bands)
+    assert totalenergies.parse_snapshot(_SMART, text, "flanders").energy == card.energy
+    assert getattr(card.energy, "rlp_indexed", False)
+
+
+def test_bands_on_two_indices_are_refused() -> None:
+    text = _text("mycomfort_smart_v_2027-01_nl").replace("BELPEXM", "BELPEXM_RLP", 1)
+    with pytest.raises(ExtractorError, match="Smart formula not found"):
+        totalenergies.parse_snapshot(_SMART, text, "flanders")
 
 
 @pytest.mark.parametrize("snap", [_flemish, _walloon_fixed])

@@ -113,7 +113,7 @@ class Contract:
     # DATS 24 Groen Variabel, Engie's EPEXDAM cards, Luminus MaxxFlex,
     # SmartFlex and BasicFlex, OCTA+ Smart Variable / Flux / Eco Flux / Boost
     # Flex / Boost Flex Plus / Eco Boost Flex / Basic Online, Eneco Flex and Flex One,
-    # TotalEnergies's five BELPEXM_RLP variable cards, and every Mega Flex plus
+    # TotalEnergies's variable cards, and every Mega Flex plus
     # Off-peak Impact, whose cards name the settled month outright ("pour le
     # mois de <MONTH>"). Bolt's variable cards are the same on the delivery
     # quarter. The re-price needs ENTSO-E spots the kind never collects a key

@@ -2546,11 +2546,11 @@ async def _walk_totalenergies(
 # How far, in EUR/MWh, a variable card's indicative figures may solve from the
 # index the rest of the range solves to. Every TotalEnergies variable card
 # prints its "A titre indicatif" block at the same index, last month's
-# BELPEX_M_RLP, and in October 2026 each card's columns solved to within 1,3
-# of each other and every card to within 1,7 of the rest of the range. The
-# Electricité Variable card in Brussels of 1 October printed myComfort's block
-# to the cent under its own bases, 0,51 c/kWh higher, and solved about 5
-# below until TotalEnergies reprinted it.
+# BELPEX_M_RLP, or BELPEX_M from January 2027, and in October 2026 each card's
+# columns solved to within 1,3 of each other and every card to within 1,7 of
+# the rest of the range. The Electricité Variable card in Brussels of 1 October
+# printed myComfort's block to the cent under its own bases, 0,51 c/kWh higher,
+# and solved about 5 below until TotalEnergies reprinted it.
 _INDICATIVE_INDEX_SPREAD = 2.5
 _INDICATIVE_COLUMNS = (
     ("current", "formula_factor", "formula_base"),

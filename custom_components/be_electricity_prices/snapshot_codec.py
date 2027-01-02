@@ -526,7 +526,9 @@ _LOGGER = logging.getLogger(__name__)
 # Flex ones carry their monthly formula.
 # v111: Mega's cards of January 2027 carry the feed-in price of the card that
 # goes with them.
-_SNAPSHOT_SCHEMA_VERSION = 111
+# v112: TotalEnergies' professional variable cards of January 2027 carry their
+# month formula: a stored one billed the printed price for the whole month.
+_SNAPSHOT_SCHEMA_VERSION = 112
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is

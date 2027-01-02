@@ -196,7 +196,7 @@ def _read_energy(
     pairs = _consumption_month_formula(text) if kind == "variable" else None
     if kind == "variable":
         # A formula in another unit is read as one the card does not print.
-        at = text.find("BELPEXM_RLP")
+        at = formula_index_at(text)
         refused = None if pairs is None else unit_refused(text, (at, at))
         if refused is not None:
             pairs = None
@@ -279,9 +279,10 @@ def _read_energy(
     return _with_month_formula(rates, pairs, text)
 
 
-# The variable cards index on BELPEXM_RLP over the DELIVERY month and print,
-# beside the formula, "les prix mensuels calcules sur base de la derniere
-# valeur connue du BELPEX_M_RLP (du mois precedent)". So the printed row is an
+# The variable cards index on BELPEXM_RLP, or on the plain BELPEXM from January
+# 2027, over the DELIVERY month and print, beside the formula, "les prix
+# mensuels calcules sur base de la derniere valeur connue du BELPEX_M_RLP (du
+# mois precedent)". So the printed row is an
 # indicative at LAST month's index, the same shape Cociter, Engie and Mega
 # print, and billing it bills a month behind.
 #
@@ -315,9 +316,46 @@ _DOT_DECIMAL_RE = re.compile(r"(?<!\d)(\d+\.\d+)(\s*\*)?")
 _MONTH_FORMULA_NUMBER_RE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)(\s*\*)?")
 
 
+# The plain index or the weighted one, spelt "BELPEXM-RLP" in a column of the
+# October 2026 myComfort card in Wallonia, and either as a formula goes on.
+INDEX_NAME = r"BELPEXM(?:(?:[-_]|\s+)?RLP)?"
+_WEIGHTED_RE = re.compile(r"BELPEXM(?:[-_]|\s+)?RLP")
+_FORMULA_INDEX_RE = re.compile(
+    rf"({INDEX_NAME})(?=(?:\s*[{SIGN_CHARS}]\s*|\s+)(?:\d|Formule|Tarie?f)|\s*$)"
+)
+
+
+def formula_index_at(text: str) -> int:
+    """Where a variable card first names the index of its consumption formula,
+    or -1 where it names none.
+
+    That index is BELPEXM_RLP up to December 2026 and the plain BELPEXM from
+    January 2027. The cards up to September 2026 print the feed-in formula on
+    BELPEXM too, under an "Injection" heading, so the plain name counts only
+    where the card has not spoken of the feed-in yet.
+    """
+    weighted = _WEIGHTED_RE.search(text)
+    if weighted is not None:
+        return weighted.start()
+    at = text.find("BELPEXM")
+    return -1 if "injecti" in text[: max(at, 0)].lower() else at
+
+
+def rlp_weighted(text: str) -> bool:
+    """Whether the card's consumption formula is on the load profile weighted
+    index rather than on the month's plain mean.
+
+    The formula says so, not the text around it: the professional cards of
+    January 2027 still describe a BELPEX_M_RLP under formulas on BELPEXM, and
+    print their rates at December's plain mean, 183,4 EUR/MWh, not at 187,4.
+    """
+    at = formula_index_at(text)
+    return at >= 0 and _WEIGHTED_RE.match(text, at) is not None
+
+
 def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
-    """The ``factor * BELPEXM_RLP + base`` pairs the card prints, in column
-    order, or ``None`` for a layout this cannot read.
+    """The ``factor * index + base`` pairs the card prints, in column order,
+    or ``None`` for a layout this cannot read.
 
     Two layouts. The four meter columns of a standard variable card print
     four pairs, verified on the September 2026 cards by inverting each
@@ -328,11 +366,11 @@ def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
     inverts to the same 135,07 EUR/MWh the four sibling cards do for the same
     month.
 
-    Any other count is refused rather than guessed at: a layout that moved,
-    or a four-column card of which one column was read, and billing a
-    mispaired coefficient is worse than billing the printed row.
+    Any other count, or columns on two indices or on an unknown one, is
+    refused rather than guessed at: billing a mispaired coefficient is worse
+    than billing the printed row.
     """
-    index = text.find("BELPEXM_RLP")
+    index = formula_index_at(text)
     if index < 0:
         return None
     line_start = text.rfind("\n", 0, index) + 1
@@ -344,6 +382,9 @@ def _consumption_month_formula(text: str) -> list[tuple[float, float]] | None:
     line_end = text.find("\n", after + 1) if after >= 0 else -1
     end = line_end if line_end >= 0 else None
     block = re.sub(r"\s+", " ", text[previous_start:end])
+    names = _FORMULA_INDEX_RE.findall(block)
+    if len(names) != block.count("BELPEX") or len({"RLP" in n for n in names}) != 1:
+        return None
     pairs = _month_formula_pairs(
         [(float(n), bool(star)) for n, star in _DOT_DECIMAL_RE.findall(block)]
     )
@@ -415,8 +456,8 @@ def _with_month_formula(
     # which is what says both the scale and the VAT reading are right.
     vat = _vat_multiplier(text)
     # BELPEXM_RLP is the day-ahead weighted by the residual load profile,
-    # which the injection leg's plain BELPEXM is not: the guard on
-    # _MONTH_FORMULA_RE exists to keep the two apart.
+    # which the plain BELPEXM of the injection leg, and of the variable cards
+    # from January 2027, is not (``rlp_weighted``).
     #
     # The card defines the profile as "la moyenne arithmétique des profils
     # de consommations RLP ... de tous les gestionnaires de réseau", every
@@ -424,22 +465,23 @@ def _with_month_formula(
     # rates solve to, for eleven months from September 2025 to September
     # 2026, is that blend's to within 0,3 EUR/MWh on the hourly reading
     # resolved here, where the distinct blend is up to 2,2 low in summer.
+    weighted = rlp_weighted(text)
+    rates = replace(
+        rates,
+        month_indexed=True,
+        rlp_indexed=weighted,
+        rlp_blend="columns" if weighted else "distinct",
+    )
     if len(pairs) == 1:
         factor, base = pairs[0]
         return replace(
             rates,
-            month_indexed=True,
-            rlp_indexed=True,
-            rlp_blend="columns",
             formula_factor=factor * vat * 10.0,
             formula_base=base * vat / 100.0,
         )
     (fm, bm), (fp, bp), (fo, bo), (fn, bn) = pairs
     return replace(
         rates,
-        month_indexed=True,
-        rlp_indexed=True,
-        rlp_blend="columns",
         formula_factor=fm * vat * 10.0,
         formula_base=bm * vat / 100.0,
         formula_factor_peak=fp * vat * 10.0,
@@ -658,7 +700,7 @@ def _priced_on_formula(
     """Whether every one of ``rates`` is the card's formula at an index.
 
     ``rates`` are EUR/kWh as printed, VAT included; ``pairs`` are the
-    ``factor * BELPEXM_RLP + base`` the card prints beside them, HTVA, in
+    ``factor * index + base`` the card prints beside them, HTVA, in
     the same column order (one pair for Impact). Solving each rate for the
     index must give a positive one: a figure at or below its formula's base
     is no price at any index.
@@ -723,7 +765,8 @@ def _realized_monthly_injection(text: str) -> float | None:
 # BELPEXM(?!_) is the guard that matters. The CONSUMPTION formula on the same
 # page reads "0.1099 * BELPEXM_RLP + 2.03", a DIFFERENT, load-profile-weighted
 # index; without the lookahead the search returns that instead and credits
-# injection at roughly six times the right coefficient.
+# injection at roughly six times the right coefficient. The product cards of
+# January 2027 print theirs on BELPEXM, but no injection heading to read from.
 #
 # The heading's line is read up to the next heading on it, which ends at the
 # same line break, the factor from the start of its digits, and each slash

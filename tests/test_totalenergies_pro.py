@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
 from datetime import date
 from typing import Any
@@ -242,6 +243,68 @@ async def test_proessential_settles_with_the_rest_of_the_range(
     assert belpex is not None
     assert belpex == pytest.approx(0.08513, abs=1e-5)
     assert feed_in.current == pytest.approx(0.2132 * belpex - 0.00625)
+
+
+def test_a_variable_card_of_january_2027_is_on_the_plain_mean() -> None:
+    """Its formulas name BELPEXM while the text below still describes a
+    BELPEX_M_RLP. The printed rates tell which: they solve to 183,4 EUR/MWh,
+    December 2026's plain mean, where the weighted one is 187,4."""
+    energy = _card(
+        "totalenergies_pro_procomfort_w_2027-01.pdf",
+        "totalenergies_pro_procomfort",
+        "wallonia",
+    ).energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed and not energy.rlp_indexed
+    assert (energy.formula_factor, energy.formula_base) == pytest.approx(
+        (1.097, 0.0244)
+    )
+    assert energy.formula_factor is not None and energy.formula_base is not None
+    index = (energy.current - energy.formula_base) / energy.formula_factor
+    assert index == pytest.approx(0.1834, abs=0.0001)
+
+
+def test_a_variable_card_without_its_formula_is_refused() -> None:
+    """Accepted, it billed the printed price, last month's index, all month."""
+    text = fixture_text("totalenergies_pro_procomfort_w_2027-01.pdf", layout=True)
+    assert text.count("BELPEXM") == 4
+    with pytest.raises(ExtractorError):
+        parse_snapshot(
+            "totalenergies_pro_procomfort",
+            text.replace("BELPEXM", "BELPEXY"),
+            "wallonia",
+        )
+    bare = re.sub(r"(?m)^.*\* BELPEXM.*\n", "", text)
+    assert "BELPEXM" not in bare
+    with pytest.raises(ExtractorError, match="variable formula not found"):
+        parse_snapshot("totalenergies_pro_procomfort", bare, "wallonia")
+
+
+@pytest.mark.parametrize("columns", [1, 4])
+@pytest.mark.parametrize(
+    "spelt", ["BELPEXM-Q", "BELPEXM SPP", "BELPEXH", "BELPEXM_RLP"]
+)
+def test_a_professional_formula_on_another_index_is_not_read_as_the_plain_one(
+    spelt: str, columns: int
+) -> None:
+    text = fixture_text("totalenergies_pro_procomfort_w_2027-01.pdf", layout=True)
+    text = text.replace("BELPEXM", spelt, columns)
+    if spelt == "BELPEXM_RLP" and columns == 4:
+        energy = parse_snapshot("totalenergies_pro_procomfort", text, "wallonia").energy
+        assert isinstance(energy, VariableRates) and energy.rlp_indexed
+        return
+    with pytest.raises(ExtractorError):
+        parse_snapshot("totalenergies_pro_procomfort", text, "wallonia")
+
+
+def test_a_gas_card_under_an_electricity_name_is_refused() -> None:
+    """TotalEnergies served proEssential's gas card there in January 2027."""
+    with pytest.raises(ExtractorError, match="is not the wallonia electricity card"):
+        _card(
+            "totalenergies_pro_proessential_w_2027-01_gas.pdf",
+            "totalenergies_pro_proessential",
+            "wallonia",
+        )
 
 
 @pytest.mark.parametrize(

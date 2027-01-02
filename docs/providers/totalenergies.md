@@ -123,7 +123,7 @@ are withdrawn, see [Withdrawn and unsupported products](#withdrawn-and-unsupport
 | Contract id | Label | Kind | Slug | Regions | Notes |
 |---|---|---|---|---|---|
 | `totalenergies_electricite_fixe` | TotalEnergies Electricité Fixe | fixed | `ELECTRICITE-FIXE` | V/W/B | Constant EUR/kWh, optionally bi-hourly |
-| `totalenergies_electricite_variable` | TotalEnergies Electricité Variable | variable | `ELECTRICITE-VARIABLE` | V/W/B | Monthly-indexed (BELPEX_M_RLP) |
+| `totalenergies_electricite_variable` | TotalEnergies Electricité Variable | variable | `ELECTRICITE-VARIABLE` | V/W/B | Monthly-indexed (BELPEX_M_RLP, the plain BELPEX_M since January 2027) |
 | `totalenergies_impact` | TotalEnergies Impact | variable | `IMPACT` | Wallonia only | CWaPE 3-band; flat supplier energy, band split is DSO-side; withdrawn 2026-12-01 |
 | `totalenergies_mycomfort` | TotalEnergies myComfort | variable | `MYCOMFORT` | V/W/B | Monthly-indexed |
 | `totalenergies_mycomfort_fixed` | TotalEnergies myComfort Fixe | fixed | `MYCOMFORT-FIXED` | V/W/B | Fixed variant of myComfort |
@@ -201,7 +201,7 @@ leaves them out (`Contract.withdrawn`). On the TotalEnergies side:
   `_range_index` leaves a withdrawn product out of the live range.
 - `settle_month` settles the last month sold, which no card of the product's
   own follows, on myComfort's next cards (`_SETTLES_WITHDRAWN`): every
-  variable card of a month is printed at the same BELPEX_M_RLP and every
+  variable card of a month is printed at the same index and every
   feed-in card at the same Belpex_M, and myComfort is sold in every region.
   myDrive's and Impact's November 2026 settles at the indices myComfort's
   December cards print, on their own formulas: 237,8 EUR/MWh for the energy,
@@ -218,7 +218,7 @@ leaves them out (`Contract.withdrawn`). On the TotalEnergies side:
 myComfort Smart and myComfort Smart Fixe were uploaded on 14 December 2026 for all three
 regions, for households with a communicating digital meter. Their energy is priced in
 three bands, "Heures pleines", "Heures creuses" and "Heures super-creuses" (Piekuren,
-Daluren, Superdaluren), each on its own BELPEXM_RLP formula on Smart and at its own rate
+Daluren, Superdaluren), each on its own monthly formula on Smart and at its own rate
 for the term on Smart Fixe. The cards do not say which hours fall in which band; the
 [product page](https://totalenergies.be/fr/particuliers/electricite-et-gaz/mycomfort-smart),
 published later that month, does: 17:00-22:00, 07:00-11:00 with 22:00-01:00, and
@@ -541,7 +541,8 @@ under another unit (below) is refused as well, the heading being theirs too.
 
 A formula failing any of these is refused the way a missing one is: myDynamic's
 raise, a variable card's raises where its footnote states the green contribution
-and otherwise bills its printed rates (every professional card does the latter),
+and on every professional card, and otherwise bills its printed rates (the
+residential cards up to September 2026),
 and a monthly feed-in formula is dropped, the month's printed figure being credited
 as it stands.
 
@@ -635,7 +636,7 @@ its index term left out. The myComfort card in Brussels printed 7.01 under every
 meter where its exclusive-night base is 6.91, so no comparison of figures with
 bases catches every variant. `_priced_on_formula` (`_totalenergies_cards.py`) solves
 each billed figure for the index instead, VAT off and against its own column's
-`factor * BELPEXM_RLP + base`, and a figure counts as a price only when every
+`factor * index + base`, and a figure counts as a price only when every
 column solves to at least 1 EUR/MWh: the broken blocks solve to between -4 and
 -2. A card that fails it has its row billed instead, the Vlaamse Nutsregulator
 estimate the table has always carried, and the row has to pass the same test or
@@ -713,6 +714,24 @@ that the rates above it are computed on the *previous* month's index. The pairs
 are read by `_consumption_month_formula` and attached by `_with_month_formula`
 (`_totalenergies_cards.py`), which sets `month_indexed` and `rlp_indexed`, so the
 delivery month's own mean re-prices the leg instead of the card's stale row.
+
+From January 2027 the formulas are on the plain `BELPEXM`, "la moyenne
+arithmétique de tous les prix Epex Spot DA par quart d'heure du mois de
+fourniture", and the leg is month-indexed without `rlp_indexed`
+(`rlp_weighted`). The professional cards still describe a BELPEX_M_RLP below
+formulas on `BELPEXM`; the formula is what is read, and the printed rates bear
+it out: every January card, professional, residential and Smart, solves to
+183,3 to 183,5 EUR/MWh, where December's plain mean is 183,41 and its
+weighted one 187,4. The cards up to September 2026 print the feed-in formula on
+`BELPEXM` under an "Injection" heading, so the plain name counts as the
+consumption's only above any mention of the feed-in (`formula_index_at`). The
+columns have to name one index between them, and one of these two:
+`BELPEXM-RLP`, as one column of the October 2026 myComfort card in Wallonia
+spells it, is the weighted one, and any other name or a mix is a formula not
+read. A professional card whose formula is not read is refused, as a residential
+one stating its green contribution is: billed as printed it would stay at the
+month before's index.
+
 A factor is a figure followed by `*` and every other figure a base, wherever the
 index token lands. proEssential's cards of October 2025 to May 2026 print an
 exclusive-night base below one (`0.1012 * BELPEXM_RLP + 0.98` in March 2026), and
@@ -786,6 +805,16 @@ keyed on the month of the copy read, the live cards apart), the
 card a settlement reads for itself included: the contracts and regions settling in
 one refresh read each card once, the cards already heard asked first, and a month
 still provisional the next day reads them afresh.
+A next card printed at the other index settles no energy: December 2026 is on
+BELPEXM_RLP and January's cards print December's plain mean. Its feed-in, on the
+plain mean all along, settles. The energy stays provisional and is asked again
+each day, the next card and its feed-in card alone being read. An entry with a
+day-ahead source bills its own weighted mean, which January's index would put
+0,45 c/kWh short. One without bills the rate its card printed, at November's
+index: 29,61 c/kWh on myComfort in Flanders, where December's own gives 23,89.
+TotalEnergies publishes BELPEX_M_RLP month by month in a PDF linked from its
+"Historique de la Valeur des Indices" page, two to three months late, which is
+not read.
 Only a rate read off a card's "prix mensuels" block is an index
 (`monthly_rates_printed`, `_totalenergies_cards.py`): where the block is not read
 the parser bills the table row, the regulator's annual estimate, which on the
@@ -1049,6 +1078,11 @@ The tests exercise six real April 2026 fixture PDFs and the other cards listed b
 | `totalenergies_injection_mydynamic_v_2026-10_nl.pdf` | myDynamic feed-in card, Flanders, October 2026, Dutch edition |
 | `totalenergies_pro_procomfort_v_2026-11.pdf` | proComfort, Flanders, November 2026 (`tests/test_totalenergies_pro.py`) |
 | `totalenergies_pro_procomfort_v_2026-11_nl.pdf` | its Dutch edition, read to the same figures |
+| `totalenergies_mycomfort_v_2027-01.pdf` | myComfort, Flanders, January 2027 (formulas on the plain `BELPEXM`) |
+| `totalenergies_mycomfort_b_2027-01_nl.pdf` | myComfort, Brussels, January 2027, Dutch |
+| `totalenergies_mycomfort_smart_v_2027-01_nl.pdf` | myComfort Smart, Flanders, January 2027, Dutch, as served under myComfort Fixe's address |
+| `totalenergies_pro_procomfort_w_2027-01.pdf` | proComfort, Wallonia, January 2027 (formulas on `BELPEXM`, text still naming BELPEX_M_RLP) |
+| `totalenergies_pro_proessential_w_2027-01_gas.pdf` | proEssential's gas card, as served under the electricity address (refused) |
 | `totalenergies_pro_procomfort_w_2026-11.pdf` | proComfort, Wallonia (contribution 3,02, connection fee) |
 | `totalenergies_pro_procomfort_b_2026-11_nl.pdf` | proComfort, Brussels, Dutch (Sibelga row with capacity terms, excise columns) |
 | `totalenergies_pro_procomfort_fixed_b_2026-11.pdf` | proComfort Fixe, Brussels (fee first on the row) |

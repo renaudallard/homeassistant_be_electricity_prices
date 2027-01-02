@@ -66,6 +66,7 @@ from ._parse import (
 )
 from ._rates import EnergyRates, TariffKind, fixed_or_variable_rates
 from ._totalenergies_cards import (
+    INDEX_NAME,
     _extract_connection_fee,
     _extract_energy,
     _extract_injection,
@@ -91,7 +92,7 @@ from .base import (
 # the Dutch "Verbruik     **".
 _SUPPLIER_HEAD_RE = re.compile(r"(?m)^[ \t]*(?:Consommation|Verbruik)[ \t*]*$")
 _ROW_FORMULA_RE = re.compile(
-    rf"(?<![\d.])\d+(?:\.\d+)?[ \t]*\*[ \t]*BELPEXM_RLP[ \t]*[{SIGN_CHARS}][ \t]*\d+(?:\.\d+)?"
+    rf"(?<![\d.])\d+(?:\.\d+)?[ \t]*\*[ \t]*{INDEX_NAME}[ \t]*[{SIGN_CHARS}][ \t]*\d+(?:\.\d+)?"
 )
 _FIGURES_RE = re.compile(r"\d+,\d+(?:[ \t]+\d+,\d+)*")
 # Four meter rates, the yearly fee and the green energy contribution.
@@ -160,6 +161,11 @@ def pro_energy(text: str, kind: TariffKind) -> tuple[EnergyRates, float]:
         )
     else:
         energy = _extract_energy(text, kind, yearly_fee=fee)
+        if not getattr(energy, "month_indexed", False):
+            # Billed as printed it would stay at last month's index.
+            raise ExtractorError(
+                "TotalEnergies: the professional variable formula not found"
+            )
     return energy, renewables / 100.0
 
 

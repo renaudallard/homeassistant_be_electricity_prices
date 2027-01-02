@@ -2094,7 +2094,7 @@ the script through a fake `gh`.
 | bit 1 (rc 2/3/6/7) | Open or update figure-jumps issue | `live-check-jumps` | `[live-check] a card's figure moved far from its month before` |
 
 A TotalEnergies variable card's "A titre indicatif" block, which a keyless entry bills as
-printed, is held to the card's own formula at the index it names, last month's BELPEX_M_RLP. That
+printed, is held to the card's own formula at the index it names, last month's. That
 index is one number for the whole range, so each card's figures, solved through its own formula,
 must land within `_INDICATIVE_INDEX_SPREAD` (2,5 EUR/MWh) of the median of the other variable
 cards titled for the same month (`_expect_indicatives_at_the_range_index`). In October 2026 every

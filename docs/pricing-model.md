@@ -562,8 +562,9 @@ serve an older issue of a card than the one held. Luminus's next card names
 it ("Belpex = 156,41 EUR/MWh (valeur de l'indice de septembre 2026)"), and
 replacing the card instead would lose the new-customer campaign the archive
 strips. TotalEnergies names neither index, so its next card's printed rates are
-solved through their own formulas for the BELPEXM_RLP and Belpex_M they were
-printed at; that card is the live one while its month runs and the copy
+solved through their own formulas for the index and the Belpex_M they were
+printed at, where that index is the closed month's own (December 2026 is not
+settled on January's); that card is the live one while its month runs and the copy
 TotalEnergies keeps beside it after, so a month the daily card archive run
 did not settle while it was served still settles, but for December 2025,
 whose next card was issued again at January's own index (`_REISSUED`). Until the

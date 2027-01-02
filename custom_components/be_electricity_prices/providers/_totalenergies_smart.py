@@ -46,10 +46,12 @@ from ._totalenergies_cards import (
     _INDEX_FIT,
     _MIN_INDEX,
     _MONTHLY_BLOCK_RE,
+    INDEX_NAME,
     _extract_yearly_fee,
     _vat_multiplier,
     in_french,
     is_dutch_card,
+    rlp_weighted,
 )
 from ._totalenergies_formulas import unit_refused
 from ._totalenergies_overlays import check_energy_headings, consumption_row
@@ -64,7 +66,7 @@ _HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 _FORMULA_RE = re.compile(
-    r"(?<![\d.,])(\d+[.,]\d+)\s*\*\s*BELPEXM_RLP\s*\+\s*(\d+(?:[.,]\d+)?)(?![\d.,])"
+    rf"(?<![\d.,])(\d+[.,]\d+)\s*\*\s*({INDEX_NAME})\s*\+\s*(\d+(?:[.,]\d+)?)(?![\d.,])"
 )
 # The monthly block's rows, "Heures pleines : 38,18 € cent/kWh". ``in_french``
 # has put the Dutch card's first two in French.
@@ -79,14 +81,16 @@ _MONTHLY_RES = tuple(
 
 
 def _formulas(text: str) -> list[tuple[float, float]] | None:
-    """The three ``factor * BELPEXM_RLP + base`` pairs, HTVA, or ``None``."""
+    """The three ``factor * index + base`` pairs, HTVA, or ``None``."""
     found = list(_FORMULA_RE.finditer(text))
-    if len(found) != _BANDS or text.count("BELPEXM_RLP") != _BANDS:
+    if len(found) != _BANDS or text.count("BELPEXM") != _BANDS:
+        return None
+    if len({"RLP" in m.group(2) for m in found}) != 1:
         return None
     at = found[0].start(), found[0].start()
     if (refused := unit_refused(text, at)) is not None:
         raise ExtractorError(f"TotalEnergies: Smart {refused}")
-    return [(to_float(m.group(1)), to_float(m.group(2))) for m in found]
+    return [(to_float(m.group(1)), to_float(m.group(3))) for m in found]
 
 
 def _solved(rates: list[float], pairs: list[tuple[float, float]], vat: float) -> float:
@@ -119,7 +123,7 @@ def _monthly_rates(text: str) -> list[float] | None:
 
 
 def monthly_index(text: str) -> float | None:
-    """The BELPEXM_RLP, in EUR/kWh, a Smart card's monthly block is printed at,
+    """The index, in EUR/kWh, a Smart card's monthly block is printed at,
     or ``None`` for a card without one."""
     if is_dutch_card(text):
         text = in_french(text)
@@ -170,7 +174,8 @@ def extract_smart_energy(text: str, *, fixed: bool) -> TimeOfUseRates:
     assert pairs is not None
     (fp, bp), (ft, bt), (fo, bo) = pairs
     # c€/kWh HTVA on an index in EUR/MWh, as the range's other cards print it
-    # (``_with_month_formula``), on the profile their definition names.
+    # (``_with_month_formula``), on the index they name.
+    weighted = rlp_weighted(text)
     return TimeOfUseRates(
         peak=peak,
         transition=transition,
@@ -178,8 +183,8 @@ def extract_smart_energy(text: str, *, fixed: bool) -> TimeOfUseRates:
         yearly_fixed_fee=fee,
         weekend_rule="daily_bands",
         month_indexed=True,
-        rlp_indexed=True,
-        rlp_blend="columns",
+        rlp_indexed=weighted,
+        rlp_blend="columns" if weighted else "distinct",
         formula_factor_peak=fp * vat * 10.0,
         formula_base_peak=bp * vat / 100.0,
         formula_factor_transition=ft * vat * 10.0,

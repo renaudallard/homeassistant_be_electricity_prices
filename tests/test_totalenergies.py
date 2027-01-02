@@ -60,8 +60,12 @@ from custom_components.be_electricity_prices.providers._rates import (
     VariableRates,
 )
 from custom_components.be_electricity_prices.providers._totalenergies_cards import (
+    _consumption_month_formula,
     _extract_injection,
+    formula_index_at,
     in_french,
+    monthly_rates_printed,
+    rlp_weighted,
 )
 from custom_components.be_electricity_prices.providers._totalenergies_overlays import (
     _extract_energy_fund,
@@ -1224,10 +1228,6 @@ def test_variable_cards_carry_the_delivery_month_formula() -> None:
     index to within 0,3 EUR/MWh, which four independent columns only do when
     the pairing is right.
     """
-    from custom_components.be_electricity_prices.providers._totalenergies_cards import (
-        _consumption_month_formula,
-    )
-
     block = (
         "Consommation**\nTarif mensuel\n18,00 19,61 16,60 17,29\n100,00 1,57\n"
         "0.1099 * 0.1212 * 0.1 * BELPEXM_RLP + 0.1056 * Formule tarifaire\n"
@@ -2285,6 +2285,201 @@ async def test_a_closed_month_settles_on_the_rates_the_next_card_prints(
     assert asked[0] == ("totalenergies_mycomfort", date(2026, 10, 1))
     assert {dated for _contract, dated in asked} == {date(2026, 10, 1)}
     assert EXTRACTORS["totalenergies"].settle_month is totalenergies.settle_month
+
+
+@pytest.mark.parametrize(
+    ("name", "region", "factor", "base"),
+    [
+        ("totalenergies_mycomfort_v_2027-01.pdf", "flanders", 0.1099, 4.08),
+        ("totalenergies_mycomfort_b_2027-01_nl.pdf", "brussels", 0.1099, 6.92),
+    ],
+)
+def test_a_variable_card_of_january_2027_is_on_the_plain_mean(
+    name: str, region: str, factor: float, base: float
+) -> None:
+    """Its formulas name BELPEXM, "la moyenne arithmétique de tous les prix
+    Epex Spot DA par quart d'heure du mois", and its rates are December's:
+    183,4 EUR/MWh, where the mean weighted by the load profile is 187,4."""
+    text = fixture_text(name, layout=True)
+    snap = parse_snapshot("totalenergies_mycomfort", text, region)
+    energy = snap.energy
+    assert isinstance(energy, VariableRates)
+    assert energy.month_indexed and not energy.rlp_indexed
+    assert energy.formula_factor == pytest.approx(factor * 1.06 * 10)
+    assert energy.formula_base is not None and energy.formula_factor is not None
+    index = (energy.current - energy.formula_base) / energy.formula_factor
+    assert index == pytest.approx(0.1834, abs=0.0002)
+    assert monthly_rates_printed(text)[0]
+
+
+@pytest.mark.parametrize(
+    ("spelt", "columns"),
+    [
+        ("BELPEXM_RLP", 1),
+        ("BELPEXM_RLP", 3),
+        ("BELPEXH", 1),
+        ("BELPEXH", 4),
+        ("BELPEXM_SPP", 1),
+        ("BELPEXM_SPP", 4),
+        ("BELPEXM-SPP", 4),
+        ("BELPEXM SPP", 4),
+        ("BELPEXM__RLP", 1),
+        ("BELPEXM__RLP", 4),
+        ("BELPEXM_ RLP", 4),
+        ("BELPEXM_\nRLP", 1),
+        ("BELPEXM_rlp", 4),
+        ("BELPEX_M_RLP", 1),
+        ("BELPEXM1", 4),
+        ("BELPEXM-Q", 1),
+        ("BELPEXM-Q", 4),
+        ("BELPEXM Q", 4),
+        ("BELPEXM-SPP0", 4),
+        ("BELPEXM-RLP2", 4),
+        ("BELPEXM\N{EN DASH}RLP", 4),
+        ("BELPEXM/RLP", 4),
+        ("BELPEXQ", 4),
+    ],
+)
+def test_columns_on_another_index_or_on_two_are_refused(
+    spelt: str, columns: int
+) -> None:
+    text = fixture_text("totalenergies_mycomfort_v_2027-01.pdf", layout=True)
+    with pytest.raises(ExtractorError, match="variable formula not found"):
+        parse_snapshot(
+            "totalenergies_mycomfort",
+            text.replace("BELPEXM", spelt, columns),
+            "flanders",
+        )
+
+
+@pytest.mark.parametrize(
+    "spelt", ["BELPEXM-RLP", "BELPEXM RLP", "BELPEXM  RLP", "BELPEXMRLP"]
+)
+@pytest.mark.parametrize("columns", [1, 4])
+def test_the_weighted_index_is_known_however_it_is_spelt(
+    spelt: str, columns: int
+) -> None:
+    """The October 2026 myComfort card in Wallonia prints BELPEXM-RLP in one
+    column and BELPEXM_RLP in the others."""
+    text = fixture_text("totalenergies_mycomfort_v_2026-12.pdf", layout=True)
+    card = parse_snapshot("totalenergies_mycomfort", text, "flanders")
+    other = parse_snapshot(
+        "totalenergies_mycomfort",
+        text.replace("BELPEXM_RLP", spelt, columns),
+        "flanders",
+    )
+    assert isinstance(other.energy, VariableRates) and other.energy.rlp_indexed
+    assert other.energy == card.energy
+
+
+def test_the_row_s_label_may_follow_the_sign() -> None:
+    """myEssential's July 2026 cards: "* BELPEXM_RLP + Formule tarifaire"."""
+    text = (
+        "0.1103 * 0.1229 * 0.0992 * 0.1 * BELPEXM_RLP + Formule tarifaire\n"
+        "BELPEXM_RLP + 3.66 BELPEXM_RLP + 3.66 BELPEXM_RLP + 3.66 3.57\n"
+    )
+    assert _consumption_month_formula(text) == [
+        (0.1103, 3.66),
+        (0.1229, 3.66),
+        (0.0992, 3.66),
+        (0.1, 3.57),
+    ]
+
+
+async def test_a_card_on_the_other_index_has_no_say_in_the_range(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two cards at the same figure on different indices do not agree."""
+    titled = date(2027, 1, 31)
+    asked = totalenergies._CONTRACTS_BY_ID["totalenergies_mycomfort"]
+    session: Any = None
+    for weighted, index in ((True, None), (False, 0.1834)):
+        monkeypatch.setattr(
+            totalenergies,
+            "_heard_lately",
+            lambda *_a, _w=weighted, **_k: (titled, 0.1834, _w),
+        )
+        found = await totalenergies._range_index(
+            session, asked, "flanders", titled, 0.1834, False
+        )
+        assert found == index
+
+
+def test_the_feed_in_formula_is_not_taken_for_the_consumption_one() -> None:
+    """Both are on BELPEXM once the consumption one lost its suffix. On a card
+    printing the feed-in block too, a consumption formula gone missing is
+    refused, never replaced by the feed-in's."""
+    text = fixture_text("totalenergies_mycomfort_v.pdf", layout=True)
+    assert rlp_weighted(text)
+    lost = text.replace("BELPEXM_RLP", "")
+    assert "BELPEXM" in lost
+    assert formula_index_at(lost) == -1 and not rlp_weighted(lost)
+
+
+async def test_a_next_card_on_the_other_index_settles_no_energy(
+    monkeypatch: pytest.MonkeyPatch, freezer: Any
+) -> None:
+    """December 2026's card is on the weighted index and January's prints the
+    plain mean. The feed-in, on the plain mean all along, settles; the energy
+    keeps its estimate and the month is asked again, the rest of the range
+    left unread. A card of January's kind settles on it."""
+    from custom_components.be_electricity_prices.providers import totalenergies
+
+    january = "totalenergies_mycomfort_v_2027-01.pdf"
+    asked: list[str] = []
+
+    async def serve(_session: object, url: str) -> str:
+        name = url.rsplit("/", 1)[1].removeprefix("2027_1_")
+        asked.append(name)
+        if name == "INJECTION_MYCOMFORT_ELECTRICITY_VL_FR.pdf":
+            feed_in = "totalenergies_injection_mycomfort_v_2026-12.pdf"
+            return fixture_text(feed_in, layout=True).replace(
+                "décembre 2026", "janvier 2027"
+            )
+        if name == "MYCOMFORT_ELECTRICITY_VL_FR.pdf":
+            return fixture_text(january, layout=True)
+        if name == "MYCOMFORT_ELECTRICITY_BXL_FR.pdf":
+            return fixture_text("totalenergies_mycomfort_b_2027-01_nl.pdf", layout=True)
+        raise ExtractorError(f"HTTP 404 fetching {url}")
+
+    monkeypatch.setattr(totalenergies, "fetch_pdf_text_layout", serve)
+    freezer.move_to("2027-01-20 12:00:00+01:00")
+    december = parse_snapshot(
+        "totalenergies_mycomfort",
+        fixture_text("totalenergies_mycomfort_v_2026-12.pdf", layout=True),
+        "flanders",
+    )
+    december = replace(
+        december,
+        injection=_feed_in(
+            "totalenergies_injection_mycomfort_v_2026-12.pdf",
+            "totalenergies_mycomfort",
+            "flanders",
+        ),
+    )
+    session: Any = None
+    month = date(2026, 12, 1)
+    settled = await totalenergies.settle_month(
+        session, "totalenergies_mycomfort", "flanders", month, december
+    )
+    assert settled.energy == december.energy
+    assert settled.injection is not None
+    assert settled.injection.index_realised is not None
+    assert settled.provisional
+    assert set(asked) == {
+        "MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+        "INJECTION_MYCOMFORT_ELECTRICITY_VL_FR.pdf",
+    }
+
+    plain = parse_snapshot(
+        "totalenergies_mycomfort", fixture_text(january, layout=True), "flanders"
+    )
+    settled = await totalenergies.settle_month(
+        session, "totalenergies_mycomfort", "flanders", month, plain
+    )
+    assert isinstance(settled.energy, VariableRates)
+    assert settled.energy.index_realised == pytest.approx(0.1834, abs=0.0002)
+    assert not settled.provisional
 
 
 async def test_a_month_past_its_next_card_settles_on_the_copy_kept(

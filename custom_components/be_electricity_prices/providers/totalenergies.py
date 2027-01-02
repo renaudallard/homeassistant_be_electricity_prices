@@ -163,7 +163,7 @@ _REISSUED: frozenset[date] = frozenset({date(2026, 1, 1)})
 _FEED_IN_CARDS_FROM = date(2026, 10, 1)
 # The product whose next cards settle a withdrawn one's last month, which has
 # no next card of its own: every variable card of a month is printed at the
-# same BELPEX_M_RLP and every feed-in card at the same Belpex_M, and myComfort
+# same index and every feed-in card at the same Belpex_M, and myComfort
 # is sold in every region. Its December 2026 cards print 237,8 EUR/MWh for
 # the energy and 232,7 (Flanders) or 232,9 for the feed-in, at which myDrive's
 # and Impact's November settles.
@@ -701,7 +701,7 @@ def _meter_columns(text: str, contract: _ContractDef) -> int:
     return 4
 
 
-# The variable products whose energy leg is a BELPEXM_RLP formula the parser
+# The variable products whose energy leg is a monthly formula the parser
 # reads, so the re-price needs spots the kind never collects a key for. Every
 # variable card is one, Impact included: it prints the pair once per CWaPE
 # band rather than once per meter column, and solves to the same index as the
@@ -727,11 +727,13 @@ async def _range_index(
     region: str,
     titled: date | None,
     own: float | None,
+    weighted: bool,
     dated: date | None = None,
 ) -> float | None:
     """The index the range of variable cards titled for ``titled`` prints
     its rates at, or ``None`` while it cannot be told: the live cards, or
-    those of ``dated`` kept beside them.
+    those of ``dated`` kept beside them. ``weighted`` is which index, and a
+    card printed at the other one has no say.
 
     Every variable card of a month is printed at the same index, one figure
     for the country, so a card printed at another is misprinted. The
@@ -778,8 +780,8 @@ async def _range_index(
                     raise
                 card, text = None, ""
             said = _heard(other.contract_id, where, card, text, dated)
-        month, printed = said
-        if month != titled or printed is None:
+        month, printed, on_profile = said
+        if month != titled or printed is None or on_profile != weighted:
             continue
         if own is not None and abs(printed - own) <= _INDEX_FIT:
             return own
@@ -801,7 +803,7 @@ async def settle_month(
     card prints its rates at.
 
     A variable card prints its rates "sur base de la derniere valeur connue
-    du BELPEXM_RLP (du mois precedent)", and its feed-in on the last
+    du BELPEX_M_RLP (du mois precedent)", and its feed-in on the last
     Belpex_M, without ever naming either figure. So the next card's rates
     are its own formulas at this month's indices, and solving them gives
     those: every October 2026 card solves to 164,41 to 164,74 EUR/MWh in
@@ -827,6 +829,13 @@ async def settle_month(
     last month has no next card of its own and settles on myComfort's
     (``_SETTLES_WITHDRAWN``): left waiting, it stayed provisional for good and
     was asked again every day.
+
+    A next card on the other index settles no energy. December 2026's cards
+    are on BELPEXM_RLP and January's print December's plain mean, 183,4
+    EUR/MWh where the weighted one is 187,4: settled there, an entry with a
+    day-ahead source, which finds the 187,4 itself, would bill December about
+    0,45 c/kWh short. One without keeps the card's own price, at November's
+    index, 5,7 c/kWh over on myComfort in Flanders.
     """
     first = date(year_month.year, year_month.month, 1)
     following = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
@@ -841,7 +850,7 @@ async def settle_month(
         if asked.withdrawn is not None and first == last_card_month(asked.withdrawn):
             asked = _CONTRACTS_BY_ID[_SETTLES_WITHDRAWN]
         card, text = await _fetch_card(session, asked, region, dated=dated)
-        titled, printed = _heard(asked.contract_id, region, card, text, dated)
+        titled, printed, weighted = _heard(asked.contract_id, region, card, text, dated)
         if titled != end_of_month(following.year, following.month):
             return replace(held, provisional=True)
         feed_in, feed_in_text = card.injection, text
@@ -864,7 +873,11 @@ async def settle_month(
     energy, injection = held.energy, held.injection
     pending = False
     if getattr(energy, "month_indexed", False):
-        index = await _range_index(session, asked, region, titled, printed, dated)
+        index = (
+            await _range_index(session, asked, region, titled, printed, weighted, dated)
+            if weighted == getattr(energy, "rlp_indexed", False)
+            else None
+        )
         pending = index is None
         if index is not None:
             energy = settled_energy(energy, index)
