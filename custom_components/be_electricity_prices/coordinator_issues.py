@@ -353,7 +353,8 @@ class _IssuesMixin:
 
         Some Walloon cards omit the CWaPE Tarif Impact block, which ones
         changing from month to month: Cociter Tarif Variable, Eneco Zon & Wind
-        Dynamisch and several Luminus products, for example. On those the
+        Dynamisch (from 2027 on billed off the CWaPE's grid, which has the
+        block) and several Luminus products, for example. On those the
         overlay's pic / medium / eco stay None. ``network_eur_per_kwh`` then
         falls back to the bi-horaire branch while ``_routed_rate`` keeps
         routing the ENERGY side through ``dso_impact_band``. The two schedules

@@ -492,10 +492,10 @@ printing another figure than the rest is reported. Unlike the federal levies,
 network figures are billed as each card prints them, with three exceptions taken
 from the regulator instead: the VREG network ceiling in Flanders, read off
 Fluvius's tariff sheet of the year, Sibelga's power term in Brussels where
-a card leaves it out, and your area's network on a card that may print the
-year before's prices, once the regulator's sheet of the year is read: Bolt's in
-Wallonia and Brussels and OCTA+'s in both regions from January 2027 on, and
-Belvus's of January to April.
+a card leaves it out, and your area's network on a card that may print other
+prices than the ones in force, once the regulator's sheet of the year is
+read: Bolt's in Wallonia and Brussels, OCTA+'s in both regions and Eneco's and
+EnergyVision's in Wallonia from January 2027 on, and Belvus's of January to April.
 The comparison leaves those cards out.
 The report names the cards whose households pay a figure the others do not.
 
@@ -3040,9 +3040,10 @@ with the transport grid (a Walloon month only where both read, the year
 before's transport grid standing in until the year's is listed), read as an
 installation reads them. A month no longer read keeps what was
 written, and such an entry, a withdrawn product past its last card's
-year, or a card that may print an earlier year's network table (Belvus's of
-January to April, as 2026's print Fluvius's 2025 one, Bolt's in Wallonia and Brussels
-from January 2027 on, and a Wase Wind card stands
+year, or a card that may print another network table than its year's (Belvus's of
+January to April, as 2026's print Fluvius's 2025 one, Bolt's in Wallonia and Brussels,
+OCTA+'s in both regions and Eneco's and EnergyVision's in Wallonia from January 2027
+on, and a Wase Wind card stands
 on the year before's sheet while Fluvius has not listed its own year's), takes from it what its
 own reading of the month's own sheet leaves unset, ahead of an earlier
 year's sheet standing in and of the figures typed or printed.

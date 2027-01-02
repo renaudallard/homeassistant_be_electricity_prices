@@ -58,7 +58,7 @@ from ..const import (
 )
 from ._bolt_days import card_days
 from ._parse import LINE_BREAK, excise_tier_bands, parse_brussels_osp, to_float
-from ._validity import label_month_end
+from ._validity import earlier_network_year, label_month_end
 from .base import (
     DsoOverlay,
     ExtractorError,
@@ -413,9 +413,7 @@ def network_year(region: str, label: str, text: str) -> int | None:
     end = label_month_end(label)
     if end is None and (days := card_days(text)) is not None:
         end = days[1]
-    if region not in LATE_NETWORK_REGIONS or end is None or end.year < 2027:
-        return None
-    return end.year - 1
+    return earlier_network_year(end) if region in LATE_NETWORK_REGIONS else None
 
 
 def _extract_flanders_dsos(text: str) -> dict[str, DsoOverlay]:

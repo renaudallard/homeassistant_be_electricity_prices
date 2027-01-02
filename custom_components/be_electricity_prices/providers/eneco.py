@@ -116,6 +116,8 @@ from ._rates import (
 from ._settle import settled_injection
 from ._validity import (
     archive_validity_check,
+    earlier_network_year,
+    label_month_end,
     parse_valid_until,
 )
 from ._vat_basis import vat_basis
@@ -517,6 +519,7 @@ def parse_snapshot(
     )
     if sheet:
         energy, taxes = _green_cost_apart(energy, taxes, region)
+    label = _extract_publication_month(text)
     return SupplierSnapshot(
         supplier="eneco",
         contract=contract_id,
@@ -524,7 +527,7 @@ def parse_snapshot(
         dsos=_extract_dsos(text, quarter_hourly=isinstance(energy, DynamicRates)),
         taxes=taxes,
         source_url=source_url,
-        publication_label=_extract_publication_month(text),
+        publication_label=label,
         valid_until=parse_valid_until(text),
         injection=(
             sheet_injection(text, feed_in, contract_id, region)
@@ -532,6 +535,15 @@ def parse_snapshot(
             else _extract_injection(text, contract_id)
         ),
         minimum_fee=_minimum_fee(text, energy),
+        # The Walloon cards of January 2027 print ORES's and AIEG's prices of
+        # the first 2027 grids, which the CWaPE replaced on 10 December 2026:
+        # 12,33 c/kWh for 13,41 and 11,10 for 11,60. Billed off its grid, which
+        # the other areas' rows agree with.
+        network_year=(
+            earlier_network_year(label_month_end(label))
+            if region == REGION_WALLONIA
+            else None
+        ),
     )
 
 
@@ -792,6 +804,9 @@ def _extract_dynamic(text: str) -> DynamicRates:
 
 
 _ENECO_REGIONS = frozenset({REGION_FLANDERS, REGION_WALLONIA})
+# Where the cards print replaced network prices
+# (``parse_snapshot``).
+_SHEET_NETWORK = frozenset({REGION_WALLONIA})
 
 EXTRACTOR = SupplierExtractor(
     sweep_cost_s=0.7,
@@ -804,6 +819,7 @@ EXTRACTOR = SupplierExtractor(
             label="Eneco Zon & Wind Vast",
             kind="fixed",
             regions=_ENECO_REGIONS,
+            earlier_network_cards=_SHEET_NETWORK,
             # Injection indexes on the monthly Belpex-injectie, which needs
             # spots the fixed energy leg never fetches.
             spot_indexed_injection=True,
@@ -819,6 +835,7 @@ EXTRACTOR = SupplierExtractor(
             label="Eneco Zon & Wind Fix One",
             kind="fixed",
             regions=_ENECO_REGIONS,
+            earlier_network_cards=_SHEET_NETWORK,
             spot_indexed_injection=True,
         ),
         Contract(
@@ -826,6 +843,7 @@ EXTRACTOR = SupplierExtractor(
             label="Eneco Zon & Wind Flex",
             kind="variable",
             regions=_ENECO_REGIONS,
+            earlier_network_cards=_SHEET_NETWORK,
             spot_indexed_injection=True,
             # Belpex-RLP-M is the delivery month's index, so the key is
             # offered on every solar regime, compensation included.
@@ -844,6 +862,7 @@ EXTRACTOR = SupplierExtractor(
             label="Eneco Zon & Wind Flex One",
             kind="variable",
             regions=_ENECO_REGIONS,
+            earlier_network_cards=_SHEET_NETWORK,
             spot_indexed_injection=True,
             month_indexed_energy=True,
         ),
@@ -855,11 +874,13 @@ EXTRACTOR = SupplierExtractor(
             # rows it printed were reference only. Those rows carry no Tarif
             # Impact columns, so a Walloon entry on the Impact mode is billed
             # the bi-horaire network rates and told so by the
-            # impact_rates_missing repair.
+            # impact_rates_missing repair, up to December 2026 and until the
+            # CWaPE's grid, which has the bands, is read for a later month.
             id="power_dynamic",
             label="Eneco Zon & Wind Dynamisch",
             kind="dynamic",
             regions=_ENECO_REGIONS,
+            earlier_network_cards=_SHEET_NETWORK,
         ),
     ),
     fetch=fetch,

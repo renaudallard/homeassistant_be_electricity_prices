@@ -103,6 +103,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
@@ -176,6 +177,8 @@ from ._rates import (
 )
 from ._validity import (
     archive_validity_check,
+    earlier_network_year,
+    label_month_end,
     parse_valid_until,
 )
 from .base import (
@@ -857,11 +860,14 @@ def parse_snapshot(
             f"published for {sorted(contract.regions)}"
         )
     if is_2027_card(text):
-        return parse_2027(
+        card = parse_2027(
             contract, text, feed_in, source_url, publication_label, region=region
         )
+        return _on_the_grid(card) if region == REGION_WALLONIA else card
     if region == REGION_WALLONIA:
-        return _parse_wallonia(contract_id, text, source_url, publication_label)
+        return _on_the_grid(
+            _parse_wallonia(contract_id, text, source_url, publication_label)
+        )
     energy: EnergyRates
     if contract.kind == "dynamic":
         energy, injection = _extract_dynamic(text)
@@ -897,6 +903,14 @@ def parse_snapshot(
         ),
         printed_vat_rate(text, _VAT_RE),
     )
+
+
+def _on_the_grid(card: SupplierSnapshot) -> SupplierSnapshot:
+    """A Walloon card, billed off the CWaPE's grid from 2027 on: January's
+    does not print AIEG's as replaced on 10 December 2026, 11,10 c/kWh for
+    11,60."""
+    end = label_month_end(card.publication_label)
+    return replace(card, network_year=earlier_network_year(end))
 
 
 def _publication_label(text: str) -> str:
@@ -948,6 +962,7 @@ EXTRACTOR = SupplierExtractor(
             withdrawn=c.withdrawn,
             feed_in_floor_from=c.feed_in_floor_from,
             existing_customers=c.existing_customers,
+            earlier_network_cards=c.regions & {REGION_WALLONIA},
             # "zowel verkregen bij het afsluiten van het contract door een
             # nieuwe klant als door een bestaande klant"
             renewal_credit_from=date.min,

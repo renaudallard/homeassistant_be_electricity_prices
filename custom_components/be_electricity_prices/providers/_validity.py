@@ -319,6 +319,14 @@ def label_month_end(label: str) -> date | None:
     return end_of_month(int(match.group(2)), int(match.group(1)))
 
 
+def earlier_network_year(end: date | None) -> int | None:
+    """The year before the one ``end``, a card's last day, falls in, for a
+    supplier whose cards from 2027 on are billed off the regulator's sheet of
+    their year whatever they print (``SupplierSnapshot.network_year``), or
+    None for a card of before."""
+    return end.year - 1 if end is not None and end.year >= 2027 else None
+
+
 def runs_out_in(valid_until: date | None, label: str, month: date) -> bool:
     """Whether a card is ``month``'s, by the last day it is good for
     (:func:`card_valid_until`)."""

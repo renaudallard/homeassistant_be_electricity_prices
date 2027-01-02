@@ -69,6 +69,13 @@ refuses a card that is not the region's or not the right one of the two, and
   (`settle_on_document`, `_eneco_index.py`): Belpex-RLP-M for a price on it, and the
   plain mean, its "Belpex - Injectie" column, for the rest. Until the month is listed
   it stays on the printed estimate, `provisional`.
+- **The Walloon card prints replaced network prices** for ORES (12,33 c/kWh single, 89,58
+  EUR/kVA for a prosumer) and AIEG (11,10, 82,43 and 20,43 a year of data management):
+  the 2027 grids the CWaPE published in 2025. Those of 10 December 2026, which replace
+  them, come to 13,41 and 98,78, and 11,60, 87,09 and 18,39 with VAT. Its other three
+  areas match. So a Walloon card from 2027 on names the year before's network
+  (`network_year`) and a home there is billed the grid once it is read, the card's row
+  until then (`network_year.py`).
 - The Flemish card prints no Walloon row and the Walloon one no Flemish row. The
   standing charge is owed by the day, with no minimum.
 
@@ -144,7 +151,9 @@ Notes:
   in Wallonia too (`test_every_contract_is_offered_in_both_regions`,
   `tests/test_eneco.py`). Its Walloon rows print seven figures with no Tarif Impact
   triplet, so a Walloon entry on the Impact network mode is billed the bi-horaire
-  distribution rates, and the `impact_rates_missing` repair says so.
+  distribution rates, and the `impact_rates_missing` repair says so. From January 2027
+  on it is billed the three bands of the CWaPE's grid once that is read, and the repair
+  clears.
 - `DynamicRates.quarter_hourly` is left at its default `False` (`_extract_dynamic`
   returns a `DynamicRates` without setting it, `eneco.py`). Eneco Dynamic
   bills per clock hour, so the integration aggregates the ENTSO-E 15-minute curve

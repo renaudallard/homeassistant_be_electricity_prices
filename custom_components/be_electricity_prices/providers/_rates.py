@@ -213,7 +213,8 @@ class Contract:
     # from the month of the card (``signing_month.credited_from``).
     renewal_credit_from: date = date.max
     # The regions where some of this product's cards print an earlier year's
-    # network table (``SupplierSnapshot.network_year``), so an entry on it
+    # network table, or one the regulator has replaced since
+    # (``SupplierSnapshot.network_year``), so an entry on it
     # there reads its area's sheet to bill those months on.
     earlier_network_cards: frozenset[str] = frozenset()
 

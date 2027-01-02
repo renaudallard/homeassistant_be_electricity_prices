@@ -54,7 +54,7 @@ from ._parse import (
     to_float,
 )
 from ._rates import TariffKind
-from ._validity import label_month_end
+from ._validity import earlier_network_year, label_month_end
 from .base import DsoOverlay, ExtractorError, walloon_dso_overlay
 
 
@@ -128,8 +128,7 @@ def network_year(label: str) -> int | None:
     2026 in both regions, and nothing on them says so. They add that the
     regulators' tariffs prevail over theirs, so every card from 2027 on is
     billed off the regulator's sheet, which a right row agrees with."""
-    end = label_month_end(label)
-    return end.year - 1 if end is not None and end.year >= 2027 else None
+    return earlier_network_year(label_month_end(label))
 
 
 # The tier from 0 kWh under the heading that names the excise and no

@@ -528,6 +528,7 @@ _LOGGER = logging.getLogger(__name__)
 # goes with them.
 # v112: TotalEnergies' professional variable cards of January 2027 carry their
 # month formula: a stored one billed the printed price for the whole month.
+# Eneco's and EnergyVision's Walloon cards name 2026's network table.
 _SNAPSHOT_SCHEMA_VERSION = 112
 
 # The oldest stored schema a rejected blob may still be replayed from when no

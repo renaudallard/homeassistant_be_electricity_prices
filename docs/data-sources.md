@@ -1745,9 +1745,12 @@ Fluvius's 2025 table, where every other supplier's card of those months has
 Walloon and Brussels cards of January 2027 print 2026's rows for every area but
 ORES, so its cards of those regions name the year before in every month from
 then on. OCTA+'s print 2026's table in Flanders and Wallonia alike, and do the same
-in both. The product carries `Contract.earlier_network_cards` for the regions
-concerned, so an entry on it there reads its area's sheet like a withdrawn product's. The backfill's hold
-does not wait for that sheet: until it is read, the card's table bills.
+in both. Eneco's and EnergyVision's Walloon cards of January 2027 do not print the
+2027 grids as the CWaPE replaced them on 10 December 2026, for ORES and AIEG on Eneco's and
+for AIEG alone on EnergyVision's, and name the year before for the same effect. The
+product carries `Contract.earlier_network_cards` for the regions concerned, so an
+entry on it there reads its area's sheet like a withdrawn product's. The backfill's
+hold does not wait for that sheet: until it is read, the card's table bills.
 
 Any other card billed in a year other than its own takes the same overlay
 for a month of that year, once the regulator's sheet of the month's own year

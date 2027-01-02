@@ -381,6 +381,13 @@ layout, as Brusol's may be, is laid out and read as before. What changed on the 
 - **One table page** for the three regions, in Dutch or French. Fluvius' data management fee
   comes first and the analogue meter's four columns last. `_WORDS` holds each table's
   heading with its columns and their units, so a column that moves is refused.
+- **AIEG's network prices** on the Walloon cards are not those of the grid the CWaPE
+  replaced its first 2027 one with on 10 December 2026: 11,10 c/kWh single for 11,60 with VAT, 82,43
+  EUR/kVA for 87,09 and 20,43 EUR a year for 18,39. Those are the replaced grid's; the night
+  rate and the Impact bands stand about 0,15 c above it and match neither. The other areas
+  match. `_on_the_grid` names the year before's network (`network_year`) on every Walloon
+  card from 2027 on, so a home there is billed the grid once it is read and the card's row
+  until then.
 - **Walloon names** lost their `WAL-` (`EV-0127-GS1800V-fr.pdf`), and the document index files
   them under the code the script still lists, `GS1800V-WAL`.
 

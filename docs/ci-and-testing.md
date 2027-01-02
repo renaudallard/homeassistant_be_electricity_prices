@@ -77,6 +77,7 @@ machinery.
 | `tests/test_belvus.py` | Belvus extractor |
 | `tests/test_bolt.py` | Bolt extractor (`providers/bolt.py`) |
 | `tests/test_bolt_sheets.py` | Bolt's cards of January 2027, printed on sheets, one per region (`_bolt_sheets.py`): their figures, the refusal of another region's card and of a card that does not add up or prints a price, a levy or a network figure the reader does not take, the leg each settlement bills, and the certificates billed once whenever the contract was signed, the card each region reads as the listing moves, and Plenty Online read beside the Online card of its own day |
+| `tests/test_walloon_network_2027.py` | Eneco's and EnergyVision's Walloon cards of January 2027 billed the CWaPE's grid for ORES and AIEG once read, on the card's table until then, and not in Flanders |
 | `tests/test_bolt_network.py` | Bolt's Walloon and Brussels cards from 2027 on naming the year before's network table (`network_year`, `_bolt_overlays.py`): the areas billed the regulator's sheet of the year once read, home and professional, the card's table until then and for a month of 2026, no sheet read in Flanders, and a home on another supplier quoted the same |
 | `tests/test_bolt_quarter.py` | `scripts/bolt_quarter.py`, the indices of a quarter no Bolt card prints: the third quarter of 2026 reproducing the October card's table from the published workbooks and day-ahead, a source that fails or is short, which card asks for it, and an installation taking the settled row, on Synergrid's curves by quarter-hour (`tests/fixtures/bolt_quarter_curves_2026_q3.json`) |
 | `tests/test_button.py` | The Refresh tariff card button (`button.py`): a press within a quarter of an hour of the last full tick is refused and says when it can fetch again, one after it fetches |
@@ -575,7 +576,8 @@ tariffs, which are right and agree with no market card. So are the rows of a car
 year's network than its month's (`SupplierSnapshot.network_year`), out of this check alone:
 Belvus's of January to April, which in 2026 printed 2025's table and are billed off Fluvius's
 sheet, all but the prosumer rate, which the sheet does not give, and Bolt's Walloon and Brussels ones
-from January 2027 on, which began with 2026's rows for every area but ORES. Nothing on such a card
+from January 2027 on, which began with 2026's rows for every area but ORES, OCTA+'s, and Eneco's and
+EnergyVision's Walloon ones, which began with replaced rows for AIEG, and ORES on Eneco's (#256). Nothing on such a card
 says which table it prints, so it is not held to the year it names either.
 
 Unlike a tax block, a network figure is billed as printed, so a disagreeing card bills its
