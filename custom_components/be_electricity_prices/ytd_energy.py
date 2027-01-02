@@ -327,6 +327,8 @@ async def _ytd_hourly_energy(
     # network or tax legs beside it and not the feed-in line either.
     energy_component = 0.0
     green_component = 0.0
+    # What the same kWh cost beside those two: the network and the other taxes.
+    network_taxes = 0.0
     # The feed-in credit taken off the bill, so a bill can be held against
     # its feed-in line.
     injection_credit = 0.0
@@ -461,7 +463,9 @@ async def _ytd_hourly_energy(
         # On the HOUR's own card, the way the backfill accumulates it: the
         # green levy belongs to the delivery month, and a welcome credit is
         # capped against what the window was actually charged.
-        green_component += kwh_cons * renewables_eur_per_kwh(snap_h.taxes, region)
+        green = kwh_cons * renewables_eur_per_kwh(snap_h.taxes, region)
+        green_component += green
+        network_taxes += kwh_cons * (bd.network + bd.taxes) - green
         if regime == SOLAR_REGIME_COMPENSATION:
             # Yearly net metering: the hour's net lands in a register and is
             # priced by _NetAllocation after the walk, on the profile when it
@@ -599,6 +603,7 @@ async def _ytd_hourly_energy(
         breakdown["injection_ytd_kwh"] = sum(inj_per_hour.values()) - dropped_inj
         breakdown["energy_component_ytd_eur"] = energy_component
         breakdown["green_component_ytd_eur"] = green_component
+        breakdown["network_taxes_ytd_eur"] = network_taxes
         if regime == SOLAR_REGIME_INJECTION:
             breakdown["injection_credit_ytd_eur"] = injection_credit
         tally.record(

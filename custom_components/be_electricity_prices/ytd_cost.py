@@ -712,6 +712,8 @@ async def _compute_current_year_cost(
     # walk above, which keeps the same running sum for the same reason).
     energy_component = 0.0
     green_component = 0.0
+    # What the same kWh cost beside those two: the network and the other taxes.
+    network_taxes = 0.0
     # The feed-in credit taken off the bill, as the hourly walk keeps it.
     injection_credit = 0.0
     uncredited = 0
@@ -756,7 +758,14 @@ async def _compute_current_year_cost(
         energy_component += day_component
         share = tally.loyalty_share(day, snap_d)
         tally.add(day, day_component, total_cons, share)
-        green_component += total_cons * renewables_eur_per_kwh(snap_d.taxes, region)
+        day_green = total_cons * renewables_eur_per_kwh(snap_d.taxes, region)
+        green_component += day_green
+        day_all_in = (
+            d_cons * peak_bd.all_in + n_cons * offpeak_bd.all_in
+            if bi_capable
+            else total_cons * single_bd.all_in
+        )
+        network_taxes += day_all_in - day_component - day_green
         if regime == SOLAR_REGIME_COMPENSATION:
             # Yearly net metering, per register, priced after the walk by
             # _NetAllocation: on the day's RLP mass when the profile is
@@ -797,10 +806,7 @@ async def _compute_current_year_cost(
                 reported_prosumer += _dso_prosumer_day(snap_d, entry, day)
             d_cost = 0.0
         elif regime == SOLAR_REGIME_INJECTION:
-            if bi_capable:
-                d_cost = d_cons * peak_bd.all_in + n_cons * offpeak_bd.all_in
-            else:
-                d_cost = total_cons * single_bd.all_in
+            d_cost = day_all_in
             inj_spot = _spp_injection_spot(
                 None,
                 monthly_mean=_injection_on_month_mean(snap_d),
@@ -852,10 +858,7 @@ async def _compute_current_year_cost(
                 d_cost -= n_inj * night_rate
                 injection_credit += n_inj * night_rate
         else:  # none
-            if bi_capable:
-                d_cost = d_cons * peak_bd.all_in + n_cons * offpeak_bd.all_in
-            else:
-                d_cost = total_cons * single_bd.all_in
+            d_cost = day_all_in
 
         energy_cost += d_cost
 
@@ -919,6 +922,7 @@ async def _compute_current_year_cost(
     stats["injection_ytd_kwh"] = sum(r[2] + r[3] for r in billed_kwh.values())
     stats["energy_component_ytd_eur"] = energy_component
     stats["green_component_ytd_eur"] = green_component
+    stats["network_taxes_ytd_eur"] = network_taxes
     tally.record(
         stats,
         netting.loyalty(allocated=rlp_weights is not None)
