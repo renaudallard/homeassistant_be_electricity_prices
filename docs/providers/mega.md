@@ -344,7 +344,7 @@ did before.
    products state the same.
 4. Download the PDF text (`fetch_pdf_text`, `_pdf.py`) and hand it to
    `parse_snapshot`, which asserts the card's own `Client résidentiel - <Region>`
-   header matches the requested region (`_assert_card_region`, `mega.py`) so a
+   header matches the requested region (`_assert_card_region`, `_mega_feed_in.py`) so a
    wrong sibling guess fails loud rather than mis-pricing a region's overlays.
 
 `fetch` raises `ExtractorError` on an unknown contract, an unknown region, or a
@@ -354,12 +354,14 @@ the product has no `last_card` (`mega.py`).
 ### Probe
 
 `probe(session, contract_id, region)` returns the resolved PDF URL for the pair
-(`mega.py`). Mega's listing has neither `Last-Modified` nor `ETag`, so the
+(`mega.py`), followed by its feed-in card's once a HEAD says the CDN holds that one: the
+listing links it before it is there, and a card read without it is read again then. Mega's listing has neither `Last-Modified` nor `ETag`, so the
 cheapest reliable freshness key is the listing GET plus filename match: the URL
 contains the publication month (`MMYYYY`), so the probe value changes whenever Mega
 rotates the card. The coordinator only re-runs `fetch` when this key changes. The
-probe returns `None` (falling back to the TTL) for an unknown contract or region, or
-when the listing fetch fails.
+probe returns `None` (falling back to the TTL) for an unknown contract or region, a
+professional contract, a product the listing does not link, or when the listing or that
+HEAD fails.
 
 ### Historical fetch (archive)
 
@@ -451,11 +453,14 @@ Smart Fixed of April 2026 signed from the 1st to the 21st is at
 18,40 c/kWh and from the 22nd at 17,12, which is what the month's own card says. The names
 come from the same lookup as a month's (`_archive_pdf_urls`), the month the listing still
 shows included, since a day is only ever asked of a month that has closed. A month with one
-card answers None, an answer the store keeps, and its card stands.
+card answers None, an answer the store keeps, and its card stands. Since January 2027 the
+feed-in card counts as well (`feed_in_cards`, `_mega_feed_in.py`): where it came out again
+without the other, the day gets the one sold then, and a day before the first came out gets
+that first one.
 
 So does a month Mega files no card for. That answer looks like a site serving a web page
 for every name, so it is taken only where the CDN holds a card the listing links
-(`_holds_a_listed_card`), and a day from before the product's first card is answered None
+(`holds_a_listed_card`), and a day from before the product's first card is answered None
 with nothing asked. Any other failure raises, a card that does not parse or is
 another month's included, and the day is asked again on the failure marker. The card is not
 settled on the next one as a month's is: a contract takes its formulas and its ristourne
@@ -483,9 +488,10 @@ On a listing fetch failure it returns an empty set rather than raising.
 
 ## Parsing
 
-`parse_snapshot(contract_id, text, region, source_url)` (`mega.py`) is the pure,
+`parse_snapshot(contract_id, text, region, source_url, beside)` (`mega.py`; `beside` is the
+text of the [feed-in card](#injection), where there is one) is the pure,
 unit-tested parser. It first asserts the card is the requested region's edition
-(`_assert_card_region`, `mega.py`), anchoring on the `Client résidentiel -
+(`_assert_card_region`, `_mega_feed_in.py`), anchoring on the `Client résidentiel -
 <Region>` header rather than a bare region name (every card names all three regions
 in its cross-region Cotisation Verte table); this backstops the sibling-region URL
 fallback so a wrong guess raises instead of applying the wrong region's overlays.
@@ -940,13 +946,40 @@ The cards of January 2027, the professional ones included, print no feed-in pric
 conditions tarifaires applicables à l'injection figurent dans la carte tarifaire
 d'injection correspondante. Cette carte est distincte de la présente carte tarifaire de
 prélèvement, mais les deux sont associées au même contrat."* They give no address for it,
-and on 1 January 2027 the listing linked none, its page source holding an empty slot
-named *"Cartes tarifaires INJECTION"* in each product. So `injection` is `None` on such a
-card (`feed_in_apart`, `_mega_overlays.py`), which the notice `feed_in_not_printed` says. A contract
-signed on an older card keeps the feed-in of that one, which the signing month gives
-(`_cohort_injection_from_archived`, `cohort_legs.py`). An entry without a contract start
-date, or with one from January on, is credited none until Mega's feed-in card is found. A
-card with no feed-in price and without that sentence is refused.
+and the listing has linked it since 2 January 2027, under the name of the card it goes
+with and an *"_Inj"* at its end: `Mega-FR-EL-B2C-VL-012027-Smart0101-Fixed_Inj.pdf`. The CDN holds one for
+every card it served that month, the professional and Zen Fixed ones the listing does not
+link included.
+
+`fetch_feed_in` (`_mega_feed_in.py`) looks for it once the card read says its feed-in is
+apart (`feed_in_apart`, `_mega_overlays.py`), from the 1st of the month like the card itself
+(`issued_cards`), since either may come out again without the other, and under the later
+days while none is found (`feed_in_cards`), today's card only under the days the listing
+shows. Its month is that of the card read (`in_month_of`, `_mega_days.py`), which the
+listing may still have from the month before on the 1st. `read_feed_in`
+refuses one of another region or month, and one whose meters are not all paid the same.
+The reader is the one of the older cards (`_extract_injection` with `own_card`), for a table
+of one column. Four things differ from them:
+
+- the variable formula says `Epex * 0,80 – 2 c€/kWh` and no longer `Epex SPP`. The mean is
+  still the solar one: *"les volumes de production attribués au mois concerné sont répartis
+  entre les quarts d'heure selon le profil de référence applicable (SPP), publié par
+  Synergrid"* (`_SPP_CLAUSE_RE`);
+- the variable price printed, 4,37 in January 2027, is an estimate, not a month settled;
+- Dynamic's card prints its formula and no price. The professional one says both that the
+  feed-in is *"exempté de TVA"*, beside the formula, and *"à majorer de la TVA"*, in the
+  general conditions: the first is read, as on the cards before;
+- the bonus is on it too (see [Feed-in bonus](#feed-in-bonus)).
+
+While Mega has not put the feed-in card up, `injection` is `None`, which the notice
+`feed_in_not_printed` says, and the freshness key (`probe`) changes the day it appears. One
+that is up and cannot be read, its month included, fails the pair, as an energy card that
+cannot be read does, and a closed month is then answered like one with no card. Two cards
+of different months are a passing failure (`OUT_OF_STEP`, as Bolt's are): a closed month is
+asked again. A professional contract does not go back to last month's card for either. A
+contract signed on a 2026 card keeps the feed-in of that one, which the signing month gives
+(`_cohort_injection_from_archived`, `cohort_legs.py`). A card with no feed-in price and
+without that sentence is refused.
 
 ### First-year ristourne
 
@@ -1043,7 +1076,12 @@ when the card states no term. Zen Fixed runs three years and Online Fixed one, t
 the Brussels card of December 2026, which still guarantees its price for a year only;
 the Walloon Zen Fixed card opens *"à durée indéterminée"*, a contract with no end, so
 its bonus is credited for as long as the contract runs (`None`). The professional Zen
-Fixed card keeps the first year and the anniversary. The Dutch editions, which the
+Fixed card keeps the first year and the anniversary.
+The feed-in cards of January 2027 open on *"Votre contrat d'injection d'électricité"* and
+every residential one grants the bonus, 0,5 c€/kWh, *"à chaque kWh injecté pendant toute la
+durée du contrat"*: a year on Smart Fixed and Cosy, three on Zen Fixed, without end on Smart
+Flex and Online Flex. Online Fixed's card grants no ristourne any more for the bonus to be
+paid along with, so its feed-in card says how (`bonus_kind`). The Dutch editions, which the
 parser does not read, say the same (*"tijdens de volledige looptijd van het
 contract"*). Credited on the first year alone, a December 2026 Zen Fixed signer
 exporting 3000 kWh a year went 15,90 EUR a year short from the second year.
@@ -1181,6 +1219,9 @@ The fixtures under `tests/fixtures/` that this provider's tests exercise:
 | `mega_cosy_fixed_w_2025-11.pdf` | Cosy Fixed, Wallonia, **November 2025** (the six-figure Walloon table printed before the Impact bands) |
 | `mega_smart_flex_v_2027-01.pdf`, `mega_smart_flex_w_2027-01.pdf`, `mega_cosy_flex_v_2027-01.pdf`, `mega_online_flex_bx_2027-01.pdf` | residential variable cards, **January 2027** (green energy cost in the table and not in the formulas) |
 | `mega_smart_fixed_v_2027-01.pdf`, `mega_smart_fixed_w_2027-01.pdf` | Smart Fixed, Flanders and Wallonia, **January 2027** (green energy cost in the price, feed-in on a card of its own) |
+| `mega_online_fixed_v_2027-01.pdf` | Online Fixed, Flanders, **January 2027** (no ristourne) |
+| `mega_smart_fixed_v_2027-01_inj.pdf`, `mega_smart_flex_w_2027-01_inj.pdf`, `mega_cosy_flex_v_2027-01_inj.pdf`, `mega_online_fixed_v_2027-01_inj.pdf`, `mega_zen_fixed_v_2027-01_inj.pdf` | residential feed-in cards, **January 2027** |
+| `mega_pro_smart_flex_w_2027-01_inj.pdf`, `mega_pro_dynamic_v_2027-01_inj.pdf` | professional feed-in cards, **January 2027** |
 
 ## When the card changes, look here
 

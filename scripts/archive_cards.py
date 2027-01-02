@@ -777,7 +777,7 @@ class _ReplaySession:
 # ("...-122026-Cosy1112.pdf", "...-122026-Smart1112-Fixed.pdf").
 _VERSION_RES = (
     re.compile(r"(?P<card>.+_)(?P<version>\d+)(?P<rest>\.pdf)"),
-    re.compile(r"(?P<card>.+-(\d\d)\d{4}-\D+)(?P<version>\d\d)(?P<rest>\2[-.].+)"),
+    re.compile(r"(?P<card>.+-(\d\d)\d{4}-\D+)(?P<version>\d\d)(?P<rest>\2[-._].+)"),
 )
 
 

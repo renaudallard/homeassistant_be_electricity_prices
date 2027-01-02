@@ -104,13 +104,24 @@ from ._mega_contracts import (
 from ._mega_days import (
     card_on_day,
     days_listed,
+    holds_a_listed_card,
+    in_month_of,
     is_filed,
     issued_cards,
     issued_on,
     linked_first,
     listed_cards,
     month_segment,
+    next_month,
     with_undated,
+)
+from ._mega_feed_in import (
+    _REGION_CARD_LABELS,
+    _assert_card_region,
+    feed_in_cards,
+    feed_in_url,
+    fetch_feed_in,
+    read_feed_in,
 )
 from ._mega_green import with_green_cost
 from ._mega_overlays import (
@@ -123,6 +134,7 @@ from ._mega_overlays import (
     _extract_pro_excise_tiers,
     _extract_supplier_prosumer,
     _extract_wallonia_dsos,
+    bonus_kind,
     extract_injection_bonus,
     extract_ristourne,
     feed_in_apart,
@@ -135,7 +147,6 @@ from ._mega_overlays import (
 from ._mega_settle import _settled_energy, _settled_injection
 from ._minimum_fee import minimum_fee
 from ._parse import (
-    fold_accents,
     require_contract,
     require_every_area,
     running_month_short_of_an_area,
@@ -173,16 +184,6 @@ _REGION_TO_CODE: dict[str, str] = {
     REGION_FLANDERS: "VL",
     REGION_WALLONIA: "WL",
     REGION_BRUSSELS: "BX",
-}
-
-# The header label each regional edition prints under "Carte tarifaire".
-# _assert_card_region uses it to reject a card whose region does not match
-# the one requested, since parse_snapshot applies region-specific DSO and
-# levy overlays.
-_REGION_CARD_LABELS: dict[str, str] = {
-    REGION_FLANDERS: "Flandre",
-    REGION_WALLONIA: "Wallonie",
-    REGION_BRUSSELS: "Bruxelles",
 }
 
 # The region code is the only part of a card's filename that differs
@@ -272,7 +273,7 @@ _PRO_PUBLICATION_GRACE_DAYS = 5
 # fetched already expired is asked for again every hour to notice this
 # month's: without this each of those asks downloaded last month's whole card
 # again. Only the latest month is kept.
-_ROLLED_BACK: dict[tuple[str, str, date], tuple[str, str]] = {}
+_ROLLED_BACK: dict[tuple[str, str, date], tuple[str, str, str | None]] = {}
 
 
 def _pro_pdf_url(
@@ -342,17 +343,20 @@ async def _pro_card_in_force(
     contract: _ContractDef,
     region_code: str,
     until: date,
-) -> tuple[str, str]:
+) -> tuple[str, str, set[int] | None]:
     """``contract``'s professional card in force on ``until``, today or the
-    last day of the month before. Only the days the listing shows are asked
-    for, or every one where it cannot be read or shows another month, and an
-    SME card it links is asked for first."""
+    last day of the month before, and its address. Only the days the listing
+    shows are asked for, or every one where it cannot be read or shows another
+    month, and an SME card it links is asked for first. They come back too, for
+    the feed-in card."""
     try:
         listing = await _fetch_listing_html(session)
     except ExtractorError:
         listing = ""
     urls = linked_first(listing, _pro_pdf_urls(contract, region_code, until), until)
-    return await _card_in_force(session, urls, until, days_listed(listing, until))
+    days = days_listed(listing, until)
+    text, url = await _card_in_force(session, urls, until, days)
+    return text, url, days
 
 
 async def probe(
@@ -365,6 +369,8 @@ async def probe(
     Mega's listing has neither Last-Modified nor ETag, so the cheapest
     reliable probe is a listing GET + filename match. The URL contains
     the publication month (MMYYYY) so it changes whenever Mega rotates.
+    The feed-in card's follows once the CDN holds it, which the listing says
+    before it is so.
     """
     contract = _CONTRACTS_BY_ID.get(contract_id)
     region_code = _REGION_TO_CODE.get(region)
@@ -378,9 +384,14 @@ async def probe(
         return None
     try:
         listing = await _fetch_listing_html(session)
+        url = _resolve_pdf_url(listing, contract.product_name, region_code)
+        if url is None:
+            return None
+        listed = listed_cards(listing, feed_in=True)
+        beside = listed.get((contract.product_name, region_code), feed_in_url(url))
+        return f"{url} {beside}" if await is_filed(session, beside) else url
     except ExtractorError:
         return None
-    return _resolve_pdf_url(listing, contract.product_name, region_code)
 
 
 async def fetch(
@@ -397,7 +408,7 @@ async def fetch(
     today = dt_util.now().date()
     if contract.professional:
         try:
-            text, pdf_url = await _pro_card_in_force(
+            text, pdf_url, days = await _pro_card_in_force(
                 session, contract, region_code, today
             )
         except CardNotReadableError:
@@ -429,14 +440,20 @@ async def fetch(
             key = (contract_id, region_code, previous)
             held = _ROLLED_BACK.get(key)
             if held is None:
-                held = await _pro_card_in_force(
+                text, pdf_url, days = await _pro_card_in_force(
                     session, contract, region_code, previous
                 )
+                beside = await fetch_feed_in(session, text, pdf_url, previous, days)
+                held = text, pdf_url, beside
                 for older in [k for k in _ROLLED_BACK if k[2] != previous]:
                     del _ROLLED_BACK[older]
                 _ROLLED_BACK[key] = held
-            text, pdf_url = held
-        return _live_card(contract_id, text, region, pdf_url)
+            text, pdf_url, beside = held
+        else:
+            # Outside the try: a feed-in card that fails must not put last
+            # month's card in the place of the energy card just read.
+            beside = await fetch_feed_in(session, text, pdf_url, today, days)
+        return _live_card(contract_id, text, region, pdf_url, beside)
 
     listing = await _fetch_listing_html(session)
     listed_url = _resolve_pdf_url(listing, contract.product_name, region_code)
@@ -459,13 +476,18 @@ async def fetch(
             f"Mega {contract_id}: no listing entry for region {region!r}",
             any((other.product_name, region_code) in cards for other in _CONTRACTS),
         )
-    return _live_card(contract_id, text, region, listed_url)
+    until = in_month_of(listed_url, today)
+    days = days_listed(listing, until)
+    beside = await fetch_feed_in(session, text, listed_url, until, days)
+    return _live_card(contract_id, text, region, listed_url, beside)
 
 
-def _live_card(contract_id: str, text: str, region: str, url: str) -> SupplierSnapshot:
+def _live_card(
+    contract_id: str, text: str, region: str, url: str, beside: str | None
+) -> SupplierSnapshot:
     """The live card read, refused where it lacks a network area: the Walloon
     cards of March and April 2025 printed nothing for the Régie de Wavre."""
-    snap = parse_snapshot(contract_id, text, region, url)
+    snap = parse_snapshot(contract_id, text, region, url, beside)
     # Here and not in the reader: a past month's card keeps a short table.
     require_every_area("Mega", snap, REGION_DSO_KEYS[region])
     return snap
@@ -549,13 +571,6 @@ def _current_url(
     return url
 
 
-def _next_month(year_month: date) -> date:
-    """First day of the month after ``year_month``."""
-    if year_month.month == 12:
-        return date(year_month.year + 1, 1, 1)
-    return date(year_month.year, year_month.month + 1, 1)
-
-
 async def _realized_rates_for_month(
     session: aiohttp.ClientSession,
     contract: _ContractDef,
@@ -583,7 +598,7 @@ async def _realized_rates_for_month(
     timeout or a 5xx says nothing about the card and is raised, so the month
     cache retries it rather than file the estimate.
     """
-    following = _next_month(year_month)
+    following = next_month(year_month)
     if following > date(dt_util.now().year, dt_util.now().month, 1):
         return None
     # The card of the 1st: one issued later in the month states the same
@@ -650,12 +665,11 @@ async def fetch_for_month(
     urls = await _archive_pdf_urls(session, contract, region_code, year_month)
     if not urls:
         return None
-    last_day = end_of_month(year_month.year, year_month.month)
+    until = min(end_of_month(year_month.year, year_month.month), dt_util.now().date())
     try:
-        text, url = await _card_in_force(
-            session, urls, min(last_day, dt_util.now().date())
-        )
-        snap = parse_snapshot(contract_id, text, region, url)
+        text, url = await _card_in_force(session, urls, until)
+        beside = await fetch_feed_in(session, text, url, until)
+        snap = parse_snapshot(contract_id, text, region, url, beside)
     except ExtractorError as err:
         # Deliberately no previous-month retry, unlike fetch(): a month Mega
         # never published must resolve to None so the caller falls back to the
@@ -709,15 +723,27 @@ async def fetch_on_day(
     urls = await _archive_pdf_urls(
         session, contract, region_code, first, allow_current=True
     )
-    issued = await issued_cards(session, urls, end_of_month(day.year, day.month))
-    if not urls or not (issued or await _holds_a_listed_card(session)):
+    last = end_of_month(day.year, day.month)
+    issued = await issued_cards(session, urls, last)
+    if not urls or not (
+        issued or await holds_a_listed_card(session, await _fetch_listing_html(session))
+    ):
         raise ExtractorError(f"Mega: could not look for the card in force on {day}")
-    if len(issued) < 2:
+    # Either of the two cards may have come out again without the other.
+    card = next(iter(issued.values()), None)
+    beside_it = {} if card is None else await feed_in_cards(session, card, last)
+    if len(issued) < 2 and len(beside_it) < 2:
         return None
-    url, sold_on = card_on_day(issued, day)
+    url, _ = card_on_day(issued, day)
+    _, sold_on = card_on_day(beside_it | issued, day)
     text = await fetch_pdf_text(session, url)
+    beside = None
+    if beside_it:
+        # The first one, for a contract signed before it was up.
+        feed_in, _ = card_on_day(beside_it, max(day, min(beside_it)))
+        beside = await fetch_pdf_text(session, feed_in)
     snap = archive_validity_check(
-        parse_snapshot(contract_id, text, region, url),
+        parse_snapshot(contract_id, text, region, url, beside),
         text,
         first,
         month_names=_FR_MONTH_NAMES,
@@ -725,13 +751,6 @@ async def fetch_on_day(
     if snap is None:
         raise ExtractorError(f"Mega: the card in force on {day} did not read")
     return replace(snap, publication_label=sold_on)
-
-
-async def _holds_a_listed_card(session: aiohttp.ClientSession) -> bool:
-    """Whether the CDN holds the first card the listing links."""
-    cards = listed_cards(await _fetch_listing_html(session))
-    url = next(iter(cards.values()), None)
-    return url is not None and await is_filed(session, url)
 
 
 # The variable product a withdrawn one's last month settles on. The November
@@ -809,45 +828,36 @@ async def _apply_realized_for_month(
             stated = _settled_energy(energy, elsewhere[0], elsewhere[1].energy)
             index = getattr(stated, "index_realised", None)
             energy = replace(energy, index_realised=index)
-        elif _next_month(year_month) == dt_util.now().date().replace(day=1):
+        elif next_month(year_month) == dt_util.now().date().replace(day=1):
             # Not out yet, so the month is asked again like one of its own.
             snap = replace(snap, provisional=True)
     return replace(snap, energy=energy, injection=injection)
 
 
-def _assert_card_region(text: str, region: str) -> None:
-    """Reject a card that is not the requested region's edition.
-
-    parse_snapshot applies region-specific DSO and levy overlays, so a
-    wrong-region card mis-prices silently. Every card prints "Carte
-    tarifaire / Client résidentiel - <Flandre|Wallonie|Bruxelles>"; the
-    three region names also all appear in the cross-region "Cotisation
-    Verte" table on every card, so anchor on that header label rather than
-    on a bare region name. Fold accents and collapse whitespace so a
-    re-render that splits or de-accents the line still matches.
-    """
-    label = fold_accents(_REGION_CARD_LABELS[region])
-    haystack = fold_accents(re.sub(r"\s+", " ", text))
-    if not re.search(
-        rf"client\s+(?:residentiel|professionnel)\s*[-–]\s*{label}", haystack
-    ):
-        raise ExtractorError(f"Mega: card is not the {region} edition")
-
-
 def parse_snapshot(
-    contract_id: str, text: str, region: str, source_url: str = _LISTING_URL
+    contract_id: str,
+    text: str,
+    region: str,
+    source_url: str = _LISTING_URL,
+    beside: str | None = None,
 ) -> SupplierSnapshot:
-    """Pure parser exposed for unit tests."""
+    """Pure parser exposed for unit tests. ``beside`` is the text of the
+    feed-in card that goes with a card printing no feed-in price."""
     contract = require_contract(_CONTRACTS_BY_ID, contract_id, "Mega")
 
     _assert_card_region(text, region)
 
     professional = contract.professional
     energy = _extract_energy(text, contract.kind, professional=professional)
-    injection = _extract_injection(text, contract.kind)
+    feed_in = text if beside is None else beside
+    injection = (
+        _extract_injection(text, contract.kind)
+        if beside is None
+        else read_feed_in(beside, text, region, contract.kind)
+    )
     if injection is not None:
         injection = replace(
-            injection, vat_applies=_injection_vat_applies(text, professional)
+            injection, vat_applies=_injection_vat_applies(feed_in, professional)
         )
     elif not feed_in_apart(text):
         raise ExtractorError("Mega: feed-in price not found")
@@ -885,6 +895,7 @@ def parse_snapshot(
     # shape; the October residential cards pay it pro rata from the first
     # advance invoice. ristourne_kind reads which.
     ristourne = extract_ristourne(text)
+    bonus_alone = beside is not None and not any(ristourne.values())
     return with_vat_basis(
         SupplierSnapshot(
             supplier="mega",
@@ -913,15 +924,17 @@ def parse_snapshot(
             ),
             welcome_credit_eur=ristourne["welcome_credit_eur"],
             welcome_credit_eur_per_kwh=ristourne["welcome_credit_eur_per_kwh"],
-            welcome_credit_injection_eur_per_kwh=extract_injection_bonus(text),
-            welcome_credit_injection_years=injection_bonus_years(text),
+            welcome_credit_injection_eur_per_kwh=extract_injection_bonus(feed_in),
+            welcome_credit_injection_years=injection_bonus_years(feed_in),
             welcome_credit_cap_eur=ristourne["welcome_credit_cap_eur"],
             welcome_credit_direct_debit_eur=ristourne[
                 "welcome_credit_direct_debit_eur"
             ],
             welcome_credit_requires_direct_debit=ristourne_requires_direct_debit(text),
             welcome_credit_after_months=ristourne_wait_months(text),
-            welcome_credit_kind=ristourne_kind(text),
+            welcome_credit_kind=(
+                bonus_kind(feed_in) if bonus_alone else ristourne_kind(text)
+            ),
             welcome_credit_rest_on_leaving=ristourne_rest_on_leaving(text),
             minimum_fee=minimum_fee(text),
         ),
@@ -931,7 +944,7 @@ def parse_snapshot(
 
 
 EXTRACTOR = SupplierExtractor(
-    sweep_cost_s=2.1,
+    sweep_cost_s=4.0,
     settles_on_next_card=True,
     id="mega",
     label="Mega",

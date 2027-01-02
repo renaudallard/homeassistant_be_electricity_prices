@@ -755,13 +755,28 @@ _VARIABLE_INJECTION_RE = re.compile(
 )
 
 
-def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
-    """Mega prints injection rates in the same energy block, second column.
+# "les volumes de production attribues au mois concerne sont repartis entre les
+# quarts d'heure selon le profil de reference applicable (SPP), publie par
+# Synergrid", on the feed-in cards of January 2027, whose formula says "Epex"
+# where the cards before said "Epex SPP".
+_SPP_CLAUSE_RE = re.compile(
+    r"volumes de production [^.]{0,120}?selon le profil de r[ée]f[ée]rence "
+    r"applicable \(SPP\)",
+    re.IGNORECASE,
+)
+
+
+def _extract_injection(
+    text: str, kind: TariffKind, *, own_card: bool = False
+) -> InjectionRates | None:
+    """Mega prints injection rates in the same energy block, second column, or
+    since January 2027 as the one column of an ``own_card``.
 
     On a variable / Impact card that block is the 12-month simulation, so the
     realized "derniers prix constates" sentence wins here as well: reading the
     table credited 3,84 c€/kWh where the card bills 2,32.
     """
+    price = r"(-?[\d.,]+)" if own_card else rf"[\d.,]+{GAP}([\d.,]+)"
     realized_injection = (
         _realized_rates(text).get("injection")
         if kind in ("variable", "tou_impact")
@@ -773,15 +788,12 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
         # labels (all three rows print the same value, so pick the first
         # one we find).
         inj_match = re.search(
-            rf"(?:Tarif\s+)?(?:ECO|MEDIUM|PIC){GAP}[\d.,]+{GAP}([\d.,]+)",
+            rf"(?:Tarif\s+)?(?:ECO|MEDIUM|PIC){GAP}{price}",
             text,
         )
         current = to_float(inj_match.group(1)) / 100.0 if inj_match else None
     else:
-        pattern = re.compile(
-            rf"Compteur mono-horaire{GAP}[\d.,]+{GAP}([\d.,]+)",
-        )
-        match = pattern.search(text)
+        match = re.search(rf"Compteur mono-horaire{GAP}{price}", text)
         current = to_float(match.group(1)) / 100.0 if match else None
 
     if realized_injection is not None:
@@ -817,7 +829,8 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
         # A separate anchor from the dynamic one on purpose. Both contain the
         # literal "formule suivante (HTVA)", so widening _INJECTION_FORMULA_RE
         # would price this MONTHLY formula at the current slot's spot.
-        month = _VARIABLE_INJECTION_RE.search(re.sub(r"\s+", " ", text))
+        flat = re.sub(r"\s+", " ", text)
+        month = _VARIABLE_INJECTION_RE.search(flat)
         if month is not None:
             # In c€/kWh throughout, index included, so only the base scales.
             # Not the x10 rule, which is for a card quoting c/kWh per EUR/MWh.
@@ -825,7 +838,7 @@ def _extract_injection(text: str, kind: TariffKind) -> InjectionRates | None:
             base = parse_sign(month[3]) * to_float(month[4]) / 100.0
             formula = month[0]
             # Which mean it is of, the commodity leg's being another.
-            spp_indexed = month[1] is not None
+            spp_indexed = month[1] is not None or bool(_SPP_CLAUSE_RE.search(flat))
             month_indexed = not spp_indexed
 
     if current is None and factor is None:

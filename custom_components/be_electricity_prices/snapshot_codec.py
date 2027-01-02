@@ -524,7 +524,9 @@ _LOGGER = logging.getLogger(__name__)
 # v110: Dots' cards of January 2027 no longer bill twice the certificate costs
 # their formula includes, and carry the green option again; Mega's professional
 # Flex ones carry their monthly formula.
-_SNAPSHOT_SCHEMA_VERSION = 110
+# v111: Mega's cards of January 2027 carry the feed-in price of the card that
+# goes with them.
+_SNAPSHOT_SCHEMA_VERSION = 111
 
 # The oldest stored schema a rejected blob may still be replayed from when no
 # fetch can ever replace it (see _SnapshotMixin._replay_stale_snapshot). v16 is

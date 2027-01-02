@@ -225,7 +225,8 @@ async def test_a_page_naming_products_it_links_no_card_of_is_read_once(
             with pytest.raises(ExtractorError, match="no listing entry"):
                 await mega_fetch(None, "mega_cosy_flex", "wallonia")  # type: ignore[arg-type]
         else:
-            assert not await mega_mod._holds_a_listed_card(None)  # type: ignore[arg-type]
+            page = await mega_mod._fetch_listing_html(None)  # type: ignore[arg-type]
+            assert not await mega_mod.holds_a_listed_card(None, page)  # type: ignore[arg-type]
     assert time.perf_counter() - started < 2.0
 
 
@@ -2315,10 +2316,10 @@ def test_returned_offpeak_fixed_builds_its_b2b_url() -> None:
 
 
 def test_next_month_rolls_the_year() -> None:
-    from custom_components.be_electricity_prices.providers.mega import _next_month
+    from custom_components.be_electricity_prices.providers.mega import next_month
 
-    assert _next_month(date(2026, 6, 1)) == date(2026, 7, 1)
-    assert _next_month(date(2026, 12, 1)) == date(2027, 1, 1)
+    assert next_month(date(2026, 6, 1)) == date(2026, 7, 1)
+    assert next_month(date(2026, 12, 1)) == date(2027, 1, 1)
 
 
 async def test_archive_bills_each_month_at_its_own_realized_rate() -> None:
@@ -4593,7 +4594,7 @@ async def test_a_product_still_sold_off_the_listing_is_asked_for_by_name(
         await mega_fetch(None, contract_id, "flanders")  # type: ignore[arg-type]
     newest = f"B2C-VL-112026-{card.format('17')}.pdf"
     assert cdn.read == [newest]
-    assert parsed.call_args.args[1:] == ("17", "flanders", _CDN + newest)
+    assert parsed.call_args.args[1:] == ("17", "flanders", _CDN + newest, None)
 
 
 async def test_off_peak_impact_is_asked_for_by_name() -> None:
@@ -5058,7 +5059,10 @@ async def test_a_link_with_a_day_of_another_month_is_the_months_first_card(
     tag = f'<a data-product-element="Smart Flex" title="x" href="{base}{linked}.pdf">'
     region = linked[:2]
     assert listed_cards(tag) == {("Smart Flex", region): f"{base}{filed}.pdf"}
-    with patch.object(mega_mod, "fetch_text", AsyncMock(return_value=tag)):
+    with (
+        patch.object(mega_mod, "fetch_text", AsyncMock(return_value=tag)),
+        patch.object(mega_mod, "is_filed", AsyncMock(return_value=False)),
+    ):
         slug = {"VL": "flanders", "WL": "wallonia", "BX": "brussels"}[region]
         key = await mega_mod.probe(MagicMock(), "mega_smart_flex", slug)
     assert key == f"{base}{filed}.pdf"

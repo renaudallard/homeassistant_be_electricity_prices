@@ -130,6 +130,7 @@ machinery.
 | `tests/test_luminus.py` | Luminus extractor |
 | `tests/test_luminus_sheets.py` | Luminus and its social card on the January 2027 layout, the feed-in on a sheet of its own (`_luminus_sheets.py`): every figure of six cards, and a sheet not filled in refused |
 | `tests/test_mega.py` | Mega extractor |
+| `tests/test_mega_feed_in.py` | The feed-in cards Mega files apart since January 2027 |
 | `tests/test_octaplus.py` | OCTA+ extractor |
 | `tests/test_octaplus_2027.py` | OCTA+ cards since January 2027: the green cost taken out of the price, formulas on the plain monthly mean, one excise column, the network off the regulator's sheet, no feed-in price, and the formula signed for in 2026 kept |
 | `tests/test_signed_fee.py` | A yearly fee typed on a variable, time-of-use or Tarif Impact contract (issue #224): it replaces the card's fee and nothing else, 0 included, from the contract's first month on; never one left with another contract's per-kWh figures, billed or offered; without VAT for a business that deducts it; not asked on the social tariff or a custom entry |

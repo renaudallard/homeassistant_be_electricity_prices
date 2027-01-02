@@ -426,6 +426,23 @@ def ristourne_kind(text: str) -> str:
     return WELCOME_CREDIT_ANNIVERSARY
 
 
+# "Le bonus est accorde, pendant toute la duree contractuelle, des la premiere
+# facture d'acompte".
+_BONUS_UPFRONT_RE = re.compile(
+    r"\bbonus\s+est\s+accord[ée]+\b[^.]{0,80}?d[èe]s\s+la\s+"
+    r"premi[èe]re\s+facture\s+d.acompte",
+    re.IGNORECASE,
+)
+
+
+def bonus_kind(text: str) -> str:
+    """How a feed-in card pays its bonus, for a contract whose own card grants
+    no ristourne the bonus would follow: Online Fixed's since January 2027."""
+    if _BONUS_UPFRONT_RE.search(re.sub(r"\s+", " ", text)):
+        return WELCOME_CREDIT_PRO_RATA
+    return WELCOME_CREDIT_ANNIVERSARY
+
+
 # "le solde eventuel etant accorde lors de la premiere facture de
 # regularisation periodique ou, si celle-ci intervient plus tot, lors de la
 # facture de cloture", on Cosy Fixed since November 2026. Zen Fixed's "Le
@@ -566,14 +583,19 @@ def extract_injection_bonus(text: str) -> float | None:
 # Zen Fixed's October 2026 card and "pendant toute la duree contractuelle"
 # from November, as Online Fixed's has from October. That term is the
 # one the card opens on: "Votre contrat de fourniture d'electricite 100%
-# verte a duree determinee de 3 ans", or "a duree indeterminee".
+# verte a duree determinee de 3 ans", or "a duree indeterminee". The feed-in
+# cards of January 2027 open on "Votre contrat d'injection d'electricite" and
+# grant it "a chaque kWh injecte pendant toute la duree du contrat", but the
+# professional ones, which keep the first year.
 _BONUS_WHOLE_TERM_RE = re.compile(
     r"bonus\s+(?:vous\s+)?est\s+accord[ée]+,?\s+pendant\s+toute\s+la\s+"
-    r"dur[ée]e\s+contractuelle",
+    r"dur[ée]e\s+contractuelle"
+    r"|Il\s+s.applique\s+[àa]\s+chaque\s+kWh\s+inject[ée]\s+pendant\s+toute\s+la\s+"
+    r"dur[ée]e\s+du\s+contrat",
     re.IGNORECASE,
 )
 _CONTRACT_TERM_RE = re.compile(
-    r"Votre\s+contrat\s+de\s+fourniture\b[^.]{0,60}?\s[àa]\s+dur[ée]e\s+"
+    r"Votre\s+contrat\s+d(?:e\s+fourniture|.injection)\b[^.]{0,60}?\s[àa]\s+dur[ée]e\s+"
     r"(?:d[ée]termin[ée]e\s+de\s+(\d+)\s+ans?\b|(ind[ée]termin[ée]e))",
     re.IGNORECASE,
 )

@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import aiohttp
 
@@ -81,6 +81,24 @@ def month_segment(url: str) -> re.Match[str] | None:
     return _MMYYYY_RE.search(url, url.rfind("/", 0, end) + 1, end - len(".pdf"))
 
 
+def next_month(year_month: date) -> date:
+    """First day of the month after ``year_month``."""
+    if year_month.month == 12:
+        return date(year_month.year + 1, 1, 1)
+    return date(year_month.year, year_month.month + 1, 1)
+
+
+def in_month_of(url: str, day: date) -> date:
+    """``day``, or the day nearest it of the month ``url``'s card is of. The
+    listing may still show last month's cards on the 1st, or next month's on
+    the last day."""
+    month = month_segment(url)
+    if month is None or not 1 <= int(month[1]) <= 12:
+        return day
+    first = datetime.strptime(month[0], "-%m%Y-").date()
+    return min(max(day, first), end_of_month(first.year, first.month))
+
+
 def issued_on(url: str, day: date) -> str:
     """The name ``url``'s card goes by when it is issued on ``day``: the month
     moved in both places, and the day before the second. The day can sit
@@ -89,7 +107,7 @@ def issued_on(url: str, day: date) -> str:
     if month is None:
         return url
     tail = re.sub(
-        rf"\d{{2}}{month[1]}(?=[-.])", f"{day:%d%m}", url[month.end() :], count=1
+        rf"\d{{2}}{month[1]}(?=[-._])", f"{day:%d%m}", url[month.end() :], count=1
     )
     return f"{url[: month.start()]}-{day:%m%Y}-{tail}"
 
@@ -103,13 +121,13 @@ def with_undated(urls: list[str]) -> list[str]:
         month = month_segment(url)
         if month is not None:
             tail = url[month.end() :]
-            tail = re.sub(rf"\d{{2}}{month[1]}(?=[-.])", "", tail, count=1)
+            tail = re.sub(rf"\d{{2}}{month[1]}(?=[-._])", "", tail, count=1)
             undated.append(url[: month.end()] + tail)
     return list(dict.fromkeys(urls + undated))
 
 
 # The day a card's file name holds, and the month of that day.
-_DAY_RE = re.compile(r"\d{2}(\d{2})(?=[-.])")
+_DAY_RE = re.compile(r"\d{2}(\d{2})(?=[-._])")
 
 
 def _of_its_month(url: str) -> str:
@@ -129,25 +147,29 @@ def _of_its_month(url: str) -> str:
 
 
 # A product's link on the listing: `<a data-product-element="Smart Fixed" ...
-# href="...">`. The gas ones say "Mega-FR-NG", the SME pair's "B2B".
+# href="...">`. The gas ones say "Mega-FR-NG", the SME pair's "B2B", and since
+# 2 January 2027 a product has a second link, to its feed-in card.
 _TAG_RE = re.compile(r'data-product-element="([^">]{1,80})"([^>]*+)')
-_CARD_RE = re.compile(
+_CARD = (
     r'href="(https://my\.mega\.be/resources/tarif/'
-    r'Mega-FR-EL-B2C-([A-Z]{2})-\d{6}-[^"\s]{1,80}\.pdf)"'
+    r'Mega-FR-EL-B2C-([A-Z]{2})-\d{6}-[^"\s]{1,80}'
 )
+_CARD_RE = re.compile(_CARD + r'(?<!_Inj)\.pdf)"')
+_FEED_IN_CARD_RE = re.compile(_CARD + r'_Inj\.pdf)"')
 
 
-def listed_cards(listing: str) -> dict[tuple[str, str], str]:
-    """The residential electricity cards ``listing`` links, by product name and
-    region code, the first where it links two, each under a name of the month
-    it is of (``_of_its_month``).
+def listed_cards(listing: str, *, feed_in: bool = False) -> dict[tuple[str, str], str]:
+    """The residential electricity cards ``listing`` links, or the ``feed_in``
+    ones, by product name and region code, the first where it links two, each
+    under a name of the month it is of (``_of_its_month``).
 
     Read in one pass: a search of the page for each product and region held
     Home Assistant's event loop for a minute on a page of 8 MiB.
     """
+    link = _FEED_IN_CARD_RE if feed_in else _CARD_RE
     cards: dict[tuple[str, str], str] = {}
     for tag in _TAG_RE.finditer(listing):
-        card = _CARD_RE.search(listing, tag.start(2), tag.end(2))
+        card = link.search(listing, tag.start(2), tag.end(2))
         if card is not None:
             cards.setdefault((tag[1], card[2]), _of_its_month(card[1]))
     return cards
@@ -158,7 +180,7 @@ def days_listed(listing: str, month: date) -> set[int] | None:
     ``None`` where it links none that says so. A name has no digit before its
     day, so nothing is read twice: this runs on Home Assistant's event loop."""
     found = re.findall(
-        rf"-{month:%m%Y}-[^\"\s\d]{{0,60}}+(\d{{2}}){month:%m}(?=[-.])", listing
+        rf"-{month:%m%Y}-[^\"\s\d]{{0,60}}+(\d{{2}}){month:%m}(?=[-._])", listing
     )
     return set(map(int, found)) or None
 
@@ -198,6 +220,12 @@ async def is_filed(session: aiohttp.ClientSession, url: str) -> bool:
             raise
         return False
     return True
+
+
+async def holds_a_listed_card(session: aiohttp.ClientSession, listing: str) -> bool:
+    """Whether the CDN holds the first card ``listing`` links."""
+    url = next(iter(listed_cards(listing).values()), None)
+    return url is not None and await is_filed(session, url)
 
 
 async def issued_cards(

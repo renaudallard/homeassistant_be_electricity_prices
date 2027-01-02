@@ -670,7 +670,7 @@ Trevion LifePowr's of March to May 2026, leaves the credit unknown there. The li
 tick takes the index and that fallback from the leg it prices, not from today's card:
 in November 2026 it showed such an OCTA+ contract today's 6,65 c/kWh, a figure on the
 other index, beside a year to date credited 19,32. It stands whole as well where the
-month's card prints no feed-in price at all, OCTA+'s and Mega's since January 2027.
+month's card gives no feed-in price at all, as OCTA+'s since January 2027.
 
 Belpex-injectie is the plain arithmetic monthly mean of the Belgian day-ahead.
 Checked against the real 2026 series it reproduces the card's own published
